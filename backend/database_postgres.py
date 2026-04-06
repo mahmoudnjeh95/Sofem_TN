@@ -1,5 +1,5 @@
 # Neon PostgreSQL Integration Guide - SOFEM MES
-
+"""
 ## What is Neon?
 
 **Neon** is serverless PostgreSQL hosting by the makers of Postgres.
@@ -15,7 +15,7 @@
 ---
 
 ## STEP 1: Create Neon Project
-
+""""""
 1. Go to https://console.neon.tech
 2. Sign up (GitHub or email)
 3. Create new project:
@@ -27,8 +27,6 @@
    postgresql://user:password@ep-xxxxx.neon.tech/sofem_mes
    ```
 
----
-
 ## STEP 2: Configure Backend for PostgreSQL
 
 ### Option A: Replace MySQL Entirely
@@ -36,7 +34,7 @@
 #### Create `backend/database_postgres.py`:
 <function_calls>
 <invoke name="create_file">
-<parameter name="content">"""
+<parameter name="content">
 PostgreSQL Database (Neon) - Alternative to MySQL
 Fully compatible with SOFEM MES v9
 Features: Better performance, serverless scaling, JSON support

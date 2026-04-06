@@ -1,7 +1,7 @@
 # Neo4j Integration Guide - SOFEM MES
 
 ## What is Neo4j?
-
+"""
 Neo4j is a **graph database** — instead of tables, it stores data as interconnected nodes and relationships.
 
 **Perfect for SOFEM because:**
@@ -70,7 +70,7 @@ pip install neo4j==5.13.0
 Create `backend/database_neo4j.py`:
 <function_calls>
 <invoke name="create_file">
-<parameter name="content">"""
+<parameter name="content">
 Neo4j Graph Database Integration for SOFEM MES
 Used for supply chain analytics, relationships, and impact analysis
 """
