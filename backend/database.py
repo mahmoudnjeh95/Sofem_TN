@@ -15,6 +15,7 @@ import logging
 from contextlib import contextmanager
 from mysql.connector import pooling, Error, PoolError
 from datetime import date, datetime
+from dotenv import load_dotenv
 
 logger = logging.getLogger("sofem-mes")
 
@@ -28,7 +29,16 @@ DB_CONFIG = {
 }
 
 pool = None
+load_dotenv()
 
+DB_CONFIG = {
+    "host":     os.environ.get("MYSQLHOST",     "localhost"),
+    "port":     int(os.environ.get("MYSQLPORT", "3306")),
+    "user":     os.environ.get("MYSQLUSER",     "root"),
+    "password": os.environ.get("MYSQLPASSWORD", ""),
+    "database": os.environ.get("MYSQLDATABASE", "sofem_mes"),
+    "charset":  "utf8mb4",
+}
 
 def init_db():
     global pool
@@ -488,3 +498,17 @@ def serialize(obj):
     if isinstance(obj, list):  return [serialize(i) for i in obj]
     if isinstance(obj, (datetime, date)): return str(obj)
     return obj
+
+
+
+# Test connection on startup
+def init_db():
+    try:
+        pool = pooling.MySQLConnectionPool(
+            pool_name="sofem_pool",
+            pool_size=5,
+            **DB_CONFIG
+        )
+        logger.info("✅ Database connected")
+    except Exception as e:
+        logger.error(f"❌ Database error: {e}")

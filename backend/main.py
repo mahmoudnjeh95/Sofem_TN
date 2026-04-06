@@ -7,7 +7,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from database import init_db
-
 # ── OF module
 from routes.of.of         import router as of_router
 from routes.of.operations import router as of_ops_router
