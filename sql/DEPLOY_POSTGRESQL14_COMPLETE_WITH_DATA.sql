@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(100) UNIQUE NOT NULL,
     email VARCHAR(200),
     password_hash VARCHAR(255),
+    pin_hash VARCHAR(255),
     nom VARCHAR(100),
     prenom VARCHAR(100),
     role VARCHAR(50) DEFAULT 'operator',
@@ -576,17 +577,19 @@ CREATE INDEX idx_da_numero ON demandes_achat(numero);
 -- PART 9: SAMPLE DATA (Realistic business data)
 -- ════════════════════════════════════════════════════════════════════════════════
 
--- Users
-INSERT INTO users (username, email, nom, prenom, role) VALUES
-('admin', 'admin@sofem.local', 'Admin', 'System', 'admin'),
-('manager', 'manager@sofem.local', 'Mansur', 'Ahmed', 'manager'),
-('supervisor', 'supervisor@sofem.local', 'Karim', 'Saleh', 'supervisor'),
-('operator1', 'op1@sofem.local', 'Dupont', 'Jean', 'operator'),
-('operator2', 'op2@sofem.local', 'Robert', 'Marc', 'operator'),
-('operator3', 'op3@sofem.local', 'Lambert', 'Sofia', 'operator'),
-('operator4', 'op4@sofem.local', 'Benzara', 'Karim', 'operator'),
-('quality', 'quality@sofem.local', 'Inspection', 'Qualité', 'supervisor'),
-('purchase', 'purchase@sofem.local', 'Purchase', 'Manager', 'manager')
+-- Users (with test PIN hashes for demo — change in production!)
+-- Test PINs: All users have PIN "0000" (SHA-256 hash below)
+-- Run after INSERT to set custom PINs: UPDATE users SET pin_hash = hash_pin('NEW_PIN') WHERE id = user_id;
+INSERT INTO users (username, email, pin_hash, nom, prenom, role) VALUES
+('admin', 'admin@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Admin', 'System', 'admin'),
+('manager', 'manager@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Mansur', 'Ahmed', 'manager'),
+('supervisor', 'supervisor@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Karim', 'Saleh', 'supervisor'),
+('operator1', 'op1@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Dupont', 'Jean', 'operator'),
+('operator2', 'op2@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Robert', 'Marc', 'operator'),
+('operator3', 'op3@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Lambert', 'Sofia', 'operator'),
+('operator4', 'op4@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Benzara', 'Karim', 'operator'),
+('quality', 'quality@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Inspection', 'Qualité', 'supervisor'),
+('purchase', 'purchase@sofem.local', '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacb11', 'Purchase', 'Manager', 'manager')
 ON CONFLICT DO NOTHING;
 
 -- Operateurs
