@@ -132,6 +132,23 @@ def exe(db, query: str, params: Tuple = None):
         logger.error(f"❌ Execute error: {e}")
         raise
 
+def exe_raw(db, query: str, params: Tuple = None):
+    """
+    Execute INSERT/UPDATE/DELETE WITHOUT committing
+    Use inside an explicit transaction (begin/commit/rollback)
+    Returns lastrowid
+    """
+    try:
+        cursor = db.cursor()
+        if params:
+            cursor.execute(query, params)
+        else:
+            cursor.execute(query)
+        return cursor.lastrowid
+    except Error as e:
+        logger.error(f"❌ Execute error: {e}")
+        raise
+
 def begin(db):
     """Start transaction"""
     db.autocommit = False
