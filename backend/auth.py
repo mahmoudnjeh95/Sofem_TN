@@ -60,28 +60,28 @@ def verify_pin(pin: str, hashed: str) -> bool:
     """
     # Handle NULL/None hashes
     if not hashed:
-        logger.debug(f"verify_pin: hashed is NULL/None")
+        logger.info(f"❌ verify_pin: hashed is NULL/None")
         return False
     
     # Compute what we expect
     pin_sha256 = hashlib.sha256(pin.encode()).hexdigest()
-    logger.debug(f"verify_pin: pin='{pin}' -> computed_sha256={pin_sha256}")
-    logger.debug(f"verify_pin: stored_hash={hashed}")
-    logger.debug(f"verify_pin: is_legacy={is_legacy_hash(hashed)}")
+    logger.info(f"🔑 verify_pin: pin='{pin}' -> computed_sha256={pin_sha256}")
+    logger.info(f"🔑 verify_pin: stored_hash={hashed}")
+    logger.info(f"🔑 verify_pin: is_legacy={is_legacy_hash(hashed)}")
     
     if is_legacy_hash(hashed):
         # Legacy SHA-256 path
         match = pin_sha256 == hashed
-        logger.debug(f"verify_pin: SHA-256 comparison -> {match}")
+        logger.info(f"🔑 verify_pin: SHA-256 comparison -> {match}")
         return match
     
     # Bcrypt path
     try:
         match = _bcrypt.verify(pin, hashed)
-        logger.debug(f"verify_pin: bcrypt comparison -> {match}")
+        logger.info(f"🔑 verify_pin: bcrypt comparison -> {match}")
         return match
     except Exception as e:
-        logger.debug(f"verify_pin: bcrypt error -> {e}")
+        logger.info(f"❌ verify_pin: bcrypt error -> {e}")
         return False
 
 
