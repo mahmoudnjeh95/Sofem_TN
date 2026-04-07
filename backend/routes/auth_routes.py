@@ -2,6 +2,7 @@
 Fix: login now auto-upgrades legacy SHA-256 PIN hashes to bcrypt transparently.
 """
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize
 from auth import (
@@ -10,18 +11,29 @@ from auth import (
 )
 from models import PINLogin, UserCreate, UserUpdate
 
+logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/login")
 def login(data: PINLogin, db=Depends(get_db)):
     users = q(db, "SELECT * FROM users WHERE actif=TRUE")
+    logger.info(f"🔍 Login attempt with PIN: {data.pin}")
+    logger.info(f"📊 Total active users: {len(users) if users else 0}")
+    
     matched = None
     for u in users:
-        if verify_pin(data.pin, u["pin_hash"]):
+        username = u.get("username", "unknown")
+        pin_hash = u.get("pin_hash")
+        logger.info(f"  Checking user '{username}': pin_hash={'SET' if pin_hash else 'NULL'}")
+        
+        if pin_hash and verify_pin(data.pin, pin_hash):
             matched = u
+            logger.info(f"✅ PIN matched for user '{username}'")
             break
+    
     if not matched:
+        logger.error(f"❌ PIN incorrect - no user matched")
         raise HTTPException(401, "PIN incorrect")
 
     # ── Transparently upgrade legacy SHA-256 hash to bcrypt ──
