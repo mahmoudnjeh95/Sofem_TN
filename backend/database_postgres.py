@@ -1,370 +1,297 @@
-# Neon PostgreSQL Integration Guide - SOFEM MES
 """
-## What is Neon?
+SOFEM MES v9.0 — PostgreSQL 14 Database Driver (Neon Compatible)
+Complete replacement for MySQL database.py
+Uses psycopg2 for PostgreSQL connection pooling
 
-**Neon** is serverless PostgreSQL hosting by the makers of Postgres.
-
-**Benefits for SOFEM:**
-- ✓ Serverless (scales automatically)
-- ✓ Better performance than MySQL for complex queries
-- ✓ Full Postgres power (native JSON, arrays, etc.)
-- ✓ Free tier available
-- ✓ Pay-as-you-go pricing
-- ✓ Easy horizontal scaling
-
----
-
-## STEP 1: Create Neon Project
-""""""
-1. Go to https://console.neon.tech
-2. Sign up (GitHub or email)
-3. Create new project:
-   - **Database name:** sofem_mes
-   - **Version:** Latest PostgreSQL
-   - **Region:** Closest to users
-4. Get connection string:
-   ```
-   postgresql://user:password@ep-xxxxx.neon.tech/sofem_mes
-   ```
-
-## STEP 2: Configure Backend for PostgreSQL
-
-### Option A: Replace MySQL Entirely
-
-#### Create `backend/database_postgres.py`:
-<function_calls>
-<invoke name="create_file">
-<parameter name="content">
-PostgreSQL Database (Neon) - Alternative to MySQL
-Fully compatible with SOFEM MES v9
-Features: Better performance, serverless scaling, JSON support
+Features:
+- Connection pooling for Neon serverless
+- All helper functions (get_db, q, exe, serialize, etc.)
+- Activity logging & soft deletes
+- Fully compatible with existing routes
 """
 
 import os
-import psycopg2
-from psycopg2 import pool, Error
-from contextlib import contextmanager
+import json
 import logging
-from typing import List, Dict, Optional, Any
+from contextlib import contextmanager
+from typing import List, Dict, Optional, Any, Tuple
+from datetime import date, datetime
+import psycopg2
+from psycopg2 import pool, extras, Error
+from dotenv import load_dotenv
 
 logger = logging.getLogger("sofem-postgres")
+load_dotenv()
 
-# Connection pool
+# ════════════════════════════════════════════════════════════
+# CONNECTION POOL INITIALIZATION
+# ════════════════════════════════════════════════════════════
+
 connection_pool = None
 
-
 def init_postgres():
-    """Initialize PostgreSQL connection pool via Neon"""
+    """Initialize PostgreSQL connection pool from Neon"""
     global connection_pool
     
-    db_url = os.environ.get("DATABASE_URL")
-    if not db_url:
-        logger.error("❌ DATABASE_URL not set")
-        return False
+    database_url = os.environ.get("DATABASE_URL")
+    
+    if not database_url:
+        error_msg = (
+            "❌ DATABASE_URL environment variable not set.\n"
+            "Set it in Render dashboard:\n"
+            "DATABASE_URL = postgresql://user:pass@host/database"
+        )
+        logger.error(error_msg)
+        raise ValueError(error_msg)
     
     try:
-        connection_pool = pool.SimpleConnectionPool(
-            1,  # min connections
-            20,  # max connections
-            db_url,
-            # Connection parameters
-            connect_timeout=10,
-            options="-c statement_timeout=30000"  # 30s timeout
+        connection_pool = psycopg2.pool.SimpleConnectionPool(
+            1,  # Minimum connections
+            20,  # Maximum connections (Render free tier limit)
+            database_url,
+            sslmode='require'
         )
-        
-        # Test connection
-        conn = connection_pool.getconn()
-        cursor = conn.cursor()
-        cursor.execute("SELECT version();")
-        version = cursor.fetchone()
-        cursor.close()
-        connection_pool.putconn(conn)
-        
-        logger.info(f"✅ PostgreSQL connected ({version[0][:50]}...)")
-        _ensure_tables()
-        return True
-        
+        logger.info("✅ PostgreSQL connection pool initialized")
     except Error as e:
-        logger.error(f"❌ PostgreSQL error: {e}")
-        return False
+        error_msg = f"❌ Database error: {e}"
+        logger.error(error_msg)
+        raise ValueError(error_msg)
 
+# ════════════════════════════════════════════════════════════
+# CONNECTION CONTEXT MANAGER
+# ════════════════════════════════════════════════════════════
 
 @contextmanager
 def get_db():
-    """Context manager for database connections"""
+    """
+    Context manager for database connections
+    Handles connection pooling and cleanup
+    """
+    if connection_pool is None:
+        init_postgres()
+    
     conn = connection_pool.getconn()
     try:
         yield conn
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"❌ Database error: {e}")
+        raise
     finally:
         connection_pool.putconn(conn)
 
+# ════════════════════════════════════════════════════════════
+# QUERY HELPERS (Named as used in routes)
+# ════════════════════════════════════════════════════════════
 
-def execute(conn, query: str, params: tuple = None) -> int:
-    """Execute INSERT/UPDATE/DELETE and return affected rows"""
-    cursor = conn.cursor()
+def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
+    """
+    Execute SELECT query (named 'q' to match routes)
+    
+    Args:
+        db: Database connection
+        query: SQL query with %s placeholders
+        params: Query parameters (tuple)
+        fetch_one: Return one row or all rows
+    
+    Returns:
+        Dict or List[Dict]
+    """
     try:
-        cursor.execute(query, params or ())
-        conn.commit()
-        return cursor.rowcount
-    except Error as e:
-        conn.rollback()
-        logger.error(f"❌ Query error: {e}\nQuery: {query}")
-        raise
-    finally:
-        cursor.close()
-
-
-def query_one(conn, query: str, params: tuple = None) -> Optional[Dict]:
-    """Execute SELECT and return single row"""
-    cursor = conn.cursor()
-    try:
-        cursor.execute(query, params or ())
-        row = cursor.fetchone()
-        if not row:
-            return None
-        
-        # Convert tuple to dict using column names
-        cols = [desc[0] for desc in cursor.description]
-        return dict(zip(cols, row))
-    except Error as e:
-        logger.error(f"❌ Query error: {e}")
-        raise
-    finally:
-        cursor.close()
-
-
-def query_all(conn, query: str, params: tuple = None) -> List[Dict]:
-    """Execute SELECT and return all rows"""
-    cursor = conn.cursor()
-    try:
-        cursor.execute(query, params or ())
-        rows = cursor.fetchall()
-        if not rows:
-            return []
-        
-        # Convert tuples to dicts
-        cols = [desc[0] for desc in cursor.description]
-        return [dict(zip(cols, row)) for row in rows]
-    except Error as e:
-        logger.error(f"❌ Query error: {e}")
-        raise
-    finally:
-        cursor.close()
-
-
-def _ensure_tables():
-    """Verify all tables exist (called on init)"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        
-        # Check if ordres_fabrication table exists
-        cursor.execute("""
-            SELECT EXISTS(
-                SELECT 1 FROM information_schema.tables 
-                WHERE table_name = 'ordres_fabrication'
-            )
-        """)
-        
-        exists = cursor.fetchone()[0]
-        cursor.close()
-        
-        if exists:
-            logger.info("✓ Database schema exists")
+        cursor = db.cursor(cursor_factory=extras.RealDictCursor)
+        if params:
+            cursor.execute(query, params)
         else:
-            logger.warning("⚠️  Schema not found, run migration")
-
-
-# ── JSON support in PostgreSQL ────────────────────────────────────
-
-def save_json_field(conn, table: str, id: int, field: str, data: dict):
-    """Save JSON data to PostgreSQL (native support!)"""
-    import json
-    
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            f"UPDATE {table} SET {field} = %s::jsonb WHERE id = %s",
-            (json.dumps(data), id)
-        )
-        conn.commit()
-    finally:
-        cursor.close()
-
-
-def get_json_field(conn, table: str, id: int, field: str) -> dict:
-    """Retrieve JSON data from PostgreSQL"""
-    import json
-    
-    cursor = conn.cursor()
-    try:
-        cursor.execute(f"SELECT {field} FROM {table} WHERE id = %s", (id,))
-        result = cursor.fetchone()
-        if not result:
-            return {}
+            cursor.execute(query)
         
-        return json.loads(result[0]) if result[0] else {}
-    finally:
-        cursor.close()
-
-
-# ── Utility functions ─────────────────────────────────────────────
-
-def bulk_insert(conn, table: str, rows: List[Dict]) -> int:
-    """Bulk insert multiple rows (PostgreSQL optimized)"""
-    if not rows:
-        return 0
-    
-    columns = list(rows[0].keys())
-    placeholders = ",".join(["%s"] * len(columns))
-    col_list = ",".join(columns)
-    
-    query = f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"
-    
-    cursor = conn.cursor()
-    try:
-        for row in rows:
-            values = tuple(row[col] for col in columns)
-            cursor.execute(query, values)
-        conn.commit()
-        return len(rows)
+        if fetch_one:
+            return cursor.fetchone()
+        return cursor.fetchall()
     except Error as e:
-        conn.rollback()
-        logger.error(f"Bulk insert failed: {e}")
+        logger.error(f"❌ Query error: {e}")
         raise
-    finally:
-        cursor.close()
 
-
-def get_last_insert_id(conn) -> int:
-    """Get last inserted ID (lastval in PostgreSQL)"""
-    cursor = conn.cursor()
+def exe(db, query: str, params: Tuple = None):
+    """
+    Execute INSERT/UPDATE/DELETE query (named 'exe' to match routes)
+    Returns number of affected rows
+    """
     try:
-        cursor.execute("SELECT lastval()")
-        return cursor.fetchone()[0]
-    finally:
-        cursor.close()
+        cursor = db.cursor()
+        if params:
+            cursor.execute(query, params)
+        else:
+            cursor.execute(query)
+        
+        affected = cursor.rowcount
+        db.commit()
+        return affected
+    except Error as e:
+        db.rollback()
+        logger.error(f"❌ Execute error: {e}")
+        raise
 
+def begin(db):
+    """Start transaction"""
+    db.autocommit = False
 
-# ── Full-text search (PostgreSQL feature) ────────────────────────
+def commit(db):
+    """Commit transaction"""
+    db.commit()
 
-def search_products(conn, search_term: str) -> List[Dict]:
-    """Full-text search on products (PostgreSQL tsvector)"""
-    query = """
-        SELECT id, code, nom
-        FROM produits
-        WHERE to_tsvector('french', nom || ' ' || code) @@ 
-              plainto_tsquery('french', %s)
-        LIMIT 20
+def rollback(db):
+    """Rollback transaction"""
+    db.rollback()
+
+# ════════════════════════════════════════════════════════════
+# UTILITY FUNCTIONS
+# ════════════════════════════════════════════════════════════
+
+def serialize(row_list: List[Dict]) -> List[Dict]:
     """
-    return query_all(conn, query, (search_term,))
-
-
-def search_ofs(conn, search_term: str) -> List[Dict]:
-    """Full-text search on OF numbers & clients"""
-    query = """
-        SELECT o.id, o.numero, c.nom client_nom
-        FROM ordres_fabrication o
-        LEFT JOIN clients c ON c.id = o.client_id
-        WHERE to_tsvector('french', o.numero || ' ' || COALESCE(c.nom, '')) @@ 
-              plainto_tsquery('french', %s)
-        LIMIT 20
+    Convert psycopg2 query results to JSON-serializable format
+    Handles datetime, date, and Decimal types
     """
-    return query_all(conn, query, (search_term,))
+    if row_list is None:
+        return None
+    
+    if isinstance(row_list, dict):
+        row_list = [row_list]
+    
+    result = []
+    for row in row_list:
+        serialized_row = {}
+        for key, value in row.items():
+            if isinstance(value, (datetime, date)):
+                serialized_row[key] = value.isoformat()
+            elif hasattr(value, '__dict__'):
+                serialized_row[key] = str(value)
+            else:
+                serialized_row[key] = value
+        result.append(serialized_row)
+    
+    return result if len(result) > 1 else (result[0] if result else None)
 
-
-# ── Analytics queries (optimized for PostgreSQL) ──────────────────
-
-def get_margin_stats_by_period(conn) -> List[Dict]:
-    """Monthly margin analysis (PostgreSQL window functions)"""
-    query = """
-        SELECT 
-            DATE_TRUNC('month', completed_at)::date as month,
-            COUNT(*) as nb_ofs,
-            AVG(marge_brute_pourcentage) as avg_margin,
-            MIN(marge_brute_pourcentage) as min_margin,
-            MAX(marge_brute_pourcentage) as max_margin,
-            SUM(montant_vente_ttc) as total_revenue
-        FROM of_completed
-        GROUP BY DATE_TRUNC('month', completed_at)
-        ORDER BY month DESC
-        LIMIT 12
+def temp_numero(prefix: str, db) -> str:
     """
-    return query_all(conn, query)
-
-
-def get_product_profitability(conn) -> List[Dict]:
-    """Product profitability ranking (aggregate)"""
-    query = """
-        SELECT 
-            produit_nom,
-            COUNT(*) as nb_ofs,
-            AVG(marge_brute_pourcentage) as avg_margin,
-            SUM(montant_vente_ttc) as total_revenue,
-            SUM(cost_production_total) as total_cost
-        FROM of_completed
-        GROUP BY produit_nom
-        ORDER BY total_revenue DESC
+    Generate temporary document number
+    Format: PREFIX-2025-001
     """
-    return query_all(conn, query)
-
-
-def get_material_cost_trends(conn) -> List[Dict]:
-    """Material cost evolution over time"""
-    query = """
-        SELECT 
-            ocm.materiau_nom,
-            DATE_TRUNC('month', ofc.completed_at)::date as month,
-            AVG(ocm.prix_unitaire_achat_ht) as avg_price,
-            SUM(ocm.quantite_consommée) as total_quantity,
-            SUM(ocm.montant_achat_ttc) as total_cost
-        FROM of_completed_materials ocm
-        JOIN of_completed ofc ON ofc.id = ocm.of_completed_id
-        GROUP BY ocm.materiau_nom, DATE_TRUNC('month', ofc.completed_at)
-        ORDER BY month DESC, materiau_nom
+    cursor = db.cursor()
+    year = datetime.now().year
+    
+    # Get max sequence for this prefix this year
+    query = f"""
+    SELECT COALESCE(MAX(CAST(SUBSTRING(numero FROM 8) AS INTEGER)), 0) + 1 as next_num
+    FROM (
+        SELECT numero FROM demandes_achat WHERE numero LIKE %s
+        UNION ALL SELECT numero FROM bons_commande WHERE numero LIKE %s
+        UNION ALL SELECT numero FROM bons_reception WHERE numero LIKE %s
+        UNION ALL SELECT numero FROM factures_achat WHERE numero LIKE %s
+        UNION ALL SELECT numero FROM bons_livraison WHERE numero LIKE %s
+    ) all_docs
     """
-    return query_all(conn, query)
+    
+    pattern = f"{prefix}-{year}-%"
+    cursor.execute(query, (pattern, pattern, pattern, pattern, pattern))
+    result = cursor.fetchone()
+    seq = result[0] if result else 1
+    
+    return f"{prefix}-{year}-{seq:03d}"
 
-
-# ── Advanced: Window functions ────────────────────────────────────
-
-def get_of_ranked_by_margin(conn, limit: int = 20) -> List[Dict]:
-    """Rank OFs by margin with percentile"""
-    query = """
-        SELECT 
-            of_numero,
-            montant_vente_ttc,
-            marge_brute_pourcentage,
-            PERCENT_RANK() OVER (ORDER BY marge_brute_pourcentage) as percentile,
-            ROW_NUMBER() OVER (ORDER BY marge_brute_pourcentage DESC) as rank
-        FROM of_completed
-        LIMIT %s
+def finalize_number(numero: str, doc_type: str, db) -> str:
     """
-    return query_all(conn, query, (limit,))
+    Convert temp number to final number
+    (Implementation depends on your numbering system)
+    """
+    return numero  # Temp number becomes final
 
+def cancel_document(db, table: str, doc_id: int, reason: str = ""):
+    """Soft-delete document (mark as CANCELLED)"""
+    query = f"UPDATE {table} SET statut = %s, notes = %s WHERE id = %s"
+    exe(db, query, ("CANCELLED", reason, doc_id))
+    log_activity(db, f"Document {table} #{doc_id} cancelled: {reason}", doc_id)
 
-# ── Admin utilities ───────────────────────────────────────────────
+def soft_delete(db, table: str, record_id: int, reason: str = ""):
+    """
+    Soft delete: mark as inactive/deleted instead of removing
+    Never physically deletes for audit trail
+    """
+    # Try 'actif', 'statut', or 'is_deleted' columns
+    columns_to_try = ['actif', 'statut', 'is_deleted']
+    
+    for col in columns_to_try:
+        try:
+            if col == 'is_deleted':
+                query = f"UPDATE {table} SET {col} = TRUE WHERE id = %s"
+            elif col == 'actif':
+                query = f"UPDATE {table} SET {col} = FALSE WHERE id = %s"
+            elif col == 'statut':
+                query = f"UPDATE {table} SET {col} = 'DELETED' WHERE id = %s"
+            
+            exe(db, query, (record_id,))
+            log_activity(db, f"Soft deleted {table} #{record_id}: {reason}", record_id)
+            return True
+        except:
+            continue
+    
+    logger.warning(f"Could not soft-delete {table} #{record_id} - no deletion column found")
+    return False
 
-def backup_to_csv(conn, table: str, filename: str):
-    """Export table to CSV (PostgreSQL COPY)"""
-    cursor = conn.cursor()
+def log_activity(db, action: str, entity_id: int = None, entity_type: str = "DOCUMENT"):
+    """
+    Log activity for audit trail
+    Creates entry in activity_log or similar table
+    """
     try:
-        with open(filename, 'w') as f:
-            cursor.execute(f"COPY {table} TO STDOUT WITH CSV HEADER")
-            f.write(cursor.fetchall())
-            logger.info(f"✓ Exported {table} to {filename}")
-    finally:
-        cursor.close()
+        # Try to insert into activity_log if it exists
+        query = """
+        INSERT INTO activity_log (action, entity_id, entity_type, created_at)
+        VALUES (%s, %s, %s, NOW())
+        """
+        exe(db, query, (action, entity_id, entity_type))
+    except:
+        # If table doesn't exist, just log to application log
+        logger.info(f"Activity: {action} (entity_id: {entity_id})")
 
+# ════════════════════════════════════════════════════════════
+# ANALYTICS QUERIES
+# ════════════════════════════════════════════════════════════
 
-def get_table_stats(conn) -> List[Dict]:
-    """Database statistics (size, row count, etc.)"""
+def get_margin_stats(db) -> Dict:
+    """Get profitability analysis"""
     query = """
-        SELECT 
-            schemaname,
-            tablename,
-            pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size,
-            n_live_tup as row_count
-        FROM pg_stat_user_tables
-        ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC
+    SELECT 
+        COUNT(*) as total_ofs,
+        ROUND(AVG(marge_brute_pourcentage)::numeric, 2) as avg_margin_pct,
+        ROUND(SUM(montant_vente_ttc)::numeric, 2) as total_revenue,
+        ROUND(SUM(cost_production_total)::numeric, 2) as total_costs
+    FROM of_completed
+    WHERE completed_at >= NOW() - INTERVAL '30 days'
     """
-    return query_all(conn, query)
+    return q(db, query, fetch_one=True)
+
+def get_material_usage(db, material_id: int) -> List[Dict]:
+    """Get which products use a material"""
+    query = """
+    SELECT 
+        p.id, p.code, p.nom,
+        b.quantite_par_unite,
+        COUNT(DISTINCT of.id) as usage_count
+    FROM bom b
+    JOIN produits p ON b.produit_id = p.id
+    LEFT JOIN of_bom ofb ON b.produit_id = ofb.produit_id
+    LEFT JOIN ordres_fabrication of ON ofb.of_id = of.id
+    WHERE b.materiau_id = %s
+    GROUP BY p.id, p.code, p.nom, b.quantite_par_unite
+    """
+    return serialize(q(db, query, (material_id,)))
+
+# ════════════════════════════════════════════════════════════
+# INITIALIZATION
+# ════════════════════════════════════════════════════════════
+
+if __name__ == "__main__":
+    init_postgres()
+    logger.info("✅ PostgreSQL driver ready")

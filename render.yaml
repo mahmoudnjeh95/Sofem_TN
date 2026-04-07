@@ -7,21 +7,21 @@ services:
     # Source code
     repo: https://github.com/mahmoudnjeh95/Sofem_TN
     branch: main
+    
     buildCommand: |
       pip install -r backend/requirements.txt
-      python backend/apply_schema_v7.py  # Run schema migrations
-      python backend/routes/of/migrate_backfill_snapshots.py
+    
     startCommand: |
       cd backend && \
       uvicorn main:app --host 0.0.0.0 --port $PORT
     
     # Environment variables (set in Render dashboard)
+    # Database options:
+    # - Option A (MySQL): Set MYSQLHOST, MYSQLPORT, MYSQLUSER, MYSQLPASSWORD, MYSQLDATABASE
+    # - Option B (PostgreSQL/Neon): Set DATABASE_URL
     envVars:
       - key: API_ENV
         value: production
       - key: PYTHONUNBUFFERED
         value: "1"
-      - key: MYSQLHOST
-        fromDatabase:
-          name: sofem-mysql
-          property: host
+      # Add your database env vars in Render dashboard
