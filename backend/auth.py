@@ -58,6 +58,10 @@ def verify_pin(pin: str, hashed: str) -> bool:
     Supports both bcrypt (new) and SHA-256 (legacy) hashes so existing
     users can still log in while their hash is upgraded on next login.
     """
+    # Handle NULL/None hashes
+    if not hashed:
+        return False
+    
     if is_legacy_hash(hashed):
         # Legacy SHA-256 path
         return hashlib.sha256(pin.encode()).hexdigest() == hashed
