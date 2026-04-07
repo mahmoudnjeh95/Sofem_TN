@@ -13,7 +13,6 @@ Features:
 import os
 import json
 import logging
-from contextlib import contextmanager
 from typing import List, Dict, Optional, Any, Tuple
 from datetime import date, datetime
 import psycopg2
@@ -61,11 +60,10 @@ def init_postgres():
 # CONNECTION CONTEXT MANAGER
 # ════════════════════════════════════════════════════════════
 
-@contextmanager
 def get_db():
     """
-    Context manager for database connections
-    Handles connection pooling and cleanup
+    FastAPI dependency — yields a database connection
+    Handles connection pooling and cleanup automatically
     """
     if connection_pool is None:
         init_postgres()
