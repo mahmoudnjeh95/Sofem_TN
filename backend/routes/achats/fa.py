@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 def get_fa_detail(fa_id: int, db=Depends(get_db)):
     """Get FA details with frozen prices from fa_lignes (backfill for legacy FAs)."""
     fa = q(db, """
-        SELECT fa.*, bc.bc_numero, bc.fournisseur
+        SELECT fa.*, bc.numero, bc.fournisseur
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
@@ -80,7 +80,7 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
 @router.get("")
 def list_fa(db=Depends(get_db)):
     fas = serialize(q(db, """
-        SELECT fa.*, bc.bc_numero
+        SELECT fa.*, bc.numero
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         ORDER BY fa.created_at DESC
@@ -234,7 +234,7 @@ def payer_fa(fa_id: int, db=Depends(get_db)):
 @router.get("/{fa_id}/pdf")
 def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     fa = q(db, """
-        SELECT fa.*, bc.bc_numero, bc.fournisseur
+        SELECT fa.*, bc.numero, bc.fournisseur
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
