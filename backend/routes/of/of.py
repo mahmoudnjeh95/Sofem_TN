@@ -479,7 +479,7 @@ def update_of(of_id: int, data: OFUpdate,
     if deduct_stock:
         # Read BOM BEFORE opening the transaction (reads are fine outside)
         bom = q(db, """
-            SELECT ob.materiau_id, ob.quantite_requise,
+            SELECT ob.materiau_id, ob.quantite_planifiee AS quantite_requise,
                    m.nom, m.unite, m.stock_actuel
             FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
             WHERE ob.of_id = %s
@@ -497,7 +497,7 @@ def update_of(of_id: int, data: OFUpdate,
             for b in bom:
                 try:
                     avant  = float(b.get("stock_actuel") or 0)
-                    deduct = float(b.get("quantite_planifiee") or 0)
+                    deduct = float(b.get("quantite_requise") or 0)
                     apres  = max(0.0, avant - deduct)
                     exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
                         (apres, b.get("materiau_id")))
@@ -577,8 +577,8 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
 
     # Copy BOM
     for b in q(db, "SELECT * FROM of_bom WHERE of_id=%s", (of_id,)):
-        exe(db, "INSERT INTO of_bom (of_id, materiau_id, quantite_requise) VALUES (%s,%s,%s)",
-            (new_id, b["materiau_id"], b["quantite_requise"]))
+        exe(db, "INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee) VALUES (%s,%s,%s)",
+            (new_id, b["materiau_id"], b["quantite_planifiee"]))
 
     # Auto BL — race-free
     try:
