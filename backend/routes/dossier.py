@@ -81,13 +81,13 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     
     # ── BONS DE COMMANDE (Purchase Orders) ────────────────
     bcs = serialize(q(db, """
-        SELECT bc.*, da.da_numero,
+        SELECT bc.*, da.id da_id, da.da_numero,
                COALESCE(array_to_string(array_agg(DISTINCT br.br_numero::text), ', '), '') br_numeros
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         LEFT JOIN bons_reception br ON br.bc_id = bc.id
         WHERE bc.da_id IN (SELECT id FROM demandes_achat WHERE of_id = %s)
-        GROUP BY bc.id
+        GROUP BY bc.id, da.id
         ORDER BY bc.created_at DESC
     """, (of_id,)))
     

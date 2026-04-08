@@ -38,14 +38,14 @@ def get_of_full(db, of_id):
     if not of:
         return None
     of["operations"] = q(db, """
-        SELECT op.*, m.nom machine_nom, m.code machine_code,
+        SELECT op.*, m.id machine_id, m.nom machine_nom, m.code machine_code,
                COALESCE(string_agg((o2.prenom || ' ' || o2.nom), ', '), '') operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
-        GROUP BY op.id ORDER BY op.ordre, op.id
+        GROUP BY op.id, m.id ORDER BY op.ordre, op.id
     """, (of_id,))
     of["bom"] = q(db, """
         SELECT ob.*, m.nom materiau_nom, m.code materiau_code,
