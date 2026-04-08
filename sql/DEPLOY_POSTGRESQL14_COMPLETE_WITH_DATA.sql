@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS materiaux (
     prix_unitaire DECIMAL(10,3) DEFAULT 0,
     stock_actuel DECIMAL(10,2) DEFAULT 0,
     stock_minimum DECIMAL(10,2) DEFAULT 0,
+    actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
