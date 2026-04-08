@@ -234,29 +234,32 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 6.5); c.drawString(x, y0+10*mm, lbl.upper())
         c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9);   c.drawString(x, y0+5.5*mm, str(val or "-")[:28])
 
-    cell("DA N°",    da["da_numero"],         14*mm, y)
+    cell("DA N°",    da.get("da_numero", "—"),         14*mm, y)
     cell("OF N°",    da.get("of_numero"),     55*mm, y)
     cell("Client",   da.get("client_nom"),   100*mm, y)
     cell("Date",     now,                    155*mm, y)
-    cell("Quantité", da.get("of_quantite") or da["quantite"], 14*mm, y-9*mm)
-    cell("Urgence",  da["urgence"],           55*mm, y-9*mm)
-    cell("Statut",   da["statut"],           100*mm, y-9*mm)
+    cell("Quantité", str(float(da.get("of_quantite") or da.get("quantite") or 0)), 14*mm, y-9*mm)
+    cell("Urgence",  da.get("urgence", "—"),           55*mm, y-9*mm)
+    cell("Statut",   da.get("statut", "—"),           100*mm, y-9*mm)
 
     y_cur = y - 18*mm
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9); c.drawString(12*mm, y_cur+2*mm, "OBJET:")
     c.setFont("Helvetica", 9)
-    objet_txt = da.get("objet") or da["description"]
-    words = objet_txt.split()
-    lines_txt, line = [], ""
-    for w in words:
-        test = line + " " + w if line else w
-        if c.stringWidth(test, "Helvetica", 9) < (W - 28*mm):
-            line = test
-        else:
+    try:
+        objet_txt = str(da.get("objet") or da.get("description") or "—")
+        words = objet_txt.split()
+        lines_txt, line = [], ""
+        for w in words:
+            test = line + " " + w if line else w
+            if c.stringWidth(test, "Helvetica", 9) < (W - 28*mm):
+                line = test
+            else:
+                lines_txt.append(line)
+                line = w
+        if line:
             lines_txt.append(line)
-            line = w
-    if line:
-        lines_txt.append(line)
+    except (AttributeError, TypeError):
+        lines_txt = [objet_txt[:80]] if objet_txt else ["—"]
     for i, lt in enumerate(lines_txt[:3]):
         c.drawString(12*mm, y_cur-5*mm - i*5*mm, lt)
     y_cur -= 8*mm + len(lines_txt[:3]) * 5*mm
@@ -268,15 +271,15 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7.5)
         c.drawString(cols[i]*mm+1*mm, y_cur-3*mm, h)
     y_cur -= 14*mm
-    desig = da.get("materiau_nom") or da["description"]
+    desig = da.get("materiau_nom") or da.get("description", "—")
     c.setFillColor(LIGHT); c.rect(12*mm, y_cur-5*mm, W-24*mm, 7*mm, fill=1, stroke=0)
     c.setStrokeColor(BORDER); c.rect(12*mm, y_cur-5*mm, W-24*mm, 7*mm, fill=0, stroke=1)
     c.setFillColor(DARK); c.setFont("Helvetica", 8.5)
     c.drawString(cols[0]*mm+1*mm, y_cur-2*mm, desig[:50])
-    c.drawString(cols[1]*mm+1*mm, y_cur-2*mm, str(float(da["quantite"])))
-    c.drawString(cols[2]*mm+1*mm, y_cur-2*mm, da.get("materiau_unite") or da["unite"])
-    c.drawString(cols[3]*mm+1*mm, y_cur-2*mm, "-")
-    c.drawString(cols[4]*mm+1*mm, y_cur-2*mm, "-")
+    c.drawString(cols[1]*mm+1*mm, y_cur-2*mm, str(float(da.get("quantite") or 0)))
+    c.drawString(cols[2]*mm+1*mm, y_cur-2*mm, da.get("materiau_unite") or da.get("unite", "pcs"))
+    c.drawString(cols[3]*mm+1*mm, y_cur-2*mm, "—")
+    c.drawString(cols[4]*mm+1*mm, y_cur-2*mm, "—")
     for _ in range(5):
         y_cur -= 8*mm
         c.setStrokeColor(BORDER); c.setLineWidth(0.3)

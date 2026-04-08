@@ -154,11 +154,11 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawString(x, y+18*mm, lbl.upper())
         c.setFillColor(DARK); c.setFont("Helvetica-Bold", 10); c.drawString(x, y+13*mm, str(val or "—")[:30])
         c.setFillColor(GRAY); c.setFont("Helvetica", 7.5)
-        for i, line in enumerate(str(sub).split("\n")):
+        for i, line in enumerate(str(sub or "").split("\n")):
             c.drawString(x, y+8*mm-i*4*mm, line[:40])
 
-    icol("OF", bl["of_numero"], f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
-    icol("Produit", bl["produit_nom"], f"Code: {bl.get('produit_code','—')}\nQté: {bl.get('quantite','—')}", 75*mm)
+    icol("OF", bl.get("of_numero", "—"), f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
+    icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\nQté: {str(float(bl.get('quantite') or 0))}", 75*mm)
     icol("Destinataire", bl.get("destinataire","—"), bl.get("adresse","—"), 145*mm)
 
     # Items table
@@ -173,11 +173,18 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     y_cur -= 14*mm
     c.setFillColor(LIGHT); c.rect(15*mm, y_cur, W-30*mm, 8*mm, fill=1, stroke=0)
     c.setFillColor(DARK);  c.setFont("Helvetica", 8)
-    c.drawString(cols[0]+2*mm, y_cur+2.5*mm, bl["produit_nom"][:40])
-    c.drawString(cols[1]+2*mm, y_cur+2.5*mm, bl.get("produit_code", "—"))
-    c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
-    c.setFont("Helvetica-Bold", 8)
-    c.drawString(cols[3]+2*mm, y_cur+2.5*mm, str(bl.get("quantite", "—")))
+    try:
+        qty = float(bl.get("quantite") or 0)
+        c.drawString(cols[0]+2*mm, y_cur+2.5*mm, str(bl.get("produit_nom") or "—")[:40])
+        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
+        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, str(qty))
+    except (ValueError, TypeError):
+        c.drawString(cols[0]+2*mm, y_cur+2.5*mm, "—")
+        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, "—")
+        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
+        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, "—")
     c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm, y_cur, W-15*mm, y_cur)
 
     # Signature
