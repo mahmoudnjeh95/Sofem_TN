@@ -54,19 +54,19 @@ def _make_bc_br(db, da_id):
 
         bc_ligne_id = exe(db, """
             INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire)
-        VALUES (%s, %s, %s, %s, %s, %s)
-    """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite, prix))
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite, prix))
 
-    # BR — race-free
-    tmp_br = temp_numero()
-    br_id = exe(db, """
-        INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
-        VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-    """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("da_numero", "—"))))
-    br_num = finalize_number(db, "bons_reception", "br_numero", br_id, "BR", year)
+        # BR — race-free
+        tmp_br = temp_numero()
+        br_id = exe(db, """
+            INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
+            VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
+        """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("da_numero", "—"))))
+        br_num = finalize_number(db, "bons_reception", "br_numero", br_id, "BR", year)
 
-    exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
-        (br_id, bc_ligne_id))
+        exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
+            (br_id, bc_ligne_id))
     except (ValueError, TypeError, KeyError):
         logger.error(f"create_bc_br failed for DA {da_id}")
         return None
