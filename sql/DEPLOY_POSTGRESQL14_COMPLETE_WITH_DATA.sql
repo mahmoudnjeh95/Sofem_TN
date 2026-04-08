@@ -583,16 +583,16 @@ CREATE INDEX idx_da_numero ON demandes_achat(numero);
 --   test_user: PIN "1234" = SHA-256: 03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c9496fa
 -- Run after INSERT to set custom PINs: UPDATE users SET pin_hash = hash_pin('NEW_PIN') WHERE id = user_id;
 INSERT INTO users (username, email, pin_hash, nom, prenom, role) VALUES
-('admin', 'admin@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Admin', 'System', 'admin'),
-('manager', 'manager@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Mansur', 'Ahmed', 'manager'),
-('supervisor', 'supervisor@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Karim', 'Saleh', 'supervisor'),
-('operator1', 'op1@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Dupont', 'Jean', 'operator'),
-('operator2', 'op2@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Robert', 'Marc', 'operator'),
-('operator3', 'op3@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Lambert', 'Sofia', 'operator'),
-('operator4', 'op4@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Benzara', 'Karim', 'operator'),
-('quality', 'quality@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Inspection', 'Qualité', 'supervisor'),
-('purchase', 'purchase@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Purchase', 'Manager', 'manager'),
-('test_user', 'test@sofem.local', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c9496fa', 'Test', 'User', 'operator')
+('admin', 'admin@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Admin', 'System', 'ADMIN'),
+('manager', 'manager@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Mansur', 'Ahmed', 'MANAGER'),
+('supervisor', 'supervisor@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Karim', 'Saleh', 'SUPERVISOR'),
+('operator1', 'op1@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Dupont', 'Jean', 'OPERATOR'),
+('operator2', 'op2@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Robert', 'Marc', 'OPERATOR'),
+('operator3', 'op3@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Lambert', 'Sofia', 'OPERATOR'),
+('operator4', 'op4@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Benzara', 'Karim', 'OPERATOR'),
+('quality', 'quality@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Inspection', 'Qualité', 'SUPERVISOR'),
+('purchase', 'purchase@sofem.local', '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0', 'Purchase', 'Manager', 'MANAGER'),
+('test_user', 'test@sofem.local', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c9496fa', 'Test', 'User', 'OPERATOR')
 ON CONFLICT DO NOTHING;
 
 -- Operateurs
