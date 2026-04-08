@@ -21,10 +21,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
     time_local          TIME DEFAULT CURRENT_TIME,
     
     -- WHAT (Action details)
-    action_type         VARCHAR(50) NOT NULL COMMENT 'CREATE, UPDATE, DELETE, APPROVE, REJECT, etc.',
-    entity_type         VARCHAR(50) NOT NULL COMMENT 'FACTURE, OF, MATERIAU, PRODUIT, etc.',
+    action_type         VARCHAR(50) NOT NULL,
+    entity_type         VARCHAR(50) NOT NULL,
     entity_id           INTEGER,
-    entity_numero       VARCHAR(100) COMMENT 'Reference number (invoice #, OF #, etc.)',
+    entity_numero       VARCHAR(100),
     
     -- WHERE (Technical details)
     ip_address          VARCHAR(45),
@@ -32,13 +32,13 @@ CREATE TABLE IF NOT EXISTS audit_log (
     application_module  VARCHAR(100),
     
     -- BEFORE → AFTER
-    old_value           JSON COMMENT 'Previous state before change',
-    new_value           JSON COMMENT 'New state after change',
-    changes_summary     VARCHAR(500) COMMENT 'Human-readable summary of changes',
+    old_value           JSON,
+    new_value           JSON,
+    changes_summary     VARCHAR(500),
     
     -- WHY (Reason & justification)
     reason              VARCHAR(500),
-    approval_status     VARCHAR(50) COMMENT 'PENDING, APPROVED, REJECTED',
+    approval_status     VARCHAR(50),
     approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     approval_timestamp  TIMESTAMP WITH TIME ZONE,
     
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS price_history (
     id                  SERIAL PRIMARY KEY,
     
     -- Entity reference
-    entity_type         VARCHAR(50) NOT NULL COMMENT 'MATERIAU, PRODUIT',
+    entity_type         VARCHAR(50) NOT NULL,
     entity_id           INTEGER NOT NULL,
     entity_code         VARCHAR(100),
     entity_nom          VARCHAR(200),
@@ -84,14 +84,14 @@ CREATE TABLE IF NOT EXISTS price_history (
     timestamp_changement TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     
     -- Approval workflow
-    approval_status     VARCHAR(50) DEFAULT 'PENDING' COMMENT 'PENDING, APPROVED, REJECTED',
+    approval_status     VARCHAR(50) DEFAULT 'PENDING',
     approved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     approval_reason     VARCHAR(500),
     approval_timestamp  TIMESTAMP WITH TIME ZONE,
     
     -- Impact analysis
-    documents_affected  INTEGER DEFAULT 0 COMMENT 'Count of affected invoices/OFs',
-    impact_analysis_json JSON COMMENT 'Details of affected documents',
+    documents_affected  INTEGER DEFAULT 0,
+    impact_analysis_json JSON,
     
     INDEX idx_entity (entity_type, entity_id),
     INDEX idx_date (date_changement DESC),
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS document_snapshot_registry (
     id                  SERIAL PRIMARY KEY,
     
     -- Document reference
-    document_type       VARCHAR(50) NOT NULL COMMENT 'FACTURE, OF, FICHE, DEVIS',
+    document_type       VARCHAR(50) NOT NULL,
     document_id         INTEGER,
     document_numero     VARCHAR(100),
     
@@ -114,20 +114,20 @@ CREATE TABLE IF NOT EXISTS document_snapshot_registry (
     snapshot_created_by_nom VARCHAR(100),
     
     -- Data snapshots
-    products_snapshot   JSON COMMENT 'All product prices at snapshot time',
-    materials_snapshot  JSON COMMENT 'All material prices at snapshot time',
-    labor_rates_snapshot JSON COMMENT 'All labor rates at snapshot time',
+    products_snapshot   JSON,
+    materials_snapshot  JSON,
+    labor_rates_snapshot JSON,
     
     -- Immutability lock
-    is_locked           BOOLEAN DEFAULT FALSE COMMENT 'Once locked, cannot be changed',
+    is_locked           BOOLEAN DEFAULT FALSE,
     locked_at           TIMESTAMP WITH TIME ZONE,
     locked_by_user_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
     
     -- Content hash for tampering detection
-    content_hash        VARCHAR(64) COMMENT 'SHA-256 of document content for integrity check',
+    content_hash        VARCHAR(64),
     
     -- Attachment
-    snapshot_json       JSON COMMENT 'Complete snapshot of all related data',
+    snapshot_json       JSON,
     
     INDEX idx_document (document_type, document_id),
     INDEX idx_created (snapshot_created_at DESC),
@@ -163,8 +163,8 @@ CREATE TABLE IF NOT EXISTS non_conformance_log (
     id                  SERIAL PRIMARY KEY,
     
     -- Non-conformance details
-    conflict_type       VARCHAR(100) NOT NULL COMMENT 'PRICE_CHANGE_ON_LOCKED_DOC, MISSING_SNAPSHOT, etc.',
-    severity            VARCHAR(50) COMMENT 'LOW, MEDIUM, HIGH, CRITICAL',
+    conflict_type       VARCHAR(100) NOT NULL,
+    severity            VARCHAR(50),
     description         TEXT NOT NULL,
     
     -- Related entities
@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS non_conformance_log (
     affected_user_id    INTEGER,
     
     -- Resolution
-    status              VARCHAR(50) DEFAULT 'OPEN' COMMENT 'OPEN, RESOLVED, WAIVED',
+    status              VARCHAR(50) DEFAULT 'OPEN',
     resolution_note     VARCHAR(500),
     resolved_at         TIMESTAMP WITH TIME ZONE,
     resolved_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -222,7 +222,7 @@ ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS snapshot_id INTEGER REFERENC
 ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE;
 ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS locked_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS locked_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS price_snapshot_date DATE COMMENT 'Date when prices were snapshot';
+ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS price_snapshot_date DATE;
 
 -- OFs: Add snapshot references
 ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS snapshot_id INTEGER REFERENCES document_snapshot_registry(id) ON DELETE SET NULL;
