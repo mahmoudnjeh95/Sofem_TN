@@ -435,7 +435,9 @@ def update_of(of_id: int, data: OFUpdate,
                         "materiau": b.get("nom", "—"), "unite": b.get("unite", "pcs"),
                         "stock": stock, "requis": needed,
                         "manque": round(needed - stock, 3),
-                })
+                    })
+            except (ValueError, TypeError) as e:
+                logger.warning(f"Error calculating stock for material {b.get('id')}: {e}")
         if shortfalls:
             das = auto_create_das(db, of_id, of.get("produit_id"), float(of.get("quantite") or 0), [])
             exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
