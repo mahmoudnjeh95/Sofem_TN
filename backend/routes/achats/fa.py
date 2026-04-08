@@ -153,9 +153,12 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
             WHERE bcl.bc_id=%s
         """, (data.bc_id,))
         
-        ht  = sum(float(l["quantite"])*float(l["prix_snapshot"]) for l in lignes)
-        tva = round(ht*TVA_RATE/100, 3)
-        ttc = round(ht+tva, 3)
+        try:
+            ht  = sum(float(l.get("quantite") or 0)*float(l.get("prix_snapshot") or 0) for l in lignes)
+            tva = round(ht*TVA_RATE/100, 3)
+            ttc = round(ht+tva, 3)
+        except (ValueError, TypeError):
+            ht = tva = ttc = 0
         
         fa_id = exe(db, """
             INSERT INTO factures_achat
@@ -169,15 +172,18 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         # Create fa_lignes with frozen prices (immutable history)
         for l in lignes:
-            price_snapshot = float(l["prix_snapshot"])
-            amount = float(l["quantite"]) * price_snapshot
-            exe(db, """
-                INSERT INTO fa_lignes 
-                (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (fa_id, l["id"], l.get("description", ""), 
-                  l["quantite"], l.get("unite", "pcs"), 
-                  price_snapshot, amount))
+            try:
+                price_snapshot = float(l.get("prix_snapshot") or 0)
+                amount = float(l.get("quantite") or 0) * price_snapshot
+                exe(db, """
+                    INSERT INTO fa_lignes 
+                    (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """, (fa_id, l["id"], l.get("description", ""), 
+                      l.get("quantite", 0), l.get("unite", "pcs"), 
+                      price_snapshot, amount))
+            except (ValueError, TypeError):
+                pass  # Skip invalid lines
         
         log_activity(db, "CREATE", "FA", fa_id, numero,
                      user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),

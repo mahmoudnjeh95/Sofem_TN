@@ -111,7 +111,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     stock_updates = []
     for l in lignes:
         # Use commanded quantity as received if quantite_recue is 0
-        qte_recue = float(l["quantite_recue"])
+        qte_recue = float(l.get("quantite_recue") or 0)
         if qte_recue == 0:
             qte_recue = float(l.get("quantite_commandee") or 0)
             exe(db, "UPDATE br_lignes SET quantite_recue=%s WHERE id=%s",
