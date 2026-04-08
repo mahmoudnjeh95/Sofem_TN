@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS operateurs (
     nom VARCHAR(100) NOT NULL,
     prenom VARCHAR(100) NOT NULL,
     specialite VARCHAR(100),
+    role VARCHAR(50),
+    taux_horaire DECIMAL(10,3),
+    taux_piece DECIMAL(10,3),
+    type_taux VARCHAR(50),
     actif BOOLEAN DEFAULT TRUE,
     telephone VARCHAR(20),
     email VARCHAR(100),
@@ -96,9 +100,12 @@ CREATE TABLE IF NOT EXISTS bom (
 CREATE TABLE IF NOT EXISTS ordres_fabrication (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero VARCHAR(20) UNIQUE NOT NULL,
+    plan_numero VARCHAR(20),
     produit_id BIGINT NOT NULL,
     client_id BIGINT,
     quantite DECIMAL(10,2) NOT NULL,
+    quantite_realisee DECIMAL(10,2) DEFAULT 0,
+    quantite_rebutee DECIMAL(10,2) DEFAULT 0,
     priorite VARCHAR(20) DEFAULT 'NORMAL',
     statut VARCHAR(50) DEFAULT 'DRAFT',
     operateur_id BIGINT,
@@ -107,6 +114,13 @@ CREATE TABLE IF NOT EXISTS ordres_fabrication (
     date_echeance DATE NOT NULL,
     notes TEXT,
     produit_prix_snapshot DECIMAL(10,3) DEFAULT 0,
+    montant_vente_ht DECIMAL(12,2),
+    montant_vente_ttc DECIMAL(12,2),
+    tva_montant DECIMAL(12,2),
+    tva_pourcentage DECIMAL(5,2) DEFAULT 19,
+    sous_traitant VARCHAR(200),
+    sous_traitant_op VARCHAR(200),
+    sous_traitant_cout DECIMAL(12,2),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
@@ -140,6 +154,8 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
     type VARCHAR(50) NOT NULL,
     quantite DECIMAL(10,2) NOT NULL,
     motif VARCHAR(200),
+    stock_avant DECIMAL(10,2),
+    stock_apres DECIMAL(10,2),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_mouvement_materiau FOREIGN KEY (materiau_id) REFERENCES materiaux(id),
@@ -157,9 +173,12 @@ CREATE TABLE IF NOT EXISTS machines (
     type VARCHAR(100),
     marque VARCHAR(100),
     modele VARCHAR(100),
+    numero_serie VARCHAR(100),
     localisation VARCHAR(200),
+    atelier VARCHAR(100),
     date_acquisition DATE,
     etat VARCHAR(50) DEFAULT 'OPERATIONNEL',
+    statut VARCHAR(50),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -193,28 +212,42 @@ CREATE TABLE IF NOT EXISTS materiau_fournisseurs (
 
 CREATE TABLE IF NOT EXISTS controles_qualite (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cq_numero VARCHAR(20) UNIQUE,
     of_id BIGINT NOT NULL,
+    type_controle VARCHAR(100),
     date_control TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     inspecteur_id BIGINT,
+    operateur_id BIGINT,
+    statut VARCHAR(50),
     resultat VARCHAR(50),
     conformite DECIMAL(5,2),
+    quantite_controlée DECIMAL(10,2),
+    quantite_conforme DECIMAL(10,2),
+    quantite_rebut DECIMAL(10,2),
     notes TEXT,
     
     CONSTRAINT fk_cq_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE CASCADE,
-    CONSTRAINT fk_cq_inspecteur FOREIGN KEY (inspecteur_id) REFERENCES users(id)
+    CONSTRAINT fk_cq_inspecteur FOREIGN KEY (inspecteur_id) REFERENCES users(id),
+    CONSTRAINT fk_cq_operateur FOREIGN KEY (operateur_id) REFERENCES operateurs(id)
 );
 
 CREATE TABLE IF NOT EXISTS non_conformites (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nc_numero VARCHAR(20) UNIQUE,
     of_id BIGINT NOT NULL,
+    cq_id BIGINT,
+    type_defaut VARCHAR(100),
     description TEXT NOT NULL,
     severite VARCHAR(50),
+    responsable_id BIGINT,
     date_detection TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     action_corrective TEXT,
     date_resolution TIMESTAMP,
     resultat VARCHAR(50),
     
-    CONSTRAINT fk_nc_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE CASCADE
+    CONSTRAINT fk_nc_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE CASCADE,
+    CONSTRAINT fk_nc_cq FOREIGN KEY (cq_id) REFERENCES controles_qualite(id),
+    CONSTRAINT fk_nc_responsable FOREIGN KEY (responsable_id) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS ordres_maintenance (
@@ -255,15 +288,24 @@ CREATE TABLE IF NOT EXISTS demandes_achat (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero VARCHAR(20) UNIQUE NOT NULL,
     of_id BIGINT,
+    materiau_id BIGINT,
+    description VARCHAR(500),
+    objet VARCHAR(500),
     date_demande DATE DEFAULT CURRENT_DATE,
     date_besoin DATE,
     demandeur_id BIGINT,
+    valideur_id BIGINT,
+    urgence VARCHAR(50),
+    quantite DECIMAL(10,2),
+    unite VARCHAR(20),
     statut VARCHAR(50) DEFAULT 'DRAFT',
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_da_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id),
-    CONSTRAINT fk_da_demandeur FOREIGN KEY (demandeur_id) REFERENCES users(id)
+    CONSTRAINT fk_da_materiau FOREIGN KEY (materiau_id) REFERENCES materiaux(id),
+    CONSTRAINT fk_da_demandeur FOREIGN KEY (demandeur_id) REFERENCES users(id),
+    CONSTRAINT fk_da_valideur FOREIGN KEY (valideur_id) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS bons_commande (
@@ -271,15 +313,20 @@ CREATE TABLE IF NOT EXISTS bons_commande (
     numero VARCHAR(20) UNIQUE NOT NULL,
     da_id BIGINT,
     fournisseur_id BIGINT NOT NULL,
+    fournisseur TEXT,
     date_commande DATE DEFAULT CURRENT_DATE,
     date_livraison_prevue DATE,
     montant_total DECIMAL(12,2),
     statut VARCHAR(50) DEFAULT 'DRAFT',
+    cancel_reason TEXT,
+    cancelled_by BIGINT,
+    cancelled_at TIMESTAMP,
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_bc_da FOREIGN KEY (da_id) REFERENCES demandes_achat(id),
-    CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id)
+    CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id),
+    CONSTRAINT fk_bc_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS bc_lignes (
@@ -288,6 +335,7 @@ CREATE TABLE IF NOT EXISTS bc_lignes (
     materiau_id BIGINT,
     description VARCHAR(500),
     quantite DECIMAL(10,2) NOT NULL,
+    unite VARCHAR(20),
     prix_unitaire DECIMAL(10,3),
     montant DECIMAL(12,2),
     
@@ -312,12 +360,16 @@ CREATE TABLE IF NOT EXISTS bons_reception (
 CREATE TABLE IF NOT EXISTS br_lignes (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     br_id BIGINT NOT NULL,
+    bc_ligne_id BIGINT,
     materiau_id BIGINT,
     quantite_recu DECIMAL(10,2),
     quantite_conforme DECIMAL(10,2),
+    prix_unitaire DECIMAL(10,3),
+    prix_unitaire_snapshot DECIMAL(10,3),
     
     CONSTRAINT fk_brl_br FOREIGN KEY (br_id) REFERENCES bons_reception(id) ON DELETE CASCADE,
-    CONSTRAINT fk_brl_materiau FOREIGN KEY (materiau_id) REFERENCES materiaux(id)
+    CONSTRAINT fk_brl_materiau FOREIGN KEY (materiau_id) REFERENCES materiaux(id),
+    CONSTRAINT fk_brl_bc_ligne FOREIGN KEY (bc_ligne_id) REFERENCES bc_lignes(id)
 );
 
 CREATE TABLE IF NOT EXISTS factures_achat (
@@ -331,13 +383,17 @@ CREATE TABLE IF NOT EXISTS factures_achat (
     montant_ht DECIMAL(12,2),
     montant_tva DECIMAL(12,2),
     montant_ttc DECIMAL(12,2),
+    tva DECIMAL(5,2),
     statut VARCHAR(50) DEFAULT 'NEW',
+    cost_locked_at TIMESTAMP,
+    cost_locked_by BIGINT,
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_fa_bc FOREIGN KEY (bc_id) REFERENCES bons_commande(id),
     CONSTRAINT fk_fa_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id),
-    CONSTRAINT fk_fa_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id)
+    CONSTRAINT fk_fa_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id),
+    CONSTRAINT fk_fa_cost_locked_by FOREIGN KEY (cost_locked_by) REFERENCES users(id)
 );
 
 -- ════════════════════════════════════════════════════════════════════════════════
@@ -348,12 +404,18 @@ CREATE TABLE IF NOT EXISTS of_operations (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     of_id BIGINT NOT NULL,
     nom VARCHAR(200) NOT NULL,
+    machine_id BIGINT,
+    statut VARCHAR(50) DEFAULT 'PENDING',
     duree_estimee_heures DECIMAL(8,2),
     duree_reelle_heures DECIMAL(8,2),
+    duree_reelle DECIMAL(8,2),
+    debut TIMESTAMP,
+    fin TIMESTAMP,
     ordre INT,
     notes TEXT,
     
-    CONSTRAINT fk_ofop_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE CASCADE
+    CONSTRAINT fk_ofop_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ofop_machine FOREIGN KEY (machine_id) REFERENCES machines(id)
 );
 
 CREATE TABLE IF NOT EXISTS op_operateurs (
@@ -539,6 +601,8 @@ CREATE TABLE IF NOT EXISTS bons_livraison (
     client_id BIGINT,
     date_livraison DATE DEFAULT CURRENT_DATE,
     responsable_id BIGINT,
+    destinataire VARCHAR(200),
+    adresse VARCHAR(500),
     statut VARCHAR(50),
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
