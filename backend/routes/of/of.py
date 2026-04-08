@@ -467,10 +467,13 @@ def update_of(of_id: int, data: OFUpdate,
         fields.append(f"{f}=%s")
         params.append(v)
 
+    # Get settings BEFORE transaction (cannot use inside transaction)
+    deduct_stock_enabled = get_all_settings(db).get("stock_deduction_auto", True)
+    
     deduct_stock = (
         data.statut == "IN_PROGRESS"
         and of["statut"] == "APPROVED"
-        and get_all_settings(db).get("stock_deduction_auto", True)
+        and deduct_stock_enabled
     )
 
     if deduct_stock:

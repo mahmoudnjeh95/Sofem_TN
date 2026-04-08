@@ -276,11 +276,11 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7.5)
         c.drawString(cols[i]*mm+1*mm, y_cur-3*mm, h)
     y_cur -= 14*mm
-    desig = da.get("materiau_nom") or da.get("description", "—")
+    desig = da.get("materiau_nom") or da.get("description") or "—"
     c.setFillColor(LIGHT); c.rect(12*mm, y_cur-5*mm, W-24*mm, 7*mm, fill=1, stroke=0)
     c.setStrokeColor(BORDER); c.rect(12*mm, y_cur-5*mm, W-24*mm, 7*mm, fill=0, stroke=1)
     c.setFillColor(DARK); c.setFont("Helvetica", 8.5)
-    c.drawString(cols[0]*mm+1*mm, y_cur-2*mm, desig[:50])
+    c.drawString(cols[0]*mm+1*mm, y_cur-2*mm, str(desig)[:50])
     c.drawString(cols[1]*mm+1*mm, y_cur-2*mm, str(float(da.get("quantite") or 0)))
     c.drawString(cols[2]*mm+1*mm, y_cur-2*mm, da.get("materiau_unite") or da.get("unite", "pcs"))
     c.drawString(cols[3]*mm+1*mm, y_cur-2*mm, "—")
