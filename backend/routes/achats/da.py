@@ -44,12 +44,18 @@ def _make_bc_br(db, da_id):
         unite = da.get("materiau_unite") or da.get("unite", "pcs")
         # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
 
+        # ── Look up fournisseur ID from supplier name ──
+        fournisseur_obj = q(db, "SELECT id FROM fournisseurs WHERE nom=%s", (fournisseur,), fetch_one=True)
+        if not fournisseur_obj:
+            raise HTTPException(400, f"Fournisseur '{fournisseur}' non trouvé")
+        fournisseur_id = fournisseur_obj["id"]
+
         # BC — race-free
         tmp_bc = temp_numero("BC", db)
         bc_id = exe(db, """
-            INSERT INTO bons_commande (numero, fournisseur, da_id, statut, notes)
-            VALUES (%s, %s, %s, 'DRAFT', %s)
-        """, (tmp_bc, fournisseur, da_id,
+            INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, statut, notes)
+            VALUES (%s, %s, %s, %s, 'DRAFT', %s)
+        """, (tmp_bc, fournisseur_id, fournisseur, da_id,
               "Généré automatiquement depuis " + str(da.get("numero", "—"))))
         bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 

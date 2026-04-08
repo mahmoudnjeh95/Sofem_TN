@@ -67,11 +67,18 @@ def list_bc(db=Depends(get_db)):
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user)):
     year = datetime.now().year
+    
+    # ── Look up fournisseur ID from supplier name ──
+    fournisseur = q(db, "SELECT id FROM fournisseurs WHERE nom=%s", (data.fournisseur,), fetch_one=True)
+    if not fournisseur:
+        raise HTTPException(400, f"Fournisseur '{data.fournisseur}' non trouvé")
+    fournisseur_id = fournisseur["id"]
+    
     tmp = temp_numero("BC", db)
     bc_id = exe(db, """
-        INSERT INTO bons_commande (numero, fournisseur, da_id, notes)
-        VALUES (%s,%s,%s,%s)
-    """, (tmp, data.fournisseur, data.da_id, data.notes))
+        INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, notes)
+        VALUES (%s,%s,%s,%s,%s)
+    """, (tmp, fournisseur_id, data.fournisseur, data.da_id, data.notes))
     numero = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
     for l in data.lignes:
