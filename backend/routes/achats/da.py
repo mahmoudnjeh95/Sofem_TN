@@ -41,7 +41,7 @@ def _make_bc_br(db, da_id):
         fournisseur = da.get("fournisseur_nom") or "A definir"
         desig = da.get("materiau_nom") or da.get("description", "—")
         unite = da.get("materiau_unite") or da.get("unite", "pcs")
-        prix  = float(da.get("prix_unitaire") or 0)
+        # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
 
         # BC — race-free
         tmp_bc = temp_numero()
@@ -53,9 +53,9 @@ def _make_bc_br(db, da_id):
         bc_num = finalize_number(db, "bons_commande", "bc_numero", bc_id, "BC", year)
 
         bc_ligne_id = exe(db, """
-            INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite, prix))
+            INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite))
 
         # BR — race-free
         tmp_br = temp_numero()

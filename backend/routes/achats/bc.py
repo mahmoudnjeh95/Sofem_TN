@@ -55,13 +55,11 @@ def list_bc(db=Depends(get_db)):
 
     for bc in bcs:
         bc["lignes"] = lignes_by_bc.get(bc["id"], [])
-        try:
-            ht = sum(float(l.get("quantite") or 0) * float(l.get("prix_unitaire") or 0) for l in bc["lignes"])
-            bc["montant_ht"]  = round(ht, 3)
-            bc["montant_tva"] = round(ht * TVA_RATE / 100, 3)
-            bc["montant_ttc"] = round(ht * (1 + TVA_RATE / 100), 3)
-        except (ValueError, TypeError):
-            bc["montant_ht"] = bc["montant_tva"] = bc["montant_ttc"] = 0
+        # Note: Prices are entered manually in BR, not calculated from BC
+        # BCs show quantities only; pricing happens at reception (BR)
+        bc["montant_ht"] = None
+        bc["montant_tva"] = None
+        bc["montant_ttc"] = None
 
     return bcs
 
@@ -81,6 +79,7 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
             INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite)
             VALUES (%s,%s,%s,%s,%s)
         """, (bc_id, l.materiau_id, l.description, l.quantite, l.unite))
+        # Note: Prices are entered manually in BR (Bon de Réception), not in BC
 
     if data.da_id:
         exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (data.da_id,))

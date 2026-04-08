@@ -5,7 +5,7 @@ Integrates of_completed snapshot creation into OF workflow
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from datetime import datetime
-from database import get_db, q, exe, log_activity
+from database import get_db, q, exe, log_activity, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 from routes.of.of_completed import (
     create_of_completed_snapshot, 
@@ -68,12 +68,33 @@ def complete_of(
             of_id
         )
         
-        # 5. Return snapshot
+        # 5. Auto-create BL (Bon de Livraison)
+        try:
+            bl_year = datetime.now().year
+            bl_tmp = temp_numero()
+            bl_id = exe(db, """
+                INSERT INTO bons_livraison (bl_numero, of_id, date_livraison, destinataire, adresse, notes, statut)
+                VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+            """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax', 
+                   f'Auto-créé à la fin de OF #{of["numero"]}'))
+            bl_numero = finalize_number(db, "bons_livraison", "bl_numero", bl_id, "BL", bl_year)
+            log_activity(
+                db, user['id'], 'BL_AUTO_CREATED',
+                f"BL #{bl_numero} automatically created for OF #{of['numero']}",
+                bl_id
+            )
+            bl_message = f"BL #{bl_numero} automatically created"
+        except Exception as e:
+            logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+            bl_message = "BL auto-creation failed (can be created manually)"
+        
+        # 6. Return snapshot
         snapshot = get_of_completed(db, of_id)
         
         return {
             "success": True,
             "message": f"OF #{of['numero']} completed with immutable snapshot",
+            "bl_created": bl_message,
             "snapshot": snapshot,
             "timestamp": datetime.now().isoformat()
         }
