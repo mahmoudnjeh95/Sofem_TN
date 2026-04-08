@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS clients (
     telephone VARCHAR(20),
     email VARCHAR(100),
     contact_person VARCHAR(100),
+    actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -179,6 +180,7 @@ CREATE TABLE IF NOT EXISTS machines (
     date_acquisition DATE,
     etat VARCHAR(50) DEFAULT 'OPERATIONNEL',
     statut VARCHAR(50),
+    actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
