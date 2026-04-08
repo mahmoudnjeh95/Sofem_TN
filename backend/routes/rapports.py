@@ -9,17 +9,17 @@ router = APIRouter(prefix="/api/rapports", tags=["rapports"])
 @router.get("/production-mensuelle", dependencies=[Depends(require_manager_or_admin)])
 def rapport_mensuel(db=Depends(get_db)):
     return serialize(q(db, """SELECT TO_CHAR(created_at, 'YYYY-MM') mois,
-        COUNT(*) total, SUM(statut='COMPLETED') completes
+        COUNT(*) total, SUM(CASE WHEN statut='COMPLETED' THEN 1 ELSE 0 END) completes
         FROM ordres_fabrication
         WHERE created_at >= NOW() - INTERVAL '12 MONTH'
         GROUP BY TO_CHAR(created_at, 'YYYY-MM') ORDER BY mois"""))
 
 @router.get("/operateurs", dependencies=[Depends(require_manager_or_admin)])
 def rapport_operateurs(db=Depends(get_db)):
-    return serialize(q(db, """SELECT CONCAT(o.prenom,' ',o.nom) operateur, o.specialite,
-        COUNT(DISTINCT ep.of_id) total_ofs,
-        SUM(ep.statut='COMPLETED') etapes_completes,
-        ROUND(AVG(TIMESTAMPDIFF(MINUTE,ep.debut,ep.fin)),0) duree_moy_min
+    return serialize(q(db, """SELECT (o.prenom||' '||o.nom) operateur, o.specialite,
+        COUNT(DISTINCT oo.of_operation_id) total_ops,
+        SUM(CASE WHEN ep.statut='COMPLETED' THEN 1 ELSE 0 END) etapes_completes,
+        ROUND(AVG(EXTRACT(EPOCH FROM (ep.fin - ep.debut))/60),0) duree_moy_min
         FROM operateurs o
         LEFT JOIN op_operateurs oo ON oo.operateur_id = o.id
         LEFT JOIN of_operations ep ON ep.id = oo.of_operation_id

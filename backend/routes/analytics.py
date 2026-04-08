@@ -14,9 +14,9 @@ def analytics_production(db=Depends(get_db)):
         SELECT TO_CHAR(created_at, 'YYYY-MM') mois,
                TO_CHAR(MIN(created_at), 'Mon YYYY') mois_label,
                COUNT(*) total,
-               SUM(statut='COMPLETED') completes,
-               SUM(statut='CANCELLED') annules,
-               SUM(priorite='URGENT') urgents
+               SUM(CASE WHEN statut='COMPLETED' THEN 1 ELSE 0 END) completes,
+               SUM(CASE WHEN statut='CANCELLED' THEN 1 ELSE 0 END) annules,
+               SUM(CASE WHEN priorite='URGENT' THEN 1 ELSE 0 END) urgents
         FROM ordres_fabrication
         WHERE created_at >= NOW() - INTERVAL '12 MONTH'
         GROUP BY TO_CHAR(created_at, 'YYYY-MM')
@@ -62,7 +62,7 @@ def analytics_production(db=Depends(get_db)):
 
     # OF actifs par atelier
     ateliers = q(db, """
-        SELECT atelier, COUNT(*) n, SUM(statut='IN_PROGRESS') en_cours
+        SELECT atelier, COUNT(*) n, SUM(CASE WHEN statut='IN_PROGRESS' THEN 1 ELSE 0 END) en_cours
         FROM ordres_fabrication
         WHERE statut NOT IN ('COMPLETED','CANCELLED')
         GROUP BY atelier ORDER BY n DESC
@@ -160,7 +160,7 @@ def analytics_operateurs(db=Depends(get_db)):
                    COALESCE(o.role,'OPERATEUR') role,
                    o.taux_horaire, o.taux_piece, o.type_taux,
                    COUNT(DISTINCT oo.of_operation_id) total_ops,
-                   SUM(op.statut='COMPLETED') ops_terminees,
+                   SUM(CASE WHEN op.statut='COMPLETED' THEN 1 ELSE 0 END) ops_terminees,
                    SUM(op.duree_reelle) duree_totale_min,
                    COUNT(DISTINCT of2.id) ofs_impliques
             FROM operateurs o
@@ -222,10 +222,10 @@ def analytics_qualite(db=Depends(get_db)):
             SELECT TO_CHAR(date_controle, 'YYYY-MM') mois,
                    TO_CHAR(MIN(date_controle), 'Mon YYYY') mois_label,
                    COUNT(*) total,
-                   SUM(statut='CONFORME') conformes,
+                   SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END) conformes,
                    SUM(quantite_rebut) total_rebut,
                    SUM(quantite_controlée) total_controlees,
-                   ROUND(SUM(statut='CONFORME')/COUNT(*)*100,1) taux
+                   ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC/COUNT(*)*100,1) taux
             FROM controles_qualite
             WHERE date_controle >= CURRENT_DATE - INTERVAL '6 MONTH'
             GROUP BY TO_CHAR(date_controle, 'YYYY-MM')
@@ -264,8 +264,8 @@ def analytics_qualite(db=Depends(get_db)):
         kpis = q(db, """
             SELECT
               COUNT(*) total_cq,
-              SUM(statut='CONFORME') conformes,
-              ROUND(SUM(statut='CONFORME')/NULLIF(COUNT(*),0)*100,1) taux_global,
+              SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END) conformes,
+              ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC/NULLIF(COUNT(*),0)*100,1) taux_global,
               SUM(quantite_rebut) total_rebut,
               SUM(quantite_controlée) total_controlees
             FROM controles_qualite
@@ -274,8 +274,8 @@ def analytics_qualite(db=Depends(get_db)):
         nc_kpis = q(db, """
             SELECT
               COUNT(*) total_nc,
-              SUM(statut='OUVERTE') ouvertes,
-              SUM(gravite='CRITIQUE' AND statut!='CLOTUREE') critiques
+              SUM(CASE WHEN statut='OUVERTE' THEN 1 ELSE 0 END) ouvertes,
+              SUM(CASE WHEN gravite='CRITIQUE' AND statut!='CLOTUREE' THEN 1 ELSE 0 END) critiques
             FROM non_conformites
         """, fetch_one=True)
 

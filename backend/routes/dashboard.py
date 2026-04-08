@@ -67,8 +67,8 @@ def dashboard_operator(operateur_id: int, db=Depends(get_db)):
     # Single aggregated query for operator stats
     row = q(db, """
         SELECT
-            SUM(o.statut = 'IN_PROGRESS')              AS mes_ops_actifs,
-            SUM(o.statut = 'COMPLETED')                AS termines,
+            COALESCE(SUM(CASE WHEN o.statut = 'IN_PROGRESS' THEN 1 ELSE 0 END), 0)   AS mes_ops_actifs,
+            COALESCE(SUM(CASE WHEN o.statut = 'COMPLETED' THEN 1 ELSE 0 END), 0)     AS termines,
             COUNT(DISTINCT o.id)                       AS total
         FROM op_operateurs oo
         JOIN of_operations op ON op.id = oo.of_operation_id
