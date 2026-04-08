@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS users (
     pin_hash VARCHAR(255),
     nom VARCHAR(100),
     prenom VARCHAR(100),
-    role VARCHAR(50) DEFAULT 'operator',
+    role VARCHAR(50) DEFAULT 'OPERATOR',
+    operateur_id BIGINT,
     actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS ordres_fabrication (
     priorite VARCHAR(20) DEFAULT 'NORMAL',
     statut VARCHAR(50) DEFAULT 'DRAFT',
     operateur_id BIGINT,
+    chef_projet_id BIGINT,
     atelier VARCHAR(50),
     date_echeance DATE NOT NULL,
     notes TEXT,
@@ -107,7 +109,8 @@ CREATE TABLE IF NOT EXISTS ordres_fabrication (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id),
-    CONSTRAINT fk_of_operateur FOREIGN KEY (operateur_id) REFERENCES operateurs(id)
+    CONSTRAINT fk_of_operateur FOREIGN KEY (operateur_id) REFERENCES operateurs(id),
+    CONSTRAINT fk_of_chef_projet FOREIGN KEY (chef_projet_id) REFERENCES operateurs(id)
 );
 
 -- Étapes de production (Production steps per OF)
