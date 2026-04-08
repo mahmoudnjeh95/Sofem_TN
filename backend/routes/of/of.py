@@ -1,6 +1,7 @@
-"""SOFEM MES v6.0 — OF Core (patched)"""
+"""SOFEM MES v10.0 — OF Core with ISO 9001 Snapshots & Audit Logging"""
 
 import logging
+import json
 _logger = logging.getLogger("sofem-of")
 from datetime import datetime
 from typing import Optional
@@ -8,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, lock_document, check_document_locked
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
@@ -236,7 +237,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 # ── CREATE OF ─────────────────────────────────────────────
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_of(data: OFCreate, db=Depends(get_db)):
+def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)):
     year = datetime.now().year
 
     # Get product info (including current price for snapshot)
@@ -363,6 +364,29 @@ def create_of(data: OFCreate, db=Depends(get_db)):
         logger.info(f"OF {numero}: Invoice snapshot saved with estimated costs - Material: {estimated_material_cost}, Labor: {estimated_labor_cost}")
     except Exception as e:
         logger.warning(f"Failed to save invoice snapshot for OF {of_id}: {e}")
+    
+    # ─ ISO 9001: Log OF creation ──────────────────────────────────────────
+    user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip() if user else "SYSTEM"
+    log_activity(
+        db,
+        action='CREATE',
+        entity_type='OF',
+        entity_id=of_id,
+        entity_numero=numero,
+        user_id=user.get("id") if user else None,
+        user_nom=user_nom,
+        new_value={
+            'produit': produit.get('nom'),
+            'quantite': data.quantite,
+            'priorite': data.priorite,
+            'prix_snapshot': float(produit_prix_snapshot),
+            'estimated_margin': float(estimated_margin),
+            'margin_pct': float(margin_pct)
+        },
+        changes_summary=f"OF {numero} créé pour {produit.get('nom')} qty={data.quantite}",
+        reason='Normal OF creation',
+        application_module='OF.CREATE'
+    )
 
     return {
         "id": of_id,

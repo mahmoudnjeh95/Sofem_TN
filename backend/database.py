@@ -20,6 +20,11 @@ from database_postgres import (
     cancel_document,
     soft_delete,
     log_activity,
+    log_price_change,
+    create_document_snapshot,
+    get_price_at_date,
+    lock_document,
+    check_document_locked,
     get_margin_stats,
     get_material_usage,
 )
@@ -44,6 +49,11 @@ __all__ = [
     'cancel_document',
     'soft_delete',
     'log_activity',
+    'log_price_change',
+    'create_document_snapshot',
+    'get_price_at_date',
+    'lock_document',
+    'check_document_locked',
     'get_margin_stats',
     'get_material_usage',
 ]

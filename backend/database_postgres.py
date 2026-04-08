@@ -14,9 +14,10 @@ import os
 import json
 import logging
 from typing import List, Dict, Optional, Any, Tuple
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import psycopg2
 from psycopg2 import pool, extras, Error
+from decimal import Decimal
 from dotenv import load_dotenv
 
 logger = logging.getLogger("sofem-postgres")
@@ -282,21 +283,243 @@ def soft_delete(db, table: str, record_id: int, reason: str = ""):
     logger.warning(f"Could not soft-delete {table} #{record_id} - no deletion column found")
     return False
 
-def log_activity(db, action: str, entity_id: int = None, entity_type: str = "DOCUMENT"):
+def log_activity(db, action: str = None, entity_type: str = None, entity_id: int = None,
+                 entity_numero: str = None, user_id: int = None, user_nom: str = None,
+                 user_role: str = None, user_email: str = None, ip_address: str = None,
+                 old_value: Dict = None, new_value: Dict = None, changes_summary: str = None,
+                 reason: str = None, application_module: str = None, user_agent: str = None):
     """
-    Log activity for audit trail
-    Creates entry in activity_log or similar table
+    ISO 9001 Compliant Activity Logging
+    Records: WHO, WHEN, WHAT, WHERE, WHY
+    
+    Supports both legacy and new signature for backward compatibility
+    Legacy: log_activity(db, action, entity_id, entity_type)
+    ISO 9001: log_activity(db, action=..., entity_type=..., user_id=..., old_value=..., etc.)
     """
     try:
-        # Try to insert into activity_log if it exists
+        # Insert into ISO 9001 audit_log table
         query = """
-        INSERT INTO activity_log (action, entity_id, entity_type, created_at)
-        VALUES (%s, %s, %s, NOW())
+        INSERT INTO audit_log 
+        (action_type, entity_type, entity_id, entity_numero, 
+         user_id, user_nom, user_email, user_role,
+         ip_address, application_module, user_agent,
+         old_value, new_value, changes_summary, reason,
+         timestamp_utc, date_local)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), CURRENT_DATE)
         """
-        exe(db, query, (action, entity_id, entity_type))
-    except:
-        # If table doesn't exist, just log to application log
-        logger.info(f"Activity: {action} (entity_id: {entity_id})")
+        
+        # Convert dicts to JSON strings
+        old_val_json = json.dumps(old_value) if old_value else None
+        new_val_json = json.dumps(new_value) if new_value else None
+        
+        exe(db, query, (
+            action or 'UNKNOWN',
+            entity_type or 'DOCUMENT',
+            entity_id,
+            entity_numero,
+            user_id,
+            user_nom,
+            user_email,
+            user_role,
+            ip_address,
+            application_module,
+            user_agent,
+            old_val_json,
+            new_val_json,
+            changes_summary,
+            reason
+        ))
+        
+        logger.info(f"✅ Audit log: {action} on {entity_type}#{entity_id} by {user_nom}")
+        
+    except Exception as e:
+        logger.warning(f"⚠️ Could not log activity: {e}")
+        # Always fall back to application log so audit is not lost
+        logger.info(f"Activity: {action} | Entity: {entity_type}#{entity_id} | User: {user_nom}")
+
+def log_price_change(db, entity_type: str, entity_id: int, entity_code: str, entity_nom: str,
+                    price_ancien: float, price_nouveau: float, 
+                    user_id: int, user_nom: str, reason: str = None):
+    """
+    Log a price change with full traceability for cost integrity
+    
+    Args:
+        entity_type: 'MATERIAU' or 'PRODUIT'
+        entity_id: Product/Material ID
+        price_ancien: Old price
+        price_nouveau: New price
+        user_id: User making the change
+        reason: Why the price changed
+    """
+    try:
+        # Calculate impact
+        difference = price_nouveau - price_ancien
+        percentage = (difference / price_ancien * 100) if price_ancien > 0 else 0
+        
+        query = """
+        INSERT INTO price_history
+        (entity_type, entity_id, entity_code, entity_nom,
+         price_ancien, price_nouveau, 
+         changed_by_user_id, changed_by_nom, reason_change,
+         date_changement, timestamp_changement)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_DATE, NOW())
+        """
+        
+        exe(db, query, (
+            entity_type, entity_id, entity_code, entity_nom,
+            price_ancien, price_nouveau,
+            user_id, user_nom, reason
+        ))
+        
+        logger.info(f"✅ Price change logged: {entity_type} {entity_code} {price_ancien}→{price_nouveau} ({percentage:+.1f}%) by {user_nom}")
+        
+    except Exception as e:
+        logger.error(f"❌ Price history logging failed: {e}")
+        raise
+
+def create_document_snapshot(db, document_type: str, document_id: int, document_numero: str,
+                            user_id: int, user_nom: str, 
+                            products_snapshot: Dict = None,
+                            materials_snapshot: Dict = None,
+                            labor_rates_snapshot: Dict = None,
+                            snapshot_json: Dict = None) -> int:
+    """
+    Create an immutable snapshot of prices and rates at document creation time
+    Returns snapshot_id for reference
+    
+    This prevents price changes from affecting historical documents
+    """
+    try:
+        query = """
+        INSERT INTO document_snapshot_registry
+        (document_type, document_id, document_numero,
+         snapshot_created_at, snapshot_created_by_id, snapshot_created_by_nom,
+         products_snapshot, materials_snapshot, labor_rates_snapshot,
+         snapshot_json, is_locked)
+        VALUES (%s, %s, %s, NOW(), %s, %s, %s, %s, %s, %s, TRUE)
+        RETURNING id
+        """
+        
+        products_json = json.dumps(products_snapshot) if products_snapshot else None
+        materials_json = json.dumps(materials_snapshot) if materials_snapshot else None
+        labor_json = json.dumps(labor_rates_snapshot) if labor_rates_snapshot else None
+        snapshot_json_str = json.dumps(snapshot_json) if snapshot_json else None
+        
+        cursor = db.cursor()
+        cursor.execute(query, (
+            document_type, document_id, document_numero,
+            user_id, user_nom,
+            products_json, materials_json, labor_json,
+            snapshot_json_str
+        ))
+        
+        result = cursor.fetchone()
+        snapshot_id = result[0] if result else None
+        db.commit()
+        
+        logger.info(f"✅ Document snapshot created: {document_type}#{document_id} (snapshot_id={snapshot_id})")
+        return snapshot_id
+        
+    except Exception as e:
+        logger.error(f"❌ Snapshot creation failed: {e}")
+        raise
+
+def get_price_at_date(db, entity_type: str, entity_id: int, reference_date: date) -> float:
+    """
+    Get the price of a product/material as it was on a specific date
+    Used to ensure old documents reference correct historical prices
+    """
+    try:
+        query = """
+        SELECT price_ancien
+        FROM price_history
+        WHERE entity_type = %s 
+        AND entity_id = %s
+        AND date_changement >= %s
+        ORDER BY date_changement ASC
+        LIMIT 1
+        """
+        
+        result = q(db, query, (entity_type, entity_id, reference_date), fetch_one=True)
+        if result:
+            return float(result['price_ancien'])
+        
+        # Fallback: get current price
+        if entity_type == 'PRODUIT':
+            prod = q(db, "SELECT prix_vente_ht FROM produits WHERE id=%s", (entity_id,), fetch_one=True)
+            return float(prod['prix_vente_ht']) if prod else 0
+        elif entity_type == 'MATERIAU':
+            mat = q(db, "SELECT prix_unitaire FROM materiaux WHERE id=%s", (entity_id,), fetch_one=True)
+            return float(mat['prix_unitaire']) if mat else 0
+            
+    except Exception as e:
+        logger.warning(f"⚠️ Could not get price at date: {e}")
+        return 0
+
+def lock_document(db, document_type: str, document_id: int, 
+                 user_id: int, user_nom: str):
+    """
+    Lock a document to prevent price changes from affecting it
+    Once locked, prices cannot be changed retroactively
+    """
+    try:
+        table_map = {
+            'FACTURE': 'factures_achat',
+            'OF': 'ordres_fabrication',
+            'FICHE': 'ordres_fabrication'
+        }
+        
+        table = table_map.get(document_type, None)
+        if not table:
+            raise ValueError(f"Unknown document type: {document_type}")
+        
+        query = f"""
+        UPDATE {table}
+        SET is_locked = TRUE, locked_at = NOW(), locked_by_user_id = %s
+        WHERE id = %s
+        """
+        
+        exe(db, query, (user_id, document_id))
+        
+        log_activity(
+            db,
+            action='DOCUMENT_LOCKED',
+            entity_type=document_type,
+            entity_id=document_id,
+            user_id=user_id,
+            user_nom=user_nom,
+            reason='Price immutability lock'
+        )
+        
+        logger.info(f"✅ Document locked: {document_type}#{document_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ Document lock failed: {e}")
+        raise
+
+def check_document_locked(db, document_type: str, document_id: int) -> bool:
+    """
+    Check if a document is locked (immutable)
+    Returns True if locked
+    """
+    try:
+        table_map = {
+            'FACTURE': 'factures_achat',
+            'OF': 'ordres_fabrication'
+        }
+        
+        table = table_map.get(document_type)
+        if not table:
+            return False
+        
+        query = f"SELECT is_locked FROM {table} WHERE id = %s"
+        result = q(db, query, (document_id,), fetch_one=True)
+        
+        return result['is_locked'] if result else False
+        
+    except Exception as e:
+        logger.warning(f"⚠️ Could not check lock status: {e}")
+        return False
 
 # ════════════════════════════════════════════════════════════
 # ANALYTICS QUERIES

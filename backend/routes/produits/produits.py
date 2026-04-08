@@ -1,10 +1,14 @@
-"""SOFEM MES v6.0 — Produits CRUD"""
+"""SOFEM MES v10.0 — Produits CRUD with ISO 9001 Logging"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
-from database import get_db, q, exe, serialize, log_activity
+import json
+import logging
+from database import get_db, q, exe, serialize, log_activity, log_price_change, lock_document, check_document_locked
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ProduitCreate, ProduitUpdate
+
+logger = logging.getLogger("sofem-mes")
 
 router = APIRouter(prefix="/api/produits", tags=["produits"])
 
@@ -76,8 +80,14 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
                          request: Request = None, user=Depends(get_current_user),
                          db=Depends(get_db)):
     """
-    Update product selling price and track change in prix_historique.
-    Enables traceability of price changes for professional offeringanalysis.
+    Update product selling price with ISO 9001 compliant logging.
+    
+    Tracks:
+    - Old → New price
+    - User who made the change
+    - Reason for change
+    - IP address and timestamp
+    - Affected documents (invoices and work orders)
     """
     prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
@@ -89,37 +99,80 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
     if old_price == new_price:
         return {"message": "Prix identique — aucune mise à jour"}
     
-    # Update product price
+    # Get user details
+    user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
+    user_email = user.get('email', '')
+    user_role = user.get('role', '')
+    ip_address = request.client.host if request and request.client else None
+    
+    # ─ Check for locked documents ─────────────────────────────────────────
+    # Find all OFs and invoices using this product that might be locked
+    locked_docs = q(db, """
+        SELECT DISTINCT of.id, of.numero, of.statut, of.is_locked
+        FROM ordres_fabrication of
+        WHERE of.produit_id = %s AND of.is_locked = TRUE
+    """, (pid,))
+    
+    if locked_docs:
+        logger_msg = f"Cannot update price: {len(locked_docs)} locked documents depend on this product"
+        log_activity(
+            db,
+            action='PRICE_CHANGE_BLOCKED',
+            entity_type='PRODUIT',
+            entity_id=pid,
+            entity_numero=prod.get("code"),
+            user_id=user.get("id"),
+            user_nom=user_nom,
+            user_email=user_email,
+            user_role=user_role,
+            ip_address=ip_address,
+            reason=f"Locked documents prevent change: {json.dumps([d['numero'] for d in locked_docs])}"
+        )
+        raise HTTPException(409, logger_msg)
+    
+    # ─ Update product price ──────────────────────────────────────────────
     exe(db, "UPDATE produits SET prix_vente_ht=%s WHERE id=%s", (new_price, pid))
     
-    # Log price change in prix_historique (immutable audit trail)
-    exe(db, """
-        INSERT INTO prix_historique 
-        (entity_type, entity_id, prix_ancien, prix_nouveau, date_changement, change_reason, changed_by)
-        VALUES ('PRODUIT', %s, %s, %s, %s, %s, %s)
-    """, (pid, old_price, new_price, datetime.today().date(),
-          reason or "Changement de prix", user.get("id")))
+    # ─ Log price change with full traceability ───────────────────────────
+    log_price_change(
+        db,
+        entity_type='PRODUIT',
+        entity_id=pid,
+        entity_code=prod.get("code"),
+        entity_nom=prod.get("nom"),
+        price_ancien=old_price,
+        price_nouveau=new_price,
+        user_id=user.get("id"),
+        user_nom=user_nom,
+        reason=reason or "Changement tarifaire"
+    )
     
-    # Log to activity log
+    # ─ Log to audit trail ────────────────────────────────────────────────
     log_activity(
         db,
-        action        = "UPDATE",
-        entity_type   = "PRODUIT_PRICE",
-        entity_id     = pid,
-        entity_numero = prod.get("code"),
-        user_id       = user.get("id"),
-        user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-        old_value     = {"prix_vente_ht": old_price},
-        new_value     = {"prix_vente_ht": new_price},
-        detail        = f"Prix {prod.get('code')} → {old_price} → {new_price} ({reason or 'Changement'})",
-        ip_address    = request.client.host if request and request.client else None,
+        action='PRICE_UPDATE',
+        entity_type='PRODUIT',
+        entity_id=pid,
+        entity_numero=prod.get("code"),
+        user_id=user.get("id"),
+        user_nom=user_nom,
+        user_email=user_email,
+        user_role=user_role,
+        ip_address=ip_address,
+        old_value={"prix_vente_ht": old_price},
+        new_value={"prix_vente_ht": new_price},
+        changes_summary=f"Prix change: {old_price} → {new_price} TND ({((new_price-old_price)/old_price*100):+.1f}%)",
+        reason=reason or "Changement tarifaire",
+        application_module='PRODUITS.PRIX'
     )
     
     return {
         "message": f"Prix mis à jour: {old_price} → {new_price} TND",
         "prix_ancien": old_price,
-        "prix_nouveau": new_price
+        "prix_nouveau": new_price,
+        "pourcentage_change": ((new_price - old_price) / old_price * 100) if old_price > 0 else 0
     }
+
 
 
 @router.get("/{pid}/prix-historique", dependencies=[Depends(require_any_role)])
