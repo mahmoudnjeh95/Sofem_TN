@@ -37,7 +37,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         raise HTTPException(400, "Fiche disponible uniquement pour les OFs terminés")
 
     ops = q(db, """
-        SELECT op.*, m.id machine_id, m.nom machine_nom,
+        SELECT op.*, op.nom AS operation_nom, m.id machine_id, m.nom machine_nom,
                COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom)), ', '), '') operateurs_noms,
                COALESCE(array_to_string(array_agg(DISTINCT o2.taux_horaire::text), ','), '') taux_horaires,
                COALESCE(array_to_string(array_agg(DISTINCT o2.taux_piece::text), ','), '') taux_pieces,
