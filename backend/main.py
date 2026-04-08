@@ -61,7 +61,8 @@ app = FastAPI(title="SOFEM MES API v6.0", version="6.0.0",
               description="Manufacturing Execution System — SOFEM Sfax · SMARTMOVE")
 
 # ── Security Middleware ────────────────────────────────────
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(","))
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("ALLOWED_HOSTS", 
+    "localhost,127.0.0.1,sofem-tn.onrender.com").split(","))
 
 app.add_middleware(CORSMiddleware, 
                    allow_origins=ALLOWED_ORIGINS,
