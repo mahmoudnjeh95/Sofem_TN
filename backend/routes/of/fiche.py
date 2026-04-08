@@ -187,7 +187,8 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
             if tt == "HORAIRE": cost = total_h * th
             elif tt == "PIECE":  cost = mult * tp
             else: cost = total_h * th + mult * tp
-        except: pass
+        except (ValueError, IndexError) as e:
+            logger.warning(f"Error calculating operation cost: {e}")
         total_mo_cost += cost
 
         bg = LIGHT if idx % 2 == 0 else WHITE

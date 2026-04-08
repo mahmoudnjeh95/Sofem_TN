@@ -78,7 +78,8 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 try:
                     dur = int((datetime.now() - op["debut"]).total_seconds() / 60)
                     fields.append("duree_reelle=%s"); params.append(dur)
-                except: pass
+                except (TypeError, AttributeError) as e:
+                    logger.warning(f"Error calculating operation duration: {e}")
 
     if fields:
         params.append(op_id)

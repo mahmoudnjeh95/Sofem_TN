@@ -69,7 +69,8 @@ def get_notifications(db=Depends(get_db)):
                 "title": f"{das['n']} demande(s) achat en attente",
                 "detail": "À approuver dans Achats → DAs",
             })
-    except: pass
+    except Exception as e:
+        logger.error(f"Error checking DAs: {e}")
 
     # BRs en attente de réception
     try:
@@ -80,7 +81,8 @@ def get_notifications(db=Depends(get_db)):
                 "title": f"{brs['n']} bon(s) de réception en attente",
                 "detail": "Confirmer la réception dans Achats → BRs",
             })
-    except: pass
+    except Exception as e:
+        logger.error(f"Error checking BRs: {e}")
 
     return {
         "total":   len(notifs),
@@ -198,5 +200,6 @@ def log_activity_endpoint(
             reason        = data.get('reason'),
             detail        = data.get('detail'),
         )
-    except: pass
+    except Exception as e:
+        logger.error(f"Error logging activity: {e}")
     return {"ok": True}

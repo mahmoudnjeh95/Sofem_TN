@@ -12,8 +12,10 @@ def next_code(db) -> str:
     rows = q(db, "SELECT code FROM clients WHERE code LIKE 'CLT-%' ORDER BY id DESC LIMIT 1")
     last = 0
     if rows:
-        try: last = int(rows[0]["code"].split("-")[-1])
-        except: pass
+        try:
+            last = int(rows[0]["code"].split("-")[-1])
+        except (ValueError, IndexError) as e:
+            logger.warning(f"Failed to parse client code: {e}")
     return f"CLT-{str(last+1).zfill(3)}"
 
 

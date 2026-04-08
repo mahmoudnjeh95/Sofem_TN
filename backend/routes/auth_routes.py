@@ -18,14 +18,14 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 @router.post("/login")
 def login(data: PINLogin, db=Depends(get_db)):
     users = q(db, "SELECT * FROM users WHERE actif=TRUE")
-    logger.info(f"🔍 Login attempt with PIN: {data.pin}")
-    logger.info(f"📊 Total active users: {len(users) if users else 0}")
+    logger.info("Login attempt received")
+    logger.debug(f"Active users count: {len(users) if users else 0}")
     
     matched = None
     for u in users:
         username = u.get("username", "unknown")
         pin_hash = u.get("pin_hash")
-        logger.info(f"  Checking user '{username}': pin_hash={'SET' if pin_hash else 'NULL'}")
+        logger.debug(f"Checking user '{username}': has_pin_hash={bool(pin_hash)}")
         
         if pin_hash and verify_pin(data.pin, pin_hash):
             matched = u

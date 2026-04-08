@@ -103,14 +103,15 @@ def create_token(user_id: int, role: str, nom: str, prenom: str,
 def decode_token(token: str) -> dict:
     try:
         decoded = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        print(f"DEBUG: Token decoded successfully for user {decoded.get('sub')}")
+        logger.debug(f"Token decoded successfully for user {decoded.get('sub')}")
         return decoded
     except jwt.ExpiredSignatureError:
-        print(f"DEBUG: Token expired")
+        logger.warning("Token expired")
         raise HTTPException(401, "Session expirée — reconnectez-vous")
     except jwt.InvalidTokenError as e:
-        print(f"DEBUG: Invalid token: {str(e)}")
+        logger.warning(f"Invalid token: {str(e)}")
         raise HTTPException(401, "Token invalide")
+
 
 
 # ── Dependencies ──────────────────────────────────────────
