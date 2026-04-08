@@ -4,6 +4,7 @@ import os, logging
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 # PostgreSQL 14 driver (Neon compatible)
@@ -59,11 +60,29 @@ ALLOWED_ORIGINS = os.environ.get("ALLOWED_ORIGINS",
 app = FastAPI(title="SOFEM MES API v6.0", version="6.0.0",
               description="Manufacturing Execution System — SOFEM Sfax · SMARTMOVE")
 
+# ── Security Middleware ────────────────────────────────────
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(","))
+
 app.add_middleware(CORSMiddleware, 
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                    allow_headers=["Content-Type", "Authorization"])
+
+# Add security headers via custom middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 @app.on_event("startup")
 def startup():
