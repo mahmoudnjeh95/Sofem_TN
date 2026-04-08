@@ -65,7 +65,7 @@ def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db)):
         exe(db, """
             INSERT INTO settings (cle, valeur)
             VALUES (%s, %s)
-            ON DUPLICATE KEY UPDATE valeur = %s, updated_at = CURRENT_TIMESTAMP
+            ON CONFLICT (cle) DO UPDATE SET valeur = %s, updated_at = CURRENT_TIMESTAMP
         """, (cle, str_val, str_val))
     return {"message": f"{len(data.settings)} paramètre(s) mis à jour"}
 
@@ -75,6 +75,6 @@ def update_setting(cle: str, data: SettingUpdate, db=Depends(get_db)):
     exe(db, """
         INSERT INTO settings (cle, valeur)
         VALUES (%s, %s)
-        ON DUPLICATE KEY UPDATE valeur = %s, updated_at = CURRENT_TIMESTAMP
+        ON CONFLICT (cle) DO UPDATE SET valeur = %s, updated_at = CURRENT_TIMESTAMP
     """, (cle, data.valeur, data.valeur))
     return {"message": "Paramètre mis à jour"}

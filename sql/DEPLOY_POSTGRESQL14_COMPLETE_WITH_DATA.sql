@@ -12,7 +12,8 @@
 -- PART 1: CORE TABLES (v2 base schema)
 -- ════════════════════════════════════════════════════════════════════════════════
 DROP SCHEMA public CASCADE; 
-CREATE SCHEMA public
+CREATE SCHEMA public;
+
 -- Users table (for authentication & audit)
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

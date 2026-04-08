@@ -163,12 +163,12 @@ def capture_of_snapshot(db, of_id, user_id=None):
         
         exe(db, """
             INSERT INTO of_invoice_snapshot 
-            (order_id, of_numero, snapshot_json, total_cost, created_by)
+            (of_id, of_numero, snapshot_json, total_cost, created_by)
             VALUES (%s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE
-                snapshot_json = VALUES(snapshot_json),
-                total_cost = VALUES(total_cost),
-                created_at = NOW()
+            ON CONFLICT (of_id) DO UPDATE SET
+                snapshot_json = EXCLUDED.snapshot_json,
+                total_cost = EXCLUDED.total_cost,
+                created_at = CURRENT_TIMESTAMP
         """, (of_id, of_numero, snapshot_json, total_cost, user_id))
         
         logger.info(f"✓ Snapshot captured for OF {of_numero}: "

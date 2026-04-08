@@ -46,9 +46,10 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
             price_snapshot = float(l["prix_snapshot"] or 0)
             amount = float(l["quantite"]) * price_snapshot
             exe(db, """
-                INSERT IGNORE INTO fa_lignes 
+                INSERT INTO fa_lignes 
                 (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
             """, (fa_id, l["id"], l.get("description", ""), 
                   l["quantite"], l.get("unite", "pcs"), 
                   price_snapshot, amount))
@@ -104,9 +105,10 @@ def list_fa(db=Depends(get_db)):
                 price_snapshot = float(l["prix_snapshot"] or 0)
                 amount = float(l["quantite"]) * price_snapshot
                 exe(db, """
-                    INSERT IGNORE INTO fa_lignes 
+                    INSERT INTO fa_lignes 
                     (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
                     VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
                 """, (fa_id, l["id"], l.get("description", ""), 
                       l["quantite"], l.get("unite", "pcs"), 
                       price_snapshot, amount))
