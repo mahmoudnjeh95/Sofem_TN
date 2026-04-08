@@ -38,7 +38,7 @@ def get_of_full(db, of_id):
         return None
     of["operations"] = q(db, """
         SELECT op.*, m.nom machine_nom, m.code machine_code,
-               GROUP_CONCAT(CONCAT(o2.prenom,' ',o2.nom) SEPARATOR ', ') operateurs_noms
+               COALESCE(string_agg(CONCAT(o2.prenom,' ',o2.nom), ', '), '') operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
@@ -144,10 +144,8 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
                m.nom machine_nom,
                COALESCE(
-                   GROUP_CONCAT(
-                       DISTINCT CONCAT(o2.prenom,' ',o2.nom)
-                       ORDER BY o2.nom SEPARATOR ', '
-                   ), ''
+                   string_agg(DISTINCT CONCAT(o2.prenom,' ',o2.nom) ORDER BY o2.nom, ', '),
+                   ''
                ) operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
@@ -201,9 +199,9 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 
         ops = q(db, """
             SELECT op.duree_reelle, op.operation_nom,
-                   GROUP_CONCAT(o2.taux_horaire SEPARATOR ',') taux_h,
-                   GROUP_CONCAT(o2.taux_piece   SEPARATOR ',') taux_p,
-                   GROUP_CONCAT(o2.type_taux    SEPARATOR ',') type_t
+                   COALESCE(string_agg(o2.taux_horaire::text, ','), '') taux_h,
+                   COALESCE(string_agg(o2.taux_piece::text, ','), '') taux_p,
+                   COALESCE(string_agg(o2.type_taux::text, ','), '') type_t
             FROM of_operations op
             LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
             LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id

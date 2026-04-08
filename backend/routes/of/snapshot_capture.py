@@ -88,7 +88,7 @@ def capture_of_snapshot(db, of_id, user_id=None):
         # ─── 3. Gather Operations Data ────────────────────────────
         ops_data = q(db, """
             SELECT o.id, o.operation_nom, o.duree_reelle,
-                   GROUP_CONCAT(DISTINCT op.taux_horaire SEPARATOR ',') taux_horaire_list
+                   COALESCE(string_agg(DISTINCT op.taux_horaire::text, ','), '') taux_horaire_list
             FROM of_operations o
             LEFT JOIN op_operateurs oo ON oo.operation_id = o.id
             LEFT JOIN operateurs op ON op.id = oo.operateur_id

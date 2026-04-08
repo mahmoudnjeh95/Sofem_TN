@@ -38,7 +38,7 @@ def get_of_data(of_id, db):
     if not of: raise HTTPException(404, f"OF {of_id} non trouvé")
     of["etapes"] = q(db, """
             SELECT op2.operation_nom etape, op2.statut,
-                   GROUP_CONCAT(CONCAT(o2.prenom,' ',o2.nom) SEPARATOR ', ') operateur_nom,
+                   COALESCE(string_agg(CONCAT(o2.prenom,' ',o2.nom), ', '), '') operateur_nom,
                    op2.duree_reelle
             FROM of_operations op2
             LEFT JOIN op_operateurs oo ON oo.operation_id = op2.id

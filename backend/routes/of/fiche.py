@@ -38,10 +38,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
     ops = q(db, """
         SELECT op.*, m.nom machine_nom,
-               GROUP_CONCAT(DISTINCT CONCAT(o2.prenom,' ',o2.nom) SEPARATOR ', ') operateurs_noms,
-               GROUP_CONCAT(DISTINCT o2.taux_horaire SEPARATOR ',') taux_horaires,
-               GROUP_CONCAT(DISTINCT o2.taux_piece SEPARATOR ',') taux_pieces,
-               GROUP_CONCAT(DISTINCT o2.type_taux SEPARATOR ',') types_taux
+               COALESCE(string_agg(DISTINCT CONCAT(o2.prenom,' ',o2.nom), ', '), '') operateurs_noms,
+               COALESCE(string_agg(DISTINCT o2.taux_horaire::text, ','), '') taux_horaires,
+               COALESCE(string_agg(DISTINCT o2.taux_piece::text, ','), '') taux_pieces,
+               COALESCE(string_agg(DISTINCT o2.type_taux::text, ','), '') types_taux
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
