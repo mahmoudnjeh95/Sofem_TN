@@ -2,6 +2,7 @@
 Fixes:
   - Race condition in DA/BC/BR numbering: insert-first, id-based numero
   - N+1 in list_da: BC/BR data batch-fetched in one query
+  - Cascading cancellations: DA → BC → BR
 """
 
 import logging
@@ -323,7 +324,12 @@ def cancel_da(
 ):
     """
     ISO 9001 — Cancel a DA with mandatory reason.
+    CASCADE: Canceling DA also cancels linked BC and BR automatically.
     RECEIVED DAs cannot be cancelled (goods already received).
+    
+    Cascade Rules:
+      1. DA CANCELLED → All linked BCs → ANNULE (unless already RECU)
+      2. DA CANCELLED → All linked BRs → ANNULE (unless already COMPLET)
     """
     da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
     if not da:
@@ -374,6 +380,27 @@ def cancel_da(
                     f"⚠ BC {bc['bc_numero']} ({bc['fournisseur']}) était déjà envoyé "
                     f"au fournisseur — contacter le fournisseur pour annuler"
                 )
+            
+            # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
+            brs = q(db, """
+                SELECT id, br_numero, statut FROM bons_reception
+                WHERE bc_id = %s
+                  AND statut NOT IN ('CANCELLED','ANNULE','COMPLET')
+            """, (bc["id"],))
+            
+            for br in brs:
+                exe(db, """
+                    UPDATE bons_reception
+                    SET statut='ANNULE', cancel_reason=%s,
+                        cancelled_by=%s, cancelled_at=NOW()
+                    WHERE id=%s
+                """, (f"BC {bc['bc_numero']} annulé — DA {numero} annulée — {data.reason}", 
+                      user_id, br["id"]))
+                
+                log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
+                             user_id, user_nom,
+                             reason=f"BC {bc['bc_numero']} annulé",
+                             detail=f"BR {br['br_numero']} annulée — cascade DA annulation")
 
     msg = f"DA {numero} annulée"
     if warnings:

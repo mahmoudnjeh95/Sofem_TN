@@ -272,8 +272,13 @@ def cancel_bc(
 ):
     """
     ISO 9001 — Cancel a BC with mandatory reason.
+    CASCADE: Canceling BC also cancels linked BR automatically.
     RECU BCs cannot be cancelled (goods already received).
     When BC is cancelled, linked DA goes back to APPROVED status.
+    
+    Cascade Rules:
+      1. BC CANCELLED → All linked BRs → ANNULE (unless already COMPLET)
+      2. BC CANCELLED → Linked DA → APPROVED (if was ORDERED)
     """
     bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
@@ -303,6 +308,26 @@ def cancel_bc(
         doc_id=bc_id,
         reason=data.reason,
     )
+
+    # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
+    brs = q(db, """
+        SELECT id, br_numero, statut FROM bons_reception
+        WHERE bc_id = %s
+          AND statut NOT IN ('CANCELLED','ANNULE','COMPLET')
+    """, (bc_id,))
+    
+    for br in brs:
+        exe(db, """
+            UPDATE bons_reception
+            SET statut='ANNULE', cancel_reason=%s,
+                cancelled_by=%s, cancelled_at=NOW()
+            WHERE id=%s
+        """, (f"BC {numero} annulé — {data.reason}", user_id, br["id"]))
+        
+        log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
+                     user_id, user_nom,
+                     reason=f"BC {numero} annulé",
+                     detail=f"BR {br['br_numero']} annulée — cascade BC annulation")
 
     # Restore linked DA to APPROVED status so it can be re-ordered
     if bc.get("da_id"):
