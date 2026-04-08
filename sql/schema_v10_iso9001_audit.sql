@@ -43,15 +43,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     approval_timestamp  TIMESTAMP WITH TIME ZONE,
     
     -- Attachment for non-conformant actions
-    attachment_url      VARCHAR(500),
-    
-    -- Indexes for quick filtering
-    INDEX idx_user (user_id),
-    INDEX idx_entity (entity_type, entity_id),
-    INDEX idx_action (action_type),
-    INDEX idx_timestamp (timestamp_utc DESC),
-    INDEX idx_date (date_local DESC),
-    INDEX idx_numero (entity_numero)
+    attachment_url      VARCHAR(500)
 );
 
 -- ─ PRICE HISTORY WITH ISO 9001 TRACEABILITY ──────────────────────────────
@@ -91,11 +83,7 @@ CREATE TABLE IF NOT EXISTS price_history (
     
     -- Impact analysis
     documents_affected  INTEGER DEFAULT 0,
-    impact_analysis_json JSON,
-    
-    INDEX idx_entity (entity_type, entity_id),
-    INDEX idx_date (date_changement DESC),
-    INDEX idx_approval (approval_status)
+    impact_analysis_json JSON
 );
 
 -- ─ DOCUMENT SNAPSHOT REGISTRY ────────────────────────────────────────────
@@ -127,11 +115,7 @@ CREATE TABLE IF NOT EXISTS document_snapshot_registry (
     content_hash        VARCHAR(64),
     
     -- Attachment
-    snapshot_json       JSON,
-    
-    INDEX idx_document (document_type, document_id),
-    INDEX idx_created (snapshot_created_at DESC),
-    INDEX idx_locked (is_locked)
+    snapshot_json       JSON
 );
 
 -- ─ PRICE SNAPSHOT CACHE (Denormalized for fast lookup) ────────────────────
@@ -153,8 +137,7 @@ CREATE TABLE IF NOT EXISTS price_snapshot_cache (
     valid_to            TIMESTAMP WITH TIME ZONE,
     is_current          BOOLEAN DEFAULT TRUE,
     
-    UNIQUE (entity_type, entity_id, snapshot_date),
-    INDEX idx_entity_date (entity_type, entity_id, snapshot_date DESC)
+    UNIQUE (entity_type, entity_id, snapshot_date)
 );
 
 -- ─ NON-CONFORMANCE LOG (For quality compliance) ─────────────────────────
@@ -180,11 +163,7 @@ CREATE TABLE IF NOT EXISTS non_conformance_log (
     
     -- Audit
     created_at          TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    created_by_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    
-    INDEX idx_type (conflict_type),
-    INDEX idx_status (status),
-    INDEX idx_created (created_at DESC)
+    created_by_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
 -- ─ OPERATEUR RATE HISTORY (Labor cost snapshots) ──────────────────────
@@ -207,11 +186,36 @@ CREATE TABLE IF NOT EXISTS operateur_rate_history (
     timestamp_changement TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     
     -- Approval
-    approval_status     VARCHAR(50) DEFAULT 'APPROVED',
-    
-    INDEX idx_operateur (operateur_id),
-    INDEX idx_date (date_changement DESC)
+    approval_status     VARCHAR(50) DEFAULT 'APPROVED'
 );
+
+-- ════════════════════════════════════════════════════════════════════════════════
+-- CREATE INDEXES (PostgreSQL syntax - separate from table definitions)
+-- ════════════════════════════════════════════════════════════════════════════════
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action_type);
+CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp_utc DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_date ON audit_log(date_local DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_numero ON audit_log(entity_numero);
+
+CREATE INDEX IF NOT EXISTS idx_price_history_entity ON price_history(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_price_history_date ON price_history(date_changement DESC);
+CREATE INDEX IF NOT EXISTS idx_price_history_approval ON price_history(approval_status);
+
+CREATE INDEX IF NOT EXISTS idx_document_snapshot ON document_snapshot_registry(document_type, document_id);
+CREATE INDEX IF NOT EXISTS idx_document_snapshot_created ON document_snapshot_registry(snapshot_created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_document_snapshot_locked ON document_snapshot_registry(is_locked);
+
+CREATE INDEX IF NOT EXISTS idx_price_snapshot_entity_date ON price_snapshot_cache(entity_type, entity_id, snapshot_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_non_conformance_type ON non_conformance_log(conflict_type);
+CREATE INDEX IF NOT EXISTS idx_non_conformance_status ON non_conformance_log(status);
+CREATE INDEX IF NOT EXISTS idx_non_conformance_created ON non_conformance_log(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_operateur_rate_operateur ON operateur_rate_history(operateur_id);
+CREATE INDEX IF NOT EXISTS idx_operateur_rate_date ON operateur_rate_history(date_changement DESC);
 
 -- ════════════════════════════════════════════════════════════════════════════════
 -- MIGRATION: Add snapshot columns to existing tables
@@ -230,13 +234,6 @@ ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAUL
 ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS locked_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS locked_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS price_snapshot_date DATE;
-
--- Create indexes for performance
-CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id);
-CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
-CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp_utc DESC);
-CREATE INDEX IF NOT EXISTS idx_price_history_entity ON price_history(entity_type, entity_id);
-CREATE INDEX IF NOT EXISTS idx_document_snapshot ON document_snapshot_registry(document_type, document_id);
 
 -- ════════════════════════════════════════════════════════════════════════════════
 -- GRANTS (For PostgreSQL security — adjust user as needed)
