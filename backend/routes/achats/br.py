@@ -32,6 +32,15 @@ def list_br(db=Depends(get_db)):
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id
             WHERE brl.br_id = %s
         """, (br["id"],)))
+        # Safely calculate montant with defaults
+        try:
+            montant_ht = sum(
+                float(l.get("quantite_recue") or 0) * float(l.get("prix_unitaire_snapshot") or l.get("prix_unitaire") or 0)
+                for l in br.get("lignes", [])
+            )
+            br["montant_ht"] = round(montant_ht, 3)
+        except (ValueError, TypeError):
+            br["montant_ht"] = 0
     return brs
 
 
@@ -193,8 +202,18 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
         LEFT JOIN materiaux m ON bcl.materiau_id = m.id
         WHERE brl.br_id = %s
-    """, (br_id,)))
-
+    """, (br_id,)))    
+    # Calculate montant safely
+    try:
+        montant_ht = sum(
+            float(l.get("quantite_recue") or 0) * float(l.get("prix_unitaire_snapshot") or l.get("prix_unitaire") or 0)
+            for l in br.get("lignes", [])
+        )
+        br["montant_ht"] = round(montant_ht, 3)
+        br["montant_tva"] = round(montant_ht * TVA_RATE / 100, 3)
+        br["montant_ttc"] = round(montant_ht * (1 + TVA_RATE / 100), 3)
+    except (ValueError, TypeError):
+        br["montant_ht"] = br["montant_tva"] = br["montant_ttc"] = 0
     cfg = get_all_settings(db)
     S_NOM   = cfg.get("societe_nom",       "SOFEM")
     S_TAG   = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
