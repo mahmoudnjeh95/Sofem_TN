@@ -37,22 +37,23 @@ def _make_bc_br(db, da_id):
     if not da:
         return None
 
-    fournisseur = da.get("fournisseur_nom") or "A definir"
-    desig = da.get("materiau_nom") or da["description"]
-    unite = da.get("materiau_unite") or da["unite"]
-    prix  = float(da.get("prix_unitaire") or 0)
+    try:
+        fournisseur = da.get("fournisseur_nom") or "A definir"
+        desig = da.get("materiau_nom") or da.get("description", "—")
+        unite = da.get("materiau_unite") or da.get("unite", "pcs")
+        prix  = float(da.get("prix_unitaire") or 0)
 
-    # BC — race-free
-    tmp_bc = temp_numero()
-    bc_id = exe(db, """
-        INSERT INTO bons_commande (bc_numero, fournisseur, da_id, statut, notes)
-        VALUES (%s, %s, %s, 'DRAFT', %s)
-    """, (tmp_bc, fournisseur, da_id,
-          "Généré automatiquement depuis " + da["da_numero"]))
-    bc_num = finalize_number(db, "bons_commande", "bc_numero", bc_id, "BC", year)
+        # BC — race-free
+        tmp_bc = temp_numero()
+        bc_id = exe(db, """
+            INSERT INTO bons_commande (bc_numero, fournisseur, da_id, statut, notes)
+            VALUES (%s, %s, %s, 'DRAFT', %s)
+        """, (tmp_bc, fournisseur, da_id,
+              "Généré automatiquement depuis " + str(da.get("da_numero", "—"))))
+        bc_num = finalize_number(db, "bons_commande", "bc_numero", bc_id, "BC", year)
 
-    bc_ligne_id = exe(db, """
-        INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire)
+        bc_ligne_id = exe(db, """
+            INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire)
         VALUES (%s, %s, %s, %s, %s, %s)
     """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite, prix))
 
@@ -61,11 +62,14 @@ def _make_bc_br(db, da_id):
     br_id = exe(db, """
         INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
         VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-    """, (tmp_br, bc_id, "En attente de réception - " + da["da_numero"]))
+    """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("da_numero", "—"))))
     br_num = finalize_number(db, "bons_reception", "br_numero", br_id, "BR", year)
 
     exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
         (br_id, bc_ligne_id))
+    except (ValueError, TypeError, KeyError):
+        logger.error(f"create_bc_br failed for DA {da_id}")
+        return None
 
     exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
 
