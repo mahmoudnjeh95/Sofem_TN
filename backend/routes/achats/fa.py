@@ -24,14 +24,14 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
-    """, (fa_id,), one=True)
+    """, (fa_id,), fetch_one=True)
     if not fa:
         raise HTTPException(404, "FA non trouvée")
     
     fa = serialize(fa)
     
     # Backfill fa_lignes for legacy FAs (created before frozen pricing)
-    existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), one=True)
+    existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), fetch_one=True)
     if not existing_lignes:
         # No fa_lignes yet - backfill from BR and BC data
         lignes_data = q(db, """
@@ -89,7 +89,7 @@ def list_fa(db=Depends(get_db)):
     for fa in fas:
         fa_id = fa["id"]
         # Get or create fa_lignes
-        existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), one=True)
+        existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), fetch_one=True)
         if not existing_lignes:
             # Backfill from BR/BC data
             lignes_data = q(db, """
@@ -133,7 +133,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
-        bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (data.bc_id,), one=True)
+        bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
         if not bc: raise HTTPException(404, "BC non trouvé")
         
         # Read prices from BR lignes (actual frozen prices at reception)
@@ -185,7 +185,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
             SELECT os.*, o.numero as of_numero FROM of_invoice_snapshot os
             JOIN ordres_fabrication o ON os.of_id = o.id
             WHERE os.of_id=%s
-        """, (data.of_id,), one=True)
+        """, (data.of_id,), fetch_one=True)
         if not snapshot:
             raise HTTPException(404, f"OF {data.of_id} n'a pas de snapshot ou n'existe pas")
         
@@ -236,7 +236,7 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
-    """, (fa_id,), one=True)
+    """, (fa_id,), fetch_one=True)
     if not fa:
         raise HTTPException(404, "FA non trouvée")
     fa = serialize(fa)

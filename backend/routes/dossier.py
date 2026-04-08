@@ -28,7 +28,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
         LEFT JOIN clients c ON o.client_id = c.id
         LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
         WHERE o.id = %s
-    """, (of_id,), one=True)
+    """, (of_id,), fetch_one=True)
     
     if not of:
         raise HTTPException(404, "OF non trouvée")
@@ -77,7 +77,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
             LEFT JOIN bons_reception br ON br.bc_id = bc.id
             WHERE bc.da_id = %s
             ORDER BY bc.id DESC LIMIT 1
-        """, (da["id"],), one=True)
+        """, (da["id"],), fetch_one=True)
         if bc_br:
             da["bc"] = serialize(bc_br)
     

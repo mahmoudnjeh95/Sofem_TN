@@ -62,7 +62,7 @@ def get_notifications(db=Depends(get_db)):
 
     # DAs en attente d'approbation
     try:
-        das = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE statut='PENDING'", one=True)
+        das = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE statut='PENDING'", fetch_one=True)
         if das and das['n'] > 0:
             notifs.append({
                 "type": "da", "level": "info", "icon": "📝",
@@ -73,7 +73,7 @@ def get_notifications(db=Depends(get_db)):
 
     # BRs en attente de réception
     try:
-        brs = q(db, "SELECT COUNT(*) n FROM bons_reception WHERE statut='EN_ATTENTE'", one=True)
+        brs = q(db, "SELECT COUNT(*) n FROM bons_reception WHERE statut='EN_ATTENTE'", fetch_one=True)
         if brs and brs['n'] > 0:
             notifs.append({
                 "type": "br", "level": "info", "icon": "📬",

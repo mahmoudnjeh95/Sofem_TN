@@ -36,7 +36,7 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
         LEFT JOIN machines m ON m.id = om.machine_id
         LEFT JOIN operateurs o ON o.id = om.technicien_id
         WHERE om.id=%s
-    """, (oid,), one=True)
+    """, (oid,), fetch_one=True)
     if not row:
         raise HTTPException(404, "Ordre introuvable")
     return serialize(row)
@@ -44,7 +44,7 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
 
 @router.post("", status_code=201)
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", one=True)["c"]
+    count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
     om_num = f"OM-{date.today().year}-{count+1:04d}"
     oid = exe(conn, """
         INSERT INTO ordres_maintenance
@@ -71,7 +71,7 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
     vals.append(oid)
     exe(conn, f"UPDATE ordres_maintenance SET {','.join(fields)} WHERE id=%s", vals)
     # Sync machine status
-    om = q(conn, "SELECT machine_id, statut FROM ordres_maintenance WHERE id=%s", (oid,), one=True)
+    om = q(conn, "SELECT machine_id, statut FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
     if om:
         if data.statut == "TERMINE":
             exe(conn, "UPDATE machines SET statut='OPERATIONNELLE' WHERE id=%s", (om["machine_id"],))
@@ -88,12 +88,12 @@ def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(require_mana
 
 @router.get("/stats/overview")
 def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    total = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", one=True)["c"]
-    en_cours = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='EN_COURS'", one=True)["c"]
-    planifies = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='PLANIFIE'", one=True)["c"]
-    urgences = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE type_maintenance='URGENCE' AND statut!='TERMINE'", one=True)["c"]
+    total = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
+    en_cours = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='EN_COURS'", fetch_one=True)["c"]
+    planifies = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='PLANIFIE'", fetch_one=True)["c"]
+    urgences = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE type_maintenance='URGENCE' AND statut!='TERMINE'", fetch_one=True)["c"]
     by_type = q(conn, "SELECT type_maintenance, COUNT(*) as c FROM ordres_maintenance GROUP BY type_maintenance")
-    cout_total = q(conn, "SELECT SUM(cout_reel) as total FROM ordres_maintenance WHERE statut='TERMINE'", one=True)["total"] or 0
+    cout_total = q(conn, "SELECT SUM(cout_reel) as total FROM ordres_maintenance WHERE statut='TERMINE'", fetch_one=True)["total"] or 0
     return serialize({
         "total": total,
         "en_cours": en_cours,
@@ -121,7 +121,7 @@ def cancel_maintenance(
         FROM ordres_maintenance om
         LEFT JOIN machines m ON m.id = om.machine_id
         WHERE om.id=%s
-    """, (oid,), one=True)
+    """, (oid,), fetch_one=True)
 
     if not om:
         raise HTTPException(404, "Ordre de maintenance introuvable")
@@ -156,7 +156,7 @@ def cancel_maintenance(
             WHERE machine_id=%s
               AND id != %s
               AND statut = 'EN_COURS'
-        """, (om["machine_id"], oid), one=True)
+        """, (om["machine_id"], oid), fetch_one=True)
 
         if not other_active or other_active["n"] == 0:
             exe(conn,

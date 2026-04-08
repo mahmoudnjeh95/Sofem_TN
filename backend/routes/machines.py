@@ -18,7 +18,7 @@ def list_machines(show_inactive: bool = False,
 
 @router.get("/{mid}")
 def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
-    row = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), one=True)
+    row = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not row: raise HTTPException(404, "Machine introuvable")
     hist = q(conn, """
         SELECT om.*, o.nom as technicien_nom, o.prenom as technicien_prenom
@@ -34,7 +34,7 @@ def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
 def create_machine(data: MachineCreate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     if not data.code:
-        count = q(conn, "SELECT COUNT(*) as c FROM machines", one=True)["c"]
+        count = q(conn, "SELECT COUNT(*) as c FROM machines", fetch_one=True)["c"]
         data.code = f"MCH-{count+1:04d}"
     mid = exe(conn, """
         INSERT INTO machines
@@ -53,7 +53,7 @@ def create_machine(data: MachineCreate, request: Request,
 @router.put("/{mid}")
 def update_machine(mid: int, data: MachineUpdate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), one=True)
+    old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not old: raise HTTPException(404, "Machine introuvable")
 
     fields, vals = [], []
@@ -80,13 +80,13 @@ def deactivate_machine(mid: int, data: DeactivateRequest,
     ISO 9001 — machines are never physically deleted.
     Machine with active maintenance orders cannot be deactivated.
     """
-    machine = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), one=True)
+    machine = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not machine: raise HTTPException(404, "Machine introuvable")
 
     active_om = q(conn, """
         SELECT COUNT(*) n FROM ordres_maintenance
         WHERE machine_id=%s AND statut IN ('PLANIFIE','EN_COURS')
-    """, (mid,), one=True)
+    """, (mid,), fetch_one=True)
     if active_om and active_om["n"] > 0:
         raise HTTPException(400,
             f"Machine liée à {active_om['n']} ordre(s) de maintenance actif(s)")
@@ -100,7 +100,7 @@ def deactivate_machine(mid: int, data: DeactivateRequest,
 
 @router.get("/stats/overview")
 def machines_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    total      = q(conn, "SELECT COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL", one=True)["c"]
+    total      = q(conn, "SELECT COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL", fetch_one=True)["c"]
     by_status  = q(conn, "SELECT statut, COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL GROUP BY statut")
-    en_maint   = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut IN ('PLANIFIE','EN_COURS')", one=True)["c"]
+    en_maint   = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut IN ('PLANIFIE','EN_COURS')", fetch_one=True)["c"]
     return serialize({"total": total, "by_status": by_status, "en_maintenance": en_maint})

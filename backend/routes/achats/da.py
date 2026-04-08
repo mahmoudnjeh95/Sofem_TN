@@ -33,7 +33,7 @@ def _make_bc_br(db, da_id):
         LEFT JOIN materiau_fournisseurs mf ON mf.materiau_id = m.id AND mf.principal = 1
         LEFT JOIN fournisseurs f ON f.id = mf.fournisseur_id
         WHERE da.id = %s
-    """, (da_id,), one=True)
+    """, (da_id,), fetch_one=True)
     if not da:
         return None
 
@@ -146,12 +146,12 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
 
 @router.put("/{da_id}", dependencies=[Depends(require_manager_or_admin)])
 def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db)):
-    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), one=True)
+    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
     if not da:
         raise HTTPException(404, "DA introuvable")
         
     if data.statut == "APPROVED":
-        existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), one=True)
+        existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
         if existing:
             exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
             log_activity(db, "UPDATE", "DA", da_id, da["da_numero"],
@@ -196,7 +196,7 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         LEFT JOIN ordres_fabrication o ON da.of_id = o.id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE da.id = %s
-    """, (da_id,), one=True)
+    """, (da_id,), fetch_one=True)
     if not da:
         raise HTTPException(404, "DA introuvable")
     da = serialize(da)
@@ -318,7 +318,7 @@ def cancel_da(
     ISO 9001 — Cancel a DA with mandatory reason.
     RECEIVED DAs cannot be cancelled (goods already received).
     """
-    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), one=True)
+    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
     if not da:
         raise HTTPException(404, "DA introuvable")
     if da["statut"] == "ANNULE":

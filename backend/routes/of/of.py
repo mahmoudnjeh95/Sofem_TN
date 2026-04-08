@@ -33,7 +33,7 @@ def get_of_full(db, of_id):
         LEFT JOIN operateurs cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE o.id = %s
-    """, (of_id,), one=True)
+    """, (of_id,), fetch_one=True)
     if not of:
         return None
     of["operations"] = q(db, """
@@ -41,7 +41,7 @@ def get_of_full(db, of_id):
                COALESCE(string_agg(CONCAT(o2.prenom,' ',o2.nom), ', '), '') operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
-        LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
+        LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
         GROUP BY op.id ORDER BY op.ordre, op.id
@@ -77,7 +77,7 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
                   "quantite_requise": float(r["quantite_requise"])} for r in raw]
 
     for line in lines:
-        mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (line["materiau_id"],), one=True)
+        mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (line["materiau_id"],), fetch_one=True)
         if not mat:
             continue
         needed  = float(line["quantite_requise"])
@@ -149,7 +149,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
                ) operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
-        LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
+        LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id IN ({placeholders})
         GROUP BY op.id, op.of_id, op.ordre, op.operation_nom, op.statut,
@@ -203,7 +203,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
                    COALESCE(string_agg(o2.taux_piece::text, ','), '') taux_p,
                    COALESCE(string_agg(o2.type_taux::text, ','), '') type_t
             FROM of_operations op
-            LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
+            LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
             LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
             WHERE op.of_id = %s GROUP BY op.id
         """, (of_id,))
@@ -240,7 +240,7 @@ def create_of(data: OFCreate, db=Depends(get_db)):
     year = datetime.now().year
 
     # Get product info (including current price for snapshot)
-    produit = q(db, "SELECT * FROM produits WHERE id=%s", (data.produit_id,), one=True)
+    produit = q(db, "SELECT * FROM produits WHERE id=%s", (data.produit_id,), fetch_one=True)
     if not produit:
         raise HTTPException(404, "Produit non trouvé")
     
@@ -293,7 +293,7 @@ def create_of(data: OFCreate, db=Depends(get_db)):
         tmp_bl = temp_numero()
         dest, addr = "SOFEM", "Route Sidi Salem 2.5KM, Sfax"
         if data.client_id:
-            cl = q(db, "SELECT nom,adresse FROM clients WHERE id=%s", (data.client_id,), one=True)
+            cl = q(db, "SELECT nom,adresse FROM clients WHERE id=%s", (data.client_id,), fetch_one=True)
             if cl:
                 dest = cl["nom"]
                 addr = cl["adresse"] or addr
@@ -322,7 +322,7 @@ def create_of(data: OFCreate, db=Depends(get_db)):
     # Calculate material cost from BOM at creation time
     estimated_material_cost = 0
     for bom_item in bom_src:
-        mat = q(db, "SELECT prix_unitaire FROM materiaux WHERE id=%s", (bom_item.materiau_id,), one=True)
+        mat = q(db, "SELECT prix_unitaire FROM materiaux WHERE id=%s", (bom_item.materiau_id,), fetch_one=True)
         if mat:
             estimated_material_cost += float(bom_item.quantite_requise) * float(mat.get("prix_unitaire", 0))
     
@@ -330,7 +330,7 @@ def create_of(data: OFCreate, db=Depends(get_db)):
     estimated_labor_cost = 0
     for op in data.operations:
         for oper_id in op.operateur_ids:
-            oper = q(db, "SELECT taux_horaire, taux_piece, type_taux FROM operateurs WHERE id=%s", (oper_id,), one=True)
+            oper = q(db, "SELECT taux_horaire, taux_piece, type_taux FROM operateurs WHERE id=%s", (oper_id,), fetch_one=True)
             if oper:
                 if op.operation_nom and "autocad" in str(op.operation_nom).lower():
                     # AutoCAD - pay once per operation
@@ -379,7 +379,7 @@ def create_of(data: OFCreate, db=Depends(get_db)):
 def update_of(of_id: int, data: OFUpdate,
               user=Depends(require_any_role), db=Depends(get_db)):
     of = q(db, "SELECT id,statut,quantite,produit_id FROM ordres_fabrication WHERE id=%s",
-           (of_id,), one=True)
+           (of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, "OF non trouvé")
 
@@ -416,7 +416,7 @@ def update_of(of_id: int, data: OFUpdate,
         pending_das = q(db, """
             SELECT COUNT(*) n FROM demandes_achat
             WHERE of_id = %s AND statut IN ('PENDING', 'ORDERED')
-        """, (of_id,), one=True)["n"]
+        """, (of_id,), fetch_one=True)["n"]
         if pending_das > 0:
             raise HTTPException(409, {
                 "message": f"Démarrage bloqué — {pending_das} DA(s) en attente de réception",
@@ -492,12 +492,12 @@ class DuplicateOverride(BaseModel):
 
 @router.post("/{of_id}/duplicate", dependencies=[Depends(require_manager_or_admin)])
 def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db)):
-    src = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), one=True)
+    src = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
     if not src:
         raise HTTPException(404, "OF non trouvé")
 
     # Get current product price (snapshot at duplication time)
-    produit = q(db, "SELECT * FROM produits WHERE id=%s", (src["produit_id"],), one=True)
+    produit = q(db, "SELECT * FROM produits WHERE id=%s", (src["produit_id"],), fetch_one=True)
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0)) if produit else 0
 
     year = datetime.now().year
@@ -704,7 +704,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
     ops_started = q(db, """
         SELECT COUNT(*) n FROM of_operations
         WHERE of_id = %s AND statut IN ('IN_PROGRESS','COMPLETED')
-    """, (of_id,), one=True)
+    """, (of_id,), fetch_one=True)
     if ops_started and ops_started["n"] > 0:
         summary["suggest_nc"] = True
 
@@ -723,7 +723,7 @@ def cancel_of(of_id: int, data: CancelRequest,
         FROM ordres_fabrication o
         JOIN produits p ON p.id = o.produit_id
         WHERE o.id = %s
-    """, (of_id,), one=True)
+    """, (of_id,), fetch_one=True)
 
     if not of:
         raise HTTPException(404, "OF introuvable")
@@ -790,7 +790,7 @@ def delete_of(of_id: int, data: CancelRequest,
 def update_of_full(of_id: int, data: OFCreate,
                    user=Depends(require_manager_or_admin), db=Depends(get_db)):
     """Full edit of an OF — header + operations + BOM."""
-    of = q(db, "SELECT id,statut FROM ordres_fabrication WHERE id=%s", (of_id,), one=True)
+    of = q(db, "SELECT id,statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, "OF non trouvé")
     if of["statut"] == "COMPLETED":

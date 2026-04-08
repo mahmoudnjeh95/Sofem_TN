@@ -40,7 +40,7 @@ def complete_of(
     """
     try:
         # 1. Fetch OF
-        of = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), one=True)
+        of = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
         if not of:
             raise HTTPException(status_code=404, detail=f"OF {of_id} not found")
         

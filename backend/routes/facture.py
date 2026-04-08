@@ -34,14 +34,14 @@ def get_of_data(of_id, db):
         JOIN produits p ON o.produit_id=p.id
         LEFT JOIN operateurs op ON o.chef_projet_id=op.id
         LEFT JOIN clients c ON c.id=o.client_id
-        WHERE o.id=%s""", (of_id,), one=True)
+        WHERE o.id=%s""", (of_id,), fetch_one=True)
     if not of: raise HTTPException(404, f"OF {of_id} non trouvé")
     of["etapes"] = q(db, """
             SELECT op2.operation_nom etape, op2.statut,
                    COALESCE(string_agg(CONCAT(o2.prenom,' ',o2.nom), ', '), '') operateur_nom,
                    op2.duree_reelle
             FROM of_operations op2
-            LEFT JOIN op_operateurs oo ON oo.operation_id = op2.id
+            LEFT JOIN op_operateurs oo ON oo.of_operation_id = op2.id
             LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
             WHERE op2.of_id=%s
             GROUP BY op2.id ORDER BY op2.ordre""", (of_id,))

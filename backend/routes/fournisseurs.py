@@ -19,7 +19,7 @@ def list_fournisseurs(conn=Depends(get_db), user=Depends(require_any_role)):
 
 @router.get("/{fid}")
 def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    row = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), one=True)
+    row = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True)
     if not row:
         raise HTTPException(404, "Fournisseur introuvable")
     # associated materiaux
@@ -46,7 +46,7 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
 @router.post("", status_code=201)
 def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     if not data.code:
-        count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", one=True)["c"]
+        count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", fetch_one=True)["c"]
         data.code = f"FOURN-{count+1:04d}"
     fid = exe(conn, """
         INSERT INTO fournisseurs (code,nom,contact,telephone,email,adresse,ville,pays,matricule_fiscal,statut,notes)

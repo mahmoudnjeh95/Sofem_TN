@@ -25,9 +25,9 @@ def dashboard(db=Depends(get_db)):
                 AND YEAR(created_at)=YEAR(NOW()))                                                  AS comp_m,
             SUM(date_echeance < CURDATE() AND statut NOT IN ('COMPLETED','CANCELLED'))             AS retard
         FROM ordres_fabrication
-    """, one=True)
+    """, fetch_one=True)
 
-    al_stock = q(db, "SELECT COUNT(*) n FROM materiaux WHERE stock_actuel < stock_minimum", one=True)["n"]
+    al_stock = q(db, "SELECT COUNT(*) n FROM materiaux WHERE stock_actuel < stock_minimum", fetch_one=True)["n"]
 
     actifs  = int(stats["ordres_actifs"] or 0)
     urgents = int(stats["urgents"]       or 0)
@@ -70,10 +70,10 @@ def dashboard_operator(operateur_id: int, db=Depends(get_db)):
             SUM(o.statut = 'COMPLETED')                AS termines,
             COUNT(DISTINCT o.id)                       AS total
         FROM op_operateurs oo
-        JOIN of_operations op ON op.id = oo.operation_id
+        JOIN of_operations op ON op.id = oo.of_operation_id
         JOIN ordres_fabrication o ON o.id = op.of_id
         WHERE oo.operateur_id = %s
-    """, (operateur_id,), one=True)
+    """, (operateur_id,), fetch_one=True)
 
     total    = int(row["total"]         or 0)
     termines = int(row["termines"]      or 0)

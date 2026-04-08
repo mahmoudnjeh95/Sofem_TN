@@ -32,7 +32,7 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
 
 @router.post("/controles", status_code=201)
 def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role)):
-    count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", one=True)["c"]
+    count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     cq_num = f"CQ-{date.today().year}-{count+1:04d}"
     cid = exe(conn, """
         INSERT INTO controles_qualite
@@ -81,7 +81,7 @@ def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
 
 @router.post("/nc", status_code=201)
 def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_role)):
-    count = q(conn, "SELECT COUNT(*) as c FROM non_conformites", one=True)["c"]
+    count = q(conn, "SELECT COUNT(*) as c FROM non_conformites", fetch_one=True)["c"]
     nc_num = f"NC-{date.today().year}-{count+1:04d}"
     nid = exe(conn, """
         INSERT INTO non_conformites
@@ -109,10 +109,10 @@ def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(requi
 
 @router.get("/stats")
 def qualite_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    total_cq = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", one=True)["c"]
-    conformes = q(conn, "SELECT COUNT(*) as c FROM controles_qualite WHERE statut='CONFORME'", one=True)["c"]
-    nc_ouvertes = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE statut='OUVERTE'", one=True)["c"]
-    nc_critiques = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE gravite='CRITIQUE' AND statut!='CLOTUREE'", one=True)["c"]
+    total_cq = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
+    conformes = q(conn, "SELECT COUNT(*) as c FROM controles_qualite WHERE statut='CONFORME'", fetch_one=True)["c"]
+    nc_ouvertes = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE statut='OUVERTE'", fetch_one=True)["c"]
+    nc_critiques = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE gravite='CRITIQUE' AND statut!='CLOTUREE'", fetch_one=True)["c"]
     taux_conformite = round((conformes / total_cq * 100), 1) if total_cq else 0
     nc_by_gravite = q(conn, "SELECT gravite, COUNT(*) as c FROM non_conformites GROUP BY gravite")
     return serialize({

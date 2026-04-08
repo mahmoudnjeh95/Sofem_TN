@@ -31,7 +31,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         LEFT JOIN clients c ON c.id = o.client_id
         LEFT JOIN bons_livraison bl ON bl.of_id = o.id
         WHERE o.id = %s
-    """, (of_id,), one=True)
+    """, (of_id,), fetch_one=True)
     if not of: raise HTTPException(404, "OF non trouvé")
     if of["statut"] != "COMPLETED":
         raise HTTPException(400, "Fiche disponible uniquement pour les OFs terminés")
@@ -44,7 +44,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
                COALESCE(string_agg(DISTINCT o2.type_taux::text, ','), '') types_taux
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
-        LEFT JOIN op_operateurs oo ON oo.operation_id = op.id
+        LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
         GROUP BY op.id ORDER BY op.ordre, op.id

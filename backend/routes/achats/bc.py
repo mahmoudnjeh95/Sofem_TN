@@ -91,7 +91,7 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
 
 @router.get("/{bc_id}", dependencies=[Depends(require_any_role)])
 def get_bc(bc_id: int, db=Depends(get_db)):
-    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), one=True)
+    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     bc = serialize(bc)
@@ -109,7 +109,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db)):
     valid = ("DRAFT", "ENVOYE", "CONFIRME", "RECU", "ANNULE")
     if statut not in valid:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(valid)}")
-    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), one=True)
+    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (statut, bc_id))
@@ -117,7 +117,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db)):
 
 @router.put("/{bc_id}", dependencies=[Depends(require_manager_or_admin)])
 def update_bc(bc_id: int, data: dict, db=Depends(get_db)):
-    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), one=True)
+    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     allowed = {"statut", "fournisseur", "notes"}
@@ -139,7 +139,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         WHERE bc.id = %s
-    """, (bc_id,), one=True)
+    """, (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     bc = serialize(bc)
@@ -271,7 +271,7 @@ def cancel_bc(
     RECU BCs cannot be cancelled (goods already received).
     When BC is cancelled, linked DA goes back to APPROVED status.
     """
-    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), one=True)
+    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC introuvable")
     if bc["statut"] in ("CANCELLED", "ANNULE"):
@@ -309,7 +309,7 @@ def cancel_bc(
     # Restore linked DA to APPROVED status so it can be re-ordered
     if bc.get("da_id"):
         da = q(db, "SELECT * FROM demandes_achat WHERE id=%s",
-               (bc["da_id"],), one=True)
+               (bc["da_id"],), fetch_one=True)
         if da and da["statut"] == "ORDERED":
             exe(db, """
                 UPDATE demandes_achat

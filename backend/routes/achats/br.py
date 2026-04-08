@@ -52,10 +52,10 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
                    (br_id,bc_ligne_id,quantite_recue,prix_unitaire,prix_unitaire_snapshot) 
                    VALUES (%s,%s,%s,%s,%s)""",
             (br_id, l.bc_ligne_id, l.quantite_recue, price, price))
-        bcl = q(db, "SELECT materiau_id FROM bc_lignes WHERE id=%s", (l.bc_ligne_id,), one=True)
+        bcl = q(db, "SELECT materiau_id FROM bc_lignes WHERE id=%s", (l.bc_ligne_id,), fetch_one=True)
         if bcl and bcl["materiau_id"]:
             mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s",
-                    (bcl["materiau_id"],), one=True)
+                    (bcl["materiau_id"],), fetch_one=True)
             if mat:
                 avant = float(mat["stock_actuel"])
                 apres = avant + float(l.quantite_recue)
@@ -84,7 +84,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     Updates quantite_recue from BC line, updates stock, marks DA as RECEIVED.
     Synchronizes prices from br_lignes to bc_lignes.
     """
-    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), one=True)
+    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
@@ -143,7 +143,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
 
     # Mark DA as RECEIVED
     da = q(db, "SELECT id FROM demandes_achat WHERE id=(SELECT da_id FROM bons_commande WHERE id=%s)",
-           (br["bc_id"],), one=True)
+           (br["bc_id"],), fetch_one=True)
     if da:
         exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
 
@@ -161,7 +161,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
 @router.put("/{br_id}/quantite", dependencies=[Depends(require_manager_or_admin)])
 def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db)):
     """Update the received quantity before confirming (partial reception)."""
-    br = q(db, "SELECT id, statut FROM bons_reception WHERE id=%s", (br_id,), one=True)
+    br = q(db, "SELECT id, statut FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
     if br["statut"] == "COMPLET":
         raise HTTPException(400, "BR deja complete")
@@ -183,7 +183,7 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
         WHERE br.id = %s
-    """, (br_id,), one=True)
+    """, (br_id,), fetch_one=True)
     if not br:
         raise HTTPException(404, "BR non trouvée")
     br = serialize(br)

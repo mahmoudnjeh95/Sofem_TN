@@ -22,7 +22,7 @@ def get_bom(pid: int, db=Depends(get_db)):
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def add_line(pid: int, data: BOMLine, db=Depends(get_db)):
     existing = q(db, "SELECT id FROM bom WHERE produit_id=%s AND materiau_id=%s",
-                 (pid, data.materiau_id), one=True)
+                 (pid, data.materiau_id), fetch_one=True)
     if existing:
         exe(db, "UPDATE bom SET quantite_par_unite=%s WHERE produit_id=%s AND materiau_id=%s",
             (data.quantite_par_unite, pid, data.materiau_id))

@@ -38,10 +38,10 @@ def list_bl(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_bl(data: BLCreate, db=Depends(get_db)):
-    of = q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (data.of_id,), one=True)
+    of = q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, "OF non trouvé")
-    existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), one=True)
+    existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), fetch_one=True)
     if existing:
         raise HTTPException(400, "Un BL existe déjà pour cet OF")
 
@@ -95,7 +95,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE bl.id = %s
-    """, (bl_id,), one=True)
+    """, (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL non trouvé")
     bl = serialize(bl)
@@ -221,7 +221,7 @@ def cancel_bl(
     ISO 9001 — Cancel a BL with mandatory reason.
     Delivered BLs (LIVRE) cannot be cancelled.
     """
-    bl = q(db, "SELECT * FROM bons_livraison WHERE id=%s", (bl_id,), one=True)
+    bl = q(db, "SELECT * FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
     if bl["statut"] == "ANNULE":

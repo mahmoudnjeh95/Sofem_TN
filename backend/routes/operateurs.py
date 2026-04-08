@@ -27,14 +27,14 @@ def list_operateurs(role: str = None, db=Depends(get_db)):
 
 @router.get("/{op_id}", dependencies=[Depends(require_any_role)])
 def get_operateur(op_id: int, db=Depends(get_db)):
-    op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), one=True)
+    op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not op: raise HTTPException(404, "Opérateur introuvable")
     try:
         op["operations_recentes"] = q(db, """
             SELECT ops.operation_nom, ops.statut, ops.debut, ops.fin,
                    ops.duree_reelle, of2.numero of_numero
             FROM op_operateurs oo
-            JOIN of_operations ops ON ops.id = oo.operation_id
+            JOIN of_operations ops ON ops.id = oo.of_operation_id
             JOIN ordres_fabrication of2 ON of2.id = ops.of_id
             WHERE oo.operateur_id = %s
             ORDER BY ops.created_at DESC LIMIT 10

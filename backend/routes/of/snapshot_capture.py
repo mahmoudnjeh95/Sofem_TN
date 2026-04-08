@@ -42,7 +42,7 @@ def capture_of_snapshot(db, of_id, user_id=None):
             FROM ordres_fabrication o
             JOIN produits p ON p.id = o.produit_id
             WHERE o.id = %s
-        """, (of_id,), one=True)
+        """, (of_id,), fetch_one=True)
         
         if not of:
             logger.error(f"OF not found: {of_id}")
@@ -90,7 +90,7 @@ def capture_of_snapshot(db, of_id, user_id=None):
             SELECT o.id, o.operation_nom, o.duree_reelle,
                    COALESCE(string_agg(DISTINCT op.taux_horaire::text, ','), '') taux_horaire_list
             FROM of_operations o
-            LEFT JOIN op_operateurs oo ON oo.operation_id = o.id
+            LEFT JOIN op_operateurs oo ON oo.of_operation_id = o.id
             LEFT JOIN operateurs op ON op.id = oo.operateur_id
             WHERE o.of_id = %s AND o.statut = 'COMPLETED'
             GROUP BY o.id, o.operation_nom, o.duree_reelle
@@ -108,7 +108,7 @@ def capture_of_snapshot(db, of_id, user_id=None):
                 SELECT DISTINCT o.taux_horaire, o.nom
                 FROM op_operateurs oo
                 JOIN operateurs o ON o.id = oo.operateur_id
-                WHERE oo.operation_id = %s
+                WHERE oo.of_operation_id = %s
             """, (op["id"],))
             
             avg_hourly_rate = 0

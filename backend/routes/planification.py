@@ -36,7 +36,7 @@ def create_planning(data: PlanningCreate, conn=Depends(get_db)):
             SELECT id FROM planning_production
             WHERE machine_id=%s AND statut NOT IN ('TERMINE','ANNULE')
             AND date_debut < %s AND date_fin > %s
-        """, (data.machine_id, data.date_fin, data.date_debut), one=True)
+        """, (data.machine_id, data.date_fin, data.date_debut), fetch_one=True)
         if conflict:
             raise HTTPException(409, "Conflit de planification: machine déjà occupée sur ce créneau")
     pid = exe(conn, """

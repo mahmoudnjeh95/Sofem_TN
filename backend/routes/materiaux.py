@@ -28,7 +28,7 @@ def create_materiau(data: MateriauCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     # Auto-generate MAT-xxx code if not provided
     if not data.code:
-        last = q(db, "SELECT code FROM materiaux WHERE code LIKE 'MAT-%' ORDER BY id DESC LIMIT 1", one=True)
+        last = q(db, "SELECT code FROM materiaux WHERE code LIKE 'MAT-%' ORDER BY id DESC LIMIT 1", fetch_one=True)
         try:
             n = int(last["code"].split("-")[1]) + 1 if last else 1
         except: n = 1
@@ -58,7 +58,7 @@ def create_materiau(data: MateriauCreate, request: Request,
 @router.post("/mouvement", dependencies=[Depends(require_any_role)])
 def mouvement_stock(data: MouvementCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
-    mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s", (data.materiau_id,), one=True)
+    mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s", (data.materiau_id,), fetch_one=True)
     if not mat: raise HTTPException(404, "Matériau non trouvé")
     avant = float(mat["stock_actuel"])
     apres = avant + data.quantite if data.type=="ENTREE" \
@@ -104,7 +104,7 @@ def historique(limit: int = 50, db=Depends(get_db)):
 @router.put("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
 def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
-    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), one=True)
+    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
     if not mat: raise HTTPException(404, "Matériau non trouvé")
 
     fields, vals = [], []
@@ -138,7 +138,7 @@ def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
     Update material price and track change in prix_historique.
     Enables traceability of price changes for audit and cost analysis.
     """
-    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), one=True)
+    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
     if not mat:
         raise HTTPException(404, "Matériau non trouvé")
     
@@ -184,7 +184,7 @@ def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
 @router.get("/{mat_id}/prix-historique", dependencies=[Depends(require_any_role)])
 def get_prix_historique(mat_id: int, db=Depends(get_db)):
     """Get price change history for a material."""
-    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), one=True)
+    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
     if not mat:
         raise HTTPException(404, "Matériau non trouvé")
     
@@ -208,7 +208,7 @@ def deactivate_materiau(mat_id: int, data: DeactivateRequest,
     ISO 9001 — materiaux are never physically deleted.
     They are deactivated. Materials used in active OFs cannot be deactivated.
     """
-    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), one=True)
+    mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
     if not mat: raise HTTPException(404, "Matériau non trouvé")
 
     # Check active OFs
@@ -216,7 +216,7 @@ def deactivate_materiau(mat_id: int, data: DeactivateRequest,
         SELECT COUNT(*) n FROM of_bom ob
         JOIN ordres_fabrication o ON o.id = ob.of_id
         WHERE ob.materiau_id=%s AND o.statut NOT IN ('COMPLETED','CANCELLED')
-    """, (mat_id,), one=True)
+    """, (mat_id,), fetch_one=True)
     if active and active["n"] > 0:
         raise HTTPException(400,
             f"Matériau utilisé dans {active['n']} OF(s) actif(s) — impossible de désactiver")

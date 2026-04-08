@@ -97,7 +97,7 @@ def analytics_achats(db=Depends(get_db)):
     val_totale = q(db, """
         SELECT ROUND(SUM(stock_actuel * prix_unitaire),2) total
         FROM materiaux
-    """, one=True)
+    """, fetch_one=True)
 
     # DAs par statut
     da_statuts = q(db, """
@@ -159,13 +159,13 @@ def analytics_operateurs(db=Depends(get_db)):
             SELECT o.id, o.nom, o.prenom, o.specialite,
                    COALESCE(o.role,'OPERATEUR') role,
                    o.taux_horaire, o.taux_piece, o.type_taux,
-                   COUNT(DISTINCT oo.operation_id) total_ops,
+                   COUNT(DISTINCT oo.of_operation_id) total_ops,
                    SUM(op.statut='COMPLETED') ops_terminees,
                    SUM(op.duree_reelle) duree_totale_min,
                    COUNT(DISTINCT of2.id) ofs_impliques
             FROM operateurs o
             LEFT JOIN op_operateurs oo ON oo.operateur_id = o.id
-            LEFT JOIN of_operations op ON op.id = oo.operation_id
+            LEFT JOIN of_operations op ON op.id = oo.of_operation_id
             LEFT JOIN ordres_fabrication of2 ON of2.id = op.of_id
             WHERE o.actif = TRUE
             GROUP BY o.id ORDER BY ops_terminees DESC
@@ -200,7 +200,7 @@ def analytics_operateurs(db=Depends(get_db)):
                      END
                    ),2) cout_total
             FROM of_operations op
-            JOIN op_operateurs oo ON oo.operation_id = op.id
+            JOIN op_operateurs oo ON oo.of_operation_id = op.id
             JOIN operateurs o2 ON o2.id = oo.operateur_id
             WHERE op.statut = 'COMPLETED' AND op.duree_reelle > 0
             GROUP BY op.operation_nom ORDER BY cout_total DESC LIMIT 8
@@ -269,7 +269,7 @@ def analytics_qualite(db=Depends(get_db)):
               SUM(quantite_rebut) total_rebut,
               SUM(quantite_controlée) total_controlees
             FROM controles_qualite
-        """, one=True)
+        """, fetch_one=True)
 
         nc_kpis = q(db, """
             SELECT
@@ -277,7 +277,7 @@ def analytics_qualite(db=Depends(get_db)):
               SUM(statut='OUVERTE') ouvertes,
               SUM(gravite='CRITIQUE' AND statut!='CLOTUREE') critiques
             FROM non_conformites
-        """, one=True)
+        """, fetch_one=True)
 
     except Exception as e:
         return {"error": str(e), "par_mois": [], "nc_stats": [],

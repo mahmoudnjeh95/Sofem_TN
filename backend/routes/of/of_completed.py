@@ -73,7 +73,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
             LEFT JOIN clients c ON c.id = o.client_id
             LEFT JOIN produits p ON p.id = o.produit_id
             WHERE o.id = %s
-        """, (of_id,), one=True)
+        """, (of_id,), fetch_one=True)
         
         if not of:
             raise ValueError(f"OF {of_id} not found")
@@ -278,7 +278,7 @@ def get_of_completed(db, of_id: int) -> Optional[Dict[str, Any]]:
     """Retrieve immutable snapshot data for an OF"""
     from database import q
     
-    snapshot = q(db, "SELECT * FROM of_completed WHERE of_id=%s", (of_id,), one=True)
+    snapshot = q(db, "SELECT * FROM of_completed WHERE of_id=%s", (of_id,), fetch_one=True)
     if not snapshot:
         return None
     

@@ -37,7 +37,7 @@ def list_all_op_types(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_op_type(data: OpTypeCreate, db=Depends(get_db)):
-    existing = q(db, "SELECT id FROM operation_types WHERE nom=%s", (data.nom,), one=True)
+    existing = q(db, "SELECT id FROM operation_types WHERE nom=%s", (data.nom,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"Opération '{data.nom}' existe déjà")
     oid = exe(db, """
@@ -64,7 +64,7 @@ def delete_op_type(oid: int, db=Depends(get_db)):
     in_use = q(db, """
         SELECT COUNT(*) n FROM of_operations
         WHERE operation_nom = (SELECT nom FROM operation_types WHERE id=%s)
-    """, (oid,), one=True)["n"]
+    """, (oid,), fetch_one=True)["n"]
     if in_use > 0:
         # Just deactivate instead of hard delete
         exe(db, "UPDATE operation_types SET actif=FALSE WHERE id=%s", (oid,))

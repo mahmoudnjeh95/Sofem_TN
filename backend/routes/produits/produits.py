@@ -32,7 +32,7 @@ def list_produits(db=Depends(get_db)):
 
 @router.get("/{pid}", dependencies=[Depends(require_any_role)])
 def get_produit(pid: int, db=Depends(get_db)):
-    p = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), one=True)
+    p = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not p: raise HTTPException(404, "Produit introuvable")
     p["bom"] = q(db, """
         SELECT b.*, m.nom materiau_nom, m.code materiau_code,
@@ -65,7 +65,7 @@ def update_produit(pid: int, data: ProduitUpdate, db=Depends(get_db)):
 
 @router.delete("/{pid}", dependencies=[Depends(require_manager_or_admin)])
 def delete_produit(pid: int, db=Depends(get_db)):
-    if q(db, "SELECT id FROM ordres_fabrication WHERE produit_id=%s LIMIT 1", (pid,), one=True):
+    if q(db, "SELECT id FROM ordres_fabrication WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
         raise HTTPException(400, "Produit utilisé dans des OFs")
     exe(db, "DELETE FROM produits WHERE id=%s", (pid,))
     return {"message": "Produit supprimé"}
@@ -79,7 +79,7 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
     Update product selling price and track change in prix_historique.
     Enables traceability of price changes for professional offeringanalysis.
     """
-    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), one=True)
+    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit non trouvé")
     
@@ -125,7 +125,7 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
 @router.get("/{pid}/prix-historique", dependencies=[Depends(require_any_role)])
 def get_prix_historique_produit(pid: int, db=Depends(get_db)):
     """Get price change history for a product."""
-    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), one=True)
+    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit non trouvé")
     

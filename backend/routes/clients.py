@@ -27,7 +27,7 @@ def list_clients(show_inactive: bool = False, db=Depends(get_db)):
 
 @router.get("/{cid}", dependencies=[Depends(require_any_role)])
 def get_client(cid: int, db=Depends(get_db)):
-    c = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), one=True)
+    c = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
     if not c: raise HTTPException(404, "Client introuvable")
     c["ofs"] = q(db, """
         SELECT o.numero, o.statut, o.created_at, p.nom produit_nom
@@ -65,7 +65,7 @@ def create_client(data: ClientCreate, request: Request,
 @router.put("/{cid}", dependencies=[Depends(require_manager_or_admin)])
 def update_client(cid: int, data: ClientUpdate, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
-    old = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), one=True)
+    old = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
     if not old: raise HTTPException(404, "Client introuvable")
 
     fields, vals = [], []
@@ -100,7 +100,7 @@ def deactivate_client(cid: int, data: DeactivateRequest,
     They are deactivated with an optional reason.
     Clients linked to OFs cannot be deactivated.
     """
-    client = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), one=True)
+    client = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
     if not client: raise HTTPException(404, "Client introuvable")
     if not client.get("actif"): raise HTTPException(400, "Client déjà inactif")
 
@@ -108,7 +108,7 @@ def deactivate_client(cid: int, data: DeactivateRequest,
     active_ofs = q(db, """
         SELECT COUNT(*) n FROM ordres_fabrication
         WHERE client_id=%s AND statut NOT IN ('COMPLETED','CANCELLED')
-    """, (cid,), one=True)
+    """, (cid,), fetch_one=True)
     if active_ofs and active_ofs["n"] > 0:
         raise HTTPException(400,
             f"Client lié à {active_ofs['n']} OF(s) actif(s) — impossible de désactiver")
