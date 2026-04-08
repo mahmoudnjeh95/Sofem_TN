@@ -365,6 +365,19 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
              cost_materiel_estime, cost_main_oeuvre_estime, cost_sous_traitance,
              cost_total_estime, marge_brute_estime, marge_pourcentage, created_by)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (of_id) DO UPDATE SET
+                produit_id = EXCLUDED.produit_id,
+                produit_nom = EXCLUDED.produit_nom,
+                produit_code = EXCLUDED.produit_code,
+                produit_prix_unitaire = EXCLUDED.produit_prix_unitaire,
+                quantite_of = EXCLUDED.quantite_of,
+                montant_vente_ht = EXCLUDED.montant_vente_ht,
+                cost_materiel_estime = EXCLUDED.cost_materiel_estime,
+                cost_main_oeuvre_estime = EXCLUDED.cost_main_oeuvre_estime,
+                cost_sous_traitance = EXCLUDED.cost_sous_traitance,
+                cost_total_estime = EXCLUDED.cost_total_estime,
+                marge_brute_estime = EXCLUDED.marge_brute_estime,
+                marge_pourcentage = EXCLUDED.marge_pourcentage
         """, (of_id, data.produit_id, produit.get("nom"), produit.get("code"),
               produit_prix_snapshot, data.quantite, montant_vente_ht,
               estimated_material_cost, estimated_labor_cost, data.sous_traitant_cout or 0,
