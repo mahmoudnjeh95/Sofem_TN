@@ -108,16 +108,19 @@ def list_fa(db=Depends(get_db)):
             """, (fa["bc_id"],))
             
             for l in lignes_data:
-                price_snapshot = float(l["prix_snapshot"] or 0)
-                amount = float(l["quantite"]) * price_snapshot
-                exe(db, """
-                    INSERT INTO fa_lignes 
-                    (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
-                """, (fa_id, l["id"], l.get("description", ""), 
-                      l["quantite"], l.get("unite", "pcs"), 
-                      price_snapshot, amount))
+                try:
+                    price_snapshot = float(l.get("prix_snapshot") or 0)
+                    amount = float(l.get("quantite") or 0) * price_snapshot
+                    exe(db, """
+                        INSERT INTO fa_lignes 
+                        (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
+                    """, (fa_id, l.get("id"), l.get("description", ""), 
+                          float(l.get("quantite") or 0), l.get("unite", "pcs"), 
+                          price_snapshot, amount))
+                except (ValueError, TypeError):
+                    pass  # Skip invalid line items
         
         # Recalculate totals from frozen lignes
         lignes = q(db, "SELECT montant FROM fa_lignes WHERE fa_id=%s", (fa_id,))

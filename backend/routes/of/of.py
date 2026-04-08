@@ -67,41 +67,44 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
         FROM of_bom ob WHERE ob.of_id = %s
     """, (of_id,))
     if saved:
-        lines = [{"materiau_id": r["materiau_id"],
-                  "quantite_requise": float(r["quantite_requise"])} for r in saved]
+        lines = [{"materiau_id": r.get("materiau_id"),
+                  "quantite_requise": float(r.get("quantite_planifiee") or 0)} for r in saved]
     else:
         raw = q(db, """
             SELECT materiau_id, quantite_par_unite * %s AS quantite_requise
             FROM bom WHERE produit_id = %s
         """, (quantite, produit_id))
-        lines = [{"materiau_id": r["materiau_id"],
-                  "quantite_requise": float(r["quantite_requise"])} for r in raw]
+        lines = [{"materiau_id": r.get("materiau_id"),
+                  "quantite_requise": float(r.get("quantite_requise") or 0)} for r in raw]
 
     for line in lines:
         mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (line["materiau_id"],), fetch_one=True)
         if not mat:
             continue
-        needed  = float(line["quantite_requise"])
-        stock   = float(mat["stock_actuel"])
-        minimum = float(mat["stock_minimum"])
-        if stock >= needed:
-            continue
-        shortfall = needed - stock
-        da_qty = round(shortfall * 1.2 + minimum, 3)
-        urgence = "URGENT" if shortfall > stock * 0.5 else "NORMAL"
+        try:
+            needed  = float(line.get("quantite_requise") or 0)
+            stock   = float(mat.get("stock_actuel") or 0)
+            minimum = float(mat.get("stock_minimum") or 0)
+            if stock >= needed:
+                continue
+            shortfall = needed - stock
+            da_qty = round(shortfall * 1.2 + minimum, 3)
+            urgence = "URGENT" if shortfall > stock * 0.5 else "NORMAL"
 
-        # Race-free DA numbering: insert with temp, finalize with id
-        tmp = temp_numero()
-        da_id = exe(db, """
-            INSERT INTO demandes_achat
-              (da_numero, of_id, materiau_id, description, quantite, unite, urgence, statut, notes)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING', %s)
-        """, (tmp, of_id, mat["id"],
-              f"Auto — {mat['nom']} pour OF #{of_id}",
-              da_qty, mat["unite"], urgence,
-              f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"))
-        da_num = finalize_number(db, "demandes_achat", "da_numero", da_id, "DA", year)
-        das.append({"da_numero": da_num, "materiau": mat["nom"], "quantite": da_qty})
+            # Race-free DA numbering: insert with temp, finalize with id
+            tmp = temp_numero()
+            da_id = exe(db, """
+                INSERT INTO demandes_achat
+                  (da_numero, of_id, materiau_id, description, quantite, unite, urgence, statut, notes)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING', %s)
+            """, (tmp, of_id, mat.get("id"),
+                  f"Auto — {mat.get('nom', '—')} pour OF #{of_id}",
+                  da_qty, mat.get("unite", "pcs"), urgence,
+                  f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"))
+            da_num = finalize_number(db, "demandes_achat", "da_numero", da_id, "DA", year)
+            das.append({"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty})
+        except (ValueError, TypeError):
+            pass  # Skip if quantites invalid
     return das
 
 
@@ -196,7 +199,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
             FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
             WHERE ob.of_id = %s
         """, (of_id,))
-        total_mat = sum(float(b["quantite_requise"]) * float(b["prix_unitaire"] or 0) for b in bom)
+        total_mat = sum(float(b.get("quantite_planifiee") or 0) * float(b.get("prix_unitaire") or 0) for b in bom)
 
         ops = q(db, """
             SELECT op.duree_reelle, op.nom operation_nom,
@@ -418,13 +421,14 @@ def update_of(of_id: int, data: OFUpdate,
         """, (of_id,))
         shortfalls = []
         for b in bom:
-            needed = float(b["quantite_requise"])
-            stock  = float(b["stock_actuel"])
-            if stock < needed:
-                shortfalls.append({
-                    "materiau": b["nom"], "unite": b["unite"],
-                    "stock": stock, "requis": needed,
-                    "manque": round(needed - stock, 3),
+            try:
+                needed = float(b.get("quantite_planifiee") or 0)
+                stock  = float(b.get("stock_actuel") or 0)
+                if stock < needed:
+                    shortfalls.append({
+                        "materiau": b.get("nom", "—"), "unite": b.get("unite", "pcs"),
+                        "stock": stock, "requis": needed,
+                        "manque": round(needed - stock, 3),
                 })
         if shortfalls:
             das = auto_create_das(db, of_id, of.get("produit_id"), float(of.get("quantite") or 0), [])
@@ -482,17 +486,20 @@ def update_of(of_id: int, data: OFUpdate,
         # 2. Deduct stock atomically with the status change
         if deduct_stock:
             for b in bom:
-                avant  = float(b["stock_actuel"])
-                deduct = float(b["quantite_requise"])
-                apres  = max(0.0, avant - deduct)
-                exe_raw(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                        (apres, b["materiau_id"]))
-                exe_raw(db, """
-                    INSERT INTO mouvements_stock
-                      (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
-                    VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
-                """, (b["materiau_id"], of_id, deduct, avant, apres,
-                      f"Consommation production OF #{of_id}"))
+                try:
+                    avant  = float(b.get("stock_actuel") or 0)
+                    deduct = float(b.get("quantite_planifiee") or 0)
+                    apres  = max(0.0, avant - deduct)
+                    exe_raw(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                            (apres, b.get("materiau_id")))
+                    exe_raw(db, """
+                        INSERT INTO mouvements_stock
+                          (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
+                        VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
+                    """, (b.get("materiau_id"), of_id, deduct, avant, apres,
+                          f"Consommation production OF #{of_id}"))
+                except (ValueError, TypeError):
+                    pass  # Skip if quantites invalid
 
         commit(db)
     except Exception as e:
