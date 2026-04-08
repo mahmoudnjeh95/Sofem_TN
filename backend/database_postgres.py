@@ -236,8 +236,9 @@ def temp_numero(prefix: str, db) -> str:
         cursor.execute("SELECT pg_advisory_lock(%s)", (lock_id,))
         
         # Now get sequence without race condition
+        # Extract only the last numeric part (NNN from PREFIX-YYYY-NNN)
         query = f"""
-        SELECT COALESCE(MAX(CAST(SUBSTRING(numero FROM LENGTH(%s)+2) AS INTEGER)), 0) + 1 as next_num
+        SELECT COALESCE(MAX(CAST(SPLIT_PART(numero, '-', 3) AS INTEGER)), 0) + 1 as next_num
         FROM (
             SELECT numero FROM demandes_achat WHERE numero LIKE %s
             UNION ALL SELECT numero FROM bons_commande WHERE numero LIKE %s
@@ -248,7 +249,7 @@ def temp_numero(prefix: str, db) -> str:
         ) combined_docs
         """
         
-        cursor.execute(query, (prefix, pattern, pattern, pattern, pattern, pattern, pattern))
+        cursor.execute(query, (pattern, pattern, pattern, pattern, pattern, pattern))
         result = cursor.fetchone()
         seq = result[0] if result else 1
         
