@@ -139,7 +139,10 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
                     "quantite": qte_recue,
                     "stock_avant": avant,
                     "stock_apres": apres
-            })
+                })
+            except (ValueError, TypeError) as e:
+                logger.warning(f"Error updating stock for material {l.get('materiau_id')}: {e}")
+
 
     # Mark BR as COMPLET + set date
     exe(db, """
