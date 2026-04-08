@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document, check_document_locked
+from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 
@@ -165,32 +165,6 @@ def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
     user_email = user.get('email', '')
     user_role = user.get('role', '')
     ip_address = request.client.host if request and request.client else None
-    
-    # ─ Check for locked documents ─────────────────────────────────────────
-    # Find all OFs and invoices using this material that might be locked
-    locked_docs = q(db, """
-        SELECT DISTINCT of.id, of.numero, of.statut, of.is_locked
-        FROM ordres_fabrication of
-        JOIN of_bom obom ON of.id = obom.of_id
-        WHERE obom.materiau_id = %s AND of.is_locked = TRUE
-    """, (mat_id,))
-    
-    if locked_docs:
-        logger_msg = f"Cannot update price: {len(locked_docs)} locked documents depend on this material"
-        log_activity(
-            db,
-            action='PRICE_CHANGE_BLOCKED',
-            entity_type='MATERIAU',
-            entity_id=mat_id,
-            entity_numero=mat.get("code"),
-            user_id=user.get("id"),
-            user_nom=user_nom,
-            user_email=user_email,
-            user_role=user_role,
-            ip_address=ip_address,
-            reason=f"Locked documents prevent change: {json.dumps([d['numero'] for d in locked_docs])}"
-        )
-        raise HTTPException(409, logger_msg)
     
     # ─ Update material price ─────────────────────────────────────────────
     exe(db, "UPDATE materiaux SET prix_unitaire=%s WHERE id=%s", (new_price, mat_id))

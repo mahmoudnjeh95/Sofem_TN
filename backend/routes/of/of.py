@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, lock_document, check_document_locked
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
@@ -366,6 +366,7 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         logger.warning(f"Failed to save invoice snapshot for OF {of_id}: {e}")
     
     # ─ ISO 9001: Log OF creation ──────────────────────────────────────────
+    # (Snapshot created above for historical pricing reference - NOT locked)
     user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip() if user else "SYSTEM"
     log_activity(
         db,

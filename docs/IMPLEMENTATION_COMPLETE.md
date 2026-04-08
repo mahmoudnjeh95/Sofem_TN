@@ -17,10 +17,10 @@
   - Supports approval workflow
   - Tracks impact on documents
 
-- **`document_snapshot_registry`** — Locks documents in time
+- **`document_snapshot_registry`** — Stores frozen prices for historical reference
   - Captures product, material, and labor prices at document creation
-  - Immutability lock prevents retroactive changes
-  - SHA-256 content hash for tamper detection
+  - Used to reconstruct historical invoices with correct prices
+  - Prevents historical documents from being affected by future price changes
 
 - **`non_conformance_log`** — Tracks system conflicts and manual overrides
   - Records when price changes are blocked
@@ -44,10 +44,10 @@ log_price_change(db, entity_type, entity_id, entity_code, entity_nom,
 create_document_snapshot(db, document_type, document_id, document_numero,
                         user_id, user_nom, products_snapshot, materials_snapshot)
 
-# Lock documents to prevent price changes
+# Lock documents to prevent price changes (optional, not auto-enabled)
 lock_document(db, document_type, document_id, user_id, user_nom)
 
-# Check if document is locked
+# Check if document is locked (optional, not used in price routes)
 check_document_locked(db, document_type, document_id) -> bool
 
 # Get historical price at a specific date
@@ -64,19 +64,18 @@ log_activity(db, action, entity_type, entity_id, entity_numero,
 **Modified files:**
 
 - **`backend/routes/produits/produits.py`** — Product price updates now:
-  - Block price changes if locked documents exist
+  - Allow price changes in real-time (no blocking)
   - Log complete audit trail with ISO 9001 requirements
   - Track percentage change and impact
   - Associate user, IP, and timestamp
 
 - **`backend/routes/materiaux.py`** — Material price updates now:
-  - Check for locked OFs/Factures using the material
-  - Prevent retroactive price changes on completed documents
-  - Log to price_history and audit_log
-  - Calculate impact metrics
+  - Allow material price changes in real-time
+  - Log to price_history and audit_log for traceability
+  - Calculate percentage change and impact metrics
 
 - **`backend/routes/of/of.py`** — OF creation now:
-  - Auto-creates immutable price snapshot
+  - AUTO-creates price snapshot (frozen at creation time)
   - Logs OF creation to audit trail
   - Records estimated costs at creation time
   - Auto-locks document (immutable)
@@ -108,8 +107,7 @@ log_activity(db, action, entity_type, entity_id, entity_numero,
 OF-2025-001 created with:
   - Product A: 100 TND
   - Material X: 5 TND per unit (qty: 50)
-  - OF is LOCKED
-  - Snapshot created with frozen prices
+  - Snapshot created with frozen prices (for reference)
   - Audit log records creation
 ```
 
@@ -117,41 +115,42 @@ OF-2025-001 created with:
 ```
 User updates Material X: 5 TND → 7 TND
 
-System checks:
-  ✓ Lock flag: OF-2025-001 is locked
-  ✓ Material used in: OF-2025-001
-  → BLOCKED! Cannot update price
+System:
+  ✓ Price change is allowed (documents are NOT locked)
+  ✓ New price: 7 TND applies to NEW OFs going forward
+  ✓ Old OFs will use snapshot prices when their invoices are printed
+  ✓ Price change is logged in audit_log for traceability
   
-Error response (409):
-  "Cannot update price: 1 locked documents depend on this material"
+Response (200 OK):
+  {
+    "message": "Prix mis à jour: 5.0 → 7.0 TND",
+    "prix_ancien": 5.0,
+    "prix_nouveau": 7.0,
+    "pourcentage_change": 40.0
+  }
 ```
 
 **Step 3: Audit Trail**
 ```
 SELECT * FROM audit_log 
-WHERE action_type = 'PRICE_CHANGE_BLOCKED'
+WHERE action_type = 'PRICE_UPDATE'
 AND entity_id = 42;
 
 Result:
   user_nom: "Manager User"
-  reason: "Locked documents prevent change: ['OF-2025-001']"
+  old_value: {"prix_unitaire": 5.0}
+  new_value: {"prix_unitaire": 7.0}
   timestamp_utc: 2025-02-01 14:30:45
   entity_numero: "MAT-001"
 ```
 
-**Step 4: Historical Pricing**
+**Step 4: Historical Pricing - When Printing Old Invoice**
 ```
-SELECT * FROM price_history
-WHERE entity_id = 42 AND entity_type = 'MATERIAU'
-ORDER BY date_changement DESC;
-
-Result shows:
-  price_ancien: 5.00
-  price_nouveau: 7.00
-  pourcentage_change: +40%
-  date_changement: 2025-02-01
-  changed_by_nom: "Manager User"
-  reason_change: "Supplier cost increase"
+When printing invoice for OF-2025-001:
+  1. Look up snapshot created on 2025-01-15
+  2. Retrieve Material X price from snapshot: 5.0 TND (FROZEN)
+  3. Display invoice with ORIGINAL prices (5 TND, not 7 TND)
+  4. Invoice reflects correct historical costs
 ```
 
 ---
@@ -264,15 +263,7 @@ ORDER BY date DESC;
 
 ## 🐛 Troubleshooting
 
-If price update fails with 409 Conflict:
-```sql
--- Find what's blocking the change
-SELECT * FROM document_snapshot_registry
-WHERE is_locked = TRUE
-AND products_snapshot @> '{"id": 1}' OR materials_snapshot @> '{"id": 42}';
-```
-
-If audit log is not recording:
+If price audit log is not recording:
 ```sql
 -- Verify table exists
 SELECT * FROM information_schema.tables 
@@ -280,6 +271,13 @@ WHERE table_name = 'audit_log';
 
 -- Check for errors in application log
 grep "log_activity" application.log
+```
+
+If need to verify snapshot was created:
+```sql
+-- Check if snapshot exists for a document
+SELECT * FROM document_snapshot_registry
+WHERE document_type = 'OF' AND document_id = 123;
 ```
 
 If price calculations seem wrong:
