@@ -72,7 +72,7 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
         INSERT INTO bons_commande (numero, fournisseur, da_id, notes)
         VALUES (%s,%s,%s,%s)
     """, (tmp, data.fournisseur, data.da_id, data.notes))
-numero = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
+    numero = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
     for l in data.lignes:
         exe(db, """

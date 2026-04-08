@@ -50,7 +50,7 @@ def _make_bc_br(db, da_id):
             INSERT INTO bons_commande (numero, fournisseur, da_id, statut, notes)
             VALUES (%s, %s, %s, 'DRAFT', %s)
         """, (tmp_bc, fournisseur, da_id,
-              "Généré automatiquement depuis " + str(da.get("da_numero", "—"))))
+              "Généré automatiquement depuis " + str(da.get("numero", "—"))))
         bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
         bc_ligne_id = exe(db, """
@@ -61,9 +61,9 @@ def _make_bc_br(db, da_id):
         # BR — race-free
         tmp_br = temp_numero("BR", db)
         br_id = exe(db, """
-            INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
+            INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
             VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-        """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("da_numero", "—"))))
+        """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("numero", "—"))))
         br_num = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
         exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
@@ -159,17 +159,17 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
         if existing:
             exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
-            log_activity(db, "UPDATE", "DA", da_id, da["da_numero"],
+            log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                          old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
-                         detail=f"DA {da['da_numero']} approuvée — BC/BR déjà existants")
+                         detail=f"DA {da['numero']} approuvée — BC/BR déjà existants")
             return {"message": "DA approuvée — BC/BR déjà existants"}
         result = _make_bc_br(db, da_id)
         if result:
-            log_activity(db, "UPDATE", "DA", da_id, da["da_numero"],
+            log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                          old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
-                         detail=f"DA {da['da_numero']} approuvée — {result['bc_numero']} + {result['br_numero']} créés")
+                         detail=f"DA {da['numero']} approuvée — {result['bc_numero']} + {result['br_numero']} créés")
             return {
                 "message": f"DA approuvée — {result['bc_numero']} + {result['br_numero']} créés",
                 **result,
@@ -182,10 +182,10 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
     if fields:
         params.append(da_id)
         exe(db, f"UPDATE demandes_achat SET {','.join(fields)} WHERE id=%s", params)
-        log_activity(db, "UPDATE", "DA", da_id, da["da_numero"],
+        log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                      user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                      new_value=data.dict(exclude_none=True),
-                     detail=f"DA {da['da_numero']} mise à jour")
+                     detail=f"DA {da['numero']} mise à jour")
     return {"message": "DA mise à jour"}
 
 
@@ -239,7 +239,7 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 6.5); c.drawString(x, y0+10*mm, lbl.upper())
         c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9);   c.drawString(x, y0+5.5*mm, str(val or "-")[:28])
 
-    cell("DA N°",    da.get("da_numero", "—"),         14*mm, y)
+    cell("DA N°",    da.get("numero", "—"),         14*mm, y)
     cell("OF N°",    da.get("of_numero"),     55*mm, y)
     cell("Client",   da.get("client_nom"),   100*mm, y)
     cell("Date",     now,                    155*mm, y)
@@ -311,7 +311,7 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     return StreamingResponse(
         io.BytesIO(buf.read()),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="BA_{da["da_numero"]}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="BA_{da["numero"]}.pdf"'},
     )
 
 
