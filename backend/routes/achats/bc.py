@@ -67,7 +67,7 @@ def list_bc(db=Depends(get_db)):
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user)):
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("BC", db)
     bc_id = exe(db, """
         INSERT INTO bons_commande (bc_numero, fournisseur, da_id, notes)
         VALUES (%s,%s,%s,%s)

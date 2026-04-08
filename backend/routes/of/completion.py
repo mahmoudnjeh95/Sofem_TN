@@ -71,7 +71,7 @@ def complete_of(
         # 5. Auto-create BL (Bon de Livraison)
         try:
             bl_year = datetime.now().year
-            bl_tmp = temp_numero()
+            bl_tmp = temp_numero("BL", db)
             bl_id = exe(db, """
                 INSERT INTO bons_livraison (bl_numero, of_id, date_livraison, destinataire, adresse, notes, statut)
                 VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')

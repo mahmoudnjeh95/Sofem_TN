@@ -46,7 +46,7 @@ def create_bl(data: BLCreate, db=Depends(get_db)):
         raise HTTPException(400, "Un BL existe déjà pour cet OF")
 
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("BL", db)
     bl_id = exe(db, """
         INSERT INTO bons_livraison (bl_numero, of_id, date_livraison, destinataire, adresse, notes)
         VALUES (%s,%s,%s,%s,%s,%s)

@@ -44,7 +44,7 @@ def _make_bc_br(db, da_id):
         # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
 
         # BC — race-free
-        tmp_bc = temp_numero()
+        tmp_bc = temp_numero("BC", db)
         bc_id = exe(db, """
             INSERT INTO bons_commande (bc_numero, fournisseur, da_id, statut, notes)
             VALUES (%s, %s, %s, 'DRAFT', %s)
@@ -58,7 +58,7 @@ def _make_bc_br(db, da_id):
         """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite))
 
         # BR — race-free
-        tmp_br = temp_numero()
+        tmp_br = temp_numero("BR", db)
         br_id = exe(db, """
             INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
             VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
@@ -130,7 +130,7 @@ def list_da(db=Depends(get_db)):
 @router.post("", status_code=201, dependencies=[Depends(require_any_role)])
 def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)):
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("DA", db)
     da_id = exe(db, """
         INSERT INTO demandes_achat
           (da_numero, of_id, materiau_id, description, objet, quantite, unite, urgence, notes, demandeur_id)

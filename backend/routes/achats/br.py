@@ -47,7 +47,7 @@ def list_br(db=Depends(get_db)):
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)):
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("BR", db)
     br_id = exe(db, """
         INSERT INTO bons_reception (br_numero,bc_id,date_reception,statut,notes)
         VALUES (%s,%s,%s,%s,%s)

@@ -92,7 +92,7 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
             urgence = "URGENT" if shortfall > stock * 0.5 else "NORMAL"
 
             # Race-free DA numbering: insert with temp, finalize with id
-            tmp = temp_numero()
+            tmp = temp_numero("DA", db)
             da_id = exe(db, """
                 INSERT INTO demandes_achat
                   (da_numero, of_id, materiau_id, description, quantite, unite, urgence, statut, notes)
@@ -251,7 +251,7 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0))
 
     # ── Race-free OF numbering: insert placeholder, use auto-increment id ──
-    tmp = temp_numero()
+    tmp = temp_numero("OF", db)
     of_id = exe(db, """
         INSERT INTO ordres_fabrication
           (numero, produit_id, quantite, priorite, statut,
@@ -297,7 +297,7 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     # Auto BL — race-free numbering
     bl_numero = None
     try:
-        tmp_bl = temp_numero()
+        tmp_bl = temp_numero("BL", db)
         dest, addr = "SOFEM", "Route Sidi Salem 2.5KM, Sfax"
         if data.client_id:
             cl = q(db, "SELECT nom,adresse FROM clients WHERE id=%s", (data.client_id,), fetch_one=True)
@@ -541,7 +541,7 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0)) if produit else 0
 
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("OF", db)
     new_id = exe(db, """
         INSERT INTO ordres_fabrication
           (numero, produit_id, quantite, priorite, statut,
@@ -581,7 +581,7 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
 
     # Auto BL — race-free
     try:
-        tmp_bl = temp_numero()
+        tmp_bl = temp_numero("BL", db)
         bl_id = exe(db, """
             INSERT INTO bons_livraison (bl_numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')

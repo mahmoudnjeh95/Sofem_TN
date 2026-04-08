@@ -140,7 +140,7 @@ def list_fa(db=Depends(get_db)):
 def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)):
     TVA_RATE = float(get_all_settings(db).get("tva_rate", 19))
     year = datetime.now().year
-    tmp = temp_numero()
+    tmp = temp_numero("FA", db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
