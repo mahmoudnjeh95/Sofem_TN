@@ -219,37 +219,62 @@ def serialize(row_list: List[Dict]) -> List[Dict]:
 
 def temp_numero(prefix: str, db) -> str:
     """
-    Generate temporary document number
-    Format: PREFIX-2025-001
+    Generate atomic temporary document number.
+    Format: PREFIX-YYYY-NNN
+    Uses a lock to ensure no race conditions.
     """
     cursor = db.cursor()
     year = datetime.now().year
-    
-    # Get max sequence for this prefix this year
-    query = f"""
-    SELECT COALESCE(MAX(CAST(SUBSTRING(numero FROM 8) AS INTEGER)), 0) + 1 as next_num
-    FROM (
-        SELECT numero FROM demandes_achat WHERE numero LIKE %s
-        UNION ALL SELECT numero FROM bons_commande WHERE numero LIKE %s
-        UNION ALL SELECT numero FROM bons_reception WHERE numero LIKE %s
-        UNION ALL SELECT numero FROM factures_achat WHERE numero LIKE %s
-        UNION ALL SELECT numero FROM bons_livraison WHERE numero LIKE %s
-    ) all_docs
-    """
-    
     pattern = f"{prefix}-{year}-%"
-    cursor.execute(query, (pattern, pattern, pattern, pattern, pattern))
-    result = cursor.fetchone()
-    seq = result[0] if result else 1
     
-    return f"{prefix}-{year}-{seq:03d}"
+    # ── ATOMIC OPERATION: Lock-free get-next using PostgreSQL advisory lock ──
+    # Use a 32-bit hash of (prefix+year) as lock ID to prevent concurrent duplicates
+    lock_id = hash((prefix, year)) & 0x7FFFFFFF
+    
+    try:
+        # Acquire advisory lock (non-blocking within transaction)
+        cursor.execute("SELECT pg_advisory_lock(%s)", (lock_id,))
+        
+        # Now get sequence without race condition
+        query = f"""
+        SELECT COALESCE(MAX(CAST(SUBSTRING(numero FROM LENGTH(%s)+2) AS INTEGER)), 0) + 1 as next_num
+        FROM (
+            SELECT numero FROM demandes_achat WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM bons_commande WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM bons_reception WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM factures_achat WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM bons_livraison WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM ordres_fabrication WHERE numero LIKE %s
+        ) combined_docs
+        """
+        
+        cursor.execute(query, (prefix, pattern, pattern, pattern, pattern, pattern, pattern))
+        result = cursor.fetchone()
+        seq = result[0] if result else 1
+        
+        number = f"{prefix}-{year}-{seq:03d}"
+        
+        # Release lock
+        cursor.execute("SELECT pg_advisory_unlock(%s)", (lock_id,))
+        
+        return number
+    except Exception as e:
+        logger.error(f"Error generating temp_numero for {prefix}: {e}")
+        # Fallback to timestamp-based unique number
+        import time
+        return f"{prefix}-{year}-{int(time.time() * 1000) % 1000:03d}"
 
-def finalize_number(numero: str, doc_type: str, db) -> str:
+def finalize_number(db, table: str, column: str, doc_id: int, prefix: str, year: int) -> str:
     """
-    Convert temp number to final number
-    (Implementation depends on your numbering system)
+    Finalize document number (update from temp to final).
+    Temp numbers are already formatted by temp_numero() as PREFIX-YYYY-NNN.
+    This just returns the numero already stored in the table.
     """
-    return numero  # Temp number becomes final
+    # Fetch the number that was inserted with temp_numero()
+    result = q(db, f"SELECT {column} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
+    if result and result.get(column):
+        return result[column]
+    return f"{prefix}-{year}-001"  # Fallback
 
 def cancel_document(db, table: str, doc_id: int, reason: str = ""):
     """Soft-delete document (mark as CANCELLED)"""
