@@ -134,7 +134,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     # Mark BR as COMPLET + set date
     exe(db, """
         UPDATE bons_reception
-        SET statut='COMPLET', date_reception=CURDATE()
+        SET statut='COMPLET', date_reception=CURRENT_DATE
         WHERE id=%s
     """, (br_id,))
 

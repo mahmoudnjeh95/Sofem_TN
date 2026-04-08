@@ -33,9 +33,9 @@ def get_notifications(db=Depends(get_db)):
 
     # OFs en retard
     retards = q(db, """
-        SELECT o.numero, p.nom produit_nom, DATEDIFF(CURDATE(), o.date_echeance) jours
+        SELECT o.numero, p.nom produit_nom, CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours
         FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
-        WHERE o.date_echeance < CURDATE()
+        WHERE o.date_echeance < CURRENT_DATE
           AND o.statut NOT IN ('COMPLETED','CANCELLED')
         ORDER BY jours DESC LIMIT 5
     """)

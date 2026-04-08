@@ -8,11 +8,11 @@ router = APIRouter(prefix="/api/rapports", tags=["rapports"])
 
 @router.get("/production-mensuelle", dependencies=[Depends(require_manager_or_admin)])
 def rapport_mensuel(db=Depends(get_db)):
-    return serialize(q(db, """SELECT DATE_FORMAT(created_at,'%Y-%m') mois,
+    return serialize(q(db, """SELECT TO_CHAR(created_at, 'YYYY-MM') mois,
         COUNT(*) total, SUM(statut='COMPLETED') completes
         FROM ordres_fabrication
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH)
-        GROUP BY DATE_FORMAT(created_at,'%Y-%m') ORDER BY mois"""))
+        WHERE created_at >= NOW() - INTERVAL '12 MONTH'
+        GROUP BY TO_CHAR(created_at, 'YYYY-MM') ORDER BY mois"""))
 
 @router.get("/operateurs", dependencies=[Depends(require_manager_or_admin)])
 def rapport_operateurs(db=Depends(get_db)):

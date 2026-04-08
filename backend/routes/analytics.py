@@ -11,15 +11,15 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 def analytics_production(db=Depends(get_db)):
     # OF par mois (12 derniers mois)
     par_mois = q(db, """
-        SELECT DATE_FORMAT(created_at,'%Y-%m') mois,
-               DATE_FORMAT(MIN(created_at),'%b %Y') mois_label,
+        SELECT TO_CHAR(created_at, 'YYYY-MM') mois,
+               TO_CHAR(MIN(created_at), 'Mon YYYY') mois_label,
                COUNT(*) total,
                SUM(statut='COMPLETED') completes,
                SUM(statut='CANCELLED') annules,
                SUM(priorite='URGENT') urgents
         FROM ordres_fabrication
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH)
-        GROUP BY DATE_FORMAT(created_at,'%Y-%m')
+        WHERE created_at >= NOW() - INTERVAL '12 MONTH'
+        GROUP BY TO_CHAR(created_at, 'YYYY-MM')
         ORDER BY mois
     """)
 
@@ -33,11 +33,11 @@ def analytics_production(db=Depends(get_db)):
     retards = q(db, """
         SELECT o.id, o.numero, o.date_echeance, o.statut, o.priorite,
                p.nom produit_nom, c.nom client_nom,
-               DATEDIFF(CURDATE(), o.date_echeance) jours_retard
+               CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours_retard
         FROM ordres_fabrication o
         JOIN produits p ON p.id = o.produit_id
         LEFT JOIN clients c ON c.id = o.client_id
-        WHERE o.date_echeance < CURDATE()
+        WHERE o.date_echeance < CURRENT_DATE
           AND o.statut NOT IN ('COMPLETED','CANCELLED')
         ORDER BY jours_retard DESC
         LIMIT 10
@@ -219,16 +219,16 @@ def analytics_qualite(db=Depends(get_db)):
     try:
         # Taux conformité par mois
         par_mois = q(db, """
-            SELECT DATE_FORMAT(date_controle,'%Y-%m') mois,
-                   DATE_FORMAT(MIN(date_controle),'%b %Y') mois_label,
+            SELECT TO_CHAR(date_controle, 'YYYY-MM') mois,
+                   TO_CHAR(MIN(date_controle), 'Mon YYYY') mois_label,
                    COUNT(*) total,
                    SUM(statut='CONFORME') conformes,
                    SUM(quantite_rebut) total_rebut,
                    SUM(quantite_controlée) total_controlees,
                    ROUND(SUM(statut='CONFORME')/COUNT(*)*100,1) taux
             FROM controles_qualite
-            WHERE date_controle >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
-            GROUP BY DATE_FORMAT(date_controle,'%Y-%m')
+            WHERE date_controle >= CURRENT_DATE - INTERVAL '6 MONTH'
+            GROUP BY TO_CHAR(date_controle, 'YYYY-MM')
             ORDER BY mois
         """)
 
@@ -242,7 +242,7 @@ def analytics_qualite(db=Depends(get_db)):
         nc_ouvertes = q(db, """
             SELECT nc.*, of2.numero of_numero, p.nom produit_nom,
                    o.nom resp_nom, o.prenom resp_prenom,
-                   DATEDIFF(CURDATE(), nc.created_at) age_jours
+                   CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) age_jours
             FROM non_conformites nc
             LEFT JOIN ordres_fabrication of2 ON of2.id = nc.of_id
             LEFT JOIN produits p ON p.id = of2.produit_id
