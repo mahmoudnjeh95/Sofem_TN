@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS ordres_fabrication (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero VARCHAR(20) UNIQUE NOT NULL,
     produit_id BIGINT NOT NULL,
+    client_id BIGINT,
     quantite DECIMAL(10,2) NOT NULL,
     priorite VARCHAR(20) DEFAULT 'NORMAL',
     statut VARCHAR(50) DEFAULT 'DRAFT',
@@ -109,6 +110,7 @@ CREATE TABLE IF NOT EXISTS ordres_fabrication (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
     CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id),
+    CONSTRAINT fk_of_client FOREIGN KEY (client_id) REFERENCES clients(id),
     CONSTRAINT fk_of_operateur FOREIGN KEY (operateur_id) REFERENCES operateurs(id),
     CONSTRAINT fk_of_chef_projet FOREIGN KEY (chef_projet_id) REFERENCES operateurs(id)
 );
@@ -538,7 +540,11 @@ CREATE TABLE IF NOT EXISTS bons_livraison (
     responsable_id BIGINT,
     statut VARCHAR(50),
     notes TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_bl_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id) ON DELETE SET NULL,
+    CONSTRAINT fk_bl_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
+    CONSTRAINT fk_bl_responsable FOREIGN KEY (responsable_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS etape_operateurs (
@@ -558,10 +564,28 @@ CREATE TABLE IF NOT EXISTS etape_operateurs (
 CREATE INDEX idx_of_numero ON ordres_fabrication(numero);
 CREATE INDEX idx_of_statut ON ordres_fabrication(statut);
 CREATE INDEX idx_of_produit ON ordres_fabrication(produit_id);
+CREATE INDEX idx_of_client ON ordres_fabrication(client_id);
+CREATE INDEX idx_of_operateur ON ordres_fabrication(operateur_id);
+CREATE INDEX idx_of_chef_projet ON ordres_fabrication(chef_projet_id);
 CREATE INDEX idx_produit_code ON produits(code);
 CREATE INDEX idx_materiau_code ON materiaux(code);
 CREATE INDEX idx_client_nom ON clients(nom);
 CREATE INDEX idx_user_username ON users(username);
+
+-- Foreign key indexes for performance
+CREATE INDEX idx_etape_of_id ON etapes_production(of_id);
+CREATE INDEX idx_etape_operateur_id ON etapes_production(operateur_id);
+CREATE INDEX idx_mouvement_materiau_id ON mouvements_stock(materiau_id);
+CREATE INDEX idx_mouvement_of_id ON mouvements_stock(of_id);
+CREATE INDEX idx_controle_of_id ON controles_qualite(of_id);
+CREATE INDEX idx_nc_of_id ON non_conformites(of_id);
+CREATE INDEX idx_planning_of_id ON planning_production(of_id);
+CREATE INDEX idx_planning_machine_id ON planning_production(machine_id);
+CREATE INDEX idx_of_operation_of_id ON of_operations(of_id);
+CREATE INDEX idx_op_operateur_op_id ON op_operateurs(of_operation_id);
+CREATE INDEX idx_of_bom_of_id ON of_bom(of_id);
+CREATE INDEX idx_bons_livraison_of_id ON bons_livraison(of_id);
+CREATE INDEX idx_bons_livraison_client_id ON bons_livraison(client_id);
 
 -- Archive tables indexes
 CREATE INDEX idx_ofc_of_id ON of_completed(of_id);
@@ -667,13 +691,13 @@ INSERT INTO bom (produit_id, materiau_id, quantite_par_unite) VALUES
 ON CONFLICT DO NOTHING;
 
 -- Ordres de Fabrication (Manufacturing orders)
-INSERT INTO ordres_fabrication (numero, produit_id, quantite, priorite, statut, operateur_id, atelier, date_echeance, notes) VALUES
-('OF-2025-001', 1, 50, 'HIGH', 'IN_PROGRESS', 1, 'Atelier A', '2025-03-15', 'Commande urgente client A'),
-('OF-2025-002', 2, 100, 'NORMAL', 'IN_PROGRESS', 2, 'Atelier B', '2025-03-20', 'Production standard'),
-('OF-2025-003', 3, 25, 'URGENT', 'DRAFT', 3, 'Atelier C', '2025-03-10', 'Livraison express'),
-('OF-2025-004', 4, 75, 'NORMAL', 'COMPLETED', 4, 'Atelier A', '2025-02-28', 'Complété avec succès'),
-('OF-2025-005', 5, 15, 'HIGH', 'IN_PROGRESS', 1, 'Atelier B', '2025-03-25', 'Produit de précision'),
-('OF-2025-006', 6, 8, 'LOW', 'DRAFT', 2, 'Atelier C', '2025-04-05', 'Stock pour commandes futures')
+INSERT INTO ordres_fabrication (numero, produit_id, client_id, quantite, priorite, statut, operateur_id, atelier, date_echeance, notes) VALUES
+('OF-2025-001', 1, 1, 50, 'HIGH', 'IN_PROGRESS', 1, 'Atelier A', '2025-03-15', 'Commande urgente client A'),
+('OF-2025-002', 2, 2, 100, 'NORMAL', 'IN_PROGRESS', 2, 'Atelier B', '2025-03-20', 'Production standard'),
+('OF-2025-003', 3, 3, 25, 'URGENT', 'DRAFT', 3, 'Atelier C', '2025-03-10', 'Livraison express'),
+('OF-2025-004', 4, 4, 75, 'NORMAL', 'COMPLETED', 4, 'Atelier A', '2025-02-28', 'Complété avec succès'),
+('OF-2025-005', 5, 5, 15, 'HIGH', 'IN_PROGRESS', 1, 'Atelier B', '2025-03-25', 'Produit de précision'),
+('OF-2025-006', 6, 1, 8, 'LOW', 'DRAFT', 2, 'Atelier C', '2025-04-05', 'Stock pour commandes futures')
 ON CONFLICT DO NOTHING;
 
 -- Étapes de production
