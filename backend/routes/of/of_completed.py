@@ -205,8 +205,12 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
             mat_tva = mat_cost_ht * tva_pct / 100
             
             yield_pct = Decimal(100)
-            if mat.get('quantite_requise') and mat['quantite_requise'] > 0:
-                yield_pct = (qty_consumed / Decimal(str(mat['quantite_requise']))) * 100
+            try:
+                quantite_requise = float(mat.get('quantite_requise') or 0)
+                if quantite_requise > 0:
+                    yield_pct = (qty_consumed / Decimal(str(quantite_requise))) * 100
+            except (ValueError, TypeError):
+                pass  # Keep default 100%
             
             exe(db, """
                 INSERT INTO of_completed_materials (

@@ -205,20 +205,21 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
             rh=8*mm; y_cur-=rh
             if idx%2==0: c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
             duree = "—"
-            if e.get("duree_reelle"):
-                mins = int(e["duree_reelle"])
-                duree = f"{mins//60}h {mins%60}min" if mins >= 60 else f"{mins} min"
-            elif e.get("debut") and e.get("fin"):
-                try:
+            try:
+                if e.get("duree_reelle"):
+                    mins = int(e.get("duree_reelle") or 0)
+                    duree = f"{mins//60}h {mins%60}min" if mins >= 60 else f"{mins} min"
+                elif e.get("debut") and e.get("fin"):
                     def parse_dt(d):
                         if isinstance(d, str):
                             return datetime.fromisoformat(d.replace('Z','').replace('T',' '))
                         return d
-                    mins = int((parse_dt(e["fin"]) - parse_dt(e["debut"])).total_seconds() / 60)
+                    mins = int((parse_dt(e.get("fin")) - parse_dt(e.get("debut"))).total_seconds() / 60)
                     duree = f"{mins//60}h {mins%60}min" if mins >= 60 else f"{mins} min"
-                except: pass
-            st_icon="✓ TERMINÉ" if e["statut"]=="COMPLETED" else "⏳ EN COURS" if e["statut"]=="IN_PROGRESS" else "— EN ATTENTE"
-            st_col=GREEN if e["statut"]=="COMPLETED" else RED if e["statut"]=="IN_PROGRESS" else GRAY
+            except (ValueError, TypeError):
+                pass  # Keep default "—"
+            st_icon="✓ TERMINÉ" if e.get("statut")=="COMPLETED" else "⏳ EN COURS" if e.get("statut")=="IN_PROGRESS" else "— EN ATTENTE"
+            st_col=GREEN if e.get("statut")=="COMPLETED" else RED if e.get("statut")=="IN_PROGRESS" else GRAY
             c.setFillColor(DARK); c.setFont("Helvetica-Bold",8); c.drawString(cols_e[0]+2*mm,y_cur+2.5*mm,sn)
             c.setFillColor(st_col); c.setFont("Helvetica",7.5); c.drawString(cols_e[1]+2*mm,y_cur+2.5*mm,st_icon)
             c.setFillColor(DARK); c.setFont("Helvetica",7.5); c.drawString(cols_e[2]+2*mm,y_cur+2.5*mm,str(e.get("operateur_nom") or "—")[:20])

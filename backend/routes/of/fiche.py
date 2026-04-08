@@ -233,8 +233,8 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(bg); c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=1, stroke=0)
         c.setStrokeColor(BORDER); c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
-        vals = [b["materiau_nom"], b["materiau_code"],
-                str(b["quantite_requise"]), b["unite"],
+        vals = [b.get("materiau_nom", "—"), b.get("materiau_code", "—"),
+                str(b.get("quantite_requise") or 0), b.get("unite", "pcs"),
                 f"{pu:.3f}", f"{mat_cost:.3f}"]
         for i, v in enumerate(vals):
             c.drawString(mat_x[i]*mm+1*mm, y_cur-1*mm, str(v))
