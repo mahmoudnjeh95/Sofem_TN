@@ -45,12 +45,12 @@ def init_postgres():
     
     try:
         # Add connection options for Neon serverless stability
+        # Only use valid psycopg2 URI parameters (statement_timeout is a server setting, not URI param)
         # Check if URL already has query parameters to use & instead of ?
         separator = "&" if "?" in database_url else "?"
         database_url_with_options = (
             f"{database_url}{separator}"
             f"connect_timeout=10&"
-            f"statement_timeout=30000&"
             f"keepalives=1&"
             f"keepalives_idle=5"
         )
