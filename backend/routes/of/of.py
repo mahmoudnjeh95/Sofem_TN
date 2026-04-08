@@ -427,7 +427,7 @@ def update_of(of_id: int, data: OFUpdate,
                     "manque": round(needed - stock, 3),
                 })
         if shortfalls:
-            das = auto_create_das(db, of_id, of["produit_id"], of["quantite"], [])
+            das = auto_create_das(db, of_id, of.get("produit_id"), float(of.get("quantite") or 0), [])
             exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
             raise HTTPException(409, {
                 "message": "OF approuvé — stock insuffisant, DAs créées. Démarrage bloqué jusqu'à réception.",
@@ -700,30 +700,34 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         WHERE ms.of_id = %s AND ms.type = 'SORTIE'
     """, (of_id,))
     for mv in sorties:
-        stock_avant = float(mv["stock_actuel"])
-        stock_apres = round(stock_avant + float(mv["quantite"]), 6)
-        exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-            (stock_apres, mv["materiau_id"]))
-        exe(db, """
-            INSERT INTO mouvements_stock
-                (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
-            VALUES (%s, %s, 'ENTREE', %s, %s, %s, %s)
-        """, (mv["materiau_id"], of_id, mv["quantite"],
-              stock_avant, stock_apres,
-              f"Retour stock automatique — OF {numero} annulé"))
-        log_activity(db, "STOCK_REVERSAL", "MATERIAU",
-                     mv["materiau_id"], mv["materiau_code"],
-                     user_id, user_nom,
-                     old_value={"stock": stock_avant},
-                     new_value={"stock": stock_apres},
-                     detail=f"Stock {mv['materiau_nom']} restauré ({stock_avant}→{stock_apres}) — OF {numero} annulé")
-        summary["stock_reversed"].append({
-            "materiau":    mv["materiau_nom"],
-            "code":        mv["materiau_code"],
-            "quantite":    float(mv["quantite"]),
-            "stock_avant": stock_avant,
-            "stock_apres": stock_apres,
-        })
+        try:
+            stock_avant = float(mv.get("stock_actuel") or 0)
+            quantite_mv = float(mv.get("quantite") or 0)
+            stock_apres = round(stock_avant + quantite_mv, 6)
+            exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                (stock_apres, mv.get("materiau_id")))
+            exe(db, """
+                INSERT INTO mouvements_stock
+                    (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
+                VALUES (%s, %s, 'ENTREE', %s, %s, %s, %s)
+            """, (mv.get("materiau_id"), of_id, quantite_mv,
+                  stock_avant, stock_apres,
+                  f"Retour stock automatique — OF {numero} annulé"))
+            log_activity(db, "STOCK_REVERSAL", "MATERIAU",
+                         mv.get("materiau_id"), mv.get("materiau_code"),
+                         user_id, user_nom,
+                         old_value={"stock": stock_avant},
+                         new_value={"stock": stock_apres},
+                         detail=f"Stock {mv.get('materiau_nom','—')} restauré ({stock_avant}→{stock_apres}) — OF {numero} annulé")
+            summary["stock_reversed"].append({
+                "materiau":    mv.get("materiau_nom", "—"),
+                "code":        mv.get("materiau_code", "—"),
+                "quantite":    quantite_mv,
+                "stock_avant": stock_avant,
+                "stock_apres": stock_apres,
+            })
+        except (ValueError, TypeError, KeyError):
+            pass  # Skip invalid stock movements
 
     # 5. Suggest NC if production had started
     ops_started = q(db, """

@@ -48,14 +48,14 @@ def capture_of_snapshot(db, of_id, user_id=None):
             logger.error(f"OF not found: {of_id}")
             return None
         
-        if of["statut"] != "COMPLETED":
-            logger.warning(f"OF {of_id} is not COMPLETED (status: {of['statut']})")
+        if of.get("statut") != "COMPLETED":
+            logger.warning(f"OF {of_id} is not COMPLETED (status: {of.get('statut')})")
             return None
         
         of_id = of["id"]
-        of_numero = of["numero"]
-        product_qty = float(of["quantite"])
-        product_price = float(of["produit_prix_snapshot"]) or float(of["prix_vente_ht"] or 0)
+        of_numero = of.get("numero", "—")
+        product_qty = float(of.get("quantite") or 0)
+        product_price = float(of.get("produit_prix_snapshot") or of.get("prix_vente_ht") or 0)
         product_line_total = product_qty * product_price
         
         # ─── 2. Gather Materials Data ─────────────────────────────
@@ -73,17 +73,20 @@ def capture_of_snapshot(db, of_id, user_id=None):
         total_material_cost = 0
         
         for mat in bom_data:
-            material_record = {
-                "material_id": mat["materiau_id"],
-                "name": mat["nom"],
-                "code": mat["code"],
-                "quantity": float(mat["quantite_requise"]),
-                "unit": mat["unite"],
-                "unit_price": float(mat["prix_unitaire"]),
-                "line_total": float(mat["line_total"] or 0)
-            }
-            materials.append(material_record)
-            total_material_cost += material_record["line_total"]
+            try:
+                material_record = {
+                    "material_id": mat.get("materiau_id"),
+                    "name": mat.get("nom", "—"),
+                    "code": mat.get("code", "—"),
+                    "quantity": float(mat.get("quantite_requise") or 0),
+                    "unit": mat.get("unite", "pcs"),
+                    "unit_price": float(mat.get("prix_unitaire") or 0),
+                    "line_total": float(mat.get("line_total") or 0)
+                }
+                materials.append(material_record)
+                total_material_cost += material_record["line_total"]
+            except (ValueError, TypeError):
+                pass  # Skip invalid material records
         
         # ─── 3. Gather Operations Data ────────────────────────────
         ops_data = q(db, """
