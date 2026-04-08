@@ -485,14 +485,12 @@ def update_of(of_id: int, data: OFUpdate,
             WHERE ob.of_id = %s
         """, (of_id,))
 
-    # ── Single transaction: status update + stock deduction ──
+    # ── Atomic status update + stock deduction (psycopg2 auto-transaction) ──
     try:
-        begin(db)
-
         # 1. Update OF fields
         if fields:
             update_params = params + [of_id]
-            exe_raw(db, "UPDATE ordres_fabrication SET " + ",".join(fields) + " WHERE id=%s", update_params)
+            exe(db, "UPDATE ordres_fabrication SET " + ",".join(fields) + " WHERE id=%s", update_params)
 
         # 2. Deduct stock atomically with the status change
         if deduct_stock:
@@ -501,9 +499,9 @@ def update_of(of_id: int, data: OFUpdate,
                     avant  = float(b.get("stock_actuel") or 0)
                     deduct = float(b.get("quantite_planifiee") or 0)
                     apres  = max(0.0, avant - deduct)
-                    exe_raw(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                            (apres, b.get("materiau_id")))
-                    exe_raw(db, """
+                    exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                        (apres, b.get("materiau_id")))
+                    exe(db, """
                         INSERT INTO mouvements_stock
                           (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
                         VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
@@ -512,9 +510,9 @@ def update_of(of_id: int, data: OFUpdate,
                 except (ValueError, TypeError):
                     pass  # Skip if quantites invalid
 
-        commit(db)
+        db.commit()
     except Exception as e:
-        rollback(db)
+        db.rollback()
         logger.error(f"update_of transaction failed for OF {of_id}: {e}")
         raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
 
