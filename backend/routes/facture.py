@@ -170,7 +170,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     # KPIs
     y_kpi = y - 18*mm
-    kpis=[("QUANTITÉ PRODUITE",f"{of['quantite']} pcs",RED),("STATUT","TERMINÉ ✓",GREEN),("N° FACTURE",fac_num+suffix,DARK)]
+    kpis=[("QUANTITÉ PRODUITE",f"{str(float(of.get('quantite') or 0))} pcs",RED),("STATUT","TERMINÉ ✓",GREEN),("N° FACTURE",fac_num+suffix,DARK)]
     bw=(W-30*mm)/3
     for i,(lbl,val,col) in enumerate(kpis):
         bx=15*mm+i*bw
@@ -268,8 +268,8 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     y_cur-=14*mm
     c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,8*mm,fill=1,stroke=0)
     c.setFillColor(DARK); c.setFont("Helvetica",8)
-    c.drawString(cols_p[0]+2*mm,y_cur+2.5*mm,f"Fabrication {of['produit_nom']} — {of['numero']}")
-    c.drawString(cols_p[1]+2*mm,y_cur+2.5*mm,str(of["quantite"]))
+    c.drawString(cols_p[0]+2*mm,y_cur+2.5*mm,f"Fabrication {of.get('produit_nom','—')} — {of.get('numero','—')}")
+    c.drawString(cols_p[1]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
     c.drawString(cols_p[2]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 85.0):.3f} TND")
     c.setFont("Helvetica-Bold",8); c.drawString(cols_p[3]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
 
@@ -364,10 +364,10 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
         qty = float(of.get("quantite") or 1)
         ht=float(of.get('prix_vente_ht') or 85.0)*qty; rh=8*mm; y_cur-=rh
         if idx%2==0: c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
-        c.setFillColor(RED);  c.setFont("Helvetica-Bold",8); c.drawString(cols[0]+2*mm,y_cur+2.5*mm,of["numero"])
+        c.setFillColor(RED);  c.setFont("Helvetica-Bold",8); c.drawString(cols[0]+2*mm,y_cur+2.5*mm,str(of.get("numero","—")))
         c.setFillColor(DARK); c.setFont("Helvetica",8)
-        c.drawString(cols[1]+2*mm,y_cur+2.5*mm,of["produit_nom"][:25])
-        c.drawString(cols[2]+2*mm,y_cur+2.5*mm,str(of["quantite"]))
+        c.drawString(cols[1]+2*mm,y_cur+2.5*mm,str(of.get("produit_nom","—"))[:25])
+        c.drawString(cols[2]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
         c.drawString(cols[3]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 85.0):.3f}")
         c.setFont("Helvetica-Bold",8); c.drawString(cols[4]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
         c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)

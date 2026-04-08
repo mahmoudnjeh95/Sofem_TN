@@ -142,11 +142,11 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
     # Row 0 — top
     info_cell("OF N°",       of["numero"],                         col_x[0], 0)
-    info_cell("Produit",     of["produit_nom"],                    col_x[1], 0)
+    info_cell("Produit",     of.get("produit_nom","—"),                    col_x[1], 0)
     info_cell("Client",      of.get("client_nom") or "—",         col_x[2], 0)
     info_cell("Plan N°",     of.get("plan_numero") or "—",        col_x[3], 0)
     # Row 1 — bottom
-    info_cell("Quantité",    str(of["quantite"]),                  col_x[0], 1)
+    info_cell("Quantité",    str(float(of.get("quantite") or 0)),                  col_x[0], 1)
     info_cell("Chef Atelier",of.get("chef_projet_nom") or "—",    col_x[1], 1)
     info_cell("MF Client",   of.get("client_mf") or "—",          col_x[2], 1)
     info_cell("Date Éch.",   str(of.get("date_echeance") or now)[:10], col_x[3], 1)
