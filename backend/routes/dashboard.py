@@ -17,13 +17,14 @@ def dashboard(db=Depends(get_db)):
     # ── Single aggregated query replaces 6 separate OF queries ──
     stats = q(db, """
         SELECT
-            SUM(statut IN ('DRAFT','APPROVED','IN_PROGRESS'))                                      AS ordres_actifs,
-            SUM(priorite='URGENT' AND statut NOT IN ('COMPLETED','CANCELLED'))                     AS urgents,
-            SUM(MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW()))                   AS total_m,
-            SUM(statut='COMPLETED'
-                AND MONTH(created_at)=MONTH(NOW())
-                AND YEAR(created_at)=YEAR(NOW()))                                                  AS comp_m,
-            SUM(date_echeance < CURDATE() AND statut NOT IN ('COMPLETED','CANCELLED'))             AS retard
+            SUM(CASE WHEN statut IN ('DRAFT','APPROVED','IN_PROGRESS') THEN 1 ELSE 0 END)        AS ordres_actifs,
+            SUM(CASE WHEN priorite='URGENT' AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS urgents,
+            SUM(CASE WHEN EXTRACT(MONTH FROM created_at)=EXTRACT(MONTH FROM NOW()) 
+                      AND EXTRACT(YEAR FROM created_at)=EXTRACT(YEAR FROM NOW()) THEN 1 ELSE 0 END)  AS total_m,
+            SUM(CASE WHEN statut='COMPLETED'
+                      AND EXTRACT(MONTH FROM created_at)=EXTRACT(MONTH FROM NOW())
+                      AND EXTRACT(YEAR FROM created_at)=EXTRACT(YEAR FROM NOW()) THEN 1 ELSE 0 END) AS comp_m,
+            SUM(CASE WHEN date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS retard
         FROM ordres_fabrication
     """, fetch_one=True)
 
@@ -37,11 +38,11 @@ def dashboard(db=Depends(get_db)):
     taux    = round(comp_m / total_m * 100, 1) if total_m > 0 else 0
 
     graphique = q(db, """
-        SELECT DATE_FORMAT(MIN(created_at),'%b %Y') mois, COUNT(*) total
+        SELECT TO_CHAR(MIN(created_at), 'Mon YYYY') mois, COUNT(*) total
         FROM ordres_fabrication
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)
-        GROUP BY YEAR(created_at), MONTH(created_at)
-        ORDER BY YEAR(created_at), MONTH(created_at)
+        WHERE created_at >= NOW() - INTERVAL '6 MONTH'
+        GROUP BY EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at)
+        ORDER BY EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at)
     """)
 
     return serialize({
