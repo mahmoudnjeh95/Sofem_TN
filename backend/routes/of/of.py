@@ -282,8 +282,11 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     if not bom_src:
         raw = q(db, "SELECT materiau_id, quantite_par_unite*%s qr FROM bom WHERE produit_id=%s",
                 (data.quantite, data.produit_id))
-        bom_src = [BOMOverride(materiau_id=r["materiau_id"],
-                               quantite_requise=float(r["qr"])) for r in raw]
+        try:
+            bom_src = [BOMOverride(materiau_id=r.get("materiau_id"),
+                                   quantite_requise=float(r.get("qr") or 0)) for r in raw]
+        except (ValueError, TypeError):
+            bom_src = []
     else:
         # Multiply overrides by OF quantity
         bom_src = [BOMOverride(
@@ -320,8 +323,11 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     if not bom_src:
         raw = q(db, "SELECT materiau_id, quantite_par_unite*%s qr FROM bom WHERE produit_id=%s",
                 (data.quantite, data.produit_id))
-        bom_src = [BOMOverride(materiau_id=r["materiau_id"],
-                               quantite_requise=float(r["qr"])) for r in raw]
+        try:
+            bom_src = [BOMOverride(materiau_id=r.get("materiau_id"),
+                                   quantite_requise=float(r.get("qr") or 0)) for r in raw]
+        except (ValueError, TypeError):
+            bom_src = []
     
     # Calculate material cost from BOM at creation time
     estimated_material_cost = 0
@@ -860,8 +866,11 @@ def update_of_full(of_id: int, data: OFCreate,
     if not bom_src:
         raw = q(db, "SELECT materiau_id, quantite_par_unite*%s qr FROM bom WHERE produit_id=%s",
                 (data.quantite, data.produit_id))
-        bom_src = [BOMOverride(materiau_id=r["materiau_id"],
-                               quantite_requise=float(r["qr"])) for r in raw]
+        try:
+            bom_src = [BOMOverride(materiau_id=r.get("materiau_id"),
+                                   quantite_requise=float(r.get("qr") or 0)) for r in raw]
+        except (ValueError, TypeError):
+            bom_src = []
     else:
         # Multiply overrides by OF quantity
         bom_src = [BOMOverride(

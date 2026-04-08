@@ -104,33 +104,36 @@ def capture_of_snapshot(db, of_id, user_id=None):
         total_operation_cost = 0
         
         for op in ops_data:
-            hours = float(op["duree_reelle"] or 0) / 60  # Convert minutes to hours
-            
-            # Get average hourly rate from operateurs assigned to this operation
-            operateurs = q(db, """
-                SELECT DISTINCT o.taux_horaire, o.nom
-                FROM op_operateurs oo
-                JOIN operateurs o ON o.id = oo.operateur_id
-                WHERE oo.of_operation_id = %s
-            """, (op["id"],))
-            
-            avg_hourly_rate = 0
-            if operateurs:
-                rates = [float(o["taux_horaire"] or 0) for o in operateurs]
-                avg_hourly_rate = sum(rates) / len(rates) if rates else 0
-            
-            operation_cost = hours * avg_hourly_rate
-            
-            operation_record = {
-                "operation_id": op["id"],
-                "operation_name": op["operation_nom"],
-                "hours_count": hours,
-                "hourly_rate": avg_hourly_rate,
-                "line_total": operation_cost,
-                "operateurs_assigned": [o["nom"] for o in operateurs]
-            }
-            operations.append(operation_record)
-            total_operation_cost += operation_cost
+            try:
+                hours = float(op.get("duree_reelle") or 0) / 60  # Convert minutes to hours
+                
+                # Get average hourly rate from operateurs assigned to this operation
+                operateurs = q(db, """
+                    SELECT DISTINCT o.taux_horaire, o.nom
+                    FROM op_operateurs oo
+                    JOIN operateurs o ON o.id = oo.operateur_id
+                    WHERE oo.of_operation_id = %s
+                """, (op.get("id"),))
+                
+                avg_hourly_rate = 0
+                if operateurs:
+                    rates = [float(o.get("taux_horaire") or 0) for o in operateurs]
+                    avg_hourly_rate = sum(rates) / len(rates) if rates else 0
+                
+                operation_cost = hours * avg_hourly_rate
+                
+                operation_record = {
+                    "operation_id": op.get("id"),
+                    "operation_name": op.get("operation_nom", "—"),
+                    "hours_count": hours,
+                    "hourly_rate": avg_hourly_rate,
+                    "line_total": operation_cost,
+                    "operateurs_assigned": [o.get("nom", "—") for o in operateurs]
+                }
+                operations.append(operation_record)
+                total_operation_cost += operation_cost
+            except (ValueError, TypeError):
+                pass  # Skip invalid operations
         
         # ─── 4. Build Complete Snapshot ───────────────────────────
         snapshot_data = {

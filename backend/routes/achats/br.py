@@ -120,24 +120,25 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
         # Update bc_lignes price from br_lignes if available
         if l.get("prix_unitaire") and float(l.get("prix_unitaire") or 0) > 0:
             exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
-                (l["prix_unitaire"], l["bc_ligne_id"]))
+                (float(l.get("prix_unitaire") or 0), l.get("bc_ligne_id")))
 
-        if l["materiau_id"] and qte_recue > 0:
-            avant = float(l["stock_actuel"] or 0)
-            apres = avant + qte_recue
-            exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                (apres, l["materiau_id"]))
-            exe(db, """
-                INSERT INTO mouvements_stock
-                  (materiau_id, type, quantite, stock_avant, stock_apres, motif)
-                VALUES (%s, 'ENTREE', %s, %s, %s, %s)
-            """, (l["materiau_id"], qte_recue, avant, apres,
-                  f"Reception {br['br_numero']}"))
-            stock_updates.append({
-                "materiau": l["materiau_nom"],
-                "quantite": qte_recue,
-                "stock_avant": avant,
-                "stock_apres": apres
+        if l.get("materiau_id") and qte_recue > 0:
+            try:
+                avant = float(l.get("stock_actuel") or 0)
+                apres = avant + qte_recue
+                exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                    (apres, l.get("materiau_id")))
+                exe(db, """
+                    INSERT INTO mouvements_stock
+                      (materiau_id, type, quantite, stock_avant, stock_apres, motif)
+                    VALUES (%s, 'ENTREE', %s, %s, %s, %s)
+                """, (l.get("materiau_id"), qte_recue, avant, apres,
+                      f"Reception {br.get('br_numero', '—')}"))
+                stock_updates.append({
+                    "materiau": l.get("materiau_nom", "—"),
+                    "quantite": qte_recue,
+                    "stock_avant": avant,
+                    "stock_apres": apres
             })
 
     # Mark BR as COMPLET + set date
