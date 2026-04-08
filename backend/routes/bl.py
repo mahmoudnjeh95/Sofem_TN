@@ -244,14 +244,8 @@ def cancel_bl(
     numero = cancel_document(
         db,
         table="bons_livraison",
-        id_col="id",
-        numero_col="bl_numero",
-        record_id=bl_id,
-        user_id=user_id,
-        user_nom=user_nom,
-        reason=data.reason,
-        entity_type="BL",
-        old_statut=bl["statut"],
+        doc_id=bl_id,
+        reason=data.reason
     )
 
     return {"message": f"BL {numero} annulé", "numero": numero}

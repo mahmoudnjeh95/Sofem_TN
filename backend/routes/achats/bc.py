@@ -300,14 +300,8 @@ def cancel_bc(
     numero = cancel_document(
         db,
         table="bons_commande",
-        id_col="id",
-        numero_col="bc_numero",
-        record_id=bc_id,
-        user_id=user_id,
-        user_nom=user_nom,
+        doc_id=bc_id,
         reason=data.reason,
-        entity_type="BC",
-        old_statut=bc["statut"],
     )
 
     # Restore linked DA to APPROVED status so it can be re-ordered

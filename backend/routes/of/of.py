@@ -784,14 +784,8 @@ def cancel_of(of_id: int, data: CancelRequest,
     numero = cancel_document(
         db,
         table      = "ordres_fabrication",
-        id_col     = "id",
-        numero_col = "numero",
-        record_id  = of_id,
-        user_id    = user_id,
-        user_nom   = user_nom,
-        reason     = data.reason,
-        entity_type= "OF",
-        old_statut = of["statut"],
+        doc_id  = of_id,
+        reason     = data.reason
     )
 
     summary = _cancel_of_cascade(

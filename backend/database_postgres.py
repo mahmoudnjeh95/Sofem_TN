@@ -277,11 +277,31 @@ def finalize_number(db, table: str, column: str, doc_id: int, prefix: str, year:
         return result[column]
     return f"{prefix}-{year}-001"  # Fallback
 
-def cancel_document(db, table: str, doc_id: int, reason: str = ""):
-    """Soft-delete document (mark as CANCELLED)"""
+def cancel_document(db, table: str, doc_id: int, reason: str = "") -> str:
+    """
+    Soft-delete document (mark as CANCELLED).
+    Returns the document number for reference.
+    """
+    # Get the numero before canceling (typical column names)
+    numero_col = {
+        "demandes_achat": "da_numero",
+        "bons_commande": "bc_numero",
+        "bons_reception": "br_numero",
+        "factures_achat": "fa_numero",
+        "bons_livraison": "bl_numero",
+        "ordres_fabrication": "numero",
+        "ordres_maintenance": "om_numero",
+    }.get(table, "numero")
+    
+    doc = q(db, f"SELECT id, {numero_col} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
+    numero = doc.get(numero_col, f"{table}#{doc_id}") if doc else f"{table}#{doc_id}"
+    
+    # Mark as cancelled
     query = f"UPDATE {table} SET statut = %s, notes = %s WHERE id = %s"
     exe(db, query, ("CANCELLED", reason, doc_id))
     log_activity(db, f"Document {table} #{doc_id} cancelled: {reason}", doc_id)
+    
+    return numero
 
 def log_id_allocation(db, doc_type: str, doc_id: int, doc_numero: str, action: str = "ALLOCATED", user_id: int = None, reason: str = None):
     """

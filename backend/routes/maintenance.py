@@ -137,14 +137,8 @@ def cancel_maintenance(
     numero = cancel_document(
         conn,
         table="ordres_maintenance",
-        id_col="id",
-        numero_col="om_numero",
-        record_id=oid,
-        user_id=user_id,
-        user_nom=user_nom,
-        reason=data.reason,
-        entity_type="MAINTENANCE",
-        old_statut=om["statut"],
+        doc_id=oid,
+        reason=data.reason
     )
 
     # If machine was in maintenance because of this order,

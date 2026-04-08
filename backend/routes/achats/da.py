@@ -341,14 +341,8 @@ def cancel_da(
     numero = cancel_document(
         db,
         table="demandes_achat",
-        id_col="id",
-        numero_col="da_numero",
-        record_id=da_id,
-        user_id=user_id,
-        user_nom=user_nom,
-        reason=data.reason,
-        entity_type="DA",
-        old_statut=da["statut"],
+        doc_id=da_id,
+        reason=data.reason
     )
 
     warnings = []
