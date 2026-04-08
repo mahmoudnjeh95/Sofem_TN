@@ -108,7 +108,7 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 
                 # Get actual labor cost from completed operations
                 ops_data = q(db, """
-                    SELECT o.operation_nom, o.duree_reelle, string_agg(o.id::text, ',') as op_ids
+                    SELECT o.nom operation_nom, o.duree_reelle, string_agg(o.id::text, ',') as op_ids
                     FROM of_operations o
                     WHERE o.of_id = %s AND o.statut = 'COMPLETED'
                     GROUP BY o.operation_nom, o.duree_reelle
