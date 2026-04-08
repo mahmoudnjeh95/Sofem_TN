@@ -132,7 +132,7 @@ def analytics_achats(db=Depends(get_db)):
         brs_attente = q(db, """
             SELECT br.numero, br.created_at,
                    bc.numero, bc.fournisseur,
-                   da.da_numero
+                   da.numero da_numero
             FROM bons_reception br
             JOIN bons_commande bc ON bc.id = br.bc_id
             LEFT JOIN demandes_achat da ON da.id = bc.da_id

@@ -101,7 +101,7 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
                   f"Auto — {mat.get('nom', '—')} pour OF #{of_id}",
                   da_qty, mat.get("unite", "pcs"), urgence,
                   f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"))
-            da_num = finalize_number(db, "demandes_achat", "da_numero", da_id, "DA", year)
+            da_num = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
             das.append({"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty})
         except (ValueError, TypeError):
             pass  # Skip if quantites invalid
@@ -305,10 +305,10 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
                 dest = cl["nom"]
                 addr = cl["adresse"] or addr
         bl_id = exe(db, """
-            INSERT INTO bons_livraison (bl_numero, of_id, destinataire, adresse, statut)
+            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')
         """, (tmp_bl, of_id, dest, addr))
-        bl_numero = finalize_number(db, "bons_livraison", "bl_numero", bl_id, "BL", year)
+        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
@@ -583,10 +583,10 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
     try:
         tmp_bl = temp_numero("BL", db)
         bl_id = exe(db, """
-            INSERT INTO bons_livraison (bl_numero, of_id, destinataire, adresse, statut)
+            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')
         """, (tmp_bl, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
-        finalize_number(db, "bons_livraison", "bl_numero", bl_id, "BL", year)
+        finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
 

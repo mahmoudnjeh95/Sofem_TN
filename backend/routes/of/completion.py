@@ -73,11 +73,11 @@ def complete_of(
             bl_year = datetime.now().year
             bl_tmp = temp_numero("BL", db)
             bl_id = exe(db, """
-                INSERT INTO bons_livraison (bl_numero, of_id, date_livraison, destinataire, adresse, notes, statut)
+                INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
                 VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
             """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax', 
                    f'Auto-créé à la fin de OF #{of["numero"]}'))
-            bl_numero = finalize_number(db, "bons_livraison", "bl_numero", bl_id, "BL", bl_year)
+            bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
             log_activity(
                 db, user['id'], 'BL_AUTO_CREATED',
                 f"BL #{bl_numero} automatically created for OF #{of['numero']}",

@@ -24,6 +24,8 @@ def list_br(db=Depends(get_db)):
         JOIN bons_commande bc ON br.bc_id = bc.id
         ORDER BY br.created_at DESC
     """))
+    if not brs:
+        return brs or []
     for br in brs:
         br["lignes"] = serialize(q(db, """
             SELECT brl.*, bcl.description, bcl.unite, m.nom materiau_nom
@@ -49,10 +51,10 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
     year = datetime.now().year
     tmp = temp_numero("BR", db)
     br_id = exe(db, """
-        INSERT INTO bons_reception (br_numero,bc_id,date_reception,statut,notes)
+        INSERT INTO bons_reception (numero,bc_id,date_reception,statut,notes)
         VALUES (%s,%s,%s,%s,%s)
     """, (tmp, data.bc_id, data.date_reception, data.statut, data.notes))
-    numero = finalize_number(db, "bons_reception", "br_numero", br_id, "BR", year)
+    numero = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
     for l in data.lignes:
         price = float(l.prix_unitaire) if l.prix_unitaire else 0

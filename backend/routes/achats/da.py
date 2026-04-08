@@ -47,11 +47,11 @@ def _make_bc_br(db, da_id):
         # BC — race-free
         tmp_bc = temp_numero("BC", db)
         bc_id = exe(db, """
-            INSERT INTO bons_commande (bc_numero, fournisseur, da_id, statut, notes)
+            INSERT INTO bons_commande (numero, fournisseur, da_id, statut, notes)
             VALUES (%s, %s, %s, 'DRAFT', %s)
         """, (tmp_bc, fournisseur, da_id,
               "Généré automatiquement depuis " + str(da.get("da_numero", "—"))))
-        bc_num = finalize_number(db, "bons_commande", "bc_numero", bc_id, "BC", year)
+        bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
         bc_ligne_id = exe(db, """
             INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite)
@@ -64,7 +64,7 @@ def _make_bc_br(db, da_id):
             INSERT INTO bons_reception (br_numero, bc_id, date_reception, statut, notes)
             VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
         """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("da_numero", "—"))))
-        br_num = finalize_number(db, "bons_reception", "br_numero", br_id, "BR", year)
+        br_num = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
         exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
             (br_id, bc_ligne_id))
@@ -134,11 +134,11 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
     tmp = temp_numero("DA", db)
     da_id = exe(db, """
         INSERT INTO demandes_achat
-          (da_numero, of_id, materiau_id, description, objet, quantite, unite, urgence, notes, demandeur_id)
+          (numero, of_id, materiau_id, description, objet, quantite, unite, urgence, notes, demandeur_id)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (tmp, data.of_id, data.materiau_id, data.description, data.objet,
           data.quantite, data.unite, data.urgence, data.notes, data.demandeur_id))
-    numero = finalize_number(db, "demandes_achat", "da_numero", da_id, "DA", year)
+    numero = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
     
     log_activity(db, "CREATE", "DA", da_id, numero,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),

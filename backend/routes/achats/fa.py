@@ -165,13 +165,13 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         fa_id = exe(db, """
             INSERT INTO factures_achat
-              (fa_numero,bc_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
+              (numero,bc_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
                cost_locked_at,cost_locked_by,notes)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """, (tmp, data.bc_id, data.fournisseur, data.date_facture, 
               ht, tva, ttc, datetime.now(), user.get("id"), data.notes))
         
-        numero = finalize_number(db, "factures_achat", "fa_numero", fa_id, "FA", year)
+        numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
         
         # Create fa_lignes with frozen prices (immutable history)
         for l in lignes:
@@ -213,13 +213,13 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         fa_id = exe(db, """
             INSERT INTO factures_achat
-              (fa_numero, of_id, fournisseur, date_facture, montant_ht, tva, montant_ttc,
+              (numero, of_id, fournisseur, date_facture, montant_ht, tva, montant_ttc,
                cost_locked_at, cost_locked_by, notes)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (tmp, data.of_id, data.fournisseur or "SOFEM", data.date_facture,
               ht, tva, ttc, datetime.now(), user.get("id"), data.notes or f"Facture ventes OF"))
         
-        numero = finalize_number(db, "factures_achat", "fa_numero", fa_id, "FA", year)
+        numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
         
         # Create single fa_ligne for the product (from frozen snapshot)
         exe(db, """

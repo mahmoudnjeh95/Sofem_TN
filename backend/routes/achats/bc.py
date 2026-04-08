@@ -29,7 +29,7 @@ def list_bc(db=Depends(get_db)):
     TVA_RATE = float(get_all_settings(db).get("tva_rate", 19))
 
     bcs = serialize(q(db, """
-        SELECT bc.*, da.da_numero
+        SELECT bc.*, da.numero da_numero
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         ORDER BY bc.created_at DESC
@@ -69,10 +69,10 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
     year = datetime.now().year
     tmp = temp_numero("BC", db)
     bc_id = exe(db, """
-        INSERT INTO bons_commande (bc_numero, fournisseur, da_id, notes)
+        INSERT INTO bons_commande (numero, fournisseur, da_id, notes)
         VALUES (%s,%s,%s,%s)
     """, (tmp, data.fournisseur, data.da_id, data.notes))
-    numero = finalize_number(db, "bons_commande", "bc_numero", bc_id, "BC", year)
+numero = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
     for l in data.lignes:
         exe(db, """
@@ -137,7 +137,7 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db)):
 @router.get("/{bc_id}/pdf")
 def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bc = q(db, """
-        SELECT bc.*, da.da_numero, da.of_id
+        SELECT bc.*, da.numero da_numero, da.of_id
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         WHERE bc.id = %s

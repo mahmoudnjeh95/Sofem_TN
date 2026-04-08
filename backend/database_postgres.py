@@ -282,16 +282,8 @@ def cancel_document(db, table: str, doc_id: int, reason: str = "") -> str:
     Soft-delete document (mark as CANCELLED).
     Returns the document number for reference.
     """
-    # Get the numero before canceling (typical column names)
-    numero_col = {
-        "demandes_achat": "da_numero",
-        "bons_commande": "bc_numero",
-        "bons_reception": "br_numero",
-        "factures_achat": "fa_numero",
-        "bons_livraison": "bl_numero",
-        "ordres_fabrication": "numero",
-        "ordres_maintenance": "om_numero",
-    }.get(table, "numero")
+    # Get the numero before canceling (all document tables use 'numero' column)
+    numero_col = "numero"
     
     doc = q(db, f"SELECT id, {numero_col} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
     numero = doc.get(numero_col, f"{table}#{doc_id}") if doc else f"{table}#{doc_id}"

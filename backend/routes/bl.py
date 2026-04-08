@@ -48,10 +48,10 @@ def create_bl(data: BLCreate, db=Depends(get_db)):
     year = datetime.now().year
     tmp = temp_numero("BL", db)
     bl_id = exe(db, """
-        INSERT INTO bons_livraison (bl_numero, of_id, date_livraison, destinataire, adresse, notes)
+        INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes)
         VALUES (%s,%s,%s,%s,%s,%s)
     """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes))
-    numero = finalize_number(db, "bons_livraison", "bl_numero", bl_id, "BL", year)
+    numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
     return {"id": bl_id, "bl_numero": numero, "message": "BL créé"}
 
 
