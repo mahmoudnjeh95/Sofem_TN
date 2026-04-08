@@ -52,7 +52,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
     bom = q(db, """
         SELECT ob.*, m.nom materiau_nom, m.code materiau_code,
-               m.unite, m.prix_unitaire
+               m.unite, m.prix_unitaire, ob.quantite_planifiee AS quantite_requise
         FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
         WHERE ob.of_id = %s
     """, (of_id,))

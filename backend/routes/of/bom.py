@@ -25,7 +25,7 @@ def replace_of_bom(of_id: int, lines: List[BOMOverride],
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))
     for b in lines:
         exe(db, """
-            INSERT INTO of_bom (of_id,materiau_id,quantite_requise) VALUES (%s,%s,%s)
+            INSERT INTO of_bom (of_id,materiau_id,quantite_planifiee) VALUES (%s,%s,%s)
         """, (of_id, b.materiau_id, b.quantite_requise))
     return {"message": f"BOM mis à jour — {len(lines)} ligne(s)"}
 
@@ -34,8 +34,8 @@ def replace_of_bom(of_id: int, lines: List[BOMOverride],
 def add_of_bom_line(of_id: int, data: BOMOverride,
                     user=Depends(require_manager_or_admin), db=Depends(get_db)):
     exe(db, """
-        INSERT INTO of_bom (of_id,materiau_id,quantite_requise) VALUES (%s,%s,%s)
-        ON DUPLICATE KEY UPDATE quantite_requise=VALUES(quantite_requise)
+        INSERT INTO of_bom (of_id,materiau_id,quantite_planifiee) VALUES (%s,%s,%s)
+        ON CONFLICT (of_id, materiau_id) DO UPDATE SET quantite_planifiee=EXCLUDED.quantite_planifiee
     """, (of_id, data.materiau_id, data.quantite_requise))
     return {"message": "Ligne BOM ajoutée"}
 

@@ -48,7 +48,7 @@ def get_of_full(db, of_id):
     """, (of_id,))
     of["bom"] = q(db, """
         SELECT ob.*, m.nom materiau_nom, m.code materiau_code,
-               m.unite, m.stock_actuel
+               m.unite, m.stock_actuel, ob.quantite_planifiee AS quantite_requise
         FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
         WHERE ob.of_id = %s ORDER BY m.nom
     """, (of_id,))
@@ -62,7 +62,7 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
     year = datetime.now().year
     das = []
     saved = q(db, """
-        SELECT ob.materiau_id, ob.quantite_requise
+        SELECT ob.materiau_id, ob.quantite_planifiee
         FROM of_bom ob WHERE ob.of_id = %s
     """, (of_id,))
     if saved:
@@ -191,7 +191,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
     # Cost summary
     try:
         bom = q(db, """
-            SELECT ob.quantite_requise, m.prix_unitaire
+            SELECT ob.quantite_planifiee, m.prix_unitaire
             FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
             WHERE ob.of_id = %s
         """, (of_id,))
@@ -386,7 +386,7 @@ def update_of(of_id: int, data: OFUpdate,
     # DRAFT → APPROVED: check stock, create DAs, warn on shortfall
     if data.statut == "APPROVED" and of["statut"] == "DRAFT":
         bom = q(db, """
-            SELECT ob.quantite_requise, m.nom, m.unite,
+            SELECT ob.quantite_planifiee, m.nom, m.unite,
                    m.stock_actuel, m.stock_minimum, m.id materiau_id
             FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
             WHERE ob.of_id = %s

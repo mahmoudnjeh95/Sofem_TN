@@ -49,8 +49,8 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── BOM (Bill of Materials) ───────────────────────────
     bom = serialize(q(db, """
         SELECT m.id, m.code, m.nom, m.unite,
-               ob.quantite_requise,
-               (ob.quantite_requise * m.prix_unitaire) as montant_estime
+               ob.quantite_planifiee,
+               (ob.quantite_planifiee * m.prix_unitaire) as montant_estime
         FROM of_bom ob
         JOIN materiaux m ON ob.materiau_id = m.id
         WHERE ob.of_id = %s

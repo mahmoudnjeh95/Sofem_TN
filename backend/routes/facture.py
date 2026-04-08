@@ -97,7 +97,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     # Fetch actual BOM for this OF (of_bom table), fallback to product BOM
     materiaux = serialize(q(db, """
         SELECT m.nom, m.code, m.unite,
-               ob.quantite_requise AS quantite_estimee
+               ob.quantite_planifiee AS quantite_estimee
         FROM of_bom ob
         JOIN materiaux m ON m.id = ob.materiau_id
         WHERE ob.of_id = %s

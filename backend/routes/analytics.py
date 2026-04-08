@@ -49,7 +49,7 @@ def analytics_production(db=Depends(get_db)):
             SELECT p.nom produit_nom,
                    COUNT(o.id) nb_ofs,
                    ROUND(AVG(
-                     (SELECT COALESCE(SUM(ob.quantite_requise * m.prix_unitaire),0)
+                     (SELECT COALESCE(SUM(ob.quantite_planifiee * m.prix_unitaire),0)
                       FROM of_bom ob JOIN materiaux m ON m.id=ob.materiau_id
                       WHERE ob.of_id = o.id)
                    ),2) cout_mat_moyen
