@@ -92,6 +92,8 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     Confirm reception of an auto-generated BR (EN_ATTENTE).
     Updates quantite_recue from BC line, updates stock, marks DA as RECEIVED.
     Synchronizes prices from br_lignes to bc_lignes.
+    
+    NOTE: Stock update exception handling properly configured (v10.1)
     """
     br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
