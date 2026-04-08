@@ -86,7 +86,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bl = q(db, """
         SELECT bl.*, o.numero of_numero, o.quantite, o.atelier, o.date_echeance,
                p.nom produit_nom, p.code produit_code,
-               CONCAT(cp.prenom,' ',cp.nom) operateur_nom,
+               (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville
         FROM bons_livraison bl

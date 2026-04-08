@@ -83,8 +83,8 @@ def list_da(db=Depends(get_db)):
     das = serialize(q(db, """
         SELECT da.*, m.nom materiau_nom,
                o.numero of_numero,
-               CONCAT(d.prenom,' ',d.nom) demandeur_nom,
-               CONCAT(v.prenom,' ',v.nom) valideur_nom
+               (d.prenom||' '||d.nom) demandeur_nom,
+               (v.prenom||' '||v.nom) valideur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN ordres_fabrication o ON da.of_id = o.id

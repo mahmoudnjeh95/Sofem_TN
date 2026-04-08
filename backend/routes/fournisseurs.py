@@ -35,7 +35,7 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
                SUM(bcl.quantite * bcl.prix_unitaire) as total_ht
         FROM bons_commande bc
         LEFT JOIN bc_lignes bcl ON bcl.bc_id = bc.id
-        WHERE bc.fournisseur LIKE CONCAT('%', %s, '%')
+        WHERE bc.fournisseur LIKE ('%' || %s || '%')
         GROUP BY bc.id ORDER BY bc.created_at DESC LIMIT 10
     """, (row["nom"],))
     row["materiaux"] = mats

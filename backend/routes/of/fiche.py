@@ -22,7 +22,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     of = q(db, """
         SELECT o.*, p.nom produit_nom, p.code produit_code,
                p.prix_vente_ht,
-               CONCAT(cp.prenom,' ',cp.nom) chef_projet_nom,
+               (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                bl.numero bl_numero, bl.statut bl_statut, bl.id bl_id
         FROM ordres_fabrication o

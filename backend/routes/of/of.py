@@ -24,7 +24,7 @@ def get_of_full(db, of_id):
     of = q(db, """
         SELECT o.*,
                p.nom produit_nom, p.code produit_code, p.prix_vente_ht produit_prix_actuel,
-               CONCAT(cp.prenom,' ',cp.nom) chef_projet_nom,
+               (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville,
                c.telephone client_tel
@@ -117,7 +117,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     """
     sql = """
         SELECT o.*, p.nom produit_nom, p.code produit_code,
-               CONCAT(cp.prenom,' ',cp.nom) chef_projet_nom,
+               (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                bl.numero bl_numero, bl.statut bl_statut, bl.id bl_id
         FROM ordres_fabrication o

@@ -190,7 +190,7 @@ def get_prix_historique(mat_id: int, db=Depends(get_db)):
     
     history = serialize(q(db, """
         SELECT ph.*, 
-               CONCAT(u.prenom,' ',u.nom) changed_by_nom
+               (u.prenom||' '||u.nom) changed_by_nom
         FROM prix_historique ph
         LEFT JOIN users u ON ph.changed_by = u.id
         WHERE ph.entity_type='MATERIAU' AND ph.entity_id = %s

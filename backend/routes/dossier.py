@@ -22,8 +22,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     of = q(db, """
         SELECT o.*, p.nom produit_nom, p.code produit_code,
                c.nom client_nom, c.matricule_fiscal client_mf,
-               CONCAT(cp.prenom,' ',cp.nom) chef_projet_nom
-        FROM ordres_fabrication o
+               (cp.prenom||' '||cp.nom) chef_projet_nom\n        FROM ordres_fabrication o
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN clients c ON o.client_id = c.id
         LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
@@ -38,8 +37,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── OPERATIONS ────────────────────────────────────────
     operations = serialize(q(db, """
         SELECT oo.*, m.nom machine_nom,
-               CONCAT(op.prenom,' ',op.nom) operateur_nom
-        FROM of_operations oo
+               (op.prenom||' '||op.nom) operateur_nom\n        FROM of_operations oo
         LEFT JOIN machines m ON oo.machine_id = m.id
         LEFT JOIN operateurs op ON oo.operateur_id = op.id
         WHERE oo.of_id = %s
@@ -60,7 +58,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── DEMANDES D'ACHAT (Purchase Requests) ──────────────
     das = serialize(q(db, """
         SELECT da.*, m.nom materiau_nom,
-               CONCAT(d.prenom,' ',d.nom) demandeur_nom
+               (d.prenom||' '||d.nom) demandeur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN operateurs d ON da.demandeur_id = d.id
@@ -136,8 +134,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── CONTROLES QUALITE (Quality Controls) ──────────────
     qc = serialize(q(db, """
         SELECT cq.*, o.numero of_numero,
-               CONCAT(op.prenom,' ',op.nom) operateur_nom
-        FROM controles_qualite cq
+               (op.prenom||' '||op.nom) operateur_nom\n        FROM controles_qualite cq
         LEFT JOIN ordres_fabrication o ON cq.of_id = o.id
         LEFT JOIN operateurs op ON cq.operateur_id = op.id
         WHERE cq.of_id = %s
@@ -147,8 +144,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── NON-CONFORMITES (Non-Conformities) ────────────────
     nc = serialize(q(db, """
         SELECT nc.*, cq.cq_numero,
-               CONCAT(r.prenom,' ',r.nom) responsable_nom
-        FROM non_conformites nc
+               (r.prenom||' '||r.nom) responsable_nom\n        FROM non_conformites nc
         LEFT JOIN controles_qualite cq ON nc.cq_id = cq.id
         LEFT JOIN operateurs r ON nc.responsable_id = r.id
         WHERE nc.of_id = %s

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/facture", tags=["facture"])
 def get_of_data(of_id, db):
     of = q(db, """SELECT o.*, p.nom produit_nom, p.code produit_code,
         p.prix_vente_ht,
-        CONCAT(op.prenom,' ',op.nom) operateur_nom,
+        (op.prenom||' '||op.nom) operateur_nom,
         c.nom client_nom, c.matricule_fiscal client_mf,
         c.adresse client_adresse, c.ville client_ville,
         c.telephone client_tel
