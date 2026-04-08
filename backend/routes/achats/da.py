@@ -54,7 +54,7 @@ def _make_bc_br(db, da_id):
     bc_ligne_id = exe(db, """
         INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire)
         VALUES (%s, %s, %s, %s, %s, %s)
-    """, (bc_id, da.get("materiau_id"), desig, float(da["quantite"]), unite, prix))
+    """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite, prix))
 
     # BR — race-free
     tmp_br = temp_numero()

@@ -113,12 +113,12 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
         # Use commanded quantity as received if quantite_recue is 0
         qte_recue = float(l["quantite_recue"])
         if qte_recue == 0:
-            qte_recue = float(l["quantite_commandee"])
+            qte_recue = float(l.get("quantite_commandee") or 0)
             exe(db, "UPDATE br_lignes SET quantite_recue=%s WHERE id=%s",
                 (qte_recue, l["id"]))
 
         # Update bc_lignes price from br_lignes if available
-        if l["prix_unitaire"] and float(l["prix_unitaire"]) > 0:
+        if l.get("prix_unitaire") and float(l.get("prix_unitaire") or 0) > 0:
             exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
                 (l["prix_unitaire"], l["bc_ligne_id"]))
 

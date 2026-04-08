@@ -55,10 +55,13 @@ def list_bc(db=Depends(get_db)):
 
     for bc in bcs:
         bc["lignes"] = lignes_by_bc.get(bc["id"], [])
-        ht = sum(float(l["quantite"]) * float(l["prix_unitaire"]) for l in bc["lignes"])
-        bc["montant_ht"]  = round(ht, 3)
-        bc["montant_tva"] = round(ht * TVA_RATE / 100, 3)
-        bc["montant_ttc"] = round(ht * (1 + TVA_RATE / 100), 3)
+        try:
+            ht = sum(float(l.get("quantite") or 0) * float(l.get("prix_unitaire") or 0) for l in bc["lignes"])
+            bc["montant_ht"]  = round(ht, 3)
+            bc["montant_tva"] = round(ht * TVA_RATE / 100, 3)
+            bc["montant_ttc"] = round(ht * (1 + TVA_RATE / 100), 3)
+        except (ValueError, TypeError):
+            bc["montant_ht"] = bc["montant_tva"] = bc["montant_ttc"] = 0
 
     return bcs
 

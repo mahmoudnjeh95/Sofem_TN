@@ -43,16 +43,19 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
         """, (fa_id,))
         
         for l in lignes_data:
-            price_snapshot = float(l["prix_snapshot"] or 0)
-            amount = float(l["quantite"]) * price_snapshot
-            exe(db, """
-                INSERT INTO fa_lignes 
-                (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
-            """, (fa_id, l["id"], l.get("description", ""), 
-                  l["quantite"], l.get("unite", "pcs"), 
-                  price_snapshot, amount))
+            try:
+                price_snapshot = float(l.get("prix_snapshot") or 0)
+                amount = float(l.get("quantite") or 0) * price_snapshot
+                exe(db, """
+                    INSERT INTO fa_lignes 
+                    (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
+                """, (fa_id, l["id"], l.get("description", ""), 
+                      l.get("quantite", 0), l.get("unite", "pcs"), 
+                      price_snapshot, amount))
+            except (ValueError, TypeError):
+                pass  # Skip lines with invalid amounts
     
     # Get frozen price lines
     lignes = serialize(q(db, """
@@ -60,10 +63,13 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
     """, (fa_id,)))
     
     # Recalculate totals from frozen lignes to ensure consistency
-    ht_total = sum(float(l["montant"] or 0) for l in lignes)
-    tva_rate = float(get_all_settings(db).get("tva_rate", 19))
-    tva_total = round(ht_total * tva_rate / 100, 3)
-    ttc_total = round(ht_total + tva_total, 3)
+    try:
+        ht_total = sum(float(l.get("montant") or 0) for l in lignes)
+        tva_rate = float(get_all_settings(db).get("tva_rate", 19))
+        tva_total = round(ht_total * tva_rate / 100, 3)
+        ttc_total = round(ht_total + tva_total, 3)
+    except (ValueError, TypeError):
+        ht_total = tva_total = ttc_total = 0
     
     # Update FA totals from frozen prices
     if abs(float(fa.get("montant_ht") or 0) - ht_total) > 0.01:
