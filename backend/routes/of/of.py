@@ -140,7 +140,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     of_ids = [of["id"] for of in ofs]
     placeholders = ",".join(["%s"] * len(of_ids))
     all_ops = q(db, f"""
-        SELECT op.id, op.of_id, op.ordre, op.operation_nom, op.statut,
+        SELECT op.id, op.of_id, op.ordre, op.nom operation_nom, op.statut,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
                m.nom machine_nom,
                COALESCE(
@@ -152,7 +152,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id IN ({placeholders})
-        GROUP BY op.id, op.of_id, op.ordre, op.operation_nom, op.statut,
+        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut,
                  op.debut, op.fin, op.duree_reelle, op.machine_id, m.nom
         ORDER BY op.of_id, op.ordre, op.id
     """, of_ids)
@@ -198,7 +198,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
         total_mat = sum(float(b["quantite_requise"]) * float(b["prix_unitaire"] or 0) for b in bom)
 
         ops = q(db, """
-            SELECT op.duree_reelle, op.operation_nom,
+            SELECT op.duree_reelle, op.nom operation_nom,
                    COALESCE(string_agg(o2.taux_horaire::text, ','), '') taux_h,
                    COALESCE(string_agg(o2.taux_piece::text, ','), '') taux_p,
                    COALESCE(string_agg(o2.type_taux::text, ','), '') type_t
@@ -266,11 +266,11 @@ def create_of(data: OFCreate, db=Depends(get_db)):
     # Dynamic operations
     for i, op in enumerate(data.operations):
         op_id = exe(db, """
-            INSERT INTO of_operations (of_id, ordre, operation_nom, machine_id, statut)
+            INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
         """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id))
         for oper_id in op.operateur_ids:
-            exe(db, "INSERT IGNORE INTO op_operateurs (operation_id, operateur_id) VALUES (%s,%s)",
+            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                 (op_id, oper_id))
 
     # BOM
@@ -527,11 +527,11 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
     ops = q(db, "SELECT * FROM of_operations WHERE of_id=%s ORDER BY ordre", (of_id,))
     for op in ops:
         op_id = exe(db, """
-            INSERT INTO of_operations (of_id, ordre, operation_nom, machine_id, statut)
+            INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
-        """, (new_id, op["ordre"], op["operation_nom"], op["machine_id"]))
-        for o in q(db, "SELECT operateur_id FROM op_operateurs WHERE operation_id=%s", (op["id"],)):
-            exe(db, "INSERT IGNORE INTO op_operateurs (operation_id, operateur_id) VALUES (%s,%s)",
+        """, (new_id, op["ordre"], op["nom"], op["machine_id"]))
+        for o in q(db, "SELECT operateur_id FROM op_operateurs WHERE of_operation_id=%s", (op["id"],)):
+            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                 (op_id, o["operateur_id"]))
 
     # Copy BOM
@@ -812,11 +812,11 @@ def update_of_full(of_id: int, data: OFCreate,
     exe(db, "DELETE FROM of_operations WHERE of_id=%s", (of_id,))
     for i, op in enumerate(data.operations):
         op_id = exe(db, """
-            INSERT INTO of_operations (of_id, ordre, operation_nom, machine_id, statut)
+            INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
         """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id))
         for oper_id in op.operateur_ids:
-            exe(db, "INSERT IGNORE INTO op_operateurs (operation_id, operateur_id) VALUES (%s,%s)",
+            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                 (op_id, oper_id))
 
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))

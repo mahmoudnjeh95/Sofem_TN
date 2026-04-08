@@ -189,7 +189,7 @@ def analytics_operateurs(db=Depends(get_db)):
     # Coût MO par type opération
     try:
         cout_ops = q(db, """
-            SELECT op.operation_nom,
+            SELECT op.nom operation_nom,
                    COUNT(*) nb,
                    ROUND(AVG(op.duree_reelle),0) duree_moy_min,
                    ROUND(SUM(
@@ -203,7 +203,7 @@ def analytics_operateurs(db=Depends(get_db)):
             JOIN op_operateurs oo ON oo.of_operation_id = op.id
             JOIN operateurs o2 ON o2.id = oo.operateur_id
             WHERE op.statut = 'COMPLETED' AND op.duree_reelle > 0
-            GROUP BY op.operation_nom ORDER BY cout_total DESC LIMIT 8
+            GROUP BY op.nom ORDER BY cout_total DESC LIMIT 8
         """)
     except: cout_ops = []
 

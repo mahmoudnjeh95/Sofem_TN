@@ -47,11 +47,11 @@ def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
     last = q(db, "SELECT MAX(ordre) mo FROM of_operations WHERE of_id=%s", (of_id,), fetch_one=True)
     ordre = (last["mo"] or 0) + 1 if data.ordre is None else data.ordre
     op_id = exe(db, """
-        INSERT INTO of_operations (of_id,ordre,operation_nom,machine_id,statut)
+        INSERT INTO of_operations (of_id,ordre,nom,machine_id,statut)
         VALUES (%s,%s,%s,%s,'PENDING')
     """, (of_id, ordre, data.operation_nom, data.machine_id))
     for oper_id in data.operateur_ids:
-        exe(db, "INSERT IGNORE INTO op_operateurs (operation_id,operateur_id) VALUES (%s,%s)",
+        exe(db, "INSERT INTO op_operateurs (of_operation_id,operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
             (op_id, oper_id))
     return {"id": op_id, "message": "Opération ajoutée"}
 
@@ -204,8 +204,8 @@ def delete_operation(of_id: int, op_id: int, db=Depends(get_db)):
 def set_operateurs(of_id: int, op_id: int, operateur_ids: List[int],
                    user=Depends(require_manager_or_admin), db=Depends(get_db)):
     _get_op(db, of_id, op_id)
-    exe(db, "DELETE FROM op_operateurs WHERE operation_id=%s", (op_id,))
+    exe(db, "DELETE FROM op_operateurs WHERE of_operation_id=%s", (op_id,))
     for oid in operateur_ids:
-        exe(db, "INSERT IGNORE INTO op_operateurs (operation_id,operateur_id) VALUES (%s,%s)",
+        exe(db, "INSERT INTO op_operateurs (of_operation_id,operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
             (op_id, oid))
     return {"message": f"{len(operateur_ids)} opérateur(s) assigné(s)"}

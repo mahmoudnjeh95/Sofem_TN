@@ -31,7 +31,7 @@ def get_operateur(op_id: int, db=Depends(get_db)):
     if not op: raise HTTPException(404, "Opérateur introuvable")
     try:
         op["operations_recentes"] = q(db, """
-            SELECT ops.operation_nom, ops.statut, ops.debut, ops.fin,
+            SELECT ops.nom operation_nom, ops.statut, ops.debut, ops.fin,
                    ops.duree_reelle, of2.numero of_numero
             FROM op_operateurs oo
             JOIN of_operations ops ON ops.id = oo.of_operation_id
