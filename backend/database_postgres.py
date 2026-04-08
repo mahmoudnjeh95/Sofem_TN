@@ -29,7 +29,7 @@ load_dotenv()
 connection_pool = None
 
 def init_postgres():
-    """Initialize PostgreSQL connection pool from Neon"""
+    """Initialize PostgreSQL connection pool from Neon with timeout handling"""
     global connection_pool
     
     database_url = os.environ.get("DATABASE_URL")
@@ -44,13 +44,22 @@ def init_postgres():
         raise ValueError(error_msg)
     
     try:
+        # Add connection options for Neon serverless stability
+        database_url_with_options = (
+            f"{database_url}?"
+            f"sslmode=require&"
+            f"connect_timeout=10&"
+            f"statement_timeout=30000&"
+            f"keepalives=1&"
+            f"keepalives_idle=5"
+        )
+        
         connection_pool = psycopg2.pool.SimpleConnectionPool(
             1,  # Minimum connections
             20,  # Maximum connections (Render free tier limit)
-            database_url,
-            sslmode='require'
+            database_url_with_options,
         )
-        logger.info("✅ PostgreSQL connection pool initialized")
+        logger.info("✅ PostgreSQL connection pool initialized with timeout handling")
     except Error as e:
         error_msg = f"❌ Database error: {e}"
         logger.error(error_msg)
@@ -64,6 +73,7 @@ def get_db():
     """
     FastAPI dependency — yields a database connection
     Handles connection pooling and cleanup automatically
+    Gracefully handles SSL timeouts and closed connections
     """
     if connection_pool is None:
         init_postgres()
@@ -71,13 +81,24 @@ def get_db():
     conn = connection_pool.getconn()
     try:
         yield conn
-        conn.commit()
+        # Try to commit if connection is still alive
+        if conn and not conn.closed:
+            conn.commit()
     except Exception as e:
-        conn.rollback()
         logger.error(f"❌ Database error: {e}")
+        # Only try to rollback if connection is still open
+        if conn and not conn.closed:
+            try:
+                conn.rollback()
+            except (psycopg2.InterfaceError, psycopg2.OperationalError) as rollback_err:
+                logger.error(f"❌ Rollback error (connection already closed): {rollback_err}")
         raise
     finally:
-        connection_pool.putconn(conn)
+        # Return connection to pool if not closed
+        if conn and not conn.closed:
+            connection_pool.putconn(conn)
+        else:
+            logger.warning("⚠️ Connection closed unexpectedly, discarding from pool")
 
 # ════════════════════════════════════════════════════════════
 # QUERY HELPERS (Named as used in routes)
@@ -114,6 +135,7 @@ def exe(db, query: str, params: Tuple = None):
     """
     Execute INSERT/UPDATE/DELETE query (named 'exe' to match routes)
     Returns number of affected rows
+    Handles closed connections gracefully
     """
     try:
         cursor = db.cursor()
@@ -123,10 +145,15 @@ def exe(db, query: str, params: Tuple = None):
             cursor.execute(query)
         
         affected = cursor.rowcount
-        db.commit()
+        if db and not db.closed:
+            db.commit()
         return affected
     except Error as e:
-        db.rollback()
+        if db and not db.closed:
+            try:
+                db.rollback()
+            except (psycopg2.InterfaceError, psycopg2.OperationalError):
+                pass  # Connection already closed
         logger.error(f"❌ Execute error: {e}")
         raise
 
