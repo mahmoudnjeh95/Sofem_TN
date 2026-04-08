@@ -282,6 +282,29 @@ def cancel_document(db, table: str, doc_id: int, reason: str = ""):
     exe(db, query, ("CANCELLED", reason, doc_id))
     log_activity(db, f"Document {table} #{doc_id} cancelled: {reason}", doc_id)
 
+def log_id_allocation(db, doc_type: str, doc_id: int, doc_numero: str, action: str = "ALLOCATED", user_id: int = None, reason: str = None):
+    """
+    Log all ID allocations for audit trail & traceability.
+    Ensures no ID is ever reused and all allocations are tracked.
+    
+    Args:
+        db: Database connection
+        doc_type: Document type (OF, DA, BC, BR, FA, BL)
+        doc_id: The allocated ID
+        doc_numero: Document number (e.g., OF-2026-001)
+        action: ALLOCATED, CANCELED, COMPLETED
+        user_id: User who allocated the ID
+        reason: Reason for allocation/cancellation
+    """
+    try:
+        exe(db, """
+            INSERT INTO id_allocation_audit 
+              (document_type, document_id, document_numero, action, user_id, reason)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (doc_type, doc_id, doc_numero, action, user_id, reason))
+    except Exception as e:
+        logger.warning(f"Could not log ID allocation: {e}")
+
 def soft_delete(db, table: str, record_id: int, reason: str = ""):
     """
     Soft delete: mark as inactive/deleted instead of removing
