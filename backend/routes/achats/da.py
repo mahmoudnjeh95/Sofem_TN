@@ -27,8 +27,9 @@ def _make_bc_br(db, da_id):
     """Create a BC + BR pair for an approved DA. Race-free numbering."""
     year = datetime.now().year
     da = q(db, """
-        SELECT da.*, m.nom materiau_nom, m.unite materiau_unite, m.prix_unitaire,
-               sup.fournisseur_id, sup.fournisseur_nom
+         SELECT da.*, m.nom materiau_nom, m.unite materiau_unite, m.prix_unitaire,
+             m.fournisseur materiau_fournisseur,
+             sup.fournisseur_id, sup.fournisseur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN LATERAL (
@@ -45,11 +46,26 @@ def _make_bc_br(db, da_id):
         return None
 
     try:
-        fournisseur = da.get("fournisseur_nom") or "A definir"
+        fournisseur = da.get("fournisseur_nom") or da.get("materiau_fournisseur") or "A definir"
         fournisseur_id = da.get("fournisseur_id")
         desig = da.get("materiau_nom") or da.get("description", "—")
         unite = da.get("materiau_unite") or da.get("unite", "pcs")
         # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
+
+        if not fournisseur_id:
+            fallback_name = (da.get("materiau_fournisseur") or "A DEFINIR").strip()
+            fournisseur_obj = q(db, "SELECT id, nom FROM fournisseurs WHERE nom=%s", (fallback_name,), fetch_one=True)
+            if not fournisseur_obj:
+                fallback_code = f"AUTO-DA-{da_id}"
+                fournisseur_id = q(db, """
+                    INSERT INTO fournisseurs (code, nom, statut)
+                    VALUES (%s, %s, 'ACTIF')
+                    RETURNING id
+                """, (fallback_code, fallback_name), fetch_one=True)["id"]
+                fournisseur = fallback_name
+            else:
+                fournisseur_id = fournisseur_obj["id"]
+                fournisseur = fournisseur_obj["nom"]
 
         if not fournisseur_id:
             raise HTTPException(400, f"Aucun fournisseur lié au matériau {desig}")
