@@ -90,13 +90,13 @@ def capture_of_snapshot(db, of_id, user_id=None):
         
         # ─── 3. Gather Operations Data ────────────────────────────
         ops_data = q(db, """
-            SELECT o.id, o.operation_nom, o.duree_reelle,
+            SELECT o.id, o.nom AS operation_nom, o.duree_reelle,
                    COALESCE(array_to_string(array_agg(DISTINCT op.taux_horaire::text), ','), '') taux_horaire_list
             FROM of_operations o
             LEFT JOIN op_operateurs oo ON oo.of_operation_id = o.id
             LEFT JOIN operateurs op ON op.id = oo.operateur_id
             WHERE o.of_id = %s AND o.statut = 'COMPLETED'
-            GROUP BY o.id, o.operation_nom, o.duree_reelle
+            GROUP BY o.id, o.nom, o.duree_reelle
             ORDER BY o.ordre
         """, (of_id,))
         

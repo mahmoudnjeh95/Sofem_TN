@@ -65,7 +65,7 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
     op = _get_op(db, of_id, op_id)
     fields, params = [], []
 
-    if data.operation_nom is not None: fields.append("operation_nom=%s"); params.append(data.operation_nom)
+    if data.operation_nom is not None: fields.append("nom=%s"); params.append(data.operation_nom)
     if data.machine_id    is not None: fields.append("machine_id=%s");    params.append(data.machine_id)
     if data.notes         is not None: fields.append("notes=%s");         params.append(data.notes)
     if data.duree_reelle  is not None: fields.append("duree_reelle=%s");  params.append(data.duree_reelle)
