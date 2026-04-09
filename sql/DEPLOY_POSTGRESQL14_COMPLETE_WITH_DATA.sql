@@ -369,6 +369,7 @@ CREATE TABLE IF NOT EXISTS br_lignes (
     bc_ligne_id BIGINT,
     materiau_id BIGINT,
     quantite_recu DECIMAL(10,2),
+    quantite_recue DECIMAL(10,2),
     quantite_conforme DECIMAL(10,2),
     prix_unitaire DECIMAL(10,3),
     prix_unitaire_snapshot DECIMAL(10,3),
