@@ -25,7 +25,7 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
         LEFT JOIN ordres_fabrication of_ ON of_.id = cq.of_id
         LEFT JOIN produits p ON p.id = of_.produit_id
         LEFT JOIN operateurs o ON o.id = cq.operateur_id
-        ORDER BY cq.created_at DESC
+        ORDER BY cq.date_control DESC
     """)
     return serialize(rows)
 
@@ -36,7 +36,7 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
     cq_num = f"CQ-{date.today().year}-{count+1:04d}"
     cid = exe(conn, """
         INSERT INTO controles_qualite
-        (cq_numero,of_id,type_controle,operateur_id,date_controle,statut,
+        (cq_numero,of_id,type_controle,operateur_id,date_control,statut,
          quantite_controlée,quantite_conforme,quantite_rebut,notes)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (cq_num, data.of_id, data.type_controle, data.operateur_id,
@@ -74,7 +74,7 @@ def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
         LEFT JOIN controles_qualite cq ON cq.id = nc.cq_id
         LEFT JOIN ordres_fabrication of_ ON of_.id = nc.of_id
         LEFT JOIN operateurs o ON o.id = nc.responsable_id
-        ORDER BY nc.created_at DESC
+        ORDER BY nc.date_detection DESC
     """)
     return serialize(rows)
 
@@ -85,10 +85,10 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
     nc_num = f"NC-{date.today().year}-{count+1:04d}"
     nid = exe(conn, """
         INSERT INTO non_conformites
-        (nc_numero,cq_id,of_id,type_defaut,description,gravite,statut,action_corrective,responsable_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        (nc_numero,cq_id,of_id,type_defaut,description,severite,action_corrective,responsable_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
     """, (nc_num, data.cq_id, data.of_id, data.type_defaut, data.description,
-          data.gravite, data.statut, data.action_corrective, data.responsable_id))
+          data.gravite, data.action_corrective, data.responsable_id))
     return {"id": nid, "nc_numero": nc_num, "message": "Non-conformité créée"}
 
 
