@@ -28,6 +28,8 @@ from database_postgres import (
     check_document_locked,
     get_margin_stats,
     get_material_usage,
+    get_next_id,
+    validate_and_get_id,
 )
 
 # Alias init_db to init_postgres for compatibility with existing code
@@ -58,4 +60,6 @@ __all__ = [
     'check_document_locked',
     'get_margin_stats',
     'get_material_usage',
+    'get_next_id',
+    'validate_and_get_id',
 ]
