@@ -49,7 +49,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         of["produit_nom"] = snapshot.get("produit_nom", of.get("produit_nom"))
         of["client_nom"] = snapshot.get("client_nom", of.get("client_nom"))
         # CRITICAL: Use snapshot price (frozen at completion), NOT current product price
-        of["prix_vente_ht"] = float(snapshot.get("prix_unitaire_ht", of.get("prix_vente_ht", 0)))
+        of["prix_vente_ht"] = float(snapshot.get("prix_unitaire_vente_ht", of.get("prix_vente_ht", 0)))
         of["_from_snapshot"] = True  # Flag to indicate we used snapshot pricing
 
     ops = q(db, """
@@ -102,6 +102,15 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         bom = [b for b in bom if isinstance(b, dict)]
     else:
         bom = []
+    
+    # USE SNAPSHOT MATERIALS IF AVAILABLE (actual consumed, not planned)
+    if snapshot and snapshot.get("materials"):
+        bom = snapshot.get("materials", bom)
+        # Ensure bom is always a list
+        if isinstance(bom, dict):
+            bom = [bom]
+        elif not isinstance(bom, list):
+            bom = []
     
     # Load settings
     cfg = get_all_settings(db)
@@ -273,8 +282,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         # Ensure b is a dict before calling .get()
         if not isinstance(b, dict):
             continue
-        pu = float(b.get("prix_unitaire") or 0)
-        qr = float(b.get("quantite_requise") or 0)
+        # Handle both snapshot format (quantite_consommée, prix_unitaire_achat_ht)
+        # and BOM format (quantite_requise, prix_unitaire)
+        qr = float(b.get("quantite_consommée") or b.get("quantite_requise") or 0)
+        pu = float(b.get("prix_unitaire_achat_ht") or b.get("prix_unitaire") or 0)
         mat_cost = pu * qr
         total_mat_cost += mat_cost
         bg = LIGHT if idx % 2 == 0 else WHITE
@@ -282,7 +293,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setStrokeColor(BORDER); c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         vals = [b.get("materiau_nom", "—"), b.get("materiau_code", "—"),
-                str(b.get("quantite_requise") or 0), b.get("unite", "pcs"),
+                str(qr), b.get("unite", "pcs"),
                 f"{pu:.3f}", f"{mat_cost:.3f}"]
         for i, v in enumerate(vals):
             c.drawString(mat_x[i]*mm+1*mm, y_cur-1*mm, str(v))

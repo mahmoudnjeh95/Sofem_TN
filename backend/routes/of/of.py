@@ -558,6 +558,67 @@ def update_of(of_id: int, data: OFUpdate,
         logger.error(f"update_of transaction failed for OF {of_id}: {e}")
         raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
 
+    # ── SNAPSHOT CREATION: When transitioning to COMPLETED ──
+    if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
+        try:
+            from routes.of.of_completed import create_of_completed_snapshot, get_of_completed
+            
+            # Create snapshot
+            user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+            snapshot_created = create_of_completed_snapshot(db, of_id, user_id)
+            if snapshot_created:
+                # Get the snapshot data and build notification response
+                snapshot = get_of_completed(db, of_id)
+                
+                # Simple notification (avoid circular import of _get_snapshot_statistics)
+                materials_count = len(snapshot.get("materials", [])) if snapshot else 0
+                operations_count = len(snapshot.get("operations", [])) if snapshot else 0
+                
+                # Try to auto-create BL
+                bl_message = "BL auto-creation skipped"
+                try:
+                    bl_year = datetime.now().year
+                    bl_tmp = temp_numero("BL", db)
+                    of_numero = of.get("numero", of_id)
+                    bl_row = q(db, """
+                        INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
+                        VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+                        RETURNING id
+                    """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
+                           f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
+                    if bl_row:
+                        bl_id = bl_row["id"]
+                        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
+                        bl_message = f"BL #{bl_numero} automatically created"
+                        log_activity(db, user_id, 'BL_AUTO_CREATED',
+                                   f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
+                except Exception as e:
+                    logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+                
+                # Return detailed notification response
+                return {
+                    "success": True,
+                    "message": f"OF completed with immutable snapshot",
+                    "notification": {
+                        "type": "snapshot",
+                        "level": "success",
+                        "icon": "📸",
+                        "title": f"✅ Snapshot créé",
+                        "summary": f"{materials_count} materials + {operations_count} operations captured",
+                        "data": {
+                            "materials_captured": materials_count,
+                            "operations_captured": operations_count,
+                            "msg": "All data frozen at completion"
+                        }
+                    },
+                    "bl_message": bl_message,
+                    "timestamp": datetime.now().isoformat()
+                }
+        except Exception as e:
+            logger.error(f"Snapshot creation failed for OF {of_id}: {e}")
+            # Don't fail the whole operation if snapshot fails, just continue
+            pass
+
     return {"message": "OF mis à jour"}
 
 

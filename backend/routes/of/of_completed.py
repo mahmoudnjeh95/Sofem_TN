@@ -349,12 +349,15 @@ def get_fiche_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     return {
         "of_numero": snapshot['of_numero'],
         "produit_nom": snapshot['produit_nom'],
+        "produit_code": snapshot['produit_code'],
         "client_nom": snapshot['client_nom'],
         "quantite": snapshot['quantite_realisee'],
         "materials": snapshot['materials'],  # Actual consumed
         "operations": snapshot['operations'],  # Actual performed
+        "prix_unitaire_vente_ht": snapshot['prix_unitaire_vente_ht'],  # FROZEN pricing
+        "tva_pourcentage": snapshot['tva_pourcentage'],
         "quality_data": {
-            "ok_pieces": sum(op.get('nombre_pieces_ok', 0) for op in snapshot['operations']),
-            "nok_pieces": sum(op.get('nombre_pieces_nok', 0) for op in snapshot['operations']),
+            "ok_pieces": sum(op.get('nombre_pieces_ok', 0) for op in (snapshot['operations'] or [])),
+            "nok_pieces": sum(op.get('nombre_pieces_nok', 0) for op in (snapshot['operations'] or [])),
         }
     }
