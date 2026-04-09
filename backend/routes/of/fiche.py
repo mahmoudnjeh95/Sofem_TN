@@ -340,11 +340,16 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(LIGHT); c.rect(sx, sig_y, 80*mm, 6*mm, fill=1, stroke=0)
 
     # ── FOOTER ───────────────────────────────────────────
-    c.setFillColor(DARK); c.rect(0, 0, W, 10*mm, fill=1, stroke=0)
-    c.setFillColor(RED);  c.rect(0, 10*mm, W, 0.8*mm, fill=1, stroke=0)
+    c.setFillColor(DARK); c.rect(0, 0, W, 14*mm, fill=1, stroke=0)
+    c.setFillColor(RED);  c.rect(0, 14*mm, W, 0.8*mm, fill=1, stroke=0)
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 6.5)
-    c.drawString(12*mm, 6*mm, f"{S_NOM} · {S_ADDR} · {S_VILLE} · {S_TEL}")
-    c.drawRightString(W-12*mm, 6*mm, f"ENR-PRD-02 · {now} · {PDF_PIED}")
+    # Line 1: Company contact info
+    c.drawString(12*mm, 10*mm, f"{S_NOM} · {S_ADDR} · {S_VILLE} · {S_TEL}")
+    # Line 2: Email, website, tax number
+    footer_line2 = f"Email: {S_EMAIL} · Web: {S_WEB} · MF: {S_MF}"
+    c.drawString(12*mm, 5.5*mm, footer_line2)
+    c.drawRightString(W-12*mm, 10*mm, f"ENR-PRD-02 · {now} · Rév. {PDF_REV}")
+    c.drawRightString(W-12*mm, 5.5*mm, f"SOFEM MES v9 · {PDF_PIED}")
 
     c.save(); buf.seek(0)
     fname = f"Fiche_{of['numero'].replace('/','-')}.pdf"
