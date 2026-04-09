@@ -6,6 +6,7 @@ from database import get_db, q, serialize
 from auth import require_any_role, get_pdf_user
 from datetime import datetime
 import io
+import logging
 from reportlab.lib.utils import ImageReader as _IR
 
 from reportlab.lib.pagesizes import A4
@@ -14,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
 
+logger = logging.getLogger("sofem-fiche")
 router = APIRouter(prefix="/api/of", tags=["fiche"])
 
 
@@ -58,6 +60,33 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     """, (of_id,))
 
     of = serialize(of); ops = serialize(ops); bom = serialize(bom)
+    
+    # Normalize serialized results to proper types
+    if not isinstance(of, dict):
+        raise HTTPException(500, "Impossible de charger les données de l'OF")
+    
+    # Normalize ops to always be a list of dicts
+    if ops is None:
+        ops = []
+    elif isinstance(ops, dict):
+        ops = [ops]
+    elif isinstance(ops, list):
+        # Filter to only include dict items (in case serialize returned mixed types)
+        ops = [o for o in ops if isinstance(o, dict)]
+    else:
+        ops = []
+    
+    # Normalize bom to always be a list of dicts
+    if bom is None:
+        bom = []
+    elif isinstance(bom, dict):
+        bom = [bom]
+    elif isinstance(bom, list):
+        # Filter to only include dict items
+        bom = [b for b in bom if isinstance(b, dict)]
+    else:
+        bom = []
+    
     # Load settings
     cfg = get_all_settings(db)
     S_NOM    = cfg.get("societe_nom",       "sofem")
@@ -175,9 +204,12 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
     total_mo_cost = 0  # main d'oeuvre
     for idx, op in enumerate(ops):
+        # Ensure op is a dict before calling .get()
+        if not isinstance(op, dict):
+            continue
         dur = op.get("duree_reelle") or 0  # minutes
         dur_h = dur / 60
-        mult = 1 if "autocad" in op["operation_nom"].lower() else qte
+        mult = 1 if "autocad" in str(op.get("operation_nom", "")).lower() else qte
         total_h = dur_h * mult
         cost = 0
         try:
@@ -187,7 +219,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
             if tt == "HORAIRE": cost = total_h * th
             elif tt == "PIECE":  cost = mult * tp
             else: cost = total_h * th + mult * tp
-        except (ValueError, IndexError) as e:
+        except (ValueError, IndexError, AttributeError) as e:
             logger.warning(f"Error calculating operation cost: {e}")
         total_mo_cost += cost
 
@@ -197,7 +229,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         vals = [
-            op["operation_nom"],
+            op.get("operation_nom", "—"),
             (op.get("operateurs_noms") or "—")[:28],
             (op.get("machine_nom") or "—")[:20],
             f"{dur}min/p" if dur else "—",
@@ -226,6 +258,9 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     y_cur -= 12*mm
     total_mat_cost = 0
     for idx, b in enumerate(bom):
+        # Ensure b is a dict before calling .get()
+        if not isinstance(b, dict):
+            continue
         pu = float(b.get("prix_unitaire") or 0)
         qr = float(b.get("quantite_requise") or 0)
         mat_cost = pu * qr

@@ -36,14 +36,28 @@ def get_all_settings(db) -> dict:
 def list_settings(db=Depends(get_db)):
     """Get all settings grouped."""
     rows = q(db, "SELECT * FROM settings ORDER BY groupe, id")
+    rows = serialize(rows)
+    
+    # Normalize rows to always be a list of dicts
+    if rows is None:
+        rows = []
+    elif isinstance(rows, dict):
+        rows = [rows]
+    elif isinstance(rows, list):
+        rows = [r for r in rows if isinstance(r, dict)]
+    else:
+        rows = []
+    
     grouped = {}
-    for r in serialize(rows):
-        g = r["groupe"]
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        g = r.get("groupe", "Général")
         if g not in grouped: grouped[g] = []
         # Parse value
-        v = r["valeur"]
-        if r["type"] == "boolean": v = v in ("true","1","yes")
-        elif r["type"] == "number":
+        v = r.get("valeur", "")
+        if r.get("type") == "boolean": v = v in ("true","1","yes")
+        elif r.get("type") == "number":
             try: v = float(v) if "." in str(v) else int(v)
             except: v = 0
         r["valeur_parsed"] = v

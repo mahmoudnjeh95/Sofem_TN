@@ -97,10 +97,20 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
             WHERE ob.of_id = %s
         """, (of_id, of_id))
         
+        # Normalize materials to always be a list of dicts
+        if materials is None:
+            materials = []
+        elif isinstance(materials, dict):
+            materials = [materials]
+        elif not isinstance(materials, list):
+            materials = []
+        
         cost_materiau_total_ht = Decimal(0)
         cost_materiau_tva = Decimal(0)
         
         for mat in materials:
+            if not isinstance(mat, dict):
+                continue
             qty_consumed = Decimal(str(mat.get('quantite_consommee', 0)))
             prix_ht = Decimal(str(mat.get('prix_unitaire_ht', 0)))
             tva_pct = Decimal(str(mat.get('tva_pourcentage', 19)))

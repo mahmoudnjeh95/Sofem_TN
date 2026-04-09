@@ -118,11 +118,21 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                     GROUP BY o.operation_nom, o.duree_reelle
                 """, (of_id,))
                 
+                # Normalize ops_data to always be a list of dicts
+                if ops_data is None:
+                    ops_data = []
+                elif isinstance(ops_data, dict):
+                    ops_data = [ops_data]
+                elif not isinstance(ops_data, list):
+                    ops_data = []
+                
                 actual_labor_cost = 0
                 of_info = q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
                 qty = float(of_info.get("quantite", 1)) if of_info else 1
                 
                 for op_rec in ops_data:
+                    if not isinstance(op_rec, dict):
+                        continue
                     op_id_list = op_rec.get("op_ids", "").split(",")
                     # Get operateurs for this operation
                     operateurs = q(db, """
@@ -132,7 +142,17 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                         WHERE oo.of_operation_id IN ({})
                     """.format(",".join(op_id_list)), ())
                     
+                    # Normalize operateurs to always be a list of dicts
+                    if operateurs is None:
+                        operateurs = []
+                    elif isinstance(operateurs, dict):
+                        operateurs = [operateurs]
+                    elif not isinstance(operateurs, list):
+                        operateurs = []
+                    
                     for oper in operateurs:
+                        if not isinstance(oper, dict):
+                            continue
                         if op_rec.get("operation_nom") and "autocad" in str(op_rec.get("operation_nom", "")).lower():
                             # AutoCAD - pay once per operation
                             if oper.get("type_taux") == "PIECE":
