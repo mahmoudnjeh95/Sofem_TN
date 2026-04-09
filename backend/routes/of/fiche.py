@@ -207,9 +207,9 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         # Ensure op is a dict before calling .get()
         if not isinstance(op, dict):
             continue
-        dur = op.get("duree_reelle") or 0  # minutes
+        dur = float(op.get("duree_reelle") or 0)  # minutes - convert to float
         dur_h = dur / 60
-        mult = 1 if "autocad" in str(op.get("operation_nom", "")).lower() else qte
+        mult = 1.0 if "autocad" in str(op.get("operation_nom", "")).lower() else float(qte)
         total_h = dur_h * mult
         cost = 0
         try:
@@ -219,7 +219,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
             if tt == "HORAIRE": cost = total_h * th
             elif tt == "PIECE":  cost = mult * tp
             else: cost = total_h * th + mult * tp
-        except (ValueError, IndexError, AttributeError) as e:
+        except (ValueError, IndexError, AttributeError, TypeError) as e:
             logger.warning(f"Error calculating operation cost: {e}")
         total_mo_cost += cost
 
