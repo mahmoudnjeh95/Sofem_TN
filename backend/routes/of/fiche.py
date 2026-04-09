@@ -14,6 +14,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
+from routes.of.of_completed import get_fiche_data_from_snapshot
 
 logger = logging.getLogger("sofem-fiche")
 router = APIRouter(prefix="/api/of", tags=["fiche"])
@@ -37,6 +38,13 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if not of: raise HTTPException(404, "OF non trouvé")
     if of["statut"] != "COMPLETED":
         raise HTTPException(400, "Fiche disponible uniquement pour les OFs terminés")
+
+    # Try to load snapshot data for accurate historical pricing
+    snapshot = get_fiche_data_from_snapshot(db, of_id)
+    if snapshot:
+        # Use snapshot product name from completion (frozen)
+        of["produit_nom"] = snapshot.get("produit_nom", of.get("produit_nom"))
+        of["client_nom"] = snapshot.get("client_nom", of.get("client_nom"))
 
     ops = q(db, """
         SELECT op.id, op.of_id, op.nom, op.machine_id, op.statut, op.duree_estimee_heures, op.duree_reelle_heures,
