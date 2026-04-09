@@ -210,19 +210,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         if not isinstance(op, dict):
             continue
         dur = float(op.get("duree_reelle") or 0)  # minutes - convert to float
-        dur_h = dur / 60
+        dur_h = dur / 60  # hours per piece (NB H/PÈC)
         mult = 1.0 if "autocad" in str(op.get("operation_nom", "")).lower() else float(qte)
-        total_h = dur_h * mult
-        cost = 0
-        try:
-            th = float((op.get("taux_horaires") or "0").split(",")[0])
-            tp = float((op.get("taux_pieces") or "0").split(",")[0])
-            tt = (op.get("types_taux") or "HORAIRE").split(",")[0]
-            if tt == "HORAIRE": cost = total_h * th
-            elif tt == "PIECE":  cost = mult * tp
-            else: cost = total_h * th + mult * tp
-        except (ValueError, IndexError, AttributeError, TypeError) as e:
-            logger.warning(f"Error calculating operation cost: {e}")
+        total_h = dur_h * mult  # total hours (TOTAL H)
+        cost = dur_h * mult  # COÛT DT = NB H/PÈC * QTÉ
         total_mo_cost += cost
 
         bg = LIGHT if idx % 2 == 0 else WHITE
@@ -237,7 +228,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
             f"{dur}min/p" if dur else "—",
             str(mult),
             f"{total_h:.2f}h" if dur else "—",
-            f"{cost:.3f}" if cost else "—"
+            f"{cost:.2f}"
         ]
         for i, v in enumerate(vals):
             c.drawString(cols_x[i]*mm+1*mm, y_cur-1*mm, str(v))
