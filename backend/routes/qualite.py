@@ -94,9 +94,12 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
 
 @router.put("/nc/{nid}")
 def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+    # Map Pydantic field names to DB columns
+    FIELD_MAP = {"gravite": "severite", "statut": "resultat"}
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
-        fields.append(f"{f}=%s")
+        db_col = FIELD_MAP.get(f, f)
+        fields.append(f"{db_col}=%s")
         vals.append(v)
     if not fields:
         raise HTTPException(400, "Aucune donnée")
@@ -111,15 +114,15 @@ def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(requi
 def qualite_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     total_cq = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     conformes = q(conn, "SELECT COUNT(*) as c FROM controles_qualite WHERE statut='CONFORME'", fetch_one=True)["c"]
-    nc_ouvertes = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE statut='OUVERTE'", fetch_one=True)["c"]
-    nc_critiques = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE gravite='CRITIQUE' AND statut!='CLOTUREE'", fetch_one=True)["c"]
+    nc_ouvertes = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE resultat IS NULL", fetch_one=True)["c"]
+    nc_critiques = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE severite='CRITIQUE' AND date_resolution IS NULL", fetch_one=True)["c"]
     taux_conformite = round((conformes / total_cq * 100), 1) if total_cq else 0
-    nc_by_gravite = q(conn, "SELECT gravite, COUNT(*) as c FROM non_conformites GROUP BY gravite")
+    nc_by_severite = q(conn, "SELECT severite, COUNT(*) as c FROM non_conformites GROUP BY severite")
     return serialize({
         "total_controles": total_cq,
         "conformes": conformes,
         "taux_conformite": taux_conformite,
         "nc_ouvertes": nc_ouvertes,
         "nc_critiques": nc_critiques,
-        "nc_by_gravite": nc_by_gravite
+        "nc_by_severite": nc_by_severite
     })
