@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
@@ -254,7 +254,10 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0))
 
-    # ── Race-free OF numbering: insert placeholder, use auto-increment id ──
+    # ── Race-free OF numbering: check next ID, insert with auto-increment ──
+    next_expected_id = get_next_id(db, "ordres_fabrication")
+    _logger.debug(f"Creating OF: next expected ID = {next_expected_id}")
+    
     tmp = temp_numero("OF", db)
     of_row = q(db, """
         INSERT INTO ordres_fabrication
@@ -273,6 +276,9 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     of_id = of_row["id"] if of_row else None
     if not of_id:
         raise ValueError("Failed to create OF record")
+    
+    # ── Validate ID is sequential (MAX+1) ──
+    validate_and_get_id(db, "ordres_fabrication", of_id)
     numero = finalize_number(db, "ordres_fabrication", "numero", of_id, "OF", year)
 
     # Dynamic operations

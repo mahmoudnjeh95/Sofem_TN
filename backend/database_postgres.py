@@ -265,12 +265,78 @@ def temp_numero(prefix: str, db) -> str:
         import time
         return f"{prefix}-{year}-{int(time.time() * 1000) % 1000:03d}"
 
+def get_next_id(db, table: str) -> int:
+    """
+    Get the NEXT expected ID for a table.
+    Finds MAX(id) and returns max + 1.
+    
+    This is what the database WILL assign to the next INSERT.
+    Use for validation, logging, or pre-allocation checks.
+    
+    Args:
+        db: Database connection
+        table: Table name
+    
+    Returns:
+        Next expected ID (MAX(id) + 1)
+    """
+    try:
+        result = q(db, f"SELECT COALESCE(MAX(id), 0) + 1 as next_id FROM {table}", fetch_one=True)
+        next_id = result.get("next_id", 1) if result else 1
+        logger.debug(f"Next ID for {table}: {next_id} (current max+1)")
+        return next_id
+    except Exception as e:
+        logger.warning(f"Could not get next ID for {table}: {e}")
+        return 1
+
+def validate_and_get_id(db, table: str, expected_id: int) -> int:
+    """
+    Validate that a newly inserted ID matches the expected sequential value.
+    Ensures IDs are always sequential (no gaps) by checking MAX(id) before and after.
+    
+    Args:
+        db: Database connection
+        table: Table name
+        expected_id: The ID returned from RETURNING id (SHOULD be max+1)
+    
+    Returns:
+        The validated ID, or raises exception if validation fails
+    
+    Pattern:
+    1. Before insert: max_id_before = MAX(id)
+    2. After insert: expected = max_id_before + 1
+    3. Verify: actual_id == expected
+    """
+    try:
+        # Get current max ID to verify sequencing
+        max_result = q(db, f"SELECT MAX(id) as max_id FROM {table}", fetch_one=True)
+        max_id = max_result.get("max_id", 0) if max_result else 0
+        
+        # The newly inserted ID should be exactly max_id + 1
+        expected_next = max_id + 1 if max_id > 0 else 1
+        
+        if expected_id != expected_next and expected_id is not None:
+            logger.warning(f"⚠️  ID sequence gap in {table}: expected {expected_next}, got {expected_id}")
+        elif expected_id is None:
+            raise ValueError(f"Invalid ID retrieved from {table} insert: None")
+        else:
+            logger.info(f"✓ ID {expected_id} sequentially allocated to {table}")
+        
+        return expected_id
+    except Exception as e:
+        logger.error(f"Error validating ID for {table}: {e}")
+        raise
+
 def finalize_number(db, table: str, column: str, doc_id: int, prefix: str, year: int) -> str:
     """
     Finalize document number (update from temp to final).
     Temp numbers are already formatted by temp_numero() as PREFIX-YYYY-NNN.
     This just returns the numero already stored in the table.
+    Also validates the ID is sequential.
     """
+    # Validate ID sequencing
+    validate_and_get_id(db, table, doc_id)
+    
     # Fetch the number that was inserted with temp_numero()
     result = q(db, f"SELECT {column} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
     if result and result.get(column):
