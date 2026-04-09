@@ -213,7 +213,12 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         dur_h = dur / 60  # hours per piece (NB H/PÈC)
         mult = 1.0 if "autocad" in str(op.get("operation_nom", "")).lower() else float(qte)
         total_h = dur_h * mult  # total hours (TOTAL H)
-        cost = dur_h * mult  # COÛT DT = NB H/PÈC * QTÉ
+        
+        # COÛT DT = TOTAL H × Operator Hourly Rate
+        # Extract hourly rate from aggregated taux_horaires (comma-separated string)
+        taux_h_str = (op.get("taux_horaires") or "0").split(",")[0]
+        taux_h = float(taux_h_str) if taux_h_str else 0.0
+        cost = total_h * taux_h  # Cost in TND
         total_mo_cost += cost
 
         bg = LIGHT if idx % 2 == 0 else WHITE
