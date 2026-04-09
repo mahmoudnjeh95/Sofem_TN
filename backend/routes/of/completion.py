@@ -1,6 +1,6 @@
 """
 OF Completion API Routes
-Integrates of_completed snapshot creation into OF workflow
+Updates of_invoice_snapshot with actual costs when OF transitions to COMPLETED
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,7 +8,6 @@ from datetime import datetime
 from database import get_db, q, exe, serialize, log_activity, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 from routes.of.of_completed import (
-    create_of_completed_snapshot, 
     get_of_completed,
     get_facture_data_from_snapshot,
     get_fiche_data_from_snapshot
@@ -20,7 +19,7 @@ router = APIRouter(prefix="/api/of", tags=["of-completion"])
 
 
 def _get_snapshot_statistics(db, of_id):
-    """Get detailed statistics about what was snapshotted"""
+    """Get detailed statistics about what was captured in snapshot"""
     stats = {
         "materials_count": 0,
         "operations_count": 0,
@@ -43,14 +42,14 @@ def _get_snapshot_statistics(db, of_id):
         
         # Get detailed material data
         stats["materials"] = serialize(q(db, """
-            SELECT materiau_nom, materiau_code, quantite_consommée, montant_achat_ht
+            SELECT materiau_nom, materiau_code, quantite_consommee, montant
             FROM of_completed_materials WHERE of_id=%s
             ORDER BY materiau_nom
         """, (of_id,)))
         
         # Get detailed operation data
         stats["operations"] = serialize(q(db, """
-            SELECT machine_nom, duree_reelle_heures, cout_operation_total
+            SELECT machine_nom, duree_reelle_heures, cout_reel
             FROM of_completed_operations WHERE of_id=%s
             ORDER BY machine_nom
         """, (of_id,)))
@@ -68,18 +67,19 @@ def complete_of(
     db=Depends(get_db)
 ):
     """
-    Mark OF as COMPLETED and create immutable snapshot.
+    Mark OF as COMPLETED and update of_invoice_snapshot with actual costs.
     
     Timeline:
     1. Verify OF exists and is IN_PROGRESS
-    2. Create snapshot (captures all costs, materials, operations at completion)
-    3. Update OF status to COMPLETED
-    4. Log activity
+    2. Calculate actual costs from of_completed_* tables
+    3. UPDATE of_invoice_snapshot with real costs (cost_materiel_reel, cost_main_oeuvre_reel)
+    4. Update OF status to COMPLETED
+    5. Log activity
     
     Returns:
-        - of_completed snapshot data with detailed notification
+        - Updated snapshot data with frozen and actual costs
         - Database table information
-        - Frozen data summary
+        - Completion summary
     """
     try:
         # 1. Fetch OF
@@ -93,33 +93,63 @@ def complete_of(
                 detail=f"OF {of_id} status is {of['statut']}, cannot complete. Must be IN_PROGRESS."
             )
         
-        # 2. Create immutable snapshot (THIS IS THE KEY STEP)
-        snapshot_created = create_of_completed_snapshot(db, of_id, user['id'])
-        if not snapshot_created:
-            raise HTTPException(status_code=400, detail="Snapshot already exists")
+        # 2. Check if snapshot exists (it should - created at OF creation)
+        snapshot = q(db, "SELECT * FROM of_invoice_snapshot WHERE of_id=%s", (of_id,), fetch_one=True)
+        if not snapshot:
+            raise HTTPException(status_code=400, detail="Snapshot not found - OF may not be properly created")
         
-        # 3. Update OF status
+        # 3. Calculate actual material and labor costs from of_completed_* tables
+        material_costs = q(db, """
+            SELECT COALESCE(SUM(quantite_consommee * prix_unitaire_ht), 0) as total
+            FROM of_completed_materials WHERE of_id=%s
+        """, (of_id,), fetch_one=True)
+        actual_material_cost = material_costs.get("total", 0) if material_costs else 0
+        
+        labor_costs = q(db, """
+            SELECT COALESCE(SUM(cout_reel), 0) as total
+            FROM of_completed_operations WHERE of_id=%s
+        """, (of_id,), fetch_one=True)
+        actual_labor_cost = labor_costs.get("total", 0) if labor_costs else 0
+        
+        # Calculate total and margin
+        montant_vente_ht = snapshot.get("montant_vente_ht", 0)
+        sous_traitance = snapshot.get("cost_sous_traitance", 0)
+        total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
+        actual_margin = montant_vente_ht - total_actual_cost
+        actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
+        
+        # 4. UPDATE of_invoice_snapshot with actual costs
+        exe(db, """
+            UPDATE of_invoice_snapshot
+            SET cost_materiel_reel = %s,
+                cost_main_oeuvre_reel = %s,
+                cost_total_reel = %s,
+                marge_brute_reel = %s,
+                marge_pourcentage_reel = %s,
+                snapshot_at_completion = NOW(),
+                updated_by = %s
+            WHERE of_id = %s
+        """, (actual_material_cost, actual_labor_cost, total_actual_cost,
+              actual_margin, actual_margin_pct, user['id'], of_id))
+        
+        # 5. Update OF status
         exe(db, 
             "UPDATE ordres_fabrication SET statut='COMPLETED', updated_at=NOW() WHERE id=%s",
             (of_id,)
         )
         
-        # 4. Log activity
+        # 6. Log activity
         log_activity(
             db, user['id'], 'OF_COMPLETED',
-            f"OF #{of['numero']} completed, snapshot created",
+            f"OF #{of['numero']} completed, snapshot updated with actual costs",
             of_id
         )
         
-        # 5. Auto-create BL (Bon de Livraison)
+        # 7. Auto-create BL (Bon de Livraison)
+        bl_message = "BL auto-creation skipped"
         try:
             bl_year = datetime.now().year
             bl_tmp = temp_numero("BL", db)
-            
-            # ── CRITICAL VALIDATION: Ensure of_id is valid ──
-            if not of_id or of_id <= 0:
-                raise ValueError(f"Invalid OF ID for BL creation: {of_id}")
-            logger.debug(f"Auto-creating BL for completed OF {of_id}")
             
             bl_row = q(db, """
                 INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
@@ -128,135 +158,59 @@ def complete_of(
             """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax', 
                    f'Auto-créé à la fin de OF #{of["numero"]}'), fetch_one=True)
             bl_id = bl_row["id"] if bl_row else None
-            if not bl_id:
-                raise ValueError("Failed to auto-create BL record")
-            bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
-            logger.info(f"Auto-created BL {bl_numero} for completed OF {of_id}")
-            log_activity(
-                db, user['id'], 'BL_AUTO_CREATED',
-                f"BL #{bl_numero} automatically created for OF #{of['numero']}",
-                bl_id
-            )
-            bl_message = f"BL #{bl_numero} automatically created"
+            if bl_id:
+                bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
+                logger.info(f"Auto-created BL {bl_numero} for completed OF {of_id}")
+                log_activity(
+                    db, user['id'], 'BL_AUTO_CREATED',
+                    f"BL #{bl_numero} automatically created for OF #{of['numero']}",
+                    bl_id
+                )
+                bl_message = f"BL #{bl_numero} automatically created"
         except Exception as e:
             logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
-            bl_message = "BL auto-creation failed (can be created manually)"
         
-        # 6. Retrieve snapshot with detailed breakdown
-        snapshot = get_of_completed(db, of_id)
+        # 8. Retrieve updated snapshot
+        updated_snapshot = get_of_completed(db, of_id)
         snapshot_stats = _get_snapshot_statistics(db, of_id)
         
-        # 7. Build detailed snapshot notification with database table info
-        snapshot_notification = {
+        # 9. Build notification response
+        return {
             "success": True,
-            "message": f"OF #{of['numero']} completed with immutable snapshot",
+            "message": f"OF #{of['numero']} completed with updated snapshot (actual costs)",
             "notification": {
                 "type": "snapshot",
                 "level": "success",
                 "icon": "📸",
-                "title": f"✅ Snapshot créé pour OF #{of['numero']}",
+                "title": f"✅ OF #{of['numero']} complétée",
                 "timestamp": datetime.now().isoformat(),
-                "summary": f"Snapshot captured: {snapshot_stats['materials_count']} materials + {snapshot_stats['operations_count']} operations",
+                "summary": f"Snapshot updated: {snapshot_stats['materials_count']} materials + {snapshot_stats['operations_count']} operations with actual costs",
                 "data": {
                     "of_numero": of['numero'],
-                    "captured_at_completion": True,
-                    "tables_updated": [
-                        {
-                            "table": "of_completed",
-                            "action": "INSERT",
-                            "description": "Main snapshot record with frozen pricing & costs",
-                            "records_inserted": 1,
-                            "key_fields": [
-                                "of_id", "of_numero", "client_nom", "produit_nom", "produit_code",
-                                "prix_unitaire_vente_ht", "montant_vente_ht", "tva_pourcentage",
-                                "cost_materiau_total_ht", "cost_main_oeuvre_total", "cost_production_total",
-                                "marge_brute_montant", "marge_brute_pourcentage", "created_by", "completed_at"
-                            ],
-                            "note": "✅ All pricing & costs FROZEN at completion (immutable)"
-                        },
-                        {
-                            "table": "of_completed_materials",
-                            "action": "INSERT",
-                            "description": "Snapshot of materials consumed",
-                            "records_inserted": snapshot_stats["materials_count"],
-                            "examples": snapshot_stats["materials"][:3] if snapshot_stats["materials"] else None,
-                            "key_fields": [
-                                "materiau_nom", "materiau_code", "quantite_consommée",
-                                "prix_unitaire_achat_ht", "montant_achat_ht", "taux_rendement"
-                            ],
-                            "note": "✅ Actual consumed materials with historical prices"
-                        },
-                        {
-                            "table": "of_completed_operations",
-                            "action": "INSERT",
-                            "description": "Snapshot of operations performed",
-                            "records_inserted": snapshot_stats["operations_count"],
-                            "examples": snapshot_stats["operations"][:3] if snapshot_stats["operations"] else None,
-                            "key_fields": [
-                                "machine_nom", "duree_reelle_heures",
-                                "taux_horaire_operation", "cout_operation_total"
-                            ],
-                            "note": "✅ Actual performed operations with real durations & costs"
-                        }
-                    ],
-                    "frozen_data": {
-                        "product": {
-                            "name": snapshot.get("produit_nom", "—"),
-                            "code": snapshot.get("produit_code", "—"),
-                            "unit_price_ht": f"{float(snapshot.get('prix_unitaire_vente_ht', 0)):.3f} DT",
-                            "total_ht": f"{float(snapshot.get('montant_vente_ht', 0)):.3f} DT"
-                        },
-                        "client": {
-                            "name": snapshot.get("client_nom", "—"),
-                            "tax_id": snapshot.get("client_matricule_fiscal", "—"),
-                            "address": snapshot.get("client_adresse", "—"),
-                            "city": snapshot.get("client_ville", "—")
-                        },
-                        "quantities": {
-                            "ordered": snapshot.get("quantite_commandee", 0),
-                            "realized": snapshot.get("quantite_realisee", 0),
-                            "scrapped": snapshot.get("quantite_rebutee", 0)
-                        },
-                        "costs_breakdown": {
-                            "materials_ht": f"{float(snapshot.get('cost_materiau_total_ht', 0)):.3f} DT",
-                            "labor": f"{float(snapshot.get('cost_main_oeuvre_total', 0)):.3f} DT",
-                            "total_production_cost": f"{float(snapshot.get('cost_production_total', 0)):.3f} DT"
-                        },
-                        "pricing": {
-                            "sale_unit_price_ht": f"{float(snapshot.get('prix_unitaire_vente_ht', 0)):.3f} DT",
-                            "tva_rate": f"{snapshot.get('tva_pourcentage', 0)}%",
-                            "tva_amount": f"{float(snapshot.get('tva_montant', 0)):.3f} DT",
-                            "total_ttc": f"{float(snapshot.get('montant_vente_ttc', 0)):.3f} DT",
-                            "gross_margin": f"{float(snapshot.get('marge_brute_montant', 0)):.3f} DT ({float(snapshot.get('marge_brute_pourcentage', 0)):.2f}%)"
-                        }
+                    "snapshot_updated_at_completion": True,
+                    "actual_costs": {
+                        "materials": float(actual_material_cost),
+                        "labor": float(actual_labor_cost),
+                        "subcontracting": float(sous_traitance),
+                        "total": float(total_actual_cost),
+                        "margin": float(actual_margin),
+                        "margin_percent": float(actual_margin_pct)
                     },
-                    "access_snapshots": {
-                        "main_record": f"SELECT * FROM of_completed WHERE of_id = {of_id}",
-                        "materials_consumed": f"SELECT * FROM of_completed_materials WHERE of_id = {of_id}",
-                        "operations_performed": f"SELECT * FROM of_completed_operations WHERE of_id = {of_id}",
-                        "audit_log": f"SELECT * FROM activity_log_v2 WHERE reference_id = {of_id} AND action = 'OF_COMPLETED'"
-                    },
-                    "snapshot_preview": {
-                        "materials_captured": snapshot_stats["materials_count"],
-                        "operations_captured": snapshot_stats["operations_count"],
-                        "created_by_user_id": user['id'],
-                        "created_at": datetime.now().isoformat(),
-                        "immutable": True
+                    "snapshot_table": "of_invoice_snapshot",
+                    "detail_tables": {
+                        "materials": "of_completed_materials",
+                        "operations": "of_completed_operations"
                     }
                 }
             },
-            "bl_created": bl_message,
-            "snapshot": snapshot,
-            "timestamp": datetime.now().isoformat()
+            "bl_message": bl_message,
         }
         
-        return snapshot_notification
-        
-    except HTTPException:
-        raise
+    except HTTPException as e:
+        raise e
     except Exception as e:
         logger.error(f"Error completing OF {of_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Error completing OF: {str(e)}")
 
 
 @router.get("/{of_id}/snapshot")

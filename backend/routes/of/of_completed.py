@@ -40,9 +40,9 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
     try:
         begin(db)
         
-        # 1. Check if snapshot already exists
+        # 1. Check if snapshot already exists in of_invoice_snapshot
         existing = q(db, 
-            "SELECT id FROM of_completed WHERE of_id=%s", 
+            "SELECT id FROM of_invoice_snapshot WHERE of_id=%s", 
             (of_id,), one=True
         )
         if existing:
@@ -64,11 +64,16 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
                 
                 -- Product data
                 p.nom produit_nom, p.code produit_code,
-                p.prix_vente_ht prix_unitaire_vente_ht,
                 
-                -- Pricing
+                -- Pricing - GET FROM OF TABLE, NOT CURRENT PRODUCT
                 o.montant_vente_ht, o.tva_pourcentage,
-                tva_montant, o.montant_vente_ttc
+                o.tva_montant, o.montant_vente_ttc,
+                -- Calculate unit price from stored total (not current product price)
+                CASE 
+                    WHEN COALESCE(o.quantite, 0) > 0 
+                    THEN o.montant_vente_ht / o.quantite 
+                    ELSE COALESCE(o.produit_prix_snapshot, p.prix_vente_ht, 0) 
+                END AS prix_unitaire_vente_ht
             FROM ordres_fabrication o
             LEFT JOIN clients c ON c.id = o.client_id
             LEFT JOIN produits p ON p.id = o.produit_id
@@ -289,75 +294,132 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
 
 
 def get_of_completed(db, of_id: int) -> Optional[Dict[str, Any]]:
-    """Retrieve immutable snapshot data for an OF"""
+    """Retrieve immutable snapshot data for an OF from of_invoice_snapshot table"""
     from database import q
     
-    snapshot = q(db, "SELECT * FROM of_completed WHERE of_id=%s", (of_id,), fetch_one=True)
+    # Get the main snapshot data
+    snapshot = q(db, """
+        SELECT * FROM of_invoice_snapshot WHERE of_id=%s
+    """, (of_id,), fetch_one=True)
     if not snapshot:
         return None
     
-    # Fetch materials & operations
+    # Get materials & operations from of_completed tables (if they exist)
     snapshot['materials'] = q(db, 
-        "SELECT * FROM of_completed_materials WHERE of_completed_id=%s",
-        (snapshot['id'],)
-    )
+        "SELECT * FROM of_completed_materials WHERE of_id=%s",
+        (of_id,)
+    ) or []
     snapshot['operations'] = q(db,
-        "SELECT * FROM of_completed_operations WHERE of_completed_id=%s",
-        (snapshot['id'],)
-    )
+        "SELECT * FROM of_completed_operations WHERE of_id=%s",
+        (of_id,)
+    ) or []
     
     return snapshot
 
 
 def get_facture_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     """
-    Get all data needed to print a facture from immutable snapshot
+    Get all data needed to print a sales facture from immutable of_invoice_snapshot
     (instead of recalculating from current product prices)
     """
-    snapshot = get_of_completed(db, of_id)
+    from database import q
+    
+    # Get frozen snapshot data from of_invoice_snapshot
+    snapshot = q(db, """
+        SELECT os.*, o.numero as of_numero, 
+               c.nom as client_nom, c.adresse as client_adresse, c.ville as client_ville, c.telephone as client_tel,
+               COALESCE(os.created_by, o.created_by) as created_by_user,
+               u.prenom, u.nom as user_nom
+        FROM of_invoice_snapshot os
+        JOIN ordres_fabrication o ON os.of_id = o.id
+        LEFT JOIN clients c ON o.client_id = c.id
+        LEFT JOIN users u ON COALESCE(os.created_by, o.created_by) = u.id
+        WHERE os.of_id = %s
+    """, (of_id,), fetch_one=True)
+    
     if not snapshot:
         return None
     
+    # Calculate TVA
+    tva_rate = 0.19  # Default 19% TVA
+    montant_ht = snapshot.get("montant_vente_ht", 0)
+    tva_montant = montant_ht * tva_rate
+    montant_ttc = montant_ht + tva_montant
+    
+    created_by_name = ""
+    if snapshot.get("prenom") or snapshot.get("user_nom"):
+        created_by_name = f"{snapshot.get('prenom', '')} {snapshot.get('user_nom', '')}".strip()
+    
     return {
-        "client_nom": snapshot['client_nom'],
-        "client_adresse": snapshot['client_adresse'],
-        "client_ville": snapshot['client_ville'],
-        "client_tel": snapshot['client_telephone'],
-        "produit_nom": snapshot['produit_nom'],
-        "produit_code": snapshot['produit_code'],
-        "quantite": snapshot['quantite_realisee'],
-        "prix_unitaire_ht": snapshot['prix_unitaire_vente_ht'],
-        "montant_ht": snapshot['montant_vente_ht'],
-        "tva_pourcentage": snapshot['tva_pourcentage'],
-        "tva_montant": snapshot['tva_montant'],
-        "montant_ttc": snapshot['montant_vente_ttc'],
-        "cost_production": snapshot['cost_production_total'],
-        "margin_percent": snapshot['marge_brute_pourcentage'],
-        "materials": snapshot['materials'],
-        "operations": snapshot['operations'],
+        "of_numero": snapshot.get("of_numero"),
+        "client_nom": snapshot.get("client_nom"),
+        "client_adresse": snapshot.get("client_adresse"),
+        "client_ville": snapshot.get("client_ville"),
+        "client_tel": snapshot.get("client_tel"),
+        "produit_nom": snapshot.get("produit_nom"),
+        "produit_code": snapshot.get("produit_code"),
+        "quantite": snapshot.get("quantite_of"),
+        "prix_unitaire_ht": snapshot.get("produit_prix_unitaire"),  # FROZEN price
+        "montant_ht": montant_ht,
+        "tva_pourcentage": 19,  # Standard TVA
+        "tva_montant": tva_montant,
+        "montant_ttc": montant_ttc,
+        "cost_materiel_reel": snapshot.get("cost_materiel_reel"),
+        "cost_main_oeuvre_reel": snapshot.get("cost_main_oeuvre_reel"),
+        "cost_total_reel": snapshot.get("cost_total_reel"),
+        "marge_brute_reel": snapshot.get("marge_brute_reel"),
+        "marge_pourcentage_reel": snapshot.get("marge_pourcentage_reel"),
+        "created_by": created_by_name,  # User who created the OF
     }
 
 
 def get_fiche_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     """
-    Get all data needed to print a fiche (worksheet) from immutable snapshot
+    Get all data needed to print a fiche (worksheet) from immutable of_invoice_snapshot
+    Includes both frozen pricing and actual consumed materials/operations
+    Fallback to OF creator if snapshot created_by is NULL
     """
-    snapshot = get_of_completed(db, of_id)
+    from database import q
+    
+    # Get frozen snapshot data (pricing, quantities, costs)
+    # Include OF creator info to handle NULL created_by in snapshot
+    snapshot = q(db, """
+        SELECT os.*, 
+               o.numero as of_numero,
+               COALESCE(os.created_by, o.created_by) as created_by_user,
+               u.prenom, u.nom as user_nom
+        FROM of_invoice_snapshot os
+        JOIN ordres_fabrication o ON os.of_id = o.id
+        LEFT JOIN users u ON COALESCE(os.created_by, o.created_by) = u.id
+        WHERE os.of_id = %s
+    """, (of_id,), fetch_one=True)
+    
     if not snapshot:
         return None
     
+    # Get actual consumed materials and operations
+    materials = q(db, "SELECT * FROM of_completed_materials WHERE of_id=%s", (of_id,)) or []
+    operations = q(db, "SELECT * FROM of_completed_operations WHERE of_id=%s", (of_id,)) or []
+    
+    created_by_name = ""
+    if snapshot.get("prenom") or snapshot.get("user_nom"):
+        created_by_name = f"{snapshot.get('prenom', '')} {snapshot.get('user_nom', '')}".strip()
+    
     return {
-        "of_numero": snapshot['of_numero'],
-        "produit_nom": snapshot['produit_nom'],
-        "produit_code": snapshot['produit_code'],
-        "client_nom": snapshot['client_nom'],
-        "quantite": snapshot['quantite_realisee'],
-        "materials": snapshot['materials'],  # Actual consumed
-        "operations": snapshot['operations'],  # Actual performed
-        "prix_unitaire_vente_ht": snapshot['prix_unitaire_vente_ht'],  # FROZEN pricing
-        "tva_pourcentage": snapshot['tva_pourcentage'],
-        "quality_data": {
-            "ok_pieces": sum(op.get('nombre_pieces_ok', 0) for op in (snapshot['operations'] or [])),
-            "nok_pieces": sum(op.get('nombre_pieces_nok', 0) for op in (snapshot['operations'] or [])),
-        }
+        "of_numero": snapshot.get("of_numero"),
+        "of_id": of_id,
+        "produit_nom": snapshot.get("produit_nom"),
+        "produit_code": snapshot.get("produit_code"),
+        "quantite": snapshot.get("quantite_of"),
+        "prix_unitaire_vente_ht": snapshot.get("produit_prix_unitaire"),  # FROZEN price
+        "montant_vente_ht": snapshot.get("montant_vente_ht"),  # FROZEN total
+        "materials": materials,  # Actual consumed
+        "operations": operations,  # Actual performed
+        "cost_materiel_reel": snapshot.get("cost_materiel_reel"),
+        "cost_main_oeuvre_reel": snapshot.get("cost_main_oeuvre_reel"),
+        "cost_total_reel": snapshot.get("cost_total_reel"),
+        "marge_brute_reel": snapshot.get("marge_brute_reel"),
+        "marge_pourcentage_reel": snapshot.get("marge_pourcentage_reel"),
+        "snapshot_at_completion": snapshot.get("snapshot_at_completion"),
+        "created_by": created_by_name,
     }

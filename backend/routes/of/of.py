@@ -558,65 +558,106 @@ def update_of(of_id: int, data: OFUpdate,
         logger.error(f"update_of transaction failed for OF {of_id}: {e}")
         raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
 
-    # ── SNAPSHOT CREATION: When transitioning to COMPLETED ──
+    # ── SNAPSHOT UPDATE: When transitioning to COMPLETED ──
+    # Update of_invoice_snapshot with actual costs at completion
     if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
         try:
-            from routes.of.of_completed import create_of_completed_snapshot, get_of_completed
-            
-            # Create snapshot
             user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
-            snapshot_created = create_of_completed_snapshot(db, of_id, user_id)
-            if snapshot_created:
-                # Get the snapshot data and build notification response
-                snapshot = get_of_completed(db, of_id)
+            
+            # Calculate actual material and labor costs from of_completed_* tables
+            material_costs = q(db, """
+                SELECT COALESCE(SUM(quantite_consommee * prix_unitaire_ht), 0) as total
+                FROM of_completed_materials WHERE of_id=%s
+            """, (of_id,), fetch_one=True)
+            actual_material_cost = material_costs.get("total", 0) if material_costs else 0
+            
+            labor_costs = q(db, """
+                SELECT COALESCE(SUM(cout_reel), 0) as total
+                FROM of_completed_operations WHERE of_id=%s
+            """, (of_id,), fetch_one=True)
+            actual_labor_cost = labor_costs.get("total", 0) if labor_costs else 0
+            
+            # Get current snapshot to calculate new margin
+            snapshot = q(db, """
+                SELECT montant_vente_ht, cost_sous_traitance
+                FROM of_invoice_snapshot WHERE of_id=%s
+            """, (of_id,), fetch_one=True)
+            
+            if snapshot:
+                montant_vente_ht = snapshot.get("montant_vente_ht", 0)
+                sous_traitance = snapshot.get("cost_sous_traitance", 0)
+                total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
+                actual_margin = montant_vente_ht - total_actual_cost
+                actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
                 
-                # Simple notification (avoid circular import of _get_snapshot_statistics)
-                materials_count = len(snapshot.get("materials", [])) if snapshot else 0
-                operations_count = len(snapshot.get("operations", [])) if snapshot else 0
+                # UPDATE snapshot with actual costs at completion
+                exe(db, """
+                    UPDATE of_invoice_snapshot
+                    SET cost_materiel_reel = %s,
+                        cost_main_oeuvre_reel = %s,
+                        cost_total_reel = %s,
+                        marge_brute_reel = %s,
+                        marge_pourcentage_reel = %s,
+                        snapshot_at_completion = NOW(),
+                        updated_by = %s
+                    WHERE of_id = %s
+                """, (actual_material_cost, actual_labor_cost, total_actual_cost,
+                      actual_margin, actual_margin_pct, user_id, of_id))
                 
-                # Try to auto-create BL
-                bl_message = "BL auto-creation skipped"
-                try:
-                    bl_year = datetime.now().year
-                    bl_tmp = temp_numero("BL", db)
-                    of_numero = of.get("numero", of_id)
-                    bl_row = q(db, """
-                        INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
-                        VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
-                        RETURNING id
-                    """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
-                           f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
-                    if bl_row:
-                        bl_id = bl_row["id"]
-                        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
-                        bl_message = f"BL #{bl_numero} automatically created"
-                        log_activity(db, user_id, 'BL_AUTO_CREATED',
-                                   f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
-                except Exception as e:
-                    logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
-                
-                # Return detailed notification response
-                return {
-                    "success": True,
-                    "message": f"OF completed with immutable snapshot",
-                    "notification": {
-                        "type": "snapshot",
-                        "level": "success",
-                        "icon": "📸",
-                        "title": f"✅ Snapshot créé",
-                        "summary": f"{materials_count} materials + {operations_count} operations captured",
-                        "data": {
-                            "materials_captured": materials_count,
-                            "operations_captured": operations_count,
-                            "msg": "All data frozen at completion"
-                        }
-                    },
-                    "bl_message": bl_message,
-                    "timestamp": datetime.now().isoformat()
-                }
+                logger.info(f"OF {of_id}: Snapshot updated with actual costs - Material: {actual_material_cost}, Labor: {actual_labor_cost}")
+            
+            # Get snapshot data for notification
+            snapshot = q(db, """SELECT * FROM of_invoice_snapshot WHERE of_id=%s""", (of_id,), fetch_one=True)
+            materials_count = q(db, "SELECT COUNT(*) as count FROM of_completed_materials WHERE of_id=%s", 
+                              (of_id,), fetch_one=True).get("count", 0) if q else 0
+            operations_count = q(db, "SELECT COUNT(*) as count FROM of_completed_operations WHERE of_id=%s",
+                               (of_id,), fetch_one=True).get("count", 0) if q else 0
+            
+            # Try to auto-create BL
+            bl_message = "BL auto-creation skipped"
+            try:
+                bl_year = datetime.now().year
+                bl_tmp = temp_numero("BL", db)
+                of_numero = of.get("numero", of_id)
+                bl_row = q(db, """
+                    INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
+                    VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+                    RETURNING id
+                """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
+                       f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
+                if bl_row:
+                    bl_id = bl_row["id"]
+                    bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
+                    bl_message = f"BL #{bl_numero} automatically created"
+                    log_activity(db, user_id, 'BL_AUTO_CREATED',
+                               f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
+            except Exception as e:
+                logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+            
+            # Return detailed notification response
+            return {
+                "success": True,
+                "message": f"OF completed with updated immutable snapshot",
+                "notification": {
+                    "type": "snapshot",
+                    "level": "success",
+                    "icon": "📸",
+                    "title": f"✅ Snapshot mis à jour",
+                    "summary": f"{materials_count} materials + {operations_count} operations with actual costs",
+                    "data": {
+                        "materials_captured": materials_count,
+                        "operations_captured": operations_count,
+                        "actual_material_cost": float(actual_material_cost),
+                        "actual_labor_cost": float(actual_labor_cost),
+                        "msg": "All data frozen at completion with actual costs"
+                    }
+                },
+                "bl_message": bl_message,
+                "timestamp": datetime.now().isoformat()
+            }
         except Exception as e:
-            logger.error(f"Snapshot creation failed for OF {of_id}: {e}")
-            # Don't fail the whole operation if snapshot fails, just continue
+            logger.error(f"Snapshot update failed for OF {of_id}: {e}")
+            # Don't fail the whole operation if snapshot update fails, just continue
             pass
 
     return {"message": "OF mis à jour"}
