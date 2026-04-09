@@ -1,6 +1,6 @@
 -- ════════════════════════════════════════════════════════════════════════════
 -- DATA CLEANUP: Delete all transactional data, keep only master tables
--- Keep: users, materiaux, clients, produits, bom, operations, operateurs
+-- Keep:5 users, materiaux, clients, produits, bom, operations, operateurs
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── Use TRUNCATE CASCADE instead of DELETE ──
