@@ -304,11 +304,18 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             if cl:
                 dest = cl["nom"]
                 addr = cl["adresse"] or addr
+        
+        # ── CRITICAL VALIDATION: Ensure of_id is valid ──
+        if not of_id or of_id <= 0:
+            raise ValueError(f"Invalid OF ID: {of_id}")
+        logger.debug(f"Auto-creating BL for OF {of_id}: dest={dest}, addr={addr}")
+        
         bl_id = exe(db, """
             INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')
         """, (tmp_bl, of_id, dest, addr))
         bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
+        logger.info(f"Auto-created BL {bl_numero} for OF {of_id}")
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
@@ -596,11 +603,18 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
     # Auto BL — race-free
     try:
         tmp_bl = temp_numero("BL", db)
+        
+        # ── CRITICAL VALIDATION: Ensure new_id is valid ──
+        if not new_id or new_id <= 0:
+            raise ValueError(f"Invalid duplicated OF ID: {new_id}")
+        logger.debug(f"Auto-creating BL for duplicated OF {new_id}")
+        
         bl_id = exe(db, """
             INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')
         """, (tmp_bl, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
         finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
+        logger.info(f"Auto-created BL for duplicated OF {new_id}")
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
 

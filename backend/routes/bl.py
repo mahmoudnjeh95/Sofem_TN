@@ -24,13 +24,22 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_bl(db=Depends(get_db)):
+    # ── CRITICAL FIX: Ensure of_id is properly populated ──
+    # Check for any BLs with NULL or incorrect of_id
+    bad_bls = q(db, """SELECT id, bl_numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
+    if bad_bls:
+        logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['bl_numero'] for b in bad_bls]}")
+    
     return serialize(q(db, """
-        SELECT bl.*, o.numero of_numero, o.statut of_statut,
-               p.nom produit_nom, o.quantite,
+        SELECT bl.*,
+               COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
+               COALESCE(o.statut, 'ERROR') of_statut,
+               COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
+               o.quantite,
                c.nom client_nom, c.matricule_fiscal client_mf
         FROM bons_livraison bl
-        JOIN ordres_fabrication o ON bl.of_id = o.id
-        JOIN produits p ON o.produit_id = p.id
+        LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
+        LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN clients c ON c.id = o.client_id
         ORDER BY bl.created_at DESC
     """))
@@ -38,20 +47,27 @@ def list_bl(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_bl(data: BLCreate, db=Depends(get_db)):
-    of = q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
+    # ── CRITICAL: Validate of_id is provided and valid ──
+    if not data.of_id or data.of_id <= 0:
+        raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
+    
+    of = q(db, "SELECT id, numero FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
     if not of:
-        raise HTTPException(404, "OF non trouvé")
+        raise HTTPException(404, f"OF with ID {data.of_id} not found")
+    
     existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), fetch_one=True)
     if existing:
-        raise HTTPException(400, "Un BL existe déjà pour cet OF")
+        raise HTTPException(400, f"BL already exists for OF {of['numero']}")
 
     year = datetime.now().year
     tmp = temp_numero("BL", db)
+    logger.info(f"Creating BL for OF {of['numero']} (id={data.of_id}, destinataire={data.destinataire})")
     bl_id = exe(db, """
         INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes)
         VALUES (%s,%s,%s,%s,%s,%s)
     """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes))
     numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
+    logger.info(f"BL created successfully: {numero} → OF {of['numero']}")
     return {"id": bl_id, "bl_numero": numero, "message": "BL créé"}
 
 
@@ -84,14 +100,17 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db)):
 @router.get("/{bl_id}/pdf")
 def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bl = q(db, """
-        SELECT bl.*, o.numero of_numero, o.quantite, o.atelier, o.date_echeance,
-               p.nom produit_nom, p.code produit_code,
+        SELECT bl.*, 
+               COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
+               o.quantite, o.atelier, o.date_echeance,
+               COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
+               COALESCE(p.code, '') produit_code,
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville
         FROM bons_livraison bl
-        JOIN ordres_fabrication o ON bl.of_id = o.id
-        JOIN produits p ON o.produit_id = p.id
+        LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
+        LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE bl.id = %s

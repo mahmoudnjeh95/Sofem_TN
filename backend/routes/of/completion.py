@@ -72,12 +72,19 @@ def complete_of(
         try:
             bl_year = datetime.now().year
             bl_tmp = temp_numero("BL", db)
+            
+            # ── CRITICAL VALIDATION: Ensure of_id is valid ──
+            if not of_id or of_id <= 0:
+                raise ValueError(f"Invalid OF ID for BL creation: {of_id}")
+            logger.debug(f"Auto-creating BL for completed OF {of_id}")
+            
             bl_id = exe(db, """
                 INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
                 VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
             """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax', 
                    f'Auto-créé à la fin de OF #{of["numero"]}'))
             bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
+            logger.info(f"Auto-created BL {bl_numero} for completed OF {of_id}")
             log_activity(
                 db, user['id'], 'BL_AUTO_CREATED',
                 f"BL #{bl_numero} automatically created for OF #{of['numero']}",
