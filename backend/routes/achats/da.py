@@ -255,7 +255,14 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         raise HTTPException(404, "DA introuvable")
     da = serialize(da)
 
-
+    from routes.settings import get_all_settings
+    cfg = get_all_settings(db)
+    S_NOM   = cfg.get("societe_nom",       "SOFEM")
+    S_TAGLINE = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
+    S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
+    S_VILLE = cfg.get("societe_ville",     "Sfax")
+    S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
+    PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0")
 
     W, H = A4
     buf = io.BytesIO()
@@ -272,9 +279,9 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(RED);  c.rect(0, H-34*mm, W, 2*mm, fill=1, stroke=0)
     c.setFillColor(RED);  c.roundRect(12*mm, H-28*mm, 18*mm, 18*mm, 3, fill=1, stroke=0)
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 14); c.drawCentredString(21*mm, H-21*mm, "S")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 16); c.drawString(34*mm, H-20*mm, "SOFEM")
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 16); c.drawString(34*mm, H-20*mm, S_NOM)
     c.setFillColor(RED);   c.setFont("Helvetica", 6.5)
-    c.drawString(34*mm, H-25*mm, "SOCIETE DE FABRICATION ELECTROMECANIQUE & DE MAINTENANCE")
+    c.drawString(34*mm, H-25*mm, S_TAGLINE.upper())
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-12*mm, H-18*mm, "BESOINS & ACHATS")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 9);  c.drawRightString(W-12*mm, H-24*mm, "ENR-ACH-01")
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7.5)
@@ -350,8 +357,8 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.rect(0, 0, W, 10*mm, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, 10*mm, W, 0.8*mm, fill=1, stroke=0)
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 6.5)
-    c.drawString(12*mm, 6.5*mm, "SOFEM · Route Sidi Salem 2.5KM · Sfax · +216 74 469 181")
-    c.drawRightString(W-12*mm, 6.5*mm, f"ENR-ACH-01 · {now} · SOFEM MES v6.0")
+    c.drawString(12*mm, 6.5*mm, f"{S_NOM} · {S_ADDR} · {S_VILLE} · {S_TEL}")
+    c.drawRightString(W-12*mm, 6.5*mm, f"ENR-ACH-01 · {now} · {PDF_PIED}")
 
     c.save()
     buf.seek(0)

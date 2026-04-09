@@ -165,6 +165,8 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
     S_VILLE = cfg.get("societe_ville",     "Sfax")
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
+    S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
+    S_MF    = cfg.get("societe_mf",        "000000000/A/M/000")
     PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
 
 
