@@ -62,10 +62,14 @@ def create_bl(data: BLCreate, db=Depends(get_db)):
     year = datetime.now().year
     tmp = temp_numero("BL", db)
     logger.info(f"Creating BL for OF {of['numero']} (id={data.of_id}, destinataire={data.destinataire})")
-    bl_id = exe(db, """
+    bl_row = q(db, """
         INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes)
         VALUES (%s,%s,%s,%s,%s,%s)
-    """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes))
+        RETURNING id
+    """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes), fetch_one=True)
+    bl_id = bl_row["id"] if bl_row else None
+    if not bl_id:
+        raise ValueError("Failed to create BL record")
     numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
     logger.info(f"BL created successfully: {numero} → OF {of['numero']}")
     return {"id": bl_id, "bl_numero": numero, "message": "BL créé"}

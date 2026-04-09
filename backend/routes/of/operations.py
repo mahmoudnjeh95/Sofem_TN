@@ -46,13 +46,16 @@ def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
     # Auto-order: last + 1
     last = q(db, "SELECT MAX(ordre) mo FROM of_operations WHERE of_id=%s", (of_id,), fetch_one=True)
     ordre = (last["mo"] or 0) + 1 if data.ordre is None else data.ordre
-    op_id = exe(db, """
+    op_row = q(db, """
         INSERT INTO of_operations (of_id,ordre,nom,machine_id,statut)
         VALUES (%s,%s,%s,%s,'PENDING')
-    """, (of_id, ordre, data.operation_nom, data.machine_id))
-    for oper_id in data.operateur_ids:
-        exe(db, "INSERT INTO op_operateurs (of_operation_id,operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-            (op_id, oper_id))
+        RETURNING id
+    """, (of_id, ordre, data.operation_nom, data.machine_id), fetch_one=True)
+    op_id = op_row["id"] if op_row else None
+    if op_id:
+        for oper_id in data.operateur_ids:
+            exe(db, "INSERT INTO op_operateurs (of_operation_id,operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                (op_id, oper_id))
     return {"id": op_id, "message": "Opération ajoutée"}
 
 

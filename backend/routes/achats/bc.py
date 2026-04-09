@@ -75,10 +75,14 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
     fournisseur_id = fournisseur["id"]
     
     tmp = temp_numero("BC", db)
-    bc_id = exe(db, """
+    bc_row = q(db, """
         INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, notes)
         VALUES (%s,%s,%s,%s,%s)
-    """, (tmp, fournisseur_id, data.fournisseur, data.da_id, data.notes))
+        RETURNING id
+    """, (tmp, fournisseur_id, data.fournisseur, data.da_id, data.notes), fetch_one=True)
+    bc_id = bc_row["id"] if bc_row else None
+    if not bc_id:
+        raise ValueError("Failed to create BC record")
     numero = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
     for l in data.lignes:

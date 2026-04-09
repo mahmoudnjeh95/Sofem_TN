@@ -252,7 +252,7 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
 
     # ── Race-free OF numbering: insert placeholder, use auto-increment id ──
     tmp = temp_numero("OF", db)
-    of_id = exe(db, """
+    of_row = q(db, """
         INSERT INTO ordres_fabrication
           (numero, produit_id, quantite, priorite, statut,
            chef_projet_id, client_id, plan_numero,
@@ -260,22 +260,29 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
            sous_traitant, sous_traitant_op, sous_traitant_cout,
            produit_prix_snapshot)
         VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id
     """, (tmp, data.produit_id, data.quantite, data.priorite,
           data.chef_projet_id, data.client_id, data.plan_numero,
           data.atelier, data.date_echeance, data.notes,
           data.sous_traitant, data.sous_traitant_op, data.sous_traitant_cout,
-          produit_prix_snapshot))
+          produit_prix_snapshot), fetch_one=True)
+    of_id = of_row["id"] if of_row else None
+    if not of_id:
+        raise ValueError("Failed to create OF record")
     numero = finalize_number(db, "ordres_fabrication", "numero", of_id, "OF", year)
 
     # Dynamic operations
     for i, op in enumerate(data.operations):
-        op_id = exe(db, """
+        op_row = q(db, """
             INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
-        """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id))
-        for oper_id in op.operateur_ids:
-            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-                (op_id, oper_id))
+            RETURNING id
+        """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id), fetch_one=True)
+        op_id = op_row["id"] if op_row else None
+        if op_id:
+            for oper_id in op.operateur_ids:
+                exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                    (op_id, oper_id))
 
     # BOM
     bom_src = data.bom_overrides if data.bom_overrides else []
@@ -310,12 +317,17 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             raise ValueError(f"Invalid OF ID: {of_id}")
         logger.debug(f"Auto-creating BL for OF {of_id}: dest={dest}, addr={addr}")
         
-        bl_id = exe(db, """
+        bl_row = q(db, """
             INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
             VALUES (%s,%s,%s,%s,'DRAFT')
-        """, (tmp_bl, of_id, dest, addr))
-        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
-        logger.info(f"Auto-created BL {bl_numero} for OF {of_id}")
+            RETURNING id
+        """, (tmp_bl, of_id, dest, addr), fetch_one=True)
+        bl_id = bl_row["id"] if bl_row else None
+        if bl_id:
+            bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
+            logger.info(f"Auto-created BL {bl_numero} for OF {of_id}")
+        else:
+            raise ValueError("Failed to create BL record")
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
@@ -563,13 +575,14 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
 
     year = datetime.now().year
     tmp = temp_numero("OF", db)
-    new_id = exe(db, """
+    of_row = q(db, """
         INSERT INTO ordres_fabrication
           (numero, produit_id, quantite, priorite, statut,
            chef_projet_id, client_id, plan_numero, atelier,
            date_echeance, notes, sous_traitant, sous_traitant_op, sous_traitant_cout,
            produit_prix_snapshot)
         VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id
     """, (tmp,
           src["produit_id"],
           data.quantite       or src["quantite"],
@@ -581,19 +594,25 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
           data.date_echeance  or src["date_echeance"],
           data.notes          if data.notes          is not None else src["notes"],
           src["sous_traitant"], src["sous_traitant_op"], src["sous_traitant_cout"],
-          produit_prix_snapshot))
+          produit_prix_snapshot), fetch_one=True)
+    new_id = of_row["id"] if of_row else None
+    if not new_id:
+        raise ValueError("Failed to create duplicate OF record")
     numero = finalize_number(db, "ordres_fabrication", "numero", new_id, "OF", year)
 
     # Copy operations + operator assignments
     ops = q(db, "SELECT * FROM of_operations WHERE of_id=%s ORDER BY ordre", (of_id,))
     for op in ops:
-        op_id = exe(db, """
+        op_row = q(db, """
             INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
-        """, (new_id, op["ordre"], op["nom"], op["machine_id"]))
-        for o in q(db, "SELECT operateur_id FROM op_operateurs WHERE of_operation_id=%s", (op["id"],)):
-            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-                (op_id, o["operateur_id"]))
+            RETURNING id
+        """, (new_id, op["ordre"], op["nom"], op["machine_id"]), fetch_one=True)
+        op_id = op_row["id"] if op_row else None
+        if op_id:
+            for o in q(db, "SELECT operateur_id FROM op_operateurs WHERE of_operation_id=%s", (op["id"],)):
+                exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                    (op_id, o["operateur_id"]))
 
     # Copy BOM
     for b in q(db, "SELECT * FROM of_bom WHERE of_id=%s", (of_id,)):
@@ -877,13 +896,16 @@ def update_of_full(of_id: int, data: OFCreate,
 
     exe(db, "DELETE FROM of_operations WHERE of_id=%s", (of_id,))
     for i, op in enumerate(data.operations):
-        op_id = exe(db, """
+        op_row = q(db, """
             INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
-        """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id))
-        for oper_id in op.operateur_ids:
-            exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-                (op_id, oper_id))
+            RETURNING id
+        """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id), fetch_one=True)
+        op_id = op_row["id"] if op_row else None
+        if op_id:
+            for oper_id in op.operateur_ids:
+                exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                    (op_id, oper_id))
 
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))
     bom_src = data.bom_overrides if data.bom_overrides else []

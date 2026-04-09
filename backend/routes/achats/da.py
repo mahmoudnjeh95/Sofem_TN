@@ -52,28 +52,39 @@ def _make_bc_br(db, da_id):
 
         # BC — race-free
         tmp_bc = temp_numero("BC", db)
-        bc_id = exe(db, """
+        bc_row = q(db, """
             INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, statut, notes)
             VALUES (%s, %s, %s, %s, 'DRAFT', %s)
+            RETURNING id
         """, (tmp_bc, fournisseur_id, fournisseur, da_id,
-              "Généré automatiquement depuis " + str(da.get("numero", "—"))))
+              "Généré automatiquement depuis " + str(da.get("numero", "—"))), fetch_one=True)
+        bc_id = bc_row["id"] if bc_row else None
+        if not bc_id:
+            raise ValueError("Failed to create BC record")
         bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
-        bc_ligne_id = exe(db, """
+        bc_ligne_id = q(db, """
             INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite)
             VALUES (%s, %s, %s, %s, %s)
-        """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite))
+            RETURNING id
+        """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite), fetch_one=True)
+        bc_ligne_id = bc_ligne_id["id"] if bc_ligne_id else None
 
         # BR — race-free
         tmp_br = temp_numero("BR", db)
-        br_id = exe(db, """
+        br_row = q(db, """
             INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
             VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-        """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("numero", "—"))))
+            RETURNING id
+        """, (tmp_br, bc_id, "En attente de réception - " + str(da.get("numero", "—"))), fetch_one=True)
+        br_id = br_row["id"] if br_row else None
+        if not br_id:
+            raise ValueError("Failed to create BR record")
         br_num = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
-        exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
-            (br_id, bc_ligne_id))
+        if bc_ligne_id:
+            exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
+                (br_id, bc_ligne_id))
     except (ValueError, TypeError, KeyError):
         logger.error(f"create_bc_br failed for DA {da_id}")
         return None
@@ -138,12 +149,16 @@ def list_da(db=Depends(get_db)):
 def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)):
     year = datetime.now().year
     tmp = temp_numero("DA", db)
-    da_id = exe(db, """
+    da_row = q(db, """
         INSERT INTO demandes_achat
           (numero, of_id, materiau_id, description, objet, quantite, unite, urgence, notes, demandeur_id)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id
     """, (tmp, data.of_id, data.materiau_id, data.description, data.objet,
-          data.quantite, data.unite, data.urgence, data.notes, data.demandeur_id))
+          data.quantite, data.unite, data.urgence, data.notes, data.demandeur_id), fetch_one=True)
+    da_id = da_row["id"] if da_row else None
+    if not da_id:
+        raise ValueError("Failed to create DA record")
     numero = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
     
     log_activity(db, "CREATE", "DA", da_id, numero,

@@ -50,10 +50,14 @@ def list_br(db=Depends(get_db)):
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)):
     year = datetime.now().year
     tmp = temp_numero("BR", db)
-    br_id = exe(db, """
+    br_row = q(db, """
         INSERT INTO bons_reception (numero,bc_id,date_reception,statut,notes)
         VALUES (%s,%s,%s,%s,%s)
-    """, (tmp, data.bc_id, data.date_reception, data.statut, data.notes))
+        RETURNING id
+    """, (tmp, data.bc_id, data.date_reception, data.statut, data.notes), fetch_one=True)
+    br_id = br_row["id"] if br_row else None
+    if not br_id:
+        raise ValueError("Failed to create BR record")
     numero = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
     for l in data.lignes:

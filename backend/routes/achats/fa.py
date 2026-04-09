@@ -163,13 +163,17 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         except (ValueError, TypeError):
             ht = tva = ttc = 0
         
-        fa_id = exe(db, """
+        fa_row = q(db, """
             INSERT INTO factures_achat
               (numero,bc_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
                cost_locked_at,cost_locked_by,notes)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
         """, (tmp, data.bc_id, data.fournisseur, data.date_facture, 
-              ht, tva, ttc, datetime.now(), user.get("id"), data.notes))
+              ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
+        fa_id = fa_row["id"] if fa_row else None
+        if not fa_id:
+            raise ValueError("Failed to create FA record")
         
         numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
         
@@ -211,13 +215,17 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         tva = round(ht * TVA_RATE / 100, 3)
         ttc = round(ht + tva, 3)
         
-        fa_id = exe(db, """
+        fa_row = q(db, """
             INSERT INTO factures_achat
               (numero, of_id, fournisseur, date_facture, montant_ht, tva, montant_ttc,
                cost_locked_at, cost_locked_by, notes)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (tmp, data.of_id, data.fournisseur or "SOFEM", data.date_facture,
-              ht, tva, ttc, datetime.now(), user.get("id"), data.notes or f"Facture ventes OF"))
+              ht, tva, ttc, datetime.now(), user.get("id"), data.notes or f"Facture ventes OF"), fetch_one=True)
+        fa_id = fa_row["id"] if fa_row else None
+        if not fa_id:
+            raise ValueError("Failed to create FA record")
         
         numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
         
