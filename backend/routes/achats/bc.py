@@ -322,7 +322,7 @@ def cancel_bc(
 
     # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
     brs = q(db, """
-        SELECT id, br_numero, statut FROM bons_reception
+        SELECT id, numero AS br_numero, statut FROM bons_reception
         WHERE bc_id = %s
           AND statut NOT IN ('CANCELLED','ANNULE','COMPLET')
     """, (bc_id,))

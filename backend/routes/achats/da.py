@@ -377,7 +377,7 @@ def cancel_da(
     # If DA was ORDERED, cancel associated BC if not yet received
     if da["statut"] == "ORDERED":
         bcs = q(db, """
-            SELECT id, bc_numero, statut, fournisseur
+            SELECT id, numero AS bc_numero, statut, fournisseur
             FROM bons_commande
             WHERE da_id = %s
               AND statut NOT IN ('CANCELLED','ANNULE','RECU')

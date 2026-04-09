@@ -93,14 +93,18 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
 
             # Race-free DA numbering: insert with temp, finalize with id
             tmp = temp_numero("DA", db)
-            da_id = exe(db, """
+            da_row = q(db, """
                 INSERT INTO demandes_achat
-                  (da_numero, of_id, materiau_id, description, quantite, unite, urgence, statut, notes)
+                  (numero, of_id, materiau_id, description, quantite, unite, urgence, statut, notes)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING', %s)
+                RETURNING id
             """, (tmp, of_id, mat.get("id"),
                   f"Auto — {mat.get('nom', '—')} pour OF #{of_id}",
                   da_qty, mat.get("unite", "pcs"), urgence,
-                  f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"))
+                  f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"), fetch_one=True)
+            da_id = da_row["id"] if da_row else None
+            if not da_id:
+                continue
             da_num = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
             das.append({"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty})
         except (ValueError, TypeError):
@@ -704,7 +708,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
 
     # 3. Handle DAs linked to this OF
     das = q(db, """
-        SELECT id, da_numero, statut FROM demandes_achat
+        SELECT id, numero AS da_numero, statut FROM demandes_achat
         WHERE of_id = %s
           AND statut NOT IN ('REJECTED','RECEIVED')
     """, (of_id,))
@@ -723,7 +727,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         # If DA was ORDERED, handle BC
         if da["statut"] == "ORDERED":
             bcs = q(db, """
-                SELECT id, bc_numero, statut, fournisseur
+                SELECT id, numero AS bc_numero, statut, fournisseur
                 FROM bons_commande
                 WHERE da_id = %s
                   AND statut NOT IN ('CANCELLED','ANNULE')
