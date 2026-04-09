@@ -29,8 +29,11 @@ CREATE TABLE IF NOT EXISTS materiaux (
     nom VARCHAR(200) NOT NULL,
     unite VARCHAR(20) NOT NULL,
     fournisseur VARCHAR(200),
+    prix_unitaire DECIMAL(10,3) DEFAULT 0,
+    prix_achat_moyen DECIMAL(10,3) GENERATED ALWAYS AS (prix_unitaire) STORED,
     stock_actuel DECIMAL(10,2) DEFAULT 0,
     stock_minimum DECIMAL(10,2) DEFAULT 0,
+    actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -118,6 +121,12 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
     of_id BIGINT,
     type VARCHAR(50) NOT NULL,
     quantite DECIMAL(10,2) NOT NULL,
+    quantite_consommee DECIMAL(10,2) GENERATED ALWAYS AS (quantite) STORED,
+    quantite_dechets DECIMAL(10,2) DEFAULT 0,
+    prix_unitaire_achat_ht DECIMAL(10,3),
+    tva_pourcentage DECIMAL(5,2) DEFAULT 19,
+    stock_avant DECIMAL(10,2),
+    stock_apres DECIMAL(10,2),
     motif VARCHAR(200),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     

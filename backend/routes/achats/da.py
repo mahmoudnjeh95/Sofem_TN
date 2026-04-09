@@ -319,9 +319,9 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     y_cur -= 8*mm + len(lines_txt[:3]) * 5*mm
 
     y_cur -= 6*mm
-    cols = [12, 90, 130, 160, 185]
+    cols = [12, 95, 145]
     c.setFillColor(DARK); c.rect(12*mm, y_cur-6*mm, W-24*mm, 8*mm, fill=1, stroke=0)
-    for i, h in enumerate(["DÉSIGNATION", "QUANTITÉ", "UNITÉ", "PRIX HT/DT", "MONTANT"]):
+    for i, h in enumerate(["DÉSIGNATION", "QUANTITÉ", "UNITÉ"]):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7.5)
         c.drawString(cols[i]*mm+1*mm, y_cur-3*mm, h)
     y_cur -= 14*mm
@@ -332,8 +332,6 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawString(cols[0]*mm+1*mm, y_cur-2*mm, str(desig)[:50])
     c.drawString(cols[1]*mm+1*mm, y_cur-2*mm, str(float(da.get("quantite") or 0)))
     c.drawString(cols[2]*mm+1*mm, y_cur-2*mm, da.get("materiau_unite") or da.get("unite", "pcs"))
-    c.drawString(cols[3]*mm+1*mm, y_cur-2*mm, "—")
-    c.drawString(cols[4]*mm+1*mm, y_cur-2*mm, "—")
     for _ in range(5):
         y_cur -= 8*mm
         c.setStrokeColor(BORDER); c.setLineWidth(0.3)

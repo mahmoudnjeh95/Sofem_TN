@@ -214,6 +214,12 @@ class BRCreate(BaseModel):
     statut: str="COMPLET"; notes: Optional[str]=None
     lignes: List[BRLigne]=[]
 
+class BRConfirm(BaseModel):
+    """Request body for confirming BR reception with manual price input"""
+    quantite_recue: float
+    prix_unitaire: float = 0  # Manually entered price at reception time
+    notes: Optional[str] = None
+
 class FACreate(BaseModel):
     # For purchase invoices (materials)
     bc_id: Optional[int] = None

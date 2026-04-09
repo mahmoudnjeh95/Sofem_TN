@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS materiaux (
     unite VARCHAR(20) NOT NULL,
     fournisseur VARCHAR(200),
     prix_unitaire DECIMAL(10,3) DEFAULT 0,
+    prix_achat_moyen DECIMAL(10,3) GENERATED ALWAYS AS (prix_unitaire) STORED,
     stock_actuel DECIMAL(10,2) DEFAULT 0,
     stock_minimum DECIMAL(10,2) DEFAULT 0,
     actif BOOLEAN DEFAULT TRUE,
@@ -72,7 +73,6 @@ CREATE TABLE IF NOT EXISTS materiaux (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Clients (Sales clients)
 CREATE TABLE IF NOT EXISTS clients (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nom VARCHAR(200) NOT NULL,
@@ -157,6 +157,10 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
     of_id BIGINT,
     type VARCHAR(50) NOT NULL,
     quantite DECIMAL(10,2) NOT NULL,
+    quantite_consommee DECIMAL(10,2) GENERATED ALWAYS AS (quantite) STORED,
+    quantite_dechets DECIMAL(10,2) DEFAULT 0,
+    prix_unitaire_achat_ht DECIMAL(10,3),
+    tva_pourcentage DECIMAL(5,2) DEFAULT 19,
     motif VARCHAR(200),
     stock_avant DECIMAL(10,2),
     stock_apres DECIMAL(10,2),
@@ -166,7 +170,6 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
     CONSTRAINT fk_mouvement_of FOREIGN KEY (of_id) REFERENCES ordres_fabrication(id)
 );
 
--- ════════════════════════════════════════════════════════════════════════════════
 -- PART 2: MACHINES & QUALITY (v4 additions)
 -- ════════════════════════════════════════════════════════════════════════════════
 
@@ -183,6 +186,7 @@ CREATE TABLE IF NOT EXISTS machines (
     date_acquisition DATE,
     etat VARCHAR(50) DEFAULT 'OPERATIONNEL',
     statut VARCHAR(50),
+    taux_horaire_atelier DECIMAL(10,3) DEFAULT 0,
     actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -209,8 +213,11 @@ CREATE TABLE IF NOT EXISTS materiau_fournisseurs (
     fournisseur_id BIGINT NOT NULL,
     code_fournisseur VARCHAR(50),
     prix_achat DECIMAL(10,3),
+    prix_unitaire DECIMAL(10,3) GENERATED ALWAYS AS (prix_achat) STORED,
     delai_livraison_jours INT,
+    delai_jours INT GENERATED ALWAYS AS (delai_livraison_jours) STORED,
     quantite_minimum DECIMAL(10,2),
+    principal BOOLEAN DEFAULT FALSE,
     
     CONSTRAINT fk_mf_materiau FOREIGN KEY (materiau_id) REFERENCES materiaux(id) ON DELETE CASCADE,
     CONSTRAINT fk_mf_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE CASCADE
@@ -441,6 +448,7 @@ CREATE TABLE IF NOT EXISTS of_bom (
     of_id BIGINT NOT NULL,
     materiau_id BIGINT NOT NULL,
     quantite_planifiee DECIMAL(10,2),
+    quantite_requise DECIMAL(10,2) GENERATED ALWAYS AS (quantite_planifiee) STORED,
     quantite_utilisee DECIMAL(10,2),
     prix_unitaire DECIMAL(10,3),
     
@@ -572,13 +580,29 @@ CREATE TABLE IF NOT EXISTS of_completed (
 CREATE TABLE IF NOT EXISTS of_completed_materials (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     of_completed_id BIGINT NOT NULL,
+    of_id BIGINT,
     materiel_id BIGINT,
-    materiel_nom VARCHAR(200) NOT NULL,
+    materiau_id BIGINT,
+    materiel_nom VARCHAR(200),
+    materiau_nom VARCHAR(200),
     materiel_code VARCHAR(50),
+    materiau_code VARCHAR(50),
+    unite VARCHAR(20),
     quantite_planifiee DECIMAL(10,2),
+    quantite_requise_bom DECIMAL(10,2),
     quantite_consommee DECIMAL(10,2) NOT NULL,
+    quantite_consommée DECIMAL(10,2),
     prix_unitaire DECIMAL(10,3) NOT NULL,
+    prix_unitaire_achat_ht DECIMAL(10,3),
     montant_total DECIMAL(12,2),
+    montant_achat_ht DECIMAL(12,2),
+    tva_pourcentage DECIMAL(5,2),
+    tva_montant DECIMAL(12,2),
+    montant_achat_ttc DECIMAL(12,2),
+    quantite_dechets DECIMAL(10,2),
+    taux_rendement DECIMAL(10,2),
+    date_consommation TIMESTAMP,
+    created_by BIGINT,
     
     CONSTRAINT fk_ofcm_of_completed FOREIGN KEY (of_completed_id) REFERENCES of_completed(id) ON DELETE CASCADE
 );
@@ -586,13 +610,19 @@ CREATE TABLE IF NOT EXISTS of_completed_materials (
 CREATE TABLE IF NOT EXISTS of_completed_operations (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     of_completed_id BIGINT NOT NULL,
+    of_id BIGINT,
     operation_id BIGINT,
     operation_nom VARCHAR(200) NOT NULL,
     machine_id BIGINT,
+    machine_nom VARCHAR(200),
     operateur_id BIGINT,
     duree_heures DECIMAL(8,2) NOT NULL,
+    duree_reelle_heures DECIMAL(8,2),
     taux_horaire DECIMAL(10,3) NOT NULL,
+    taux_horaire_operation DECIMAL(10,3),
     montant_total DECIMAL(12,2),
+    cout_operation_total DECIMAL(12,2),
+    created_by BIGINT,
     
     CONSTRAINT fk_ofco_of_completed FOREIGN KEY (of_completed_id) REFERENCES of_completed(id) ON DELETE CASCADE
 );

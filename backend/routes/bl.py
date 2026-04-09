@@ -26,9 +26,9 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 def list_bl(db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id is properly populated ──
     # Check for any BLs with NULL or incorrect of_id
-    bad_bls = q(db, """SELECT id, bl_numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
+    bad_bls = q(db, """SELECT id, numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
     if bad_bls:
-        logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['bl_numero'] for b in bad_bls]}")
+        logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['numero'] for b in bad_bls]}")
     
     return serialize(q(db, """
         SELECT bl.*,

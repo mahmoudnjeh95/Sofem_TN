@@ -679,7 +679,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
 
     # 1. Cancel BL
     bls = q(db, """
-        SELECT id, bl_numero FROM bons_livraison
+        SELECT id, numero FROM bons_livraison
         WHERE of_id = %s AND statut NOT IN ('LIVRE','CANCELLED')
     """, (of_id,))
     for bl in bls:
@@ -689,10 +689,10 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                 cancelled_by=%s, cancelled_at=NOW()
             WHERE id=%s
         """, (cancel_reason, user_id, bl["id"]))
-        log_activity(db, "CANCEL", "BL", bl["id"], bl["bl_numero"],
+        log_activity(db, "CANCEL", "BL", bl["id"], bl["numero"],
                      user_id, user_nom, reason=cancel_reason,
-                     changes_summary=f"BL {bl['bl_numero']} annulé — OF {numero} annulé")
-        summary["bl_cancelled"].append(bl["bl_numero"])
+                 changes_summary=f"BL {bl['numero']} annulé — OF {numero} annulé")
+        summary["bl_cancelled"].append(bl["numero"])
 
     # 2. Cancel Planning slots
     plans = q(db, """

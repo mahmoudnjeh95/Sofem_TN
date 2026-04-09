@@ -25,9 +25,6 @@ router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_bc(db=Depends(get_db)):
-    from routes.settings import get_all_settings
-    TVA_RATE = float(get_all_settings(db).get("tva_rate", 19))
-
     bcs = serialize(q(db, """
         SELECT bc.*, da.numero da_numero
         FROM bons_commande bc
@@ -168,10 +165,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
     S_VILLE = cfg.get("societe_ville",     "Sfax")
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
-    S_MF    = cfg.get("societe_mf",        "000000000/A/M/000")
-    S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
-    TVA_RATE = float(cfg.get("tva_rate",   19)) / 100
 
 
 
@@ -211,44 +205,21 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, bc.get("statut", "—"))
 
     y_cur = y - 14*mm
-    cols = [15*mm, 95*mm, 130*mm, 155*mm, 180*mm]
+    cols = [15*mm, 105*mm, 155*mm]
     c.setFillColor(DARK); c.rect(15*mm, y_cur-6*mm, W-30*mm, 8*mm, fill=1, stroke=0)
-    for i, h in enumerate(["DÉSIGNATION", "QTÉ", "UNITÉ", "PRIX HT", "TOTAL HT"]):
+    for i, h in enumerate(["DÉSIGNATION", "QTÉ", "UNITÉ"]):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7); c.drawString(cols[i]+2*mm, y_cur-3*mm, h)
     y_cur -= 6*mm
-    total_ht = 0
     for idx, l in enumerate(bc["lignes"]):
         rh = 8*mm; y_cur -= rh
         if idx % 2 == 0:
             c.setFillColor(LIGHT); c.rect(15*mm, y_cur, W-30*mm, rh, fill=1, stroke=0)
         qty = float(l.get("quantite") or 0)
-        price = float(l.get("prix_unitaire") or 0)
-        ht_ligne = qty * price
-        total_ht += ht_ligne
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         c.drawString(cols[0]+2*mm, y_cur+2.5*mm, str(l.get("description") or "")[:35])
         c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(qty))
         c.drawString(cols[2]+2*mm, y_cur+2.5*mm, str(l.get("unite") or ""))
-        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, f"{price:.3f}")
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(cols[4]+2*mm, y_cur+2.5*mm, f"{ht_ligne:.3f}")
         c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm, y_cur, W-15*mm, y_cur)
-
-    tva = round(total_ht * TVA_RATE, 3)
-    ttc = round(total_ht + tva, 3)
-    y_cur -= 12*mm; bx = W - 85*mm
-    for lbl, val, bg, fg in [
-        ("Total HT", f"{total_ht:.3f} TND", LIGHT, DARK),
-        (f"TVA ({round(TVA_RATE*100)}%)", f"{tva:.3f} TND", LIGHT, GRAY),
-        ("TOTAL TTC", f"{ttc:.3f} TND", DARK, WHITE),
-    ]:
-        rh = 9*mm if lbl != "TOTAL TTC" else 11*mm
-        c.setFillColor(bg); c.rect(bx, y_cur-rh, W-15*mm-bx, rh, fill=1, stroke=0)
-        c.setFillColor(fg); c.setFont("Helvetica-Bold", 9 if lbl != "TOTAL TTC" else 11)
-        c.drawString(bx+3*mm, y_cur-rh+3*mm, lbl)
-        c.drawRightString(W-17*mm, y_cur-rh+3*mm, val)
-        c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx, y_cur-rh, W-15*mm, y_cur-rh)
-        y_cur -= rh
 
     y_sig = y_cur - 16*mm
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)

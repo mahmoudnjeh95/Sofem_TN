@@ -4,14 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
-from models import BRCreate
+from models import BRCreate, BRConfirm
 from datetime import datetime
 import io
+import logging
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
+
+logger = logging.getLogger("sofem-br")
 
 router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 
@@ -24,24 +27,42 @@ def list_br(db=Depends(get_db)):
         JOIN bons_commande bc ON br.bc_id = bc.id
         ORDER BY br.created_at DESC
     """))
-    if not brs:
-        return brs or []
+    # Normalize brs to always be a list
+    if brs is None:
+        return []
+    elif isinstance(brs, dict):
+        brs = [brs]
+    elif not isinstance(brs, list):
+        return []
+    
     for br in brs:
-        br["lignes"] = serialize(q(db, """
+        lignes = serialize(q(db, """
             SELECT brl.*, bcl.description, bcl.unite, m.nom materiau_nom
             FROM br_lignes brl
             JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id
             WHERE brl.br_id = %s
         """, (br["id"],)))
+        # Normalize lignes to always be a list of dicts
+        if lignes is None:
+            br["lignes"] = []
+        elif isinstance(lignes, dict):
+            br["lignes"] = [lignes]
+        elif isinstance(lignes, list):
+            # Filter out non-dict items (in case serialize returned strings)
+            br["lignes"] = [l for l in lignes if isinstance(l, dict)]
+        else:
+            # Fallback: if lignes is anything else (string, etc), treat as empty
+            br["lignes"] = []
         # Safely calculate montant with defaults
         try:
             montant_ht = sum(
                 float(l.get("quantite_recue") or 0) * float(l.get("prix_unitaire_snapshot") or l.get("prix_unitaire") or 0)
                 for l in br.get("lignes", [])
+                if isinstance(l, dict)  # Double-check items are dicts
             )
             br["montant_ht"] = round(montant_ht, 3)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             br["montant_ht"] = 0
     return brs
 
@@ -93,19 +114,20 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.put("/{br_id}/confirmer", dependencies=[Depends(require_manager_or_admin)])
-def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(get_db)):
+def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db)):
     """
     Confirm reception of an auto-generated BR (EN_ATTENTE).
-    Updates quantite_recue from BC line, updates stock, marks DA as RECEIVED.
-    Synchronizes prices from br_lignes to bc_lignes.
+    Accepts manual price entry from the frontend.
+    Updates quantite_recue, uses manually entered price, updates stock, marks DA as RECEIVED.
     
-    NOTE: Stock update exception handling properly configured (v10.1)
+    NOTE: Manual price input allows correction at reception time (v10.2)
     """
     br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
 
+    # Get BR lines
     lignes = q(db, """
         SELECT brl.id, brl.bc_ligne_id, brl.quantite_recue, brl.prix_unitaire,
                bcl.materiau_id, bcl.quantite as quantite_commandee,
@@ -115,20 +137,30 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
         LEFT JOIN materiaux m ON m.id = bcl.materiau_id
         WHERE brl.br_id = %s
     """, (br_id,))
+    if not lignes:
+        lignes = []
+    elif isinstance(lignes, dict):
+        lignes = [lignes]
+    elif not isinstance(lignes, list):
+        lignes = []
+
+    # Use manually entered quantity from frontend
+    qte_recue = float(confirm_data.quantite_recue or 0)
+    prix_unitaire = float(confirm_data.prix_unitaire or 0)
 
     stock_updates = []
     for l in lignes:
-        # Use commanded quantity as received if quantite_recue is 0
-        qte_recue = float(l.get("quantite_recue") or 0)
-        if qte_recue == 0:
-            qte_recue = float(l.get("quantite_commandee") or 0)
-            exe(db, "UPDATE br_lignes SET quantite_recue=%s WHERE id=%s",
-                (qte_recue, l["id"]))
+        # Ensure l is a dict before calling .get()
+        if not isinstance(l, dict):
+            continue
+        
+        # Update br_lignes with manually entered price and quantity
+        exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s WHERE id=%s",
+            (qte_recue, prix_unitaire, l["id"]))
 
-        # Update bc_lignes price from br_lignes if available
-        if l.get("prix_unitaire") and float(l.get("prix_unitaire") or 0) > 0:
-            exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
-                (float(l.get("prix_unitaire") or 0), l.get("bc_ligne_id")))
+        # Sync price to BC line (use manually entered price)
+        exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
+            (prix_unitaire, l.get("bc_ligne_id")))
 
         if l.get("materiau_id") and qte_recue > 0:
             try:
@@ -141,16 +173,16 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
                       (materiau_id, type, quantite, stock_avant, stock_apres, motif)
                     VALUES (%s, 'ENTREE', %s, %s, %s, %s)
                 """, (l.get("materiau_id"), qte_recue, avant, apres,
-                      f"Reception {br.get('br_numero', '—')}"))
+                      f"Reception {br.get('numero', '—')}"))
                 stock_updates.append({
                     "materiau": l.get("materiau_nom", "—"),
                     "quantite": qte_recue,
+                    "prix": prix_unitaire,
                     "stock_avant": avant,
                     "stock_apres": apres
                 })
             except (ValueError, TypeError) as e:
                 logger.warning(f"Error updating stock for material {l.get('materiau_id')}: {e}")
-
 
     # Mark BR as COMPLET + set date
     exe(db, """
@@ -168,13 +200,14 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     if da:
         exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
 
-    log_activity(db, "UPDATE", "BR", br_id, br["br_numero"],
+    log_activity(db, "UPDATE", "BR", br_id, br["numero"],
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 old_value={"statut": br["statut"]}, new_value={"statut": "COMPLET"},
-                 changes_summary=f"BR {br['br_numero']} confirmée — {len(stock_updates)} matériau(x) mis à jour")
+                 old_value={"statut": br["statut"], "prix": 0}, 
+                 new_value={"statut": "COMPLET", "prix": prix_unitaire},
+                 changes_summary=f"BR {br['numero']} confirmée — {len(stock_updates)} matériau(x) mis à jour au prix {prix_unitaire}")
 
     return {
-        "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour",
+        "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour — Prix: {prix_unitaire}",
         "stock_updates": stock_updates
     }
 
@@ -208,32 +241,43 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if not br:
         raise HTTPException(404, "BR non trouvée")
     br = serialize(br)
-    br["lignes"] = serialize(q(db, """
+    cfg = get_all_settings(db)
+    TVA_RATE = float(cfg.get("tva_rate", 19))
+    lignes = serialize(q(db, """
         SELECT brl.*, bcl.description, m.nom materiau_nom
         FROM br_lignes brl
         JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
         LEFT JOIN materiaux m ON bcl.materiau_id = m.id
         WHERE brl.br_id = %s
-    """, (br_id,)))    
+    """, (br_id,)))
+    # Normalize lignes to always be a list of dicts
+    if lignes is None:
+        br["lignes"] = []
+    elif isinstance(lignes, dict):
+        br["lignes"] = [lignes]
+    elif isinstance(lignes, list):
+        # Filter out non-dict items (in case serialize returned strings)
+        br["lignes"] = [l for l in lignes if isinstance(l, dict)]
+    else:
+        # Fallback: if lignes is anything else (string, etc), treat as empty
+        br["lignes"] = []
     # Calculate montant safely
     try:
         montant_ht = sum(
             float(l.get("quantite_recue") or 0) * float(l.get("prix_unitaire_snapshot") or l.get("prix_unitaire") or 0)
             for l in br.get("lignes", [])
+            if isinstance(l, dict)  # Double-check items are dicts
         )
         br["montant_ht"] = round(montant_ht, 3)
         br["montant_tva"] = round(montant_ht * TVA_RATE / 100, 3)
         br["montant_ttc"] = round(montant_ht * (1 + TVA_RATE / 100), 3)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
         br["montant_ht"] = br["montant_tva"] = br["montant_ttc"] = 0
-    cfg = get_all_settings(db)
     S_NOM   = cfg.get("societe_nom",       "SOFEM")
     S_TAG   = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
     S_VILLE = cfg.get("societe_ville",     "Sfax")
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
-    S_MF    = cfg.get("societe_mf",        "000000000/A/M/000")
-    S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
 
     W, H = A4

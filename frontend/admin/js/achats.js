@@ -209,15 +209,17 @@ async function submitConfirmerReception() {
   const notes    = $('br-confirm-notes').value || null;
 
   if (!qteRecue || qteRecue <= 0) { toast('Quantité reçue requise', 'err'); return; }
+  if (prix <= 0) { toast('Prix unitaire requis', 'err'); return; }
 
   try {
-    // Update quantite_recue
-    await api(`/api/achats/br/${brId}/quantite?quantite_recue=${qteRecue}`, 'PUT');
-
-    // Note: Price will be synchronized on confirmer via br_lignes.prix_unitaire → bc_lignes.prix_unitaire
-    // The price is already stored in br_lignes from BR creation
-
-    const res = await api(`/api/achats/br/${brId}/confirmer`, 'PUT');
+    // Send confirmation with manual price entry
+    const confirmData = {
+      quantite_recue: qteRecue,
+      prix_unitaire: prix,
+      notes: notes
+    };
+    
+    const res = await api(`/api/achats/br/${brId}/confirmer`, 'PUT', confirmData);
     toast(res.message + ' ✓');
     closeModal('m-br-confirm');
     loadDA(); loadBR(); loadBC();
