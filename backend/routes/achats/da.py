@@ -28,11 +28,17 @@ def _make_bc_br(db, da_id):
     year = datetime.now().year
     da = q(db, """
         SELECT da.*, m.nom materiau_nom, m.unite materiau_unite, m.prix_unitaire,
-               f.nom fournisseur_nom
+               sup.fournisseur_id, sup.fournisseur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
-        LEFT JOIN materiau_fournisseurs mf ON mf.materiau_id = m.id AND mf.principal = 1
-        LEFT JOIN fournisseurs f ON f.id = mf.fournisseur_id
+        LEFT JOIN LATERAL (
+            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom
+            FROM materiau_fournisseurs mf
+            JOIN fournisseurs f ON f.id = mf.fournisseur_id
+            WHERE mf.materiau_id = m.id
+            ORDER BY mf.id ASC
+            LIMIT 1
+        ) sup ON TRUE
         WHERE da.id = %s
     """, (da_id,), fetch_one=True)
     if not da:
@@ -40,15 +46,13 @@ def _make_bc_br(db, da_id):
 
     try:
         fournisseur = da.get("fournisseur_nom") or "A definir"
+        fournisseur_id = da.get("fournisseur_id")
         desig = da.get("materiau_nom") or da.get("description", "—")
         unite = da.get("materiau_unite") or da.get("unite", "pcs")
         # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
 
-        # ── Look up fournisseur ID from supplier name ──
-        fournisseur_obj = q(db, "SELECT id FROM fournisseurs WHERE nom=%s", (fournisseur,), fetch_one=True)
-        if not fournisseur_obj:
-            raise HTTPException(400, f"Fournisseur '{fournisseur}' non trouvé")
-        fournisseur_id = fournisseur_obj["id"]
+        if not fournisseur_id:
+            raise HTTPException(400, f"Aucun fournisseur lié au matériau {desig}")
 
         # BC — race-free
         tmp_bc = temp_numero("BC", db)
