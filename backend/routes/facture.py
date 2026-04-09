@@ -14,6 +14,7 @@ from typing import List
 from datetime import datetime
 import io
 from routes.settings import get_all_settings
+from routes.of.of_completed import get_facture_data_from_snapshot
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -24,27 +25,65 @@ router = APIRouter(prefix="/api/facture", tags=["facture"])
 
 
 def get_of_data(of_id, db):
-    of = q(db, """SELECT o.*, p.nom produit_nom, p.code produit_code,
-        p.prix_vente_ht,
-        (op.prenom||' '||op.nom) operateur_nom,
-        c.nom client_nom, c.matricule_fiscal client_mf,
-        c.adresse client_adresse, c.ville client_ville,
-        c.telephone client_tel
+    """
+    Get OF data with PRIORITY to snapshot (frozen historical prices at completion).
+    Falls back to current product prices if no snapshot exists (backward compatibility).
+    """
+    # Load snapshot data first (frozen prices at OF completion)
+    snapshot = get_facture_data_from_snapshot(db, of_id)
+    
+    # Always load base OF info
+    of = q(db, """SELECT o.* 
         FROM ordres_fabrication o
-        JOIN produits p ON o.produit_id=p.id
-        LEFT JOIN operateurs op ON o.chef_projet_id=op.id
-        LEFT JOIN clients c ON c.id=o.client_id
         WHERE o.id=%s""", (of_id,), fetch_one=True)
-    if not of: raise HTTPException(404, f"OF {of_id} non trouvé")
+    
+    if not of: 
+        raise HTTPException(404, f"OF {of_id} non trouvé")
+    
+    # If snapshot exists, use its frozen prices and client data
+    if snapshot:
+        of["produit_nom"] = snapshot["produit_nom"]
+        of["produit_code"] = snapshot["produit_code"]
+        of["prix_vente_ht"] = snapshot["prix_unitaire_ht"]
+        of["client_nom"] = snapshot["client_nom"]
+        of["client_mf"] = None  # Will fetch from DB below
+        of["client_adresse"] = snapshot["client_adresse"]
+        of["client_ville"] = snapshot["client_ville"]
+        of["client_tel"] = snapshot["client_tel"]
+        # Store snapshot pricing for later use
+        of["_snapshot_prix"] = snapshot["prix_unitaire_ht"]
+        of["_snapshot_montant_ht"] = snapshot["montant_ht"]
+    else:
+        # Fallback to current product prices (for backward compatibility)
+        prod_join = q(db, """SELECT p.nom produit_nom, p.code produit_code, p.prix_vente_ht
+            FROM produits p WHERE p.id=%s""", (of["produit_id"],), fetch_one=True)
+        if prod_join:
+            of["produit_nom"] = prod_join["produit_nom"]
+            of["produit_code"] = prod_join["produit_code"]
+            of["prix_vente_ht"] = prod_join["prix_vente_ht"]
+    
+    # Fetch client info
+    if of.get("client_id"):
+        client = q(db, """SELECT nom client_nom, matricule_fiscal client_mf, 
+            adresse client_adresse, ville client_ville, telephone client_tel
+            FROM clients WHERE id=%s""", (of["client_id"],), fetch_one=True)
+        if client:
+            if not snapshot:  # Don't override snapshot client data
+                of.update(client)
+            else:
+                of["client_mf"] = client.get("client_mf")  # Get MF from current client record
+    
+    # Fetch operations/stages
     of["etapes"] = q(db, """
-            SELECT op2.nom etape, op2.statut,
-                   COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom)), ', '), '') operateur_nom,
-                   op2.duree_reelle
-            FROM of_operations op2
-            LEFT JOIN op_operateurs oo ON oo.of_operation_id = op2.id
-            LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
-            WHERE op2.of_id=%s
-            GROUP BY op2.id ORDER BY op2.ordre""", (of_id,))
+        SELECT op2.nom etape, op2.statut,
+               COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom)), ', '), '') operateur_nom,
+               op2.duree_reelle
+        FROM of_operations op2
+        LEFT JOIN op_operateurs oo ON oo.of_operation_id = op2.id
+        LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
+        WHERE op2.of_id=%s
+        GROUP BY op2.id ORDER BY op2.ordre""", (of_id,))
+    
     return serialize(of)
 
 def draw_header(c, W, H, colors, title, numero, now):
