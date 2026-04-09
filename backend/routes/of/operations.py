@@ -91,6 +91,15 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
     # Auto-update OF status
     ops = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
     statuts = [o["statut"] for o in ops]
+    
+    # Get settings before any transaction (to avoid "transaction aborted" errors)
+    settings = None
+    try:
+        settings = get_all_settings(db)
+    except Exception as e:
+        logger.warning(f"Failed to get settings: {e}")
+        settings = {}
+    
     if statuts:
         if all(s == "COMPLETED" for s in statuts):
             exe(db, "UPDATE ordres_fabrication SET statut='COMPLETED' WHERE id=%s", (of_id,))
@@ -115,7 +124,7 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                     SELECT o.nom operation_nom, o.duree_reelle, string_agg(o.id::text, ',') as op_ids
                     FROM of_operations o
                     WHERE o.of_id = %s AND o.statut = 'COMPLETED'
-                    GROUP BY o.operation_nom, o.duree_reelle
+                    GROUP BY o.nom, o.duree_reelle
                 """, (of_id,))
                 
                 # Normalize ops_data to always be a list of dicts
@@ -200,17 +209,19 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 traceback.print_exc()
             
             # Auto-create quality ticket if setting enabled
-            settings = get_all_settings(db)
             if settings.get("cq_auto_creation"):
-                of_data = q(db, "SELECT id, numero, quantite, produit_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-                if of_data and not q(db, "SELECT id FROM controles_qualite WHERE of_id=%s", (of_id,), fetch_one=True):
-                    count = q(db, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
-                    cq_num = f"CQ-{date.today().year}-{count+1:04d}"
-                    exe(db, """
-                        INSERT INTO controles_qualite
-                        (cq_numero, of_id, type_controle, date_controle, statut, quantite_controlée)
-                        VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
-                    """, (cq_num, of_id, date.today(), of_data["quantite"]))
+                try:
+                    of_data = q(db, "SELECT id, numero, quantite, produit_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+                    if of_data and not q(db, "SELECT id FROM controles_qualite WHERE of_id=%s", (of_id,), fetch_one=True):
+                        count = q(db, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
+                        cq_num = f"CQ-{date.today().year}-{count+1:04d}"
+                        exe(db, """
+                            INSERT INTO controles_qualite
+                            (cq_numero, of_id, type_controle, date_controle, statut, quantite_controlée)
+                            VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
+                        """, (cq_num, of_id, date.today(), of_data["quantite"]))
+                except Exception as e:
+                    logger.warning(f"Failed to auto-create quality ticket for OF {of_id}: {e}")
         elif any(s == "IN_PROGRESS" for s in statuts):
             exe(db, "UPDATE ordres_fabrication SET statut='IN_PROGRESS' WHERE id=%s", (of_id,))
 
