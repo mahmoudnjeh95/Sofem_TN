@@ -128,7 +128,7 @@ def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
         user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         old_value     = {f: mat.get(f) for f in data.dict(exclude_none=True).keys()},
         new_value     = data.dict(exclude_none=True),
-        detail        = f"Matériau {mat.get('code')} mis à jour",
+        changes_summary = f"Matériau {mat.get('code')} mis à jour",
         ip_address    = request.client.host if request.client else None,
     )
     return {"message": "Matériau mis à jour"}
