@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS materiaux (
     code VARCHAR(50) UNIQUE NOT NULL,
     nom VARCHAR(200) NOT NULL,
     unite VARCHAR(20) NOT NULL,
+    fournisseur VARCHAR(200),
     prix_unitaire DECIMAL(10,3) DEFAULT 0,
     stock_actuel DECIMAL(10,2) DEFAULT 0,
     stock_minimum DECIMAL(10,2) DEFAULT 0,
