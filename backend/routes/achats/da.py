@@ -115,6 +115,9 @@ def list_da(db=Depends(get_db)):
         ORDER BY da.created_at DESC
     """))
 
+    if isinstance(das, dict):
+        das = [das]
+
     if not das:
         return das
 
@@ -129,6 +132,11 @@ def list_da(db=Depends(get_db)):
         WHERE bc.da_id IN ({placeholders})
         ORDER BY bc.id DESC
     """, da_ids)
+
+    if isinstance(bc_rows, dict):
+        bc_rows = [bc_rows]
+    if not bc_rows:
+        bc_rows = []
 
     # Group by da_id, keep only the latest BC per DA
     bc_by_da: dict = {}
