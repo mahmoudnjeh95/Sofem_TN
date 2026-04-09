@@ -691,7 +691,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         """, (cancel_reason, user_id, bl["id"]))
         log_activity(db, "CANCEL", "BL", bl["id"], bl["bl_numero"],
                      user_id, user_nom, reason=cancel_reason,
-                     detail=f"BL {bl['bl_numero']} annulé — OF {numero} annulé")
+                     changes_summary=f"BL {bl['bl_numero']} annulé — OF {numero} annulé")
         summary["bl_cancelled"].append(bl["bl_numero"])
 
     # 2. Cancel Planning slots
@@ -709,7 +709,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         """, (cancel_reason, user_id, pl["id"]))
         log_activity(db, "CANCEL", "PLANNING", pl["id"], numero,
                      user_id, user_nom, reason=cancel_reason,
-                     detail=f"Créneau planning annulé — OF {numero} annulé")
+                     changes_summary=f"Créneau planning annulé — OF {numero} annulé")
         summary["planning_cancelled"].append(pl["id"])
 
     # 3. Handle DAs linked to this OF
@@ -727,7 +727,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         """, (cancel_reason, user_id, da["id"]))
         log_activity(db, "CANCEL", "DA", da["id"], da["da_numero"],
                      user_id, user_nom, reason=cancel_reason,
-                     detail=f"DA {da['da_numero']} annulée — OF {numero} annulé")
+                     changes_summary=f"DA {da['da_numero']} annulée — OF {numero} annulé")
         summary["da_cancelled"].append(da["da_numero"])
 
         # If DA was ORDERED, handle BC
@@ -748,7 +748,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                     """, (cancel_reason, user_id, bc["id"]))
                     log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
                                  user_id, user_nom, reason=cancel_reason,
-                                 detail=f"BC {bc['bc_numero']} annulé — OF {numero} annulé")
+                                 changes_summary=f"BC {bc['bc_numero']} annulé — OF {numero} annulé")
                     summary["bc_cancelled"].append(bc["bc_numero"])
                     if bc["statut"] == "ENVOYE":
                         summary["warnings"].append(
@@ -790,7 +790,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                          user_id, user_nom,
                          old_value={"stock": stock_avant},
                          new_value={"stock": stock_apres},
-                         detail=f"Stock {mv.get('materiau_nom','—')} restauré ({stock_avant}→{stock_apres}) — OF {numero} annulé")
+                         changes_summary=f"Stock {mv.get('materiau_nom','—')} restauré ({stock_avant}→{stock_apres}) — OF {numero} annulé")
             summary["stock_reversed"].append({
                 "materiau":    mv.get("materiau_nom", "—"),
                 "code":        mv.get("materiau_code", "—"),

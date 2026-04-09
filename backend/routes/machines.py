@@ -45,7 +45,7 @@ def create_machine(data: MachineCreate, request: Request,
 
     log_activity(conn, "CREATE", "MACHINE", mid, data.code,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 new_value=data.dict(), detail=f"Machine {data.code} — {data.nom} créée",
+                 new_value=data.dict(), changes_summary=f"Machine {data.code} — {data.nom} créée",
                  ip_address=request.client.host if request.client else None)
     return {"id": mid, "message": "Machine créée"}
 
@@ -67,7 +67,7 @@ def update_machine(mid: int, data: MachineUpdate, request: Request,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  old_value={f: old.get(f) for f in data.dict(exclude_none=True).keys()},
                  new_value=data.dict(exclude_none=True),
-                 detail=f"Machine {old.get('code')} mise à jour",
+                 changes_summary=f"Machine {old.get('code')} mise à jour",
                  ip_address=request.client.host if request.client else None)
     return {"message": "Machine mise à jour"}
 

@@ -97,7 +97,7 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
 
     log_activity(db, "CREATE", "BC", bc_id, numero,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 new_value=data.dict(), detail=f"BC {numero} créé")
+                 new_value=data.dict(), changes_summary=f"BC {numero} créé")
 
     return {"id": bc_id, "bc_numero": numero, "message": "BC créé"}
 
@@ -338,7 +338,7 @@ def cancel_bc(
         log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
                      user_id, user_nom,
                      reason=f"BC {numero} annulé",
-                     detail=f"BR {br['br_numero']} annulée — cascade BC annulation")
+                     changes_summary=f"BR {br['br_numero']} annulée — cascade BC annulation")
 
     # Restore linked DA to APPROVED status so it can be re-ordered
     if bc.get("da_id"):
@@ -355,8 +355,8 @@ def cancel_bc(
                 user_id, user_nom,
                 old_value={"statut": "ORDERED"},
                 new_value={"statut": "APPROVED"},
-                detail=(f"DA {da.get('da_numero')} remise à APPROVED "
-                        f"suite à annulation BC {numero}")
+                changes_summary=(f"DA {da.get('da_numero')} remise à APPROVED "
+                                 f"suite à annulation BC {numero}")
             )
 
     msg = f"BC {numero} annulé"

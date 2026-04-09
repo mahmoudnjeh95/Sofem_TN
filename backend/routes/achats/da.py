@@ -175,7 +175,7 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     log_activity(db, "CREATE", "DA", da_id, numero,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 new_value=data.dict(), detail=f"DA {numero} créée")
+                 new_value=data.dict(), changes_summary=f"DA {numero} créée")
     
     return {"id": da_id, "da_numero": numero, "message": "Demande créée"}
 
@@ -195,14 +195,14 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
             log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                          old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
-                         detail=f"DA {da['numero']} approuvée — BC/BR déjà existants")
+                         changes_summary=f"DA {da['numero']} approuvée — BC/BR déjà existants")
             return {"message": "DA approuvée — BC/BR déjà existants"}
         result = _make_bc_br(db, da_id)
         if result:
             log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                          old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
-                         detail=f"DA {da['numero']} approuvée — {result['bc_numero']} + {result['br_numero']} créés")
+                         changes_summary=f"DA {da['numero']} approuvée — {result['bc_numero']} + {result['br_numero']} créés")
             return {
                 "message": f"DA approuvée — {result['bc_numero']} + {result['br_numero']} créés",
                 **result,
@@ -218,7 +218,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                      user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                      new_value=data.dict(exclude_none=True),
-                     detail=f"DA {da['numero']} mise à jour")
+                     changes_summary=f"DA {da['numero']} mise à jour")
     return {"message": "DA mise à jour"}
 
 
@@ -406,7 +406,7 @@ def cancel_da(
             log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
                          user_id, user_nom,
                          reason=f"DA {numero} annulée",
-                         detail=f"BC {bc['bc_numero']} annulé — DA {numero} annulée")
+                         changes_summary=f"BC {bc['bc_numero']} annulé — DA {numero} annulée")
 
             if bc["statut"] == "ENVOYE":
                 warnings.append(
@@ -433,7 +433,7 @@ def cancel_da(
                 log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
                              user_id, user_nom,
                              reason=f"BC {bc['bc_numero']} annulé",
-                             detail=f"BR {br['br_numero']} annulée — cascade DA annulation")
+                             changes_summary=f"BR {br['br_numero']} annulée — cascade DA annulation")
 
     msg = f"DA {numero} annulée"
     if warnings:

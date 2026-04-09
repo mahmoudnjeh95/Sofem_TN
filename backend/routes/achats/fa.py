@@ -195,7 +195,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         log_activity(db, "CREATE", "FA", fa_id, numero,
                      user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                      new_value={"bc_id": data.bc_id, "montant_ttc": ttc, "frozen_prices": True},
-                     detail=f"FA {numero} créée — Montant TTC: {ttc} TND — Prix figés")
+                     changes_summary=f"FA {numero} créée — Montant TTC: {ttc} TND — Prix figés")
         
         return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": "Facture Achat créée avec prix figés"}
     
@@ -240,7 +240,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         log_activity(db, "CREATE", "FA", fa_id, numero,
                      user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                      new_value={"of_id": data.of_id, "montant_ttc": ttc, "frozen_prices": True},
-                     detail=f"FA Ventes {numero} — OF {snapshot['of_numero']} — Montant TTC: {ttc} TND")
+                     changes_summary=f"FA Ventes {numero} — OF {snapshot['of_numero']} — Montant TTC: {ttc} TND")
         
         return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": f"Facture Ventes {numero} créée from OF {data.of_id}"}
     

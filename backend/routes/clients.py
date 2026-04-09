@@ -58,7 +58,7 @@ def create_client(data: ClientCreate, request: Request,
         user_id       = user.get("id"),
         user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         new_value     = data.dict(),
-        detail        = f"Client {code} — {data.nom} créé",
+        changes_summary = f"Client {code} — {data.nom} créé",
         ip_address    = request.client.host if request.client else None,
     )
     return {"id": cid, "code": code, "message": f"Client créé — {code}"}
@@ -87,7 +87,7 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
         user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         old_value     = {f: old.get(f) for f in data.dict(exclude_none=True).keys()},
         new_value     = data.dict(exclude_none=True),
-        detail        = f"Client {old.get('code')} mis à jour",
+        changes_summary = f"Client {old.get('code')} mis à jour",
         ip_address    = request.client.host if request.client else None,
     )
     return {"message": "Client mis à jour"}

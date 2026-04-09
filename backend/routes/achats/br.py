@@ -87,7 +87,7 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
     
     log_activity(db, "CREATE", "BR", br_id, numero,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 new_value=data.dict(), detail=f"BR {numero} créé — stock mis à jour")
+                 new_value=data.dict(), changes_summary=f"BR {numero} créé — stock mis à jour")
     
     return {"id": br_id, "br_numero": numero, "message": "BR créé — stock mis à jour"}
 
@@ -171,7 +171,7 @@ def confirmer_reception(br_id: int, user=Depends(get_current_user), db=Depends(g
     log_activity(db, "UPDATE", "BR", br_id, br["br_numero"],
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  old_value={"statut": br["statut"]}, new_value={"statut": "COMPLET"},
-                 detail=f"BR {br['br_numero']} confirmée — {len(stock_updates)} matériau(x) mis à jour")
+                 changes_summary=f"BR {br['br_numero']} confirmée — {len(stock_updates)} matériau(x) mis à jour")
 
     return {
         "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour",

@@ -161,7 +161,7 @@ def cancel_maintenance(
                 user_id, user_nom,
                 old_value={"statut": "EN_MAINTENANCE"},
                 new_value={"statut": "OPERATIONNELLE"},
-                detail=f"Machine restaurée à OPERATIONNELLE — OM {numero} annulé"
+                changes_summary=f"Machine restaurée à OPERATIONNELLE — OM {numero} annulé"
             )
 
     return {"message": f"Ordre {numero} annulé", "numero": numero}
