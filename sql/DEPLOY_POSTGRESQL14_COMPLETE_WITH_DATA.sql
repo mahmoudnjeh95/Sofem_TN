@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS fournisseurs (
     email VARCHAR(100),
     contact_person VARCHAR(100),
     delai_livraison_jours INT DEFAULT 7,
+    statut VARCHAR(20) DEFAULT 'ACTIF',
     notes TEXT,
     actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
