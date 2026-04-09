@@ -18,6 +18,10 @@ logger = logging.getLogger("sofem-br")
 
 router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 
+# SNAPSHOT POLICY: BR uses frozen pricing from br_lignes.prix_unitaire_snapshot 
+# (reception-time frozen prices, separate from OF completion snapshots)
+# FA (Facture d'Achat) recalculates from these frozen br_lignes prices for invoicing
+
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_br(db=Depends(get_db)):

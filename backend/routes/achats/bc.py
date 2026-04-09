@@ -17,10 +17,14 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
+from routes.of.of_completed import get_of_completed
 
 logger = logging.getLogger("sofem-bc")
 
 router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
+
+# SNAPSHOT POLICY: For BC linked to DA+OF, use OF completion snapshot for product context
+# This maintains consistency between production (OF) and procurement (DA/BC/BR) snapshots
 
 
 @router.get("", dependencies=[Depends(require_any_role)])
@@ -153,11 +157,27 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     bc = serialize(bc)
+    
+    # SNAPSHOT POLICY: If BC is linked to DA+OF, use OF completion snapshot for context
+    of_snapshot = None
+    if bc.get("of_id"):
+        of_snapshot = get_of_completed(db, bc["of_id"])
+        if of_snapshot:
+            bc["_from_snapshot"] = True
+    
     bc["lignes"] = serialize(q(db, """
         SELECT bcl.*, m.nom materiau_nom, m.code materiau_code
         FROM bc_lignes bcl LEFT JOIN materiaux m ON bcl.materiau_id = m.id
         WHERE bcl.bc_id = %s ORDER BY bcl.id
     """, (bc_id,)))
+    
+    # If snapshot exists, update ligne descriptions to reflect OF context
+    if of_snapshot and bc.get("lignes"):
+        for ligne in bc["lignes"]:
+            # Use snapshot product name if ligne material is not explicitly defined
+            if not ligne.get("materiau_nom") or ligne.get("materiau_nom") == "—":
+                ligne["materiau_nom"] = of_snapshot.get("produit_nom", ligne.get("materiau_nom"))
+                ligne["materiau_code"] = of_snapshot.get("produit_code", ligne.get("materiau_code", ""))
 
     cfg = get_all_settings(db)
     S_NOM   = cfg.get("societe_nom",       "SOFEM")

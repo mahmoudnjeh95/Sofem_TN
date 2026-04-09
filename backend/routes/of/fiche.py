@@ -19,6 +19,9 @@ from routes.of.of_completed import get_fiche_data_from_snapshot
 logger = logging.getLogger("sofem-fiche")
 router = APIRouter(prefix="/api/of", tags=["fiche"])
 
+# SNAPSHOT POLICY: All fiche PDFs use immutable snapshot data (frozen at OF completion)
+# This ensures historical pricing and data consistency for auditing
+
 
 @router.get("/{of_id}/fiche")
 def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):

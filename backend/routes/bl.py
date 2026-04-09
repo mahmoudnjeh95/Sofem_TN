@@ -16,6 +16,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
+from routes.of.of_completed import get_of_completed
 
 logger = logging.getLogger("sofem-bl")
 
@@ -106,7 +107,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bl = q(db, """
         SELECT bl.*, 
                COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
-               o.quantite, o.atelier, o.date_echeance,
+               o.quantite, o.atelier, o.date_echeance, o.id of_id,
                COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
                COALESCE(p.code, '') produit_code,
                (cp.prenom||' '||cp.nom) operateur_nom,
@@ -122,6 +123,14 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if not bl:
         raise HTTPException(404, "BL non trouvé")
     bl = serialize(bl)
+    
+    # SNAPSHOT POLICY: Use OF completion snapshot if available (frozen product data)
+    if bl.get("of_id"):
+        snapshot = get_of_completed(db, bl["of_id"])
+        if snapshot:
+            bl["produit_nom"] = snapshot.get("produit_nom", bl.get("produit_nom"))
+            bl["produit_code"] = snapshot.get("produit_code", bl.get("produit_code"))
+            bl["_from_snapshot"] = True
 
 
     cfg = get_all_settings(db)

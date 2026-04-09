@@ -17,10 +17,14 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
+from routes.of.of_completed import get_of_completed
 
 logger = logging.getLogger("sofem-achats")
 
 router = APIRouter(prefix="/api/achats/da", tags=["achats-da"])
+
+# SNAPSHOT POLICY: For DA linked to OF, use OF completion snapshot for product context
+# This maintains consistency between production (OF) and procurement (DA/BC/BR) snapshots
 
 
 def _make_bc_br(db, da_id):
@@ -244,7 +248,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
 def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     da = q(db, """
         SELECT da.*, m.nom materiau_nom, m.code materiau_code, m.unite materiau_unite,
-               o.numero of_numero, o.quantite of_quantite, o.date_echeance, c.nom client_nom
+               o.numero of_numero, o.quantite of_quantite, o.date_echeance, o.id of_id, c.nom client_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN ordres_fabrication o ON da.of_id = o.id
@@ -254,6 +258,16 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if not da:
         raise HTTPException(404, "DA introuvable")
     da = serialize(da)
+    
+    # SNAPSHOT POLICY: If DA is linked to OF, use OF completion snapshot for context
+    if da.get("of_id"):
+        snapshot = get_of_completed(db, da["of_id"])
+        if snapshot:
+            # Use product name/code from snapshot if no separate materiau_nom defined
+            if not da.get("materiau_nom") or da.get("materiau_nom") == "—":
+                da["materiau_nom"] = snapshot.get("produit_nom", da.get("materiau_nom"))
+                da["materiau_code"] = snapshot.get("produit_code", da.get("materiau_code", ""))
+            da["_from_snapshot"] = True
 
     from routes.settings import get_all_settings
     cfg = get_all_settings(db)

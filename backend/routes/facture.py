@@ -23,6 +23,9 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 router = APIRouter(prefix="/api/facture", tags=["facture"])
 
+# SNAPSHOT POLICY: All facture PDFs use immutable snapshot data (frozen product prices at OF completion)
+# This ensures historical auditing compliance and prevents price changes from affecting past invoices
+
 
 def get_of_data(of_id, db):
     """

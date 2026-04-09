@@ -15,6 +15,9 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 
+# SNAPSHOT POLICY: FA (Facture d'Achat) uses frozen prices from fa_lignes.prix_unitaire_snapshot
+# Prices are frozen at BR (Bon de Réception) time, ensuring immutable historical invoicing
+
 
 @router.get("/{fa_id}", dependencies=[Depends(require_any_role)])
 def get_fa_detail(fa_id: int, db=Depends(get_db)):
