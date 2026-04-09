@@ -149,13 +149,11 @@ class OperationUpdate(BaseModel):
 class ProduitCreate(BaseModel):
     nom: str
     description: Optional[str] = None
-    unite: str = "pcs"
     prix_vente_ht: float = 0.0
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
     description: Optional[str] = None
-    unite: Optional[str] = None
     prix_vente_ht: Optional[float] = None
 
 class BOMLine(BaseModel):
