@@ -217,7 +217,7 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                         cq_num = f"CQ-{date.today().year}-{count+1:04d}"
                         exe(db, """
                             INSERT INTO controles_qualite
-                            (cq_numero, of_id, type_controle, date_controle, statut, quantite_controlée)
+                            (cq_numero, of_id, type_controle, date_control, statut, quantite_controlée)
                             VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
                         """, (cq_num, of_id, date.today(), of_data["quantite"]))
                 except Exception as e:

@@ -19,3 +19,12 @@ SELECT cle, valeur, groupe
 FROM settings 
 WHERE groupe = 'Informations Société' 
 ORDER BY cle;
+
+-- ════════════════════════════════════════════════════════════════════════════════
+-- Workflow Automation Settings
+-- ════════════════════════════════════════════════════════════════════════════════
+
+-- Insert workflow automation settings
+INSERT INTO settings (cle, valeur, type, groupe, label, description) VALUES
+    ('cq_auto_creation', 'false', 'boolean', 'workflow', 'Auto-create quality tickets', 'Automatically create quality control ticket (CQ) when OF is marked as COMPLETED')
+ON CONFLICT (cle) DO NOTHING;
