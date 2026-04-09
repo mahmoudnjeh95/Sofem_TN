@@ -42,9 +42,12 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     # Try to load snapshot data for accurate historical pricing
     snapshot = get_fiche_data_from_snapshot(db, of_id)
     if snapshot:
-        # Use snapshot product name from completion (frozen)
+        # Use snapshot data from completion (frozen/immutable)
         of["produit_nom"] = snapshot.get("produit_nom", of.get("produit_nom"))
         of["client_nom"] = snapshot.get("client_nom", of.get("client_nom"))
+        # CRITICAL: Use snapshot price (frozen at completion), NOT current product price
+        of["prix_vente_ht"] = float(snapshot.get("prix_unitaire_ht", of.get("prix_vente_ht", 0)))
+        of["_from_snapshot"] = True  # Flag to indicate we used snapshot pricing
 
     ops = q(db, """
         SELECT op.id, op.of_id, op.nom, op.machine_id, op.statut, op.duree_estimee_heures, op.duree_reelle_heures,
