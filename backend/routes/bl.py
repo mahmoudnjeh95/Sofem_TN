@@ -34,6 +34,7 @@ def list_bl(db=Depends(get_db)):
     
     return serialize(q(db, """
         SELECT bl.*,
+               bl.numero AS bl_numero,
                COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
                COALESCE(o.statut, 'ERROR') of_statut,
                COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
@@ -110,6 +111,7 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
 def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bl = q(db, """
         SELECT bl.*, 
+               bl.numero AS bl_numero,
                COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
                o.quantite, o.atelier, o.date_echeance, o.id of_id,
                COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
@@ -126,6 +128,11 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     """, (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL non trouvé")
+    
+    # ── SAFETY CHECK: Ensure bl_numero is present and properly formatted ──
+    if not bl.get("bl_numero"):
+        raise HTTPException(500, f"BL #{bl_id}: Missing or invalid numero. Database may be corrupted. Try recreating BL.")
+    
     bl = serialize(bl)
     
     # SNAPSHOT POLICY: Use OF completion snapshot if available (frozen product data)
@@ -176,7 +183,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7)
     c.drawString(42*2.835, H-32*2.835, f"{S_ADDR} · {S_VILLE} · {S_TEL}")
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 26); c.drawRightString(W-15*2.835, H-20*2.835, "BON DE LIVRAISON")
-    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-15*2.835, H-27*2.835, bl["bl_numero"])
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-15*2.835, H-27*2.835, str(bl.get("bl_numero", "ERROR: NO NUMBER")))
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 8)
     c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {now}")
 
@@ -239,15 +246,16 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawString(15*2.835, 9*2.835, f"{S_NOM} · {S_TAG}")
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7)
     c.drawString(15*2.835, 5*2.835, f"{S_ADDR} · {S_VILLE} · {S_WEB} · MF: {S_MF}")
-    c.drawRightString(W-15*2.835, 9*2.835, f"{bl['bl_numero']} · {now}")
+    c.drawRightString(W-15*2.835, 9*2.835, f"{bl.get('bl_numero', 'ERROR')} · {now}")
     c.drawRightString(W-15*2.835, 5*2.835, PDF_PIED)
 
     c.save()
     buf.seek(0)
+    bl_filename = bl.get('bl_numero', f'BL-{bl_id}')
     return StreamingResponse(
         io.BytesIO(buf.read()),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="BL_{bl["bl_numero"]}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="BL_{bl_filename}.pdf"'},
     )
 
 
