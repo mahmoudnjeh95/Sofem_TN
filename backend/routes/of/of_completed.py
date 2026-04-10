@@ -13,6 +13,18 @@ import logging
 logger = logging.getLogger("sofem-of-completed")
 
 
+def get_tva_rate(db) -> Decimal:
+    """Get TVA percentage from settings or use default 19%."""
+    try:
+        from database import q
+        setting = q(db, "SELECT valeur FROM settings WHERE cle=%s", ('tva_pourcentage',), one=True)
+        if setting:
+            return Decimal(str(setting.get('valeur', 19)))
+    except Exception as e:
+        logger.warning(f"Error fetching TVA setting: {e}")
+    return Decimal('19')
+
+
 def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool:
     """
     Create an immutable snapshot when OF transitions to COMPLETED.
@@ -36,6 +48,10 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
         ValueError: If OF not found or not COMPLETED
     """
     from database import q, exe, begin, commit, rollback
+    
+    # Get TVA rate from settings at the start
+    tva_rate_decimal = get_tva_rate(db)
+    tva_rate_int = int(float(tva_rate_decimal))
     
     try:
         begin(db)
@@ -95,12 +111,12 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
                 COALESCE(ms.quantite_consommee, 0) quantite_consommee,
                 COALESCE(ms.quantite_dechets, 0) quantite_dechets,
                 COALESCE(ms.prix_unitaire_achat_ht, m.prix_achat_moyen) prix_unitaire_ht,
-                COALESCE(ms.tva_pourcentage, 19) tva_pourcentage
+                COALESCE(ms.tva_pourcentage, %s) tva_pourcentage
             FROM of_bom ob
             LEFT JOIN materiaux m ON m.id = ob.materiau_id
             LEFT JOIN mouvements_stock ms ON ms.of_id = %s AND ms.materiau_id = ob.materiau_id
             WHERE ob.of_id = %s
-        """, (of_id, of_id))
+        """, (tva_rate_int, of_id, of_id))
         
         # Normalize materials to always be a list of dicts
         if materials is None:
@@ -118,7 +134,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
                 continue
             qty_consumed = Decimal(str(mat.get('quantite_consommee', 0)))
             prix_ht = Decimal(str(mat.get('prix_unitaire_ht', 0)))
-            tva_pct = Decimal(str(mat.get('tva_pourcentage', 19)))
+            tva_pct = Decimal(str(mat.get('tva_pourcentage', tva_rate_int)))
             
             mat_cost_ht = qty_consumed * prix_ht
             mat_tva = mat_cost_ht * tva_pct / 100
@@ -214,7 +230,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
                 continue
             
             prix_ht = Decimal(str(mat.get('prix_unitaire_ht', 0)))
-            tva_pct = Decimal(str(mat.get('tva_pourcentage', 19)))
+            tva_pct = Decimal(str(mat.get('tva_pourcentage', tva_rate_int)))
             
             mat_cost_ht = qty_consumed * prix_ht
             mat_tva = mat_cost_ht * tva_pct / 100
@@ -340,8 +356,8 @@ def get_facture_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     if not snapshot:
         return None
     
-    # Calculate TVA
-    tva_rate = Decimal('0.19')  # Default 19% TVA
+    # Calculate TVA using setting
+    tva_rate = get_tva_rate(db) / 100  # Convert percentage to decimal
     montant_ht = Decimal(str(snapshot.get("montant_vente_ht", 0)))
     tva_montant = montant_ht * tva_rate
     montant_ttc = montant_ht + tva_montant
