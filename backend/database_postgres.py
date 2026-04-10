@@ -424,6 +424,43 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
     ISO 9001: log_activity(db, action=..., entity_type=..., user_id=..., old_value=..., etc.)
     """
     try:
+        # Generate meaningful summary if not provided
+        if not changes_summary:
+            if action in ('UPDATE', 'MODIFY'):
+                # Analyze what changed for UPDATE operations
+                changes = []
+                if old_value and new_value:
+                    for key in new_value:
+                        old_val = old_value.get(key)
+                        new_val = new_value.get(key)
+                        if old_val != new_val:
+                            changes.append(f"{key}: {old_val} → {new_val}")
+                if changes:
+                    changes_summary = '; '.join(changes[:3])  # First 3 changes
+                    if len(changes) > 3:
+                        changes_summary += f" (+{len(changes)-3} more)"
+                else:
+                    changes_summary = f"{entity_type} modified"
+            elif action in ('CREATE', 'INSERT'):
+                changes_summary = f"{entity_type} created"
+            elif action in ('DELETE', 'REMOVE'):
+                changes_summary = f"{entity_type} deleted"
+            elif action == 'APPROVED':
+                changes_summary = f"{entity_type} approved"
+            elif action == 'REJECTED':
+                changes_summary = f"{entity_type} rejected"
+            elif action == 'STATUS_CHANGED':
+                if old_value and new_value:
+                    old_status = old_value.get('statut') or old_value.get('status') or '?'
+                    new_status = new_value.get('statut') or new_value.get('status') or '?'
+                    changes_summary = f"Status: {old_status} → {new_status}"
+                else:
+                    changes_summary = "Status changed"
+            elif action == 'STOCK_MOVEMENT':
+                changes_summary = "Stock adjustment"
+            else:
+                changes_summary = f"{action} on {entity_type}"
+        
         # Insert into ISO 9001 audit_log table
         query = """
         INSERT INTO audit_log 
@@ -457,12 +494,13 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
             reason
         ))
         
-        logger.info(f"✅ Audit log: {action} on {entity_type}#{entity_id} by {user_nom}")
+        logger.info(f"✅ Audit log: {action} on {entity_type}#{entity_id} by {user_nom} — {changes_summary}")
         
     except Exception as e:
         logger.warning(f"⚠️ Could not log activity: {e}")
         # Always fall back to application log so audit is not lost
         logger.info(f"Activity: {action} | Entity: {entity_type}#{entity_id} | User: {user_nom}")
+
 
 def log_price_change(db, entity_type: str, entity_id: int, entity_code: str, entity_nom: str,
                     price_ancien: float, price_nouveau: float, 
