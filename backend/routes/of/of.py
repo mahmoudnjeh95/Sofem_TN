@@ -454,10 +454,15 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
 @router.put("/{of_id}")
 def update_of(of_id: int, data: OFUpdate,
               user=Depends(require_any_role), db=Depends(get_db)):
-    of = q(db, "SELECT id,statut,quantite,produit_id FROM ordres_fabrication WHERE id=%s",
+    of = q(db, "SELECT id,statut,quantite,produit_id,numero FROM ordres_fabrication WHERE id=%s",
            (of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, "OF non trouvé")
+    
+    # Extract user information for audit logging
+    user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+    user_email = user.get("email") if isinstance(user, dict) else getattr(user, "email", None)
+    user_role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
 
     # DRAFT → APPROVED: check stock, create DAs, warn on shortfall
     if data.statut == "APPROVED" and of["statut"] == "DRAFT":
@@ -483,6 +488,24 @@ def update_of(of_id: int, data: OFUpdate,
         if shortfalls:
             das = auto_create_das(db, of_id, of.get("produit_id"), float(of.get("quantite") or 0), [])
             exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
+            
+            # Log approval with stock shortfall
+            log_activity(
+                db,
+                action="OF_APPROVED_WITH_SHORTFALL",
+                entity_type="OF",
+                entity_id=of_id,
+                entity_numero=of.get("numero"),
+                user_id=user_id,
+                user_email=user_email,
+                user_role=user_role,
+                old_value={"statut": of["statut"]},
+                new_value={"statut": "APPROVED"},
+                changes_summary=f"OF approved with stock shortfall ({len(shortfalls)} materials). {len(das)} purchase orders created.",
+                reason="Stock insufficient for production",
+                application_module="ordres_fabrication"
+            )
+            
             raise HTTPException(409, {
                 "message": "OF approuvé — stock insuffisant, DAs créées. Démarrage bloqué jusqu'à réception.",
                 "shortfalls": shortfalls,
@@ -533,8 +556,27 @@ def update_of(of_id: int, data: OFUpdate,
         if fields:
             update_params = params + [of_id]
             exe(db, "UPDATE ordres_fabrication SET " + ",".join(fields) + " WHERE id=%s", update_params)
+        
+        # 2. Log status change if applicable
+        if data.statut and data.statut != of["statut"]:
+            old_status = of["statut"]
+            new_status = data.statut
+            log_activity(
+                db,
+                action="OF_STATUS_CHANGED",
+                entity_type="OF",
+                entity_id=of_id,
+                entity_numero=of.get("numero"),
+                user_id=user_id,
+                user_email=user_email,
+                user_role=user_role,
+                old_value={"statut": old_status},
+                new_value={"statut": new_status},
+                changes_summary=f"OF status changed from {old_status} to {new_status}",
+                application_module="ordres_fabrication"
+            )
 
-        # 2. Deduct stock atomically with the status change
+        # 3. Deduct stock atomically with the status change
         if deduct_stock:
             for b in bom:
                 try:
@@ -549,6 +591,23 @@ def update_of(of_id: int, data: OFUpdate,
                         VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
                     """, (b.get("materiau_id"), of_id, deduct, avant, apres,
                           f"Consommation production OF #{of_id}"))
+                    
+                    # Log stock deduction for audit trail
+                    log_activity(
+                        db,
+                        action="STOCK_DEDUCTED",
+                        entity_type="STOCK_MOVEMENT",
+                        entity_id=of_id,
+                        entity_numero=of.get("numero"),
+                        user_id=user_id,
+                        user_email=user_email,
+                        user_role=user_role,
+                        old_value={"stock_materiau": avant},
+                        new_value={"stock_materiau": apres},
+                        changes_summary=f"Stock deducted: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant} → {apres})",
+                        reason="Production OF started",
+                        application_module="stock_management"
+                    )
                 except (ValueError, TypeError):
                     pass  # Skip if quantites invalid
 
@@ -659,6 +718,22 @@ def update_of(of_id: int, data: OFUpdate,
             logger.error(f"Snapshot update failed for OF {of_id}: {e}")
             # Don't fail the whole operation if snapshot update fails, just continue
             pass
+        
+        # Log completion
+        log_activity(
+            db,
+            action="OF_COMPLETED",
+            entity_type="OF",
+            entity_id=of_id,
+            entity_numero=of.get("numero"),
+            user_id=user_id,
+            user_email=user_email,
+            user_role=user_role,
+            old_value={"statut": of["statut"]},
+            new_value={"statut": "COMPLETED"},
+            changes_summary="OF marked as COMPLETED with snapshot frozen",
+            application_module="ordres_fabrication"
+        )
 
     return {"message": "OF mis à jour"}
 
