@@ -341,8 +341,8 @@ def get_facture_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
         return None
     
     # Calculate TVA
-    tva_rate = 0.19  # Default 19% TVA
-    montant_ht = snapshot.get("montant_vente_ht", 0)
+    tva_rate = Decimal('0.19')  # Default 19% TVA
+    montant_ht = Decimal(str(snapshot.get("montant_vente_ht", 0)))
     tva_montant = montant_ht * tva_rate
     montant_ttc = montant_ht + tva_montant
     
