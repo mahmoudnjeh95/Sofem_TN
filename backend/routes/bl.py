@@ -26,11 +26,27 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_bl(db=Depends(get_db)):
-    # ── CRITICAL FIX: Ensure of_id is properly populated ──
+    # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
     bad_bls = q(db, """SELECT id, numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
     if bad_bls:
         logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['numero'] for b in bad_bls]}")
+    
+    # Check for missing numero and auto-generate if needed
+    missing_nums = q(db, """SELECT id FROM bons_livraison WHERE numero IS NULL OR numero = '' ORDER BY id""")
+    if missing_nums:
+        logger.warning(f"⚠️ Found {len(missing_nums)} BLs with missing numero - attempting auto-generation")
+        for bl in missing_nums:
+            bl_id = bl['id']
+            year = datetime.now().year
+            try:
+                # Generate numero for this BL
+                tmp_num = temp_numero("BL", db)
+                exe(db, "UPDATE bons_livraison SET numero=%s WHERE id=%s", (tmp_num, bl_id))
+                finalized = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
+                logger.info(f"✓ Auto-generated BL numero for id={bl_id}: {finalized}")
+            except Exception as e:
+                logger.error(f"✗ Failed to generate BL numero for id={bl_id}: {e}")
     
     return serialize(q(db, """
         SELECT bl.*,
