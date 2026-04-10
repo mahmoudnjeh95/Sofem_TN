@@ -32,6 +32,14 @@ from database_postgres import (
     validate_and_get_id,
 )
 
+# Import activity logging utilities
+try:
+    from activity_logger import ActivityLogger, log_event
+except ImportError:
+    # Graceful fallback if activity_logger module not found
+    ActivityLogger = None
+    log_event = None
+
 # Alias init_db to init_postgres for compatibility with existing code
 def init_db():
     """Compatibility wrapper — calls PostgreSQL driver initialization"""
@@ -62,4 +70,6 @@ __all__ = [
     'get_material_usage',
     'get_next_id',
     'validate_and_get_id',
+    'ActivityLogger',
+    'log_event',
 ]
