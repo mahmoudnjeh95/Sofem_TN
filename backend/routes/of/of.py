@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
-from activity_logger import log_database_operation, log_status_transition, log_function_call
+from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
@@ -245,7 +245,8 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 # ── CREATE OF ─────────────────────────────────────────────
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="OF")
+def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
 
     # Get product info (including current price for snapshot)
@@ -453,8 +454,9 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
 # ── UPDATE OF ─────────────────────────────────────────────
 
 @router.put("/{of_id}")
+@log_status_transition(entity_type="OF")
 def update_of(of_id: int, data: OFUpdate,
-              user=Depends(require_any_role), db=Depends(get_db)):
+              user=Depends(require_any_role), db=Depends(get_db), request: Request = None):
     of = q(db, "SELECT id,statut,quantite,produit_id,numero FROM ordres_fabrication WHERE id=%s",
            (of_id,), fetch_one=True)
     if not of:
@@ -752,7 +754,8 @@ class DuplicateOverride(BaseModel):
 
 
 @router.post("/{of_id}/duplicate", dependencies=[Depends(require_manager_or_admin)])
-def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db)):
+@log_database_operation(action="DUPLICATE", entity_type="OF")
+def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db), request: Request = None):
     src = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
     if not src:
         raise HTTPException(404, "OF non trouvé")
@@ -991,8 +994,9 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
 
 
 @router.put("/{of_id}/cancel")
+@log_delete(entity_type="OF")
 def cancel_of(of_id: int, data: CancelRequest,
-              user=Depends(get_current_user), db=Depends(get_db)):
+              user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
     ISO 9001 — Cancel an OF with full cascade.
     Called by frontend cancel modal.
@@ -1060,8 +1064,9 @@ def delete_of(of_id: int, data: CancelRequest,
 # ── FULL EDIT ─────────────────────────────────────────────
 
 @router.put("/{of_id}/full")
+@log_with_data(action="UPDATE", entity_type="OF", entity_id_param="of_id")
 def update_of_full(of_id: int, data: OFCreate,
-                   user=Depends(require_manager_or_admin), db=Depends(get_db)):
+                   user=Depends(require_manager_or_admin), db=Depends(get_db), request: Request = None):
     """Full edit of an OF — header + operations + BOM."""
     of = q(db, "SELECT id,statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
     if not of:

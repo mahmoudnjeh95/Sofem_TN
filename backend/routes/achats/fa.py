@@ -1,10 +1,11 @@
 """SOFEM MES v6.0 — Factures Achat"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
 from models import FACreate
+from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
 from routes.settings import get_all_settings
 import io
@@ -140,7 +141,8 @@ def list_fa(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="FA")
+def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     TVA_RATE = float(get_all_settings(db).get("tva_rate", 19))
     year = datetime.now().year
     tmp = temp_numero("FA", db)
@@ -252,7 +254,8 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
-def payer_fa(fa_id: int, db=Depends(get_db)):
+@log_status_transition(entity_type="FA")
+def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
     exe(db, "UPDATE factures_achat SET statut='PAYEE' WHERE id=%s", (fa_id,))
     return {"message": "Facture payée"}
 

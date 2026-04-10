@@ -3,10 +3,11 @@ SOFEM MES v4.0 — Fournisseurs
 SMARTMOVE · Mahmoud Njeh
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize
 from auth import require_any_role, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate
+from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/fournisseurs", tags=["fournisseurs"])
 
@@ -44,7 +45,8 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
 
 
 @router.post("", status_code=201)
-def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_database_operation(action="CREATE", entity_type="FOURNISSEUR")
+def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     if not data.code:
         count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", fetch_one=True)["c"]
         data.code = f"FOURN-{count+1:04d}"
@@ -57,7 +59,8 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
 
 
 @router.put("/{fid}")
-def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_with_data(action="UPDATE", entity_type="FOURNISSEUR", entity_id_param="fid")
+def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s")
@@ -70,6 +73,7 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
 
 
 @router.delete("/{fid}")
-def delete_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_delete(entity_type="FOURNISSEUR")
+def delete_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     exe(conn, "DELETE FROM fournisseurs WHERE id=%s", (fid,))
     return {"message": "Fournisseur supprimé"}

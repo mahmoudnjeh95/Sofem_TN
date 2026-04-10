@@ -5,11 +5,12 @@ Fixes:
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
 from auth import require_any_role, get_pdf_user, require_manager_or_admin, get_current_user
 from models import BCCreate,CancelRequest
+from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
 from datetime import datetime
 import io
 from reportlab.lib.pagesizes import A4
@@ -66,7 +67,8 @@ def list_bc(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user)):
+@log_database_operation(action="CREATE", entity_type="BC")
+def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
     year = datetime.now().year
     
     # ── Look up fournisseur ID from supplier name ──
@@ -119,7 +121,8 @@ def get_bc(bc_id: int, db=Depends(get_db)):
 
 
 @router.put("/{bc_id}/statut", dependencies=[Depends(require_manager_or_admin)])
-def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db)):
+@log_status_transition(entity_type="BC")
+def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Request = None):
     valid = ("DRAFT", "ENVOYE", "CONFIRME", "RECU", "ANNULE")
     if statut not in valid:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(valid)}")
@@ -130,7 +133,8 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db)):
     return {"message": f"BC statut mis à jour → {statut}"}
 
 @router.put("/{bc_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_bc(bc_id: int, data: dict, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="BC", entity_id_param="bc_id")
+def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = None):
     bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
@@ -268,11 +272,13 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
 
 @router.put("/{bc_id}/cancel")
+@log_delete(entity_type="BC")
 def cancel_bc(
         bc_id: int,
         data: CancelRequest,
         user=Depends(get_current_user),
-        db=Depends(get_db)
+        db=Depends(get_db),
+        request: Request = None
 ):
     """
     ISO 9001 — Cancel a BC with mandatory reason.

@@ -3,20 +3,22 @@ Fix: login now auto-upgrades legacy SHA-256 PIN hashes to bcrypt transparently.
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize
 from auth import (
     create_token, require_admin, get_current_user,
     hash_pin, verify_pin, is_legacy_hash,
 )
 from models import PINLogin, UserCreate, UserUpdate
+from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 
 logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/login")
-def login(data: PINLogin, db=Depends(get_db)):
+@log_function_call(action="LOGIN")
+def login(data: PINLogin, db=Depends(get_db), request: Request = None):
     users = q(db, "SELECT * FROM users WHERE actif=TRUE")
     logger.info("Login attempt received")
     logger.debug(f"Active users count: {len(users) if users else 0}")
@@ -71,7 +73,8 @@ def list_users(db=Depends(get_db)):
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
-def create_user(data: UserCreate, db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="USER")
+def create_user(data: UserCreate, db=Depends(get_db), request: Request = None):
     uid = exe(db, """
         INSERT INTO users (nom,prenom,role,pin_hash,operateur_id,actif)
         VALUES (%s,%s,%s,%s,%s,%s)
@@ -80,7 +83,8 @@ def create_user(data: UserCreate, db=Depends(get_db)):
 
 
 @router.put("/users/{uid}", dependencies=[Depends(require_admin)])
-def update_user(uid: int, data: UserUpdate, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="USER", entity_id_param="uid")
+def update_user(uid: int, data: UserUpdate, db=Depends(get_db), request: Request = None):
     fields, params = [], []
     if data.nom    is not None: fields.append("nom=%s");      params.append(data.nom)
     if data.prenom is not None: fields.append("prenom=%s");   params.append(data.prenom)
@@ -94,6 +98,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db)):
 
 
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])
-def delete_user(uid: int, db=Depends(get_db)):
+@log_delete(entity_type="USER")
+def delete_user(uid: int, db=Depends(get_db), request: Request = None):
     exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
     return {"message": "Utilisateur désactivé"}

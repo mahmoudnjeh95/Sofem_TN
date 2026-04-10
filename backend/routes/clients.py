@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ClientCreate, ClientUpdate, DeactivateRequest, CancelRequest
+from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/clients", tags=["clients"])
 
@@ -94,6 +95,7 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
 
 
 @router.delete("/{cid}", dependencies=[Depends(require_manager_or_admin)])
+@log_delete(entity_type="CLIENT")
 def deactivate_client(cid: int, data: DeactivateRequest,
                       request: Request, user=Depends(get_current_user),
                       db=Depends(get_db)):

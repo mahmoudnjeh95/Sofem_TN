@@ -6,11 +6,12 @@ Fixes:
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
 from models import DACreate, DAUpdate, CancelRequest
+from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
 import io
 from reportlab.lib.pagesizes import A4
@@ -178,7 +179,8 @@ def list_da(db=Depends(get_db)):
 # ── CREATE ────────────────────────────────────────────────
 
 @router.post("", status_code=201, dependencies=[Depends(require_any_role)])
-def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="DA")
+def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
     tmp = temp_numero("DA", db)
     da_row = q(db, """
@@ -203,7 +205,8 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
 # ── UPDATE ────────────────────────────────────────────────
 
 @router.put("/{da_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db)):
+@log_status_transition(entity_type="DA")
+def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
     if not da:
         raise HTTPException(404, "DA introuvable")
@@ -384,11 +387,13 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
 
 @router.put("/{da_id}/cancel")
+@log_delete(entity_type="DA")
 def cancel_da(
         da_id: int,
         data: CancelRequest,
         user=Depends(get_current_user),
-        db=Depends(get_db)
+        db=Depends(get_db),
+        request: Request = None
 ):
     """
     ISO 9001 — Cancel a DA with mandatory reason.

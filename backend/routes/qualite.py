@@ -3,10 +3,11 @@ SOFEM MES v4.0 — Contrôle Qualité & Non-Conformités
 SMARTMOVE · Mahmoud Njeh
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize
 from auth import require_any_role, require_manager_or_admin
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
+from activity_logger import log_database_operation, log_with_data, log_status_transition
 from datetime import date
 
 router = APIRouter(prefix="/api/qualite", tags=["qualite"])
@@ -31,7 +32,8 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
 
 
 @router.post("/controles", status_code=201)
-def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role)):
+@log_database_operation(action="CREATE", entity_type="CONTROLE_QC")
+def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     cq_num = f"CQ-{date.today().year}-{count+1:04d}"
     cid = exe(conn, """
@@ -46,7 +48,8 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
 
 
 @router.put("/controles/{cid}")
-def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_with_data(action="UPDATE", entity_type="CONTROLE_QC", entity_id_param="cid")
+def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Map Pydantic field names to actual DB column names (accent in DB column)
     FIELD_MAP = {"quantite_controlee": "quantite_controlée"}
     fields, vals = [], []
@@ -80,7 +83,8 @@ def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
 
 
 @router.post("/nc", status_code=201)
-def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_role)):
+@log_database_operation(action="CREATE", entity_type="NON_CONFORMITE")
+def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM non_conformites", fetch_one=True)["c"]
     nc_num = f"NC-{date.today().year}-{count+1:04d}"
     nid = exe(conn, """
@@ -93,7 +97,8 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
 
 
 @router.put("/nc/{nid}")
-def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_with_data(action="UPDATE", entity_type="NON_CONFORMITE", entity_id_param="nid")
+def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Map Pydantic field names to DB columns
     FIELD_MAP = {"gravite": "severite", "statut": "resultat"}
     fields, vals = [], []

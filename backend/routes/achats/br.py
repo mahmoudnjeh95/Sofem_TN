@@ -1,10 +1,11 @@
 """SOFEM MES v6.0 — Bons de Réception"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
 from models import BRCreate, BRConfirm
+from activity_logger import log_database_operation, log_status_transition, log_with_data
 from datetime import datetime
 import io
 import logging
@@ -72,7 +73,8 @@ def list_br(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="BR")
+def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
     tmp = temp_numero("BR", db)
     br_row = q(db, """
@@ -118,7 +120,8 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.put("/{br_id}/confirmer", dependencies=[Depends(require_manager_or_admin)])
-def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db)):
+@log_status_transition(entity_type="BR")
+def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
     Confirm reception of an auto-generated BR (EN_ATTENTE).
     Accepts manual price entry from the frontend.
@@ -217,7 +220,8 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
 
 
 @router.put("/{br_id}/quantite", dependencies=[Depends(require_manager_or_admin)])
-def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="BR", entity_id_param="br_id")
+def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), request: Request = None):
     """Update the received quantity before confirming (partial reception)."""
     br = q(db, "SELECT id, statut FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")

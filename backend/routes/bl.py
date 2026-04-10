@@ -3,11 +3,12 @@ Fix: race-free BL numbering using insert-first + id-based finalize.
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
 from auth import require_any_role, get_pdf_user, require_manager_or_admin, get_current_user
 from models import BLCreate, BLUpdate, BLLivrer, CancelRequest
+from activity_logger import log_database_operation, log_status_transition, log_with_data, log_delete
 from datetime import datetime
 import io
 from reportlab.lib.utils import ImageReader as _IR
@@ -47,7 +48,8 @@ def list_bl(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_bl(data: BLCreate, db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="BL")
+def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     # ── CRITICAL: Validate of_id is provided and valid ──
     if not data.of_id or data.of_id <= 0:
         raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
@@ -77,7 +79,8 @@ def create_bl(data: BLCreate, db=Depends(get_db)):
 
 
 @router.put("/{bl_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="BL", entity_id_param="bl_id")
+def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request = None):
     fields, params = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s")
@@ -89,7 +92,8 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db)):
 
 
 @router.put("/{bl_id}/livrer", dependencies=[Depends(require_manager_or_admin)])
-def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db)):
+@log_status_transition(entity_type="BL")
+def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     exe(db, """
         UPDATE bons_livraison SET
           statut='LIVRÉ',
@@ -248,13 +252,13 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
 
 @router.put("/{bl_id}/cancel")
-
-
+@log_delete(entity_type="BL")
 def cancel_bl(
         bl_id: int,
         data: CancelRequest,
         user=Depends(get_current_user),
-        db=Depends(get_db)
+        db=Depends(get_db),
+        request: Request = None
 ):
     """
     ISO 9001 — Cancel a BL with mandatory reason.

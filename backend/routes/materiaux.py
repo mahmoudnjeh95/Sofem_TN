@@ -7,6 +7,7 @@ import logging
 from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
+from activity_logger import log_database_operation, log_delete, log_with_data
 
 logger = logging.getLogger("sofem-mes")
 
@@ -28,6 +29,7 @@ def list_materiaux(show_inactive: bool = False, db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@log_database_operation(action="CREATE", entity_type="MATERIAU")
 def create_materiau(data: MateriauCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     # Auto-generate MAT-xxx code if not provided
@@ -60,6 +62,7 @@ def create_materiau(data: MateriauCreate, request: Request,
 
 
 @router.post("/mouvement", dependencies=[Depends(require_any_role)])
+@log_database_operation(action="CREATE", entity_type="STOCK_MOVEMENT")
 def mouvement_stock(data: MouvementCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s", (data.materiau_id,), fetch_one=True)
@@ -106,6 +109,7 @@ def historique(limit: int = 50, db=Depends(get_db)):
 
 
 @router.put("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
+@log_with_data(action="UPDATE", entity_type="MATERIAU", entity_id_param="mat_id")
 def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
@@ -135,6 +139,7 @@ def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
 
 
 @router.put("/{mat_id}/prix", dependencies=[Depends(require_manager_or_admin)])
+@log_with_data(action="PRICE_UPDATE", entity_type="MATERIAU", entity_id_param="mat_id")
 def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
                           request: Request = None, user=Depends(get_current_user),
                           db=Depends(get_db)):

@@ -1,10 +1,11 @@
 """SOFEM MES v8.0 — Operation Types (catalog)"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
 from database import get_db, q, exe, serialize
 from auth import require_any_role, require_manager_or_admin
+from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operation-types", tags=["operation-types"])
 
@@ -36,7 +37,8 @@ def list_all_op_types(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_op_type(data: OpTypeCreate, db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="OPERATION_TYPE")
+def create_op_type(data: OpTypeCreate, db=Depends(get_db), request: Request = None):
     existing = q(db, "SELECT id FROM operation_types WHERE nom=%s", (data.nom,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"Opération '{data.nom}' existe déjà")
@@ -48,7 +50,8 @@ def create_op_type(data: OpTypeCreate, db=Depends(get_db)):
 
 
 @router.put("/{oid}", dependencies=[Depends(require_manager_or_admin)])
-def update_op_type(oid: int, data: OpTypeUpdate, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="OPERATION_TYPE", entity_id_param="oid")
+def update_op_type(oid: int, data: OpTypeUpdate, db=Depends(get_db), request: Request = None):
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s"); vals.append(v)
@@ -59,7 +62,8 @@ def update_op_type(oid: int, data: OpTypeUpdate, db=Depends(get_db)):
 
 
 @router.delete("/{oid}", dependencies=[Depends(require_manager_or_admin)])
-def delete_op_type(oid: int, db=Depends(get_db)):
+@log_delete(entity_type="OPERATION_TYPE")
+def delete_op_type(oid: int, db=Depends(get_db), request: Request = None):
     # Soft delete — check if used in any OF
     in_use = q(db, """
         SELECT COUNT(*) n FROM of_operations

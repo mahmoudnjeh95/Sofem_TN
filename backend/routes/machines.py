@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
+from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/machines", tags=["machines"])
 
@@ -31,6 +32,7 @@ def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
 
 
 @router.post("", status_code=201)
+@log_database_operation(action="CREATE", entity_type="MACHINE")
 def create_machine(data: MachineCreate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     if not data.code:
@@ -51,6 +53,7 @@ def create_machine(data: MachineCreate, request: Request,
 
 
 @router.put("/{mid}")
+@log_with_data(action="UPDATE", entity_type="MACHINE", entity_id_param="mid")
 def update_machine(mid: int, data: MachineUpdate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
@@ -73,6 +76,7 @@ def update_machine(mid: int, data: MachineUpdate, request: Request,
 
 
 @router.delete("/{mid}")
+@log_delete(entity_type="MACHINE")
 def deactivate_machine(mid: int, data: DeactivateRequest,
                        request: Request,
                        conn=Depends(get_db), user=Depends(require_manager_or_admin)):

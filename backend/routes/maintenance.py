@@ -3,10 +3,11 @@ SOFEM MES v4.0 — Maintenance
 SMARTMOVE · Mahmoud Njeh
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import MaintenanceCreate, MaintenanceUpdate, CancelRequest
+from activity_logger import log_database_operation, log_with_data, log_delete, log_status_transition
 from datetime import date
 
 router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
@@ -43,7 +44,8 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
 
 
 @router.post("", status_code=201)
-def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_database_operation(action="CREATE", entity_type="MAINTENANCE")
+def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
     om_num = f"OM-{date.today().year}-{count+1:04d}"
     oid = exe(conn, """
@@ -61,7 +63,8 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
 
 
 @router.put("/{oid}")
-def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_with_data(action="UPDATE", entity_type="MAINTENANCE", entity_id_param="oid")
+def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s")
@@ -81,7 +84,8 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
 
 
 @router.delete("/{oid}")
-def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@log_delete(entity_type="MAINTENANCE")
+def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     exe(conn, "DELETE FROM ordres_maintenance WHERE id=%s", (oid,))
     return {"message": "Ordre supprimé"}
 
@@ -105,11 +109,13 @@ def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admi
 
 
 @router.put("/{oid}/cancel")
+@log_status_transition(entity_type="MAINTENANCE")
 def cancel_maintenance(
         oid: int,
         data: CancelRequest,
         user=Depends(get_current_user),
-        conn=Depends(get_db)
+        conn=Depends(get_db),
+        request: Request = None
 ):
     """
     ISO 9001 — Cancel a maintenance order with mandatory reason.

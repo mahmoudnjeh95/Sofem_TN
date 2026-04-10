@@ -1,9 +1,10 @@
 """SOFEM MES v6.0 — Opérateurs"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize
 from auth import require_any_role, require_manager_or_admin
 from models import OperateurCreate, OperateurUpdate
+from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
@@ -45,7 +46,8 @@ def get_operateur(op_id: int, db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_operateur(data: OperateurCreate, db=Depends(get_db)):
+@log_database_operation(action="CREATE", entity_type="OPERATEUR")
+def create_operateur(data: OperateurCreate, db=Depends(get_db), request: Request = None):
     try:
         oid = exe(db, """
             INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
@@ -67,7 +69,8 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db)):
 
 
 @router.put("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db)):
+@log_with_data(action="UPDATE", entity_type="OPERATEUR", entity_id_param="op_id")
+def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), request: Request = None):
     fields, params = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s"); params.append(v)
@@ -88,6 +91,7 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db)):
 
 
 @router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_operateur(op_id: int, db=Depends(get_db)):
+@log_delete(entity_type="OPERATEUR")
+def delete_operateur(op_id: int, db=Depends(get_db), request: Request = None):
     exe(db, "UPDATE operateurs SET actif=FALSE WHERE id=%s", (op_id,))
     return {"message": "Opérateur désactivé"}
