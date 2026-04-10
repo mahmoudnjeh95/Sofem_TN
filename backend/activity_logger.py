@@ -432,6 +432,56 @@ def log_status_transition(action: str = "STATUS_CHANGED", entity_type: str = Non
     return decorator
 
 
+def log_delete(entity_type: str = None, entity_id_param: str = None):
+    """
+    Decorator for delete operations.
+    
+    Usage:
+        @log_delete(entity_type="ITEM")
+        def delete_item(item_id, db, user, request):
+            exe(db, "DELETE FROM items WHERE id=%s", (item_id,))
+            return item_id
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            sig = signature(func)
+            bound_args = sig.bind_partial(*args, **kwargs)
+            bound_args.apply_defaults()
+            
+            db = bound_args.arguments.get("db")
+            user = bound_args.arguments.get("user")
+            request = bound_args.arguments.get("request")
+            entity_id = bound_args.arguments.get(entity_id_param) if entity_id_param else None
+            
+            # Execute the function
+            result = func(*args, **kwargs)
+            
+            # Log if we have db and user
+            if db and user:
+                try:
+                    user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
+                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    
+                    ActivityLogger.log_delete(
+                        db,
+                        entity_type=entity_type or func.__name__.upper(),
+                        entity_id=entity_id or result,
+                        user_id=user_id,
+                        user_email=user_email,
+                        user_role=user_role,
+                        module=func.__module__.split('.')[-1],
+                        ip_address=ip_address
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log delete in {func.__name__}: {e}")
+            
+            return result
+        
+        return wrapper
+    return decorator
+
+
 def log_with_data(action: str, entity_type: str, entity_id_param: str = None):
     """
     Decorator that logs with detailed before/after data.
