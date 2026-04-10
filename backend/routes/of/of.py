@@ -6,10 +6,11 @@ _logger = logging.getLogger("sofem-of")
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
+from activity_logger import log_database_operation, log_status_transition, log_function_call
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings

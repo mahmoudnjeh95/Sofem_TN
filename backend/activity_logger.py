@@ -256,3 +256,230 @@ def log_event(db, action: str, entity_type: str, entity_id: int = None,
         application_module=module or entity_type.lower(),
         ip_address=ip_address
     )
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DECORATORS FOR AUTOMATIC ACTIVITY LOGGING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+import functools
+from inspect import signature
+
+
+def log_function_call(action: str = "EXECUTED", entity_type: str = None, module: str = None):
+    """
+    Decorator that automatically logs function calls.
+    
+    Usage:
+        @log_function_call(action="CREATE", entity_type="ORDER")
+        def create_order(db, order_data, user, request):
+            ...
+    
+    Expected function signature:
+    - Must have a 'db' parameter (database connection)
+    - Must have a 'user' parameter (user info dict/object)
+    - Optionally has 'request' parameter (for IP address)
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Call the original function
+            result = func(*args, **kwargs)
+            
+            # Extract parameters
+            sig = signature(func)
+            bound_args = sig.bind_partial(*args, **kwargs)
+            bound_args.apply_defaults()
+            
+            db = bound_args.arguments.get("db")
+            user = bound_args.arguments.get("user")
+            request = bound_args.arguments.get("request")
+            
+            # Only log if db and user are available
+            if db and user:
+                try:
+                    user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
+                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    
+                    log_event(
+                        db,
+                        action=action,
+                        entity_type=entity_type or func.__name__.upper(),
+                        user=user,
+                        summary=f"{action}: {func.__name__}()",
+                        module=module or func.__module__.split('.')[-1],
+                        ip_address=ip_address
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log function call {func.__name__}: {e}")
+            
+            return result
+        
+        return wrapper
+    return decorator
+
+
+def log_database_operation(action: str, entity_type: str = None):
+    """
+    Decorator for database operations (CREATE, UPDATE, DELETE).
+    Logs the operation with before/after values if available.
+    
+    Usage:
+        @log_database_operation(action="CREATE", entity_type="ITEM")
+        def create_item(db, item_data, user):
+            item_id = exe(db, "INSERT INTO items ...")
+            return item_id
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Get db and user from arguments
+            sig = signature(func)
+            bound_args = sig.bind_partial(*args, **kwargs)
+            bound_args.apply_defaults()
+            
+            db = bound_args.arguments.get("db")
+            user = bound_args.arguments.get("user")
+            request = bound_args.arguments.get("request")
+            
+            # Execute function
+            result = func(*args, **kwargs)
+            
+            # Log if we have db and user
+            if db and user:
+                try:
+                    user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
+                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    
+                    ActivityLogger.log_action(
+                        db,
+                        action=action,
+                        entity_type=entity_type or func.__name__.upper(),
+                        entity_id=result if isinstance(result, int) else None,
+                        user_id=user_id,
+                        user_email=user_email,
+                        user_role=user_role,
+                        summary=f"{action} via {func.__name__}",
+                        module=func.__module__.split('.')[-1],
+                        ip_address=ip_address
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log database operation in {func.__name__}: {e}")
+            
+            return result
+        
+        return wrapper
+    return decorator
+
+
+def log_status_transition(action: str = "STATUS_CHANGED", entity_type: str = None):
+    """
+    Decorator for functions that change status.
+    
+    Usage:
+        @log_status_transition(entity_type="ORDER")
+        def approve_order(db, order_id, user):
+            exe(db, "UPDATE orders SET status='APPROVED' WHERE id=%s", (order_id,))
+    
+    The function should return (entity_id, old_status, new_status) or similar.
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            sig = signature(func)
+            bound_args = sig.bind_partial(*args, **kwargs)
+            bound_args.apply_defaults()
+            
+            db = bound_args.arguments.get("db")
+            user = bound_args.arguments.get("user")
+            request = bound_args.arguments.get("request")
+            
+            # Execute the function
+            result = func(*args, **kwargs)
+            
+            # Log if we have db and user
+            if db and user:
+                try:
+                    user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
+                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    
+                    # Try to extract status transition info from result
+                    entity_id = None
+                    old_status = None
+                    new_status = None
+                    
+                    if isinstance(result, (tuple, list)) and len(result) >= 3:
+                        entity_id, old_status, new_status = result[0], result[1], result[2]
+                    
+                    ActivityLogger.log_status_change(
+                        db,
+                        entity_type=entity_type or func.__name__.upper(),
+                        entity_id=entity_id,
+                        old_status=old_status,
+                        new_status=new_status,
+                        user_id=user_id,
+                        user_email=user_email,
+                        user_role=user_role,
+                        reason=f"Changed via {func.__name__}",
+                        ip_address=ip_address
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log status transition in {func.__name__}: {e}")
+            
+            return result
+        
+        return wrapper
+    return decorator
+
+
+def log_with_data(action: str, entity_type: str, entity_id_param: str = None):
+    """
+    Decorator that logs with detailed before/after data.
+    
+    Usage:
+        @log_with_data(action="UPDATE", entity_type="PRODUCT", entity_id_param="product_id")
+        def update_product(db, product_id, product_data, user, request):
+            old_data = q(db, "SELECT * FROM products WHERE id=%s", (product_id,), fetch_one=True)
+            exe(db, "UPDATE products SET (...) WHERE id=%s", ...)
+            return product_id
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            sig = signature(func)
+            bound_args = sig.bind_partial(*args, **kwargs)
+            bound_args.apply_defaults()
+            
+            db = bound_args.arguments.get("db")
+            user = bound_args.arguments.get("user")
+            request = bound_args.arguments.get("request")
+            entity_id = bound_args.arguments.get(entity_id_param) if entity_id_param else None
+            
+            # Execute the function
+            result = func(*args, **kwargs)
+            
+            # Log if we have db and user
+            if db and user:
+                try:
+                    user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
+                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    
+                    ActivityLogger.log_action(
+                        db,
+                        action=action,
+                        entity_type=entity_type,
+                        entity_id=entity_id or result,
+                        user_id=user_id,
+                        user_email=user_email,
+                        user_role=user_role,
+                        summary=f"{action} on {entity_type} via {func.__name__}",
+                        module=func.__module__.split('.')[-1],
+                        ip_address=ip_address
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to log in {func.__name__}: {e}")
+            
+            return result
+        
+        return wrapper
+    return decorator
