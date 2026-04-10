@@ -328,12 +328,12 @@ def get_facture_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     snapshot = q(db, """
         SELECT os.*, o.numero as of_numero, 
                c.nom as client_nom, c.adresse as client_adresse, c.ville as client_ville, c.telephone as client_tel,
-               COALESCE(os.created_by, o.created_by) as created_by_user,
+               os.created_by as created_by_user,
                u.prenom, u.nom as user_nom
         FROM of_invoice_snapshot os
         JOIN ordres_fabrication o ON os.of_id = o.id
         LEFT JOIN clients c ON o.client_id = c.id
-        LEFT JOIN users u ON COALESCE(os.created_by, o.created_by) = u.id
+        LEFT JOIN users u ON os.created_by = u.id
         WHERE os.of_id = %s
     """, (of_id,), fetch_one=True)
     
@@ -386,11 +386,11 @@ def get_fiche_data_from_snapshot(db, of_id: int) -> Optional[Dict[str, Any]]:
     snapshot = q(db, """
         SELECT os.*, 
                o.numero as of_numero,
-               COALESCE(os.created_by, o.created_by) as created_by_user,
+               os.created_by as created_by_user,
                u.prenom, u.nom as user_nom
         FROM of_invoice_snapshot os
         JOIN ordres_fabrication o ON os.of_id = o.id
-        LEFT JOIN users u ON COALESCE(os.created_by, o.created_by) = u.id
+        LEFT JOIN users u ON os.created_by = u.id
         WHERE os.of_id = %s
     """, (of_id,), fetch_one=True)
     
