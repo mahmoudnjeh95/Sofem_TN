@@ -164,10 +164,16 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     
     # ── ACTIVITY LOG (Audit Trail) ────────────────────────
     activity = serialize(q(db, """
-        SELECT al.* FROM activity_log_v2 al
-        WHERE (al.entity_type = 'OF' AND al.entity_id = %s)
-           OR (al.entity_type IN ('DA','BC','BR','FA','CQ','NC','BL')
-               AND al.entity_id IN (
+        SELECT 
+            id, timestamp_utc as created_at, user_id, user_nom,
+            action_type as action, entity_type, entity_id,
+            entity_numero, reason, changes_summary as detail,
+            old_value, new_value, user_email, user_role,
+            application_module, ip_address
+        FROM audit_log
+        WHERE (entity_type = 'OF' AND entity_id = %s)
+           OR (entity_type IN ('DA','BC','BR','FA','CQ','NC','BL')
+               AND entity_id IN (
                    SELECT id FROM demandes_achat WHERE of_id = %s
                    UNION
                    SELECT DISTINCT cq.id FROM controles_qualite cq WHERE cq.of_id = %s
@@ -176,7 +182,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
                    UNION
                    SELECT DISTINCT bl.id FROM bons_livraison bl WHERE bl.of_id = %s
                ))
-        ORDER BY al.created_at DESC
+        ORDER BY timestamp_utc DESC
         LIMIT 200
     """, (of_id, of_id, of_id, of_id, of_id)))
     

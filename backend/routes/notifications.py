@@ -1,13 +1,15 @@
 """SOFEM MES v6.0 — Notifications & Activity Log Routes
-Commit 01 — Now reads from activity_log_v2 with full ISO 9001 audit data
+Now reads from audit_log table with full ISO 9001 audit data
 """
 
+import logging
 from fastapi import APIRouter, Depends
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from datetime import datetime
 
+logger = logging.getLogger("sofem-notifications")
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
@@ -106,21 +108,20 @@ def get_activity(
 ):
     """
     ISO 9001 compliant audit trail.
-    Supports filtering by entity_type, entity_id, action, user_id.
+    Queries from audit_log table. Supports filtering by entity_type, entity_id, action, user_id.
     """
     try:
-        # Try activity_log_v2 first (new ISO 9001 compliant table)
         where_clauses = []
         params = []
 
         if entity_type:
-            where_clauses.append("entity_type = %s")
+            where_clauses.append("action_type = %s")
             params.append(entity_type.upper())
         if entity_id:
             where_clauses.append("entity_id = %s")
             params.append(entity_id)
         if action:
-            where_clauses.append("action = %s")
+            where_clauses.append("action_type = %s")
             params.append(action.upper())
         if user_id:
             where_clauses.append("user_id = %s")
@@ -131,21 +132,21 @@ def get_activity(
 
         logs = q(db, f"""
             SELECT
-                al.id, al.created_at, al.user_id, al.user_nom,
-                al.action, al.entity_type, al.entity_id,
-                al.entity_numero, al.reason, al.detail,
-                al.old_value, al.new_value,
-                u.prenom, u.nom
-            FROM activity_log_v2 al
-            LEFT JOIN users u ON u.id = al.user_id
+                id, timestamp_utc as created_at, user_id, user_nom as user_nom,
+                action_type as action, entity_type, entity_id,
+                entity_numero, reason, changes_summary as detail,
+                old_value, new_value, user_email, user_role,
+                application_module, ip_address
+            FROM audit_log
             {where}
-            ORDER BY al.created_at DESC
+            ORDER BY timestamp_utc DESC
             LIMIT %s
         """, params or (limit,))
         return serialize(logs)
 
-    except Exception:
-        # Fallback to old activity_log table
+    except Exception as e:
+        logger.warning(f"Error fetching audit_log: {e}")
+        # Fallback to old activity_log table if audit_log doesn't exist
         try:
             logs = q(db, """
                 SELECT al.*, u.prenom, u.nom
@@ -163,21 +164,23 @@ def get_activity(
             dependencies=[Depends(require_any_role)])
 def get_entity_history(entity_type: str, entity_id: int, db=Depends(get_db)):
     """
-    Get complete history for a specific document.
+    Get complete history for a specific document from audit_log table.
     Used to show audit trail directly on an OF, BL, NC, etc.
     """
     try:
         logs = q(db, """
             SELECT
-                al.id, al.created_at, al.user_id, al.user_nom,
-                al.action, al.entity_numero, al.reason, al.detail,
-                al.old_value, al.new_value
-            FROM activity_log_v2 al
-            WHERE al.entity_type = %s AND al.entity_id = %s
-            ORDER BY al.created_at ASC
+                id, timestamp_utc as created_at, user_id, user_nom,
+                action_type as action, entity_numero, reason, 
+                changes_summary as detail, old_value, new_value,
+                user_email, user_role, application_module
+            FROM audit_log
+            WHERE entity_type = %s AND entity_id = %s
+            ORDER BY timestamp_utc ASC
         """, (entity_type.upper(), entity_id))
         return serialize(logs)
-    except:
+    except Exception as e:
+        logger.warning(f"Error fetching entity history: {e}")
         return []
 
 
