@@ -33,6 +33,7 @@ from routes.facture      import router as facture_router
 from routes.operateurs   import router as operateurs_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
+from routes.achats_list  import router as achats_list_router
 from routes.dashboard    import router as dashboard_router
 from routes.rapports     import router as rapports_router
 from routes.auth_routes  import router as auth_router
@@ -118,6 +119,7 @@ app.include_router(facture_router)
 app.include_router(operateurs_router)
 app.include_router(bl_router)
 app.include_router(materiaux_router)
+app.include_router(achats_list_router)
 app.include_router(rapports_router)
 app.include_router(machines_router)
 app.include_router(maintenance_router)
