@@ -136,6 +136,8 @@ def health():
 # ── Frontend ─────────────────────────────────────────────
 @app.get("/admin",    include_in_schema=False)
 @app.get("/admin/",   include_in_schema=False)
+@app.head("/admin",   include_in_schema=False)
+@app.head("/admin/",  include_in_schema=False)
 def admin():
     return FileResponse(str(FRONTEND_DIR / "admin" / "index.html"))
 
