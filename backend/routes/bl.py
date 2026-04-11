@@ -109,6 +109,7 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 
 
 @router.put("/{bl_id}/livrer", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{bl_id}/livrer", dependencies=[Depends(require_manager_or_admin)])
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     exe(db, """
