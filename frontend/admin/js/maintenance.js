@@ -47,37 +47,52 @@ async function loadMaintenance(){
     const oms = omsResp && omsResp.error ? null : omsResp;
     const statsValid = stats && !stats.error ? stats : null;
     
-    if(!oms||!statsValid) {
-      console.warn('[Maintenance] Missing required data:', { oms: !!oms, stats: !!statsValid });
-      if ($('maintenance-kpis')) $('maintenance-kpis').innerHTML = '<div style="color:var(--muted);padding:1rem">⚠️ Migration en cours... Les données seront disponibles une fois la base de données mise à jour.</div>';
-      if ($('maintenance-table')) $('maintenance-table').innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Données indisponibles. Migration en cours...</td></tr>';
+    // Log what we got
+    console.log('[Maintenance] API responses:', { 
+      omsType: typeof oms, 
+      omsIsArray: Array.isArray(oms), 
+      omsCount: oms?.length, 
+      statsValid: !!statsValid 
+    });
+    
+    // If we have stats, display KPIs
+    if (statsValid) {
+      $('maintenance-kpis').innerHTML=`
+        <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${statsValid.total}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${statsValid.en_cours}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${statsValid.planifies}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${statsValid.urgences}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(statsValid.cout_total || 0).toFixed(3)}</div></div>
+      `;
+    } else {
+      // Show warning but don't prevent table display
+      console.warn('[Maintenance] Stats unavailable:', stats);
+    }
+    
+    // Always populate form dropdowns
+    await populateMaintenanceForm();
+
+    // Display table if we have OMs data
+    if (!oms || !Array.isArray(oms) || oms.length === 0) {
+      console.warn('[Maintenance] No OMs data available:', { oms, isArray: Array.isArray(oms) });
+      if ($('maintenance-table')) {
+        if (oms && Array.isArray(oms) && oms.length === 0) {
+          $('maintenance-table').innerHTML = '<div style="text-align:center;color:var(--muted);padding:2rem">Aucun ordre de maintenance</div>';
+        } else {
+          $('maintenance-table').innerHTML = '<div style="text-align:center;color:var(--muted);padding:2rem">Données indisponibles - Migration en cours...</div>';
+        }
+      }
       return;
     }
     
-    console.log('[Maintenance] Data loaded successfully', { omsCount: oms?.length || 0, statsCount: statsValid ? 1 : 0 });
-
+    console.log('[Maintenance] Rendering table with', oms.length, 'OMs');
+    
     // Store OMs globally for calendar rendering
-    _maintenanceOMs = oms || [];
-
-    $('maintenance-kpis').innerHTML=`
-      <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${statsValid.total}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${statsValid.en_cours}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${statsValid.planifies}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${statsValid.urgences}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(statsValid.cout_total || 0).toFixed(3)}</div></div>
-    `;
-
-    // Populate form dropdowns
-    await populateMaintenanceForm();
+    _maintenanceOMs = oms;
 
     const pMap={BASSE:'b-low',NORMAL:'b-normal',HAUTE:'b-high',URGENT:'b-urgent'};
     const sMap={PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
     const tMap={PREVENTIVE:'🛡️',CORRECTIVE:'🔨',URGENCE:'🚨'};
-    
-    if (!oms || !Array.isArray(oms)) {
-      $('maintenance-table').innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem">Données indisponibles - Migration en cours...</td></tr>';
-      return;
-    }
     
     $('maintenance-table').innerHTML=`
       <table><thead><tr><th>N°</th><th>Type</th><th>Titre</th><th>Machine</th><th>Technicien</th><th>Date</th><th>Priorité</th><th>Statut</th><th>Actions</th></tr></thead>
