@@ -241,9 +241,9 @@ def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), re
 @router.get("/{br_id}/pdf")
 def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     br = q(db, """
-        SELECT br.*, bc.numero, bc.fournisseur
+        SELECT br.*, bc.bc_numero
         FROM bons_reception br
-        JOIN bons_commande bc ON br.bc_id = bc.id
+        LEFT JOIN bons_commande bc ON br.bc_id = bc.id
         WHERE br.id = %s
     """, (br_id,), fetch_one=True)
     if not br:

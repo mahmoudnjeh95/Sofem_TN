@@ -169,11 +169,13 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         if of_snapshot:
             bc["_from_snapshot"] = True
     
-    bc["lignes"] = serialize(q(db, """
+    lignes_result = serialize(q(db, """
         SELECT bcl.*, m.nom materiau_nom, m.code materiau_code
         FROM bc_lignes bcl LEFT JOIN materiaux m ON bcl.materiau_id = m.id
         WHERE bcl.bc_id = %s ORDER BY bcl.id
     """, (bc_id,)))
+    # Ensure lignes is always a list (even if 0 or 1 results)
+    bc["lignes"] = lignes_result if isinstance(lignes_result, list) else ([lignes_result] if lignes_result else [])
     
     # If snapshot exists, update ligne descriptions to reflect OF context
     if of_snapshot and bc.get("lignes"):
