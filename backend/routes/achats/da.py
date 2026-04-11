@@ -128,7 +128,7 @@ def _make_bc_br(db, da_id):
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_da(db=Depends(get_db)):
     das = serialize(q(db, """
-        SELECT da.*, m.nom materiau_nom,
+        SELECT da.*, da.numero AS da_numero, m.nom materiau_nom,
                o.numero of_numero,
                (d.prenom||' '||d.nom) demandeur_nom,
                (v.prenom||' '||v.nom) valideur_nom

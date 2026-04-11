@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_br(db=Depends(get_db)):
     brs = serialize(q(db, """
-        SELECT br.*, bc.numero AS bc_numero, bc.fournisseur
+        SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero, bc.fournisseur
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
         ORDER BY br.created_at DESC
