@@ -492,21 +492,43 @@
   <div class="sec"><div id="cal-container"><div class="loading"><div class="spin"></div></div></div></div>
 </div>
 
-<!-- ACTIVITY LOG -->
+<!-- ACTIVITY LOG — ENHANCED -->
 <div class="page" id="page-activity">
   <div class="ph">
-    <div><div class="ph-title">HISTORIQUE <span>ACTIVITÉ</span></div><div class="ph-sub">// LOGS UTILISATEURS ET ACTIONS SYSTÈME</div></div>
-    <button class="btn btn-ghost" onclick="loadActivity()">↺ Actualiser</button>
+    <div><div class="ph-title">HISTORIQUE <span>ACTIVITÉ</span></div><div class="ph-sub">// LOGS UTILISATEURS, ACTIONS SYSTÈME & AUDIT ISO 9001</div></div>
+    <button class="btn btn-primary" onclick="initActivity()">↺ Charger</button>
   </div>
-  <div class="sec">
-    <div class="sec-h">
-      <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÉ</span></div>
-      <button class="btn btn-ghost btn-sm" onclick="exportTable('activity-tb','activite')">⬇ CSV</button>
+
+  <!-- STATS CARDS -->
+  <div id="activity-stats" style="margin:12px;display:flex;gap:8px">
+    <div style="height:80px;background:var(--bg-alt);border-radius:6px;flex:1;animation:pulse 2s infinite"></div>
+  </div>
+
+  <!-- MAIN LAYOUT: FILTERS + TABLE -->
+  <div style="display:grid;grid-template-columns:250px 1fr;gap:12px;padding:12px;margin:12px 0">
+    
+    <!-- LEFT: FILTERS -->
+    <div id="activity-filters" style="height:fit-content;position:sticky;top:12px">
+      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;animation:pulse 2s infinite;height:300px"></div>
     </div>
-    <div class="tw"><table>
-      <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>Numéro</th><th>Description</th><th style="text-align:center;width:30px">+Info</th></tr></thead>
-      <tbody id="activity-tb"><tr><td colspan="7" class="loading"><div class="spin"></div></td></tr></tbody>
-    </table></div>
+
+    <!-- RIGHT: LOGS TABLE & PAGINATION -->
+    <div>
+      <div class="sec">
+        <div class="sec-h">
+          <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÉ</span></div>
+        </div>
+        <div class="tw" style="overflow-x:auto"><table>
+          <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>Numéro</th><th>Détails</th></tr></thead>
+          <tbody id="activity-tb"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
+        </table></div>
+      </div>
+
+      <!-- PAGINATION -->
+      <div id="activity-pagination" style="margin:12px;display:flex;justify-content:space-between;align-items:center">
+        <span style="color:var(--muted);font-size:11px">Chargement...</span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1760,7 +1782,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/notifications.js"></script>
 <script src="/admin/js/export.js"></script>
 <script src="/admin/js/calendar.js"></script>
-<script src="/admin/js/activity.js"></script>
+<script src="/admin/js/activity_enhanced.js"></script>
 <script src="/admin/js/operator_dashboard.js"></script>
 <script src="/admin/js/analytics.js"></script>
 <script>
@@ -1791,7 +1813,7 @@ window.pageLoaders = {
   'analytics-operateurs':  loadAnalyticsOperateurs,
   'analytics-qualite':     loadAnalyticsQualite,
   'calendar':              loadCalendar,
-  'activity':              loadActivity,
+  'activity':              initActivity,
   'operator-dashboard':    loadOperatorDashboard,
 };
 
