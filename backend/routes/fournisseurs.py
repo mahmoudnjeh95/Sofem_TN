@@ -32,12 +32,12 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
     """, (fid,))
     # purchase history
     purchases = q(conn, """
-        SELECT bc.bc_numero, bc.statut, bc.created_at,
+        SELECT bc.numero AS bc_numero, bc.statut, bc.created_at,
                SUM(bcl.quantite * bcl.prix_unitaire) as total_ht
         FROM bons_commande bc
         LEFT JOIN bc_lignes bcl ON bcl.bc_id = bc.id
         WHERE bc.fournisseur LIKE ('%' || %s || '%')
-        GROUP BY bc.id, bc.bc_numero, bc.statut, bc.created_at ORDER BY bc.created_at DESC LIMIT 10
+        GROUP BY bc.id, bc.numero, bc.statut, bc.created_at ORDER BY bc.created_at DESC LIMIT 10
     """, (row["nom"],))
     row["materiaux"] = mats
     row["historique_commandes"] = purchases

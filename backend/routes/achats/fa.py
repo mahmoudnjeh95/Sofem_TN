@@ -90,7 +90,7 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
 @router.get("")
 def list_fa(db=Depends(get_db)):
     fas = serialize(q(db, """
-        SELECT fa.*, bc.bc_numero
+        SELECT fa.*, bc.numero AS bc_numero
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         ORDER BY fa.created_at DESC

@@ -150,8 +150,8 @@ def list_da(db=Depends(get_db)):
     da_ids = [da["id"] for da in das]
     placeholders = ",".join(["%s"] * len(da_ids))
     bc_rows = q(db, f"""
-        SELECT bc.da_id, bc.id, bc.bc_numero, bc.statut,
-               br.id br_id, br.br_numero, br.statut br_statut
+        SELECT bc.da_id, bc.id, bc.numero AS bc_numero, bc.statut,
+               br.id br_id, br.numero AS br_numero, br.statut br_statut
         FROM bons_commande bc
         LEFT JOIN bons_reception br ON br.bc_id = bc.id
         WHERE bc.da_id IN ({placeholders})

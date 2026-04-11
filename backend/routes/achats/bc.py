@@ -153,7 +153,7 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
 @router.get("/{bc_id}/pdf")
 def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     bc = q(db, """
-        SELECT bc.*, da.numero da_numero, da.of_id
+        SELECT bc.*, bc.numero AS bc_numero, da.numero da_numero, da.of_id
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         WHERE bc.id = %s

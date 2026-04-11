@@ -69,8 +69,8 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # Enrich DAs with BC/BR data
     for da in das:
         bc_br = q(db, """
-            SELECT bc.id bc_id, bc.bc_numero, bc.statut bc_statut,
-                   br.id br_id, br.br_numero, br.statut br_statut
+            SELECT bc.id bc_id, bc.numero AS bc_numero, bc.statut bc_statut,
+                   br.id br_id, br.numero AS br_numero, br.statut br_statut
             FROM bons_commande bc
             LEFT JOIN bons_reception br ON br.bc_id = bc.id
             WHERE bc.da_id = %s
@@ -82,7 +82,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     # ── BONS DE COMMANDE (Purchase Orders) ────────────────
     bcs = serialize(q(db, """
         SELECT bc.*, da.id da_id, da.numero da_numero,
-               COALESCE(array_to_string(array_agg(DISTINCT br.br_numero::text), ', '), '') br_numeros
+               COALESCE(array_to_string(array_agg(DISTINCT br.numero::text), ', '), '') br_numeros
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
         LEFT JOIN bons_reception br ON br.bc_id = bc.id
@@ -103,7 +103,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     
     # ── BONS DE RECEPTION (Purchase Receipts) ─────────────
     brs = serialize(q(db, """
-        SELECT br.*, bc.bc_numero
+        SELECT br.*, bc.numero AS bc_numero
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
         WHERE bc.da_id IN (SELECT id FROM demandes_achat WHERE of_id = %s)
@@ -124,7 +124,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
     
     # ── FACTURES (Invoices) ───────────────────────────────
     fas = serialize(q(db, """
-        SELECT fa.*, bc.bc_numero
+        SELECT fa.*, bc.numero AS bc_numero
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE bc.da_id IN (SELECT id FROM demandes_achat WHERE of_id = %s)

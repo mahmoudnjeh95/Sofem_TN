@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_br(db=Depends(get_db)):
     brs = serialize(q(db, """
-        SELECT br.*, bc.bc_numero, bc.fournisseur
+        SELECT br.*, bc.numero AS bc_numero, bc.fournisseur
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
         ORDER BY br.created_at DESC
@@ -241,7 +241,7 @@ def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), re
 @router.get("/{br_id}/pdf")
 def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     br = q(db, """
-        SELECT br.*, bc.bc_numero
+        SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero
         FROM bons_reception br
         LEFT JOIN bons_commande bc ON br.bc_id = bc.id
         WHERE br.id = %s
