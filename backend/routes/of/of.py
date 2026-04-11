@@ -891,13 +891,29 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                      changes_summary=f"Créneau planning annulé — OF {numero} annulé")
         summary["planning_cancelled"].append(pl["id"])
 
-    # 3. Handle DAs linked to this OF
+    # 3. Handle DAs linked to this OF and their BCs
     das = q(db, """
         SELECT id, numero AS da_numero, statut FROM demandes_achat
         WHERE of_id = %s
-          AND statut NOT IN ('REJECTED','RECEIVED')
     """, (of_id,))
     for da in das:
+        # Skip if already rejected or received
+        if da["statut"] in ('REJECTED', 'RECEIVED', 'CANCELLED'):
+            # Even if received, check for linked BCs to warn
+            bcs = q(db, """
+                SELECT id, numero AS bc_numero, statut, fournisseur
+                FROM bons_commande
+                WHERE da_id = %s AND statut NOT IN ('CANCELLED','ANNULE')
+            """, (da["id"],))
+            for bc in bcs:
+                if bc["statut"] in ("RECU_PARTIEL", "RECU"):
+                    summary["warnings"].append(
+                        f"⚠ DA {da['da_numero']}: BC {bc['bc_numero']} dejà reçu ({bc['statut']}) — "
+                        f"vérifier le stock et effectuer un ajustement si nécessaire"
+                    )
+            continue
+        
+        # Cancel the DA
         exe(db, """
             UPDATE demandes_achat
             SET statut='REJECTED', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
@@ -908,51 +924,72 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                      changes_summary=f"DA {da['da_numero']} annulée — OF {numero} annulé")
         summary["da_cancelled"].append(da["da_numero"])
 
-        # If DA was ORDERED, handle BC
-        if da["statut"] == "ORDERED":
-            bcs = q(db, """
-                SELECT id, numero AS bc_numero, statut, fournisseur
-                FROM bons_commande
-                WHERE da_id = %s
-                  AND statut NOT IN ('CANCELLED','ANNULE')
-            """, (da["id"],))
-            for bc in bcs:
-                if bc["statut"] in ("DRAFT", "ENVOYE"):
-                    exe(db, """
-                        UPDATE bons_commande
-                        SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
-                        WHERE id=%s
-                    """, (cancel_reason, user_id, bc["id"]))
-                    log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
-                                 user_id, user_nom, reason=cancel_reason,
-                                 changes_summary=f"BC {bc['bc_numero']} annulé — OF {numero} annulé")
-                    summary["bc_cancelled"].append(bc["bc_numero"])
-                    if bc["statut"] == "ENVOYE":
-                        summary["warnings"].append(
-                            f"⚠ BC {bc['bc_numero']} ({bc['fournisseur']}) était déjà "
-                            f"envoyé au fournisseur — contacter le fournisseur "
-                            f"pour annuler la commande physiquement"
-                        )
-                elif bc["statut"] in ("RECU_PARTIEL", "RECU"):
+        # Cancel ALL BCs linked to this DA (cascade cancellation)
+        bcs = q(db, """
+            SELECT id, numero AS bc_numero, statut, fournisseur
+            FROM bons_commande
+            WHERE da_id = %s
+        """, (da["id"],))
+        for bc in bcs:
+            if bc["statut"] in ('CANCELLED', 'ANNULE'):
+                continue  # Already cancelled
+                
+            if bc["statut"] in ("DRAFT", "ENVOYE", "APPROVED", "ORDERED"):
+                # Can be cancelled
+                exe(db, """
+                    UPDATE bons_commande
+                    SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
+                    WHERE id=%s
+                """, (cancel_reason, user_id, bc["id"]))
+                log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
+                             user_id, user_nom, reason=cancel_reason,
+                             changes_summary=f"BC {bc['bc_numero']} annulé — OF {numero} annulé")
+                summary["bc_cancelled"].append(bc["bc_numero"])
+                if bc["statut"] == "ENVOYE":
                     summary["warnings"].append(
-                        f"⚠ BC {bc['bc_numero']} déjà reçu ({bc['statut']}) — "
-                        f"vérifier le stock et effectuer un ajustement si nécessaire"
+                        f"⚠ BC {bc['bc_numero']} ({bc['fournisseur']}) était déjà "
+                        f"envoyé au fournisseur — contacter le fournisseur "
+                        f"pour annuler la commande physiquement"
                     )
+            elif bc["statut"] in ("RECU_PARTIEL", "RECU"):
+                # Already received - warn but don't cancel
+                summary["warnings"].append(
+                    f"⚠ BC {bc['bc_numero']} déjà reçu ({bc['statut']}) — "
+                    f"vérifier le stock et effectuer un ajustement si nécessaire"
+                )
 
-    # 4. Reverse stock SORTIE movements
-    sorties = q(db, """
-        SELECT ms.materiau_id, ms.quantite,
+    # 4. Handle BR (Bons de Réception) - cancel any that haven't been fully invoiced
+    brs = q(db, """
+        SELECT id, numero AS br_numero, statut
+        FROM bons_reception
+        WHERE of_id = %s AND statut NOT IN ('FACTURE', 'CANCELLED', 'ANNULE')
+    """, (of_id,))
+    for br in brs:
+        exe(db, """
+            UPDATE bons_reception
+            SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
+            WHERE id=%s
+        """, (cancel_reason, user_id, br["id"]))
+        summary["warnings"].append(
+            f"⚠ BR {br['br_numero']} ({br['statut']}) annulé — vérifier stocks réceptionnés"
+        )
+
+    # 5. Reverse ALL stock movements (SORTIE, RESERVATION, DEDUCTION)
+    movements = q(db, """
+        SELECT ms.materiau_id, ms.quantite, ms.type,
                m.nom materiau_nom, m.code materiau_code,
                m.stock_actuel
         FROM mouvements_stock ms
         JOIN materiaux m ON m.id = ms.materiau_id
-        WHERE ms.of_id = %s AND ms.type = 'SORTIE'
+        WHERE ms.of_id = %s AND ms.type IN ('SORTIE', 'RESERVATION', 'DEDUCTION')
     """, (of_id,))
-    for mv in sorties:
+    for mv in movements:
         try:
             stock_avant = float(mv.get("stock_actuel") or 0)
             quantite_mv = float(mv.get("quantite") or 0)
+            mouvement_type = mv.get("type", "SORTIE")
             stock_apres = round(stock_avant + quantite_mv, 6)
+            
             exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
                 (stock_apres, mv.get("materiau_id")))
             exe(db, """
@@ -961,13 +998,23 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                 VALUES (%s, %s, 'ENTREE', %s, %s, %s, %s)
             """, (mv.get("materiau_id"), of_id, quantite_mv,
                   stock_avant, stock_apres,
-                  f"Retour stock automatique — OF {numero} annulé"))
+                  f"Reversal: {mouvement_type} automatique — OF {numero} annulé"))
             log_activity(db, "STOCK_REVERSAL", "MATERIAU",
                          mv.get("materiau_id"), mv.get("materiau_code"),
                          user_id, user_nom,
-                         old_value={"stock": stock_avant},
+                         old_value={"stock": stock_avant, "mouvement_type": mouvement_type},
                          new_value={"stock": stock_apres},
-                         changes_summary=f"Stock {mv.get('materiau_nom','—')} restauré ({stock_avant}→{stock_apres}) — OF {numero} annulé")
+                         changes_summary=f"Stock restauré: {mv.get('materiau_nom','—')} +{quantite_mv} ({stock_avant}→{stock_apres}) reversing {mouvement_type} — OF {numero} annulé")
+            summary["stock_reversed"].append({
+                "materiau": mv.get("materiau_nom", "—"),
+                "quantite": quantite_mv,
+                "before": stock_avant,
+                "after": stock_apres,
+                "type_reversed": mouvement_type
+            })
+        except (ValueError, TypeError) as e:
+            logger.error(f"Stock reversal error for OF {of_id}: {e}")
+            summary["warnings"].append(f"⚠ Erreur reversal stock {mv.get('materiau_nom','—')}: {e}")
             summary["stock_reversed"].append({
                 "materiau":    mv.get("materiau_nom", "—"),
                 "code":        mv.get("materiau_code", "—"),
