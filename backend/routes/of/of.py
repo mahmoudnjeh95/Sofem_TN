@@ -1003,16 +1003,18 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
 
     # 4. Handle BR (Bons de Réception) - cancel any that haven't been fully invoiced
     brs = q(db, """
-        SELECT id, numero AS br_numero, statut
-        FROM bons_reception
-        WHERE of_id = %s AND statut NOT IN ('FACTURE', 'CANCELLED', 'ANNULE')
+        SELECT br.id, br.numero AS br_numero, br.statut
+        FROM bons_reception br
+        JOIN bons_commande bc ON bc.id = br.bc_id
+        JOIN demandes_achat da ON da.id = bc.da_id
+        WHERE da.of_id = %s AND br.statut NOT IN ('FACTURE', 'CANCELLED', 'ANNULE')
     """, (of_id,))
     for br in brs:
         exe(db, """
             UPDATE bons_reception
-            SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
+            SET statut='ANNULE'
             WHERE id=%s
-        """, (cancel_reason, user_id, br["id"]))
+        """, (br["id"],))
         summary["warnings"].append(
             f"⚠ BR {br['br_numero']} ({br['statut']}) annulé — vérifier stocks réceptionnés"
         )
