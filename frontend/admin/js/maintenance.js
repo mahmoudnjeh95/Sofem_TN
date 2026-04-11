@@ -1,6 +1,9 @@
 // ── maintenance.js ─────────────────────────────────────────
 
-let _maintenanceOMs = [];  // Store OMs globally for calendar// Populate maintenance form dropdowns with machines and operators
+let _maintenanceOMs = [];  // Store OMs globally for calendar
+let _editingOMId = null;   // Track if editing an existing OM
+
+// Populate maintenance form dropdowns with machines and operators
 async function populateMaintenanceForm() {
   try {
     const [machines, ops] = await Promise.all([
@@ -106,6 +109,9 @@ async function loadMaintenance(){
         <td><span class="badge ${pMap[o.priorite]||'b-normal'}">${o.priorite || 'N/A'}</span></td>
         <td><span class="badge ${sMap[o.statut]||'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g,' ')}</span></td>
         <td style="display:flex;gap:4px;align-items:center">
+      <button class="fbtn" style="color:var(--accent)"
+             onclick="openMaintenanceModal({id:${o.id},machine_id:${o.machine_id},om_numero:'${o.om_numero}',titre:'${(o.titre||'').replace(/'/g,"\\'")}',type_maintenance:'${o.type_maintenance}',priorite:'${o.priorite}',technicien_id:${o.technicien_id||0},date_planifiee:'${o.date_planifiee||''}',duree_estimee:${o.duree_estimee||0},description:'${(o.description||'').replace(/'/g,"\\'" )'}'})"
+             title="Modifier">✎</button>
       <select class="fbtn" onchange="updateOMStatus(${o.id},this.value)">
         <option value="">Changer statut</option>
         <option value="PLANIFIE">Planifié</option>
@@ -138,8 +144,19 @@ async function saveMaintenance(){
     duree_estimee:parseInt($('om-duree').value)||0
   };
   if(!data.titre){alert('Titre obligatoire');return;}
-  const r=await api('/api/maintenance','POST',data);
-  if(r){closeModal('modal-maintenance');loadMaintenance();}
+  
+  // If editing, use PUT; otherwise POST for create
+  const isEditing = !!_editingOMId;
+  const method = isEditing ? 'PUT' : 'POST';
+  const path = isEditing ? `/api/maintenance/${_editingOMId}` : '/api/maintenance';
+  const r = await api(path, method, data);
+  
+  if(r){
+    closeModal('modal-maintenance');
+    _editingOMId = null;
+    loadMaintenance();
+    toast(isEditing ? '✓ Ordre mis à jour' : '✓ Ordre créé', 'ok');
+  }
 }
 
 async function updateOMStatus(id,statut){
@@ -148,18 +165,36 @@ async function updateOMStatus(id,statut){
   loadMaintenance();
 }
 
-async function openMaintenanceModal() {
+async function openMaintenanceModal(om = null) {
   // Populate dropdowns before opening modal
   await populateMaintenanceForm();
-  // Clear form fields
-  $('om-titre').value = '';
-  $('om-machine').value = '';
-  $('om-type').value = 'CORRECTIVE';
-  $('om-priorite').value = 'NORMAL';
-  $('om-tech').value = '';
-  $('om-date').value = '';
-  $('om-duree').value = '60';
-  $('om-desc').value = '';
+  
+  if (om) {
+    // EDIT MODE: Load existing OM data
+    _editingOMId = om.id;
+    $('modal-maintenance').querySelector('.modal-title').textContent = `MODIFIER ORDRE DE MAINTENANCE #${om.om_numero}`;
+    $('om-titre').value = om.titre || '';
+    $('om-machine').value = om.machine_id || '';
+    $('om-type').value = om.type_maintenance || 'CORRECTIVE';
+    $('om-priorite').value = om.priorite || 'NORMAL';
+    $('om-tech').value = om.technicien_id || '';
+    $('om-date').value = om.date_planifiee ? om.date_planifiee.split('T')[0] : '';
+    $('om-duree').value = om.duree_estimee || '60';
+    $('om-desc').value = om.description || '';
+  } else {
+    // CREATE MODE: Clear form fields
+    _editingOMId = null;
+    $('modal-maintenance').querySelector('.modal-title').textContent = 'NOUVEL ORDRE DE MAINTENANCE';
+    $('om-titre').value = '';
+    $('om-machine').value = '';
+    $('om-type').value = 'CORRECTIVE';
+    $('om-priorite').value = 'NORMAL';
+    $('om-tech').value = '';
+    $('om-date').value = '';
+    $('om-duree').value = '60';
+    $('om-desc').value = '';
+  }
+  
   // Open modal
   openModal('modal-maintenance');
 }
