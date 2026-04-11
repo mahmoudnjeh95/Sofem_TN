@@ -47,21 +47,47 @@ def is_legacy_hash(hashed: str) -> bool:
     return not (hashed.startswith("$2b$") or hashed.startswith("$2a$"))
 
 
+def is_valid_bcrypt_hash(hashed: str) -> bool:
+    """
+    Check if a bcrypt hash has valid format.
+    Valid format: $2a$12$......  (60-61 chars total, checksum exactly 31 chars)
+    """
+    if not isinstance(hashed, str):
+        return False
+    # Bcrypt hashes are exactly 60 characters
+    if len(hashed) != 60:
+        logger.warning(f"⚠️ Invalid bcrypt length: {len(hashed)} chars (expected 60)")
+        return False
+    # Check format: $2a$12$<22-char-salt><31-char-checksum>
+    parts = hashed.split('$')
+    if len(parts) != 4:
+        return False
+    if parts[0] != '' or parts[1] not in ('2a', '2b') or parts[2] not in ('10', '11', '12', '13'):
+        return False
+    # Last part should be salt+hash = 53 chars
+    if len(parts[3]) != 53:
+        logger.warning(f"⚠️ Invalid bcrypt salt+hash length: {len(parts[3])} chars (expected 53)")
+        return False
+    return True
+
+
 def hash_pin(pin: str) -> str:
     """Hash a PIN with bcrypt."""
     return _bcrypt.hash(pin)
 
 
-def verify_pin(pin: str, hashed: str) -> bool:
+def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
     """
     Verify a PIN against a stored hash.
-    Supports both bcrypt (new) and SHA-256 (legacy) hashes so existing
-    users can still log in while their hash is upgraded on next login.
+    Returns (is_valid, should_rehash)
+    
+    Supports both bcrypt (new) and SHA-256 (legacy) hashes.
+    Detects and handles malformed hashes gracefully.
     """
     # Handle NULL/None hashes
     if not hashed:
         logger.info(f"❌ verify_pin: hashed is NULL/None")
-        return False
+        return False, True
     
     # Compute what we expect
     pin_sha256 = hashlib.sha256(pin.encode()).hexdigest()
@@ -73,16 +99,37 @@ def verify_pin(pin: str, hashed: str) -> bool:
         # Legacy SHA-256 path
         match = pin_sha256 == hashed
         logger.info(f"🔑 verify_pin: SHA-256 comparison -> {match}")
-        return match
+        # If matches legacy hash, suggest rehashing to bcrypt for security
+        return match, match  # Return (is_valid, should_rehash)
     
+    # Check if bcrypt hash format is valid
+    if not is_valid_bcrypt_hash(hashed):
+        logger.warning(f"⚠️ verify_pin: Malformed bcrypt hash detected, attempting SHA256 fallback")
+        # Try SHA256 as fallback (in case the hash got corrupted during migration)
+        match = pin_sha256 == hashed
+        if match:
+            logger.info(f"✓ SHA256 fallback matched - will rehash to bcrypt")
+            return True, True  # (is_valid=True, should_rehash=True)
+        else:
+            logger.error(f"❌ Both bcrypt and SHA256 verification failed")
+            return False, False
+
     # Bcrypt path
     try:
         match = _bcrypt.verify(pin, hashed)
-        logger.info(f"🔑 verify_pin: bcrypt comparison -> {match}")
-        return match
+        logger.info(f"✓ verify_pin: bcrypt verification -> {match}")
+        return match, False  # (is_valid, should_rehash=False since it's valid bcrypt)
     except Exception as e:
-        logger.info(f"❌ verify_pin: bcrypt error -> {e}")
-        return False
+        logger.warning(f"⚠️ verify_pin: bcrypt verification error -> {e}")
+        # Try SHA256 as fallback
+        logger.info(f"🔄 verify_pin: Attempting SHA256 fallback...")
+        match = pin_sha256 == hashed
+        if match:
+            logger.info(f"✓ SHA256 fallback matched after bcrypt error")
+            return True, True  # (is_valid=True, should_rehash=True)
+        else:
+            logger.error(f"❌ PIN verification failed completely")
+            return False, False
 
 
 # ── JWT ───────────────────────────────────────────────────

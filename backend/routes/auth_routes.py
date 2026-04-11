@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import (
     create_token, require_admin, get_current_user,
-    hash_pin, verify_pin, is_legacy_hash,
+    hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
 )
 from models import PINLogin, UserCreate, UserUpdate
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
@@ -25,27 +25,35 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
     logger.debug(f"Active users count: {len(users) if users else 0}")
     
     matched = None
+    should_rehash = False
+    
     for u in users:
         username = u.get("username", "unknown")
         pin_hash = u.get("pin_hash")
         logger.debug(f"Checking user '{username}': has_pin_hash={bool(pin_hash)}")
         
-        if pin_hash and verify_pin(data.pin, pin_hash):
-            matched = u
-            logger.info(f"✅ PIN matched for user '{username}'")
-            break
+        if pin_hash:
+            is_valid, needs_rehash = verify_pin(data.pin, pin_hash)
+            if is_valid:
+                matched = u
+                should_rehash = needs_rehash
+                logger.info(f"✅ PIN matched for user '{username}' (rehash_needed={needs_rehash})")
+                break
     
     if not matched:
         logger.error(f"❌ PIN incorrect - no user matched")
         raise HTTPException(401, "PIN incorrect")
 
-    # ── Transparently upgrade legacy SHA-256 hash to bcrypt ──
-    if is_legacy_hash(matched["pin_hash"]):
-        try:
+    # ── Transparently upgrade/repair corrupted hashes ──
+    try:
+        if should_rehash or is_legacy_hash(matched["pin_hash"]):
+            new_hash = hash_pin(data.pin)
             exe(db, "UPDATE users SET pin_hash=%s WHERE id=%s",
-                (hash_pin(data.pin), matched["id"]))
-        except Exception:
-            pass  # non-fatal — user is still authenticated
+                (new_hash, matched["id"]))
+            logger.info(f"✓ PIN hash updated to bcrypt for user {matched['id']}")
+    except Exception as e:
+        logger.warning(f"⚠️ Failed to update PIN hash: {e}")
+        # Non-fatal — user is still authenticated
 
     token = create_token(
         user_id=matched["id"],
@@ -279,3 +287,41 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         "by_action_type": stats,
         "top_active_users": top_users
     })
+
+
+@router.get("/check-pin-hashes", dependencies=[Depends(require_admin)])
+def check_pin_hashes(db=Depends(get_db)):
+    """
+    Admin endpoint: Check for malformed or invalid PIN hashes in database
+    Returns list of users with problematic hashes
+    """
+    users = q(db, "SELECT id, username, nom, prenom, pin_hash FROM users WHERE pin_hash IS NOT NULL")
+    
+    issues = []
+    ok_count = 0
+    
+    for u in users:
+        pin_hash = u.get("pin_hash")
+        user_id = u.get("id")
+        username = u.get("username")
+        user_display = f"{u.get('prenom', '')} {u.get('nom', '')}".strip() or username
+        
+        if is_valid_bcrypt_hash(pin_hash):
+            ok_count += 1
+        else:
+            issues.append({
+                "id": user_id,
+                "username": username,
+                "display_name": user_display,
+                "hash_length": len(pin_hash) if pin_hash else 0,
+                "hash_type": "bcrypt" if pin_hash and pin_hash.startswith(("$2a$", "$2b$")) else "unrecognized",
+                "status": "MALFORMED" if pin_hash else "NULL"
+            })
+    
+    return {
+        "total_users_with_hashes": len(users),
+        "valid_hashes": ok_count,
+        "issues_found": len(issues),
+        "problematic_users": issues
+    }
+
