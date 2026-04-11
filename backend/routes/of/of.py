@@ -39,14 +39,18 @@ def get_of_full(db, of_id):
     if not of:
         return None
     of["operations"] = q(db, """
-        SELECT op.*, m.id machine_id, m.nom machine_nom, m.code machine_code,
-               COALESCE(string_agg((o2.prenom || ' ' || o2.nom), ', '), '') operateurs_noms
+        SELECT op.id, op.of_id, op.ordre, op.nom as operation_nom, op.statut,
+               op.debut, op.fin, op.duree_reelle, op.machine_id,
+               m.id machine_id, m.nom machine_nom, m.code machine_code,
+               COALESCE(string_agg(DISTINCT (o2.prenom || ' ' || o2.nom) ORDER BY (o2.prenom || ' ' || o2.nom)), '') operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
-        GROUP BY op.id, m.id ORDER BY op.ordre, op.id
+        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut, op.debut, op.fin, op.duree_reelle, 
+                 op.machine_id, m.id, m.nom, m.code
+        ORDER BY op.ordre, op.id
     """, (of_id,))
     of["bom"] = q(db, """
         SELECT ob.*, m.nom materiau_nom, m.code materiau_code,
@@ -207,14 +211,15 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
         total_mat = sum(float(b.get("quantite_planifiee") or 0) * float(b.get("prix_unitaire") or 0) for b in bom)
 
         ops = q(db, """
-            SELECT op.duree_reelle, op.nom operation_nom,
+            SELECT op.id, op.duree_reelle, op.nom operation_nom,
                    COALESCE(array_to_string(array_agg(DISTINCT o2.taux_horaire::text), ','), '') taux_h,
                    COALESCE(array_to_string(array_agg(DISTINCT o2.taux_piece::text), ','), '') taux_p,
                    COALESCE(array_to_string(array_agg(DISTINCT o2.type_taux::text), ','), '') type_t
             FROM of_operations op
             LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
             LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
-            WHERE op.of_id = %s GROUP BY op.id
+            WHERE op.of_id = %s 
+            GROUP BY op.id, op.duree_reelle, op.nom
         """, (of_id,))
         qte = int(of.get("quantite", 1))
         total_mo = 0
