@@ -109,7 +109,11 @@ function showActivityDetails(log, event) {
             <span class="badge" style="margin-top:2px;background:${entityStyle.color || '#ccc'}30;color:${entityStyle.color || '#666'};font-size:9px">${log.entity_type}</span>
           </div>
         </div>
-        <button onclick="this.closest('[data-popover]').remove()" style="background:transparent;border:none;font-size:18px;cursor:pointer">×</button>
+        <button onclick="this.closest('[data-popover]').remove()" 
+          style="background:transparent;border:1px solid var(--border);font-size:20px;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:4px;transition:all .2s;color:var(--text)"
+          onmouseover="this.style.background='var(--bg-alt)';this.style.borderColor='var(--accent)'"
+          onmouseout="this.style.background='transparent';this.style.borderColor='var(--border)'"
+          title="Fermer">✕</button>
       </div>
       <div style="padding:12px">
         <table style="width:100%;font-size:10px;border-collapse:collapse">
@@ -208,9 +212,23 @@ function showActivityDetails(log, event) {
     if (!container.contains(e.target)) {
       container.remove();
       document.removeEventListener('click', closeHandler);
+      document.removeEventListener('keydown', keypressHandler);
     }
   };
-  setTimeout(() => document.addEventListener('click', closeHandler), 0);
+
+  // Close on ESC key
+  const keypressHandler = (e) => {
+    if (e.key === 'Escape') {
+      container.remove();
+      document.removeEventListener('click', closeHandler);
+      document.removeEventListener('keydown', keypressHandler);
+    }
+  };
+
+  setTimeout(() => {
+    document.addEventListener('click', closeHandler);
+    document.addEventListener('keydown', keypressHandler);
+  }, 0);
 }
 
 // Apply filters and search
