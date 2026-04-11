@@ -3,6 +3,13 @@
 let _maintenanceOMs = [];  // Store OMs globally for calendar
 let _editingOMId = null;   // Track if editing an existing OM
 
+// Register page loader
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders.maintenance = () => {
+  console.log('[Maintenance] Page loaded');
+  loadMaintenance();
+};
+
 // Populate maintenance form dropdowns with machines and operators
 async function populateMaintenanceForm() {
   try {
@@ -109,9 +116,7 @@ async function loadMaintenance(){
         <td><span class="badge ${pMap[o.priorite]||'b-normal'}">${o.priorite || 'N/A'}</span></td>
         <td><span class="badge ${sMap[o.statut]||'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g,' ')}</span></td>
         <td style="display:flex;gap:4px;align-items:center">
-      <button class="fbtn" style="color:var(--accent)"
-             onclick="openMaintenanceModal({id:${o.id},machine_id:${o.machine_id},om_numero:'${o.om_numero}',titre:'${(o.titre||'').replace(/'/g,"\\'")}',type_maintenance:'${o.type_maintenance}',priorite:'${o.priorite}',technicien_id:${o.technicien_id||0},date_planifiee:'${o.date_planifiee||''}',duree_estimee:${o.duree_estimee||0},description:'${(o.description||'').replace(/'/g,"\\'" )'}'})"
-             title="Modifier">✎</button>
+      <button class="fbtn" style="color:var(--accent)" onclick="editMaintenance(${o.id})" title="Modifier">✎</button>
       <select class="fbtn" onchange="updateOMStatus(${o.id},this.value)">
         <option value="">Changer statut</option>
         <option value="PLANIFIE">Planifié</option>
@@ -163,6 +168,19 @@ async function updateOMStatus(id,statut){
   if(!statut)return;
   await api(`/api/maintenance/${id}`,'PUT',{statut});
   loadMaintenance();
+}
+
+async function editMaintenance(omId) {
+  // Find the OM in cached list
+  const om = _maintenanceOMs.find(o => o.id === omId);
+  if (!om) {
+    console.error('[Maintenance] OM not found in cache:', omId);
+    toast('Erreur: OM non trouvé', 'err');
+    return;
+  }
+  
+  // Open modal in edit mode
+  await openMaintenanceModal(om);
 }
 
 async function openMaintenanceModal(om = null) {
