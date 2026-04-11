@@ -263,7 +263,7 @@ def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
 @router.get("/{fa_id}/pdf")
 def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     fa = q(db, """
-        SELECT fa.*, bc.bc_numero, bc.fournisseur
+        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero, bc.fournisseur
         FROM factures_achat fa
         JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s

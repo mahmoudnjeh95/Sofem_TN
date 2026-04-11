@@ -250,7 +250,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
 @router.get("/{da_id}/ba")
 def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     da = q(db, """
-        SELECT da.*, m.nom materiau_nom, m.code materiau_code, m.unite materiau_unite,
+        SELECT da.*, da.numero AS da_numero, m.nom materiau_nom, m.code materiau_code, m.unite materiau_unite,
                o.numero of_numero, o.quantite of_quantite, o.date_echeance, o.id of_id, c.nom client_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
