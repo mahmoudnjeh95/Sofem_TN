@@ -422,7 +422,7 @@
   <div class="ph">
     <div><div class="ph-title">NON-<span>CONFORMITÉS</span></div>
     <div class="ph-sub">// SUIVI ET TRAITEMENT DES DÉFAUTS</div></div>
-    <button class="btn" onclick="openModal('modal-nc')">+ Nouvelle NC</button>
+    <button class="btn" onclick="openNCModal()">+ Nouvelle NC</button>
   </div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
   <div class="sec"><div id="nc-table"></div></div>
@@ -1635,7 +1635,12 @@
           </select>
         </div>
         <div class="fg"><label>OF lié</label>
-          <select id="nc-of"><option value="">— Aucun —</option></select></div>
+          <div style="position:relative">
+            <input id="nc-of-search" type="text" placeholder="Taper n° OF ou produit..." oninput="filterOFSuggestions(this.value)" style="width:100%;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:13px">
+            <select id="nc-of" style="display:none"><option value="">— Aucun —</option></select>
+            <div id="nc-of-suggestions" style="position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-top:none;border-radius:0 0 4px 4px;max-height:200px;overflow-y:auto;z-index:1000;display:none"></div>
+          </div>
+        </div>
       </div>
       <div class="fg"><label>Description détaillée</label>
         <textarea id="nc-desc" rows="2" placeholder="Décrire le défaut constaté..."></textarea></div>
