@@ -348,11 +348,26 @@ def cancel_document(db, table: str, doc_id: int, reason: str = "") -> str:
     Soft-delete document (mark as CANCELLED).
     Returns the document number for reference.
     """
-    # Get the numero before canceling (all document tables use 'numero' column)
-    numero_col = "numero"
+    # Map table names to their numero column names
+    numero_columns = {
+        "ordres_fabrication": "numero",
+        "ordres_marche": "numero",
+        "notes_credit": "numero",
+        "bons_reception": "numero",
+        "ordres_maintenance": "om_numero",  # Maintenance uses om_numero
+        "non_conformites": "numero",
+        "fiches_controle": "numero"
+    }
     
-    doc = q(db, f"SELECT id, {numero_col} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
-    numero = doc.get(numero_col, f"{table}#{doc_id}") if doc else f"{table}#{doc_id}"
+    numero_col = numero_columns.get(table, "numero")  # Default to "numero" if table not in map
+    
+    try:
+        doc = q(db, f"SELECT id, {numero_col} FROM {table} WHERE id=%s", (doc_id,), fetch_one=True)
+        numero = doc.get(numero_col, f"{table}#{doc_id}") if doc else f"{table}#{doc_id}"
+    except Exception as e:
+        # If column doesn't exist, use fallback
+        print(f"[cancel_document] Warning: column {numero_col} not found in {table}: {e}")
+        numero = f"{table}#{doc_id}"
     
     # Mark as cancelled
     query = f"UPDATE {table} SET statut = %s, notes = %s WHERE id = %s"
