@@ -628,7 +628,7 @@ def update_of(of_id: int, data: OFUpdate,
             
             # Calculate actual material and labor costs from of_completed_* tables
             material_costs = q(db, """
-                SELECT COALESCE(SUM(quantite_consommee * prix_unitaire_ht), 0) as total
+                SELECT COALESCE(SUM(quantite_consommee * prix_unitaire), 0) as total
                 FROM of_completed_materials WHERE of_id=%s
             """, (of_id,), fetch_one=True)
             actual_material_cost = material_costs.get("total", 0) if material_costs else 0

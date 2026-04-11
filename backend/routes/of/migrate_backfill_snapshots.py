@@ -83,7 +83,7 @@ def verify_completed_ofs_snapshots(dry_run: bool = True) -> dict:
                 
                 # Calculate actual costs
                 material_costs = q(db, """
-                    SELECT COALESCE(SUM(quantite_consommee * prix_unitaire_ht), 0) as total
+                    SELECT COALESCE(SUM(quantite_consommee * prix_unitaire), 0) as total
                     FROM of_completed_materials WHERE of_id=%s
                 """, (of_id,), fetch_one=True)
                 actual_material = material_costs.get("total", 0) if material_costs else 0
