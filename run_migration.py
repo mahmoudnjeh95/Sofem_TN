@@ -39,6 +39,16 @@ def run_migration():
     ADD COLUMN IF NOT EXISTS cancelled_by INT NULL,
     ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP NULL;
     
+    -- ========== PHASE 1B: Planning Production Status Column ==========
+    -- Add statut column (required by planification.py and of.py cancel logic)
+    ALTER TABLE IF EXISTS planning_production
+    ADD COLUMN IF NOT EXISTS statut VARCHAR(50) DEFAULT 'PLANIFIE';
+    
+    -- Update existing rows to have a valid status
+    UPDATE planning_production
+    SET statut = 'PLANIFIE'
+    WHERE statut IS NULL;
+    
     -- ========== PHASE 2: Users Table Schema Normalization ==========
     
     ALTER TABLE IF EXISTS users
@@ -67,6 +77,7 @@ def run_migration():
         print("    - demandes_achat")
         print("    - bons_commande")
         print("    - planning_production")
+        print("  ✓ Planning production status: statut column (default: 'PLANIFIE')")
         print("  ✓ Users schema (users table): email, pin_hash, operateur_id")
         print("  ✓ Username defaults applied to existing rows without usernames")
         return True
