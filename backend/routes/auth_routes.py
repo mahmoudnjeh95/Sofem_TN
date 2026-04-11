@@ -75,10 +75,12 @@ def list_users(db=Depends(get_db)):
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
 @log_database_operation(action="CREATE", entity_type="USER")
 def create_user(data: UserCreate, db=Depends(get_db), request: Request = None):
+    # Auto-generate username from prenom + nom if not provided
+    username = data.username or f"{data.prenom[0].lower()}.{data.nom.lower()}".replace(" ", "")
     uid = exe(db, """
         INSERT INTO users (username,email,nom,prenom,role,pin_hash,operateur_id,actif)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (data.username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, data.actif))
+    """, (username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, data.actif))
     return {"id": uid, "message": "Utilisateur créé"}
 
 
