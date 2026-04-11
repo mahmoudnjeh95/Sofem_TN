@@ -641,8 +641,8 @@ function renderUtilisateursTab() {
           <div class="fg"><label>PIN (4 chiffres) *</label>
             <input id="su-pin" type="password" maxlength="4" placeholder="••••"
               style="font-size:20px;letter-spacing:6px;text-align:center"></div>
-          <div class="fg" style="grid-column:1/-1"><label>Opérateur lié</label>
-            <select id="su-op"><option value="">— Aucun —</option></select>
+          <div class="fg" style="grid-column:1/-1"><label>Opérations Assignées</label>
+            <div id="su-ops-box" style="border:1px solid var(--border);border-radius:6px;padding:10px;max-height:150px;overflow-y:auto;background:var(--bg)"></div>
           </div>
         </div>
         <div style="display:flex;gap:.5rem;justify-content:flex-end">
@@ -655,7 +655,7 @@ function renderUtilisateursTab() {
       <div class="tw">
         <table>
           <thead><tr>
-            <th>Utilisateur</th><th>Rôle</th><th>Opérateur lié</th><th>Statut</th>
+            <th>Utilisateur</th><th>Rôle</th><th>Opérations</th><th>Statut</th>
             <th>PIN</th><th>Actions</th>
           </tr></thead>
           <tbody id="su-table"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
@@ -695,15 +695,25 @@ function renderUtilisateursTab() {
 
 async function loadSettingsUsers() {
   try {
-    const [users, ops] = await Promise.all([api('/api/auth/users'), api('/api/operateurs')]);
+    const [users, ops, optypes] = await Promise.all([
+      api('/api/auth/users'), 
+      api('/api/operateurs'),
+      api('/api/operation-types')
+    ]);
     _settingsUsers = users || [];
     _settingsOps   = ops   || [];
+    _settingsOptypes = optypes || [];
 
-    // Populate operator select in add form
-    const suOp = $('su-op');
-    if (suOp) {
-      suOp.innerHTML = '<option value="">— Aucun —</option>' +
-        _settingsOps.map(o => `<option value="${o.id}">${o.prenom} ${o.nom} (${o.specialite||'—'})</option>`).join('');
+    // Populate operations checkboxes in add form
+    const suOpsBox = $('su-ops-box');
+    if (suOpsBox) {
+      suOpsBox.innerHTML = (optypes||[]).map(op => `
+        <label style="display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;font-size:11px;background:var(--bg);border-radius:4px;margin-bottom:4px;border:1px solid var(--border)">
+          <input type="checkbox" value="${op.id}" class="su-opts-cb" style="cursor:pointer">
+          <strong>${op.nom}</strong>
+          ${op.description ? `<span style="color:var(--muted);font-size:10px">(${op.description})</span>` : ''}
+        </label>
+      `).join('');
     }
 
     const roleColors = { ADMIN:'b-admin', MANAGER:'b-manager', OPERATOR:'b-operator' };
@@ -715,7 +725,8 @@ async function loadSettingsUsers() {
     tbody.innerHTML = !_settingsUsers.length
       ? `<tr><td colspan="6" class="empty">Aucun utilisateur</td></tr>`
       : _settingsUsers.map(u => {
-        const op = _settingsOps.find(o => o.id === u.operateur_id);
+        const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
+        const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
         const rc = roleColors[u.role] || 'b-draft';
         const rl = roleLabels[u.role] || u.role;
         const init = (u.prenom?.[0]||'') + (u.nom?.[0]||'');
@@ -739,7 +750,7 @@ async function loadSettingsUsers() {
               <option value="ADMIN"    ${u.role==='ADMIN'   ?'selected':''}>Admin</option>
             </select>
           </td>
-          <td style="font-size:11px;color:var(--muted)">${op ? `${op.prenom} ${op.nom}` : '—'}</td>
+          <td style="font-size:11px;color:var(--muted)">${op_names || '—'}</td>
           <td>${u.actif
             ? '<span class="badge b-completed">ACTIF</span>'
             : '<span class="badge b-draft">INACTIF</span>'}</td>
@@ -768,7 +779,8 @@ function closeAddUserInline() {
   if (f) { f.style.display = 'none'; }
   ['su-prenom','su-nom','su-pin'].forEach(id => { const el=$(id); if(el) el.value=''; });
   if ($('su-role')) $('su-role').value = 'OPERATOR';
-  if ($('su-op'))   $('su-op').value   = '';
+  // Clear operation checkboxes
+  document.querySelectorAll('.su-opts-cb').forEach(cb => cb.checked = false);
 }
 
 async function saveSettingsUser() {
@@ -776,7 +788,9 @@ async function saveSettingsUser() {
   const nom    = $('su-nom')?.value?.trim();
   const pin    = $('su-pin')?.value?.trim();
   const role   = $('su-role')?.value;
-  const op_id  = $('su-op')?.value;
+  
+  // Get selected operations
+  const selectedOps = Array.from(document.querySelectorAll('.su-opts-cb:checked')).map(cb => parseInt(cb.value));
 
   if (!prenom || !nom) { toast('Prénom et nom requis','err'); return; }
   if (!pin || pin.length !== 4 || !/^\d{4}$/.test(pin)) {
@@ -785,7 +799,7 @@ async function saveSettingsUser() {
   try {
     await api('/api/auth/users','POST',{
       prenom, nom, role, pin,
-      operateur_id: op_id ? parseInt(op_id) : null
+      operations_ids: selectedOps  // Send operations directly
     });
     toast(`Utilisateur ${prenom} ${nom} créé ✓`);
     closeAddUserInline();

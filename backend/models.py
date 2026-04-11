@@ -13,6 +13,7 @@ class UserCreate(BaseModel):
     username: Optional[str] = None
     email: Optional[str] = None
     operateur_id: Optional[int] = None; actif: bool = True
+    operations_ids: Optional[List[int]] = None
 
 class UserUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
