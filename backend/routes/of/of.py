@@ -866,10 +866,9 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
     for bl in bls:
         exe(db, """
             UPDATE bons_livraison
-            SET statut='ANNULE', cancel_reason=%s,
-                cancelled_by=%s, cancelled_at=NOW()
+            SET statut='ANNULE', notes=%s
             WHERE id=%s
-        """, (cancel_reason, user_id, bl["id"]))
+        """, (cancel_reason, bl["id"]))
         log_activity(db, "CANCEL", "BL", bl["id"], bl["numero"],
                      user_id, user_nom, reason=cancel_reason,
                  changes_summary=f"BL {bl['numero']} annulé — OF {numero} annulé")
@@ -884,10 +883,9 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
     for pl in plans:
         exe(db, """
             UPDATE planning_production
-            SET statut='ANNULE', cancel_reason=%s,
-                cancelled_by=%s, cancelled_at=NOW()
+            SET statut='ANNULE'
             WHERE id=%s
-        """, (cancel_reason, user_id, pl["id"]))
+        """, (pl["id"],))
         log_activity(db, "CANCEL", "PLANNING", pl["id"], numero,
                      user_id, user_nom, reason=cancel_reason,
                      changes_summary=f"Créneau planning annulé — OF {numero} annulé")
@@ -902,10 +900,9 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
     for da in das:
         exe(db, """
             UPDATE demandes_achat
-            SET statut='REJECTED', cancel_reason=%s,
-                cancelled_by=%s, cancelled_at=NOW()
+            SET statut='REJECTED'
             WHERE id=%s
-        """, (cancel_reason, user_id, da["id"]))
+        """, (da["id"],))
         log_activity(db, "CANCEL", "DA", da["id"], da["da_numero"],
                      user_id, user_nom, reason=cancel_reason,
                      changes_summary=f"DA {da['da_numero']} annulée — OF {numero} annulé")
@@ -923,10 +920,9 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                 if bc["statut"] in ("DRAFT", "ENVOYE"):
                     exe(db, """
                         UPDATE bons_commande
-                        SET statut='ANNULE', cancel_reason=%s,
-                            cancelled_by=%s, cancelled_at=NOW()
+                        SET statut='ANNULE'
                         WHERE id=%s
-                    """, (cancel_reason, user_id, bc["id"]))
+                    """, (bc["id"],))
                     log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
                                  user_id, user_nom, reason=cancel_reason,
                                  changes_summary=f"BC {bc['bc_numero']} annulé — OF {numero} annulé")
