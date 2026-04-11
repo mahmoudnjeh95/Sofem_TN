@@ -1854,8 +1854,13 @@ window.pageLoaders = {
 
   // Apply user info to UI
   const uInfo = payload;
-  if ($('user-info'))  $('user-info').textContent  = uInfo.prenom ? `${uInfo.prenom} ${uInfo.nom}` : 'Admin';
-  if ($('role-badge')) $('role-badge').textContent = uInfo.role || 'ADMIN';
+  const userName = uInfo.prenom && uInfo.nom 
+    ? `${uInfo.prenom} ${uInfo.nom}` 
+    : (localStorage.getItem('prenom') && localStorage.getItem('nom')
+      ? `${localStorage.getItem('prenom')} ${localStorage.getItem('nom')}`
+      : 'Admin');
+  if ($('user-info'))  $('user-info').textContent  = userName;
+  if ($('role-badge')) $('role-badge').textContent = uInfo.role || localStorage.getItem('role') || 'ADMIN';
   if (uInfo.role === 'MANAGER') {
     const el = $('admin-only-nav');
     if (el) el.style.display = 'none';

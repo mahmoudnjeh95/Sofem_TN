@@ -3,12 +3,22 @@ let _dashOfs = [];
 
 async function loadDashboard() {
   try {
+    console.log('[Dashboard] Loading dashboard data...');
     const [dash, ofs, mats] = await Promise.all([
-      api('/api/dashboard'),
-      api('/api/of?limit=100'),
-      api('/api/materiaux')
+      api('/api/dashboard').catch(e => { console.error('[Dashboard API] Error:', e); return null; }),
+      api('/api/of?limit=100').catch(e => { console.error('[OF API] Error:', e); return []; }),
+      api('/api/materiaux').catch(e => { console.error('[Materials API] Error:', e); return []; })
     ]);
-    if (!dash) return;
+    
+    if (!dash) {
+      console.warn('[Dashboard] Dashboard API returned null/empty');
+      if ($('dash-ofs')) $('dash-ofs').innerHTML = empty(8);
+      if ($('dash-mats')) $('dash-mats').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem">API error loading dashboard</div>';
+      if ($('dash-chart')) $('dash-chart').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem">No dashboard data</div>';
+      return;
+    }
+    
+    console.log('[Dashboard] Data loaded successfully', { dash, ofsCount: ofs?.length || 0, matsCount: mats?.length || 0 });
     _dashOfs = ofs || [];
 
     // KPIs
