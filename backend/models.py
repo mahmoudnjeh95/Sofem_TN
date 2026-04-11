@@ -17,6 +17,8 @@ class UserCreate(BaseModel):
 class UserUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
     role: Optional[str]=None; pin: Optional[str]=None; actif: Optional[bool]=None
+    operateur_id: Optional[int]=None
+    operations_ids: Optional[List[int]]=None
 
 # ── ISO 9001 — CANCELLATION & AUDIT ───────────────────────
 

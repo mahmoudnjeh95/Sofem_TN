@@ -69,7 +69,7 @@ def me(user: dict = Depends(get_current_user)):
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 def list_users(db=Depends(get_db)):
-    return serialize(q(db, "SELECT id,nom,prenom,role,operateur_id,actif,created_at FROM users ORDER BY role,nom"))
+    return serialize(q(db, "SELECT id,nom,prenom,role,operateur_id,operations_ids,actif,created_at FROM users ORDER BY role,nom"))
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
@@ -93,9 +93,16 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), request: Request
     if data.role   is not None: fields.append("role=%s");     params.append(data.role)
     if data.pin    is not None: fields.append("pin_hash=%s"); params.append(hash_pin(data.pin))
     if data.actif  is not None: fields.append("actif=%s");    params.append(data.actif)
+    if data.operateur_id is not None: fields.append("operateur_id=%s"); params.append(data.operateur_id)
     if fields:
         params.append(uid)
         exe(db, f"UPDATE users SET {','.join(fields)} WHERE id=%s", params)
+    
+    # Handle operations assignment for operators
+    if data.operations_ids is not None and (data.role == "OPERATOR" or data.role is None):
+        ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
+        exe(db, "UPDATE users SET operations_ids=%s WHERE id=%s", (ops_json, uid))
+    
     return {"message": "Utilisateur mis à jour"}
 
 
