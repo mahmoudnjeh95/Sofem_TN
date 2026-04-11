@@ -90,6 +90,7 @@
     <div class="nav-item" data-p="settings">⚙️ Paramètres</div>
     <div class="nav-item" data-p="users">🔐 Utilisateurs</div>
     <div class="nav-item" data-p="op-types">⚙️ Opérations</div>
+    <div class="nav-item" data-p="activity-logs">📜 Journaux d'Activité</div>
   </div>
   <div class="sidebar-footer">SOFEM MES v6.0<br>SMARTMOVE · 2025</div>
 </nav>
@@ -1759,6 +1760,88 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
         <strong style="color:var(--text)">jamais réutilisé</strong>.
       </div>
     </div>
+
+<!-- ACTIVITY LOGS -->
+<div class="page" id="page-activity-logs" style="display:none">
+  <div class="sec-header">
+    <div>
+      <h1>📜 Journaux d'Activité Audit</h1>
+      <p>Suivi complet de toutes les modifications et opérations (ISO 9001)</p>
+    </div>
+  </div>
+
+  <div class="sec-content">
+    <!-- Filters -->
+    <div style="background:var(--bg-alt);border:1px solid var(--border);border-radius:6px;padding:1rem;margin-bottom:1.5rem">
+      <h3 style="margin-top:0">🔍 Filtres</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem">
+        <div class="fg">
+          <label>Type d'entité</label>
+          <select onchange="setActivityFilter('entity_type', this.value)" style="width:100%">
+            <option value="">Tous</option>
+            <option value="USER">Utilisateurs</option>
+            <option value="OPERATEUR">Opérateurs</option>
+            <option value="MACHINE">Machines</option>
+            <option value="MAINTENANCE">Maintenance</option>
+            <option value="CONTROLE_QC">Contrôle Qualité</option>
+            <option value="NON_CONFORMITE">Non-Conformités</option>
+            <option value="MATERIAU">Matériaux</option>
+            <option value="CLIENT">Clients</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>Type d'action</label>
+          <select onchange="setActivityFilter('action', this.value)" style="width:100%">
+            <option value="">Tous</option>
+            <option value="CREATE">Créer</option>
+            <option value="UPDATE">Modifier</option>
+            <option value="DELETE">Supprimer</option>
+            <option value="CANCEL">Annuler</option>
+            <option value="LOGIN">Connexion</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>Dernières N heures</label>
+          <select onchange="setActivityFilter('hours', parseInt(this.value))" style="width:100%">
+            <option value="1">1 heure</option>
+            <option value="24" selected>24 heures</option>
+            <option value="168">7 jours</option>
+            <option value="720">30 jours</option>
+            <option value="8760">1 année</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>&nbsp;</label>
+          <button class="btn" onclick="clearActivityFilters()" style="width:100%;background:var(--muted);color:white">Réinitialiser filtres</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Statistics -->
+    <div id="activity-stats" style="background:var(--bg-alt);border:1px solid var(--border);border-radius:6px;padding:1rem;margin-bottom:1.5rem"></div>
+
+    <!-- Activity Logs Table -->
+    <div style="overflow-x:auto">
+      <div id="activity-logs-info" style="font-size:12px;margin-bottom:0.5rem;color:var(--muted)">Total: — | Affichage: —</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px">
+        <thead style="background:var(--bg-alt);border:1px solid var(--border)">
+          <tr>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Date/Heure</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Action</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Entité</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Document/ID</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Utilisateur</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--border)">Résumé des changements</th>
+            <th style="padding:8px;text-align:center;border:1px solid var(--border)">Détails</th>
+          </tr>
+        </thead>
+        <tbody id="activity-logs-table" style="border:1px solid var(--border)">
+          <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--muted)">Chargement...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-cancel')">
         Garder le document
@@ -1795,6 +1878,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/operation_types.js"></script>
 <script src="/admin/js/settings.js"></script>
 <script src="/admin/js/reports.js"></script>
+<script src="/admin/js/activity-logs.js"></script>
 <script src="/admin/js/monitor.js"></script>
 <script src="/admin/js/notifications.js"></script>
 <script src="/admin/js/export.js"></script>
