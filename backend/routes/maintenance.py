@@ -167,6 +167,26 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         if data.statut in ("EN_COURS",):
             exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (data.machine_id,))
         
+        # Log the activity
+        user_id = user.get("id") if user else None
+        user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+        log_activity(
+            conn, "CREATE", "MAINTENANCE", oid, om_num,
+            user_id, user_nom,
+            new_value={
+                "type_maintenance": data.type_maintenance,
+                "machine_id": data.machine_id,
+                "titre": data.titre,
+                "priorite": data.priorite,
+                "statut": data.statut,
+                "technicien_id": data.technicien_id,
+                "date_planifiee": data.date_planifiee,
+                "duree_estimee": data.duree_estimee,
+                "cout_estime": data.cout_estime
+            },
+            changes_summary=f"Ordre de maintenance {om_num} créé - Priorité: {data.priorite}, Type: {data.type_maintenance}"
+        )
+        
         return {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
     except Exception as e:
         print(f"❌ Create maintenance error: {e}")
@@ -178,6 +198,11 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
 @router.put("/{oid}")
 @log_with_data(action="UPDATE", entity_type="MAINTENANCE", entity_id_param="oid")
 def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+    # Get old values for logging
+    old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
+    if not old_om:
+        raise HTTPException(404, "OM non trouvée")
+    
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s")
@@ -186,6 +211,7 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
         raise HTTPException(400, "Aucune donnée")
     vals.append(oid)
     exe(conn, f"UPDATE ordres_maintenance SET {','.join(fields)} WHERE id=%s", vals)
+    
     # Sync machine status
     om = q(conn, "SELECT machine_id, statut FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
     if om:
@@ -193,6 +219,18 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
             exe(conn, "UPDATE machines SET statut='OPERATIONNELLE' WHERE id=%s", (om["machine_id"],))
         elif data.statut == "EN_COURS":
             exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (om["machine_id"],))
+    
+    # Log the activity
+    user_id = user.get("id") if user else None
+    user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+    log_activity(
+        conn, "UPDATE", "MAINTENANCE", oid, old_om.get("om_numero"),
+        user_id, user_nom,
+        old_value={"statut": old_om.get("statut"), "priorite": old_om.get("priorite")},
+        new_value=data.dict(exclude_none=True),
+        changes_summary=f"OM {old_om.get('om_numero')} mise à jour"
+    )
+    
     return {"message": "Ordre mis à jour"}
 
 
@@ -279,6 +317,15 @@ def cancel_maintenance(
         table="ordres_maintenance",
         doc_id=oid,
         reason=data.reason
+    )
+    
+    # Log the OM cancellation
+    log_activity(
+        conn, "CANCEL", "MAINTENANCE", oid, numero,
+        user_id, user_nom,
+        old_value={"statut": om.get("statut")},
+        new_value={"statut": "ANNULE"},
+        changes_summary=f"OM {numero} annulé - Raison: {data.reason}"
     )
 
     # If machine was in maintenance because of this order,

@@ -4,8 +4,8 @@ SMARTMOVE · Mahmoud Njeh
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize
-from auth import require_any_role, require_manager_or_admin
+from database import get_db, q, exe, serialize, log_activity
+from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
 from datetime import date
@@ -44,6 +44,25 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
     """, (cq_num, data.of_id, data.type_controle, data.operateur_id,
           data.date_controle, data.statut, data.quantite_controlee,
           data.quantite_conforme, data.quantite_rebut, data.notes))
+    
+    # Log the activity
+    user_id = user.get("id") if user else None
+    user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+    log_activity(
+        conn, "CREATE", "CONTROLE_QC", cid, cq_num,
+        user_id, user_nom,
+        new_value={
+            "type_controle": data.type_controle,
+            "operateur_id": data.operateur_id,
+            "of_id": data.of_id,
+            "statut": data.statut,
+            "quantite_controlée": data.quantite_controlee,
+            "quantite_conforme": data.quantite_conforme,
+            "quantite_rebut": data.quantite_rebut
+        },
+        changes_summary=f"Contrôle qualité {cq_num} créé"
+    )
+    
     return {"id": cid, "cq_numero": cq_num, "message": "Contrôle créé"}
 
 
@@ -52,6 +71,12 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
 def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Map Pydantic field names to actual DB column names (accent in DB column)
     FIELD_MAP = {"quantite_controlee": "quantite_controlée"}
+    
+    # Get old values for logging
+    old_cq = q(conn, "SELECT cq_numero, statut, quantite_controlée, quantite_conforme, quantite_rebut FROM controles_qualite WHERE id=%s", (cid,), fetch_one=True)
+    if not old_cq:
+        raise HTTPException(404, "Contrôle non trouvé")
+    
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         db_col = FIELD_MAP.get(f, f)
@@ -61,6 +86,18 @@ def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends
         raise HTTPException(400, "Aucune donnée")
     vals.append(cid)
     exe(conn, f"UPDATE controles_qualite SET {','.join(fields)} WHERE id=%s", vals)
+    
+    # Log the activity
+    user_id = user.get("id") if user else None
+    user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+    log_activity(
+        conn, "UPDATE", "CONTROLE_QC", cid, old_cq.get("cq_numero"),
+        user_id, user_nom,
+        old_value={"statut": old_cq.get("statut"), "quantite_controlée": old_cq.get("quantite_controlée"), "quantite_conforme": old_cq.get("quantite_conforme")},
+        new_value=data.dict(exclude_none=True),
+        changes_summary=f"Contrôle qualité {old_cq.get('cq_numero')} mis à jour"
+    )
+    
     return {"message": "Contrôle mis à jour"}
 
 
@@ -93,6 +130,24 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
     """, (nc_num, data.cq_id, data.of_id, data.type_defaut, data.description,
           data.gravite, data.action_corrective, data.responsable_id))
+    
+    # Log the activity
+    user_id = user.get("id") if user else None
+    user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+    log_activity(
+        conn, "CREATE", "NON_CONFORMITE", nid, nc_num,
+        user_id, user_nom,
+        new_value={
+            "type_defaut": data.type_defaut,
+            "description": data.description,
+            "severite": data.gravite,
+            "cq_id": data.cq_id,
+            "of_id": data.of_id,
+            "responsable_id": data.responsable_id
+        },
+        changes_summary=f"Non-conformité {nc_num} créée - Sévérité: {data.gravite}"
+    )
+    
     return {"id": nid, "nc_numero": nc_num, "message": "Non-conformité créée"}
 
 
@@ -101,6 +156,12 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
 def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Map Pydantic field names to DB columns
     FIELD_MAP = {"gravite": "severite", "statut": "resultat"}
+    
+    # Get old values for logging
+    old_nc = q(conn, "SELECT nc_numero, severite, resultat FROM non_conformites WHERE id=%s", (nid,), fetch_one=True)
+    if not old_nc:
+        raise HTTPException(404, "NC non trouvée")
+    
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         db_col = FIELD_MAP.get(f, f)
@@ -110,6 +171,18 @@ def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(requi
         raise HTTPException(400, "Aucune donnée")
     vals.append(nid)
     exe(conn, f"UPDATE non_conformites SET {','.join(fields)} WHERE id=%s", vals)
+    
+    # Log the activity
+    user_id = user.get("id") if user else None
+    user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+    log_activity(
+        conn, "UPDATE", "NON_CONFORMITE", nid, old_nc.get("nc_numero"),
+        user_id, user_nom,
+        old_value={"severite": old_nc.get("severite"), "resultat": old_nc.get("resultat")},
+        new_value=data.dict(exclude_none=True),
+        changes_summary=f"NC {old_nc.get('nc_numero')} mise à jour"
+    )
+    
     return {"message": "NC mise à jour"}
 
 
