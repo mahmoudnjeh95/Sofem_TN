@@ -42,7 +42,7 @@ def get_of_full(db, of_id):
         SELECT op.id, op.of_id, op.ordre, op.nom as operation_nom, op.statut,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
                m.id machine_id, m.nom machine_nom, m.code machine_code,
-               COALESCE(string_agg(DISTINCT (o2.prenom || ' ' || o2.nom) ORDER BY (o2.prenom || ' ' || o2.nom)), '') operateurs_noms
+               COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom) ORDER BY (o2.prenom || ' ' || o2.nom)), ', '), '') operateurs_noms
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
