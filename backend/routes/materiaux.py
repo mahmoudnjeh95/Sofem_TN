@@ -91,7 +91,7 @@ def mouvement_stock(data: MouvementCreate, request: Request,
         user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         old_value     = {"stock": avant},
         new_value     = {"stock": apres, "type": data.type, "quantite": data.quantite},
-        detail        = f"{data.type} {data.quantite} — {mat.get('nom')} ({avant}→{apres})",
+        changes_summary = f"{data.type} {data.quantite} — {mat.get('nom')} ({avant}→{apres})",
         ip_address    = request.client.host if request.client else None,
     )
     return {"message": "Mouvement enregistré", "stock_avant": avant, "stock_apres": apres}
