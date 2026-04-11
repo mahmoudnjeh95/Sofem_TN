@@ -31,6 +31,7 @@ from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
 from routes.facture      import router as facture_router
 from routes.operateurs   import router as operateurs_router
+from routes.operator_dashboard import router as operator_dashboard_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
 from routes.achats_list  import router as achats_list_router
@@ -117,6 +118,7 @@ app.include_router(op_types_router)
 app.include_router(settings_router)
 app.include_router(facture_router)
 app.include_router(operateurs_router)
+app.include_router(operator_dashboard_router)
 app.include_router(bl_router)
 app.include_router(materiaux_router)
 app.include_router(achats_list_router)

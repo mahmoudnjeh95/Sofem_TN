@@ -1,0 +1,278 @@
+"""SOFEM MES v6.0 — Enhanced Operator Dashboard
+Real-time alerts, task timelines, materials, and messaging for operators
+"""
+
+import logging
+from fastapi import APIRouter, Depends, HTTPException
+from database import get_db, q, exe, serialize
+from auth import require_any_role, get_current_user
+from datetime import datetime, timedelta
+
+logger = logging.getLogger("sofem-operator-dashboard")
+router = APIRouter(prefix="/api/dashboard/operator", tags=["operator-dashboard"])
+
+
+# ── ALERTS: Real-time critical information ────────────────
+@router.get("/{opId}/alerts", dependencies=[Depends(require_any_role)])
+def get_operator_alerts(opId: int, db=Depends(get_db)):
+    """
+    Real-time alerts for operator:
+    - Stock warnings (materials low/missing)
+    - Schedule warnings (overdue tasks)
+    - Machine issues (breakdowns)
+    - Quality alerts (defects on recent work)
+    """
+    alerts = []
+
+    try:
+        # 1️⃣ STOCK ALERTS: Materials needed for my current tasks
+        # Get current tasks assigned to this operator
+        current_tasks = q(db, """
+            SELECT o.id, o.numero, o.date_echeance, p.nom produit_nom
+            FROM ordres_fabrication o
+            JOIN produits p ON p.id = o.produit_id
+            WHERE o.operateur_id = %s
+            AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+            ORDER BY o.date_echeance ASC
+            LIMIT 5
+        """, (opId,))
+
+        for task in current_tasks or []:
+            # Get materials needed for this order (from BOM)
+            materials = q(db, """
+                SELECT m.id, m.nom materiau_nom, m.unite, 
+                       (b.quantite_par_unite * o.quantite) quantite_needed,
+                       m.stock_actuel
+                FROM bom b
+                JOIN materiaux m ON m.id = b.materiau_id
+                JOIN ordres_fabrication o ON o.produit_id = b.produit_id
+                WHERE o.id = %s
+            """, (task['id'],))
+
+            for mat in materials or []:
+                qty_available = mat.get('stock_actuel', 0) or 0
+                qty_needed = mat.get('quantite_needed', 0) or 0
+
+                if qty_available < qty_needed:
+                    severity = 'CRITICAL' if qty_available == 0 else 'WARNING'
+                    alerts.append({
+                        'type': 'STOCK_WARNING',
+                        'severity': severity,
+                        'message': f"Stock insuffisant: {mat['materiau_nom']} ({qty_available:.1f}/{qty_needed:.1f} {mat['unite']})",
+                        'task_numero': task['numero'],
+                        'timestamp': datetime.now().isoformat()
+                    })
+
+        # 2️⃣ SCHEDULE ALERTS: Overdue or urgent tasks
+        now = datetime.now()
+        overdue_tasks = q(db, """
+            SELECT o.numero, o.date_echeance, o.priorite
+            FROM ordres_fabrication o
+            WHERE o.operateur_id = %s
+            AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+            AND COALESCE(o.date_echeance::timestamp, NOW()) < NOW()
+        """, (opId,))
+
+        for task in overdue_tasks or []:
+            hours_overdue = (now - task['date_echeance'].replace(tzinfo=None).replace(time=datetime.min.time())).total_seconds() / 3600 if task['date_echeance'] else 0
+            alerts.append({
+                'type': 'SCHEDULE_OVERDUE',
+                'severity': 'CRITICAL' if hours_overdue > 2 else 'WARNING',
+                'message': f"Tâche en retard: {task['numero']} ({int(hours_overdue)}h de retard)",
+                'task_numero': task['numero'],
+                'timestamp': datetime.now().isoformat()
+            })
+
+        # 3️⃣ MATERIAL STOCK LOW (Global alerts)
+        low_stock = q(db, """
+            SELECT id, nom, code, stock_actuel, stock_minimum
+            FROM materiaux
+            WHERE stock_actuel < stock_minimum
+            AND stock_actuel > 0
+            LIMIT 3
+        """)
+
+        for mat in low_stock or []:
+            alerts.append({
+                'type': 'STOCK_LOW',
+                'severity': 'WARNING',
+                'message': f"Stock faible: {mat['nom']} ({mat['stock_actuel']:.1f} < {mat['stock_minimum']:.1f})",
+                'timestamp': datetime.now().isoformat()
+            })
+
+        # 4️⃣ QUALITY ALERTS: Recent defects (placeholder - adjust based on your schema)
+        # This requires a quality/defects table if it exists
+        
+    except Exception as e:
+        logger.warning(f"Error fetching alerts for operator {opId}: {e}")
+
+    return {
+        'alerts': sorted(alerts, key=lambda x: {'CRITICAL': 0, 'WARNING': 1, 'INFO': 2}.get(x.get('severity', 'INFO')), reverse=True)[:10],
+        'total': len(alerts),
+        'timestamp': datetime.now().isoformat()
+    }
+
+
+# ── TASK TIMELINE: Smart task organization ────────────────
+@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_any_role)])
+def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
+    """
+    Tasks organized by: URGENCY (< 2h, TODAY, THIS WEEK) → then by STATUS
+    """
+    now = datetime.now()
+    now_plus_2h = now + timedelta(hours=2)
+    today_end = now.replace(hour=23, minute=59, second=59)
+    week_end = now + timedelta(days=7)
+
+    tasks = q(db, """
+        SELECT o.id, o.numero, o.date_echeance, o.priorite, p.nom produit_nom,
+               o.quantite,
+               COUNT(ep.id)::int total_steps,
+               SUM(CASE WHEN ep.statut = 'COMPLETED' THEN 1 ELSE 0 END)::int done_steps
+        FROM ordres_fabrication o
+        JOIN produits p ON p.id = o.produit_id
+        LEFT JOIN etapes_production ep ON ep.of_id = o.id
+        WHERE o.operateur_id = %s
+        AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+        GROUP BY o.id, o.numero, o.date_echeance, o.priorite, p.nom, o.quantite
+        ORDER BY o.date_echeance ASC, o.priorite = 'URGENT' DESC
+    """, (opId,))
+
+    urgent, today, week = [], [], []
+
+    for task in tasks or []:
+        due = task['date_echeance']
+        total = task['total_steps'] or 1
+        done = task['done_steps'] or 0
+        pct = int((done / total * 100)) if total > 0 else 0
+        
+        task_obj = {
+            'id': task['id'],
+            'numero': task['numero'],
+            'product': task['produit_nom'],
+            'due_at': due.isoformat() if due else datetime.now().isoformat(),
+            'priority': task['priorite'],
+            'progress': f"{done}/{total}",
+            'progress_pct': pct,
+            'status': 'IN_PROGRESS' if done > 0 else 'PENDING'
+        }
+
+        if due and due <= now_plus_2h:
+            urgent.append(task_obj)
+        elif due and due <= today_end:
+            today.append(task_obj)
+        elif due and due <= week_end:
+            week.append(task_obj)
+
+    return {
+        'urgent': urgent,
+        'today': today,
+        'this_week': week,
+        'timestamp': datetime.now().isoformat()
+    }
+
+
+# ── MATERIALS: For current task ────────────────────────────
+@router.get("/{opId}/material-status", dependencies=[Depends(require_any_role)])
+def get_operator_materials(opId: int, db=Depends(get_db)):
+    """
+    Materials needed for operator's current task (most urgent)
+    """
+    current_task = q(db, """
+        SELECT o.id, o.numero, o.produit_id
+        FROM ordres_fabrication o
+        WHERE o.operateur_id = %s
+        AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+        ORDER BY o.date_echeance ASC
+        LIMIT 1
+    """, (opId,), fetch_one=True)
+
+    materials = []
+    if current_task:
+        mats = q(db, """
+            SELECT m.id, m.nom, m.unite, 
+                   (b.quantite_par_unite * o.quantite) quantite_needed,
+                   m.stock_actuel
+            FROM bom b
+            JOIN materiaux m ON m.id = b.materiau_id
+            JOIN ordres_fabrication o ON o.produit_id = b.produit_id
+            WHERE o.id = %s
+        """, (current_task['id'],))
+
+        for mat in mats or []:
+            available = mat.get('stock_actuel', 0) or 0
+            needed = mat.get('quantite_needed', 0) or 0
+            status = 'OK' if available >= needed else ('LOW' if available > 0 else 'MISSING')
+
+            materials.append({
+                'name': mat['nom'],
+                'unit': mat['unite'],
+                'needed': f"{needed:.1f}",
+                'available': f"{available:.1f}",
+                'status': status
+            })
+
+    return {
+        'current_task': current_task['numero'] if current_task else None,
+        'materials': materials,
+        'timestamp': datetime.now().isoformat()
+    }
+
+
+# ── MESSAGES: Task comments and communications ─────────────
+@router.get("/{opId}/messages", dependencies=[Depends(require_any_role)])
+def get_operator_messages(opId: int, db=Depends(get_db)):
+    """
+    Recent comments, messages, and task handover notes from audit log
+    """
+    # Using audit_log if available, otherwise return empty
+    try:
+        msgs = q(db, """
+            SELECT id, timestamp_utc as created_at, user_nom, action_type,
+                   entity_numero, detail, changes_summary
+            FROM audit_log
+            WHERE (user_role IN ('SUPERVISOR', 'MANAGER') OR detail LIKE %s)
+            ORDER BY timestamp_utc DESC
+            LIMIT 20
+        """, (f'%{opId}%',))
+    except:
+        msgs = []
+
+    messages = []
+    for msg in msgs or []:
+        messages.append({
+            'id': msg.get('id', 0),
+            'from': msg.get('user_nom', 'System'),
+            'type': msg.get('action_type', 'INFO'),
+            'task': msg.get('entity_numero', 'N/A'),
+            'message': msg.get('detail') or msg.get('changes_summary', ''),
+            'timestamp': msg.get('created_at').isoformat() if msg.get('created_at') else datetime.now().isoformat()
+        })
+
+    return {
+        'messages': messages,
+        'total': len(messages),
+        'timestamp': datetime.now().isoformat()
+    }
+
+
+# ── POST MESSAGE: Operator can send messages/requests ──────
+@router.post("/{opId}/message", dependencies=[Depends(require_any_role)])
+def post_operator_message(opId: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """
+    Operator sends message: help request, issue report, etc.
+    """
+    try:
+        msg_type = data.get('type', 'REQUEST')  # REQUEST, ISSUE, HELP, OTHER
+        content = data.get('message', '')
+        task_id = data.get('task_id')
+
+        exe(db, """
+            INSERT INTO audit_log (user_id, user_nom, user_role, action_type, entity_type, detail, application_module)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (user.get('user_id', 0), user.get('nom', 'Unknown'), user.get('role', 'operator'), f'OPERATOR_{msg_type}', 'OPERATOR', content, 'OPERATOR_MESSAGE'))
+
+        return {'status': 'sent', 'message': 'Message sent to supervisor'}
+    except Exception as e:
+        logger.error(f"Error posting message: {e}")
+        raise HTTPException(500, str(e))
