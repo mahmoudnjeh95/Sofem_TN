@@ -30,35 +30,59 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
                 LEFT JOIN operateurs o ON o.id = om.technicien_id
                 ORDER BY om.created_at DESC
             """)
+            return serialize(rows)
         except Exception as schema_err:
             # Fallback to minimal schema (PostgreSQL deployment schema)
             print(f"⚠️  Using fallback schema (columns missing): {schema_err}")
-            rows = q(conn, """
-                SELECT 
-                    om.id, 
-                    COALESCE(om.om_numero, 'OM-' || EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(om.id::text, 4, '0')) as om_numero,
-                    om.type_maintenance, 
-                    COALESCE(om.titre, om.description, 'Maintenance') as titre,
-                    om.description,
-                    'NORMAL' as priorite,
-                    om.statut, 
-                    om.date_planifiee, 
-                    0 as duree_estimee,
-                    om.machine_id, 
-                    om.technicien_id, 
-                    CURRENT_TIMESTAMP as created_at, 
-                    CURRENT_TIMESTAMP as updated_at,
-                    m.nom as machine_nom, 
-                    m.code as machine_code, 
-                    m.atelier,
-                    o.nom as technicien_nom, 
-                    o.prenom as technicien_prenom
-                FROM ordres_maintenance om
-                LEFT JOIN machines m ON m.id = om.machine_id
-                LEFT JOIN operateurs o ON o.id = om.technicien_id
-                ORDER BY om.id DESC
-            """)
-        return serialize(rows)
+            
+            # First try simple query without JOINs to get the data
+            try:
+                rows = q(conn, """
+                    SELECT 
+                        om.id, 
+                        COALESCE(om.om_numero, 'OM-' || EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(om.id::text, 4, '0')) as om_numero,
+                        om.type_maintenance, 
+                        COALESCE(om.titre, om.description, 'Maintenance') as titre,
+                        om.description,
+                        'NORMAL' as priorite,
+                        om.statut, 
+                        om.date_planifiee, 
+                        0 as duree_estimee,
+                        om.machine_id, 
+                        om.technicien_id, 
+                        CURRENT_TIMESTAMP as created_at, 
+                        CURRENT_TIMESTAMP as updated_at
+                    FROM ordres_maintenance om
+                    ORDER BY om.id DESC LIMIT 100
+                """)
+                
+                # Now try to enrich with machine/operator names
+                try:
+                    enriched = []
+                    for row in rows:
+                        machine_info = q(conn, "SELECT nom, code, atelier FROM machines WHERE id=%s", (row['machine_id'],), fetch_one=True) if row['machine_id'] else None
+                        op_info = q(conn, "SELECT nom, prenom FROM operateurs WHERE id=%s", (row['technicien_id'],), fetch_one=True) if row['technicien_id'] else None
+                        
+                        row['machine_nom'] = machine_info['nom'] if machine_info else None
+                        row['machine_code'] = machine_info['code'] if machine_info else None
+                        row['atelier'] = machine_info['atelier'] if machine_info else None
+                        row['technicien_nom'] = op_info['nom'] if op_info else None
+                        row['technicien_prenom'] = op_info['prenom'] if op_info else None
+                        enriched.append(row)
+                    rows = enriched
+                except Exception as e:
+                    print(f"⚠️  Could not enrich with machine/operator info: {e}")
+                    # Return rows as-is without enrichment
+                    pass
+                
+                return serialize(rows)
+            except Exception as fallback_err:
+                print(f"❌ Fallback query also failed: {fallback_err}")
+                import traceback
+                traceback.print_exc()
+                # Return empty list
+                return []
+                
     except Exception as e:
         print(f"❌ Maintenance list error: {e}")
         import traceback

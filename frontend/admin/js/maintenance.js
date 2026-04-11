@@ -1,6 +1,6 @@
 // ── maintenance.js ─────────────────────────────────────────
 
-// Populate maintenance form dropdowns with machines and operators
+let _maintenanceOMs = [];  // Store OMs globally for calendar// Populate maintenance form dropdowns with machines and operators
 async function populateMaintenanceForm() {
   try {
     const [machines, ops] = await Promise.all([
@@ -55,6 +55,9 @@ async function loadMaintenance(){
     }
     
     console.log('[Maintenance] Data loaded successfully', { omsCount: oms?.length || 0, statsCount: statsValid ? 1 : 0 });
+
+    // Store OMs globally for calendar rendering
+    _maintenanceOMs = oms || [];
 
     $('maintenance-kpis').innerHTML=`
       <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${statsValid.total}</div></div>
@@ -144,4 +147,125 @@ async function openMaintenanceModal() {
   $('om-desc').value = '';
   // Open modal
   openModal('modal-maintenance');
+}
+
+// Toggle between table and calendar view
+let _maintenanceView = 'table'; // 'table' or 'calendar'
+function toggleMaintenanceView() {
+  _maintenanceView = _maintenanceView === 'table' ? 'calendar' : 'table';
+  
+  if (_maintenanceView === 'table') {
+    $('maintenance-table-view').style.display = 'block';
+    $('maintenance-calendar-view').style.display = 'none';
+  } else {
+    $('maintenance-table-view').style.display = 'none';
+    $('maintenance-calendar-view').style.display = 'block';
+    renderMaintenanceCalendar();
+  }
+}
+
+// Render maintenance calendar
+async function renderMaintenanceCalendar() {
+  try {
+    // Use cached OMs or fetch
+    let oms = _maintenanceOMs;
+    if (!oms || oms.length === 0) {
+      oms = await api('/api/maintenance').catch(e => { console.error('[Maintenance Cal] Error:', e); return []; });
+    }
+    
+    if (!oms || !Array.isArray(oms)) {
+      $('maintenance-calendar').innerHTML = '<div style="color:var(--muted);padding:1rem;text-align:center">Pas de données OMs</div>';
+      return;
+    }
+    
+    const cal = $('maintenance-calendar');
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const daysInMonth = lastDay.getDate();
+    const startingDayOfWeek = firstDay.getDay();
+    
+    const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+    const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+    
+    // Create calendar grid
+    let html = `<div style="max-width:100%;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <h2 style="margin:0">${monthNames[month]} ${year}</h2>
+        <button class="fbtn" onclick="prevMonth()" style="padding:4px 8px">◀</button>
+        <button class="fbtn" onclick="nextMonth()" style="padding:4px 8px">▶</button>
+      </div>
+      <table style="width:100%;border-collapse:collapse">
+        <thead><tr>`;
+    
+    // Day headers
+    for (let day of dayNames) {
+      html += `<th style="padding:8px;background:var(--bg3);border:1px solid var(--border);font-weight:600;font-size:12px">${day}</th>`;
+    }
+    html += `</tr></thead><tbody><tr>`;
+    
+    // Empty cells before first day
+    for (let i = 0; i < startingDayOfWeek; i++) {
+      html += `<td style="height:80px;border:1px solid var(--border);background:var(--bg3)"></td>`;
+    }
+    
+    // Days of month
+    let currentCell = startingDayOfWeek;
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayOMs = oms.filter(om => om.date_planifiee === dateStr);
+      
+      const tMap = { PREVENTIVE: '🛡️', CORRECTIVE: '🔨', URGENCE: '🚨' };
+      const pMap = { URGENT: 'red', HAUTE: 'orange', NORMAL: 'blue', BASSE: 'gray' };
+      
+      html += `<td style="height:80px;border:1px solid var(--border);padding:4px;vertical-align:top;background:var(--bg2);cursor:pointer;overflow:hidden" 
+        onclick="showDayMaintenance('${dateStr}', '${dayOMs.length}')">
+        <div style="font-weight:600;font-size:12px;margin-bottom:2px">${day}</div>
+        ${dayOMs.length > 0 ? `
+          <div style="font-size:10px;max-height:60px;overflow-y:auto">
+            ${dayOMs.slice(0, 3).map(om => `
+              <div style="background:var(--${pMap[om.priorite] || 'blue'});color:white;padding:2px 4px;margin:1px 0;border-radius:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                ${tMap[om.type_maintenance] || ''} ${om.om_numero || '?'}
+              </div>
+            `).join('')}
+            ${dayOMs.length > 3 ? `<div style="font-size:9px;color:var(--muted);margin-top:2px">+${dayOMs.length - 3} plus</div>` : ''}
+          </div>
+        ` : ''}
+      </td>`;
+      
+      currentCell++;
+      if (currentCell % 7 === 0 && day < daysInMonth) {
+        html += `</tr><tr>`;
+      }
+    }
+    
+    // Fill remaining cells
+    while (currentCell % 7 !== 0) {
+      html += `<td style="height:80px;border:1px solid var(--border);background:var(--bg3)"></td>`;
+      currentCell++;
+    }
+    
+    html += `</tr></tbody></table></div>`;
+    cal.innerHTML = html;
+  } catch(e) {
+    console.error('[Maintenance Calendar] Error:', e);
+    $('maintenance-calendar').innerHTML = '<div style="color:red;padding:1rem">Erreur lors du rendu du calendrier</div>';
+  }
+}
+
+function showDayMaintenance(dateStr, count) {
+  if (count === '0') return;
+  alert(`OMs pour le ${dateStr}: ${count} ordre(s)`);
+}
+
+function prevMonth() {
+  // TODO: Navigate to previous month
+  alert('Navigation mois non implémentée - Sera disponible bientôt');
+}
+
+function nextMonth() {
+  // TODO: Navigate to next month
+  alert('Navigation mois non implémentée - Sera disponible bientôt');
 }

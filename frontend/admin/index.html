@@ -394,9 +394,17 @@
 <div class="page" id="page-maintenance">
   <div class="sec-header"><span class="sec-title">🔧 Ordres de Maintenance</span>
     <button class="btn" onclick="openMaintenanceModal()">+ Nouvel Ordre</button>
+    <button class="fbtn" onclick="toggleMaintenanceView()" title="Basculer vue">📅 / 📋</button>
   </div>
   <div class="kpi-grid" id="maintenance-kpis"></div>
-  <div class="card mt"><div id="maintenance-table"></div></div>
+  <div class="card mt" id="maintenance-view-container">
+    <div id="maintenance-table-view" style="display:block">
+      <div id="maintenance-table"></div>
+    </div>
+    <div id="maintenance-calendar-view" style="display:none">
+      <div id="maintenance-calendar" style="background:var(--bg2);padding:1rem;border-radius:4px;min-height:500px"></div>
+    </div>
+  </div>
 </div>
 
 <!-- PLANIFICATION -->
