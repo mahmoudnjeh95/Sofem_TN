@@ -27,27 +27,37 @@ async function populateMaintenanceForm() {
 }
 
 async function loadMaintenance(){
-  const [oms, stats, machines, ops] = await Promise.all([
-    api('/api/maintenance'),
-    api('/api/maintenance/stats/overview'),
-    api('/api/machines'),
-    api('/api/operateurs')
-  ]);
-  if(!oms||!stats) return;
+  try {
+    console.log('[Maintenance] Loading maintenance data...');
+    const [oms, stats, machines, ops] = await Promise.all([
+      api('/api/maintenance').catch(e => { console.error('[Maintenance API] Error:', e); return null; }),
+      api('/api/maintenance/stats/overview').catch(e => { console.error('[Maintenance Stats API] Error:', e); return null; }),
+      api('/api/machines').catch(e => { console.error('[Machines API] Error:', e); return []; }),
+      api('/api/operateurs').catch(e => { console.error('[Operateurs API] Error:', e); return []; })
+    ]);
+    
+    if(!oms||!stats) {
+      console.warn('[Maintenance] Missing required data:', { oms: !!oms, stats: !!stats });
+      if ($('maintenance-kpis')) $('maintenance-kpis').innerHTML = '<div style="color:var(--muted);padding:1rem">Erreur lors du chargement des données</div>';
+      if ($('maintenance-table')) $('maintenance-table').innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Impossible charger les OMs</td></tr>';
+      return;
+    }
+    
+    console.log('[Maintenance] Data loaded successfully', { omsCount: oms?.length || 0, statsCount: stats ? 1 : 0 });
 
-  $('maintenance-kpis').innerHTML=`
-    <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${stats.total}</div></div>
-    <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${stats.en_cours}</div></div>
-    <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${stats.planifies}</div></div>
-    <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${stats.urgences}</div></div>
-    <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(stats.cout_total).toFixed(3)}</div></div>
-  `;
+    $('maintenance-kpis').innerHTML=`
+      <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${stats.total}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${stats.en_cours}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${stats.planifies}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${stats.urgences}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(stats.cout_total).toFixed(3)}</div></div>
+    `;
 
-  // Populate form dropdowns
-  await populateMaintenanceForm();
+    // Populate form dropdowns
+    await populateMaintenanceForm();
 
-  const pMap={BASSE:'b-low',NORMAL:'b-normal',HAUTE:'b-high',URGENT:'b-urgent'};
-  const sMap={PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
+    const pMap={BASSE:'b-low',NORMAL:'b-normal',HAUTE:'b-high',URGENT:'b-urgent'};
+    const sMap={PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
   const tMap={PREVENTIVE:'🛡️',CORRECTIVE:'🔨',URGENCE:'🚨'};
   $('maintenance-table').innerHTML=`
     <table><thead><tr><th>N°</th><th>Type</th><th>Titre</th><th>Machine</th><th>Technicien</th><th>Date</th><th>Priorité</th><th>Statut</th><th>Actions</th></tr></thead>
@@ -76,6 +86,10 @@ async function loadMaintenance(){
       </select></td>
     </tr>`).join('')}</tbody></table>
   `;
+  } catch(e) {
+    console.error('[Maintenance] Error loading maintenance:', e);
+    toast('Erreur chargement maintenance: ' + e.message, 'err');
+  }
 }
 
 async function saveMaintenance(){
@@ -114,5 +128,4 @@ async function openMaintenanceModal() {
   $('om-desc').value = '';
   // Open modal
   openModal('modal-maintenance');
-}
 }
