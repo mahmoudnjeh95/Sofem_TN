@@ -22,7 +22,7 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
         FROM ordres_maintenance om
         LEFT JOIN machines m ON m.id = om.machine_id
         LEFT JOIN operateurs o ON o.id = om.technicien_id
-        ORDER BY om.created_at DESC
+        ORDER BY om.updated_at DESC
     """)
     return serialize(rows)
 
