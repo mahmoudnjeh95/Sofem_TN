@@ -1,8 +1,8 @@
 """SOFEM MES v6.0 — Opérateurs"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize
-from auth import require_any_role, require_manager_or_admin
+from database import get_db, q, exe, serialize, log_activity
+from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OperateurCreate, OperateurUpdate
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -47,7 +47,7 @@ def get_operateur(op_id: int, db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="CREATE", entity_type="OPERATEUR")
-def create_operateur(data: OperateurCreate, db=Depends(get_db), request: Request = None):
+def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     try:
         oid = exe(db, """
             INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
@@ -65,12 +65,40 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), request: Request
         """, (data.nom, data.prenom, data.specialite,
               data.telephone, data.email,
               data.taux_horaire, data.taux_piece, data.type_taux))
+    
+    # Log the activity
+    try:
+        user_id = user.get("id") if user else None
+        user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+        
+        log_activity(
+            db, "CREATE", "OPERATEUR", oid, f"{data.nom} {data.prenom}",
+            user_id, user_nom,
+            new_value={
+                "nom": data.nom,
+                "prenom": data.prenom,
+                "specialite": data.specialite,
+                "role": data.role,
+                "taux_horaire": data.taux_horaire,
+                "type_taux": data.type_taux
+            },
+            changes_summary=f"Opérateur {data.nom} {data.prenom} créé - Spécialité: {data.specialite}"
+        )
+        print(f"✓ [Operateurs] Activity logged for operateur creation: {data.nom}")
+    except Exception as log_err:
+        print(f"⚠️  [Operateurs] Failed to log operateur creation: {log_err}")
+    
     return {"id": oid, "message": "Opérateur créé"}
 
 
 @router.put("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
 @log_with_data(action="UPDATE", entity_type="OPERATEUR", entity_id_param="op_id")
-def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), request: Request = None):
+def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+    # Get old values for logging
+    old_op = q(db, "SELECT nom, prenom, specialite, role FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
+    if not old_op:
+        raise HTTPException(404, "Opérateur non trouvé")
+    
     fields, params = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s"); params.append(v)
@@ -87,11 +115,46 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), requ
         if safe_fields:
             safe_params.append(op_id)
             exe(db, f"UPDATE operateurs SET {','.join(safe_fields)} WHERE id=%s", safe_params)
+    
+    # Log the activity
+    try:
+        user_id = user.get("id") if user else None
+        user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+        
+        log_activity(
+            db, "UPDATE", "OPERATEUR", op_id, f"{old_op.get('nom')} {old_op.get('prenom')}",
+            user_id, user_nom,
+            old_value={"specialite": old_op.get("specialite"), "role": old_op.get("role")},
+            new_value=data.dict(exclude_none=True),
+            changes_summary=f"Opérateur {old_op.get('nom')} mis à jour"
+        )
+        print(f"✓ [Operateurs] Activity logged for operateur update: op_id={op_id}")
+    except Exception as log_err:
+        print(f"⚠️  [Operateurs] Failed to log operateur update: {log_err}")
+    
     return {"message": "Opérateur mis à jour"}
 
 
 @router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
 @log_delete(entity_type="OPERATEUR")
-def delete_operateur(op_id: int, db=Depends(get_db), request: Request = None):
+def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+    old_op = q(db, "SELECT nom, prenom FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     exe(db, "UPDATE operateurs SET actif=FALSE WHERE id=%s", (op_id,))
+    
+    # Log the activity
+    try:
+        user_id = user.get("id") if user else None
+        user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+        
+        log_activity(
+            db, "DELETE", "OPERATEUR", op_id, f"{old_op.get('nom') if old_op else 'Unknown'} {old_op.get('prenom') if old_op else ''}".strip(),
+            user_id, user_nom,
+            old_value={"actif": True},
+            new_value={"actif": False},
+            changes_summary=f"Opérateur {old_op.get('nom') if old_op else 'inconnu'} désactivé"
+        )
+        print(f"✓ [Operateurs] Activity logged for operateur deletion: op_id={op_id}")
+    except Exception as log_err:
+        print(f"⚠️  [Operateurs] Failed to log operateur deletion: {log_err}")
+    
     return {"message": "Opérateur désactivé"}
