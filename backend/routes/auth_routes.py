@@ -76,9 +76,9 @@ def list_users(db=Depends(get_db)):
 @log_database_operation(action="CREATE", entity_type="USER")
 def create_user(data: UserCreate, db=Depends(get_db), request: Request = None):
     uid = exe(db, """
-        INSERT INTO users (nom,prenom,role,pin_hash,operateur_id,actif)
-        VALUES (%s,%s,%s,%s,%s,%s)
-    """, (data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, data.actif))
+        INSERT INTO users (username,email,nom,prenom,role,pin_hash,operateur_id,actif)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (data.username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, data.actif))
     return {"id": uid, "message": "Utilisateur créé"}
 
 

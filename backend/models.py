@@ -9,7 +9,8 @@ class PINLogin(BaseModel):
     pin: str
 
 class UserCreate(BaseModel):
-    nom: str; prenom: str; role: str; pin: str
+    username: str; nom: str; prenom: str; role: str; pin: str
+    email: Optional[str] = None
     operateur_id: Optional[int] = None; actif: bool = True
 
 class UserUpdate(BaseModel):
