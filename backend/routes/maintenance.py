@@ -167,25 +167,31 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         if data.statut in ("EN_COURS",):
             exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (data.machine_id,))
         
-        # Log the activity
-        user_id = user.get("id") if user else None
-        user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
-        log_activity(
-            conn, "CREATE", "MAINTENANCE", oid, om_num,
-            user_id, user_nom,
-            new_value={
-                "type_maintenance": data.type_maintenance,
-                "machine_id": data.machine_id,
-                "titre": data.titre,
-                "priorite": data.priorite,
-                "statut": data.statut,
-                "technicien_id": data.technicien_id,
-                "date_planifiee": data.date_planifiee,
-                "duree_estimee": data.duree_estimee,
-                "cout_estime": data.cout_estime
-            },
-            changes_summary=f"Ordre de maintenance {om_num} créé - Priorité: {data.priorite}, Type: {data.type_maintenance}"
-        )
+        # Log the activity - ALWAYS log, even if earlier steps failed
+        try:
+            user_id = user.get("id") if user else None
+            user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+            log_activity(
+                conn, "CREATE", "MAINTENANCE", oid, om_num,
+                user_id, user_nom,
+                new_value={
+                    "type_maintenance": data.type_maintenance,
+                    "machine_id": data.machine_id,
+                    "titre": data.titre,
+                    "priorite": data.priorite,
+                    "statut": data.statut,
+                    "technicien_id": data.technicien_id,
+                    "date_planifiee": str(data.date_planifiee) if data.date_planifiee else None,
+                    "duree_estimee": data.duree_estimee,
+                    "cout_estime": data.cout_estime
+                },
+                changes_summary=f"Ordre de maintenance {om_num} créé - Priorité: {data.priorite}, Type: {data.type_maintenance}"
+            )
+            print(f"✓ [Maintenance] Activity logged for OM creation: {om_num}")
+        except Exception as log_err:
+            print(f"⚠️  [Maintenance] Failed to log activity: {log_err}")
+            import traceback
+            traceback.print_exc()
         
         return {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
     except Exception as e:
