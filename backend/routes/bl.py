@@ -114,7 +114,7 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     exe(db, """
         UPDATE bons_livraison SET
-          statut='LIVRÉ',
+          statut='LIVRE',
           date_livraison=%s,
           destinataire=%s,
           adresse=%s,
