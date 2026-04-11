@@ -93,94 +93,124 @@ function getActionLabel(action) {
   return (ACTION_STYLES[action] || {}).label || action;
 }
 
-// Show detailed modal
-function showActivityDetails(log) {
+// Show detailed popover next to clicked row
+function showActivityDetails(log, event) {
   const style = ACTION_STYLES[log.action] || {};
   const entityStyle = ENTITY_STYLES[log.entity_type] || {};
   const timestamp = new Date(log.created_at).toLocaleString('fr-FR');
 
-  const modal = `
-    <div class="modal-backdrop" onclick="if(event.target === this) closeModal('m-activity-detail')">
-      <div class="modal" style="max-width:700px">
-        <div class="modal-header" style="background:linear-gradient(135deg, ${style.color || '#666'}20, transparent)">
+  const popover = `
+    <div style="position:fixed;z-index:10000;background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.3);max-width:600px;width:90%;max-height:600px;overflow-y:auto">
+      <div style="padding:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg, ${style.color || '#666'}20, transparent)">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:18px">${style.icon || '·'}</span>
           <div>
-            <span style="font-size:20px;margin-right:8px">${style.icon || '·'}</span>
-            <h3 style="display:inline">${getActionLabel(log.action)}</h3>
-            <span class="badge" style="margin-left:8px;background:${entityStyle.color || '#ccc'}30;color:${entityStyle.color || '#666'}">${log.entity_type}</span>
+            <div style="font-weight:600;font-size:12px">${getActionLabel(log.action)}</div>
+            <span class="badge" style="margin-top:2px;background:${entityStyle.color || '#ccc'}30;color:${entityStyle.color || '#666'};font-size:9px">${log.entity_type}</span>
           </div>
-          <button onclick="closeModal('m-activity-detail')" style="background:transparent;border:none;font-size:20px;cursor:pointer">×</button>
         </div>
-        <div class="modal-body" style="max-height:500px;overflow-y:auto">
-          <table style="width:100%;font-size:11px;border-collapse:collapse">
-            <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted);width:140px">📅 Date/Heure</td>
-              <td style="padding:8px">${timestamp}</td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">👤 Utilisateur</td>
-              <td style="padding:8px">${log.user_nom || '—'}</td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🎯 Action</td>
-              <td style="padding:8px"><span style="display:inline-block;padding:2px 8px;background:${style.color}30;color:${style.color};border-radius:4px;font-weight:600">${getActionLabel(log.action)}</span></td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">📋 Entité</td>
-              <td style="padding:8px"><span style="display:inline-block;padding:2px 8px;background:${entityStyle.color}30;color:${entityStyle.color};border-radius:4px">🏷 ${log.entity_type}</span></td>
-            </tr>
-            ${log.entity_numero ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🔢 Numéro</td>
-              <td style="padding:8px;font-family:monospace;font-weight:600">${log.entity_numero}</td>
-            </tr>` : ''}
-            <tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🆔 ID</td>
-              <td style="padding:8px;font-family:monospace;color:var(--muted)">${log.entity_id || '—'}</td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🏢 Module</td>
-              <td style="padding:8px">${log.application_module || '—'}</td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🔒 Rôle</td>
-              <td style="padding:8px">${log.user_role || '—'}</td>
-            </tr>
-            ${log.detail ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted);vertical-align:top">📝 Détail</td>
-              <td style="padding:8px">${log.detail}</td>
-            </tr>` : ''}
-            ${log.reason ? `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted);vertical-align:top">💬 Raison</td>
-              <td style="padding:8px">${log.reason}</td>
-            </tr>` : ''}
-            ${log.old_value ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted);vertical-align:top">❌ Ancienne Valeur</td>
-              <td style="padding:8px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(239,68,68,.1);padding:6px;border-radius:4px;border-left:3px solid #EF4444">${typeof log.old_value === 'string' ? log.old_value : JSON.stringify(log.old_value, null, 2)}</pre></td>
-            </tr>` : ''}
-            ${log.new_value ? `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:8px;font-weight:600;color:var(--muted);vertical-align:top">✅ Nouvelle Valeur</td>
-              <td style="padding:8px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(34,197,94,.1);padding:6px;border-radius:4px;border-left:3px solid #22C55E">${typeof log.new_value === 'string' ? log.new_value : JSON.stringify(log.new_value, null, 2)}</pre></td>
-            </tr>` : ''}
-            ${log.ip_address ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-              <td style="padding:8px;font-weight:600;color:var(--muted)">🌐 IP Address</td>
-              <td style="padding:8px;font-family:monospace;font-size:9px">${log.ip_address}</td>
-            </tr>` : ''}
-          </table>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-ghost" onclick="closeModal('m-activity-detail')">Fermer</button>
-        </div>
+        <button onclick="this.closest('[data-popover]').remove()" style="background:transparent;border:none;font-size:18px;cursor:pointer">×</button>
+      </div>
+      <div style="padding:12px">
+        <table style="width:100%;font-size:10px;border-collapse:collapse">
+          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted);width:120px">📅 Date/Heure</td>
+            <td style="padding:6px">${timestamp}</td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">👤 Utilisateur</td>
+            <td style="padding:6px">${log.user_nom || '—'}</td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🎯 Action</td>
+            <td style="padding:6px"><span style="display:inline-block;padding:2px 6px;background:${style.color}30;color:${style.color};border-radius:3px;font-weight:600;font-size:9px">${getActionLabel(log.action)}</span></td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">📋 Entité</td>
+            <td style="padding:6px"><span style="display:inline-block;padding:2px 6px;background:${entityStyle.color}30;color:${entityStyle.color};border-radius:3px;font-size:9px">🏷 ${log.entity_type}</span></td>
+          </tr>
+          ${log.entity_numero ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🔢 Numéro</td>
+            <td style="padding:6px;font-family:monospace;font-weight:600;font-size:9px">${log.entity_numero}</td>
+          </tr>` : ''}
+          <tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🆔 ID</td>
+            <td style="padding:6px;font-family:monospace;color:var(--muted);font-size:9px">${log.entity_id || '—'}</td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🏢 Module</td>
+            <td style="padding:6px;font-size:9px">${log.application_module || '—'}</td>
+          </tr>
+          <tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🔒 Rôle</td>
+            <td style="padding:6px;font-size:9px">${log.user_role || '—'}</td>
+          </tr>
+          ${log.detail ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">📝 Détail</td>
+            <td style="padding:6px;font-size:9px">${log.detail}</td>
+          </tr>` : ''}
+          ${log.reason ? `<tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">💬 Raison</td>
+            <td style="padding:6px;font-size:9px">${log.reason}</td>
+          </tr>` : ''}
+          ${log.old_value ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">❌ Avant</td>
+            <td style="padding:6px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(239,68,68,.1);padding:4px;border-radius:3px;border-left:2px solid #EF4444">${typeof log.old_value === 'string' ? log.old_value : JSON.stringify(log.old_value, null, 2)}</pre></td>
+          </tr>` : ''}
+          ${log.new_value ? `<tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">✅ Après</td>
+            <td style="padding:6px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(34,197,94,.1);padding:4px;border-radius:3px;border-left:2px solid #22C55E">${typeof log.new_value === 'string' ? log.new_value : JSON.stringify(log.new_value, null, 2)}</pre></td>
+          </tr>` : ''}
+          ${log.ip_address ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
+            <td style="padding:6px;font-weight:600;color:var(--muted)">🌐 IP</td>
+            <td style="padding:6px;font-family:monospace;font-size:8px">${log.ip_address}</td>
+          </tr>` : ''}
+        </table>
       </div>
     </div>
   `;
+
+  // Remove existing popovers
+  document.querySelectorAll('[data-popover="activity"]').forEach(el => el.remove());
+
+  // Create new popover
+  const container = document.createElement('div');
+  container.setAttribute('data-popover', 'activity');
+  container.innerHTML = popover;
+  document.body.appendChild(container);
+
+  // Position popover next to mouse cursor or row
+  const rect = event ? event.target.closest('tr').getBoundingClientRect() : null;
+  const popoverEl = container.firstElementChild;
   
-  if (!$('m-activity-detail')) {
-    const div = document.createElement('div');
-    div.id = 'm-activity-detail';
-    div.innerHTML = modal;
-    document.body.appendChild(div);
+  if (rect) {
+    let left = rect.right + 10;
+    let top = rect.top;
+    
+    // Adjust if goes off-screen
+    if (left + popoverEl.offsetWidth > window.innerWidth) {
+      left = rect.left - popoverEl.offsetWidth - 10;
+    }
+    if (top + popoverEl.offsetHeight > window.innerHeight) {
+      top = window.innerHeight - popoverEl.offsetHeight - 10;
+    }
+    
+    popoverEl.style.left = Math.max(10, left) + 'px';
+    popoverEl.style.top = Math.max(10, top) + 'px';
   } else {
-    $('m-activity-detail').innerHTML = modal;
+    popoverEl.style.left = '50%';
+    popoverEl.style.top = '50%';
+    popoverEl.style.transform = 'translate(-50%, -50%)';
   }
+
+  // Close on click outside
+  const closeHandler = (e) => {
+    if (!container.contains(e.target)) {
+      container.remove();
+      document.removeEventListener('click', closeHandler);
+    }
+  };
+  setTimeout(() => document.addEventListener('click', closeHandler), 0);
 }
 
 // Apply filters and search
@@ -292,7 +322,7 @@ function renderActivityLogs(logs) {
 
       html += `
         <tr style="cursor:pointer;transition:background .2s;border-bottom:1px solid var(--border)" 
-            onclick="showActivityDetails(${JSON.stringify(log).replace(/"/g, '&quot;')})" 
+            onclick="showActivityDetails(${JSON.stringify(log).replace(/"/g, '&quot;')}, event)" 
             onmouseover="this.style.background='var(--bg-alt)'" 
             onmouseout="this.style.background=''">
           <td style="padding:8px;font-size:11px;color:var(--muted);font-family:monospace">${ts}</td>
