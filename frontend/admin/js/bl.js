@@ -1,10 +1,28 @@
 // ── bl.js v6 ─────────────────────────────────────────────
+// Helper function to get status badge class with color
+function getBLStatusBadge(statut) {
+  const statusMap = {
+    'LIVRE':     'b-completed',     // Green - Delivered
+    'LIVRÉ':     'b-completed',     // Green - Delivered (alternative spelling)
+    'EMIS':      'b-approved',      // Blue - Issued
+    'EMISE':     'b-approved',      // Blue - Issued
+    'DRAFT':     'b-draft',         // Gray - Draft
+    'BROUILLON': 'b-draft',         // Gray - Draft (French)
+    'ANNULE':    'b-urgent',        // Red - Cancelled
+    'ANNULÉ':    'b-urgent',        // Red - Cancelled (accented)
+    'CANCELLED': 'b-urgent',        // Red - Cancelled
+    'EN_COURS':  'b-inprogress',    // Orange/Red - In Progress
+    'PENDING':   'b-draft',         // Gray - Pending
+  };
+  return statusMap[statut] || 'b-draft';
+}
+
 async function loadBL() {
   try {
     const bls = await api('/api/bl') || [];
     $('bl-tb').innerHTML = bls.length === 0 ? empty(8) : bls.map(bl => {
-      const isLivre = bl.statut === 'LIVRE';
-      const badge = isLivre ? 'b-completed' : bl.statut === 'EMIS' ? 'b-approved' : 'b-draft';
+      const isLivre = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
+      const badge = getBLStatusBadge(bl.statut);
       const dest = (bl.destinataire || '').replace(/'/g, "\\'");
       const addr = (bl.adresse || '').replace(/'/g, "\\'");
       const notes = (bl.notes || '').replace(/'/g, "\\'");
