@@ -116,8 +116,8 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
         UPDATE bons_livraison SET
           statut='LIVRÉ',
           date_livraison=%s,
-          destinataire_final=%s,
-          adresse_finale=%s,
+          destinataire=%s,
+          adresse=%s,
           notes=%s
         WHERE id=%s
     """, (data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
