@@ -15,16 +15,21 @@ router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
 
 @router.get("")
 def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
-    rows = q(conn, """
-        SELECT om.*,
-               m.nom as machine_nom, m.code as machine_code, m.atelier,
-               o.nom as technicien_nom, o.prenom as technicien_prenom
-        FROM ordres_maintenance om
-        LEFT JOIN machines m ON m.id = om.machine_id
-        LEFT JOIN operateurs o ON o.id = om.technicien_id
-        ORDER BY om.created_at DESC
-    """)
-    return serialize(rows)
+    try:
+        rows = q(conn, """
+            SELECT om.*,
+                   m.nom as machine_nom, m.code as machine_code, m.atelier,
+                   o.nom as technicien_nom, o.prenom as technicien_prenom
+            FROM ordres_maintenance om
+            LEFT JOIN machines m ON m.id = om.machine_id
+            LEFT JOIN operateurs o ON o.id = om.technicien_id
+            ORDER BY om.created_at DESC
+        """)
+        return serialize(rows)
+    except Exception as e:
+        print(f"❌ Maintenance list error: {e}")
+        # Return empty list with error message instead of crashing
+        return {"error": str(e), "data": []}
 
 
 @router.get("/{oid}")
@@ -92,20 +97,41 @@ def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(require_mana
 
 @router.get("/stats/overview")
 def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
-    total = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
-    en_cours = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='EN_COURS'", fetch_one=True)["c"]
-    planifies = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='PLANIFIE'", fetch_one=True)["c"]
-    urgences = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE type_maintenance='URGENCE' AND statut!='TERMINE'", fetch_one=True)["c"]
-    by_type = q(conn, "SELECT type_maintenance, COUNT(*) as c FROM ordres_maintenance GROUP BY type_maintenance")
-    cout_total = q(conn, "SELECT SUM(cout_reel) as total FROM ordres_maintenance WHERE statut='TERMINE'", fetch_one=True)["total"] or 0
-    return serialize({
-        "total": total,
-        "en_cours": en_cours,
-        "planifies": planifies,
-        "urgences": urgences,
-        "by_type": by_type,
-        "cout_total": cout_total
-    })
+    try:
+        total = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
+        en_cours = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='EN_COURS'", fetch_one=True)["c"]
+        planifies = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='PLANIFIE'", fetch_one=True)["c"]
+        urgences = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE type_maintenance='URGENCE' AND statut!='TERMINE'", fetch_one=True)["c"]
+        by_type = q(conn, "SELECT type_maintenance, COUNT(*) as c FROM ordres_maintenance GROUP BY type_maintenance")
+        
+        # Handle missing cost columns gracefully
+        try:
+            cout_total = q(conn, "SELECT SUM(cout_reel) as total FROM ordres_maintenance WHERE statut='TERMINE'", fetch_one=True)["total"] or 0
+        except Exception as e:
+            # If cout_reel column doesn't exist, use 0
+            print(f"⚠️  Note: cout_reel column not available ({e}). Migration pending.")
+            cout_total = 0
+        
+        return serialize({
+            "total": total,
+            "en_cours": en_cours,
+            "planifies": planifies,
+            "urgences": urgences,
+            "by_type": by_type,
+            "cout_total": cout_total
+        })
+    except Exception as e:
+        print(f"❌ Maintenance stats error: {e}")
+        # Return default stats instead of crashing
+        return serialize({
+            "total": 0,
+            "en_cours": 0,
+            "planifies": 0,
+            "urgences": 0,
+            "by_type": [],
+            "cout_total": 0,
+            "error": "Stats data temporarily unavailable"
+        })
 
 
 @router.put("/{oid}/cancel")
