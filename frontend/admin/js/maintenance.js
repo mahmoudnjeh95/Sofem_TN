@@ -8,18 +8,25 @@ async function populateMaintenanceForm() {
       api('/api/operateurs')
     ]);
     
-    // Populate machine dropdown
+    // Populate machine dropdown with null checks
     const omMach = $('om-machine');
-    if (omMach) {
+    if (omMach && machines && Array.isArray(machines)) {
       omMach.innerHTML = '<option value="">— Sélectionner machine —</option>' +
-        (machines||[]).map(m => `<option value="${m.id}">${m.nom} · ${m.atelier} (${m.statut==='OPERATIONNELLE'?'✓':'⚠'} ${m.statut.replace('_',' ')})</option>`).join('');
+        machines.map(m => {
+          const statut = m.statut || 'INCONNUE';
+          const icon = statut === 'OPERATIONNELLE' ? '✓' : '⚠';
+          return `<option value="${m.id}">${m.nom || '?'} · ${m.atelier || '?'} (${icon} ${statut.replace(/_/g, ' ')})</option>`;
+        }).join('');
     }
     
-    // Populate technician dropdown
+    // Populate technician dropdown with null checks
     const omTech = $('om-tech');
-    if (omTech) {
+    if (omTech && ops && Array.isArray(ops)) {
       omTech.innerHTML = '<option value="">— Aucun —</option>' +
-        (ops||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' · '+o.specialite:''}</option>`).join('');
+        ops.map(o => {
+          const spec = o.specialite ? ` · ${o.specialite}` : '';
+          return `<option value="${o.id}">${o.prenom || ''} ${o.nom || ''}${spec}</option>`;
+        }).join('');
     }
   } catch(e) {
     console.error('Erreur during dropdown population:', e);
@@ -72,14 +79,14 @@ async function loadMaintenance(){
     $('maintenance-table').innerHTML=`
       <table><thead><tr><th>N°</th><th>Type</th><th>Titre</th><th>Machine</th><th>Technicien</th><th>Date</th><th>Priorité</th><th>Statut</th><th>Actions</th></tr></thead>
       <tbody>${oms.map(o=>`<tr>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.om_numero}</td>
-        <td>${tMap[o.type_maintenance]||''} <span style="font-size:10px">${o.type_maintenance}</span></td>
-        <td>${o.titre}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.om_numero || '?'}</td>
+        <td>${tMap[o.type_maintenance]||''} <span style="font-size:10px">${o.type_maintenance || '—'}</span></td>
+        <td>${o.titre || '—'}</td>
         <td style="font-size:11px">${o.machine_nom||'—'}</td>
-        <td style="font-size:11px">${o.technicien_prenom?o.technicien_prenom+' '+o.technicien_nom:'—'}</td>
+        <td style="font-size:11px">${o.technicien_prenom?o.technicien_prenom+' '+(o.technicien_nom||''):'—'}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.date_planifiee||'—'}</td>
-        <td><span class="badge ${pMap[o.priorite]||'b-normal'}">${o.priorite}</span></td>
-        <td><span class="badge ${sMap[o.statut]||'b-draft'}">${o.statut.replace('_',' ')}</span></td>
+        <td><span class="badge ${pMap[o.priorite]||'b-normal'}">${o.priorite || 'N/A'}</span></td>
+        <td><span class="badge ${sMap[o.statut]||'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g,' ')}</span></td>
         <td style="display:flex;gap:4px;align-items:center">
       <select class="fbtn" onchange="updateOMStatus(${o.id},this.value)">
         <option value="">Changer statut</option>

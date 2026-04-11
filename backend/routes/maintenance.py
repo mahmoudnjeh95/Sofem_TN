@@ -16,10 +16,14 @@ router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
 @router.get("")
 def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
     try:
+        # List only specific columns to avoid issues with missing/dropped columns
         rows = q(conn, """
-            SELECT om.*,
-                   m.nom as machine_nom, m.code as machine_code, m.atelier,
-                   o.nom as technicien_nom, o.prenom as technicien_prenom
+            SELECT 
+                om.id, om.om_numero, om.type_maintenance, om.titre, om.description,
+                om.priorite, om.statut, om.date_planifiee, om.duree_estimee,
+                om.machine_id, om.technicien_id, om.created_at, om.updated_at,
+                m.nom as machine_nom, m.code as machine_code, m.atelier,
+                o.nom as technicien_nom, o.prenom as technicien_prenom
             FROM ordres_maintenance om
             LEFT JOIN machines m ON m.id = om.machine_id
             LEFT JOIN operateurs o ON o.id = om.technicien_id
@@ -28,6 +32,8 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
         return serialize(rows)
     except Exception as e:
         print(f"❌ Maintenance list error: {e}")
+        import traceback
+        traceback.print_exc()
         # Return empty list with error message instead of crashing
         return {"error": str(e), "data": []}
 
