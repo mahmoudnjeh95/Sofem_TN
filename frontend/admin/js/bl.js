@@ -59,7 +59,7 @@ async function confirmLivraison() {
     toast('Destinataire et date requis', 'err'); return;
   }
   try {
-    await api(`/api/bl/${id}/livrer`, 'POST', {
+    await api(`/api/bl/${id}/livrer`, 'PUT', {
       destinataire: $('bl-dest').value,
       adresse: $('bl-adresse').value,
       date_livraison: $('bl-date-liv').value,
