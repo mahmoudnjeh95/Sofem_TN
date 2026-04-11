@@ -538,9 +538,11 @@ def update_of(of_id: int, data: OFUpdate,
     # Get settings BEFORE transaction (cannot use inside transaction)
     deduct_stock_enabled = get_all_settings(db).get("stock_deduction_auto", True)
     
+    # Stock deduction ONLY on APPROVED (DRAFT→APPROVED transition)
+    # This reserves materials when OF is approved, not when it starts IN_PROGRESS
     deduct_stock = (
-        data.statut == "IN_PROGRESS"
-        and of["statut"] == "APPROVED"
+        data.statut == "APPROVED"
+        and of["statut"] == "DRAFT"
         and deduct_stock_enabled
     )
 
@@ -579,7 +581,8 @@ def update_of(of_id: int, data: OFUpdate,
                 application_module="ordres_fabrication"
             )
 
-        # 3. Deduct stock atomically with the status change
+        # 3. Deduct stock atomically with the status change (on APPROVED)
+        deducted_materials = []
         if deduct_stock:
             for b in bom:
                 try:
@@ -593,7 +596,17 @@ def update_of(of_id: int, data: OFUpdate,
                           (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
                         VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
                     """, (b.get("materiau_id"), of_id, deduct, avant, apres,
-                          f"Consommation production OF #{of_id}"))
+                          f"Réservation matériaux — OF {of.get('numero')} approuvée"))
+                    
+                    # Track for summary logging
+                    deducted_materials.append({
+                        "materiau_nom": b.get('nom', 'Material'),
+                        "materiau_code": b.get('code', '—'),
+                        "quantite": deduct,
+                        "unite": b.get('unite', 'pcs'),
+                        "stock_avant": avant,
+                        "stock_apres": apres
+                    })
                     
                     # Log stock deduction for audit trail
                     log_activity(
@@ -607,14 +620,39 @@ def update_of(of_id: int, data: OFUpdate,
                         user_role=user_role,
                         old_value={"stock_materiau": avant},
                         new_value={"stock_materiau": apres},
-                        changes_summary=f"Stock deducted: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant} → {apres})",
-                        reason="Production OF started",
+                        changes_summary=f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})",
+                        reason="OF approved - materials reserved for production",
                         application_module="stock_management"
                     )
-                except (ValueError, TypeError):
+                except (ValueError, TypeError) as e:
+                    logger.warning(f"Stock deduction error for material {b.get('materiau_id')} in OF {of_id}: {e}")
                     pass  # Skip if quantites invalid
 
         db.commit()
+        
+        # 4. Log summary of stock deduction after successful commit
+        if deducted_materials:
+            materials_summary = "; ".join([
+                f"{m['materiau_nom']} -{m['quantite']}{m['unite']}"
+                for m in deducted_materials
+            ])
+            log_activity(
+                db,
+                action="OF_APPROVED_STOCK_RESERVED",
+                entity_type="OF",
+                entity_id=of_id,
+                entity_numero=of.get("numero"),
+                user_id=user_id,
+                user_email=user_email,
+                user_role=user_role,
+                old_value={"statut": of["statut"]},
+                new_value={"statut": "APPROVED", "stock_deducted": len(deducted_materials)},
+                changes_summary=f"OF approved with {len(deducted_materials)} materials reserved: {materials_summary}",
+                reason="Stock reservation for approved OF",
+                application_module="ordres_fabrication"
+            )
+            logger.info(f"OF {of_id} ({of.get('numero')}): {len(deducted_materials)} materials reserved during approval")
+            
     except Exception as e:
         db.rollback()
         logger.error(f"update_of transaction failed for OF {of_id}: {e}")
