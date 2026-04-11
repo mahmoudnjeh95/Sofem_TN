@@ -504,30 +504,28 @@
     <div style="height:80px;background:var(--bg-alt);border-radius:6px;flex:1;animation:pulse 2s infinite"></div>
   </div>
 
-  <!-- MAIN LAYOUT: FILTERS + TABLE -->
-  <div style="display:grid;grid-template-columns:250px 1fr;gap:12px;padding:12px;margin:12px 0">
+  <!-- MAIN LAYOUT: FILTERS ON TOP, TABLE BELOW -->
+  <div style="padding:12px;margin:12px 0">
     
-    <!-- LEFT: FILTERS -->
-    <div id="activity-filters" style="height:fit-content;position:sticky;top:12px">
-      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;animation:pulse 2s infinite;height:300px"></div>
+    <!-- TOP: FILTERS -->
+    <div id="activity-filters" style="margin-bottom:12px">
+      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;animation:pulse 2s infinite;height:auto"></div>
     </div>
 
-    <!-- RIGHT: LOGS TABLE & PAGINATION -->
-    <div>
-      <div class="sec">
-        <div class="sec-h">
-          <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÉ</span></div>
-        </div>
-        <div class="tw" style="overflow-x:auto"><table>
-          <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>Numéro</th><th>Détails</th></tr></thead>
-          <tbody id="activity-tb"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
-        </table></div>
+    <!-- BOTTOM: LOGS TABLE & PAGINATION -->
+    <div class="sec">
+      <div class="sec-h">
+        <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÉ</span></div>
       </div>
+      <div class="tw" style="overflow-x:auto"><table>
+        <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>Numéro</th><th>Détails</th></tr></thead>
+        <tbody id="activity-tb"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
+      </table></div>
+    </div>
 
-      <!-- PAGINATION -->
-      <div id="activity-pagination" style="margin:12px;display:flex;justify-content:space-between;align-items:center">
-        <span style="color:var(--muted);font-size:11px">Chargement...</span>
-      </div>
+    <!-- PAGINATION -->
+    <div id="activity-pagination" style="margin:12px 0;display:flex;justify-content:space-between;align-items:center">
+      <span style="color:var(--muted);font-size:11px">Chargement...</span>
     </div>
   </div>
 </div>

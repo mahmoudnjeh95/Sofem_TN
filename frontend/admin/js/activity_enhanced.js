@@ -449,17 +449,19 @@ function buildActivityFilters() {
   _activityUsers = [...new Map(_activityCache.map(l => [l.user_id, { id: l.user_id, name: l.user_nom }])).values()];
 
   filterEl.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:12px;padding:12px;background:var(--bg-alt);border-radius:6px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:12px;background:var(--bg-alt);border-radius:6px">
       
       <!-- Date Range -->
       <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📅 Plage de dates</label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          <input type="date" id="activityDateFrom" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-            onchange="{ _activityFilters.dateFrom = this.value; _activityPage = 1; loadActivity(); }">
-          <input type="date" id="activityDateTo" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-            onchange="{ _activityFilters.dateTo = this.value; _activityPage = 1; loadActivity(); }">
-        </div>
+        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📅 De</label>
+        <input type="date" id="activityDateFrom" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
+          onchange="{ _activityFilters.dateFrom = this.value; _activityPage = 1; loadActivity(); }">
+      </div>
+
+      <div>
+        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📅 À</label>
+        <input type="date" id="activityDateTo" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
+          onchange="{ _activityFilters.dateTo = this.value; _activityPage = 1; loadActivity(); }">
       </div>
 
       <!-- Entity Type Filter -->
@@ -513,22 +515,26 @@ function buildActivityFilters() {
       </div>
 
       <!-- Action Buttons -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <button class="btn btn-ghost" onclick="{ 
+      <div style="display:flex;gap:4px;align-items:flex-end">
+        <button class="btn btn-ghost" style="flex:1" onclick="{ 
           _activityFilters = { dateFrom: null, dateTo: null, entityType: null, action: null, userId: null, searchTerm: '', groupBy: 'date' };
           _activityPage = 1;
           document.querySelectorAll('#activityDateFrom, #activityDateTo, #activityEntityType, #activityAction, #activityUser, #activitySearch').forEach(el => el.value = '');
           loadActivity();
         }">🔄 Réinitialiser</button>
-        <button class="btn btn-primary" onclick="exportActivityToCSV()">💾 Exporter CSV</button>
       </div>
 
       <!-- Auto-refresh toggle -->
-      <div style="padding-top:8px;border-top:1px solid var(--border)">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px">
+      <div style="display:flex;align-items:flex-end;padding-top:0">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px;white-space:nowrap">
           <input type="checkbox" id="activityAutoRefresh" onchange="{ _activityAutoRefresh = this.checked; if(this.checked) setInterval(loadActivity, 30000); }" style="cursor:pointer">
-          <span>🔄 Auto-rafraîchir (30s)</span>
+          <span>🔄 Auto 30s</span>
         </label>
+      </div>
+
+      <!-- Export -->
+      <div style="display:flex;align-items:flex-end">
+        <button class="btn btn-primary" style="width:100%" onclick="exportActivityToCSV()">💾 Export CSV</button>
       </div>
     </div>
   `;
