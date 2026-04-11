@@ -1204,7 +1204,7 @@ def update_of_full(of_id: int, data: OFCreate,
         ) for b in bom_src]
     for b in bom_src:
         exe(db, """
-                INSERT INTO of_bom (of_id, materiau_id, quantite_requise) VALUES (%s,%s,%s)
+                INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee) VALUES (%s,%s,%s)
             """, (of_id, b.materiau_id, b.quantite_requise))
 
     return {"message": "OF mis à jour complet"}
