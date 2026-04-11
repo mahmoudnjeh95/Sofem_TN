@@ -83,7 +83,6 @@ async function loadMaintenance(){
            title="Annuler">✕</button>`
       : ''}
   </td>
-      </select></td>
     </tr>`).join('')}</tbody></table>
   `;
   } catch(e) {
