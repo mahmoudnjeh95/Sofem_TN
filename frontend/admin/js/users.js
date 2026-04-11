@@ -1,23 +1,25 @@
 // ── users.js ─────────────────────────────────────────────
 async function loadUsers() {
   try {
-    const [users, ops, optypes] = await Promise.all([
+    const [users, optypes] = await Promise.all([
       api('/api/auth/users'), 
-      api('/api/operateurs'),
       api('/api/operation-types')
     ]);
     
     $('users-tb').innerHTML = (users||[]).length===0 ? empty(6) : users.map(u => {
-      const op = (ops||[]).find(o=>o.id===u.operateur_id);
       const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator'}[u.role]||'b-draft';
+      const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
+      const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
+      
       return `<tr>
-        <td style="font-weight:500">${u.nom}</td><td>${u.prenom}</td>
+        <td style="font-weight:500">${u.nom}</td>
+        <td>${u.prenom}</td>
         <td><span class="badge ${rb}">${u.role}</span></td>
-        <td style="font-size:10px;color:var(--muted)">${op?`${op.prenom} ${op.nom}`:'—'}</td>
+        <td style="font-size:10px;color:var(--muted)">${op_names || '—'}</td>
         <td>${u.actif?'<span class="badge b-completed">ACTIF</span>':'<span class="badge b-cancelled">INACTIF</span>'}</td>
-        <td>
-          <button class="btn btn-ghost btn-sm" style="color:var(--accent)" onclick="editUserModal(${u.id})">✎ Modifier</button>
-          <button class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:4px" onclick="deactivateUser(${u.id})">Désactiver</button>
+        <td style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)" onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)" onclick="deactivateUser(${u.id})" title="Désactiver">✕</button>
         </td>
       </tr>`;
     }).join('');
@@ -35,67 +37,52 @@ async function editUserModal(userId) {
     if (!user) { toast('Utilisateur non trouvé', 'err'); return; }
     
     const optypes = await api('/api/operation-types');
-    const ops = await api('/api/operateurs');
     
     // Parse operations_ids if exists
     const user_ops = user.operations_ids ? user.operations_ids.split(',').map(o => parseInt(o)) : [];
     
-    // Build the edit modal
-    let opOptions = '<option value="">— Aucun —</option>' +
-      (ops||[]).map(o=>`<option value="${o.id}" ${user.operateur_id === o.id ? 'selected' : ''}>${o.prenom} ${o.nom} (${o.specialite})</option>`).join('');
-    
     let optypeCheckboxes = (optypes||[]).map(op => `
-      <label style="display:flex;align-items:center;gap:8px;padding:4px;cursor:pointer;font-size:12px">
-        <input type="checkbox" value="${op.id}" ${user_ops.includes(op.id) ? 'checked' : ''} class="edit-optype-cb">
-        ${op.nom}
-        ${op.description ? `<span style="color:var(--muted)">(${op.description})</span>` : ''}
+      <label style="display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;font-size:11px;background:var(--bg);border-radius:4px;margin-bottom:4px;border:1px solid var(--border)">
+        <input type="checkbox" value="${op.id}" ${user_ops.includes(op.id) ? 'checked' : ''} class="edit-optype-cb" style="cursor:pointer">
+        <strong>${op.nom}</strong>
+        ${op.description ? `<span style="color:var(--muted);font-size:10px">(${op.description})</span>` : ''}
       </label>
     `).join('');
     
     const html = `
-      <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:20px;max-width:400px">
-        <h3 style="margin-bottom:16px">✎ Modifier Utilisateur</h3>
+      <div>
+        <h3 style="margin:0 0 16px 0;font-size:14px">✎ Modifier Utilisateur</h3>
         
         <div style="margin-bottom:12px">
-          <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px">NOM</label>
-          <input type="text" id="edit-usr-nom" value="${user.nom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px">
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Nom</label>
+          <input type="text" id="edit-usr-nom" value="${user.nom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
         </div>
         
         <div style="margin-bottom:12px">
-          <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px">PRÉNOM</label>
-          <input type="text" id="edit-usr-prenom" value="${user.prenom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px">
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Prénom</label>
+          <input type="text" id="edit-usr-prenom" value="${user.prenom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
         </div>
         
         <div style="margin-bottom:12px">
-          <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px">RÔLE</label>
-          <select id="edit-usr-role" onchange="toggleOperatorFields()" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-            <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>ADMIN - Administrateur</option>
-            <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>MANAGER - Responsable</option>
-            <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>OPERATOR - Opérateur</option>
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Rôle</label>
+          <select id="edit-usr-role" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
+            <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>🔐 ADMIN - Administrateur</option>
+            <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>📋 MANAGER - Responsable</option>
+            <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
           </select>
         </div>
         
-        <!-- Operator Fields -->
-        <div id="edit-operator-fields" style="display:${user.role === 'OPERATOR' ? 'block' : 'none'};margin-bottom:12px;padding:12px;background:var(--blue)10;border-radius:6px;border-left:3px solid var(--blue)">
-          <div style="margin-bottom:12px">
-            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px">OPÉRATEUR ASSOCIÉ</label>
-            <select id="edit-usr-op" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-              ${opOptions}
-            </select>
+        <div style="margin-bottom:12px">
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:8px;text-transform:uppercase">Opérations Assignées</label>
+          <div style="border:1px solid var(--border);border-radius:6px;padding:10px;max-height:200px;overflow-y:auto;background:var(--bg-alt)">
+            ${optypeCheckboxes || '<div style="color:var(--muted);font-size:11px;text-align:center;padding:10px">Aucune opération disponible</div>'}
           </div>
-          
-          <div style="margin-bottom:0">
-            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:8px">OPÉRATIONS ASSIGNÉES</label>
-            <div style="border:1px solid var(--border);border-radius:4px;padding:8px;max-height:150px;overflow-y:auto;background:var(--bg)">
-              ${optypeCheckboxes}
-            </div>
-            <div style="font-size:10px;color:var(--muted);margin-top:6px">✓ Cochez les opérations que cet opérateur peut effectuer</div>
-          </div>
+          <div style="font-size:10px;color:var(--muted);margin-top:6px">✓ Cochez les opérations que cet utilisateur peut effectuer</div>
         </div>
         
-        <div style="display:flex;gap:8px;margin-top:20px">
-          <button class="btn btn-primary" onclick="saveUserEdit(${user.id})" style="flex:1">Enregistrer</button>
-          <button class="btn btn-ghost" onclick="this.closest('.modal-bg') && this.closest('.modal-bg').remove()" style="flex:1">Annuler</button>
+        <div style="display:flex;gap:8px;margin-top:16px">
+          <button class="btn btn-primary" onclick="saveUserEdit(${user.id})" style="flex:1;padding:8px">✓ Enregistrer</button>
+          <button class="btn btn-ghost" onclick="document.querySelector('.modal-bg')?.remove()" style="flex:1;padding:8px">✕ Annuler</button>
         </div>
       </div>
     `;
@@ -108,9 +95,7 @@ async function editUserModal(userId) {
 }
 
 function toggleOperatorFields() {
-  const role = $('edit-usr-role').value;
-  const fields = $('edit-operator-fields');
-  if (fields) fields.style.display = role === 'OPERATOR' ? 'block' : 'none';
+  // No longer needed - keeping for backward compatibility
 }
 
 async function saveUserEdit(userId) {
@@ -118,15 +103,13 @@ async function saveUserEdit(userId) {
     const nom = $('edit-usr-nom')?.value;
     const prenom = $('edit-usr-prenom')?.value;
     const role = $('edit-usr-role')?.value;
-    const operateur_id = role === 'OPERATOR' ? ($('edit-usr-op')?.value ? parseInt($('edit-usr-op').value) : null) : null;
     
-    // Get selected operations
+    // Get selected operations (directly assigned to user)
     const selectedOps = Array.from(document.querySelectorAll('.edit-optype-cb:checked')).map(cb => parseInt(cb.value));
-    const operations_ids = role === 'OPERATOR' ? selectedOps : null;
     
     await api(`/api/auth/users/${userId}`, 'PUT', {
-      nom, prenom, role, operateur_id,
-      operations_ids: operations_ids
+      nom, prenom, role,
+      operations_ids: selectedOps  // Assign operations directly to user
     });
     
     toast('Utilisateur mis à jour ✓');

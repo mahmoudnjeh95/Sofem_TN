@@ -98,8 +98,8 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), request: Request
         params.append(uid)
         exe(db, f"UPDATE users SET {','.join(fields)} WHERE id=%s", params)
     
-    # Handle operations assignment for operators
-    if data.operations_ids is not None and (data.role == "OPERATOR" or data.role is None):
+    # Handle operations assignment (linked directly to user, not to operator)
+    if data.operations_ids is not None:
         ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
         exe(db, "UPDATE users SET operations_ids=%s WHERE id=%s", (ops_json, uid))
     
