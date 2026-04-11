@@ -16,61 +16,139 @@ router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
 @router.get("")
 def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
     try:
-        # List only specific columns to avoid issues with missing/dropped columns
-        rows = q(conn, """
-            SELECT 
-                om.id, om.om_numero, om.type_maintenance, om.titre, om.description,
-                om.priorite, om.statut, om.date_planifiee, om.duree_estimee,
-                om.machine_id, om.technicien_id, om.created_at, om.updated_at,
-                m.nom as machine_nom, m.code as machine_code, m.atelier,
-                o.nom as technicien_nom, o.prenom as technicien_prenom
-            FROM ordres_maintenance om
-            LEFT JOIN machines m ON m.id = om.machine_id
-            LEFT JOIN operateurs o ON o.id = om.technicien_id
-            ORDER BY om.created_at DESC
-        """)
+        # Try full schema first
+        try:
+            rows = q(conn, """
+                SELECT 
+                    om.id, om.om_numero, om.type_maintenance, om.titre, om.description,
+                    om.priorite, om.statut, om.date_planifiee, om.duree_estimee,
+                    om.machine_id, om.technicien_id, om.created_at, om.updated_at,
+                    m.nom as machine_nom, m.code as machine_code, m.atelier,
+                    o.nom as technicien_nom, o.prenom as technicien_prenom
+                FROM ordres_maintenance om
+                LEFT JOIN machines m ON m.id = om.machine_id
+                LEFT JOIN operateurs o ON o.id = om.technicien_id
+                ORDER BY om.created_at DESC
+            """)
+        except Exception as schema_err:
+            # Fallback to minimal schema (PostgreSQL deployment schema)
+            print(f"⚠️  Using fallback schema (columns missing): {schema_err}")
+            rows = q(conn, """
+                SELECT 
+                    om.id, 
+                    COALESCE(om.om_numero, 'OM-' || EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(om.id::text, 4, '0')) as om_numero,
+                    om.type_maintenance, 
+                    COALESCE(om.titre, om.description, 'Maintenance') as titre,
+                    om.description,
+                    'NORMAL' as priorite,
+                    om.statut, 
+                    om.date_planifiee, 
+                    0 as duree_estimee,
+                    om.machine_id, 
+                    om.technicien_id, 
+                    CURRENT_TIMESTAMP as created_at, 
+                    CURRENT_TIMESTAMP as updated_at,
+                    m.nom as machine_nom, 
+                    m.code as machine_code, 
+                    m.atelier,
+                    o.nom as technicien_nom, 
+                    o.prenom as technicien_prenom
+                FROM ordres_maintenance om
+                LEFT JOIN machines m ON m.id = om.machine_id
+                LEFT JOIN operateurs o ON o.id = om.technicien_id
+                ORDER BY om.id DESC
+            """)
         return serialize(rows)
     except Exception as e:
         print(f"❌ Maintenance list error: {e}")
         import traceback
         traceback.print_exc()
-        # Return empty list with error message instead of crashing
         return {"error": str(e), "data": []}
 
 
 @router.get("/{oid}")
 def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
-    row = q(conn, """
-        SELECT om.*,
-               m.nom as machine_nom, m.code as machine_code,
-               o.nom as technicien_nom, o.prenom as technicien_prenom
-        FROM ordres_maintenance om
-        LEFT JOIN machines m ON m.id = om.machine_id
-        LEFT JOIN operateurs o ON o.id = om.technicien_id
-        WHERE om.id=%s
-    """, (oid,), fetch_one=True)
-    if not row:
-        raise HTTPException(404, "Ordre introuvable")
-    return serialize(row)
+    try:
+        # Try full schema first
+        try:
+            row = q(conn, """
+                SELECT om.*,
+                       m.nom as machine_nom, m.code as machine_code,
+                       o.nom as technicien_nom, o.prenom as technicien_prenom
+                FROM ordres_maintenance om
+                LEFT JOIN machines m ON m.id = om.machine_id
+                LEFT JOIN operateurs o ON o.id = om.technicien_id
+                WHERE om.id=%s
+            """, (oid,), fetch_one=True)
+        except:
+            # Fallback to minimal columns
+            row = q(conn, """
+                SELECT 
+                    om.id, om.type_maintenance, om.description, om.statut, 
+                    om.date_planifiee, om.machine_id, om.technicien_id, om.cout,
+                    'OM-' || EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(om.id::text, 4, '0') as om_numero,
+                    COALESCE(om.titre, 'Maintenance') as titre,
+                    'NORMAL' as priorite,
+                    0 as duree_estimee,
+                    om.cout as cout_estime,
+                    m.nom as machine_nom, m.code as machine_code,
+                    o.nom as technicien_nom, o.prenom as technicien_prenom
+                FROM ordres_maintenance om
+                LEFT JOIN machines m ON m.id = om.machine_id
+                LEFT JOIN operateurs o ON o.id = om.technicien_id
+                WHERE om.id=%s
+            """, (oid,), fetch_one=True)
+        
+        if not row:
+            raise HTTPException(404, "Ordre introuvable")
+        return serialize(row)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Get ordre error: {e}")
+        raise HTTPException(500, str(e))
 
 
 @router.post("", status_code=201)
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
-    count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
-    om_num = f"OM-{date.today().year}-{count+1:04d}"
-    oid = exe(conn, """
-        INSERT INTO ordres_maintenance
-        (om_numero,machine_id,type_maintenance,titre,description,priorite,statut,
-         technicien_id,date_planifiee,duree_estimee,cout_estime,notes)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (om_num, data.machine_id, data.type_maintenance, data.titre, data.description,
-          data.priorite, data.statut, data.technicien_id, data.date_planifiee,
-          data.duree_estimee, data.cout_estime, data.notes))
-    # Update machine status if maintenance starts
-    if data.statut in ("EN_COURS",):
-        exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (data.machine_id,))
-    return {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
+    try:
+        count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
+        om_num = f"OM-{date.today().year}-{count+1:04d}"
+        
+        # Try to insert with all columns first (full schema)
+        try:
+            oid = exe(conn, """
+                INSERT INTO ordres_maintenance
+                (om_numero,machine_id,type_maintenance,titre,description,priorite,statut,
+                 technicien_id,date_planifiee,duree_estimee,cout_estime,notes)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, (om_num, data.machine_id, data.type_maintenance, data.titre, data.description,
+                  data.priorite, data.statut, data.technicien_id, data.date_planifiee,
+                  data.duree_estimee, data.cout_estime, data.notes))
+        except Exception as e:
+            # Fallback to minimal schema (missing columns)
+            if "om_numero" in str(e) or "titre" in str(e) or "priorite" in str(e):
+                print(f"⚠️  Schema incomplete, using minimal insert: {e}")
+                oid = exe(conn, """
+                    INSERT INTO ordres_maintenance
+                    (machine_id,type_maintenance,description,statut,technicien_id,date_planifiee,cout)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
+                """, (data.machine_id, data.type_maintenance, data.description,
+                      data.statut, data.technicien_id, data.date_planifiee, data.cout_estime))
+            else:
+                raise
+        
+        # Update machine status if maintenance starts
+        if data.statut in ("EN_COURS",):
+            exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (data.machine_id,))
+        
+        return {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
+    except Exception as e:
+        print(f"❌ Create maintenance error: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(500, f"Erreur création maintenance: {str(e)}")
 
 
 @router.put("/{oid}")
