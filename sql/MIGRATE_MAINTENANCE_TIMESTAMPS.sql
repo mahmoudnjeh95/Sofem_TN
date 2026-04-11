@@ -6,6 +6,9 @@
 -- Date: April 11, 2026
 -- =====================================================
 
+-- NOTE: The ordres_maintenance table was created with these columns
+-- in schema_v4_additions.sql, but if they're missing, run below:
+
 -- Check and add created_at column if missing
 ALTER TABLE IF EXISTS ordres_maintenance
 ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
@@ -14,19 +17,17 @@ ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE IF EXISTS ordres_maintenance
 ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
 
--- If ordres_maintenance table exists but columns are still missing,
--- run this backup approach for PostgreSQL (if using PostgreSQL instead of MySQL):
+-- For PostgreSQL compatibility, use this format instead:
 -- ALTER TABLE IF EXISTS ordres_maintenance
 -- ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
--- ALTER TABLE IF EXISTS ordres_maintenance
+-- ALTER TABLE IF EXISTS ordres_maintenance  
 -- ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 
--- Verify the migration
+-- Verify the table structure after running above:
 SELECT 
     COLUMN_NAME, 
     DATA_TYPE,
     COLUMN_DEFAULT
 FROM INFORMATION_SCHEMA.COLUMNS
 WHERE TABLE_NAME = 'ordres_maintenance'
-  AND COLUMN_NAME IN ('created_at', 'updated_at')
 ORDER BY ORDINAL_POSITION;
