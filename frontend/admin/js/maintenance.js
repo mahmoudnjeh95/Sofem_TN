@@ -1,4 +1,31 @@
 // ── maintenance.js ─────────────────────────────────────────
+
+// Populate maintenance form dropdowns with machines and operators
+async function populateMaintenanceForm() {
+  try {
+    const [machines, ops] = await Promise.all([
+      api('/api/machines'),
+      api('/api/operateurs')
+    ]);
+    
+    // Populate machine dropdown
+    const omMach = $('om-machine');
+    if (omMach) {
+      omMach.innerHTML = '<option value="">— Sélectionner machine —</option>' +
+        (machines||[]).map(m => `<option value="${m.id}">${m.nom} · ${m.atelier} (${m.statut==='OPERATIONNELLE'?'✓':'⚠'} ${m.statut.replace('_',' ')})</option>`).join('');
+    }
+    
+    // Populate technician dropdown
+    const omTech = $('om-tech');
+    if (omTech) {
+      omTech.innerHTML = '<option value="">— Aucun —</option>' +
+        (ops||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' · '+o.specialite:''}</option>`).join('');
+    }
+  } catch(e) {
+    console.error('Erreur during dropdown population:', e);
+  }
+}
+
 async function loadMaintenance(){
   const [oms, stats, machines, ops] = await Promise.all([
     api('/api/maintenance'),
@@ -16,15 +43,8 @@ async function loadMaintenance(){
     <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(stats.cout_total).toFixed(3)}</div></div>
   `;
 
-  // Populate modal selects
-  // Populate machine dropdown
-  const omMach = $('om-machine');
-  if (omMach && machines) omMach.innerHTML = '<option value="">— Sélectionner machine —</option>' +
-    machines.map(m => `<option value="${m.id}">${m.nom} · ${m.atelier} (${m.statut==='OPERATIONNELLE'?'✓':'⚠'} ${m.statut.replace('_',' ')})</option>`).join('');
-  // Populate technicien from operateurs
-  const omTech = $('om-tech');
-  if (omTech && ops) omTech.innerHTML = '<option value="">— Aucun —</option>' +
-    ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' · '+o.specialite:''}</option>`).join('');
+  // Populate form dropdowns
+  await populateMaintenanceForm();
 
   const pMap={BASSE:'b-low',NORMAL:'b-normal',HAUTE:'b-high',URGENT:'b-urgent'};
   const sMap={PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
@@ -78,4 +98,21 @@ async function updateOMStatus(id,statut){
   if(!statut)return;
   await api(`/api/maintenance/${id}`,'PUT',{statut});
   loadMaintenance();
+}
+
+async function openMaintenanceModal() {
+  // Populate dropdowns before opening modal
+  await populateMaintenanceForm();
+  // Clear form fields
+  $('om-titre').value = '';
+  $('om-machine').value = '';
+  $('om-type').value = 'CORRECTIVE';
+  $('om-priorite').value = 'NORMAL';
+  $('om-tech').value = '';
+  $('om-date').value = '';
+  $('om-duree').value = '60';
+  $('om-desc').value = '';
+  // Open modal
+  openModal('modal-maintenance');
+}
 }
