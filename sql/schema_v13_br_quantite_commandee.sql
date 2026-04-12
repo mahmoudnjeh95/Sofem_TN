@@ -12,27 +12,27 @@
 -- with quantite_commandee = remaining_quantity, quantite_recue = 0 (awaiting receipt)
 
 ALTER TABLE br_lignes 
-ADD COLUMN IF NOT EXISTS quantite_commandee DECIMAL(10,2) 
-  COMMENT 'Original ordered quantity for this BR line (expected to receive)';
+ADD COLUMN IF NOT EXISTS quantite_commandee DECIMAL(10,2);
+
+-- Add comment on the column (PostgreSQL syntax)
+COMMENT ON COLUMN br_lignes.quantite_commandee IS 
+  'Original ordered quantity for this BR line (expected to receive)';
 
 -- ── BACKFILL: Set quantite_commandee from bc_lignes for existing BR lines ────
 -- For existing BRs, the quantite_commandee should match what was ordered
 UPDATE br_lignes brl
-SET quantite_commandee = (
-    SELECT bcl.quantite 
-    FROM bc_lignes bcl
-    WHERE bcl.id = brl.bc_ligne_id
-)
-WHERE brl.quantite_commandee IS NULL;
+SET quantite_commandee = bcl.quantite
+FROM bc_lignes bcl
+WHERE bcl.id = brl.bc_ligne_id
+  AND brl.quantite_commandee IS NULL;
 
 -- ── CONSTRAINT: Ensure quantite_commandee is never null ────────────
 ALTER TABLE br_lignes 
-MODIFY COLUMN quantite_commandee DECIMAL(10,2) NOT NULL 
-  COMMENT 'Original ordered quantity for this BR line (expected to receive)';
+ALTER COLUMN quantite_commandee SET NOT NULL;
 
 -- ── INDEX: Speed up partial reception queries ────────────
-ALTER TABLE br_lignes 
-ADD INDEX IF NOT EXISTS idx_br_quantities (br_id, quantite_commandee, quantite_recue);
+CREATE INDEX IF NOT EXISTS idx_br_quantities 
+ON br_lignes (br_id, quantite_commandee, quantite_recue);
 
 -- ============================================================
 -- REFERENCE: Partial Reception Logic
