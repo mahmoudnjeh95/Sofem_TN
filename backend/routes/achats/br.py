@@ -124,17 +124,17 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
 def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
     Confirm reception of an auto-generated BR (EN_ATTENTE).
-    Accepts manual price entry from the frontend.
-    Updates quantite_recue, uses manually entered price, updates stock, marks DA as RECEIVED.
-    
-    NOTE: Manual price input allows correction at reception time (v10.2)
+    If Quantité reçue < Quantité commandée:
+      - Close current BR as PARTIEL
+      - Create new BR for remaining quantity
+    Otherwise marks as COMPLET
     """
     br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
 
-    # Get BR lines
+    # Get BR lines with BC info
     lignes = q(db, """
         SELECT brl.id, brl.bc_ligne_id, brl.quantite_recue, brl.prix_unitaire,
                bcl.materiau_id, bcl.quantite as quantite_commandee,
@@ -154,6 +154,19 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     # Use manually entered quantity from frontend
     qte_recue = float(confirm_data.quantite_recue or 0)
     prix_unitaire = float(confirm_data.prix_unitaire or 0)
+
+    # Check if partial reception (received < ordered)
+    is_partial_reception = False
+    remaining_qty = 0
+    
+    if len(lignes) > 0:
+        first_ligne = lignes[0]
+        if isinstance(first_ligne, dict):
+            qte_commandee = float(first_ligne.get("quantite_commandee") or 0)
+            if qte_recue < qte_commandee:
+                is_partial_reception = True
+                remaining_qty = qte_commandee - qte_recue
+                logger.info(f"Partial reception detected: received={qte_recue}, ordered={qte_commandee}, remaining={remaining_qty}")
 
     stock_updates = []
     for l in lignes:
@@ -191,32 +204,78 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             except (ValueError, TypeError) as e:
                 logger.warning(f"Error updating stock for material {l.get('materiau_id')}: {e}")
 
-    # Mark BR as COMPLET + set date
+    # Determine BR status based on partial reception
+    br_statut = "PARTIEL" if is_partial_reception else "COMPLET"
+    bc_statut = "RECU_PARTIEL" if is_partial_reception else "RECU"
+    
+    # Mark BR with appropriate status
     exe(db, """
         UPDATE bons_reception
-        SET statut='COMPLET', date_reception=CURRENT_DATE
+        SET statut=%s, date_reception=CURRENT_DATE
         WHERE id=%s
-    """, (br_id,))
+    """, (br_statut, br_id))
 
-    # Mark BC as RECU
-    exe(db, "UPDATE bons_commande SET statut='RECU' WHERE id=%s", (br["bc_id"],))
+    # Mark BC with appropriate status
+    exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (bc_statut, br["bc_id"]))
 
-    # Mark DA as RECEIVED
-    da = q(db, "SELECT id FROM demandes_achat WHERE id=(SELECT da_id FROM bons_commande WHERE id=%s)",
-           (br["bc_id"],), fetch_one=True)
-    if da:
-        exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
+    # Mark DA as RECEIVED only if complete reception
+    if not is_partial_reception:
+        da = q(db, "SELECT id FROM demandes_achat WHERE id=(SELECT da_id FROM bons_commande WHERE id=%s)",
+               (br["bc_id"],), fetch_one=True)
+        if da:
+            exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
+
+    new_br_id = None
+    new_br_numero = None
+    
+    # Create new BR for remaining quantity if partial reception
+    if is_partial_reception and remaining_qty > 0:
+        try:
+            year = datetime.now().year
+            tmp = temp_numero("BR", db)
+            new_br_row = q(db, """
+                INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
+                VALUES (%s, %s, %s, 'EN_ATTENTE', %s)
+                RETURNING id
+            """, (tmp, br["bc_id"], br.get("date_reception"), f"Reste suite à réception partielle de {br.get('numero')}"), 
+                fetch_one=True)
+            
+            if new_br_row:
+                new_br_id = new_br_row["id"]
+                new_br_numero = finalize_number(db, "bons_reception", "numero", new_br_id, "BR", year)
+                logger.info(f"Created new BR {new_br_numero} for remaining quantity {remaining_qty}")
+                
+                # Create BR lines for remaining quantity
+                for l in lignes:
+                    if isinstance(l, dict) and l.get("bc_ligne_id"):
+                        exe(db, """
+                            INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
+                            VALUES (%s, %s, %s, %s, %s)
+                        """, (new_br_id, l.get("bc_ligne_id"), remaining_qty, prix_unitaire, prix_unitaire))
+        except Exception as e:
+            logger.error(f"Error creating new BR for remaining quantity: {e}")
+            # Non-fatal - partial reception is still confirmed
 
     log_activity(db, "UPDATE", "BR", br_id, br["numero"],
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  old_value={"statut": br["statut"], "prix": 0}, 
-                 new_value={"statut": "COMPLET", "prix": prix_unitaire},
-                 changes_summary=f"BR {br['numero']} confirmée — {len(stock_updates)} matériau(x) mis à jour au prix {prix_unitaire}")
+                 new_value={"statut": br_statut, "prix": prix_unitaire},
+                 changes_summary=f"BR {br['numero']} confirmée — {len(stock_updates)} matériau(x) — Statut: {br_statut}" + 
+                                (f" — Nouveau BR créé: {new_br_numero}" if new_br_numero else ""))
 
-    return {
-        "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour — Prix: {prix_unitaire}",
-        "stock_updates": stock_updates
+    response = {
+        "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour — Statut: {br_statut}",
+        "stock_updates": stock_updates,
+        "is_partial": is_partial_reception,
+        "remaining_quantity": remaining_qty,
+        "new_br_id": new_br_id,
+        "new_br_numero": new_br_numero
     }
+    
+    if is_partial_reception and new_br_numero:
+        response["info"] = f"Quantité reçue ({qte_recue}) < Quantité commandée. Nouveau BR créé pour le reste ({remaining_qty}): {new_br_numero}"
+    
+    return response
 
 
 @router.put("/{br_id}/quantite", dependencies=[Depends(require_manager_or_admin)])
