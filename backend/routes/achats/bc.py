@@ -123,22 +123,87 @@ def get_bc(bc_id: int, db=Depends(get_db)):
 @router.put("/{bc_id}/statut", dependencies=[Depends(require_manager_or_admin)])
 @log_status_transition(entity_type="BC")
 def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Request = None):
-    valid = ("DRAFT", "ENVOYE", "CONFIRME", "RECU", "ANNULE")
+    # Valid statuses: DRAFT → ENVOYE → RECU/RECU_PARTIEL OR ANNULE
+    valid = ("DRAFT", "ENVOYE", "RECU", "RECU_PARTIEL", "ANNULE")
     if statut not in valid:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(valid)}")
-    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
+    
+    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
+    
+    current_statut = bc["statut"]
+    
+    # ── Lock BC: Cannot transition from RECU/RECU_PARTIEL ──
+    if current_statut in ("RECU", "RECU_PARTIEL"):
+        raise HTTPException(400, f"BC déjà reçu (statut: {current_statut}). Impossible de modifier le statut.")
+    
+    # ── Validate status transitions ──
+    valid_transitions = {
+        "DRAFT": ("ENVOYE", "ANNULE"),  # From DRAFT can go to ENVOYE or ANNULE
+        "ENVOYE": ("ANNULE",),  # From ENVOYE can only be cancelled (BR will handle RECU transition)
+        "ANNULE": (),  # Cancelled cannot transition
+    }
+    
+    if current_statut not in valid_transitions or statut not in valid_transitions[current_statut]:
+        raise HTTPException(400, f"Transition invalide: {current_statut} → {statut}")
+    
+    # ── If transitioning DRAFT → ENVOYE: Auto-create BR (EN_ATTENTE) for each material ──
+    if current_statut == "DRAFT" and statut == "ENVOYE":
+        try:
+            year = datetime.now().year
+            
+            # Get all BC lignes (materials)
+            bc_lignes = q(db, "SELECT id, quantite FROM bc_lignes WHERE bc_id=%s", (bc_id,))
+            if not bc_lignes:
+                raise HTTPException(400, "BC n'a pas de lignes (matériaux)")
+            
+            # Create ONE BR for all materials (not one per material)
+            tmp_br = temp_numero("BR", db)
+            br_row = q(db, """
+                INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
+                VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
+                RETURNING id
+            """, (tmp_br, bc_id, f"Réception en attente pour BC {bc.get('numero', '—')}"), fetch_one=True)
+            
+            br_id = br_row["id"] if br_row else None
+            if not br_id:
+                raise ValueError("Failed to create BR record")
+            
+            br_numero = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
+            logger.info(f"Auto-created BR {br_numero} for BC {bc['numero']}")
+            
+            # Create BR lines for each material
+            for bc_ligne in bc_lignes:
+                exe(db, """
+                    INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue)
+                    VALUES (%s, %s, %s, 0)
+                """, (br_id, bc_ligne["id"], bc_ligne["quantite"]))
+            
+            log_activity(db, "CREATE", "BR", br_id, br_numero,
+                        None, "Auto-created",
+                        new_value={"statut": "EN_ATTENTE"},
+                        changes_summary=f"BR {br_numero} créé automatiquement lors du changement BC {bc['numero']} → ENVOYE")
+        
+        except Exception as e:
+            logger.error(f"Failed to auto-create BR for BC {bc_id}: {e}")
+            raise HTTPException(500, f"Erreur lors de la création automatique du BR: {str(e)}")
+    
     exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (statut, bc_id))
-    return {"message": f"BC statut mis à jour → {statut}"}
+    return {"message": f"BC statut mis à jour → {statut}", "br_created": current_statut == "DRAFT" and statut == "ENVOYE"}
 
 @router.put("/{bc_id}", dependencies=[Depends(require_manager_or_admin)])
 @log_with_data(action="UPDATE", entity_type="BC", entity_id_param="bc_id")
 def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = None):
-    bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
+    bc = q(db, "SELECT statut FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
-    allowed = {"statut", "fournisseur", "notes"}
+    
+    # ── Lock BC: Cannot edit if RECU, RECU_PARTIEL, or ANNULE ──
+    if bc["statut"] in ("RECU", "RECU_PARTIEL", "ANNULE"):
+        raise HTTPException(400, f"BC verrouillé (statut: {bc['statut']}). Impossible de modifier.")
+    
+    allowed = {"fournisseur", "notes"}  # Remove "statut" - use dedicated /statut endpoint
     fields, params = [], []
     for k, v in data.items():
         if k in allowed:
@@ -297,9 +362,9 @@ def cancel_bc(
         raise HTTPException(404, "BC introuvable")
     if bc["statut"] in ("CANCELLED", "ANNULE"):
         raise HTTPException(400, "BC déjà annulé")
-    if bc["statut"] == "RECU":
+    if bc["statut"] in ("RECU", "RECU_PARTIEL"):
         raise HTTPException(400,
-                            "Un BC entièrement reçu ne peut pas être annulé. "
+                            "Un BC reçu (complètement ou partiellement) ne peut pas être annulé. "
                             "Effectuer un ajustement de stock si nécessaire.")
 
     user_id = user.get("id")
