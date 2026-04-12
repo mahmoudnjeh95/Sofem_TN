@@ -199,9 +199,15 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     
-    # ── Lock BC: Cannot edit if RECU, RECU_PARTIEL, or ANNULE ──
-    if bc["statut"] in ("RECU", "RECU_PARTIEL", "ANNULE"):
-        raise HTTPException(400, f"BC verrouillé (statut: {bc['statut']}). Impossible de modifier.")
+    # ── Lock BC: Cannot edit if ANY linked BR has received items (RECU or RECU_PARTIEL) ──
+    received_br = q(db, """
+        SELECT id FROM bons_reception 
+        WHERE bc_id=%s AND statut IN ('RECU', 'RECU_PARTIEL')
+        LIMIT 1
+    """, (bc_id,), fetch_one=True)
+    
+    if received_br:
+        raise HTTPException(400, f"BC verrouillé: items ont été reçus. Impossible de modifier.")
     
     allowed = {"fournisseur", "notes", "statut"}  # Allow statut but validate it
     fields, params = [], []
@@ -387,9 +393,17 @@ def cancel_bc(
         raise HTTPException(404, "BC introuvable")
     if bc["statut"] in ("CANCELLED", "ANNULE"):
         raise HTTPException(400, "BC déjà annulé")
-    if bc["statut"] in ("RECU", "RECU_PARTIEL"):
+    
+    # ── Check if any linked BR has received items (RECU or RECU_PARTIEL) ──
+    received_br = q(db, """
+        SELECT id FROM bons_reception 
+        WHERE bc_id=%s AND statut IN ('RECU', 'RECU_PARTIEL')
+        LIMIT 1
+    """, (bc_id,), fetch_one=True)
+    
+    if received_br:
         raise HTTPException(400,
-                            "Un BC reçu (complètement ou partiellement) ne peut pas être annulé. "
+                            "Un BC avec items reçus ne peut pas être annulé. "
                             "Effectuer un ajustement de stock si nécessaire.")
 
     user_id = user.get("id")
