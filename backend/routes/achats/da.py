@@ -88,12 +88,13 @@ def _make_bc_br(db, da_id):
             raise ValueError("Failed to create BC record")
         bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", year)
 
-        bc_ligne_id = q(db, """
+        bc_ligne_row = q(db, """
             INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite)
             VALUES (%s, %s, %s, %s, %s)
-            RETURNING id
+            RETURNING id, quantite
         """, (bc_id, da.get("materiau_id"), desig, float(da.get("quantite") or 0), unite), fetch_one=True)
-        bc_ligne_id = bc_ligne_id["id"] if bc_ligne_id else None
+        bc_ligne_id = bc_ligne_row["id"] if bc_ligne_row else None
+        quantite_commandee = float(bc_ligne_row["quantite"]) if bc_ligne_row else 0
 
         # BR — race-free
         tmp_br = temp_numero("BR", db)
@@ -108,8 +109,8 @@ def _make_bc_br(db, da_id):
         br_num = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
 
         if bc_ligne_id:
-            exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue) VALUES (%s, %s, 0)",
-                (br_id, bc_ligne_id))
+            exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue) VALUES (%s, %s, %s, 0)",
+                (br_id, bc_ligne_id, quantite_commandee))
     except (ValueError, TypeError, KeyError):
         logger.error(f"create_bc_br failed for DA {da_id}")
         return None
