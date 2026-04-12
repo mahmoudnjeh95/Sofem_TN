@@ -158,18 +158,27 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     qte_recue = float(confirm_data.quantite_recue or 0)
     prix_unitaire = float(confirm_data.prix_unitaire or 0)
 
-    # Check if partial reception (received < ordered)
+    # Check if partial reception by comparing per-line quantities
     is_partial_reception = False
-    remaining_qty = 0
+    remaining_qty_total = 0
+    remaining_by_ligne = {}  # Track remaining qty per bc_ligne_id
     
-    if len(lignes) > 0:
-        first_ligne = lignes[0]
-        if isinstance(first_ligne, dict):
-            qte_commandee = float(first_ligne.get("quantite_commandee") or 0)
-            if qte_recue < qte_commandee:
+    for l in lignes:
+        if isinstance(l, dict) and l.get("bc_ligne_id"):
+            qte_commandee_ligne = float(l.get("quantite_commandee") or 0)
+            # Assume each line receives the same qte_recue for now (single entry form)
+            # In future, could allow per-line quantities
+            qte_recue_ligne = qte_recue
+            
+            if qte_recue_ligne < qte_commandee_ligne:
                 is_partial_reception = True
-                remaining_qty = qte_commandee - qte_recue
-                logger.info(f"Partial reception detected: received={qte_recue}, ordered={qte_commandee}, remaining={remaining_qty}")
+                remaining = qte_commandee_ligne - qte_recue_ligne
+                remaining_qty_total += remaining
+                remaining_by_ligne[l.get("bc_ligne_id")] = remaining
+                logger.info(f"Partial reception for ligne {l.get('bc_ligne_id')}: received={qte_recue_ligne}, ordered={qte_commandee_ligne}, remaining={remaining}")
+            else:
+                # This line received all or more
+                remaining_by_ligne[l.get("bc_ligne_id")] = 0
 
     stock_updates = []
     for l in lignes:
@@ -232,7 +241,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     new_br_numero = None
     
     # Create new BR for remaining quantity if partial reception
-    if is_partial_reception and remaining_qty > 0:
+    if is_partial_reception and remaining_qty_total > 0:
         try:
             year = datetime.now().year
             tmp = temp_numero("BR", db)
@@ -246,15 +255,21 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             if new_br_row:
                 new_br_id = new_br_row["id"]
                 new_br_numero = finalize_number(db, "bons_reception", "numero", new_br_id, "BR", year)
-                logger.info(f"Created new BR {new_br_numero} for remaining quantity {remaining_qty}")
+                logger.info(f"Created new BR {new_br_numero} for remaining quantity {remaining_qty_total}")
                 
-                # Create BR lines for remaining quantity
+                # Create BR lines for remaining quantity (per-ligne remaining)
                 for l in lignes:
                     if isinstance(l, dict) and l.get("bc_ligne_id"):
-                        exe(db, """
-                            INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
-                            VALUES (%s, %s, %s, %s, %s, %s)
-                        """, (new_br_id, l.get("bc_ligne_id"), remaining_qty, 0, prix_unitaire, prix_unitaire))
+                        bc_ligne_id = l.get("bc_ligne_id")
+                        remaining_for_ligne = remaining_by_ligne.get(bc_ligne_id, 0)
+                        
+                        # Only create line if there's remaining quantity for this line
+                        if remaining_for_ligne > 0:
+                            exe(db, """
+                                INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
+                                VALUES (%s, %s, %s, %s, %s, %s)
+                            """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, prix_unitaire, prix_unitaire))
+                            logger.info(f"Created BR line for ligne {bc_ligne_id} with remaining qty {remaining_for_ligne}")
         except Exception as e:
             logger.error(f"Error creating new BR for remaining quantity: {e}")
             # Non-fatal - partial reception is still confirmed
@@ -270,13 +285,13 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
         "message": f"Reception confirmee — {len(stock_updates)} materiau(x) mis a jour — Statut: {br_statut}",
         "stock_updates": stock_updates,
         "is_partial": is_partial_reception,
-        "remaining_quantity": remaining_qty,
+        "remaining_quantity": remaining_qty_total,
         "new_br_id": new_br_id,
         "new_br_numero": new_br_numero
     }
     
     if is_partial_reception and new_br_numero:
-        response["info"] = f"Quantité reçue ({qte_recue}) < Quantité commandée. Nouveau BR créé pour le reste ({remaining_qty}): {new_br_numero}"
+        response["info"] = f"Quantité reçue ({qte_recue}) < Quantité commandée. Nouveau BR créé pour le reste ({remaining_qty_total}): {new_br_numero}"
     
     return response
 

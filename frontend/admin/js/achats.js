@@ -252,9 +252,7 @@ async function loadBC() {
       const badge = {
         DRAFT: 'b-draft',
         ENVOYE: 'b-approved',
-        RECU: 'b-completed',
         ANNULE: 'b-cancelled',
-        RECU_PARTIEL: 'b-inprogress'
       }[bc.statut] || 'b-draft';
 
       return `<tr>
