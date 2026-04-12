@@ -5,6 +5,9 @@
 
 let _activityLogs = [];
 let _currentActivityFilter = {};
+let _draggedElement = null;
+let _offsetX = 0;
+let _offsetY = 0;
 
 // Register page loader
 window.pageLoaders = window.pageLoaders || {};
@@ -12,6 +15,7 @@ window.pageLoaders['activity-logs'] = () => {
     console.log("[ActivityLog] Page loaded");
     loadActivityStats();
     loadActivityLogs();
+    initDraggableModal();
 };
 
 // ════════════════════════════════════════════════════════
@@ -106,44 +110,163 @@ function showActivityDetail(logId) {
     const newVal = log.new_value ? JSON.stringify(log.new_value, null, 2) : 'N/A';
     
     const content = `
-        <div style="padding:1rem;max-height:500px;overflow-y:auto">
-            <table style="width:100%;font-size:12px;border-collapse:collapse">
-                <tr style="background:#f5f5f5">
-                    <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Date</td>
-                    <td style="padding:8px;border:1px solid #ddd">${new Date(log.created_at).toLocaleString('fr-FR')}</td>
-                </tr>
-                <tr>
-                    <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Action</td>
-                    <td style="padding:8px;border:1px solid #ddd">${log.action}</td>
-                </tr>
-                <tr style="background:#f5f5f5">
-                    <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Entité</td>
-                    <td style="padding:8px;border:1px solid #ddd">${log.entity_type}</td>
-                </tr>
-                <tr>
-                    <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Document</td>
-                    <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${log.document_numero || 'ID:' + log.entity_id}</td>
-                </tr>
-                <tr style="background:#f5f5f5">
-                    <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Utilisateur</td>
-                    <td style="padding:8px;border:1px solid #ddd">${log.user_nom || 'Système'}</td>
-                </tr>
-                <tr>
-                    <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Anciennes valeurs</td>
-                    <td style="padding:8px;border:1px solid #ddd"><pre style="margin:0;font-size:10px;overflow-x:auto">${oldVal}</pre></td>
-                </tr>
-                <tr style="background:#f5f5f5">
-                    <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Nouvelles valeurs</td>
-                    <td style="padding:8px;border:1px solid #ddd"><pre style="margin:0;font-size:10px;overflow-x:auto">${newVal}</pre></td>
-                </tr>
-                <tr>
-                    <td colspan="2" style="padding:8px;border:1px solid #ddd;font-style:italic;color:var(--muted)">${log.changes_summary}</td>
-                </tr>
-            </table>
-        </div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse">
+            <tr style="background:#f5f5f5">
+                <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Date</td>
+                <td style="padding:8px;border:1px solid #ddd">${new Date(log.created_at).toLocaleString('fr-FR')}</td>
+            </tr>
+            <tr>
+                <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Action</td>
+                <td style="padding:8px;border:1px solid #ddd">${log.action}</td>
+            </tr>
+            <tr style="background:#f5f5f5">
+                <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Entité</td>
+                <td style="padding:8px;border:1px solid #ddd">${log.entity_type}</td>
+            </tr>
+            <tr>
+                <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Document</td>
+                <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${log.document_numero || 'ID:' + log.entity_id}</td>
+            </tr>
+            <tr style="background:#f5f5f5">
+                <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Utilisateur</td>
+                <td style="padding:8px;border:1px solid #ddd">${log.user_nom || 'Système'}</td>
+            </tr>
+            <tr>
+                <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Anciennes valeurs</td>
+                <td style="padding:8px;border:1px solid #ddd"><pre style="margin:0;font-size:10px;overflow-x:auto">${oldVal}</pre></td>
+            </tr>
+            <tr style="background:#f5f5f5">
+                <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Nouvelles valeurs</td>
+                <td style="padding:8px;border:1px solid #ddd"><pre style="margin:0;font-size:10px;overflow-x:auto">${newVal}</pre></td>
+            </tr>
+            <tr>
+                <td colspan="2" style="padding:8px;border:1px solid #ddd;font-style:italic;color:var(--muted)">${log.changes_summary}</td>
+            </tr>
+        </table>
     `;
     
-    alert(content);
+    showDraggableModal(log.action || 'Détail', content);
+}
+
+function initDraggableModal() {
+    // Create modal if it doesn't exist
+    let modal = document.getElementById('activity-detail-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'activity-detail-modal';
+        modal.style.cssText = `
+            position: fixed;
+            top: 100px;
+            left: 300px;
+            width: 500px;
+            max-height: 600px;
+            background: var(--bg-secondary) !important;
+            border: 2px solid var(--border) !important;
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            z-index: 10000;
+            display: none;
+            flex-direction: column;
+            font-family: 'IBM Plex Sans', sans-serif;
+        `;
+        
+        modal.innerHTML = `
+            <div id="modal-header" style="
+                background: var(--bg-primary);
+                padding: 12px 16px;
+                border-bottom: 1px solid var(--border);
+                cursor: move;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                user-select: none;
+                border-radius: 6px 6px 0 0;
+            ">
+                <span id="modal-title" style="font-weight: 600; color: var(--text-primary); flex: 1;">Détail</span>
+                <button onclick="closeActivityModal()" style="
+                    background: transparent;
+                    border: none;
+                    color: var(--text-secondary);
+                    font-size: 20px;
+                    cursor: pointer;
+                    padding: 0;
+                    width: 30px;
+                    height: 30px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    border-radius: 4px;
+                    transition: all 0.2s;
+                " onmouseover="this.style.background='var(--bg-hover)'" onmouseout="this.style.background='transparent'">✕</button>
+            </div>
+            <div id="modal-content" style="
+                padding: 16px;
+                overflow-y: auto;
+                flex: 1;
+                color: var(--text-primary);
+            "></div>
+        `;
+        
+        document.body.appendChild(modal);
+        
+        // Add drag functionality
+        const header = modal.querySelector('#modal-header');
+        header.addEventListener('mousedown', startDrag);
+        document.addEventListener('mousemove', doDrag);
+        document.addEventListener('mouseup', stopDrag);
+    }
+}
+
+function showDraggableModal(title, content) {
+    const modal = document.getElementById('activity-detail-modal');
+    if (!modal) {
+        initDraggableModal();
+        return showDraggableModal(title, content);
+    }
+    
+    document.getElementById('modal-title').textContent = title || 'Détail';
+    document.getElementById('modal-content').innerHTML = content;
+    modal.style.display = 'flex';
+}
+
+function closeActivityModal() {
+    const modal = document.getElementById('activity-detail-modal');
+    if (modal) {
+        modal.style.display = 'none';
+    }
+}
+
+function startDrag(e) {
+    if (e.target.closest('button')) return; // Don't drag from close button
+    
+    _draggedElement = document.getElementById('activity-detail-modal');
+    if (_draggedElement) {
+        const rect = _draggedElement.getBoundingClientRect();
+        _offsetX = e.clientX - rect.left;
+        _offsetY = e.clientY - rect.top;
+        _draggedElement.style.cursor = 'grabbing';
+    }
+}
+
+function doDrag(e) {
+    if (!_draggedElement) return;
+    
+    const newX = e.clientX - _offsetX;
+    const newY = e.clientY - _offsetY;
+    
+    // Keep modal within viewport bounds
+    const maxX = window.innerWidth - _draggedElement.offsetWidth;
+    const maxY = window.innerHeight - _draggedElement.offsetHeight;
+    
+    _draggedElement.style.left = Math.max(0, Math.min(newX, maxX)) + 'px';
+    _draggedElement.style.top = Math.max(0, Math.min(newY, maxY)) + 'px';
+}
+
+function stopDrag() {
+    if (_draggedElement) {
+        _draggedElement.style.cursor = 'move';
+        _draggedElement = null;
+    }
 }
 
 function loadActivityStats() {
