@@ -203,13 +203,38 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
     if bc["statut"] in ("RECU", "RECU_PARTIEL", "ANNULE"):
         raise HTTPException(400, f"BC verrouillé (statut: {bc['statut']}). Impossible de modifier.")
     
-    allowed = {"fournisseur", "notes"}  # Remove "statut" - use dedicated /statut endpoint
+    allowed = {"fournisseur", "notes", "statut"}  # Allow statut but validate it
     fields, params = [], []
+    
+    # Handle status separately if provided
+    new_statut = data.get("statut")
+    if new_statut:
+        # Only allow DRAFT, ENVOYE, ANNULE to be manually set
+        # RECU and RECU_PARTIEL are set automatically by BR confirmation
+        allowed_manual_statuts = ("DRAFT", "ENVOYE", "ANNULE")
+        if new_statut not in allowed_manual_statuts:
+            raise HTTPException(400, f"Statut '{new_statut}' ne peut pas être défini manuellement. "
+                              f"Valeurs autorisées: {', '.join(allowed_manual_statuts)}")
+        
+        # If transitioning to ENVOYE, delegate to dedicated endpoint (which auto-creates BR)
+        current_statut = bc["statut"]
+        if current_statut != new_statut and new_statut == "ENVOYE":
+            # Delegate to the dedicated status endpoint for proper handling
+            return update_bc_statut(bc_id, new_statut, db, request)
+        
+        # Otherwise, allow the update
+        fields.append("statut")
+        params.append(new_statut)
+    
+    # Add other allowed fields
     for k, v in data.items():
-        if k in allowed:
-            fields.append(f"{k}=%s"); params.append(v)
+        if k != "statut" and k in allowed:
+            fields.append(f"{k}=%s")
+            params.append(v)
+    
     if not fields:
-        raise HTTPException(400, "Aucun champ valide")
+        raise HTTPException(400, "Aucun champ valide à mettre à jour")
+    
     params.append(bc_id)
     exe(db, f"UPDATE bons_commande SET {','.join(fields)} WHERE id=%s", params)
     return {"message": "BC mis à jour"}
