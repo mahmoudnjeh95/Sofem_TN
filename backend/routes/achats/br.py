@@ -89,11 +89,14 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
 
     for l in data.lignes:
         price = float(l.prix_unitaire) if l.prix_unitaire else 0
+        # Get original BC line quantity
+        bc_ligne = q(db, "SELECT quantite FROM bc_lignes WHERE id=%s", (l.bc_ligne_id,), fetch_one=True)
+        quantite_commandee = float(bc_ligne["quantite"]) if bc_ligne else float(l.quantite_recue)
         # SNAPSHOT the price paid at reception (frozen for history)
         exe(db, """INSERT INTO br_lignes 
-                   (br_id,bc_ligne_id,quantite_recue,prix_unitaire,prix_unitaire_snapshot) 
-                   VALUES (%s,%s,%s,%s,%s)""",
-            (br_id, l.bc_ligne_id, l.quantite_recue, price, price))
+                   (br_id,bc_ligne_id,quantite_commandee,quantite_recue,prix_unitaire,prix_unitaire_snapshot) 
+                   VALUES (%s,%s,%s,%s,%s,%s)""",
+            (br_id, l.bc_ligne_id, quantite_commandee, l.quantite_recue, price, price))
         bcl = q(db, "SELECT materiau_id FROM bc_lignes WHERE id=%s", (l.bc_ligne_id,), fetch_one=True)
         if bcl and bcl["materiau_id"]:
             mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s",
@@ -249,9 +252,9 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                 for l in lignes:
                     if isinstance(l, dict) and l.get("bc_ligne_id"):
                         exe(db, """
-                            INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
-                            VALUES (%s, %s, %s, %s, %s)
-                        """, (new_br_id, l.get("bc_ligne_id"), remaining_qty, prix_unitaire, prix_unitaire))
+                            INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
+                            VALUES (%s, %s, %s, %s, %s, %s)
+                        """, (new_br_id, l.get("bc_ligne_id"), remaining_qty, 0, prix_unitaire, prix_unitaire))
         except Exception as e:
             logger.error(f"Error creating new BR for remaining quantity: {e}")
             # Non-fatal - partial reception is still confirmed
