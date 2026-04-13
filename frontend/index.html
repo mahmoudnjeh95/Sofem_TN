@@ -11,14 +11,14 @@
 body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2rem;background-image:url('./images/login-bg.jpg');background-size:cover;background-position:center;background-attachment:fixed}
 body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg, rgba(14,15,17,0.92) 0%, rgba(20,22,26,0.95) 50%, rgba(28,31,37,0.92) 100%);pointer-events:none;backdrop-filter:blur(2px)}
 
-.card{background:rgba(20,22,26,0.85);border:1px solid rgba(212,43,43,0.3);border-radius:20px;padding:3rem;width:380px;position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(10px)}
+.card{background:rgba(20,22,26,0.85);border:1px solid rgba(212,43,43,0.3);border-radius:20px;padding:2.5rem;width:360px;position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(10px)}
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg, var(--red) 0%, #B81F1F 100%)}
 
 .logo{text-align:center;margin-bottom:2rem}
-.logo-image{width:100px;height:100px;margin:0 auto 1rem;display:block;filter:drop-shadow(0 8px 32px rgba(212,43,43,0.3));animation:logoFloat 3s ease-in-out infinite}
+.logo-image{width:80px;height:80px;margin:0 auto 0.75rem;display:block;filter:drop-shadow(0 8px 32px rgba(212,43,43,0.3));animation:logoFloat 3s ease-in-out infinite}
 @keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-.logo-name{font-family:'Bebas Neue',sans-serif;font-size:42px;letter-spacing:6px;background:linear-gradient(135deg, #fff 0%, #E8E9EB 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.logo-sub{font-size:10px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:0.5rem;font-weight:500}
+.logo-name{font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:4px;background:linear-gradient(135deg, #fff 0%, #E8E9EB 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.logo-sub{font-size:9px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:0.5rem;font-weight:500}
 
 .pin-label{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;text-align:center;margin-bottom:1.25rem}
 
