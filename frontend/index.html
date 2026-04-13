@@ -15,8 +15,8 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg, var(--red) 0%, #B81F1F 100%)}
 
 .logo{text-align:center;margin-bottom:2rem}
-.logo-icon{width:80px;height:80px;background:linear-gradient(135deg, var(--red) 0%, #B81F1F 100%);border-radius:16px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:48px;position:relative;overflow:hidden;box-shadow:0 8px 32px rgba(212,43,43,0.3),inset 0 1px 0 rgba(255,255,255,0.15);color:#fff}
-.logo-icon::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,0.08) 4px,rgba(255,255,255,0.08) 8px);pointer-events:none}
+.logo-image{width:100px;height:100px;margin:0 auto 1rem;display:block;filter:drop-shadow(0 8px 32px rgba(212,43,43,0.3));animation:logoFloat 3s ease-in-out infinite}
+@keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 .logo-name{font-family:'Bebas Neue',sans-serif;font-size:42px;letter-spacing:6px;background:linear-gradient(135deg, #fff 0%, #E8E9EB 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
 .logo-sub{font-size:10px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:0.5rem;font-weight:500}
 
@@ -49,7 +49,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg
 
 <div class="card">
   <div class="logo">
-    <div class="logo-icon">S</div>
+    <img src="./images/sofem-logo.png" alt="SOFEM Logo" class="logo-image">
     <div class="logo-name">SOFEM</div>
     <div class="logo-sub">MES v3.0 · Manufacturing Execution System</div>
   </div>
