@@ -174,3 +174,8 @@ if admin_css.exists():
 admin_pages = FRONTEND_DIR / "admin" / "pages"
 if admin_pages.exists():
     app.mount("/admin/pages", StaticFiles(directory=str(admin_pages)), name="admin-pages")
+
+# Serve frontend images
+images_dir = FRONTEND_DIR / "images"
+if images_dir.exists():
+    app.mount("/images", StaticFiles(directory=str(images_dir)), name="images")
