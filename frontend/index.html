@@ -8,17 +8,17 @@
 <style>
 :root{--red:#D42B2B;--bg:#0E0F11;--bg2:#14161A;--bg3:#1C1F25;--border:rgba(255,255,255,0.07);--text:#E8E9EB;--muted:#6B7280;--green:#22C55E}
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2rem}
-body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 40px,rgba(212,43,43,0.015) 40px,rgba(212,43,43,0.015) 80px);pointer-events:none}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2rem;background-image:url('images/login-bg.jpg');background-size:cover;background-position:center;background-attachment:fixed}
+body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg, rgba(14,15,17,0.92) 0%, rgba(20,22,26,0.95) 50%, rgba(28,31,37,0.92) 100%);pointer-events:none;backdrop-filter:blur(2px)}
 
-.card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:2.5rem;width:340px;position:relative;overflow:hidden}
-.card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--red)}
+.card{background:rgba(20,22,26,0.85);border:1px solid rgba(212,43,43,0.3);border-radius:20px;padding:3rem;width:380px;position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(10px)}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg, var(--red) 0%, #B81F1F 100%)}
 
 .logo{text-align:center;margin-bottom:2rem}
-.logo-icon{width:56px;height:56px;background:var(--red);border-radius:12px;margin:0 auto 0.75rem;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:28px;position:relative;overflow:hidden}
-.logo-icon::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,0.05) 4px,rgba(255,255,255,0.05) 8px)}
-.logo-name{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:4px}
-.logo-sub{font-size:9px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase}
+.logo-icon{width:80px;height:80px;background:linear-gradient(135deg, var(--red) 0%, #B81F1F 100%);border-radius:16px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:48px;position:relative;overflow:hidden;box-shadow:0 8px 32px rgba(212,43,43,0.3),inset 0 1px 0 rgba(255,255,255,0.15);color:#fff}
+.logo-icon::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,0.08) 4px,rgba(255,255,255,0.08) 8px);pointer-events:none}
+.logo-name{font-family:'Bebas Neue',sans-serif;font-size:42px;letter-spacing:6px;background:linear-gradient(135deg, #fff 0%, #E8E9EB 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.logo-sub{font-size:10px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:0.5rem;font-weight:500}
 
 .pin-label{font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;text-align:center;margin-bottom:1.25rem}
 
@@ -26,18 +26,18 @@ body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradi
 .pin-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);background:transparent;transition:all .2s}
 .pin-dot.filled{background:var(--red);border-color:var(--red);transform:scale(1.1)}
 
-.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:0.6rem}
-.key{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:0.9rem;font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--text);cursor:pointer;text-align:center;transition:all .15s;user-select:none}
-.key:hover{background:rgba(212,43,43,0.15);border-color:var(--red);color:#fff}
-.key:active{transform:scale(0.94)}
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:0.8rem;margin:0.75rem 0}
+.key{background:rgba(28,31,37,0.6);border:1px solid rgba(212,43,43,0.2);border-radius:12px;padding:1.1rem 0.9rem;font-family:'Bebas Neue',sans-serif;font-size:24px;color:var(--text);cursor:pointer;text-align:center;transition:all .15s;user-select:none;backdrop-filter:blur(5px)}
+.key:hover{background:rgba(212,43,43,0.2);border-color:var(--red);color:#fff;box-shadow:0 4px 15px rgba(212,43,43,0.2)}
+.key:active{transform:scale(0.92)}
 .key.del{font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--muted)}
 .key.del:hover{color:var(--red)}
 .key.empty{background:transparent;border:none;cursor:default}
 .key.empty:hover{background:transparent;border:none}
 
-.btn-login{width:100%;background:var(--red);color:#fff;border:none;padding:0.8rem;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;border-radius:8px;margin-top:0.75rem;transition:all .15s;opacity:0.4}
-.btn-login.ready{opacity:1}
-.btn-login.ready:hover{background:#A01F1F}
+.btn-login{width:100%;background:linear-gradient(135deg, var(--red) 0%, #B81F1F 100%);color:#fff;border:none;padding:1rem 0;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;border-radius:10px;margin-top:1rem;transition:all .2s;opacity:0.4;font-weight:600;box-shadow:0 4px 15px rgba(212,43,43,0.2)}
+.btn-login.ready{opacity:1;box-shadow:0 8px 25px rgba(212,43,43,0.4)}
+.btn-login.ready:hover{transform:translateY(-2px);box-shadow:0 12px 35px rgba(212,43,43,0.5);background:linear-gradient(135deg, #A01F1F 0%, #8B1818 100%)}
 
 .error{text-align:center;color:#F87171;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;margin-top:0.75rem;min-height:16px;animation:shake .3s ease}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
