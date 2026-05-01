@@ -304,3 +304,9 @@ async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
   console.log(`✓ Filter bar initialized: ${containerId}`);
   return fb;
 }
+
+// ✓ DIAGNOSTIC: Check that filterBar.js loaded
+console.log('[filterBar.js] ✓ Script loaded');
+console.log('[filterBar.js] FilterBar class available:', typeof FilterBar);
+console.log('[filterBar.js] initFilterBar function available:', typeof initFilterBar);
+console.log('[filterBar.js] setupFilteredList function available:', typeof setupFilteredList);

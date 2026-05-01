@@ -119,12 +119,18 @@ function getUserInfo() {
 // Nav router
 let currentPage = 'dashboard';
 function navigate(page) {
+  console.log(`[navigate] Going to page: ${page}`);
   currentPage = page;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelector(`.nav-item[data-p="${page}"]`)?.classList.add('active');
   $(`page-${page}`)?.classList.add('active');
-  if (window.pageLoaders?.[page]) window.pageLoaders[page]();
+  if (window.pageLoaders?.[page]) {
+    console.log(`[navigate] Calling pageLoaders[${page}]`);
+    window.pageLoaders[page]();
+  } else {
+    console.log(`[navigate] ❌ No pageLoader for ${page}`);
+  }
   // Persist active page across refreshes
   try { localStorage.setItem('sofem_last_page', page); } catch(e) {}
   location.hash = page;
