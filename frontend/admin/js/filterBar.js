@@ -19,14 +19,24 @@ class FilterBar {
    * @param {Object} filters - Configuration of filters { name, type, label, options?, placeholder? }
    */
   init(containerId, filters = []) {
+    console.log(`[FilterBar] Initializing: ${containerId}`, filters);
+    
     const container = document.getElementById(containerId);
     if (!container) {
-      console.error(`Container ${containerId} not found`);
+      console.error(`[FilterBar] ❌ Container not found: ${containerId}`);
       return;
     }
-
-    container.innerHTML = this.render(filters);
+    
+    console.log(`[FilterBar] ✓ Container found: ${containerId}`);
+    
+    const html = this.render(filters);
+    console.log(`[FilterBar] ✓ HTML rendered, length: ${html.length}`);
+    
+    container.innerHTML = html;
+    console.log(`[FilterBar] ✓ HTML inserted into DOM`);
+    
     this.attachEventListeners(filters);
+    console.log(`[FilterBar] ✓ Event listeners attached`);
   }
 
   /**
