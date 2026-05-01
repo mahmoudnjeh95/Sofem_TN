@@ -206,6 +206,12 @@ function initMachinesFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['machines'] = () => {
+  if (typeof initMachinesFilterBar === 'function') {
+    try {
+      initMachinesFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadMachines();
-  setTimeout(initMachinesFilterBar, 100);
 };

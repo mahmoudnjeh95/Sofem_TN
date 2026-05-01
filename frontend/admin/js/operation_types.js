@@ -112,6 +112,12 @@ function initOperationsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['op-types'] = () => {
+  if (typeof initOperationsFilterBar === 'function') {
+    try {
+      initOperationsFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadOpTypes();
-  setTimeout(initOperationsFilterBar, 100);
 };

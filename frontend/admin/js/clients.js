@@ -97,6 +97,14 @@ function initClientsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['clients'] = () => {
+  // Initialize filter bar first
+  if (typeof initClientsFilterBar === 'function') {
+    try {
+      initClientsFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
+  // Then load data
   loadClients();
-  initClientsFilterBar();
 };

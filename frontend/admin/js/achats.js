@@ -664,16 +664,34 @@ function renderBRTable(brs) {
 // ── Page Loaders ───────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['da'] = () => {
+  if (typeof initDAFilterBar === 'function') {
+    try {
+      initDAFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadDA();
-  setTimeout(initDAFilterBar, 100);
 };
 window.pageLoaders['bc'] = () => {
+  if (typeof initBCFilterBar === 'function') {
+    try {
+      initBCFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadBC();
-  setTimeout(initBCFilterBar, 100);
 };
 window.pageLoaders['br'] = () => {
+  if (typeof initBRFilterBar === 'function') {
+    try {
+      initBRFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadBR();
-  setTimeout(initBRFilterBar, 100);
 };
 
 async function loadFA() {

@@ -276,11 +276,21 @@ function initFilterBar(containerId, filters = [], onChangeCallback = null) {
  * @param {Function} loadDataFn - Async function to load data with filters
  */
 async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
+  // Debug: ensure container exists
+  const container = document.getElementById(containerId);
+  if (!container) {
+    console.warn(`Filter bar container not found: ${containerId}`);
+    return null;
+  }
+  
   const fb = initFilterBar(containerId, filters, async (filterState) => {
     if (loadDataFn) {
       const params = new URLSearchParams(filterState).toString();
       await loadDataFn(params);
     }
   });
+  
+  // Debug: log successful initialization
+  console.log(`✓ Filter bar initialized: ${containerId}`);
   return fb;
 }

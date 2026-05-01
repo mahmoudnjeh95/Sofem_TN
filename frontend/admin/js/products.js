@@ -185,6 +185,12 @@ function initProductsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['products'] = () => {
+  if (typeof initProductsFilterBar === 'function') {
+    try {
+      initProductsFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadProducts();
-  setTimeout(initProductsFilterBar, 100);
 };

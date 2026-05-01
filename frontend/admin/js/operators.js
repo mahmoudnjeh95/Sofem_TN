@@ -148,6 +148,12 @@ function initOperatorsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['operators'] = () => {
+  if (typeof initOperatorsFilterBar === 'function') {
+    try {
+      initOperatorsFilterBar();
+    } catch(e) {
+      console.error('Filter bar init error:', e);
+    }
+  }
   loadOperators();
-  setTimeout(initOperatorsFilterBar, 100);
 };
