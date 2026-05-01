@@ -1,7 +1,24 @@
-// ── clients.js ───────────────────────────────────────────
-async function loadClients() {
+async function loadClients(queryString = '') {
   try {
-    const clients = await api('/api/clients') || [];
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const status = params.get('status') || 'true';
+    
+    let clients = await api('/api/clients?show_inactive=true') || [];
+    
+    // Apply filters
+    if (search) {
+      clients = clients.filter(c => 
+        (c.nom && c.nom.toLowerCase().includes(search.toLowerCase())) ||
+        (c.code && c.code.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (status === 'true') {
+      clients = clients.filter(c => c.actif);
+    } else if (status === 'false') {
+      clients = clients.filter(c => !c.actif);
+    }
+    
     $('clients-tb').innerHTML = clients.length === 0 ? empty(7) : clients.map(c => `<tr>
       <td><span class="of-num">${c.code}</span></td>
       <td><strong>${c.nom}</strong></td>
@@ -61,3 +78,25 @@ async function deleteClient(id) {
   try { await api(`/api/clients/${id}`, 'DELETE'); toast('Client supprimé'); loadClients(); }
   catch(e) { toast(e.message,'err'); }
 }
+
+// ── Filter Bar Initialization ──────────────────────────────
+function initClientsFilterBar() {
+  const filters = [
+    { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
+    { name: 'status', type: 'select', label: 'Statut', options: [
+      { value: 'true', label: 'Actifs' },
+      { value: 'false', label: 'Inactifs' }
+    ]}
+  ];
+  
+  setupFilteredList('filter-bar-clients', filters, async (params) => {
+    await loadClients(params);
+  });
+}
+
+// ── Page Loader ────────────────────────────────────────────
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['clients'] = () => {
+  loadClients();
+  initClientsFilterBar();
+};

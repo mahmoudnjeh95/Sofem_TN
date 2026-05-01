@@ -143,3 +143,69 @@ async function deleteMachine(id, nom) {
     toast('Machine supprimée ✓'); loadMachines();
   } catch(e) { toast(e.message, 'err'); }
 }
+
+// ── Filter Bar Initialization ──────────────────────────────
+function initMachinesFilterBar() {
+  const filters = [
+    { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
+    { name: 'statut', type: 'select', label: 'Statut', options: [
+      { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
+      { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
+      { value: 'EN_PANNE', label: 'En Panne' },
+      { value: 'ARRETEE', label: 'Arrêtée' }
+    ]}
+  ];
+  
+  setupFilteredList('filter-bar-machines', filters, async (params) => {
+    const q = new URLSearchParams(params).get('search') || '';
+    const statut = new URLSearchParams(params).get('statut') || '';
+    const machines = await api('/api/machines') || [];
+    let filtered = machines;
+    
+    if (q) {
+      filtered = filtered.filter(m =>
+        (m.code && m.code.toLowerCase().includes(q.toLowerCase())) ||
+        (m.nom && m.nom.toLowerCase().includes(q.toLowerCase()))
+      );
+    }
+    if (statut) {
+      filtered = filtered.filter(m => m.statut === statut);
+    }
+    
+    $('machines-table').innerHTML = filtered.length === 0 ? empty(7) :
+      `<table><thead><tr>
+        <th>Code</th><th>Nom</th><th>Type</th><th>Atelier</th>
+        <th>Marque / Modèle</th><th>Statut</th><th>Actions</th>
+      </tr></thead><tbody>
+      ${filtered.map(m => {
+        const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
+        return `<tr>
+          <td><span class="of-num" style="font-size:9px">${m.code||'—'}</span></td>
+          <td><strong>${m.nom}</strong></td>
+          <td style="color:var(--muted);font-size:11px">${m.type||'—'}</td>
+          <td style="color:var(--muted);font-size:11px">${m.atelier||'—'}</td>
+          <td style="font-size:11px">${[m.marque,m.modele].filter(Boolean).join(' / ')||'—'}</td>
+          <td><span class="badge ${st.cls}">${st.label}</span></td>
+          <td style="display:flex;gap:4px">
+            <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
+              style="font-size:10px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+              <option value="">Statut ▾</option>
+              ${Object.entries(MACHINE_STATUS).map(([k,v]) =>
+                `<option value="${k}" ${m.statut===k?'disabled':''}>${v.label}</option>`
+              ).join('')}
+            </select>
+            <button class="fbtn" onclick="openEditMachine(${m.id})" title="Modifier">✎</button>
+            <button class="fbtn" style="color:var(--red)" onclick="deleteMachine(${m.id},'${m.nom.replace(/'/g,"\\'")}')">🗑</button>
+          </td>
+        </tr>`;
+      }).join('')}
+      </tbody></table>`;
+  });
+}
+
+// ── Page Loader ────────────────────────────────────────────
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['machines'] = () => {
+  loadMachines();
+  setTimeout(initMachinesFilterBar, 100);
+};

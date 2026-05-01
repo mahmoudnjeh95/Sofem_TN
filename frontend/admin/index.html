@@ -102,6 +102,7 @@
     <span class="sec-title">🏢 Clients</span>
     <button class="btn" onclick="newClient()">+ Nouveau Client</button>
   </div>
+  <div id="filter-bar-clients" class="card mt"></div>
   <div class="card mt">
     <table><thead><tr>
       <th>Code</th><th>Nom</th><th>MF</th><th>Téléphone</th><th>Email</th><th>Ville</th><th>Actions</th>
@@ -244,6 +245,7 @@
     <div><div class="ph-title">GESTION <span>OPÉRATEURS</span></div><div class="ph-sub">// ÉQUIPE DE PRODUCTION SOFEM</div></div>
     <button class="btn" onclick="openModal('m-op')">+ Opérateur</button>
   </div>
+  <div id="filter-bar-operators" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>Avatar</th><th>Prénom</th><th>Nom</th><th>Spécialité</th><th>Rôle</th><th>Téléphone</th><th>Taux</th><th>Statut</th><th>Actions</th></tr></thead>
@@ -258,6 +260,7 @@
     <div><div class="ph-title">GESTION <span>PRODUITS</span></div><div class="ph-sub">// CATALOGUE SOFEM · CODES AUTO-GÉNÉRÉS</div></div>
     <button class="btn" onclick="openModal('m-prod')">+ Produit</button>
   </div>
+  <div id="filter-bar-products" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>Code</th><th>Produit</th><th>Description</th><th>Unité</th><th>Prix Vente HT</th><th>BOM (Matériaux)</th><th></th></tr></thead>
@@ -332,6 +335,7 @@
     <div><div class="ph-title">DEMANDES <span>D'ACHAT</span></div><div class="ph-sub">// CRÉÉES PAR LES OPÉRATEURS — VALIDÉES PAR MANAGER</div></div>
     <button class="btn" onclick="openModal('m-da')">+ Demande</button>
   </div>
+  <div id="filter-bar-da" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° DA</th><th>Description</th><th>Matériau</th><th>Qté</th><th>Urgence</th><th>Statut</th><th>Demandeur</th><th>Date</th><th>Actions</th></tr></thead>
@@ -346,6 +350,7 @@
     <div><div class="ph-title">BONS DE <span>COMMANDE</span></div><div class="ph-sub">// COMMANDES FOURNISSEURS</div></div>
     <button class="btn" onclick="openModal('m-bc')">+ Bon Commande</button>
   </div>
+  <div id="filter-bar-bc" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° BC</th><th>Fournisseur</th><th>Montant HT</th><th>TVA 19%</th><th>Total TTC</th><th>Statut</th><th>DA lié</th><th>Date</th><th>Actions</th></tr></thead>
@@ -360,6 +365,7 @@
     <div><div class="ph-title">BONS DE <span>RÉCEPTION</span></div><div class="ph-sub">// RÉCEPTION MARCHANDISES — STOCK MIS À JOUR AUTOMATIQUEMENT</div></div>
     <button class="btn" onclick="openModal('m-br')">+ Réception</button>
   </div>
+  <div id="filter-bar-br" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° BR</th><th>BC LIÉ</th><th>FOURNISSEUR</th><th>STATUT</th><th>DATE RÉCEPTION</th><th>ACTION</th></tr></thead>
@@ -387,6 +393,7 @@
   <div class="sec-header"><span class="sec-title">🏭 Machines & Équipements</span>
     <button class="btn" onclick="openModal('modal-machine')">+ Nouvelle Machine</button>
   </div>
+  <div id="filter-bar-machines" class="card mt"></div>
   <div class="kpi-grid" id="machines-kpis"></div>
   <div class="card mt"><div id="machines-table"></div></div>
 </div>
@@ -459,6 +466,7 @@
     <div class="ph-sub">// CATALOGUE DES OPÉRATIONS DE PRODUCTION</div></div>
     <button class="btn" onclick="openNewOpType()">+ Nouvelle Opération</button>
   </div>
+  <div id="filter-bar-operations" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>Ordre</th><th>Nom</th><th>Description</th><th>Statut</th><th>Actions</th></tr></thead>
@@ -1857,6 +1865,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="/admin/js/core.js"></script>
+<script src="/admin/js/filterBar.js"></script>
 <script src="/admin/js/cancel.js"></script>
 <script src="/admin/js/dashboard.js"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js"></script>

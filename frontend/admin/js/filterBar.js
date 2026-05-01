@@ -1,0 +1,286 @@
+/**
+ * SOFEM FilterBar Component
+ * Reusable filter bar with search, dropdowns, date ranges, and chip display
+ */
+
+class FilterBar {
+  constructor(options = {}) {
+    this.id = options.id || 'filter-bar-' + Math.random().toString(36).substr(2, 9);
+    this.sections = options.sections || {};
+    this.onChange = options.onChange || (() => {});
+    this.debounceMs = options.debounceMs || 300;
+    this.state = {};
+    this.debounceTimers = {};
+  }
+
+  /**
+   * Initialize filter bar in a container
+   * @param {string} containerId - HTML container ID
+   * @param {Object} filters - Configuration of filters { name, type, label, options?, placeholder? }
+   */
+  init(containerId, filters = []) {
+    const container = document.getElementById(containerId);
+    if (!container) {
+      console.error(`Container ${containerId} not found`);
+      return;
+    }
+
+    container.innerHTML = this.render(filters);
+    this.attachEventListeners(filters);
+  }
+
+  /**
+   * Render filter bar HTML
+   */
+  render(filters = []) {
+    let html = `<div class="filter-bar">
+      <div class="filter-controls">`;
+
+    filters.forEach((f) => {
+      if (f.type === 'text') {
+        html += this.renderTextFilter(f);
+      } else if (f.type === 'select') {
+        html += this.renderSelectFilter(f);
+      } else if (f.type === 'date') {
+        html += this.renderDateFilter(f);
+      } else if (f.type === 'daterange') {
+        html += this.renderDateRangeFilter(f);
+      }
+    });
+
+    html += `
+        <button class="filter-clear-btn" id="filter-clear-all" title="Réinitialiser tous les filtres">✕ Réinitialiser</button>
+      </div>
+      <div class="filter-chips" id="filter-chips"></div>
+    </div>`;
+
+    return html;
+  }
+
+  renderTextFilter(f) {
+    return `
+      <div class="filter-group">
+        <input type="text" 
+          id="filter-${f.name}" 
+          class="filter-input" 
+          placeholder="${f.placeholder || 'Rechercher...'}"
+          data-filter-name="${f.name}"
+          data-filter-type="text">
+      </div>`;
+  }
+
+  renderSelectFilter(f) {
+    let opts = '<option value="">— Tous —</option>';
+    if (f.options) {
+      f.options.forEach((opt) => {
+        const value = typeof opt === 'string' ? opt : opt.value;
+        const label = typeof opt === 'string' ? opt : opt.label;
+        opts += `<option value="${value}">${label}</option>`;
+      });
+    }
+    return `
+      <div class="filter-group">
+        <label>${f.label}</label>
+        <select id="filter-${f.name}" 
+          class="filter-select" 
+          data-filter-name="${f.name}"
+          data-filter-type="select">
+          ${opts}
+        </select>
+      </div>`;
+  }
+
+  renderDateFilter(f) {
+    return `
+      <div class="filter-group">
+        <label>${f.label}</label>
+        <input type="date" 
+          id="filter-${f.name}" 
+          class="filter-date" 
+          data-filter-name="${f.name}"
+          data-filter-type="date">
+      </div>`;
+  }
+
+  renderDateRangeFilter(f) {
+    return `
+      <div class="filter-group">
+        <label>${f.label}</label>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <input type="date" 
+            id="filter-${f.name}-start" 
+            class="filter-date" 
+            placeholder="Début"
+            data-filter-name="${f.name}-start"
+            data-filter-type="daterange">
+          <span>à</span>
+          <input type="date" 
+            id="filter-${f.name}-end" 
+            class="filter-date" 
+            placeholder="Fin"
+            data-filter-name="${f.name}-end"
+            data-filter-type="daterange">
+        </div>
+      </div>`;
+  }
+
+  attachEventListeners(filters) {
+    // Text inputs (debounced)
+    document.querySelectorAll('input[data-filter-type="text"]').forEach((el) => {
+      el.addEventListener('input', (e) => this.handleTextInput(e));
+    });
+
+    // Select dropdowns (immediate)
+    document.querySelectorAll('select[data-filter-type="select"]').forEach((el) => {
+      el.addEventListener('change', (e) => this.handleSelectChange(e));
+    });
+
+    // Date inputs (immediate)
+    document.querySelectorAll('input[data-filter-type="date"]').forEach((el) => {
+      el.addEventListener('change', (e) => this.handleDateChange(e));
+    });
+
+    // Date range inputs (immediate)
+    document.querySelectorAll('input[data-filter-type="daterange"]').forEach((el) => {
+      el.addEventListener('change', (e) => this.handleDateChange(e));
+    });
+
+    // Clear all button
+    const clearBtn = document.getElementById('filter-clear-all');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => this.clearAll());
+    }
+  }
+
+  handleTextInput(e) {
+    const name = e.target.getAttribute('data-filter-name');
+    const value = e.target.value.trim();
+
+    clearTimeout(this.debounceTimers[name]);
+    this.debounceTimers[name] = setTimeout(() => {
+      this.state[name] = value || null;
+      this.emitChange();
+      this.updateChips();
+    }, this.debounceMs);
+  }
+
+  handleSelectChange(e) {
+    const name = e.target.getAttribute('data-filter-name');
+    const value = e.target.value;
+    this.state[name] = value || null;
+    this.emitChange();
+    this.updateChips();
+  }
+
+  handleDateChange(e) {
+    const name = e.target.getAttribute('data-filter-name');
+    const value = e.target.value;
+    this.state[name] = value || null;
+    this.emitChange();
+    this.updateChips();
+  }
+
+  emitChange() {
+    const cleanState = Object.fromEntries(
+      Object.entries(this.state).filter(([, v]) => v !== null && v !== '')
+    );
+    this.onChange(cleanState);
+  }
+
+  updateChips() {
+    const container = document.getElementById('filter-chips');
+    if (!container) return;
+
+    const chips = Object.entries(this.state)
+      .filter(([, v]) => v !== null && v !== '')
+      .map(([name, value]) => {
+        return `<span class="filter-chip">
+          ${name}: <strong>${value}</strong>
+          <button class="chip-remove" onclick="filterBarInstance.removeFilter('${name}')">✕</button>
+        </span>`;
+      });
+
+    container.innerHTML = chips.join('');
+  }
+
+  removeFilter(name) {
+    const el = document.getElementById(`filter-${name}`);
+    if (el) {
+      if (el.tagName === 'SELECT') {
+        el.value = '';
+      } else if (el.type === 'date') {
+        el.value = '';
+      } else if (el.type === 'text') {
+        el.value = '';
+      }
+    }
+    delete this.state[name];
+    this.emitChange();
+    this.updateChips();
+  }
+
+  clearAll() {
+    this.state = {};
+    document.querySelectorAll('[data-filter-name]').forEach((el) => {
+      if (el.tagName === 'SELECT' || el.type === 'date' || el.type === 'text') {
+        el.value = '';
+      }
+    });
+    this.emitChange();
+    this.updateChips();
+  }
+
+  /**
+   * Get current filter state as query params
+   */
+  getQueryParams() {
+    const params = new URLSearchParams();
+    Object.entries(this.state).forEach(([k, v]) => {
+      if (v !== null && v !== '') {
+        params.append(k, v);
+      }
+    });
+    return params.toString();
+  }
+
+  /**
+   * Set filter state from query params
+   */
+  setFromQueryParams(queryParams = {}) {
+    this.state = { ...queryParams };
+    this.updateChips();
+  }
+}
+
+// Global instance holder
+let filterBarInstance = null;
+
+/**
+ * Helper: Create and initialize a filter bar
+ * @param {string} containerId - Container element ID
+ * @param {Array} filters - Filter configuration
+ * @param {Function} onChangeCallback - Callback when filters change
+ */
+function initFilterBar(containerId, filters = [], onChangeCallback = null) {
+  filterBarInstance = new FilterBar({
+    onChange: onChangeCallback || (() => {}),
+  });
+  filterBarInstance.init(containerId, filters);
+  return filterBarInstance;
+}
+
+/**
+ * Helper: Integrate filter bar with table/list loading
+ * @param {string} containerId - Container for filter bar
+ * @param {Array} filters - Filter config
+ * @param {Function} loadDataFn - Async function to load data with filters
+ */
+async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
+  const fb = initFilterBar(containerId, filters, async (filterState) => {
+    if (loadDataFn) {
+      const params = new URLSearchParams(filterState).toString();
+      await loadDataFn(params);
+    }
+  });
+  return fb;
+}

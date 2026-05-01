@@ -488,6 +488,194 @@ async function saveBR() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+// ── FILTER BARS ───────────────────────────────────────────
+
+// DA Filter Bar
+function initDAFilterBar() {
+  const filters = [
+    { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
+    { name: 'statut', type: 'select', label: 'Statut', options: [
+      { value: 'CREATION', label: 'En création' },
+      { value: 'SOUMIS', label: 'Soumis' },
+      { value: 'APPROUVE', label: 'Approuvé' },
+      { value: 'REFUSE', label: 'Refusé' },
+      { value: 'ANNULE', label: 'Annulé' }
+    ]},
+    { name: 'date_range', type: 'daterange', label: 'Période' }
+  ];
+  
+  setupFilteredList('filter-bar-da', filters, async (params) => {
+    await loadDA(params);
+  });
+}
+
+// BC Filter Bar
+function initBCFilterBar() {
+  const filters = [
+    { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
+    { name: 'statut', type: 'select', label: 'Statut', options: [
+      { value: 'CREATION', label: 'En création' },
+      { value: 'SOUMIS', label: 'Soumis' },
+      { value: 'APPROUVE', label: 'Approuvé' },
+      { value: 'RECEP_PARTIELLE', label: 'Réception partielle' },
+      { value: 'RECEP_COMPLETE', label: 'Réception complète' },
+      { value: 'ANNULE', label: 'Annulé' }
+    ]},
+    { name: 'date_range', type: 'daterange', label: 'Période' }
+  ];
+  
+  setupFilteredList('filter-bar-bc', filters, async (params) => {
+    await loadBC(params);
+  });
+}
+
+// BR Filter Bar
+function initBRFilterBar() {
+  const filters = [
+    { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
+    { name: 'statut', type: 'select', label: 'Statut', options: [
+      { value: 'COMPLET', label: 'Complet' },
+      { value: 'PARTIEL', label: 'Partiel' },
+      { value: 'REFUSE', label: 'Refusé' }
+    ]},
+    { name: 'date_range', type: 'daterange', label: 'Période' }
+  ];
+  
+  setupFilteredList('filter-bar-br', filters, async (params) => {
+    await loadBR(params);
+  });
+}
+
+// Enhanced loadDA with filtering
+async function loadDA(queryString = '') {
+  try {
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const statut = params.get('statut') || '';
+    
+    const das = await api('/api/achats/da') || [];
+    let filtered = das;
+    
+    if (search) {
+      filtered = filtered.filter(d =>
+        (d.numero && d.numero.toLowerCase().includes(search.toLowerCase())) ||
+        (d.description && d.description.toLowerCase().includes(search.toLowerCase())) ||
+        (d.materiau_nom && d.materiau_nom.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (statut) {
+      filtered = filtered.filter(d => d.statut === statut);
+    }
+    
+    renderDATable(filtered);
+  } catch(e) { toast('Erreur DA: ' + e.message, 'err'); }
+}
+
+function renderDATable(das) {
+  $('da-tb').innerHTML = das.length === 0 ? empty(9) : das.map(d => `<tr>
+    <td><span class="of-num">${d.numero}</span></td>
+    <td>${d.description}</td>
+    <td>${d.materiau_nom||'—'}</td>
+    <td style="text-align:right">${d.quantite}</td>
+    <td><span class="badge b-urgent">${d.urgence||'—'}</span></td>
+    <td><span class="badge b-draft">${d.statut}</span></td>
+    <td>${d.demandeur_name||'—'}</td>
+    <td style="font-size:10px">${new Date(d.date_demande).toLocaleDateString('fr-FR')}</td>
+    <td><button class="fbtn" onclick="editDA(${d.id})">✎</button>
+        <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})">✕</button></td>
+  </tr>`).join('');
+}
+
+// Enhanced loadBC with filtering
+async function loadBC(queryString = '') {
+  try {
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const statut = params.get('statut') || '';
+    
+    const bcs = await api('/api/achats/bc') || [];
+    let filtered = bcs;
+    
+    if (search) {
+      filtered = filtered.filter(b =>
+        (b.numero && b.numero.toLowerCase().includes(search.toLowerCase())) ||
+        (b.fournisseur && b.fournisseur.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (statut) {
+      filtered = filtered.filter(b => b.statut === statut);
+    }
+    
+    renderBCTable(filtered);
+  } catch(e) { toast('Erreur BC: ' + e.message, 'err'); }
+}
+
+function renderBCTable(bcs) {
+  $('bc-tb').innerHTML = bcs.length === 0 ? empty(9) : bcs.map(b => `<tr>
+    <td><span class="of-num">${b.numero}</span></td>
+    <td>${b.fournisseur}</td>
+    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${(b.montant_ht||0).toFixed(3)}</td>
+    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px">${(b.tva||0).toFixed(3)}</td>
+    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${(b.total_ttc||0).toFixed(3)}</td>
+    <td><span class="badge b-draft">${b.statut}</span></td>
+    <td>${b.da_numero||'—'}</td>
+    <td style="font-size:10px">${new Date(b.date_commande).toLocaleDateString('fr-FR')}</td>
+    <td><button class="fbtn" onclick="editBC(${b.id})">✎</button>
+        <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})">✕</button></td>
+  </tr>`).join('');
+}
+
+// Enhanced loadBR with filtering
+async function loadBR(queryString = '') {
+  try {
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const statut = params.get('statut') || '';
+    
+    const brs = await api('/api/achats/br') || [];
+    let filtered = brs;
+    
+    if (search) {
+      filtered = filtered.filter(r =>
+        (r.numero && r.numero.toLowerCase().includes(search.toLowerCase())) ||
+        (r.bc_numero && r.bc_numero.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (statut) {
+      filtered = filtered.filter(r => r.statut === statut);
+    }
+    
+    renderBRTable(filtered);
+  } catch(e) { toast('Erreur BR: ' + e.message, 'err'); }
+}
+
+function renderBRTable(brs) {
+  $('br-tb').innerHTML = brs.length === 0 ? empty(6) : brs.map(r => `<tr>
+    <td><span class="of-num">${r.numero}</span></td>
+    <td>${r.bc_numero||'—'}</td>
+    <td>${r.fournisseur||'—'}</td>
+    <td><span class="badge b-completed">${r.statut}</span></td>
+    <td style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</td>
+    <td><button class="fbtn" onclick="editBR(${r.id})">✎</button>
+        <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})">✕</button></td>
+  </tr>`).join('');
+}
+
+// ── Page Loaders ───────────────────────────────────────────
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['da'] = () => {
+  loadDA();
+  setTimeout(initDAFilterBar, 100);
+};
+window.pageLoaders['bc'] = () => {
+  loadBC();
+  setTimeout(initBCFilterBar, 100);
+};
+window.pageLoaders['br'] = () => {
+  loadBR();
+  setTimeout(initBRFilterBar, 100);
+};
+
 async function loadFA() {
   try {
     const [fas, bcs] = await Promise.all([
