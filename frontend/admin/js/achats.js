@@ -1,7 +1,8 @@
 // ── achats.js ────────────────────────────────────────────
 
 // ── DA ────────────────────────────────────────────────────
-async function loadDA() {
+// [OLD VERSION - REPLACED BY FILTERED VERSION BELOW]
+async function _oldLoadDA_DEPRECATED() {
   try {
     const [das, mats, ofs, ops] = await Promise.all([
       api('/api/achats/da'), api('/api/materiaux'),
@@ -228,7 +229,8 @@ async function submitConfirmerReception() {
 }
 
 // ── BC ────────────────────────────────────────────────────
-async function loadBC() {
+// [OLD VERSION - REPLACED BY FILTERED VERSION BELOW]
+async function _oldLoadBC_DEPRECATED() {
   try {
     const [bcs, das, fourns] = await Promise.all([
       api('/api/achats/bc'), api('/api/achats/da'), api('/api/fournisseurs')
@@ -374,7 +376,8 @@ async function updateBC(id, statut) {
 }
 
 // ── BR ────────────────────────────────────────────────────
-async function loadBR() {
+// [OLD VERSION - REPLACED BY FILTERED VERSION BELOW]
+async function _oldLoadBR_DEPRECATED() {
   try {
     const brs = await api('/api/achats/br');
 
