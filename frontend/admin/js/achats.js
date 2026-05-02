@@ -491,7 +491,9 @@ async function saveBR() {
 // ── FILTER BARS ───────────────────────────────────────────
 
 // DA Filter Bar
+// DA Filter Bar
 function initDAFilterBar() {
+  console.log('[initDAFilterBar] START');
   const filters = [
     { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
     { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -504,13 +506,16 @@ function initDAFilterBar() {
     { name: 'date_range', type: 'daterange', label: 'Période' }
   ];
   
+  console.log('[initDAFilterBar] About to call setupFilteredList with:', 'filter-bar-da', filters);
   setupFilteredList('filter-bar-da', filters, async (params) => {
     await loadDA(params);
   });
+  console.log('[initDAFilterBar] DONE');
 }
 
 // BC Filter Bar
 function initBCFilterBar() {
+  console.log('[initBCFilterBar] START');
   const filters = [
     { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
     { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -524,13 +529,16 @@ function initBCFilterBar() {
     { name: 'date_range', type: 'daterange', label: 'Période' }
   ];
   
+  console.log('[initBCFilterBar] About to call setupFilteredList');
   setupFilteredList('filter-bar-bc', filters, async (params) => {
     await loadBC(params);
   });
+  console.log('[initBCFilterBar] DONE');
 }
 
 // BR Filter Bar
 function initBRFilterBar() {
+  console.log('[initBRFilterBar] START');
   const filters = [
     { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
     { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -541,9 +549,11 @@ function initBRFilterBar() {
     { name: 'date_range', type: 'daterange', label: 'Période' }
   ];
   
+  console.log('[initBRFilterBar] About to call setupFilteredList');
   setupFilteredList('filter-bar-br', filters, async (params) => {
     await loadBR(params);
   });
+  console.log('[initBRFilterBar] DONE');
 }
 
 // Enhanced loadDA with filtering

@@ -286,12 +286,18 @@ function initFilterBar(containerId, filters = [], onChangeCallback = null) {
  * @param {Function} loadDataFn - Async function to load data with filters
  */
 async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
+  console.log(`[setupFilteredList] CALLED for container: ${containerId}`);
+  
   // Debug: ensure container exists
   const container = document.getElementById(containerId);
   if (!container) {
-    console.warn(`Filter bar container not found: ${containerId}`);
+    console.error(`[setupFilteredList] ❌ Container NOT found: ${containerId}`);
+    console.log(`[setupFilteredList] Available elements with "filter-bar" in ID:`, 
+      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(el => el.id));
     return null;
   }
+  
+  console.log(`[setupFilteredList] ✓ Container found: ${containerId}`, container);
   
   const fb = initFilterBar(containerId, filters, async (filterState) => {
     if (loadDataFn) {
