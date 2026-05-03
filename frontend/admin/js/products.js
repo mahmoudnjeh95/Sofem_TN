@@ -159,3 +159,16 @@ window.pageLoaders['products'] = () => {
   }
   loadProducts();
 };
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['products'] = () => {
+  const container = document.getElementById('filter-bar-products');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
+    ];
+    setupFilteredList('filter-bar-products', filters, async (params) => {
+      await loadProducts(params);
+    });
+  }
+  loadProducts();
+};
