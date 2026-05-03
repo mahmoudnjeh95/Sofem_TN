@@ -6,13 +6,27 @@ const MACHINE_STATUS = {
   ARRETEE:        { label: 'Arrêtée',         cls: 'b-draft',      color: 'var(--muted)'  }
 };
 
-async function loadMachines() {
+async function loadMachines(queryString='') {
   try {
+    const q = new URLSearchParams(queryString).get('search') || '';
+    const statut = new URLSearchParams(queryString).get('statut') || '';
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
       api('/api/machines/stats/overview').catch(() => null)
     ]);
     if (!machines) return;
+
+    // Filter
+    let filtered = machines;
+    if (q) {
+      filtered = filtered.filter(m =>
+        (m.code && m.code.toLowerCase().includes(q.toLowerCase())) ||
+        (m.nom && m.nom.toLowerCase().includes(q.toLowerCase()))
+      );
+    }
+    if (statut) {
+      filtered = filtered.filter(m => m.statut === statut);
+    }
 
     // KPIs
     const total = machines.length;
@@ -27,12 +41,12 @@ async function loadMachines() {
       <div class="kpi"><div class="kpi-lbl">En Panne</div><div class="kpi-val r">${panne}</div></div>`;
 
     // Table
-    $('machines-table').innerHTML = machines.length === 0 ? empty(7) :
+    $('machines-table').innerHTML = filtered.length === 0 ? empty(7) :
       `<table><thead><tr>
         <th>Code</th><th>Nom</th><th>Type</th><th>Atelier</th>
         <th>Marque / Modèle</th><th>Statut</th><th>Actions</th>
       </tr></thead><tbody>
-      ${machines.map(m => {
+      ${filtered.map(m => {
         const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
         return `<tr>
           <td><span class="of-num" style="font-size:9px">${m.code||'—'}</span></td>

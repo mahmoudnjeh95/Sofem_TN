@@ -1,9 +1,23 @@
 // ── operators.js ─────────────────────────────────────────
-async function loadOperators() {
+async function loadOperators(queryString='') {
   try {
+    const q = new URLSearchParams(queryString).get('search') || '';
+    const role = new URLSearchParams(queryString).get('role') || '';
     const ops = await api('/api/operateurs') || [];
+    let filtered = ops;
+    
+    if (q) {
+      filtered = filtered.filter(o =>
+        (o.prenom && o.prenom.toLowerCase().includes(q.toLowerCase())) ||
+        (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
+      );
+    }
+    if (role) {
+      filtered = filtered.filter(o => o.role === role);
+    }
+    
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = ops.length === 0 ? empty(10) : ops.map(o => {
+    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
       const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
                     : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
                     :                         `${o.taux_horaire} TND/h`;
@@ -88,16 +102,26 @@ async function deleteOperateur(id) {
   catch(e) { toast(e.message,'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initOperatorsFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-    { name: 'role', type: 'select', label: 'Rôle', options: [
-      { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
-      { value: 'RESPONSABLE', label: 'Responsable' },
-      { value: 'TECHNICIEN', label: 'Technicien' },
-      { value: 'OPERATEUR', label: 'Opérateur' }
-    ]}
+// ── Page Loader ────────────────────────────────────────────
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['operators'] = () => {
+  const container = document.getElementById('filter-bar-operators');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
+      { name: 'role', type: 'select', label: 'Rôle', options: [
+        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
+        { value: 'RESPONSABLE', label: 'Responsable' },
+        { value: 'TECHNICIEN', label: 'Technicien' },
+        { value: 'OPERATEUR', label: 'Opérateur' }
+      ]}
+    ];
+    setupFilteredList('filter-bar-operators', filters, async (params) => {
+      await loadOperators(params);
+    });
+  }
+  loadOperators();
+};
   ];
   
   setupFilteredList('filter-bar-operators', filters, async (params) => {
