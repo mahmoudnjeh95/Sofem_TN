@@ -35,6 +35,7 @@ async function loadMachines(queryString='') {
       const dbStatus = statusMap[statusFilter] || statusFilter;
       filtered = filtered.filter(m => m.statut === dbStatus);
     }
+    }
 
     // KPIs
     const total = machines.length;
