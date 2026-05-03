@@ -165,4 +165,3 @@ window.pageLoaders['operators'] = () => {
   }
   loadOperators();
 };
-};

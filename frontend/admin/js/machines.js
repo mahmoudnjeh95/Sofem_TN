@@ -223,4 +223,3 @@ window.pageLoaders['machines'] = () => {
   }
   loadMachines();
 };
-};

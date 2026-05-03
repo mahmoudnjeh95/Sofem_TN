@@ -196,4 +196,3 @@ window.pageLoaders['products'] = () => {
   }
   loadProducts();
 };
-};
