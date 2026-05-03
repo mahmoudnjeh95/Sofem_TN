@@ -678,9 +678,17 @@ function renderBRTable(brs) {
 window.pageLoaders = window.pageLoaders || {};
 
 window.pageLoaders['da'] = () => {
-  // ALWAYS run this immediately - don't depend on initDAFilterBar
+  console.log('[pageLoader-da] ========== CALLED ==========');
+  
   const daContainer = document.getElementById('filter-bar-da');
+  console.log('[pageLoader-da] Container search: filter-bar-da');
+  console.log('[pageLoader-da] Container found?', !!daContainer);
+  
+  console.log('[pageLoader-da] setupFilteredList available?', typeof setupFilteredList);
+  
   if (daContainer && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-da] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
       { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -692,15 +700,29 @@ window.pageLoaders['da'] = () => {
       ]},
       { name: 'date_range', type: 'daterange', label: 'Période' }
     ];
+    
+    console.log('[pageLoader-da] Calling setupFilteredList');
     setupFilteredList('filter-bar-da', filters, async (params) => {
+      console.log('[pageLoader-da] Filter callback triggered with params:', params);
       await loadDA(params);
     });
+  } else {
+    console.log('[pageLoader-da] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-da] Calling loadDA()');
   loadDA();
 };
 window.pageLoaders['bc'] = () => {
+  console.log('[pageLoader-bc] ========== CALLED ==========');
+  
   const bcContainer = document.getElementById('filter-bar-bc');
+  console.log('[pageLoader-bc] Container found?', !!bcContainer);
+  console.log('[pageLoader-bc] setupFilteredList available?', typeof setupFilteredList);
+  
   if (bcContainer && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-bc] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
       { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -713,15 +735,29 @@ window.pageLoaders['bc'] = () => {
       ]},
       { name: 'date_range', type: 'daterange', label: 'Période' }
     ];
+    
+    console.log('[pageLoader-bc] Calling setupFilteredList');
     setupFilteredList('filter-bar-bc', filters, async (params) => {
+      console.log('[pageLoader-bc] Filter callback triggered with params:', params);
       await loadBC(params);
     });
+  } else {
+    console.log('[pageLoader-bc] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-bc] Calling loadBC()');
   loadBC();
 };
 window.pageLoaders['br'] = () => {
+  console.log('[pageLoader-br] ========== CALLED ==========');
+  
   const brContainer = document.getElementById('filter-bar-br');
+  console.log('[pageLoader-br] Container found?', !!brContainer);
+  console.log('[pageLoader-br] setupFilteredList available?', typeof setupFilteredList);
+  
   if (brContainer && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-br] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
       { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -731,10 +767,17 @@ window.pageLoaders['br'] = () => {
       ]},
       { name: 'date_range', type: 'daterange', label: 'Période' }
     ];
+    
+    console.log('[pageLoader-br] Calling setupFilteredList');
     setupFilteredList('filter-bar-br', filters, async (params) => {
+      console.log('[pageLoader-br] Filter callback triggered with params:', params);
       await loadBR(params);
     });
+  } else {
+    console.log('[pageLoader-br] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-br] Calling loadBR()');
   loadBR();
 };
 

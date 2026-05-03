@@ -112,8 +112,15 @@ function initOperationsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['op-types'] = () => {
+  console.log('[pageLoader-op-types] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-operations');
+  console.log('[pageLoader-op-types] Container found?', !!container);
+  console.log('[pageLoader-op-types] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-op-types] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
       { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -121,9 +128,16 @@ window.pageLoaders['op-types'] = () => {
         { value: 'inactif', label: 'Inactives' }
       ]}
     ];
+    
+    console.log('[pageLoader-op-types] Calling setupFilteredList');
     setupFilteredList('filter-bar-operations', filters, async (params) => {
+      console.log('[pageLoader-op-types] Filter callback triggered with params:', params);
       await loadOpTypes(params);
     });
+  } else {
+    console.log('[pageLoader-op-types] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-op-types] Calling loadOpTypes()');
   loadOpTypes();
 };

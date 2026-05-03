@@ -97,8 +97,15 @@ function initClientsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['clients'] = () => {
+  console.log('[pageLoader-clients] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-clients');
+  console.log('[pageLoader-clients] Container found?', !!container);
+  console.log('[pageLoader-clients] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-clients] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
@@ -106,9 +113,16 @@ window.pageLoaders['clients'] = () => {
         { value: 'false', label: 'Inactifs' }
       ]}
     ];
+    
+    console.log('[pageLoader-clients] Calling setupFilteredList');
     setupFilteredList('filter-bar-clients', filters, async (params) => {
+      console.log('[pageLoader-clients] Filter callback triggered with params:', params);
       await loadClients(params);
     });
+  } else {
+    console.log('[pageLoader-clients] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-clients] Calling loadClients()');
   loadClients();
 };

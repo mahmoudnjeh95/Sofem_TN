@@ -148,27 +148,28 @@ async function saveBOM() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['products'] = () => {
+  console.log('[pageLoader-products] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-products');
+  console.log('[pageLoader-products] Container found?', !!container);
+  console.log('[pageLoader-products] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-products] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
     ];
+    
+    console.log('[pageLoader-products] Calling setupFilteredList');
     setupFilteredList('filter-bar-products', filters, async (params) => {
+      console.log('[pageLoader-products] Filter callback triggered with params:', params);
       await loadProducts(params);
     });
+  } else {
+    console.log('[pageLoader-products] ❌ Conditions not met');
   }
-  loadProducts();
-};
-window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['products'] = () => {
-  const container = document.getElementById('filter-bar-products');
-  if (container && typeof setupFilteredList === 'function') {
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
-    ];
-    setupFilteredList('filter-bar-products', filters, async (params) => {
-      await loadProducts(params);
-    });
-  }
+  
+  console.log('[pageLoader-products] Calling loadProducts()');
   loadProducts();
 };
