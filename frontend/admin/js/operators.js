@@ -173,39 +173,32 @@ window.pageLoaders['operators'] = () => {
   console.log('[pageLoader-operators] ========== CALLED ==========');
   
   const container = document.getElementById('filter-bar-operators');
-  console.log('[pageLoader-operators] Container search: filter-bar-operators');
   console.log('[pageLoader-operators] Container found?', !!container);
+  
+  // SIMPLE: Directly inject basic filter bar HTML
   if (container) {
-    console.log('[pageLoader-operators] Container element:', container);
-  } else {
-    console.log('[pageLoader-operators] ❌ Container NOT FOUND! Available filter-bar elements:',
-      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(e => e.id));
+    console.log('[pageLoader-operators] Injecting SIMPLE HTML directly');
+    container.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 Prénom, nom..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-role" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="Chef Atelier">Chef Atelier</option>
+            <option value="Responsable">Responsable</option>
+            <option value="Technicien">Technicien</option>
+            <option value="Opérateur">Opérateur</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-operators] ✓ Simple HTML injected successfully');
   }
   
-  console.log('[pageLoader-operators] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-operators] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-      { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'Chef Atelier', label: 'Chef Atelier' },
-        { value: 'Responsable', label: 'Responsable' },
-        { value: 'Technicien', label: 'Technicien' },
-        { value: 'Opérateur', label: 'Opérateur' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-operators] Filters config:', filters);
-    
-    setupFilteredList('filter-bar-operators', filters, async (params) => {
-      console.log('[pageLoader-operators] Filter callback triggered with params:', params);
-      await loadOperators(params);
-    });
-  } else {
-    console.log('[pageLoader-operators] ❌ Conditions not met - container or setupFilteredList missing');
-  }
+  console.log('[pageLoader-operators] Calling loadOperators()');
+  loadOperators();
+};
   
   console.log('[pageLoader-operators] Calling loadOperators() with no params');
   loadOperators();

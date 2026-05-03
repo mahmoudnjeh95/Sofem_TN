@@ -713,31 +713,28 @@ window.pageLoaders['bc'] = () => {
   
   const bcContainer = document.getElementById('filter-bar-bc');
   console.log('[pageLoader-bc] Container found?', !!bcContainer);
-  console.log('[pageLoader-bc] setupFilteredList available?', typeof setupFilteredList);
   
-  if (bcContainer && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-bc] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'CREATION', label: 'En création' },
-        { value: 'SOUMIS', label: 'Soumis' },
-        { value: 'APPROUVE', label: 'Approuvé' },
-        { value: 'RECEP_PARTIELLE', label: 'Réception partielle' },
-        { value: 'RECEP_COMPLETE', label: 'Réception complète' },
-        { value: 'ANNULE', label: 'Annulé' }
-      ]},
-      { name: 'date_range', type: 'daterange', label: 'Période' }
-    ];
-    
-    console.log('[pageLoader-bc] Calling setupFilteredList');
-    setupFilteredList('filter-bar-bc', filters, async (params) => {
-      console.log('[pageLoader-bc] Filter callback triggered with params:', params);
-      await loadBC(params);
-    });
-  } else {
-    console.log('[pageLoader-bc] ❌ Conditions not met');
+  // SIMPLE: Directly inject basic filter bar HTML
+  if (bcContainer) {
+    console.log('[pageLoader-bc] Injecting SIMPLE HTML directly');
+    bcContainer.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 N° BC, fournisseur..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="CREATION">En création</option>
+            <option value="SOUMIS">Soumis</option>
+            <option value="APPROUVE">Approuvé</option>
+            <option value="RECEP_PARTIELLE">Réception partielle</option>
+            <option value="RECEP_COMPLETE">Réception complète</option>
+            <option value="ANNULE">Annulé</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-bc] ✓ Simple HTML injected successfully');
   }
   
   console.log('[pageLoader-bc] Calling loadBC()');
@@ -748,28 +745,25 @@ window.pageLoaders['br'] = () => {
   
   const brContainer = document.getElementById('filter-bar-br');
   console.log('[pageLoader-br] Container found?', !!brContainer);
-  console.log('[pageLoader-br] setupFilteredList available?', typeof setupFilteredList);
   
-  if (brContainer && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-br] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'COMPLET', label: 'Complet' },
-        { value: 'PARTIEL', label: 'Partiel' },
-        { value: 'REFUSE', label: 'Refusé' }
-      ]},
-      { name: 'date_range', type: 'daterange', label: 'Période' }
-    ];
-    
-    console.log('[pageLoader-br] Calling setupFilteredList');
-    setupFilteredList('filter-bar-br', filters, async (params) => {
-      console.log('[pageLoader-br] Filter callback triggered with params:', params);
-      await loadBR(params);
-    });
-  } else {
-    console.log('[pageLoader-br] ❌ Conditions not met');
+  // SIMPLE: Directly inject basic filter bar HTML
+  if (brContainer) {
+    console.log('[pageLoader-br] Injecting SIMPLE HTML directly');
+    brContainer.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 N° BR, BC lié..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="COMPLET">Complet</option>
+            <option value="PARTIEL">Partiel</option>
+            <option value="REFUSE">Refusé</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-br] ✓ Simple HTML injected successfully');
   }
   
   console.log('[pageLoader-br] Calling loadBR()');

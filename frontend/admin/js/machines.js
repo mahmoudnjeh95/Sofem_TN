@@ -231,40 +231,29 @@ window.pageLoaders['machines'] = () => {
   console.log('[pageLoader-machines] ========== CALLED ==========');
   
   const container = document.getElementById('filter-bar-machines');
-  console.log('[pageLoader-machines] Container search: filter-bar-machines');
   console.log('[pageLoader-machines] Container found?', !!container);
+  
+  // SIMPLE: Directly inject basic filter bar HTML
   if (container) {
-    console.log('[pageLoader-machines] Container element:', container);
-  } else {
-    console.log('[pageLoader-machines] ❌ Container NOT FOUND! Available filter-bar elements:',
-      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(e => e.id));
+    console.log('[pageLoader-machines] Injecting SIMPLE HTML directly');
+    container.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 Code, nom..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-status" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="Opérationnelle">Opérationnelle</option>
+            <option value="En Maintenance">En Maintenance</option>
+            <option value="En Panne">En Panne</option>
+            <option value="Arrêtée">Arrêtée</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-machines] ✓ Simple HTML injected successfully');
   }
   
-  console.log('[pageLoader-machines] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-machines] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
-      { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'Opérationnelle', label: 'Opérationnelle' },
-        { value: 'En Maintenance', label: 'En Maintenance' },
-        { value: 'En Panne', label: 'En Panne' },
-        { value: 'Arrêtée', label: 'Arrêtée' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-machines] Filters config:', filters);
-    
-    setupFilteredList('filter-bar-machines', filters, async (params) => {
-      console.log('[pageLoader-machines] Filter callback triggered with params:', params);
-      await loadMachines(params);
-    });
-  } else {
-    console.log('[pageLoader-machines] ❌ Conditions not met - container or setupFilteredList missing');
-  }
-  
-  console.log('[pageLoader-machines] Calling loadMachines() with no params');
+  console.log('[pageLoader-machines] Calling loadMachines()');
   loadMachines();
 };

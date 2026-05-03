@@ -116,26 +116,24 @@ window.pageLoaders['op-types'] = () => {
   
   const container = document.getElementById('filter-bar-operations');
   console.log('[pageLoader-op-types] Container found?', !!container);
-  console.log('[pageLoader-op-types] setupFilteredList available?', typeof setupFilteredList);
   
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-op-types] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'actif', label: 'Actives' },
-        { value: 'inactif', label: 'Inactives' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-op-types] Calling setupFilteredList');
-    setupFilteredList('filter-bar-operations', filters, async (params) => {
-      console.log('[pageLoader-op-types] Filter callback triggered with params:', params);
-      await loadOpTypes(params);
-    });
-  } else {
-    console.log('[pageLoader-op-types] ❌ Conditions not met');
+  // SIMPLE: Directly inject basic filter bar HTML
+  if (container) {
+    console.log('[pageLoader-op-types] Injecting SIMPLE HTML directly');
+    container.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 Nom, description..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="actif">Actives</option>
+            <option value="inactif">Inactives</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-op-types] ✓ Simple HTML injected successfully');
   }
   
   console.log('[pageLoader-op-types] Calling loadOpTypes()');

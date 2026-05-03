@@ -152,22 +152,19 @@ window.pageLoaders['products'] = () => {
   
   const container = document.getElementById('filter-bar-products');
   console.log('[pageLoader-products] Container found?', !!container);
-  console.log('[pageLoader-products] setupFilteredList available?', typeof setupFilteredList);
   
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-products] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
-    ];
-    
-    console.log('[pageLoader-products] Calling setupFilteredList');
-    setupFilteredList('filter-bar-products', filters, async (params) => {
-      console.log('[pageLoader-products] Filter callback triggered with params:', params);
-      await loadProducts(params);
-    });
-  } else {
-    console.log('[pageLoader-products] ❌ Conditions not met');
+  // SIMPLE: Directly inject basic filter bar HTML
+  if (container) {
+    console.log('[pageLoader-products] Injecting SIMPLE HTML directly');
+    container.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 Code, nom..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-products] ✓ Simple HTML injected successfully');
   }
   
   console.log('[pageLoader-products] Calling loadProducts()');
