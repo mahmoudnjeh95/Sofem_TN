@@ -9,7 +9,7 @@ const MACHINE_STATUS = {
 async function loadMachines(queryString='') {
   try {
     const q = new URLSearchParams(queryString).get('search') || '';
-    const statut = new URLSearchParams(queryString).get('statut') || '';
+    const statusFilter = new URLSearchParams(queryString).get('status') || '';
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
       api('/api/machines/stats/overview').catch(() => null)
@@ -24,8 +24,16 @@ async function loadMachines(queryString='') {
         (m.nom && m.nom.toLowerCase().includes(q.toLowerCase()))
       );
     }
-    if (statut) {
-      filtered = filtered.filter(m => m.statut === statut);
+    if (statusFilter) {
+      // Map display values to database enums
+      const statusMap = {
+        'Opérationnelle': 'OPERATIONNELLE',
+        'En Maintenance': 'EN_MAINTENANCE',
+        'En Panne': 'EN_PANNE',
+        'Arrêtée': 'ARRETEE'
+      };
+      const dbStatus = statusMap[statusFilter] || statusFilter;
+      filtered = filtered.filter(m => m.statut === dbStatus);
     }
 
     // KPIs
@@ -224,11 +232,11 @@ window.pageLoaders['machines'] = () => {
   if (container && typeof setupFilteredList === 'function') {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
-        { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
-        { value: 'EN_PANNE', label: 'En Panne' },
-        { value: 'ARRETEE', label: 'Arrêtée' }
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'Opérationnelle', label: 'Opérationnelle' },
+        { value: 'En Maintenance', label: 'En Maintenance' },
+        { value: 'En Panne', label: 'En Panne' },
+        { value: 'Arrêtée', label: 'Arrêtée' }
       ]}
     ];
     setupFilteredList('filter-bar-machines', filters, async (params) => {
