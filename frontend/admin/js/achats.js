@@ -680,6 +680,12 @@ window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['da'] = () => {
   console.log('[pageLoader-da] ========== CALLED ==========');
   
+  // TEST: Add visual marker to see if this code is running
+  const testMarker = document.getElementById('filter-bar-da');
+  if (testMarker) {
+    testMarker.innerHTML = '<div style="padding: 10px; background: #4CAF50; color: white; margin-bottom: 10px; border-radius: 4px;"><strong>✓ PAGELOADER EXECUTING - Filter should appear here</strong></div>';
+  }
+  
   const daContainer = document.getElementById('filter-bar-da');
   console.log('[pageLoader-da] Container search: filter-bar-da');
   console.log('[pageLoader-da] Container found?', !!daContainer);
