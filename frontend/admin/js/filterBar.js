@@ -5,12 +5,14 @@
 
 class FilterBar {
   constructor(options = {}) {
+    console.log('[FilterBar.constructor] Creating new instance with options:', options);
     this.id = options.id || 'filter-bar-' + Math.random().toString(36).substr(2, 9);
     this.sections = options.sections || {};
     this.onChange = options.onChange || (() => {});
     this.debounceMs = options.debounceMs || 300;
     this.state = {};
     this.debounceTimers = {};
+    console.log('[FilterBar.constructor] ✓ Instance created with ID:', this.id);
   }
 
   /**
@@ -19,34 +21,47 @@ class FilterBar {
    * @param {Object} filters - Configuration of filters { name, type, label, options?, placeholder? }
    */
   init(containerId, filters = []) {
-    console.log(`[FilterBar] Initializing: ${containerId}`, filters);
+    console.log(`[FilterBar.init] ========== START ==========`);
+    console.log(`[FilterBar.init] ContainerId: ${containerId}`);
+    console.log(`[FilterBar.init] Filters count: ${filters.length}`);
+    console.log(`[FilterBar.init] Searching for element...`);
     
     const container = document.getElementById(containerId);
+    console.log(`[FilterBar.init] Container found: ${!!container}`);
+    
     if (!container) {
-      console.error(`[FilterBar] ❌ Container not found: ${containerId}`);
+      console.error(`[FilterBar.init] ❌ Container not found: ${containerId}`);
+      console.log(`[FilterBar.init] All elements in document:`, document.querySelectorAll('[id*="filter"]').length);
       return;
     }
     
-    console.log(`[FilterBar] ✓ Container found: ${containerId}`);
+    console.log(`[FilterBar.init] ✓ Container found:`, container);
+    console.log(`[FilterBar.init] Container HTML before:`, container.innerHTML);
     
     const html = this.render(filters);
-    console.log(`[FilterBar] ✓ HTML rendered, length: ${html.length}`);
+    console.log(`[FilterBar.init] ✓ HTML rendered, length: ${html.length} chars`);
+    console.log(`[FilterBar.init] HTML content:`, html.substring(0, 200) + '...');
     
     container.innerHTML = html;
-    console.log(`[FilterBar] ✓ HTML inserted into DOM`);
+    console.log(`[FilterBar.init] ✓ HTML inserted into DOM`);
+    console.log(`[FilterBar.init] Container HTML after:`, container.innerHTML.substring(0, 200) + '...');
     
     this.attachEventListeners(filters);
-    console.log(`[FilterBar] ✓ Event listeners attached`);
+    console.log(`[FilterBar.init] ✓ Event listeners attached`);
+    console.log(`[FilterBar.init] ========== END ==========`);
   }
 
   /**
    * Render filter bar HTML
    */
   render(filters = []) {
+    console.log('[FilterBar.render] Starting HTML render for', filters.length, 'filters');
+    
     let html = `<div class="filter-bar">
       <div class="filter-controls">`;
 
-    filters.forEach((f) => {
+    filters.forEach((f, idx) => {
+      console.log(`[FilterBar.render] Rendering filter ${idx}:`, f.name, f.type);
       if (f.type === 'text') {
         html += this.renderTextFilter(f);
       } else if (f.type === 'select') {
@@ -63,7 +78,8 @@ class FilterBar {
       </div>
       <div class="filter-chips" id="filter-chips"></div>
     </div>`;
-
+    
+    console.log('[FilterBar.render] ✓ HTML generation complete, length:', html.length);
     return html;
   }
 
@@ -272,10 +288,20 @@ let filterBarInstance = null;
  * @param {Function} onChangeCallback - Callback when filters change
  */
 function initFilterBar(containerId, filters = [], onChangeCallback = null) {
+  console.log('[initFilterBar] CALLED for:', containerId);
+  console.log('[initFilterBar] filters:', filters);
+  console.log('[initFilterBar] Creating new FilterBar instance');
+  
   filterBarInstance = new FilterBar({
     onChange: onChangeCallback || (() => {}),
   });
+  
+  console.log('[initFilterBar] Created FilterBar instance:', filterBarInstance);
+  console.log('[initFilterBar] Calling filterBarInstance.init()');
+  
   filterBarInstance.init(containerId, filters);
+  
+  console.log('[initFilterBar] ✓ FilterBar initialized and attached to DOM');
   return filterBarInstance;
 }
 

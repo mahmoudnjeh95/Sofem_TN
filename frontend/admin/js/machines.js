@@ -228,8 +228,23 @@ function initMachinesFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['machines'] = () => {
+  console.log('[pageLoader-machines] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-machines');
+  console.log('[pageLoader-machines] Container search: filter-bar-machines');
+  console.log('[pageLoader-machines] Container found?', !!container);
+  if (container) {
+    console.log('[pageLoader-machines] Container element:', container);
+  } else {
+    console.log('[pageLoader-machines] ❌ Container NOT FOUND! Available filter-bar elements:',
+      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(e => e.id));
+  }
+  
+  console.log('[pageLoader-machines] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-machines] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
@@ -239,9 +254,17 @@ window.pageLoaders['machines'] = () => {
         { value: 'Arrêtée', label: 'Arrêtée' }
       ]}
     ];
+    
+    console.log('[pageLoader-machines] Filters config:', filters);
+    
     setupFilteredList('filter-bar-machines', filters, async (params) => {
+      console.log('[pageLoader-machines] Filter callback triggered with params:', params);
       await loadMachines(params);
     });
+  } else {
+    console.log('[pageLoader-machines] ❌ Conditions not met - container or setupFilteredList missing');
   }
+  
+  console.log('[pageLoader-machines] Calling loadMachines() with no params');
   loadMachines();
 };

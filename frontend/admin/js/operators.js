@@ -170,8 +170,23 @@ function initOperatorsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['operators'] = () => {
+  console.log('[pageLoader-operators] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-operators');
+  console.log('[pageLoader-operators] Container search: filter-bar-operators');
+  console.log('[pageLoader-operators] Container found?', !!container);
+  if (container) {
+    console.log('[pageLoader-operators] Container element:', container);
+  } else {
+    console.log('[pageLoader-operators] ❌ Container NOT FOUND! Available filter-bar elements:',
+      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(e => e.id));
+  }
+  
+  console.log('[pageLoader-operators] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-operators] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
       { name: 'role', type: 'select', label: 'Rôle', options: [
@@ -181,9 +196,17 @@ window.pageLoaders['operators'] = () => {
         { value: 'Opérateur', label: 'Opérateur' }
       ]}
     ];
+    
+    console.log('[pageLoader-operators] Filters config:', filters);
+    
     setupFilteredList('filter-bar-operators', filters, async (params) => {
+      console.log('[pageLoader-operators] Filter callback triggered with params:', params);
       await loadOperators(params);
     });
+  } else {
+    console.log('[pageLoader-operators] ❌ Conditions not met - container or setupFilteredList missing');
   }
+  
+  console.log('[pageLoader-operators] Calling loadOperators() with no params');
   loadOperators();
 };
