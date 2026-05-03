@@ -127,7 +127,13 @@ function navigate(page) {
   $(`page-${page}`)?.classList.add('active');
   if (window.pageLoaders?.[page]) {
     console.log(`[navigate] Calling pageLoaders[${page}]`);
-    window.pageLoaders[page]();
+    try {
+      window.pageLoaders[page]();
+      console.log(`[navigate] ✓ pageLoaders[${page}] executed successfully`);
+    } catch(e) {
+      console.error(`[navigate] ❌ ERROR in pageLoaders[${page}]:`, e.message);
+      console.error(`[navigate] Error stack:`, e.stack);
+    }
   } else {
     console.log(`[navigate] ❌ No pageLoader for ${page}`);
   }
