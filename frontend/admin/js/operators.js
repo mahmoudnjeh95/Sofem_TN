@@ -2,7 +2,7 @@
 async function loadOperators(queryString='') {
   try {
     const q = new URLSearchParams(queryString).get('search') || '';
-    const role = new URLSearchParams(queryString).get('role') || '';
+    const roleFilter = new URLSearchParams(queryString).get('role') || '';
     const ops = await api('/api/operateurs') || [];
     let filtered = ops;
     
@@ -12,8 +12,16 @@ async function loadOperators(queryString='') {
         (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
       );
     }
-    if (role) {
-      filtered = filtered.filter(o => o.role === role);
+    if (roleFilter) {
+      // Map display values to database values
+      const roleMap = {
+        'Chef Atelier': 'CHEF_ATELIER',
+        'Responsable': 'RESPONSABLE',
+        'Technicien': 'TECHNICIEN',
+        'Opérateur': 'OPERATEUR'
+      };
+      const dbRole = roleMap[roleFilter] || roleFilter;
+      filtered = filtered.filter(o => o.role === dbRole);
     }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
@@ -110,10 +118,10 @@ window.pageLoaders['operators'] = () => {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
       { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
-        { value: 'RESPONSABLE', label: 'Responsable' },
-        { value: 'TECHNICIEN', label: 'Technicien' },
-        { value: 'OPERATEUR', label: 'Opérateur' }
+        { value: 'Chef Atelier', label: 'Chef Atelier' },
+        { value: 'Responsable', label: 'Responsable' },
+        { value: 'Technicien', label: 'Technicien' },
+        { value: 'Opérateur', label: 'Opérateur' }
       ]}
     ];
     setupFilteredList('filter-bar-operators', filters, async (params) => {
