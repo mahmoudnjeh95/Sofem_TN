@@ -680,40 +680,29 @@ window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['da'] = () => {
   console.log('[pageLoader-da] ========== CALLED ==========');
   
-  // TEST: Add visual marker to see if this code is running
-  const testMarker = document.getElementById('filter-bar-da');
-  if (testMarker) {
-    testMarker.innerHTML = '<div style="padding: 10px; background: #4CAF50; color: white; margin-bottom: 10px; border-radius: 4px;"><strong>✓ PAGELOADER EXECUTING - Filter should appear here</strong></div>';
-  }
-  
   const daContainer = document.getElementById('filter-bar-da');
-  console.log('[pageLoader-da] Container search: filter-bar-da');
   console.log('[pageLoader-da] Container found?', !!daContainer);
   
-  console.log('[pageLoader-da] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (daContainer && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-da] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'CREATION', label: 'En création' },
-        { value: 'SOUMIS', label: 'Soumis' },
-        { value: 'APPROUVE', label: 'Approuvé' },
-        { value: 'REFUSE', label: 'Refusé' },
-        { value: 'ANNULE', label: 'Annulé' }
-      ]},
-      { name: 'date_range', type: 'daterange', label: 'Période' }
-    ];
-    
-    console.log('[pageLoader-da] Calling setupFilteredList');
-    setupFilteredList('filter-bar-da', filters, async (params) => {
-      console.log('[pageLoader-da] Filter callback triggered with params:', params);
-      await loadDA(params);
-    });
-  } else {
-    console.log('[pageLoader-da] ❌ Conditions not met');
+  // SIMPLE TEST: Directly inject basic filter bar HTML without using FilterBar class
+  if (daContainer) {
+    console.log('[pageLoader-da] Injecting SIMPLE HTML directly (bypass FilterBar class)');
+    daContainer.innerHTML = `
+      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
+        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input type="text" id="filter-search" placeholder="🔍 N° DA, matériau..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
+          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            <option value="">— Tous —</option>
+            <option value="CREATION">En création</option>
+            <option value="SOUMIS">Soumis</option>
+            <option value="APPROUVE">Approuvé</option>
+            <option value="REFUSE">Refusé</option>
+            <option value="ANNULE">Annulé</option>
+          </select>
+          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
+        </div>
+      </div>
+    `;
+    console.log('[pageLoader-da] ✓ Simple HTML injected successfully');
   }
   
   console.log('[pageLoader-da] Calling loadDA()');
