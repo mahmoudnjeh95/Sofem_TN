@@ -97,14 +97,18 @@ function initClientsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['clients'] = () => {
-  // Initialize filter bar first
-  if (typeof initClientsFilterBar === 'function') {
-    try {
-      initClientsFilterBar();
-    } catch(e) {
-      console.error('Filter bar init error:', e);
-    }
+  const container = document.getElementById('filter-bar-clients');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'true', label: 'Actifs' },
+        { value: 'false', label: 'Inactifs' }
+      ]}
+    ];
+    setupFilteredList('filter-bar-clients', filters, async (params) => {
+      await loadClients(params);
+    });
   }
-  // Then load data
   loadClients();
 };

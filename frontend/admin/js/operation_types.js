@@ -112,12 +112,18 @@ function initOperationsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['op-types'] = () => {
-  if (typeof initOperationsFilterBar === 'function') {
-    try {
-      initOperationsFilterBar();
-    } catch(e) {
-      console.error('Filter bar init error:', e);
-    }
+  const container = document.getElementById('filter-bar-operations');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
+      { name: 'statut', type: 'select', label: 'Statut', options: [
+        { value: 'actif', label: 'Actives' },
+        { value: 'inactif', label: 'Inactives' }
+      ]}
+    ];
+    setupFilteredList('filter-bar-operations', filters, async (params) => {
+      await loadOpTypes(params);
+    });
   }
   loadOpTypes();
 };

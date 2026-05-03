@@ -185,12 +185,15 @@ function initProductsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['products'] = () => {
-  if (typeof initProductsFilterBar === 'function') {
-    try {
-      initProductsFilterBar();
-    } catch(e) {
-      console.error('Filter bar init error:', e);
-    }
+  const container = document.getElementById('filter-bar-products');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
+    ];
+    setupFilteredList('filter-bar-products', filters, async (params) => {
+      await loadProducts(params);
+    });
   }
   loadProducts();
+};
 };

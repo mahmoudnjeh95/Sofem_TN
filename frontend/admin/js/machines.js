@@ -206,12 +206,21 @@ function initMachinesFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['machines'] = () => {
-  if (typeof initMachinesFilterBar === 'function') {
-    try {
-      initMachinesFilterBar();
-    } catch(e) {
-      console.error('Filter bar init error:', e);
-    }
+  const container = document.getElementById('filter-bar-machines');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'Opérationnelle', label: 'Opérationnelle' },
+        { value: 'En Maintenance', label: 'En Maintenance' },
+        { value: 'En Panne', label: 'En Panne' },
+        { value: 'Arrêtée', label: 'Arrêtée' }
+      ]}
+    ];
+    setupFilteredList('filter-bar-machines', filters, async (params) => {
+      await loadMachines(params);
+    });
   }
   loadMachines();
+};
 };

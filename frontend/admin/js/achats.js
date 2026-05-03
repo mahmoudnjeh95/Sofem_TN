@@ -676,66 +676,66 @@ function renderBRTable(brs) {
 
 // ── Page Loaders ───────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
+
 window.pageLoaders['da'] = () => {
-  console.log('[pageLoader da] START');
-  console.log('[pageLoader da] Check container:', document.getElementById('filter-bar-da'));
-  
-  // Try to init filter bar
-  if (typeof initDAFilterBar === 'function') {
-    try {
-      console.log('[pageLoader da] About to call initDAFilterBar');
-      initDAFilterBar();
-      console.log('[pageLoader da] initDAFilterBar completed');
-    } catch(e) {
-      console.error('[pageLoader da] Error in initDAFilterBar:', e);
-    }
-  } else {
-    console.error('[pageLoader da] initDAFilterBar is NOT a function!');
+  // ALWAYS run this immediately - don't depend on initDAFilterBar
+  const daContainer = document.getElementById('filter-bar-da');
+  if (daContainer && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
+      { name: 'statut', type: 'select', label: 'Statut', options: [
+        { value: 'CREATION', label: 'En création' },
+        { value: 'SOUMIS', label: 'Soumis' },
+        { value: 'APPROUVE', label: 'Approuvé' },
+        { value: 'REFUSE', label: 'Refusé' },
+        { value: 'ANNULE', label: 'Annulé' }
+      ]},
+      { name: 'date_range', type: 'daterange', label: 'Période' }
+    ];
+    setupFilteredList('filter-bar-da', filters, async (params) => {
+      await loadDA(params);
+    });
   }
-  
-  console.log('[pageLoader da] About to call loadDA');
   loadDA();
-  console.log('[pageLoader da] DONE');
 };
 window.pageLoaders['bc'] = () => {
-  console.log('[pageLoader bc] START');
-  console.log('[pageLoader bc] Check container:', document.getElementById('filter-bar-bc'));
-  
-  if (typeof initBCFilterBar === 'function') {
-    try {
-      console.log('[pageLoader bc] About to call initBCFilterBar');
-      initBCFilterBar();
-      console.log('[pageLoader bc] initBCFilterBar completed');
-    } catch(e) {
-      console.error('[pageLoader bc] Error in initBCFilterBar:', e);
-    }
-  } else {
-    console.error('[pageLoader bc] initBCFilterBar is NOT a function!');
+  const bcContainer = document.getElementById('filter-bar-bc');
+  if (bcContainer && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
+      { name: 'statut', type: 'select', label: 'Statut', options: [
+        { value: 'CREATION', label: 'En création' },
+        { value: 'SOUMIS', label: 'Soumis' },
+        { value: 'APPROUVE', label: 'Approuvé' },
+        { value: 'RECEP_PARTIELLE', label: 'Réception partielle' },
+        { value: 'RECEP_COMPLETE', label: 'Réception complète' },
+        { value: 'ANNULE', label: 'Annulé' }
+      ]},
+      { name: 'date_range', type: 'daterange', label: 'Période' }
+    ];
+    setupFilteredList('filter-bar-bc', filters, async (params) => {
+      await loadBC(params);
+    });
   }
-  
-  console.log('[pageLoader bc] About to call loadBC');
   loadBC();
-  console.log('[pageLoader bc] DONE');
 };
 window.pageLoaders['br'] = () => {
-  console.log('[pageLoader br] START');
-  console.log('[pageLoader br] Check container:', document.getElementById('filter-bar-br'));
-  
-  if (typeof initBRFilterBar === 'function') {
-    try {
-      console.log('[pageLoader br] About to call initBRFilterBar');
-      initBRFilterBar();
-      console.log('[pageLoader br] initBRFilterBar completed');
-    } catch(e) {
-      console.error('[pageLoader br] Error in initBRFilterBar:', e);
-    }
-  } else {
-    console.error('[pageLoader br] initBRFilterBar is NOT a function!');
+  const brContainer = document.getElementById('filter-bar-br');
+  if (brContainer && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
+      { name: 'statut', type: 'select', label: 'Statut', options: [
+        { value: 'COMPLET', label: 'Complet' },
+        { value: 'PARTIEL', label: 'Partiel' },
+        { value: 'REFUSE', label: 'Refusé' }
+      ]},
+      { name: 'date_range', type: 'daterange', label: 'Période' }
+    ];
+    setupFilteredList('filter-bar-br', filters, async (params) => {
+      await loadBR(params);
+    });
   }
-  
-  console.log('[pageLoader br] About to call loadBR');
   loadBR();
-  console.log('[pageLoader br] DONE');
 };
 
 // ✓ DIAGNOSTIC: Check that pageLoaders are registered

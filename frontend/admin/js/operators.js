@@ -148,12 +148,21 @@ function initOperatorsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['operators'] = () => {
-  if (typeof initOperatorsFilterBar === 'function') {
-    try {
-      initOperatorsFilterBar();
-    } catch(e) {
-      console.error('Filter bar init error:', e);
-    }
+  const container = document.getElementById('filter-bar-operators');
+  if (container && typeof setupFilteredList === 'function') {
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
+      { name: 'role', type: 'select', label: 'Rôle', options: [
+        { value: 'Chef Atelier', label: 'Chef Atelier' },
+        { value: 'Responsable', label: 'Responsable' },
+        { value: 'Technicien', label: 'Technicien' },
+        { value: 'Opérateur', label: 'Opérateur' }
+      ]}
+    ];
+    setupFilteredList('filter-bar-operators', filters, async (params) => {
+      await loadOperators(params);
+    });
   }
   loadOperators();
+};
 };
