@@ -1,4 +1,4 @@
-// ── operators.js ─────────────────────────────────────────
+﻿// ÔöÇÔöÇ operators.js ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
 async function loadOperators(queryString='') {
   try {
     const q = new URLSearchParams(queryString).get('search') || '';
@@ -18,11 +18,10 @@ async function loadOperators(queryString='') {
         'Chef Atelier': 'CHEF_ATELIER',
         'Responsable': 'RESPONSABLE',
         'Technicien': 'TECHNICIEN',
-        'Opérateur': 'OPERATEUR'
+        'Op├®rateur': 'OPERATEUR'
       };
       const dbRole = roleMap[roleFilter] || roleFilter;
       filtered = filtered.filter(o => o.role === dbRole);
-    }
     }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
@@ -30,7 +29,7 @@ async function loadOperators(queryString='') {
       const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
                     : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
                     :                         `${o.taux_horaire} TND/h`;
-      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
+      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Op├®rateur'}[o.role||'OPERATEUR']||'Op├®rateur';
       const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
       return `<tr>
         <td>
@@ -40,24 +39,24 @@ async function loadOperators(queryString='') {
         </td>
         <td>${o.prenom}</td>
         <td><strong>${o.nom}</strong></td>
-        <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
+        <td><span class="badge b-draft">${o.specialite||'ÔÇö'}</span></td>
         <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'ÔÇö'}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
         <td><span class="badge b-completed">ACTIF</span></td>
         <td>
-          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
+          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">Ô£Ä</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="D├®sactiver">Ô£ò</button>
         </td>
       </tr>`;
     }).join('');
-  } catch(e) { toast('Erreur opérateurs: ' + e.message, 'err'); }
+  } catch(e) { toast('Erreur op├®rateurs: ' + e.message, 'err'); }
 }
 
 function openNewOperateur() {
   $('op-edit-id').value = '';
   ['op-prenom','op-nom','op-tel','op-email'].forEach(id => $(id).value='');
-  $('op-spec').value = 'Ponçage';
+  $('op-spec').value = 'Pon├ºage';
   if ($('op-role')) $('op-role').value = 'OPERATEUR';
   $('op-taux-type').value = 'HORAIRE';
   $('op-taux-h').value = '0'; $('op-taux-p').value = '0';
@@ -88,7 +87,7 @@ function onTauxTypeChange() {
 
 async function saveOperateur() {
   const id = $('op-edit-id').value;
-  if (!$('op-prenom').value||!$('op-nom').value) { toast('Prénom et Nom requis','err'); return; }
+  if (!$('op-prenom').value||!$('op-nom').value) { toast('Pr├®nom et Nom requis','err'); return; }
   const data = {
     prenom: $('op-prenom').value, nom: $('op-nom').value,
     specialite: $('op-spec').value,
@@ -99,100 +98,30 @@ async function saveOperateur() {
     taux_piece:   parseFloat($('op-taux-p').value)||0,
   };
   try {
-    if (id) { await api(`/api/operateurs/${id}`,'PUT',data); toast('Opérateur mis à jour ✓'); }
-    else    { await api('/api/operateurs','POST',data); toast('Opérateur créé ✓'); }
+    if (id) { await api(`/api/operateurs/${id}`,'PUT',data); toast('Op├®rateur mis ├á jour Ô£ô'); }
+    else    { await api('/api/operateurs','POST',data); toast('Op├®rateur cr├®├® Ô£ô'); }
     closeModal('m-op'); loadOperators();
   } catch(e) { toast(e.message,'err'); }
 }
 
 async function deleteOperateur(id) {
-  if (!confirm('Désactiver cet opérateur ?')) return;
-  try { await api(`/api/operateurs/${id}`,'DELETE'); toast('Opérateur désactivé'); loadOperators(); }
+  if (!confirm('D├®sactiver cet op├®rateur ?')) return;
+  try { await api(`/api/operateurs/${id}`,'DELETE'); toast('Op├®rateur d├®sactiv├®'); loadOperators(); }
   catch(e) { toast(e.message,'err'); }
 }
 
-<<<<<<< HEAD
-=======
-// ── Page Loader ────────────────────────────────────────────
+// ÔöÇÔöÇ Page Loader ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['operators'] = () => {
   const container = document.getElementById('filter-bar-operators');
   if (container && typeof setupFilteredList === 'function') {
     const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-      { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
-        { value: 'RESPONSABLE', label: 'Responsable' },
-        { value: 'TECHNICIEN', label: 'Technicien' },
-        { value: 'OPERATEUR', label: 'Opérateur' }
-      ]}
-    ];
-    setupFilteredList('filter-bar-operators', filters, async (params) => {
-      await loadOperators(params);
-    });
-  }
-  loadOperators();
-};
-  ];
-  
-  setupFilteredList('filter-bar-operators', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const role = new URLSearchParams(params).get('role') || '';
-    const ops = await api('/api/operateurs') || [];
-    let filtered = ops;
-    
-    if (q) {
-      filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(q.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
-      );
-    }
-    if (role) {
-      filtered = filtered.filter(o => o.role === role);
-    }
-    
-    const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
-      const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
-                    : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
-                    :                         `${o.taux_horaire} TND/h`;
-      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
-      const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
-      return `<tr>
-        <td>
-          <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
-            align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;
-            font-size:14px;color:#fff;flex-shrink:0">${init(o)}</div>
-        </td>
-        <td>${o.prenom}</td>
-        <td><strong>${o.nom}</strong></td>
-        <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-        <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge b-completed">ACTIF</span></td>
-        <td>
-          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
-        </td>
-      </tr>`;
-    }).join('');
-  });
-}
-
->>>>>>> 779adb3 (Fix: Complete pageLoaders and add query parameter support to loadProducts, loadMachines, loadOperators)
-// ── Page Loader ────────────────────────────────────────────
-window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['operators'] = () => {
-  const container = document.getElementById('filter-bar-operators');
-  if (container && typeof setupFilteredList === 'function') {
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-      { name: 'role', type: 'select', label: 'Rôle', options: [
+      { name: 'search', type: 'text', placeholder: '­ƒöì Pr├®nom, nom...' },
+      { name: 'role', type: 'select', label: 'R├┤le', options: [
         { value: 'Chef Atelier', label: 'Chef Atelier' },
         { value: 'Responsable', label: 'Responsable' },
         { value: 'Technicien', label: 'Technicien' },
-        { value: 'Opérateur', label: 'Opérateur' }
+        { value: 'Op├®rateur', label: 'Op├®rateur' }
       ]}
     ];
     setupFilteredList('filter-bar-operators', filters, async (params) => {
