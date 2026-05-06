@@ -6,19 +6,44 @@ const MACHINE_STATUS = {
   ARRETEE:        { label: 'Arrêtée',         cls: 'b-draft',      color: 'var(--muted)'  }
 };
 
-async function loadMachines() {
+async function loadMachines(queryString = '') {
   try {
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const status = params.get('status') || '';
+    
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
       api('/api/machines/stats/overview').catch(() => null)
     ]);
     if (!machines) return;
+    
+    // Apply filters
+    let filtered = machines;
+    if (search) {
+      filtered = filtered.filter(m =>
+        (m.code && m.code.toLowerCase().includes(search.toLowerCase())) ||
+        (m.nom && m.nom.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (status) {
+      // Map display values to database values
+      const statusMap = {
+        'Opérationnelle': 'OPERATIONNELLE',
+        'En Maintenance': 'EN_MAINTENANCE',
+        'En Panne': 'EN_PANNE',
+        'Arrêtée': 'ARRETEE'
+      };
+      const dbStatus = statusMap[status] || status;
+      filtered = filtered.filter(m => m.statut === dbStatus);
+    }
 
-    // KPIs
-    const total = machines.length;
-    const oper  = machines.filter(m => m.statut === 'OPERATIONNELLE').length;
-    const maint = machines.filter(m => m.statut === 'EN_MAINTENANCE').length;
-    const panne = machines.filter(m => m.statut === 'EN_PANNE').length;
+    // KPIs (from filtered results)
+    const total = filtered.length;
+    const oper  = filtered.filter(m => m.statut === 'OPERATIONNELLE').length;
+    const maint = filtered.filter(m => m.statut === 'EN_MAINTENANCE').length;
+    const panne = filtered.filter(m => m.statut === 'EN_PANNE').length;
 
     $('machines-kpis').innerHTML = `
       <div class="kpi"><div class="kpi-lbl">Total</div><div class="kpi-val">${total}</div></div>
@@ -27,12 +52,12 @@ async function loadMachines() {
       <div class="kpi"><div class="kpi-lbl">En Panne</div><div class="kpi-val r">${panne}</div></div>`;
 
     // Table
-    $('machines-table').innerHTML = machines.length === 0 ? empty(7) :
+    $('machines-table').innerHTML = filtered.length === 0 ? empty(7) :
       `<table><thead><tr>
         <th>Code</th><th>Nom</th><th>Type</th><th>Atelier</th>
         <th>Marque / Modèle</th><th>Statut</th><th>Actions</th>
       </tr></thead><tbody>
-      ${machines.map(m => {
+      ${filtered.map(m => {
         const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
         return `<tr>
           <td><span class="of-num" style="font-size:9px">${m.code||'—'}</span></td>
@@ -206,8 +231,15 @@ function initMachinesFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['machines'] = () => {
+  console.log('[pageLoader-machines] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-machines');
+  console.log('[pageLoader-machines] Container found?', !!container);
+  console.log('[pageLoader-machines] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-machines] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
@@ -217,10 +249,16 @@ window.pageLoaders['machines'] = () => {
         { value: 'Arrêtée', label: 'Arrêtée' }
       ]}
     ];
+    
+    console.log('[pageLoader-machines] Calling setupFilteredList');
     setupFilteredList('filter-bar-machines', filters, async (params) => {
+      console.log('[pageLoader-machines] Filter callback triggered with params:', params);
       await loadMachines(params);
     });
+  } else {
+    console.log('[pageLoader-machines] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-machines] Calling loadMachines()');
   loadMachines();
-};
 };

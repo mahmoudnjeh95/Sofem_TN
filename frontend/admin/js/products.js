@@ -3,11 +3,24 @@ let _allMats = [];
 let _bomEditorProdId = null;
 let _bomLines = [];
 
-async function loadProducts() {
+async function loadProducts(queryString = '') {
   try {
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    
     const [prods, mats] = await Promise.all([api('/api/produits'), api('/api/materiaux')]);
     _allMats = mats || [];
-    const list = prods || [];
+    let list = prods || [];
+    
+    // Apply search filter
+    if (search) {
+      list = list.filter(p =>
+        (p.code && p.code.toLowerCase().includes(search.toLowerCase())) ||
+        (p.nom && p.nom.toLowerCase().includes(search.toLowerCase())) ||
+        (p.description && p.description.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
 
     // Next code preview
     const sofem = list.filter(p=>p.code.startsWith('SOFEM-')).sort((a,b)=>b.code.localeCompare(a.code));
@@ -185,15 +198,28 @@ function initProductsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['products'] = () => {
+  console.log('[pageLoader-products] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-products');
+  console.log('[pageLoader-products] Container found?', !!container);
+  console.log('[pageLoader-products] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-products] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
     ];
+    
+    console.log('[pageLoader-products] Calling setupFilteredList');
     setupFilteredList('filter-bar-products', filters, async (params) => {
+      console.log('[pageLoader-products] Filter callback triggered with params:', params);
       await loadProducts(params);
     });
+  } else {
+    console.log('[pageLoader-products] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-products] Calling loadProducts()');
   loadProducts();
-};
 };

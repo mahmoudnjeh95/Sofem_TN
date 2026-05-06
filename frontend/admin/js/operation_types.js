@@ -1,12 +1,34 @@
 // ── operation_types.js ───────────────────────────────────
 let _opTypes = [];
 
-async function loadOpTypes() {
+async function loadOpTypes(queryString = '') {
   try {
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const statut = params.get('statut') || '';
+    
     const types = await api('/api/operation-types/all') || [];
     _opTypes = types.filter(t => t.actif);
+    
+    // Apply filters
+    let filtered = types;
+    if (search) {
+      filtered = filtered.filter(t =>
+        (t.nom && t.nom.toLowerCase().includes(search.toLowerCase())) ||
+        (t.description && t.description.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    if (statut) {
+      // Map display values to database values
+      const statusMap = { 'actif': true, 'inactif': false };
+      const isActive = statusMap[statut];
+      if (isActive !== undefined) {
+        filtered = filtered.filter(t => t.actif === isActive);
+      }
+    }
 
-    $('op-types-tb').innerHTML = types.length === 0 ? empty(5) : types.map(t => `<tr>
+    $('op-types-tb').innerHTML = filtered.length === 0 ? empty(5) : filtered.map(t => `<tr>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${t.ordre}</td>
       <td><strong>${t.nom}</strong></td>
       <td style="font-size:11px;color:var(--muted)">${t.description||'—'}</td>
@@ -112,8 +134,15 @@ function initOperationsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['op-types'] = () => {
+  console.log('[pageLoader-op-types] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-operations');
+  console.log('[pageLoader-op-types] Container found?', !!container);
+  console.log('[pageLoader-op-types] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-op-types] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
       { name: 'statut', type: 'select', label: 'Statut', options: [
@@ -121,9 +150,16 @@ window.pageLoaders['op-types'] = () => {
         { value: 'inactif', label: 'Inactives' }
       ]}
     ];
+    
+    console.log('[pageLoader-op-types] Calling setupFilteredList');
     setupFilteredList('filter-bar-operations', filters, async (params) => {
+      console.log('[pageLoader-op-types] Filter callback triggered with params:', params);
       await loadOpTypes(params);
     });
+  } else {
+    console.log('[pageLoader-op-types] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-op-types] Calling loadOpTypes()');
   loadOpTypes();
 };

@@ -1,9 +1,36 @@
 // ── operators.js ─────────────────────────────────────────
-async function loadOperators() {
+async function loadOperators(queryString = '') {
   try {
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const role = params.get('role') || '';
+    
     const ops = await api('/api/operateurs') || [];
+    let filtered = ops;
+    
+    // Apply search filter
+    if (search) {
+      filtered = filtered.filter(o =>
+        (o.prenom && o.prenom.toLowerCase().includes(search.toLowerCase())) ||
+        (o.nom && o.nom.toLowerCase().includes(search.toLowerCase()))
+      );
+    }
+    
+    // Apply role filter (map display values to database enums)
+    if (role) {
+      const roleMap = {
+        'Chef Atelier': 'CHEF_ATELIER',
+        'Responsable': 'RESPONSABLE',
+        'Technicien': 'TECHNICIEN',
+        'Opérateur': 'OPERATEUR'
+      };
+      const dbRole = roleMap[role] || role;
+      filtered = filtered.filter(o => o.role === dbRole);
+    }
+    
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = ops.length === 0 ? empty(10) : ops.map(o => {
+    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
       const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
                     : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
                     :                         `${o.taux_horaire} TND/h`;
@@ -148,8 +175,15 @@ function initOperatorsFilterBar() {
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['operators'] = () => {
+  console.log('[pageLoader-operators] ========== CALLED ==========');
+  
   const container = document.getElementById('filter-bar-operators');
+  console.log('[pageLoader-operators] Container found?', !!container);
+  console.log('[pageLoader-operators] setupFilteredList available?', typeof setupFilteredList);
+  
   if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-operators] ✓ Both checks passed, calling setupFilteredList');
+    
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
       { name: 'role', type: 'select', label: 'Rôle', options: [
@@ -159,10 +193,16 @@ window.pageLoaders['operators'] = () => {
         { value: 'Opérateur', label: 'Opérateur' }
       ]}
     ];
+    
+    console.log('[pageLoader-operators] Calling setupFilteredList');
     setupFilteredList('filter-bar-operators', filters, async (params) => {
+      console.log('[pageLoader-operators] Filter callback triggered with params:', params);
       await loadOperators(params);
     });
+  } else {
+    console.log('[pageLoader-operators] ❌ Conditions not met');
   }
+  
+  console.log('[pageLoader-operators] Calling loadOperators()');
   loadOperators();
-};
 };
