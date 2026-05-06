@@ -52,13 +52,13 @@ class FilterBar {
   }
 
   /**
-   * Render filter bar HTML
+   * Render filter bar HTML with inline styling
    */
   render(filters = []) {
     console.log('[FilterBar.render] Starting HTML render for', filters.length, 'filters');
     
-    let html = `<div class="filter-bar">
-      <div class="filter-controls">`;
+    let html = `<div class="filter-bar" style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:1rem;margin-bottom:1rem">
+      <div class="filter-controls" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end">`;
 
     filters.forEach((f, idx) => {
       console.log(`[FilterBar.render] Rendering filter ${idx}:`, f.name, f.type);
@@ -74,9 +74,9 @@ class FilterBar {
     });
 
     html += `
-        <button class="filter-clear-btn" id="filter-clear-all" title="Réinitialiser tous les filtres">✕ Réinitialiser</button>
+        <button class="filter-clear-btn" id="filter-clear-all" title="Réinitialiser tous les filtres" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:.5rem .75rem;border-radius:4px;cursor:pointer;text-transform:uppercase;letter-spacing:.5px;transition:all .15s;white-space:nowrap">✕ Réinitialiser</button>
       </div>
-      <div class="filter-chips" id="filter-chips"></div>
+      <div class="filter-chips" id="filter-chips" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem;min-height:0"></div>
     </div>`;
     
     console.log('[FilterBar.render] ✓ HTML generation complete, length:', html.length);
@@ -85,13 +85,14 @@ class FilterBar {
 
   renderTextFilter(f) {
     return `
-      <div class="filter-group">
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
         <input type="text" 
           id="filter-${f.name}" 
           class="filter-input" 
           placeholder="${f.placeholder || 'Rechercher...'}"
           data-filter-name="${f.name}"
-          data-filter-type="text">
+          data-filter-type="text"
+          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;transition:all .15s">
       </div>`;
   }
 
@@ -105,12 +106,13 @@ class FilterBar {
       });
     }
     return `
-      <div class="filter-group">
-        <label>${f.label}</label>
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
         <select id="filter-${f.name}" 
           class="filter-select" 
           data-filter-name="${f.name}"
-          data-filter-type="select">
+          data-filter-type="select"
+          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s">
           ${opts}
         </select>
       </div>`;
@@ -118,6 +120,15 @@ class FilterBar {
 
   renderDateFilter(f) {
     return `
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <input type="date" 
+          id="filter-${f.name}" 
+          class="filter-date" 
+          data-filter-name="${f.name}"
+          data-filter-type="date"
+          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s">
+      </div>`;
       <div class="filter-group">
         <label>${f.label}</label>
         <input type="date" 
@@ -130,22 +141,24 @@ class FilterBar {
 
   renderDateRangeFilter(f) {
     return `
-      <div class="filter-group">
-        <label>${f.label}</label>
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
         <div style="display:flex;gap:0.5rem;align-items:center;">
           <input type="date" 
             id="filter-${f.name}-start" 
             class="filter-date" 
             placeholder="Début"
             data-filter-name="${f.name}-start"
-            data-filter-type="daterange">
-          <span>à</span>
+            data-filter-type="daterange"
+            style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;flex:1">
+          <span style="color:var(--muted);font-size:11px">à</span>
           <input type="date" 
             id="filter-${f.name}-end" 
             class="filter-date" 
             placeholder="Fin"
             data-filter-name="${f.name}-end"
-            data-filter-type="daterange">
+            data-filter-type="daterange"
+            style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;flex:1">
         </div>
       </div>`;
   }
