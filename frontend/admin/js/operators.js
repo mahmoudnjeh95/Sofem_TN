@@ -1,26 +1,31 @@
 // ── operators.js ─────────────────────────────────────────
-async function loadOperators(queryString='') {
+async function loadOperators(queryString = '') {
   try {
-    const q = new URLSearchParams(queryString).get('search') || '';
-    const roleFilter = new URLSearchParams(queryString).get('role') || '';
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const role = params.get('role') || '';
+    
     const ops = await api('/api/operateurs') || [];
     let filtered = ops;
     
-    if (q) {
+    // Apply search filter
+    if (search) {
       filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(q.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
+        (o.prenom && o.prenom.toLowerCase().includes(search.toLowerCase())) ||
+        (o.nom && o.nom.toLowerCase().includes(search.toLowerCase()))
       );
     }
-    if (roleFilter) {
-      // Map display values to database enums
+    
+    // Apply role filter (map display values to database enums)
+    if (role) {
       const roleMap = {
         'Chef Atelier': 'CHEF_ATELIER',
         'Responsable': 'RESPONSABLE',
         'Technicien': 'TECHNICIEN',
         'Opérateur': 'OPERATEUR'
       };
-      const dbRole = roleMap[roleFilter] || roleFilter;
+      const dbRole = roleMap[role] || role;
       filtered = filtered.filter(o => o.role === dbRole);
     }
     
@@ -174,32 +179,30 @@ window.pageLoaders['operators'] = () => {
   
   const container = document.getElementById('filter-bar-operators');
   console.log('[pageLoader-operators] Container found?', !!container);
+  console.log('[pageLoader-operators] setupFilteredList available?', typeof setupFilteredList);
   
-  // SIMPLE: Directly inject basic filter bar HTML
-  if (container) {
-    console.log('[pageLoader-operators] Injecting SIMPLE HTML directly');
-    container.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 Prénom, nom..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-role" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="Chef Atelier">Chef Atelier</option>
-            <option value="Responsable">Responsable</option>
-            <option value="Technicien">Technicien</option>
-            <option value="Opérateur">Opérateur</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-operators] ✓ Simple HTML injected successfully');
+  if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-operators] ✓ Both checks passed, calling setupFilteredList');
+    
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
+      { name: 'role', type: 'select', label: 'Rôle', options: [
+        { value: 'Chef Atelier', label: 'Chef Atelier' },
+        { value: 'Responsable', label: 'Responsable' },
+        { value: 'Technicien', label: 'Technicien' },
+        { value: 'Opérateur', label: 'Opérateur' }
+      ]}
+    ];
+    
+    console.log('[pageLoader-operators] Calling setupFilteredList');
+    setupFilteredList('filter-bar-operators', filters, async (params) => {
+      console.log('[pageLoader-operators] Filter callback triggered with params:', params);
+      await loadOperators(params);
+    });
+  } else {
+    console.log('[pageLoader-operators] ❌ Conditions not met');
   }
   
   console.log('[pageLoader-operators] Calling loadOperators()');
-  loadOperators();
-};
-  
-  console.log('[pageLoader-operators] Calling loadOperators() with no params');
   loadOperators();
 };

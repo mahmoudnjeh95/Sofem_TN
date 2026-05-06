@@ -6,41 +6,44 @@ const MACHINE_STATUS = {
   ARRETEE:        { label: 'Arrêtée',         cls: 'b-draft',      color: 'var(--muted)'  }
 };
 
-async function loadMachines(queryString='') {
+async function loadMachines(queryString = '') {
   try {
-    const q = new URLSearchParams(queryString).get('search') || '';
-    const statusFilter = new URLSearchParams(queryString).get('status') || '';
+    // Parse query parameters for filtering
+    const params = new URLSearchParams(queryString);
+    const search = params.get('search') || '';
+    const status = params.get('status') || '';
+    
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
       api('/api/machines/stats/overview').catch(() => null)
     ]);
     if (!machines) return;
-
-    // Filter
+    
+    // Apply filters
     let filtered = machines;
-    if (q) {
+    if (search) {
       filtered = filtered.filter(m =>
-        (m.code && m.code.toLowerCase().includes(q.toLowerCase())) ||
-        (m.nom && m.nom.toLowerCase().includes(q.toLowerCase()))
+        (m.code && m.code.toLowerCase().includes(search.toLowerCase())) ||
+        (m.nom && m.nom.toLowerCase().includes(search.toLowerCase()))
       );
     }
-    if (statusFilter) {
-      // Map display values to database enums
+    if (status) {
+      // Map display values to database values
       const statusMap = {
         'Opérationnelle': 'OPERATIONNELLE',
         'En Maintenance': 'EN_MAINTENANCE',
         'En Panne': 'EN_PANNE',
         'Arrêtée': 'ARRETEE'
       };
-      const dbStatus = statusMap[statusFilter] || statusFilter;
+      const dbStatus = statusMap[status] || status;
       filtered = filtered.filter(m => m.statut === dbStatus);
     }
 
-    // KPIs
-    const total = machines.length;
-    const oper  = machines.filter(m => m.statut === 'OPERATIONNELLE').length;
-    const maint = machines.filter(m => m.statut === 'EN_MAINTENANCE').length;
-    const panne = machines.filter(m => m.statut === 'EN_PANNE').length;
+    // KPIs (from filtered results)
+    const total = filtered.length;
+    const oper  = filtered.filter(m => m.statut === 'OPERATIONNELLE').length;
+    const maint = filtered.filter(m => m.statut === 'EN_MAINTENANCE').length;
+    const panne = filtered.filter(m => m.statut === 'EN_PANNE').length;
 
     $('machines-kpis').innerHTML = `
       <div class="kpi"><div class="kpi-lbl">Total</div><div class="kpi-val">${total}</div></div>
@@ -232,26 +235,28 @@ window.pageLoaders['machines'] = () => {
   
   const container = document.getElementById('filter-bar-machines');
   console.log('[pageLoader-machines] Container found?', !!container);
+  console.log('[pageLoader-machines] setupFilteredList available?', typeof setupFilteredList);
   
-  // SIMPLE: Directly inject basic filter bar HTML
-  if (container) {
-    console.log('[pageLoader-machines] Injecting SIMPLE HTML directly');
-    container.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 Code, nom..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-status" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="Opérationnelle">Opérationnelle</option>
-            <option value="En Maintenance">En Maintenance</option>
-            <option value="En Panne">En Panne</option>
-            <option value="Arrêtée">Arrêtée</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-machines] ✓ Simple HTML injected successfully');
+  if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-machines] ✓ Both checks passed, calling setupFilteredList');
+    
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'Opérationnelle', label: 'Opérationnelle' },
+        { value: 'En Maintenance', label: 'En Maintenance' },
+        { value: 'En Panne', label: 'En Panne' },
+        { value: 'Arrêtée', label: 'Arrêtée' }
+      ]}
+    ];
+    
+    console.log('[pageLoader-machines] Calling setupFilteredList');
+    setupFilteredList('filter-bar-machines', filters, async (params) => {
+      console.log('[pageLoader-machines] Filter callback triggered with params:', params);
+      await loadMachines(params);
+    });
+  } else {
+    console.log('[pageLoader-machines] ❌ Conditions not met');
   }
   
   console.log('[pageLoader-machines] Calling loadMachines()');

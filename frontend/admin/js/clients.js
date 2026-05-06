@@ -101,24 +101,26 @@ window.pageLoaders['clients'] = () => {
   
   const container = document.getElementById('filter-bar-clients');
   console.log('[pageLoader-clients] Container found?', !!container);
+  console.log('[pageLoader-clients] setupFilteredList available?', typeof setupFilteredList);
   
-  // SIMPLE: Directly inject basic filter bar HTML
-  if (container) {
-    console.log('[pageLoader-clients] Injecting SIMPLE HTML directly');
-    container.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 Nom, code..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-status" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="true">Actifs</option>
-            <option value="false">Inactifs</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-clients] ✓ Simple HTML injected successfully');
+  if (container && typeof setupFilteredList === 'function') {
+    console.log('[pageLoader-clients] ✓ Both checks passed, calling setupFilteredList');
+    
+    const filters = [
+      { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'true', label: 'Actifs' },
+        { value: 'false', label: 'Inactifs' }
+      ]}
+    ];
+    
+    console.log('[pageLoader-clients] Calling setupFilteredList');
+    setupFilteredList('filter-bar-clients', filters, async (params) => {
+      console.log('[pageLoader-clients] Filter callback triggered with params:', params);
+      await loadClients(params);
+    });
+  } else {
+    console.log('[pageLoader-clients] ❌ Conditions not met');
   }
   
   console.log('[pageLoader-clients] Calling loadClients()');
