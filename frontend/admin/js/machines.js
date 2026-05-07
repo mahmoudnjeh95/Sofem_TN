@@ -243,10 +243,10 @@ window.pageLoaders['machines'] = () => {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'Opérationnelle', label: 'Opérationnelle' },
-        { value: 'En Maintenance', label: 'En Maintenance' },
-        { value: 'En Panne', label: 'En Panne' },
-        { value: 'Arrêtée', label: 'Arrêtée' }
+        { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
+        { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
+        { value: 'EN_PANNE', label: 'En Panne' },
+        { value: 'ARRETEE', label: 'Arrêtée' }
       ]}
     ];
     
