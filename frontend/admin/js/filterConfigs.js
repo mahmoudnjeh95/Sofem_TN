@@ -53,7 +53,7 @@ const FILTER_CONFIGS = {
     {
       name: 'search',
       type: 'text',
-      placeholder: 'Numéro BC, OF...',
+      placeholder: 'Numéro BC, fournisseur...',
     },
     {
       name: 'statut',
@@ -66,12 +66,6 @@ const FILTER_CONFIGS = {
         { value: 'ENTIEREMENT_RECU', label: '✓ Entièrement Reçu' },
         { value: 'ANNULEE', label: '✗ Annulée' }
       ]
-    },
-    {
-      name: 'fournisseur',
-      type: 'select',
-      label: 'Fournisseur',
-      options: [] // Will be populated dynamically
     },
     {
       name: 'date_range',

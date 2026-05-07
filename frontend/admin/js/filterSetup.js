@@ -152,17 +152,18 @@ function wrapPageLoader(originalLoader, moduleName, filterContainerId) {
 /**
  * Initialize all module filters
  */
-function initializeAllFilters() {
-  // First load dynamic data for filter options
-  loadFilterData();
+async function initializeAllFilters() {
+  // First load dynamic data for filter options (WAIT for completion)
+  console.log('[filterSetup] Loading dynamic filter data...');
+  await loadFilterData();
+  console.log('[filterSetup] ✓ Dynamic filter data loaded:', filterDataCache);
 
-  // Sleep to ensure data is loaded before creating configs
-  setTimeout(() => {
-    console.log('[filterSetup] ========== INITIALIZING FILTERS ==========');
+  // Now create configs with populated data
+  console.log('[filterSetup] ========== INITIALIZING FILTERS ==========');
 
-    // PROCUREMENT (Achats) Filters
-    setupModuleFilter('da', 'filter-bar-da', loadDA);
-    setupModuleFilter('bc', 'filter-bar-bc', loadBC);
+  // PROCUREMENT (Achats) Filters
+  setupModuleFilter('da', 'filter-bar-da', loadDA);
+  setupModuleFilter('bc', 'filter-bar-bc', loadBC);
     setupModuleFilter('br', 'filter-bar-br', loadBR);
     setupModuleFilter('fa', 'filter-bar-fa', loadFA);
 
@@ -191,7 +192,6 @@ function initializeAllFilters() {
     setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
 
     console.log('[filterSetup] ✓ All filters initialized');
-  }, 500);
 }
 
 /**

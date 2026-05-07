@@ -609,12 +609,16 @@ async function loadBC(queryString = '') {
     const bcs = await api('/api/achats/bc') || [];
     let filtered = bcs;
     
+    // Search in numero and fournisseur
     if (search) {
+      const searchLower = search.toLowerCase();
       filtered = filtered.filter(b =>
-        (b.numero && b.numero.toLowerCase().includes(search.toLowerCase())) ||
-        (b.fournisseur && b.fournisseur.toLowerCase().includes(search.toLowerCase()))
+        (b.numero && b.numero.toLowerCase().includes(searchLower)) ||
+        (b.fournisseur && b.fournisseur.toLowerCase().includes(searchLower))
       );
     }
+    
+    // Filter by exact statut match
     if (statut) {
       filtered = filtered.filter(b => b.statut === statut);
     }
