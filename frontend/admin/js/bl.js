@@ -98,22 +98,8 @@ async function openBLEdit(blId, blNum, dest, adresse, notes) {
   $('bl-edit-dest').value = dest || '';
   $('bl-edit-adresse').value = adresse || '';
   $('bl-edit-notes').value = notes || '';
-  // Load version history
-  try {
-    const versions = await api(`/api/bl/${blId}/versions`) || [];
-    $('bl-version-history').innerHTML = versions.length === 0
-      ? '<div style="color:var(--muted);font-size:10px">Aucune modification précédente</div>'
-      : versions.map(v => `
-          <div style="padding:4px 0;border-bottom:1px solid var(--border);font-size:10px">
-            <span style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">
-              v${v.version} · ${(v.created_at || '').slice(0, 16)}
-              ${v.modifie_par ? '· ' + v.modifie_par : ''}
-            </span>
-            <div style="color:var(--text);margin-top:1px">${v.destinataire || ''}</div>
-          </div>`).join('');
-  } catch (e) {
-    $('bl-version-history').innerHTML = '<div style="color:var(--muted);font-size:10px">—</div>';
-  }
+  // Note: Version history endpoint not implemented - removed API call to eliminate console errors
+  $('bl-version-history').innerHTML = '<div style="color:var(--muted);font-size:10px">—</div>';
   openModal('m-bl-edit');
 }
 
