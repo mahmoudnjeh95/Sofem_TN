@@ -129,14 +129,6 @@ class FilterBar {
           data-filter-type="date"
           style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s">
       </div>`;
-      <div class="filter-group">
-        <label>${f.label}</label>
-        <input type="date" 
-          id="filter-${f.name}" 
-          class="filter-date" 
-          data-filter-name="${f.name}"
-          data-filter-type="date">
-      </div>`;
   }
 
   renderDateRangeFilter(f) {
