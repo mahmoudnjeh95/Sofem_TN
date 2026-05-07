@@ -18,17 +18,17 @@ const FILTER_CONFIGS = {
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'BROUILLON', label: '📝 Brouillon' },
-        { value: 'EN_ATTENTE', label: '⏳ En Attente' },
-        { value: 'VALIDEE', label: '✓ Validée' },
-        { value: 'REJETEE', label: '✗ Rejetée' },
-        { value: 'ARCHIVEE', label: '📦 Archivée' }
+        { value: 'PENDING', label: '⏳ En attente' },
+        { value: 'APPROVED', label: '✓ Approuvée' },
+        { value: 'REJECTED', label: '✗ Rejetée' },
+        { value: 'ORDERED', label: '🛒 Commandée' },
+        { value: 'RECEIVED', label: '📦 Reçue' }
       ]
     },
     {
-      name: 'priorite',
+      name: 'urgence',
       type: 'select',
-      label: 'Priorité',
+      label: 'Urgence',
       options: [
         { value: 'URGENT', label: '🔴 Urgent' },
         { value: 'HIGH', label: '🟠 Haute' },
@@ -60,11 +60,12 @@ const FILTER_CONFIGS = {
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'BROUILLON', label: '📝 Brouillon' },
-        { value: 'EN_COMMANDE', label: '🛒 En Commande' },
-        { value: 'PARTIELLEMENT_RECU', label: '📥 Partiellement Reçu' },
-        { value: 'ENTIEREMENT_RECU', label: '✓ Entièrement Reçu' },
-        { value: 'ANNULEE', label: '✗ Annulée' }
+        { value: 'CREATION', label: '📝 En création' },
+        { value: 'SOUMIS', label: '✓ Soumis' },
+        { value: 'APPROUVE', label: '🛒 Approuvé' },
+        { value: 'RECEP_PARTIELLE', label: '📥 Réception partielle' },
+        { value: 'RECEP_COMPLETE', label: '📦 Réception complète' },
+        { value: 'ANNULE', label: '✗ Annulé' }
       ]
     },
     {
@@ -91,17 +92,10 @@ const FILTER_CONFIGS = {
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'EN_ATTENTE', label: '⏳ En Attente' },
-        { value: 'PARTIELLEMENT_RECU', label: '📥 Partiellement Reçu' },
-        { value: 'ENTIEREMENT_RECU', label: '✓ Entièrement Reçu' },
-        { value: 'REJETE', label: '✗ Rejeté' }
+        { value: 'COMPLET', label: '📦 Complet' },
+        { value: 'PARTIEL', label: '📥 Partiel' },
+        { value: 'REFUSE', label: '✗ Refusé' }
       ]
-    },
-    {
-      name: 'fournisseur',
-      type: 'select',
-      label: 'Fournisseur',
-      options: []
     },
     {
       name: 'date_range',

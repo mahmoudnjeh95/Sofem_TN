@@ -829,9 +829,30 @@ async function saveFA() {
 }
 
 // Stub functions for edit/delete actions
-function editDA(id) { toast('Édition DA #' + id + ' — à implémenter'); }
-function deleteDA(id) { if (confirm('Supprimer cette DA ?')) { toast('Suppression DA #' + id + ' — à implémenter'); } }
-function editBC(id) { toast('Édition BC #' + id + ' — à implémenter'); }
-function deleteBC(id) { if (confirm('Supprimer ce BC ?')) { toast('Suppression BC #' + id + ' — à implémenter'); } }
-function editBR(id) { toast('Édition BR #' + id + ' — à implémenter'); }
-function deleteBR(id) { if (confirm('Supprimer ce BR ?')) { toast('Suppression BR #' + id + ' — à implémenter'); } }
+function editDA(id) { 
+  // Get DA data and open modal for editing
+  toast('Édition DA — à implémenter complet', 'info'); 
+}
+function deleteDA(id) { 
+  if (confirm('Supprimer cette DA ?')) { 
+    toast('Suppression DA #' + id + ' — à implémenter'); 
+  } 
+}
+function editBC(id) { 
+  // Get BC data and open modal for editing
+  toast('Édition BC — à implémenter complet', 'info'); 
+}
+function deleteBC(id) { 
+  if (confirm('Supprimer ce BC ?')) { 
+    toast('Suppression BC #' + id + ' — à implémenter'); 
+  } 
+}
+function editBR(id) { 
+  // Get BR data and open modal for editing
+  toast('Édition BR — à implémenter complet', 'info'); 
+}
+function deleteBR(id) { 
+  if (confirm('Supprimer ce BR ?')) { 
+    toast('Suppression BR #' + id + ' — à implémenter'); 
+  } 
+}
