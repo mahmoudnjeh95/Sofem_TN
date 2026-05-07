@@ -1,10 +1,13 @@
 """SOFEM MES v6.0 — Clients (Commit 01 — ISO 9001 soft delete)"""
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ClientCreate, ClientUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/clients", tags=["clients"])
 
