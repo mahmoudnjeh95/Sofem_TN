@@ -20,7 +20,7 @@ def next_code(db) -> str:
     return f"CLT-{str(last+1).zfill(3)}"
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("")
 def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """List clients. By default only active ones. Pass ?show_inactive=true for all."""
     if show_inactive:

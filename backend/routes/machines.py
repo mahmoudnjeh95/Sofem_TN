@@ -10,8 +10,7 @@ router = APIRouter(prefix="/api/machines", tags=["machines"])
 
 
 @router.get("")
-def list_machines(show_inactive: bool = False,
-                  conn=Depends(get_db), user=Depends(require_any_role)):
+def list_machines(show_inactive: bool = False, conn=Depends(get_db)):
     base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
     rows = q(conn, f"SELECT * FROM machines {base} ORDER BY atelier, nom")
     return serialize(rows)

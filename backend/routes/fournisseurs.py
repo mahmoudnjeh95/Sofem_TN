@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/fournisseurs", tags=["fournisseurs"])
 
 
 @router.get("")
-def list_fournisseurs(conn=Depends(get_db), user=Depends(require_any_role)):
+def list_fournisseurs(conn=Depends(get_db)):
     rows = q(conn, "SELECT * FROM fournisseurs ORDER BY nom")
     return serialize(rows)
 
