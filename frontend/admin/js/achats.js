@@ -823,3 +823,11 @@ async function saveFA() {
     toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
   } catch (e) { toast(e.message, 'err'); }
 }
+
+// Stub functions for edit/delete actions
+function editDA(id) { toast('Édition DA #' + id + ' — à implémenter'); }
+function deleteDA(id) { if (confirm('Supprimer cette DA ?')) { toast('Suppression DA #' + id + ' — à implémenter'); } }
+function editBC(id) { toast('Édition BC #' + id + ' — à implémenter'); }
+function deleteBC(id) { if (confirm('Supprimer ce BC ?')) { toast('Suppression BC #' + id + ' — à implémenter'); } }
+function editBR(id) { toast('Édition BR #' + id + ' — à implémenter'); }
+function deleteBR(id) { if (confirm('Supprimer ce BR ?')) { toast('Suppression BR #' + id + ' — à implémenter'); } }

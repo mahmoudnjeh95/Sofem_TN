@@ -8,11 +8,14 @@ from models import FACreate
 from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
 from routes.settings import get_all_settings
+import logging
 import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 
