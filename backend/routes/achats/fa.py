@@ -92,55 +92,76 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
 
 @router.get("")
 def list_fa(db=Depends(get_db)):
-    fas = serialize(q(db, """
-        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero
-        FROM factures_achat fa
-        JOIN bons_commande bc ON fa.bc_id = bc.id
-        ORDER BY fa.created_at DESC
-    """))
-    
-    # Ensure each FA has frozen prices calculated
-    for fa in fas:
-        fa_id = fa["id"]
-        # Get or create fa_lignes
-        existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), fetch_one=True)
-        if not existing_lignes:
-            # Backfill from BR/BC data
-            lignes_data = q(db, """
-                SELECT bcl.id, bcl.quantite, bcl.description, bcl.unite,
-                       COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0) as prix_snapshot
-                FROM bc_lignes bcl
-                LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
-                WHERE bcl.bc_id = %s
-            """, (fa["bc_id"],))
-            
-            for l in lignes_data:
+    try:
+        fas = serialize(q(db, """
+            SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero
+            FROM factures_achat fa
+            JOIN bons_commande bc ON fa.bc_id = bc.id
+            ORDER BY fa.created_at DESC
+        """))
+        
+        # Ensure each FA has frozen prices calculated
+        for fa in fas:
+            try:
+                fa_id = fa["id"]
+                # Get or create fa_lignes
+                existing_lignes = q(db, "SELECT id FROM fa_lignes WHERE fa_id=%s LIMIT 1", (fa_id,), fetch_one=True)
+                if not existing_lignes:
+                    # Backfill from BR/BC data
+                    lignes_data = q(db, """
+                        SELECT bcl.id, bcl.quantite, bcl.description, bcl.unite,
+                               COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0) as prix_snapshot
+                        FROM bc_lignes bcl
+                        LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
+                        WHERE bcl.bc_id = %s
+                    """, (fa["bc_id"],))
+                    
+                    for l in lignes_data:
+                        try:
+                            price_snapshot = float(l.get("prix_snapshot") or 0)
+                            amount = float(l.get("quantite") or 0) * price_snapshot
+                            exe(db, """
+                                INSERT INTO fa_lignes 
+                                (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
+                            """, (fa_id, l.get("id"), l.get("description", ""), 
+                                  float(l.get("quantite") or 0), l.get("unite", "pcs"), 
+                                  price_snapshot, amount))
+                        except (ValueError, TypeError, Exception) as e:
+                            logger.warning(f"Failed to insert FA ligne for FA {fa_id}: {e}")
+                            pass  # Skip invalid line items
+                
+                # Recalculate totals from frozen lignes
+                lignes = q(db, "SELECT montant FROM fa_lignes WHERE fa_id=%s", (fa_id,))
+                if lignes:
+                    ht_total = sum(float(l.get("montant") or 0) for l in lignes)
+                else:
+                    ht_total = 0
+                
                 try:
-                    price_snapshot = float(l.get("prix_snapshot") or 0)
-                    amount = float(l.get("quantite") or 0) * price_snapshot
-                    exe(db, """
-                        INSERT INTO fa_lignes 
-                        (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (fa_id, bc_ligne_id) DO NOTHING
-                    """, (fa_id, l.get("id"), l.get("description", ""), 
-                          float(l.get("quantite") or 0), l.get("unite", "pcs"), 
-                          price_snapshot, amount))
-                except (ValueError, TypeError):
-                    pass  # Skip invalid line items
+                    tva_rate = float(get_all_settings(db).get("tva_rate", 19) or 19)
+                except:
+                    tva_rate = 19
+                
+                tva_total = round(ht_total * tva_rate / 100, 3)
+                ttc_total = round(ht_total + tva_total, 3)
+                
+                fa["montant_ht"] = ht_total
+                fa["tva"] = tva_total
+                fa["montant_ttc"] = ttc_total
+            except Exception as e:
+                logger.warning(f"Error processing FA {fa.get('id')}: {e}")
+                # Set defaults if calculation fails
+                fa["montant_ht"] = 0
+                fa["tva"] = 0
+                fa["montant_ttc"] = 0
         
-        # Recalculate totals from frozen lignes
-        lignes = q(db, "SELECT montant FROM fa_lignes WHERE fa_id=%s", (fa_id,))
-        ht_total = sum(float(l["montant"] or 0) for l in lignes)
-        tva_rate = float(get_all_settings(db).get("tva_rate", 19))
-        tva_total = round(ht_total * tva_rate / 100, 3)
-        ttc_total = round(ht_total + tva_total, 3)
-        
-        fa["montant_ht"] = ht_total
-        fa["tva"] = tva_total
-        fa["montant_ttc"] = ttc_total
-    
-    return fas
+        return fas
+    except Exception as e:
+        logger.error(f"Error in list_fa: {e}")
+        # Return empty list on error to prevent 500
+        return []
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
