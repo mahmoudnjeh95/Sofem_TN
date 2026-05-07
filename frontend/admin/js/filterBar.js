@@ -299,7 +299,9 @@ class FilterBar {
   handleSelectChange(e) {
     const name = e.target.getAttribute('data-filter-name');
     const value = e.target.value;
+    console.log('[FilterBar.handleSelectChange] name:', name, 'value:', value);
     this.state[name] = value || null;
+    console.log('[FilterBar.handleSelectChange] Updated state:', this.state);
     this.emitChange();
     this.updateChips();
   }
@@ -316,6 +318,7 @@ class FilterBar {
     const cleanState = Object.fromEntries(
       Object.entries(this.state).filter(([, v]) => v !== null && v !== '')
     );
+    console.log('[FilterBar.emitChange] cleanState:', cleanState, 'calling onChange');
     this.onChange(cleanState);
   }
 
@@ -432,9 +435,12 @@ async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
   console.log(`[setupFilteredList] ✓ Container found: ${containerId}`, container);
   
   const fb = initFilterBar(containerId, filters, async (filterState) => {
+    console.log('[setupFilteredList.callback] filterState received:', filterState);
     if (loadDataFn) {
       const params = new URLSearchParams(filterState).toString();
+      console.log('[setupFilteredList.callback] Converted to params:', params);
       await loadDataFn(params);
+      console.log('[setupFilteredList.callback] loadDataFn completed');
     }
   });
   

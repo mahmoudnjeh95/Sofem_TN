@@ -8,10 +8,12 @@ const MACHINE_STATUS = {
 
 async function loadMachines(queryString = '') {
   try {
+    console.log('[loadMachines] CALLED with queryString:', queryString);
     // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
     const status = params.get('status') || '';
+    console.log('[loadMachines] Parsed search:', search, 'status:', status);
     
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
@@ -36,8 +38,14 @@ async function loadMachines(queryString = '') {
         'Arrêtée': 'ARRETEE'
       };
       const dbStatus = statusMap[status] || status;
-      filtered = filtered.filter(m => m.statut === dbStatus);
+      console.log('[loadMachines] Filter status:', status, '-> dbStatus:', dbStatus);
+      filtered = filtered.filter(m => {
+        const matches = m.statut === dbStatus;
+        console.log('[loadMachines] Machine', m.code, 'statut:', m.statut, 'matches:', matches);
+        return matches;
+      });
     }
+    console.log('[loadMachines] Total machines:', machines.length, 'Filtered:', filtered.length);
 
     // KPIs (from filtered results)
     const total = filtered.length;
