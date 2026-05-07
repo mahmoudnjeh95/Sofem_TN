@@ -167,6 +167,7 @@
       <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
     </div>
   </div>
+  <div id="filter-bar-orders" class="card mt"></div>
   <div class="sec">
     <div class="fbar">
       <button class="fbtn active" onclick="filterOF(this,'')">Tous</button>
@@ -206,6 +207,7 @@
     <div><div class="ph-title">MONITORING <span>PRODUCTION</span></div><div class="ph-sub">// CLIQUER SUR UNE ÉTAPE POUR AVANCER</div></div>
     <button class="btn btn-ghost" onclick="loadMonitor()">↺ Actualiser</button>
   </div>
+  <div id="filter-bar-monitor" class="card mt"></div>
   <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:.25rem 0" id="mon-stats"></div>
   <div class="sec">
     <div class="tw"><table>
@@ -224,6 +226,7 @@
       <button class="btn" onclick="openModal('m-mat')">+ Matériau</button>
     </div>
   </div>
+  <div id="filter-bar-materials" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>Code</th><th>Matériau</th><th>Stock</th><th>Min.</th><th>Unité</th><th>Prix/u (DT)</th><th>Fournisseur</th><th>Niveau</th><th>Actions</th></tr></thead>
@@ -321,6 +324,7 @@
     <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// GÉNÉRÉS AUTOMATIQUEMENT À CHAQUE OF</div></div>
     <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
   </div>
+  <div id="filter-bar-bl" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° BL</th><th>N° OF</th><th>Produit</th><th>Qté</th><th>Destinataire</th><th>Statut</th><th>Date Livraison</th><th>Actions</th></tr></thead>
@@ -380,6 +384,7 @@
     <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS</div></div>
     <button class="btn" onclick="openModal('m-fa')">+ Facture Achat</button>
   </div>
+  <div id="filter-bar-fa" class="card mt"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° FA</th><th>Fournisseur</th><th>BC lié</th><th>Montant HT</th><th>TVA</th><th>Total TTC</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
@@ -404,6 +409,7 @@
     <button class="btn" onclick="openMaintenanceModal()">+ Nouvel Ordre</button>
     <button class="fbtn" onclick="toggleMaintenanceView()" title="Basculer vue">📅 / 📋</button>
   </div>
+  <div id="filter-bar-maintenance" class="card mt"></div>
   <div class="kpi-grid" id="maintenance-kpis"></div>
   <div class="card mt" id="maintenance-view-container">
     <div id="maintenance-table-view" style="display:block">
@@ -420,6 +426,7 @@
   <div class="sec-header"><span class="sec-title">📅 Planification Production</span>
     <button class="btn" onclick="openPlanningModal()">+ Nouveau Créneau</button>
   </div>
+  <div id="filter-bar-planning" class="card mt"></div>
   <div class="card mt"><div id="planning-gantt"></div></div>
   <div class="card mt"><div id="planning-table"></div></div>
 </div>
@@ -429,6 +436,7 @@
   <div class="sec-header"><span class="sec-title">✅ Contrôle Qualité</span>
     <button class="btn" onclick="openModal('modal-qualite')">+ Nouveau Contrôle</button>
   </div>
+  <div id="filter-bar-qualite" class="card mt"></div>
   <div class="kpi-grid" id="qualite-kpis"></div>
   <div class="card mt"><div id="qualite-table"></div></div>
 </div>
@@ -440,6 +448,7 @@
     <div class="ph-sub">// SUIVI ET TRAITEMENT DES DÉFAUTS</div></div>
     <button class="btn" onclick="openNCModal()">+ Nouvelle NC</button>
   </div>
+  <div id="filter-bar-nc" class="card mt"></div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
   <div class="sec"><div id="nc-table"></div></div>
 </div>
@@ -449,6 +458,7 @@
   <div class="sec-header"><span class="sec-title">🤝 Fournisseurs</span>
     <button class="btn" onclick="openModal('modal-fournisseur')">+ Nouveau Fournisseur</button>
   </div>
+  <div id="filter-bar-fournisseurs" class="card mt"></div>
   <div class="card mt"><div id="fournisseurs-table"></div></div>
 </div>
 
@@ -511,6 +521,7 @@
     <div><div class="ph-title">CALEN<span>DRIER</span></div><div class="ph-sub">// ORDRES DE FABRICATION PAR DATE D'ÉCHÉANCE</div></div>
     <button class="btn btn-ghost" onclick="loadCalendar()">↺ Actualiser</button>
   </div>
+  <div id="filter-bar-calendar" class="card mt"></div>
   <div class="sec"><div id="cal-container"><div class="loading"><div class="spin"></div></div></div></div>
 </div>
 
@@ -1866,6 +1877,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="/admin/js/core.js"></script>
 <script src="/admin/js/filterBar.js"></script>
+<script src="/admin/js/filterConfigs.js"></script>
+<script src="/admin/js/filterSetup.js"></script>
 <script src="/admin/js/cancel.js"></script>
 <script src="/admin/js/dashboard.js"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js"></script>

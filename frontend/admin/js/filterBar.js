@@ -70,6 +70,10 @@ class FilterBar {
         html += this.renderDateFilter(f);
       } else if (f.type === 'daterange') {
         html += this.renderDateRangeFilter(f);
+      } else if (f.type === 'multiselect') {
+        html += this.renderMultiSelectFilter(f);
+      } else if (f.type === 'numberrange') {
+        html += this.renderNumberRangeFilter(f);
       }
     });
 
@@ -155,6 +159,56 @@ class FilterBar {
       </div>`;
   }
 
+  renderMultiSelectFilter(f) {
+    const opts = f.options ? f.options.map((opt) => {
+      const value = typeof opt === 'string' ? opt : opt.value;
+      const label = typeof opt === 'string' ? opt : opt.label;
+      return `<div class="ms-option">
+        <input type="checkbox" value="${value}" id="ms-${f.name}-${value}">
+        <label for="ms-${f.name}-${value}">${label}</label>
+      </div>`;
+    }).join('') : '';
+    
+    return `
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:180px;position:relative">
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <button class="ms-trigger" data-filter-name="${f.name}" data-filter-type="multiselect" 
+          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;text-align:left;display:flex;justify-content:space-between;align-items:center;">
+          <span>Sélectionner...</span>
+          <span style="font-size:9px">▼</span>
+        </button>
+        <div class="ms-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg3);border:1px solid var(--border);border-radius:4px;z-index:100;margin-top:.25rem;max-height:200px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.3)">
+          <div style="padding:.5rem">
+            ${opts}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  renderNumberRangeFilter(f) {
+    return `
+      <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <input type="number" 
+            id="filter-${f.name}-min" 
+            class="filter-number" 
+            placeholder="Min"
+            data-filter-name="${f.name}-min"
+            data-filter-type="numberrange"
+            style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;transition:all .15s;flex:1">
+          <span style="color:var(--muted);font-size:11px">-</span>
+          <input type="number" 
+            id="filter-${f.name}-max" 
+            class="filter-number" 
+            placeholder="Max"
+            data-filter-name="${f.name}-max"
+            data-filter-type="numberrange"
+            style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;transition:all .15s;flex:1">
+        </div>
+      </div>`;
+  }
+
   attachEventListeners(filters) {
     // Text inputs (debounced)
     document.querySelectorAll('input[data-filter-type="text"]').forEach((el) => {
@@ -176,11 +230,58 @@ class FilterBar {
       el.addEventListener('change', (e) => this.handleDateChange(e));
     });
 
+    // Number range inputs (immediate)
+    document.querySelectorAll('input[data-filter-type="numberrange"]').forEach((el) => {
+      el.addEventListener('change', (e) => this.handleNumberChange(e));
+    });
+
+    // Multi-select dropdowns
+    document.querySelectorAll('button[data-filter-type="multiselect"]').forEach((btn) => {
+      const name = btn.getAttribute('data-filter-name');
+      const dropdown = btn.nextElementSibling;
+      btn.addEventListener('click', () => {
+        dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
+      });
+      
+      if (dropdown) {
+        dropdown.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
+          checkbox.addEventListener('change', (e) => this.handleMultiSelectChange(e, name));
+        });
+      }
+    });
+
     // Clear all button
     const clearBtn = document.getElementById('filter-clear-all');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => this.clearAll());
     }
+  }
+
+  handleNumberChange(e) {
+    const name = e.target.getAttribute('data-filter-name');
+    const value = e.target.value;
+    this.state[name] = value || null;
+    this.emitChange();
+    this.updateChips();
+  }
+
+  handleMultiSelectChange(e, fieldName) {
+    if (!this.state[fieldName]) {
+      this.state[fieldName] = [];
+    }
+    const value = e.target.value;
+    if (e.target.checked) {
+      if (!this.state[fieldName].includes(value)) {
+        this.state[fieldName].push(value);
+      }
+    } else {
+      this.state[fieldName] = this.state[fieldName].filter(v => v !== value);
+      if (this.state[fieldName].length === 0) {
+        delete this.state[fieldName];
+      }
+    }
+    this.emitChange();
+    this.updateChips();
   }
 
   handleTextInput(e) {
