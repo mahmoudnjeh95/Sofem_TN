@@ -61,6 +61,10 @@ class FilterBar {
   render(filters = []) {
     console.log('[FilterBar.render] Starting HTML render for', filters.length, 'filters');
     
+    // Use unique ID for this filter bar instance
+    const clearBtnId = `filter-clear-${this.id}`;
+    const chipsId = `filter-chips-${this.id}`;
+    
     let html = `<div class="filter-bar" style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:1rem;margin-bottom:1rem">
       <div class="filter-controls" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end">`;
 
@@ -82,9 +86,9 @@ class FilterBar {
     });
 
     html += `
-        <button class="filter-clear-btn" id="filter-clear-all" title="Réinitialiser tous les filtres" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:.5rem .75rem;border-radius:4px;cursor:pointer;text-transform:uppercase;letter-spacing:.5px;transition:all .15s;white-space:nowrap">✕ Réinitialiser</button>
+        <button class="filter-clear-btn" id="${clearBtnId}" title="Réinitialiser tous les filtres" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:.5rem .75rem;border-radius:4px;cursor:pointer;text-transform:uppercase;letter-spacing:.5px;transition:all .15s;white-space:nowrap">✕ Réinitialiser</button>
       </div>
-      <div class="filter-chips" id="filter-chips" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem;min-height:0"></div>
+      <div class="filter-chips" id="${chipsId}" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem;min-height:0"></div>
     </div>`;
     
     console.log('[FilterBar.render] ✓ HTML generation complete, length:', html.length);
@@ -261,7 +265,8 @@ class FilterBar {
     });
 
     // Clear all button - SCOPED to container
-    const clearBtn = this.container.querySelector('#filter-clear-all');
+    const clearBtnId = `filter-clear-${this.id}`;
+    const clearBtn = document.getElementById(clearBtnId);
     if (clearBtn) {
       clearBtn.addEventListener('click', () => this.clearAll());
     }
@@ -330,7 +335,8 @@ class FilterBar {
   }
 
   updateChips() {
-    const container = document.getElementById('filter-chips');
+    const chipsId = `filter-chips-${this.id}`;
+    const container = document.getElementById(chipsId);
     if (!container) return;
 
     const chips = Object.entries(this.state)
