@@ -116,6 +116,8 @@ function setupModuleFilter(moduleName, containerId, dataLoadFunction) {
 
   const dynamicConfig = createDynamicFilterConfig([...baseConfig]);
   
+  console.log(`[filterSetup.setupModuleFilter] Setting up for ${moduleName}, dataLoadFunction type:`, typeof dataLoadFunction, 'function name:', dataLoadFunction?.name);
+  
   const onFilterChange = async (filterState) => {
     console.log(`[filterSetup] ${moduleName} filters changed:`, filterState);
     
@@ -129,9 +131,17 @@ function setupModuleFilter(moduleName, containerId, dataLoadFunction) {
       }
     });
     
+    const queryString = params.toString();
+    console.log(`[filterSetup] ${moduleName} queryString built:`, queryString);
+    console.log(`[filterSetup] ${moduleName} dataLoadFunction exists:`, !!dataLoadFunction);
+    console.log(`[filterSetup] ${moduleName} dataLoadFunction is function:`, typeof dataLoadFunction === 'function');
+    
     // Call the module's data load function with filter params
     if (dataLoadFunction && typeof dataLoadFunction === 'function') {
-      await dataLoadFunction(params.toString());
+      console.log(`[filterSetup] ${moduleName} calling dataLoadFunction with:`, queryString);
+      await dataLoadFunction(queryString);
+    } else {
+      console.error(`[filterSetup] ${moduleName} ERROR: dataLoadFunction not available!`);
     }
   };
 
