@@ -42,8 +42,9 @@ async function loadBL() {
               onclick="const token = localStorage.getItem('token'); window.open('/api/bl/${bl.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">✎</button>
+            ${bl.statut === 'DRAFT' ? `<button class="fbtn" style="color:var(--green)" onclick="updateBL(${bl.id},'EMIS')" title="Émettre">✓</button>` : ''}
             ${!isLivre ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofStatut}')">✓ Livrer</button>` : `<span style="font-size:10px;color:var(--green)">✓ Livré</span>`}
-            ${bl.statut !== 'LIVRE' && bl.statut !== 'CANCELLED' ? `<button class="btn btn-ghost btn-sm" style="color:var(--accent)" onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero}','${bl.statut}')" title="Annuler BL">CANCELLED</button>` : ''}
+            ${bl.statut !== 'LIVRE' && bl.statut !== 'ANNULE' ? `<button class="fbtn" style="color:var(--red)" onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
           </td>
         </tr>
       `;
@@ -120,6 +121,29 @@ async function saveBLEdit() {
     if (!res.ok) throw new Error('Erreur mise à jour BL');
     toast('BL mis à jour ✓');
     closeModal('m-bl-edit');
+    loadBL();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── STATUS CHANGE ─────────────────────────────────────────
+async function updateBL(id, statut) {
+  try {
+    const res = await api(`/api/bl/${id}`, 'PUT', { statut });
+    toast(`BL → ${statut} ✓`);
+    loadBL();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function cancelBL(id, numero, ofNumero, statut) {
+  const reason = prompt(`Annuler BL ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if (!reason || reason.trim().length < 5) {
+    toast('Motif requis (min. 5 caractères)', 'err');
+    return;
+  }
+
+  try {
+    const res = await api(`/api/bl/${id}/cancel`, 'PUT', { reason });
+    toast(`${numero} annulé ✓`);
     loadBL();
   } catch (e) { toast(e.message, 'err'); }
 }
