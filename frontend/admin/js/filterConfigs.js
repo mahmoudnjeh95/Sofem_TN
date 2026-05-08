@@ -174,16 +174,6 @@ const FILTER_CONFIGS = {
       options: []
     },
     {
-      name: 'statut',
-      type: 'select',
-      label: 'Statut',
-      options: [
-        { value: 'ACTIF', label: '🟢 Actif' },
-        { value: 'INACTIF', label: '⚪ Inactif' },
-        { value: 'DISCONTINUED', label: '✗ Discontinued' }
-      ]
-    },
-    {
       name: 'prix_range',
       type: 'numberrange',
       label: 'Prix Unitaire (DT)'

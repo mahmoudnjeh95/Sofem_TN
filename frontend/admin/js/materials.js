@@ -1,10 +1,11 @@
 // ── materials.js ─────────────────────────────────────────
 let _fournisseursList = [];
 
-async function loadMaterials() {
+async function loadMaterials(filterParams = '') {
   try {
+    const matsUrl = filterParams ? `/api/materiaux?${filterParams}` : '/api/materiaux';
     const [mats, mvts, fourns] = await Promise.all([
-      api('/api/materiaux'),
+      api(matsUrl),
       api('/api/materiaux/mouvements?limit=20'),
       api('/api/fournisseurs')
     ]);

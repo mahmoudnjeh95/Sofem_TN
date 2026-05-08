@@ -15,17 +15,75 @@ router = APIRouter(prefix="/api/materiaux", tags=["materiaux"])
 
 
 @router.get("", dependencies=[Depends(require_any_role)])
-def list_materiaux(show_inactive: bool = False, db=Depends(get_db)):
-    """List materials. Active only by default. Pass ?show_inactive=true for all."""
-    base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
-    return serialize(q(db, f"""
+def list_materiaux(
+    show_inactive: bool = False,
+    search: str = None,
+    fournisseur: list = None,
+    prix_range_min: float = None,
+    prix_range_max: float = None,
+    stock_range_min: float = None,
+    stock_range_max: float = None,
+    db=Depends(get_db)
+):
+    """List materials with filtering support.
+    
+    Query parameters:
+    - search: text search in nom, code
+    - fournisseur: supplier name(s) (can be repeated)
+    - prix_range_min/max: price range in DT
+    - stock_range_min/max: stock quantity range
+    - show_inactive: include inactive materials
+    """
+    where_conditions = []
+    params = []
+    
+    # Base condition: show active only unless show_inactive=true
+    if not show_inactive:
+        where_conditions.append("(actif=TRUE OR actif IS NULL)")
+    
+    # Text search in nom, code
+    if search:
+        where_conditions.append("(nom ILIKE %s OR code ILIKE %s)")
+        search_term = f"%{search}%"
+        params.extend([search_term, search_term])
+    
+    # Filter by supplier(s) - fournisseur can be passed multiple times
+    if fournisseur:
+        if isinstance(fournisseur, str):
+            fournisseur = [fournisseur]
+        placeholders = ','.join(['%s'] * len(fournisseur))
+        where_conditions.append(f"(fournisseur IN ({placeholders}))")
+        params.extend(fournisseur)
+    
+    # Price range filter
+    if prix_range_min is not None:
+        where_conditions.append("prix_unitaire >= %s")
+        params.append(prix_range_min)
+    if prix_range_max is not None:
+        where_conditions.append("prix_unitaire <= %s")
+        params.append(prix_range_max)
+    
+    # Stock range filter
+    if stock_range_min is not None:
+        where_conditions.append("stock_actuel >= %s")
+        params.append(stock_range_min)
+    if stock_range_max is not None:
+        where_conditions.append("stock_actuel <= %s")
+        params.append(stock_range_max)
+    
+    # Build WHERE clause
+    where_clause = " AND ".join(where_conditions) if where_conditions else "1=1"
+    
+    sql = f"""
         SELECT *,
             (stock_actuel < stock_minimum) alerte,
             ROUND(CASE WHEN stock_minimum>0 THEN stock_actuel/stock_minimum*100 ELSE 100 END,0) pct_stock
         FROM materiaux
-        {base}
+        WHERE {where_clause}
         ORDER BY nom
-    """))
+    """
+    
+    return serialize(q(db, sql, tuple(params)))
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
