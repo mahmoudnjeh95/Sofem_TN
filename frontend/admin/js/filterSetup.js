@@ -66,6 +66,18 @@ async function loadFilterData() {
 }
 
 /**
+ * Get filter configuration for a specific module
+ */
+function getFilterConfig(moduleName) {
+  const config = FILTER_CONFIGS[moduleName];
+  if (!config) {
+    console.warn(`[filterSetup] No filter config found for module: ${moduleName}`);
+    return [];
+  }
+  return config;
+}
+
+/**
  * Create dynamic filter config with actual data
  */
 function createDynamicFilterConfig(baseConfig) {
@@ -164,34 +176,34 @@ async function initializeAllFilters() {
   // PROCUREMENT (Achats) Filters
   setupModuleFilter('da', 'filter-bar-da', loadDA);
   setupModuleFilter('bc', 'filter-bar-bc', loadBC);
-    setupModuleFilter('br', 'filter-bar-br', loadBR);
-    setupModuleFilter('fa', 'filter-bar-fa', loadFA);
+  setupModuleFilter('br', 'filter-bar-br', loadBR);
+  setupModuleFilter('fa', 'filter-bar-fa', loadFA);
 
-    // MANAGEMENT Filters  
-    setupModuleFilter('materials', 'filter-bar-materials', loadMaterials);
-    setupModuleFilter('products', 'filter-bar-products', loadProducts);
-    setupModuleFilter('clients', 'filter-bar-clients', loadClients);
-    setupModuleFilter('operators', 'filter-bar-operators', loadOperators);
+  // MANAGEMENT Filters  
+  setupModuleFilter('materials', 'filter-bar-materials', loadMaterials);
+  setupModuleFilter('products', 'filter-bar-products', loadProducts);
+  setupModuleFilter('clients', 'filter-bar-clients', loadClients);
+  setupModuleFilter('operators', 'filter-bar-operators', loadOperators);
 
-    // MANUFACTURING Filters
-    setupModuleFilter('orders', 'filter-bar-orders', loadOrders);
-    setupModuleFilter('bl', 'filter-bar-bl', loadBL);
-    setupModuleFilter('calendar', 'filter-bar-calendar', loadCalendar);
-    setupModuleFilter('monitor', 'filter-bar-monitor', loadMonitor);
+  // MANUFACTURING Filters
+  setupModuleFilter('orders', 'filter-bar-orders', loadOrders);
+  setupModuleFilter('bl', 'filter-bar-bl', loadBL);
+  setupModuleFilter('calendar', 'filter-bar-calendar', loadCalendar);
+  setupModuleFilter('monitor', 'filter-bar-monitor', loadMonitor);
 
-    // QUALITY Filters
-    setupModuleFilter('qualite', 'filter-bar-qualite', loadQualite);
-    setupModuleFilter('nc', 'filter-bar-nc', loadNC);
+  // QUALITY Filters
+  setupModuleFilter('qualite', 'filter-bar-qualite', loadQualite);
+  setupModuleFilter('nc', 'filter-bar-nc', loadNC);
 
-    // EQUIPMENT Filters
-    setupModuleFilter('machines', 'filter-bar-machines', loadMachines);
-    setupModuleFilter('maintenance', 'filter-bar-maintenance', loadMaintenance);
-    setupModuleFilter('planning', 'filter-bar-planning', loadPlanning);
+  // EQUIPMENT Filters
+  setupModuleFilter('machines', 'filter-bar-machines', loadMachines);
+  setupModuleFilter('maintenance', 'filter-bar-maintenance', loadMaintenance);
+  setupModuleFilter('planning', 'filter-bar-planning', loadPlanning);
 
-    // SUPPLIERS Filters
-    setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
+  // SUPPLIERS Filters
+  setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
 
-    console.log('[filterSetup] ✓ All filters initialized');
+  console.log('[filterSetup] ✓ All filters initialized');
 }
 
 /**
