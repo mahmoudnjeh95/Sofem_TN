@@ -435,14 +435,13 @@ def cancel_bc(
     for br in brs:
         exe(db, """
             UPDATE bons_reception
-            SET statut='ANNULE', cancel_reason=%s,
-                cancelled_by=%s, cancelled_at=NOW()
+            SET statut='ANNULE'
             WHERE id=%s
-        """, (f"BC {numero} annulé — {data.reason}", user_id, br["id"]))
+        """, (br["id"],))
         
         log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
                      user_id, user_nom,
-                     reason=f"BC {numero} annulé",
+                     reason=f"BC {numero} annulé — {data.reason}",
                      changes_summary=f"BR {br['br_numero']} annulée — cascade BC annulation")
 
     # Restore linked DA to APPROVED status so it can be re-ordered
