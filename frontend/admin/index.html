@@ -175,17 +175,17 @@
       <button class="fbtn" onclick="filterOF(this,'APPROVED')">Approuvé</button>
       <button class="fbtn" onclick="filterOF(this,'COMPLETED')">Terminé</button>
       <button class="fbtn" onclick="filterOF(this,'URGENT','p')">🔴 Urgent</button>
-      <select id="filter-client" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;outline:none;transition:border-color .15s" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+      <select id="filter-client" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;transition:border-color .15s;max-width:140px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <option value="">— Client: Tous —</option>
       </select>
-      <div style="margin-left:auto;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
-        <input id="search-of" type="text" placeholder="🔍 N° OF, produit, opérateur..." oninput="searchOF()"
-          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;outline:none;width:220px;transition:border-color .15s"
+      <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
+        <input id="search-of" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:160px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <input id="search-date" type="date" oninput="searchOF()"
-          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;outline:none;transition:border-color .15s"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <button class="fbtn" onclick="clearSearch()">✕ Reset</button>
+        <button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="clearSearch()">✕</button>
       </div>
     </div>
     <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
