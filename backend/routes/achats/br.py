@@ -487,3 +487,67 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=BR_{br['br_numero']}.pdf"})
+
+
+@router.put("/{br_id}/cancel", dependencies=[Depends(require_manager_or_admin)])
+@log_status_transition(entity_type="BR")
+def cancel_br(br_id: int, cancel_data: dict, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    """
+    Cancel a BR (Bon de Réception)
+    """
+    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+    if not br:
+        raise HTTPException(404, "BR introuvable")
+    
+    if br["statut"] in ("ANNULE", "ARCHIVED"):
+        raise HTTPException(400, f"BR déjà {br['statut']}")
+    
+    reason = cancel_data.get("reason", "—") if isinstance(cancel_data, dict) else "—"
+    
+    logger.info(f"[BR Cancel] Cancelling BR {br_id} ({br.get('numero')}): {reason}")
+    
+    # Mark BR as ANNULE
+    exe(db, "UPDATE bons_reception SET statut=%s WHERE id=%s", ("ANNULE", br_id))
+    logger.info(f"[BR Cancel] BR {br_id} marked as ANNULE")
+    
+    # Revert stock changes (subtract received quantity)
+    lignes = q(db, """
+        SELECT brl.*, bcl.materiau_id
+        FROM br_lignes brl
+        JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
+        WHERE brl.br_id = %s
+    """, (br_id,))
+    
+    if lignes and isinstance(lignes, dict):
+        lignes = [lignes]
+    elif not lignes:
+        lignes = []
+    elif not isinstance(lignes, list):
+        lignes = []
+    
+    for ligne in lignes:
+        if isinstance(ligne, dict) and ligne.get("materiau_id"):
+            qte_recue = float(ligne.get("quantite_recue") or 0)
+            if qte_recue > 0:
+                mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s", 
+                        (ligne["materiau_id"],), fetch_one=True)
+                if mat:
+                    avant = float(mat["stock_actuel"])
+                    apres = avant - qte_recue  # Subtract received quantity
+                    exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                        (apres, ligne["materiau_id"]))
+                    exe(db, """
+                        INSERT INTO mouvements_stock
+                          (materiau_id, type, quantite, stock_avant, stock_apres, motif)
+                        VALUES (%s, 'SORTIE', %s, %s, %s, %s)
+                    """, (ligne["materiau_id"], qte_recue, avant, apres,
+                          f"Annulation {br.get('numero', '—')}"))
+                    logger.info(f"[BR Cancel] Stock reverted for materiau {ligne['materiau_id']}: -{qte_recue}")
+    
+    log_activity(db, "UPDATE", "BR", br_id, br.get("numero"),
+                 user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 old_value={"statut": br["statut"]}, 
+                 new_value={"statut": "ANNULE"},
+                 changes_summary=f"BR {br.get('numero')} annulé — Motif: {reason} — Stock revert: {len(lignes)} matériau(x)")
+    
+    return {"message": f"BR {br.get('numero')} annulé et stock réversé", "numero": br.get("numero")}
