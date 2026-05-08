@@ -148,7 +148,7 @@ class FilterBar {
             id="filter-${f.name}-start" 
             class="filter-date" 
             placeholder="Début"
-            data-filter-name="${f.name}-start"
+            data-filter-name="${f.name}_start"
             data-filter-type="daterange"
             style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;flex:1">
           <span style="color:var(--muted);font-size:11px">à</span>
@@ -156,7 +156,7 @@ class FilterBar {
             id="filter-${f.name}-end" 
             class="filter-date" 
             placeholder="Fin"
-            data-filter-name="${f.name}-end"
+            data-filter-name="${f.name}_end"
             data-filter-type="daterange"
             style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;flex:1">
         </div>
@@ -198,7 +198,7 @@ class FilterBar {
             id="filter-${f.name}-min" 
             class="filter-number" 
             placeholder="Min"
-            data-filter-name="${f.name}-min"
+            data-filter-name="${f.name}_min"
             data-filter-type="numberrange"
             style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;transition:all .15s;flex:1">
           <span style="color:var(--muted);font-size:11px">-</span>
@@ -206,7 +206,7 @@ class FilterBar {
             id="filter-${f.name}-max" 
             class="filter-number" 
             placeholder="Max"
-            data-filter-name="${f.name}-max"
+            data-filter-name="${f.name}_max"
             data-filter-type="numberrange"
             style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;transition:all .15s;flex:1">
         </div>
