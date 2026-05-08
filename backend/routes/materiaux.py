@@ -93,7 +93,14 @@ def list_materiaux(
         serialized = serialize(results)
         logger.info(f"[list_materiaux] After serialize: type={type(serialized).__name__}, value={serialized if not isinstance(serialized, list) else f'list[{len(serialized)}]'}")
         
-        return serialized
+        # CRITICAL: Always return a list for GET list endpoint
+        # serialize() returns a dict if exactly 1 result, but API should always return array
+        if isinstance(serialized, dict):
+            return [serialized]
+        elif serialized is None:
+            return []
+        else:
+            return serialized
     except Exception as e:
         logger.error(f"Error in list_materiaux: {str(e)}", exc_info=True)
         raise HTTPException(500, f"Erreur lors du chargement des matériaux: {str(e)}")
