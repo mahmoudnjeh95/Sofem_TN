@@ -330,6 +330,70 @@ function removeBCLine(lineId) {
   if (el) el.remove();
 }
 
+async function initBCModal() {
+  // Load suppliers and DAs when BC modal is opened
+  const [fourns, das] = await Promise.all([
+    api('/api/fournisseurs'),
+    api('/api/achats/da')
+  ]);
+
+  // Populate fournisseur dropdown
+  if (fourns && $('bc-four')) {
+    $('bc-four').innerHTML = '<option value="">— Sélectionner fournisseur —</option>' +
+      fourns.map(f => `<option value="${f.nom}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`).join('');
+  }
+
+  // Populate DA dropdown - only APPROVED DAs
+  if (das && $('bc-da')) {
+    $('bc-da').innerHTML = '<option value="">— Aucun —</option>' +
+      (das || [])
+        .filter(d => d.statut === 'APPROVED')
+        .map(d => `<option value="${d.id}">${d.numero} — ${d.description.slice(0, 30)} (${d.quantite} ${d.unite})</option>`)
+        .join('');
+  }
+}
+
+async function initDAModal() {
+  // Load materiaux, DAs, and OFs when DA modal is opened
+  const [mats, ofs, ops] = await Promise.all([
+    api('/api/materiaux'),
+    api('/api/of?limit=500'),
+    api('/api/operateurs')
+  ]);
+
+  // Populate materiau dropdown
+  if (mats && $('da-mat')) {
+    $('da-mat').innerHTML = '<option value="">— Aucun —</option>' +
+      mats.map(m => `<option value="${m.id}">${m.nom} (stock: ${m.stock_actuel} ${m.unite})</option>`).join('');
+  }
+
+  // Populate OF dropdown
+  if (ofs && $('da-of')) {
+    $('da-of').innerHTML = '<option value="">— Aucun —</option>' +
+      ofs.map(o => `<option value="${o.id}">${o.numero} — ${o.produit_nom}</option>`).join('');
+  }
+
+  // Populate demandeur dropdown
+  if (ops && $('da-demandeur')) {
+    $('da-demandeur').innerHTML = '<option value="">— Aucun —</option>' +
+      ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('');
+  }
+}
+
+async function initBRModal() {
+  // Load BCs when BR modal is opened
+  const bcs = await api('/api/achats/bc');
+
+  // Populate BC dropdown
+  if (bcs && $('br-bc')) {
+    $('br-bc').innerHTML = '<option value="">— Sélectionner BC —</option>' +
+      (bcs || []).map(b => `<option value="${b.id}">${b.numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
+    
+    // Attach change handler to load BC lines
+    $('br-bc').onchange = () => loadBCLines();
+  }
+}
+
 async function saveBC() {
   const four = $('bc-four')?.value;
   if (!four) { toast('Fournisseur requis', 'err'); return; }

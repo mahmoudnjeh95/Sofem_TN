@@ -45,7 +45,18 @@ function toast(msg, type = 'ok') {
 }
 
 // Modal
-function openModal(id) { $(id)?.classList.add('open'); }
+function openModal(id) { 
+  $(id)?.classList.add('open');
+  
+  // Call modal-specific initialization functions
+  if (id === 'm-bc') {
+    initBCModal?.();
+  } else if (id === 'm-da') {
+    initDAModal?.();
+  } else if (id === 'm-br') {
+    initBRModal?.();
+  }
+}
 function closeModal(id) { $(id)?.classList.remove('open'); }
 
 document.addEventListener('click', e => {
