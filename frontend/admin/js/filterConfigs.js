@@ -181,22 +181,6 @@ const FILTER_CONFIGS = {
       placeholder: 'Code, nom, référence...',
     },
     {
-      name: 'categorie',
-      type: 'select',
-      label: 'Catégorie',
-      options: []
-    },
-    {
-      name: 'statut',
-      type: 'select',
-      label: 'Statut',
-      options: [
-        { value: 'EN_PRODUCTION', label: '🏭 En Production' },
-        { value: 'EN_ATTENTE', label: '⏳ En Attente' },
-        { value: 'ARCHIVÉ', label: '📦 Archivé' }
-      ]
-    },
-    {
       name: 'prix_range',
       type: 'numberrange',
       label: 'Prix de Vente (DT)'
