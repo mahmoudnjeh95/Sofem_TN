@@ -209,23 +209,56 @@ async function submitConfirmerReception() {
   const prix     = parseFloat($('br-confirm-prix').value || 0);
   const notes    = $('br-confirm-notes').value || null;
 
-  if (!qteRecue || qteRecue <= 0) { toast('Quantité reçue requise', 'err'); return; }
-  if (prix <= 0) { toast('Prix unitaire requis', 'err'); return; }
+  console.log('[submitConfirmerReception] START');
+  console.log('[submitConfirmerReception] brId:', brId);
+  console.log('[submitConfirmerReception] qteRecue:', qteRecue);
+  console.log('[submitConfirmerReception] prix:', prix);
+  console.log('[submitConfirmerReception] notes:', notes);
+
+  if (!qteRecue || qteRecue <= 0) { 
+    console.error('[submitConfirmerReception] Invalid qteRecue:', qteRecue);
+    toast('Quantité reçue requise', 'err'); 
+    return; 
+  }
+  if (prix <= 0) { 
+    console.error('[submitConfirmerReception] Invalid prix:', prix);
+    toast('Prix unitaire requis', 'err'); 
+    return; 
+  }
 
   try {
-    // Send confirmation with manual price entry
     const confirmData = {
       quantite_recue: qteRecue,
       prix_unitaire: prix,
       notes: notes
     };
     
+    console.log('[submitConfirmerReception] Sending confirmData:', confirmData);
     const res = await api(`/api/achats/br/${brId}/confirmer`, 'PUT', confirmData);
+    console.log('[submitConfirmerReception] API response:', res);
+    console.log('[submitConfirmerReception] is_partial:', res.is_partial);
+    console.log('[submitConfirmerReception] remaining_quantity:', res.remaining_quantity);
+    console.log('[submitConfirmerReception] new_br_numero:', res.new_br_numero);
+    
     toast(res.message + ' ✓');
     closeModal('m-br-confirm');
-    loadDA(); loadBR(); loadBC();
-    if (window.pageLoaders?.dashboard) window.pageLoaders.dashboard();
-  } catch (e) { toast(e.message, 'err'); }
+    
+    console.log('[submitConfirmerReception] Reloading data...');
+    loadDA(); 
+    loadBR(); 
+    loadBC();
+    console.log('[submitConfirmerReception] Data reloaded');
+    
+    if (window.pageLoaders?.dashboard) {
+      console.log('[submitConfirmerReception] Reloading dashboard');
+      window.pageLoaders.dashboard();
+    }
+    
+    console.log('[submitConfirmerReception] COMPLETE');
+  } catch (e) { 
+    console.error('[submitConfirmerReception] ERROR:', e);
+    toast(e.message, 'err'); 
+  }
 }
 
 // ── BC ────────────────────────────────────────────────────

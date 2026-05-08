@@ -48,14 +48,19 @@ def list_br(db=Depends(get_db)):
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id
             WHERE brl.br_id = %s
         """, (br["id"],)))
+        logger.info(f"[GET BR] BR id={br['id']}, numero={br.get('numero')}: fetched {len(lignes) if lignes else 0} lignes")
+        
         # Normalize lignes to always be a list of dicts
         if lignes is None:
             br["lignes"] = []
         elif isinstance(lignes, dict):
             br["lignes"] = [lignes]
+            logger.info(f"[GET BR] BR {br['id']}: ligne detail: quantite_commandee={lignes.get('quantite_commandee')}, quantite_recue={lignes.get('quantite_recue')}")
         elif isinstance(lignes, list):
             # Filter out non-dict items (in case serialize returned strings)
             br["lignes"] = [l for l in lignes if isinstance(l, dict)]
+            for i, l in enumerate(br["lignes"]):
+                logger.info(f"[GET BR] BR {br['id']} ligne {i}: quantite_commandee={l.get('quantite_commandee')}, quantite_recue={l.get('quantite_recue')}")
         else:
             # Fallback: if lignes is anything else (string, etc), treat as empty
             br["lignes"] = []
@@ -166,6 +171,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     for l in lignes:
         if isinstance(l, dict) and l.get("bc_ligne_id"):
             qte_commandee_ligne = float(l.get("quantite_commandee") or 0)
+            logger.info(f"[BR Confirm] Processing ligne {l.get('bc_ligne_id')}: qte_commandee={qte_commandee_ligne}, qte_recue={qte_recue}")
             # Assume each line receives the same qte_recue for now (single entry form)
             # In future, could allow per-line quantities
             qte_recue_ligne = qte_recue
@@ -175,10 +181,11 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                 remaining = qte_commandee_ligne - qte_recue_ligne
                 remaining_qty_total += remaining
                 remaining_by_ligne[l.get("bc_ligne_id")] = remaining
-                logger.info(f"Partial reception for ligne {l.get('bc_ligne_id')}: received={qte_recue_ligne}, ordered={qte_commandee_ligne}, remaining={remaining}")
+                logger.info(f"[BR Confirm] Partial: ligne {l.get('bc_ligne_id')}: received={qte_recue_ligne}, ordered={qte_commandee_ligne}, remaining={remaining}")
             else:
                 # This line received all or more
                 remaining_by_ligne[l.get("bc_ligne_id")] = 0
+                logger.info(f"[BR Confirm] Complete: ligne {l.get('bc_ligne_id')}: received={qte_recue_ligne} >= ordered={qte_commandee_ligne}")
 
     stock_updates = []
     for l in lignes:
@@ -187,8 +194,13 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             continue
         
         # Update br_lignes with manually entered price and quantity
+        logger.info(f"[BR Confirm] BEFORE UPDATE br_lignes id={l['id']}: quantite_recue was {l.get('quantite_recue')}, will set to {qte_recue}")
         exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s WHERE id=%s",
             (qte_recue, prix_unitaire, l["id"]))
+        
+        # Verify what was stored
+        stored = q(db, "SELECT id, quantite_recue, prix_unitaire FROM br_lignes WHERE id=%s", (l["id"],), fetch_one=True)
+        logger.info(f"[BR Confirm] AFTER UPDATE br_lignes id={l['id']}: quantite_recue={stored.get('quantite_recue') if stored else 'NOT FOUND'}, prix_unitaire={stored.get('prix_unitaire') if stored else 'NOT FOUND'}")
 
         # Sync price to BC line (use manually entered price)
         exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
@@ -268,14 +280,22 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                         bc_ligne_id = l.get("bc_ligne_id")
                         remaining_for_ligne = remaining_by_ligne.get(bc_ligne_id, 0)
                         
+                        logger.info(f"[BR Confirm] Inserting new BR line: bc_ligne_id={bc_ligne_id}, remaining={remaining_for_ligne}")
+                        
                         # Only create line if there's remaining quantity for this line
                         if remaining_for_ligne > 0:
-                            logger.info(f"[BR Confirm] Creating new BR line for bc_ligne_id {bc_ligne_id} with quantity {remaining_for_ligne}")
+                            logger.info(f"[BR Confirm] About to INSERT: br_id={new_br_id}, bc_ligne_id={bc_ligne_id}, quantite_commandee={remaining_for_ligne}, quantite_recue=0, prix={prix_unitaire}")
                             exe(db, """
                                 INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
                                 VALUES (%s, %s, %s, %s, %s, %s)
                             """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, prix_unitaire, prix_unitaire))
-                            logger.info(f"[BR Confirm] BR line created successfully")
+                            # Verify insertion
+                            inserted = q(db, "SELECT id, br_id, bc_ligne_id, quantite_commandee, quantite_recue FROM br_lignes WHERE br_id=%s AND bc_ligne_id=%s ORDER BY id DESC LIMIT 1", 
+                                        (new_br_id, bc_ligne_id), fetch_one=True)
+                            logger.info(f"[BR Confirm] VERIFIED INSERTION: br_ligne id={inserted.get('id') if inserted else 'NOT FOUND'}, quantite_commandee={inserted.get('quantite_commandee') if inserted else 'N/A'}")
+                            logger.info(f"[BR Confirm] New BR line created for bc_ligne_id {bc_ligne_id} with quantite_commandee={remaining_for_ligne}")
+                        else:
+                            logger.info(f"[BR Confirm] Skipping bc_ligne_id {bc_ligne_id} (remaining={remaining_for_ligne})")
         except Exception as e:
             logger.error(f"[BR Confirm] Error creating new BR for remaining quantity: {e}", exc_info=True)
             # Non-fatal - partial reception is still confirmed
@@ -296,9 +316,12 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
         "new_br_numero": new_br_numero
     }
     
+    logger.info(f"[BR Confirm] Final response: is_partial={is_partial_reception}, remaining={remaining_qty_total}, new_br={new_br_numero}, new_br_id={new_br_id}")
+    
     if is_partial_reception and new_br_numero:
         response["info"] = f"Quantité reçue ({qte_recue}) < Quantité commandée. Nouveau BR créé pour le reste ({remaining_qty_total}): {new_br_numero}"
     
+    logger.info(f"[BR Confirm] Returning response: {response}")
     return response
 
 
