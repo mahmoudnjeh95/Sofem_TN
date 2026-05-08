@@ -375,6 +375,34 @@ async function updateBC(id, statut) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+async function cancelBC(id, numero, fournisseur, statut) {
+  const reason = prompt(`Annuler BC ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if (!reason || reason.trim().length < 5) {
+    toast('Motif requis (min. 5 caractères)', 'err');
+    return;
+  }
+
+  try {
+    const res = await api(`/api/achats/bc/${id}/cancel`, 'PUT', { reason });
+    toast(`${numero} annulé ✓`);
+    loadBC(); loadDA(); loadBR();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function cancelBR(id, numero, statut) {
+  const reason = prompt(`Annuler BR ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if (!reason || reason.trim().length < 5) {
+    toast('Motif requis (min. 5 caractères)', 'err');
+    return;
+  }
+
+  try {
+    const res = await api(`/api/achats/br/${id}/cancel`, 'PUT', { reason });
+    toast(`${numero} annulé ✓`);
+    loadBR(); loadBC(); loadDA();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 // ── BR ────────────────────────────────────────────────────
 // [OLD VERSION - REPLACED BY FILTERED VERSION BELOW]
 async function _oldLoadBR_DEPRECATED() {
@@ -594,8 +622,17 @@ function renderDATable(das) {
     <td><span class="badge b-draft">${d.statut}</span></td>
     <td>${d.demandeur_name||'—'}</td>
     <td style="font-size:10px">${new Date(d.date_demande).toLocaleDateString('fr-FR')}</td>
-    <td><button class="fbtn" onclick="editDA(${d.id})">✎</button>
-        <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})">✕</button></td>
+    <td style="display:flex;gap:3px;flex-wrap:wrap">
+      ${d.statut === 'PENDING'
+        ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${d.id},'APPROVED')" title="Approuver">✓</button>
+           <button class="fbtn" style="color:var(--red)" onclick="updateDA(${d.id},'REJECTED')" title="Rejeter">✕</button>`
+        : ''}
+      ${!['CANCELLED', 'RECEIVED', 'ORDERED'].includes(d.statut)
+        ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${d.numero}','${(d.description || '').replace(/'/g, "\\'")}','${d.statut}')" title="Annuler">◌ Annuler</button>`
+        : ''}
+      <button class="fbtn" onclick="editDA(${d.id})" title="Éditer">✎</button>
+      <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})" title="Supprimer">🗑</button>
+    </td>
   </tr>`).join('');
 }
 
@@ -637,8 +674,12 @@ function renderBCTable(bcs) {
     <td><span class="badge b-draft">${b.statut}</span></td>
     <td>${b.da_numero||'—'}</td>
     <td style="font-size:10px">${new Date(b.date_commande).toLocaleDateString('fr-FR')}</td>
-    <td><button class="fbtn" onclick="editBC(${b.id})">✎</button>
-        <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})">✕</button></td>
+    <td style="display:flex;gap:3px;flex-wrap:wrap">
+      ${['DRAFT', 'PENDING'].includes(b.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateBC(${b.id},'ENVOYE')" title="Envoyer">✓ Envoyer</button>` : ''}
+      ${!['CANCELLED', 'RECEIVED'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${b.fournisseur}','${b.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+      <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
+      <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
+    </td>
   </tr>`).join('');
 }
 
@@ -673,8 +714,12 @@ function renderBRTable(brs) {
     <td>${r.fournisseur||'—'}</td>
     <td><span class="badge b-completed">${r.statut}</span></td>
     <td style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</td>
-    <td><button class="fbtn" onclick="editBR(${r.id})">✎</button>
-        <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})">✕</button></td>
+    <td style="display:flex;gap:3px;flex-wrap:wrap">
+      ${r.statut !== 'COMPLET' && r.statut !== 'ANNULE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+      ${!['CANCELLED', 'COMPLET'].includes(r.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+      <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
+      <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
+    </td>
   </tr>`).join('');
 }
 
