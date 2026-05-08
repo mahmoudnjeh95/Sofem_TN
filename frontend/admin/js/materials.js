@@ -3,12 +3,15 @@ let _fournisseursList = [];
 
 async function loadMaterials(filterParams = '') {
   try {
+    console.log('[loadMaterials] Called with filterParams:', filterParams);
     const matsUrl = filterParams ? `/api/materiaux?${filterParams}` : '/api/materiaux';
+    console.log('[loadMaterials] Final URL:', matsUrl);
     const [mats, mvts, fourns] = await Promise.all([
       api(matsUrl),
       api('/api/materiaux/mouvements?limit=20'),
       api('/api/fournisseurs')
     ]);
+    console.log('[loadMaterials] Response count:', mats?.length || 0);
     _fournisseursList = fourns || [];
 
     // Materials table
