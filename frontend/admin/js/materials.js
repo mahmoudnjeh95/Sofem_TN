@@ -11,7 +11,18 @@ async function loadMaterials(filterParams = '') {
       api('/api/materiaux/mouvements?limit=20'),
       api('/api/fournisseurs')
     ]);
+    console.log('[loadMaterials] Raw API response type:', typeof mats);
+    console.log('[loadMaterials] Raw API response:', mats);
+    console.log('[loadMaterials] Is array?:', Array.isArray(mats));
     console.log('[loadMaterials] Response count:', mats?.length || 0);
+    
+    // Ensure mats is an array
+    if (!Array.isArray(mats)) {
+      console.error('[loadMaterials] API returned non-array. Type:', typeof mats, 'Value:', mats);
+      toast('Erreur: Réponse API invalide (type: ' + typeof mats + ')', 'err');
+      return;
+    }
+    
     _fournisseursList = fourns || [];
 
     // Materials table

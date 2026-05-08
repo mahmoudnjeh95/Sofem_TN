@@ -34,56 +34,69 @@ def list_materiaux(
     - stock_range_min/max: stock quantity range
     - show_inactive: include inactive materials
     """
-    where_conditions = []
-    params = []
-    
-    # Base condition: show active only unless show_inactive=true
-    if not show_inactive:
-        where_conditions.append("(actif=TRUE OR actif IS NULL)")
-    
-    # Text search in nom, code
-    if search:
-        where_conditions.append("(nom ILIKE %s OR code ILIKE %s)")
-        search_term = f"%{search}%"
-        params.extend([search_term, search_term])
-    
-    # Filter by supplier(s) - fournisseur can be passed multiple times
-    if fournisseur:
-        if isinstance(fournisseur, str):
-            fournisseur = [fournisseur]
-        placeholders = ','.join(['%s'] * len(fournisseur))
-        where_conditions.append(f"(fournisseur IN ({placeholders}))")
-        params.extend(fournisseur)
-    
-    # Price range filter
-    if prix_range_min is not None:
-        where_conditions.append("prix_unitaire >= %s")
-        params.append(prix_range_min)
-    if prix_range_max is not None:
-        where_conditions.append("prix_unitaire <= %s")
-        params.append(prix_range_max)
-    
-    # Stock range filter
-    if stock_range_min is not None:
-        where_conditions.append("stock_actuel >= %s")
-        params.append(stock_range_min)
-    if stock_range_max is not None:
-        where_conditions.append("stock_actuel <= %s")
-        params.append(stock_range_max)
-    
-    # Build WHERE clause
-    where_clause = " AND ".join(where_conditions) if where_conditions else "1=1"
-    
-    sql = f"""
-        SELECT *,
-            (stock_actuel < stock_minimum) alerte,
-            ROUND(CASE WHEN stock_minimum>0 THEN stock_actuel/stock_minimum*100 ELSE 100 END,0) pct_stock
-        FROM materiaux
-        WHERE {where_clause}
-        ORDER BY nom
-    """
-    
-    return serialize(q(db, sql, tuple(params)))
+    try:
+        where_conditions = []
+        params = []
+        
+        # Base condition: show active only unless show_inactive=true
+        if not show_inactive:
+            where_conditions.append("(actif=TRUE OR actif IS NULL)")
+        
+        # Text search in nom, code
+        if search:
+            where_conditions.append("(nom ILIKE %s OR code ILIKE %s)")
+            search_term = f"%{search}%"
+            params.extend([search_term, search_term])
+        
+        # Filter by supplier(s) - fournisseur can be passed multiple times
+        if fournisseur:
+            if isinstance(fournisseur, str):
+                fournisseur = [fournisseur]
+            placeholders = ','.join(['%s'] * len(fournisseur))
+            where_conditions.append(f"(fournisseur IN ({placeholders}))")
+            params.extend(fournisseur)
+        
+        # Price range filter
+        if prix_range_min is not None:
+            where_conditions.append("prix_unitaire >= %s")
+            params.append(float(prix_range_min))
+        if prix_range_max is not None:
+            where_conditions.append("prix_unitaire <= %s")
+            params.append(float(prix_range_max))
+        
+        # Stock range filter
+        if stock_range_min is not None:
+            where_conditions.append("stock_actuel >= %s")
+            params.append(float(stock_range_min))
+        if stock_range_max is not None:
+            where_conditions.append("stock_actuel <= %s")
+            params.append(float(stock_range_max))
+        
+        # Build WHERE clause
+        where_clause = " AND ".join(where_conditions) if where_conditions else "1=1"
+        
+        sql = f"""
+            SELECT *,
+                (stock_actuel < stock_minimum) alerte,
+                ROUND(CASE WHEN stock_minimum>0 THEN stock_actuel/stock_minimum*100 ELSE 100 END,0) pct_stock
+            FROM materiaux
+            WHERE {where_clause}
+            ORDER BY nom
+        """
+        
+        logger.info(f"[list_materiaux] SQL: {sql}")
+        logger.info(f"[list_materiaux] params: {tuple(params)}")
+        
+        results = q(db, sql, tuple(params))
+        logger.info(f"[list_materiaux] Query returned {len(results) if results else 0} rows")
+        
+        serialized = serialize(results)
+        logger.info(f"[list_materiaux] After serialize: type={type(serialized).__name__}, value={serialized if not isinstance(serialized, list) else f'list[{len(serialized)}]'}")
+        
+        return serialized
+    except Exception as e:
+        logger.error(f"Error in list_materiaux: {str(e)}", exc_info=True)
+        raise HTTPException(500, f"Erreur lors du chargement des matériaux: {str(e)}")
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
