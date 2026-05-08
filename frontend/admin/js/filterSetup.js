@@ -24,7 +24,7 @@ async function loadFilterData() {
     const suppliers = await api('/api/fournisseurs');
     if (suppliers) {
       filterDataCache.suppliers = suppliers.map(s => ({
-        value: s.id,
+        value: s.nom,  // Use supplier name (not ID) - this is what materiaux.fournisseur column stores
         label: s.nom || 'Sans nom'
       }));
     }
