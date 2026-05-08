@@ -221,14 +221,17 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     bc_statut = "RECU_PARTIEL" if is_partial_reception else "RECU"
     
     # Mark BR with appropriate status
+    logger.info(f"[BR Confirm] Updating BR {br_id} to status: {br_statut}")
     exe(db, """
         UPDATE bons_reception
         SET statut=%s, date_reception=CURRENT_DATE
         WHERE id=%s
     """, (br_statut, br_id))
+    logger.info(f"[BR Confirm] BR {br_id} status update complete")
 
     # Mark BC with appropriate status
     exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (bc_statut, br["bc_id"]))
+    logger.info(f"[BR Confirm] BC {br['bc_id']} status updated to {bc_statut}")
 
     # Mark DA as RECEIVED only if complete reception
     if not is_partial_reception:
@@ -236,6 +239,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                (br["bc_id"],), fetch_one=True)
         if da:
             exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
+            logger.info(f"[BR Confirm] DA marked as RECEIVED")
 
     new_br_id = None
     new_br_numero = None
@@ -243,19 +247,20 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     # Create new BR for remaining quantity if partial reception
     if is_partial_reception and remaining_qty_total > 0:
         try:
+            logger.info(f"[BR Confirm] Creating new BR for remaining quantity: {remaining_qty_total}")
             year = datetime.now().year
             tmp = temp_numero("BR", db)
             new_br_row = q(db, """
                 INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
-                VALUES (%s, %s, %s, 'EN_ATTENTE', %s)
+                VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
                 RETURNING id
-            """, (tmp, br["bc_id"], br.get("date_reception"), f"Reste suite à réception partielle de {br.get('numero')}"), 
+            """, (tmp, br["bc_id"], f"Reste suite à réception partielle de {br.get('numero')}"), 
                 fetch_one=True)
             
             if new_br_row:
                 new_br_id = new_br_row["id"]
                 new_br_numero = finalize_number(db, "bons_reception", "numero", new_br_id, "BR", year)
-                logger.info(f"Created new BR {new_br_numero} for remaining quantity {remaining_qty_total}")
+                logger.info(f"[BR Confirm] Created new BR {new_br_numero} (ID: {new_br_id}) for remaining quantity {remaining_qty_total}")
                 
                 # Create BR lines for remaining quantity (per-ligne remaining)
                 for l in lignes:
@@ -265,13 +270,14 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                         
                         # Only create line if there's remaining quantity for this line
                         if remaining_for_ligne > 0:
+                            logger.info(f"[BR Confirm] Creating new BR line for bc_ligne_id {bc_ligne_id} with quantity {remaining_for_ligne}")
                             exe(db, """
                                 INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
                                 VALUES (%s, %s, %s, %s, %s, %s)
                             """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, prix_unitaire, prix_unitaire))
-                            logger.info(f"Created BR line for ligne {bc_ligne_id} with remaining qty {remaining_for_ligne}")
+                            logger.info(f"[BR Confirm] BR line created successfully")
         except Exception as e:
-            logger.error(f"Error creating new BR for remaining quantity: {e}")
+            logger.error(f"[BR Confirm] Error creating new BR for remaining quantity: {e}", exc_info=True)
             # Non-fatal - partial reception is still confirmed
 
     log_activity(db, "UPDATE", "BR", br_id, br["numero"],
