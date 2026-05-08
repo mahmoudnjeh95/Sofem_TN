@@ -592,30 +592,7 @@ const FILTER_CONFIGS = {
 
   // ============ CALENDAR (Calendrier) ============
 
-  calendar: [
-    {
-      name: 'search',
-      type: 'text',
-      placeholder: 'Machine, opérateur, OF...',
-    },
-    {
-      name: 'machine',
-      type: 'select',
-      label: 'Machine',
-      options: []
-    },
-    {
-      name: 'operateur',
-      type: 'select',
-      label: 'Opérateur',
-      options: []
-    },
-    {
-      name: 'date_range',
-      type: 'daterange',
-      label: 'Mois'
-    }
-  ]
+  calendar: []
 };
 
 // Helper function to get filter config for a module

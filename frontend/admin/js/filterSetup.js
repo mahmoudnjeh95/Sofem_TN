@@ -198,7 +198,6 @@ async function initializeAllFilters() {
   // MANUFACTURING Filters
   setupModuleFilter('orders', 'filter-bar-orders', loadOrders);
   setupModuleFilter('bl', 'filter-bar-bl', loadBL);
-  setupModuleFilter('calendar', 'filter-bar-calendar', loadCalendar);
   setupModuleFilter('monitor', 'filter-bar-monitor', loadMonitor);
 
   // QUALITY Filters
