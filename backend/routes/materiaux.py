@@ -1,6 +1,6 @@
 """SOFEM MES v10.0 — Materiaux Routes with ISO 9001 Logging"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from datetime import datetime
 import json
 import logging
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/materiaux", tags=["materiaux"])
 def list_materiaux(
     show_inactive: bool = False,
     search: str = None,
-    fournisseur: list = None,
+    fournisseur: list = Query(None),  # Use Query() to handle repeated query params
     prix_range_min: float = None,
     prix_range_max: float = None,
     stock_range_min: float = None,
@@ -49,12 +49,12 @@ def list_materiaux(
             params.extend([search_term, search_term])
         
         # Filter by supplier(s) - fournisseur can be passed multiple times
-        if fournisseur:
-            if isinstance(fournisseur, str):
-                fournisseur = [fournisseur]
+        if fournisseur and len(fournisseur) > 0:
+            # fournisseur is already a list thanks to Query()
             placeholders = ','.join(['%s'] * len(fournisseur))
             where_conditions.append(f"(fournisseur IN ({placeholders}))")
             params.extend(fournisseur)
+            logger.info(f"[list_materiaux] Filtering by suppliers: {fournisseur}")
         
         # Price range filter
         if prix_range_min is not None:
