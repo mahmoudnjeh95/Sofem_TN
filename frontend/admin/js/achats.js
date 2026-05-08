@@ -687,11 +687,11 @@ function renderDATable(das) {
     <td>${d.demandeur_name||'—'}</td>
     <td style="font-size:10px">${new Date(d.date_demande).toLocaleDateString('fr-FR')}</td>
     <td style="display:flex;gap:3px;flex-wrap:wrap">
-      ${d.statut === 'PENDING'
+      ${['DRAFT', 'PENDING'].includes(d.statut)
         ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${d.id},'APPROVED')" title="Approuver">✓</button>
            <button class="fbtn" style="color:var(--red)" onclick="updateDA(${d.id},'REJECTED')" title="Rejeter">✕</button>`
         : ''}
-      ${!['CANCELLED', 'RECEIVED', 'ORDERED'].includes(d.statut)
+      ${!['CANCELLED', 'RECEIVED', 'ORDERED', 'APPROVED', 'REJECTED'].includes(d.statut)
         ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${d.numero}','${(d.description || '').replace(/'/g, "\\'")}','${d.statut}')" title="Annuler">◌ Annuler</button>`
         : ''}
       <button class="fbtn" onclick="editDA(${d.id})" title="Éditer">✎</button>
