@@ -196,7 +196,6 @@ async function initializeAllFilters() {
   setupModuleFilter('operators', 'filter-bar-operators', loadOperators);
 
   // MANUFACTURING Filters
-  setupModuleFilter('orders', 'filter-bar-orders', loadOrders);
   setupModuleFilter('bl', 'filter-bar-bl', loadBL);
   setupModuleFilter('monitor', 'filter-bar-monitor', loadMonitor);
 

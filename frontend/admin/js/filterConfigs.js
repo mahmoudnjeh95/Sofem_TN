@@ -256,49 +256,6 @@ const FILTER_CONFIGS = {
   // ============ MANUFACTURING (Production) ============
 
   // Ordres de Fabrication
-  orders: [
-    {
-      name: 'search',
-      type: 'text',
-      placeholder: 'Numéro OF, produit...',
-    },
-    {
-      name: 'statut',
-      type: 'select',
-      label: 'Statut',
-      options: [
-        { value: 'BROUILLON', label: '📝 Brouillon' },
-        { value: 'PLANIFIEE', label: '📅 Planifiée' },
-        { value: 'EN_COURS', label: '🔄 En Cours' },
-        { value: 'SUSPENDUE', label: '⏸️ Suspendue' },
-        { value: 'COMPLETE', label: '✓ Complète' },
-        { value: 'ANNULEE', label: '✗ Annulée' }
-      ]
-    },
-    {
-      name: 'priorite',
-      type: 'select',
-      label: 'Priorité',
-      options: [
-        { value: 'URGENT', label: '🔴 Urgent' },
-        { value: 'HIGH', label: '🟠 Haute' },
-        { value: 'NORMAL', label: '🟡 Normal' },
-        { value: 'LOW', label: '🟢 Basse' }
-      ]
-    },
-    {
-      name: 'date_range',
-      type: 'daterange',
-      label: 'Deadline'
-    },
-    {
-      name: 'client',
-      type: 'select',
-      label: 'Client',
-      options: []
-    }
-  ],
-
   // Bons de Livraison
   bl: [
     {

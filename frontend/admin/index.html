@@ -167,7 +167,6 @@
       <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
     </div>
   </div>
-  <div id="filter-bar-orders" class="card mt"></div>
   <div class="sec">
     <div class="fbar">
       <button class="fbtn active" onclick="filterOF(this,'')">Tous</button>
@@ -176,6 +175,9 @@
       <button class="fbtn" onclick="filterOF(this,'APPROVED')">Approuvé</button>
       <button class="fbtn" onclick="filterOF(this,'COMPLETED')">Terminé</button>
       <button class="fbtn" onclick="filterOF(this,'URGENT','p')">🔴 Urgent</button>
+      <select id="filter-client" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;outline:none;transition:border-color .15s" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+        <option value="">— Client: Tous —</option>
+      </select>
       <div style="margin-left:auto;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
         <input id="search-of" type="text" placeholder="🔍 N° OF, produit, opérateur..." oninput="searchOF()"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;outline:none;width:220px;transition:border-color .15s"

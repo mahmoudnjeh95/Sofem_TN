@@ -1,6 +1,6 @@
 // ── of.js ────────────────────────────────────────────────
 let allOFs = [];
-let ofFilter = { statut: '', priorite: '' };
+let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
 
@@ -10,10 +10,31 @@ async function loadOrders() {
     let url = '/api/of?limit=500';
     if (ofFilter.statut)   url += `&statut=${ofFilter.statut}`;
     if (ofFilter.priorite) url += `&priorite=${ofFilter.priorite}`;
+    if (ofFilter.client)   url += `&client=${ofFilter.client}`;
     allOFs = await api(url) || [];
     renderOrders(allOFs);
   } catch(e) { toast('Erreur OFs: ' + e.message, 'err'); }
 }
+
+// Load clients and populate filter dropdown
+async function initClientFilter() {
+  try {
+    const clients = await api('/api/clients') || [];
+    const dropdown = $('filter-client');
+    if (dropdown) {
+      dropdown.innerHTML = '<option value="">— Client: Tous —</option>' +
+        clients.map(c => `<option value="${c.id}">${c.nom}</option>`).join('');
+    }
+  } catch(e) { console.error('Error loading clients:', e); }
+}
+
+function filterOFByClient(clientId) {
+  ofFilter.client = clientId;
+  loadOrders();
+}
+
+// Call this when page loads
+window.addEventListener('DOMContentLoaded', initClientFilter);
 
 function renderOrders(ofs) {
   $('search-count').textContent = `${ofs.length} ordre(s)`;
