@@ -20,20 +20,18 @@ const filterDataCache = {
  */
 async function loadFilterData() {
   try {
-    // Load suppliers
-    const suppliersRes = await fetch('/api/fournisseurs');
-    if (suppliersRes.ok) {
-      const suppliers = await suppliersRes.json();
+    // Load suppliers (with auth token via api() helper)
+    const suppliers = await api('/api/fournisseurs');
+    if (suppliers) {
       filterDataCache.suppliers = suppliers.map(s => ({
         value: s.id,
         label: s.nom || 'Sans nom'
       }));
     }
 
-    // Load clients
-    const clientsRes = await fetch('/api/clients');
-    if (clientsRes.ok) {
-      const clients = await clientsRes.json();
+    // Load clients (with auth token via api() helper)
+    const clients = await api('/api/clients');
+    if (clients) {
       filterDataCache.clients = clients.map(c => ({
         value: c.id,
         label: c.nom || 'Sans nom'
@@ -43,20 +41,18 @@ async function loadFilterData() {
     // Load categories (products)
     // This might come from a dedicated endpoint or embedded in data
     
-    // Load machines
-    const machinesRes = await fetch('/api/machines');
-    if (machinesRes.ok) {
-      const machines = await machinesRes.json();
+    // Load machines (with auth token via api() helper)
+    const machines = await api('/api/machines');
+    if (machines) {
       filterDataCache.machines = machines.map(m => ({
         value: m.id,
         label: m.nom || 'Sans nom'
       }));
     }
 
-    // Load operators
-    const operatorsRes = await fetch('/api/operateurs');
-    if (operatorsRes.ok) {
-      const operators = await operatorsRes.json();
+    // Load operators (with auth token via api() helper)
+    const operators = await api('/api/operateurs');
+    if (operators) {
       filterDataCache.operators = operators.map(o => ({
         value: o.id,
         label: o.prenom + ' ' + o.nom || 'Sans nom'
@@ -156,17 +152,18 @@ function wrapPageLoader(originalLoader, moduleName, filterContainerId) {
 /**
  * Initialize all module filters
  */
-function initializeAllFilters() {
-  // First load dynamic data for filter options
-  loadFilterData();
+async function initializeAllFilters() {
+  // First load dynamic data for filter options (WAIT for completion)
+  console.log('[filterSetup] Loading dynamic filter data...');
+  await loadFilterData();
+  console.log('[filterSetup] ✓ Dynamic filter data loaded:', filterDataCache);
 
-  // Sleep to ensure data is loaded before creating configs
-  setTimeout(() => {
-    console.log('[filterSetup] ========== INITIALIZING FILTERS ==========');
+  // Now create configs with populated data
+  console.log('[filterSetup] ========== INITIALIZING FILTERS ==========');
 
-    // PROCUREMENT (Achats) Filters
-    setupModuleFilter('da', 'filter-bar-da', loadDA);
-    setupModuleFilter('bc', 'filter-bar-bc', loadBC);
+  // PROCUREMENT (Achats) Filters
+  setupModuleFilter('da', 'filter-bar-da', loadDA);
+  setupModuleFilter('bc', 'filter-bar-bc', loadBC);
     setupModuleFilter('br', 'filter-bar-br', loadBR);
     setupModuleFilter('fa', 'filter-bar-fa', loadFA);
 
@@ -195,7 +192,6 @@ function initializeAllFilters() {
     setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
 
     console.log('[filterSetup] ✓ All filters initialized');
-  }, 500);
 }
 
 /**

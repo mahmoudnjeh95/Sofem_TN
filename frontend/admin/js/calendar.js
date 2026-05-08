@@ -40,11 +40,11 @@ async function loadCalendar() {
     
     // Try to load QC and maintenance (in case they exist)
     try {
-      _calQCs = await api('/api/qc?limit=300') || [];
+      _calQCs = await api('/api/qualite/controles') || [];
     } catch(e) { _calQCs = []; }
     
     try {
-      _calMaint = await api('/api/maintenance?limit=300') || [];
+      _calMaint = await api('/api/maintenance') || [];
     } catch(e) { _calMaint = []; }
     
     renderCalendar();

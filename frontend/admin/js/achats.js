@@ -609,12 +609,16 @@ async function loadBC(queryString = '') {
     const bcs = await api('/api/achats/bc') || [];
     let filtered = bcs;
     
+    // Search in numero and fournisseur
     if (search) {
+      const searchLower = search.toLowerCase();
       filtered = filtered.filter(b =>
-        (b.numero && b.numero.toLowerCase().includes(search.toLowerCase())) ||
-        (b.fournisseur && b.fournisseur.toLowerCase().includes(search.toLowerCase()))
+        (b.numero && b.numero.toLowerCase().includes(searchLower)) ||
+        (b.fournisseur && b.fournisseur.toLowerCase().includes(searchLower))
       );
     }
+    
+    // Filter by exact statut match
     if (statut) {
       filtered = filtered.filter(b => b.statut === statut);
     }
@@ -822,4 +826,33 @@ async function saveFA() {
     });
     toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
   } catch (e) { toast(e.message, 'err'); }
+}
+
+// Stub functions for edit/delete actions
+function editDA(id) { 
+  // Get DA data and open modal for editing
+  toast('Édition DA — à implémenter complet', 'info'); 
+}
+function deleteDA(id) { 
+  if (confirm('Supprimer cette DA ?')) { 
+    toast('Suppression DA #' + id + ' — à implémenter'); 
+  } 
+}
+function editBC(id) { 
+  // Get BC data and open modal for editing
+  toast('Édition BC — à implémenter complet', 'info'); 
+}
+function deleteBC(id) { 
+  if (confirm('Supprimer ce BC ?')) { 
+    toast('Suppression BC #' + id + ' — à implémenter'); 
+  } 
+}
+function editBR(id) { 
+  // Get BR data and open modal for editing
+  toast('Édition BR — à implémenter complet', 'info'); 
+}
+function deleteBR(id) { 
+  if (confirm('Supprimer ce BR ?')) { 
+    toast('Suppression BR #' + id + ' — à implémenter'); 
+  } 
 }

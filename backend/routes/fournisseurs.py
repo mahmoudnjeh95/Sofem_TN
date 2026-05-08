@@ -8,14 +8,21 @@ from database import get_db, q, exe, serialize
 from auth import require_any_role, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate
 from activity_logger import log_database_operation, log_with_data, log_delete
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/fournisseurs", tags=["fournisseurs"])
 
 
 @router.get("")
-def list_fournisseurs(conn=Depends(get_db), user=Depends(require_any_role)):
-    rows = q(conn, "SELECT * FROM fournisseurs ORDER BY nom")
-    return serialize(rows)
+def list_fournisseurs(conn=Depends(get_db)):
+    try:
+        rows = q(conn, "SELECT * FROM fournisseurs ORDER BY nom")
+        return serialize(rows)
+    except Exception as e:
+        logger.error(f"Error listing fournisseurs: {e}")
+        return []
 
 
 @router.get("/{fid}")

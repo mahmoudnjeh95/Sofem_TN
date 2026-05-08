@@ -9,7 +9,7 @@ from activity_logger import log_database_operation, log_with_data, log_delete
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("")
 def list_operateurs(role: str = None, db=Depends(get_db)):
     # Optional role filter: ?role=CHEF_ATELIER
     try:

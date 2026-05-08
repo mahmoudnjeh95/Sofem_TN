@@ -38,6 +38,7 @@ async function loadMachines(queryString = '') {
       const dbStatus = statusMap[status] || status;
       filtered = filtered.filter(m => m.statut === dbStatus);
     }
+    console.log('[loadMachines] Total machines:', machines.length, 'Filtered:', filtered.length);
 
     // KPIs (from filtered results)
     const total = filtered.length;
@@ -243,10 +244,10 @@ window.pageLoaders['machines'] = () => {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'Opérationnelle', label: 'Opérationnelle' },
-        { value: 'En Maintenance', label: 'En Maintenance' },
-        { value: 'En Panne', label: 'En Panne' },
-        { value: 'Arrêtée', label: 'Arrêtée' }
+        { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
+        { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
+        { value: 'EN_PANNE', label: 'En Panne' },
+        { value: 'ARRETEE', label: 'Arrêtée' }
       ]}
     ];
     

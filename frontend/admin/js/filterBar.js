@@ -12,6 +12,7 @@ class FilterBar {
     this.debounceMs = options.debounceMs || 300;
     this.state = {};
     this.debounceTimers = {};
+    this.container = null; // Store reference to container element
     console.log('[FilterBar.constructor] ✓ Instance created with ID:', this.id);
   }
 
@@ -45,6 +46,9 @@ class FilterBar {
     container.innerHTML = html;
     console.log(`[FilterBar.init] ✓ HTML inserted into DOM`);
     console.log(`[FilterBar.init] Container HTML after:`, container.innerHTML.substring(0, 200) + '...');
+    
+    // Store container reference for scoped event listener attachment
+    this.container = container;
     
     this.attachEventListeners(filters);
     console.log(`[FilterBar.init] ✓ Event listeners attached`);
@@ -210,33 +214,39 @@ class FilterBar {
   }
 
   attachEventListeners(filters) {
-    // Text inputs (debounced)
-    document.querySelectorAll('input[data-filter-type="text"]').forEach((el) => {
+    // Use container-scoped queries instead of document-wide to avoid cross-contamination
+    if (!this.container) {
+      console.warn('[FilterBar.attachEventListeners] No container reference available');
+      return;
+    }
+
+    // Text inputs (debounced) - SCOPED to container
+    this.container.querySelectorAll('input[data-filter-type="text"]').forEach((el) => {
       el.addEventListener('input', (e) => this.handleTextInput(e));
     });
 
-    // Select dropdowns (immediate)
-    document.querySelectorAll('select[data-filter-type="select"]').forEach((el) => {
+    // Select dropdowns (immediate) - SCOPED to container
+    this.container.querySelectorAll('select[data-filter-type="select"]').forEach((el) => {
       el.addEventListener('change', (e) => this.handleSelectChange(e));
     });
 
-    // Date inputs (immediate)
-    document.querySelectorAll('input[data-filter-type="date"]').forEach((el) => {
+    // Date inputs (immediate) - SCOPED to container
+    this.container.querySelectorAll('input[data-filter-type="date"]').forEach((el) => {
       el.addEventListener('change', (e) => this.handleDateChange(e));
     });
 
-    // Date range inputs (immediate)
-    document.querySelectorAll('input[data-filter-type="daterange"]').forEach((el) => {
+    // Date range inputs (immediate) - SCOPED to container
+    this.container.querySelectorAll('input[data-filter-type="daterange"]').forEach((el) => {
       el.addEventListener('change', (e) => this.handleDateChange(e));
     });
 
-    // Number range inputs (immediate)
-    document.querySelectorAll('input[data-filter-type="numberrange"]').forEach((el) => {
+    // Number range inputs (immediate) - SCOPED to container
+    this.container.querySelectorAll('input[data-filter-type="numberrange"]').forEach((el) => {
       el.addEventListener('change', (e) => this.handleNumberChange(e));
     });
 
-    // Multi-select dropdowns
-    document.querySelectorAll('button[data-filter-type="multiselect"]').forEach((btn) => {
+    // Multi-select dropdowns - SCOPED to container
+    this.container.querySelectorAll('button[data-filter-type="multiselect"]').forEach((btn) => {
       const name = btn.getAttribute('data-filter-name');
       const dropdown = btn.nextElementSibling;
       btn.addEventListener('click', () => {
@@ -250,8 +260,8 @@ class FilterBar {
       }
     });
 
-    // Clear all button
-    const clearBtn = document.getElementById('filter-clear-all');
+    // Clear all button - SCOPED to container
+    const clearBtn = this.container.querySelector('#filter-clear-all');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => this.clearAll());
     }
@@ -424,12 +434,8 @@ async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
   const container = document.getElementById(containerId);
   if (!container) {
     console.error(`[setupFilteredList] ❌ Container NOT found: ${containerId}`);
-    console.log(`[setupFilteredList] Available elements with "filter-bar" in ID:`, 
-      Array.from(document.querySelectorAll('[id*="filter-bar"]')).map(el => el.id));
     return null;
   }
-  
-  console.log(`[setupFilteredList] ✓ Container found: ${containerId}`, container);
   
   const fb = initFilterBar(containerId, filters, async (filterState) => {
     if (loadDataFn) {
@@ -438,8 +444,6 @@ async function setupFilteredList(containerId, filters = [], loadDataFn = null) {
     }
   });
   
-  // Debug: log successful initialization
-  console.log(`✓ Filter bar initialized: ${containerId}`);
   return fb;
 }
 
