@@ -145,7 +145,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     # Get BR lines with BC info
     lignes = q(db, """
         SELECT brl.id, brl.bc_ligne_id, brl.quantite_recue, brl.prix_unitaire,
-               bcl.materiau_id, bcl.quantite as quantite_commandee,
+               brl.quantite_commandee, bcl.materiau_id,
                bcl.unite, m.nom materiau_nom, m.stock_actuel
         FROM br_lignes brl
         JOIN bc_lignes bcl ON bcl.id = brl.bc_ligne_id
