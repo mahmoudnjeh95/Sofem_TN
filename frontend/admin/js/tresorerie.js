@@ -63,6 +63,8 @@ async function loadTresoreriePage() {
     await loadTresorerieDashboard();
     // Load clients for capture form dropdowns
     await loadTresorerieClients();
+    // Load configuration for auto-status calculation
+    await loadTresorerieSettings();
   } catch (e) {
     console.error('[Tresorerie] Page load error:', e);
   }
@@ -218,12 +220,29 @@ async function saveTresorerieItem() {
   }
   
   try {
+    // Calculate auto status based on jours_avant_soumission configuration
+    let statut = 'RECU';
+    const config = tresorerieState.config || {};
+    const joursAvantSoumission = config.jours_avant_soumission || 3;
+    
+    // Calculate days until the cheque/letter date
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const itemDate = new Date(date);
+    itemDate.setHours(0, 0, 0, 0);
+    const daysDiff = Math.ceil((itemDate - today) / (1000 * 60 * 60 * 24));
+    
+    // If within jours_avant_soumission days, set to A_SOUMETTRE
+    if (daysDiff <= joursAvantSoumission && daysDiff >= 0) {
+      statut = 'A_SOUMETTRE';
+    }
+    
     const endpoint = type === 'CHEQUE' ? '/api/tresorerie/cheques' : '/api/tresorerie/lettres-change';
     const res = await api(endpoint, 'POST', {
-      numero, montant, date_recu: date, banque, notes, devise: 'TND'
+      numero, montant, date_recu: date, banque, notes, devise: 'TND', statut
     });
     
-    toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) ✓`);
+    toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) - Status: ${statut} ✓`);
     
     // Clear form
     $('tres-numero').value = '';

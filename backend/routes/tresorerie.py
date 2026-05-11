@@ -81,17 +81,18 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         account_number = data.get('account_number', '')
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
+        statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
             raise HTTPException(400, "Numero, montant et date_recu requis")
         
         cheque = q(db, """
             INSERT INTO cheques (numero, banque, montant, devise, client_id, account_number, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'RECU')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, banque, montant, devise, client_id or None, account_number, date_recu, notes), fetch_one=True)
+        """, (numero, banque, montant, devise, client_id or None, account_number, date_recu, notes, statut), fetch_one=True)
         
-        logger.info(f"Cheque {numero} created by {user.get('email')}")
+        logger.info(f"Cheque {numero} created by {user.get('email')} with status {statut}")
         return serialize(cheque)
     except Exception as e:
         logger.error(f"Error creating cheque: {e}")
@@ -192,17 +193,18 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         client_id = data.get('client_id')
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
+        statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
             raise HTTPException(400, "Numero, montant et date_recu requis")
         
         lettre = q(db, """
             INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'RECU')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, date_recu, notes), fetch_one=True)
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, date_recu, notes, statut), fetch_one=True)
         
-        logger.info(f"Lettre de change {numero} created by {user.get('email')}")
+        logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
     except Exception as e:
         logger.error(f"Error creating lettre de change: {e}")
