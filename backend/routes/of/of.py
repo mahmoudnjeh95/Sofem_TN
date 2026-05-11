@@ -325,8 +325,6 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             exe(db, """
                 INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee)
                 VALUES (%s, %s, %s)
-                ON CONFLICT (of_id, materiau_id) DO UPDATE
-                SET quantite_planifiee = EXCLUDED.quantite_planifiee
             """, (of_id, bom_item.materiau_id, bom_item.quantite_requise))
 
     # Auto BL — race-free numbering
