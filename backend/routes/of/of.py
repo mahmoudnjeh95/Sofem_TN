@@ -63,7 +63,7 @@ def get_of_full(db, of_id):
 
 # ── Auto-create DAs for material shortfalls ───────────────
 
-def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
+def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
     """Always reads from of_bom table — must be called AFTER of_bom is saved."""
     year = datetime.now().year
     das = []
@@ -104,7 +104,7 @@ def auto_create_das(db, of_id, produit_id, quantite, bom_overrides):
                 VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING', %s)
                 RETURNING id
             """, (tmp, of_id, mat.get("id"),
-                  f"Auto — {mat.get('nom', '—')} pour OF #{of_id}",
+                  f"Auto — {mat.get('nom', '—')} pour {of_numero}",
                   da_qty, mat.get("unite", "pcs"), urgence,
                   f"Stock:{stock} | Requis:{needed} | Manque:{shortfall}"), fetch_one=True)
             da_id = da_row["id"] if da_row else None
@@ -357,7 +357,7 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
-    das = auto_create_das(db, of_id, data.produit_id, data.quantite, data.bom_overrides)
+    das = auto_create_das(db, of_id, numero, data.produit_id, data.quantite, data.bom_overrides)
 
     # Save immutable invoice snapshot for this OF
     # This data will be used when printing factures - never recalculated
@@ -503,7 +503,7 @@ def update_of(of_id: int, data: OFUpdate,
             except (ValueError, TypeError) as e:
                 logger.warning(f"Error calculating stock for material {b.get('id')}: {e}")
         if shortfalls:
-            das = auto_create_das(db, of_id, of.get("produit_id"), float(of.get("quantite") or 0), [])
+            das = auto_create_das(db, of_id, of.get("numero"), of.get("produit_id"), float(of.get("quantite") or 0), [])
             exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
             
             # Log approval with stock shortfall
