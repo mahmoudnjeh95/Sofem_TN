@@ -148,43 +148,52 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
     if current_statut not in valid_transitions or statut not in valid_transitions[current_statut]:
         raise HTTPException(400, f"Transition invalide: {current_statut} → {statut}")
     
-    # ── If transitioning DRAFT → ENVOYE: Auto-create BR (EN_ATTENTE) for each material ──
+    # ── If transitioning DRAFT → ENVOYE: Auto-create BR only if none exists ──
     if current_statut == "DRAFT" and statut == "ENVOYE":
         try:
-            year = datetime.now().year
+            # Check if BR already exists for this BC (created by DA confirmation)
+            existing_br = q(db, "SELECT id FROM bons_reception WHERE bc_id=%s LIMIT 1", (bc_id,), fetch_one=True)
             
-            # Get all BC lignes (materials)
-            bc_lignes = q(db, "SELECT id, quantite FROM bc_lignes WHERE bc_id=%s", (bc_id,))
-            if not bc_lignes:
-                raise HTTPException(400, "BC n'a pas de lignes (matériaux)")
-            
-            # Create ONE BR for all materials (not one per material)
-            tmp_br = temp_numero("BR", db)
-            br_row = q(db, """
-                INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
-                VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-                RETURNING id
-            """, (tmp_br, bc_id, f"Réception en attente pour BC {bc.get('numero', '—')}"), fetch_one=True)
-            
-            br_id = br_row["id"] if br_row else None
-            if not br_id:
-                raise ValueError("Failed to create BR record")
-            
-            br_numero = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
-            logger.info(f"Auto-created BR {br_numero} for BC {bc['numero']}")
-            
-            # Create BR lines for each material
-            for bc_ligne in bc_lignes:
-                exe(db, """
-                    INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue)
-                    VALUES (%s, %s, %s, 0)
-                """, (br_id, bc_ligne["id"], bc_ligne["quantite"]))
-            
-            log_activity(db, "CREATE", "BR", br_id, br_numero,
-                        None, "Auto-created",
-                        new_value={"statut": "EN_ATTENTE"},
-                        changes_summary=f"BR {br_numero} créé automatiquement lors du changement BC {bc['numero']} → ENVOYE")
+            if not existing_br:
+                # BR doesn't exist yet, create it
+                year = datetime.now().year
+                
+                # Get all BC lignes (materials)
+                bc_lignes = q(db, "SELECT id, quantite FROM bc_lignes WHERE bc_id=%s", (bc_id,))
+                if not bc_lignes:
+                    raise HTTPException(400, "BC n'a pas de lignes (matériaux)")
+                
+                # Create ONE BR for all materials (not one per material)
+                tmp_br = temp_numero("BR", db)
+                br_row = q(db, """
+                    INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
+                    VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
+                    RETURNING id
+                """, (tmp_br, bc_id, f"Réception en attente pour BC {bc.get('numero', '—')}"), fetch_one=True)
+                
+                br_id = br_row["id"] if br_row else None
+                if not br_id:
+                    raise ValueError("Failed to create BR record")
+                
+                br_numero = finalize_number(db, "bons_reception", "numero", br_id, "BR", year)
+                logger.info(f"Auto-created BR {br_numero} for BC {bc['numero']}")
+                
+                # Create BR lines for each material
+                for bc_ligne in bc_lignes:
+                    exe(db, """
+                        INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue)
+                        VALUES (%s, %s, %s, 0)
+                    """, (br_id, bc_ligne["id"], bc_ligne["quantite"]))
+                
+                log_activity(db, "CREATE", "BR", br_id, br_numero,
+                            None, "Auto-created",
+                            new_value={"statut": "EN_ATTENTE"},
+                            changes_summary=f"BR {br_numero} créé automatiquement lors du changement BC {bc['numero']} → ENVOYE")
+            else:
+                logger.info(f"BR already exists for BC {bc['numero']}, skipping auto-creation")
         
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Failed to auto-create BR for BC {bc_id}: {e}")
             raise HTTPException(500, f"Erreur lors de la création automatique du BR: {str(e)}")
