@@ -13,15 +13,25 @@ let tresorerieState = {
 function switchTresorerieTab(tab) {
   tresorerieState.currentTab = tab;
   
-  // Update tab buttons
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  // Update tab buttons - use tres-tab-btn class
+  document.querySelectorAll('.tres-tab-btn').forEach(btn => {
     btn.classList.remove('active');
   });
-  event.target.closest('.tab-btn').classList.add('active');
   
-  // Hide all tabs
-  document.querySelectorAll('.tab-content').forEach(el => {
+  // Set active button safely
+  const activeBtn = event?.target?.closest('.tres-tab-btn');
+  if (activeBtn) {
+    activeBtn.classList.add('active');
+  }
+  
+  // Hide all tabs - use tres-dashboard/list/batch/settings IDs
+  document.querySelectorAll('[id^="tres-"][id$="-dashboard"],[id^="tres-"][id$="-list"],[id^="tres-"][id$="-batch"],[id^="tres-"][id$="-settings"]').forEach(el => {
     el.style.display = 'none';
+  });
+  
+  // Hide all tab-content divs as fallback
+  document.querySelectorAll('.tab-content').forEach(el => {
+    if (el.id?.startsWith('tres-')) el.style.display = 'none';
   });
   
   // Show selected tab
@@ -40,6 +50,18 @@ function switchTresorerieTab(tab) {
     } else if (tab === 'settings') {
       loadTresorerieSettings();
     }
+  } else {
+    console.error(`[Tresorerie] Tab element not found: ${tabId}`);
+  }
+}
+
+// Page loader for navigation system
+async function loadTresoreriePage() {
+  try {
+    // Initialize dashboard on page load
+    await loadTresorerieDashboard();
+  } catch (e) {
+    console.error('[Tresorerie] Page load error:', e);
   }
 }
 
@@ -449,12 +471,22 @@ function deleteTresorerieItem(type, id) {
 // ── PAGE LOADER ────────────────────────────────────────────
 
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['tresorerie'] = () => {
+window.pageLoaders['tresorerie'] = async () => {
   console.log('[pageLoader-tresorerie] CALLED');
   
-  // Initialize with first tab active
-  const tabBtns = document.querySelectorAll('.tab-btn');
-  if (tabBtns.length > 0) {
-    tabBtns[0].click();
+  try {
+    // Initialize dashboard tab
+    await loadTresorerieDashboard();
+    
+    // Activate first tab button
+    const tabBtns = document.querySelectorAll('.tres-tab-btn');
+    if (tabBtns.length > 0) {
+      // Ensure dashboard tab is visible and active
+      document.getElementById('tres-dashboard').style.display = 'block';
+      tabBtns[0].classList.add('active');
+      tresorerieState.currentTab = 'dashboard';
+    }
+  } catch (e) {
+    console.error('[pageLoader-tresorerie] Error:', e.message);
   }
 };
