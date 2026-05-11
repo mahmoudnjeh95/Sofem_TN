@@ -46,6 +46,8 @@ function switchTresorerieTab(tab) {
     } else if (tab === 'list') {
       loadTresorerieList();
       loadTresorerieClients();  // Load clients for dropdown
+    } else if (tab === 'batch') {
+      loadTresorerieBatches();
     } else if (tab === 'settings') {
       loadTresorerieSettings();
     }
@@ -327,6 +329,55 @@ async function revertTresorerieItemStatus(type, itemId) {
     await loadTresorerieDashboard();
   } catch (e) {
     toast(`Erreur: ${e.message}`, 'err');
+  }
+}
+
+// ── BATCH SUBMISSIONS ──────────────────────────────────────
+
+async function loadTresorerieBatches() {
+  try {
+    // Load only SOUMIS batches
+    const batches = await api('/api/tresorerie/batches?statut=SOUMIS');
+    const tableEl = $('tres-batch-table');
+    const rows = [];
+    
+    (batches || []).forEach(b => {
+      rows.push(`
+        <tr>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${b.numero}</td>
+          <td style="padding: 8px; font-size: 10px;">Voir détails</td>
+          <td style="padding: 8px; font-weight: bold;">${b.montant_total} ${b.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${b.date_soumis}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${b.reference_banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(b.statut)}">${b.statut}</span></td>
+          <td style="padding: 8px; text-align: center;">
+            <button class="fbtn" onclick="markBatchAsReceived(${b.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
+          </td>
+        </tr>
+      `);
+    });
+    
+    tableEl.innerHTML = rows.length === 0 
+      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun batch soumis</td></tr>'
+      : rows.join('');
+  } catch (e) {
+    toast('Erreur batches: ' + e.message, 'err');
+  }
+}
+
+async function markBatchAsReceived(batchId) {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    await api(`/api/tresorerie/batches/${batchId}`, 'PUT', {
+      statut: 'ENCAISSE',
+      date_encaisse: today
+    });
+    
+    toast('Batch marqué comme reçu ✓');
+    await loadTresorerieBatches();
+    await loadTresorerieDashboard();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
   }
 }
 
