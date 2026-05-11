@@ -74,6 +74,13 @@ async function loadTresoreriePage() {
 
 async function loadTresorerieDashboard() {
   try {
+    // Auto-update items status first
+    const allCheques = await api('/api/tresorerie/cheques');
+    const allLettres = await api('/api/tresorerie/lettres-change');
+    await autoUpdateItemsStatus(allCheques || [], 'cheque');
+    await autoUpdateItemsStatus(allLettres || [], 'lettre');
+    
+    // Then get dashboard stats
     const data = await api('/api/tresorerie/dashboard');
     const cheques = data.cheques || {};
     const lettres = data.lettres || {};
@@ -137,8 +144,16 @@ async function loadTresorerieList(filterString = '') {
     const cheques = await api('/api/tresorerie/cheques' + queryString);
     const lettres = await api('/api/tresorerie/lettres-change' + queryString);
     
-    tresorerieState.cheques = cheques || [];
-    tresorerieState.lettres = lettres || [];
+    // Auto-update status based on current date and config
+    await autoUpdateItemsStatus(cheques || [], 'cheque');
+    await autoUpdateItemsStatus(lettres || [], 'lettre');
+    
+    // Reload after auto-update to get fresh data
+    const chequesUpdated = await api('/api/tresorerie/cheques' + queryString);
+    const lettresUpdated = await api('/api/tresorerie/lettres-change' + queryString);
+    
+    tresorerieState.cheques = chequesUpdated || [];
+    tresorerieState.lettres = lettresUpdated || [];
     
     const tableEl = $('tres-list-table');
     const rows = [];
@@ -192,6 +207,44 @@ async function loadTresorerieList(filterString = '') {
       : rows.join('');
   } catch (e) {
     toast('Erreur chargement liste: ' + e.message, 'err');
+  }
+}
+
+async function autoUpdateItemsStatus(items, type) {
+  try {
+    // Get config for jours_avant_soumission
+    const config = tresorerieState.config || {};
+    const joursAvantSoumission = config.jours_avant_soumission || 5;
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Check each item
+    for (const item of items) {
+      // Only auto-update if status is RECU
+      if (item.statut !== 'RECU') continue;
+      
+      // Calculate submission due date
+      const itemDate = new Date(item.date_recu);
+      itemDate.setHours(0, 0, 0, 0);
+      const submitDate = new Date(itemDate);
+      submitDate.setDate(submitDate.getDate() - joursAvantSoumission);
+      
+      // If today >= submit date, update to A_SOUMETTRE
+      if (today >= submitDate) {
+        const endpoint = type === 'cheque' 
+          ? `/api/tresorerie/cheques/${item.id}` 
+          : `/api/tresorerie/lettres-change/${item.id}`;
+        
+        await api(endpoint, 'PUT', {
+          statut: 'A_SOUMETTRE'
+        });
+        
+        console.log(`[Auto-update] ${type} ${item.numero} → A_SOUMETTRE`);
+      }
+    }
+  } catch (e) {
+    console.error('Auto-update error:', e);
   }
 }
 
