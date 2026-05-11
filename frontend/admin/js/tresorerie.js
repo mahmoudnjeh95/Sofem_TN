@@ -352,6 +352,9 @@ async function submitTresorerieItem(type, itemId) {
     // Reload the list
     await loadTresorerieList();
     
+    // Reload Soumissions history
+    await loadTresorerieBatches();
+    
     // Also reload dashboard
     await loadTresorerieDashboard();
   } catch (e) {
@@ -378,6 +381,9 @@ async function revertTresorerieItemStatus(type, itemId) {
     // Reload the list
     await loadTresorerieList();
     
+    // Reload Soumissions history
+    await loadTresorerieBatches();
+    
     // Also reload dashboard
     await loadTresorerieDashboard();
   } catch (e) {
@@ -389,44 +395,67 @@ async function revertTresorerieItemStatus(type, itemId) {
 
 async function loadTresorerieBatches() {
   try {
-    // Load only SOUMIS batches
-    const batches = await api('/api/tresorerie/batches?statut=SOUMIS');
+    // Load SOUMIS items (both individual cheques and lettres)
+    const cheques = await api('/api/tresorerie/cheques?statut=SOUMIS');
+    const lettres = await api('/api/tresorerie/lettres-change?statut=SOUMIS');
     const tableEl = $('tres-batch-table');
     const rows = [];
     
-    (batches || []).forEach(b => {
+    // Add cheques
+    (cheques || []).forEach(c => {
       rows.push(`
         <tr>
-          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${b.numero}</td>
-          <td style="padding: 8px; font-size: 10px;">Voir détails</td>
-          <td style="padding: 8px; font-weight: bold;">${b.montant_total} ${b.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${b.date_soumis}</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${b.reference_banque || '—'}</td>
-          <td style="padding: 8px;"><span class="badge ${getBadgeClass(b.statut)}">${b.statut}</span></td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">🏦 ${c.numero}</td>
+          <td style="padding: 8px; font-size: 10px;">Chèque</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${c.date_soumis || '—'}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${c.reference_banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
-            <button class="fbtn" onclick="markBatchAsReceived(${b.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
+            <button class="fbtn" onclick="markItemAsReceived('cheque', ${c.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
+          </td>
+        </tr>
+      `);
+    });
+    
+    // Add lettres
+    (lettres || []).forEach(l => {
+      rows.push(`
+        <tr>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">📜 ${l.numero}</td>
+          <td style="padding: 8px; font-size: 10px;">Lettre</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${l.date_soumis || '—'}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${l.reference_banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
+          <td style="padding: 8px; text-align: center;">
+            <button class="fbtn" onclick="markItemAsReceived('lettre', ${l.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
           </td>
         </tr>
       `);
     });
     
     tableEl.innerHTML = rows.length === 0 
-      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun batch soumis</td></tr>'
+      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun item soumis</td></tr>'
       : rows.join('');
   } catch (e) {
-    toast('Erreur batches: ' + e.message, 'err');
+    toast('Erreur soumissions: ' + e.message, 'err');
   }
 }
 
-async function markBatchAsReceived(batchId) {
+async function markItemAsReceived(type, itemId) {
   try {
     const today = new Date().toISOString().split('T')[0];
-    await api(`/api/tresorerie/batches/${batchId}`, 'PUT', {
+    const endpoint = type === 'cheque' 
+      ? `/api/tresorerie/cheques/${itemId}` 
+      : `/api/tresorerie/lettres-change/${itemId}`;
+    
+    await api(endpoint, 'PUT', {
       statut: 'ENCAISSE',
       date_encaisse: today
     });
     
-    toast('Batch marqué comme reçu ✓');
+    toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} marqué comme reçu ✓`, 'ok');
     await loadTresorerieBatches();
     await loadTresorerieDashboard();
   } catch (e) {
