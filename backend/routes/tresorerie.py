@@ -297,9 +297,14 @@ def dashboard(db=Depends(get_db)):
 # ── BATCHES ────────────────────────────────────────────────────
 
 @router.get("/batches", dependencies=[Depends(require_manager_or_admin)])
-def list_batches(db=Depends(get_db)):
-    """List all submission batches"""
-    batches = serialize(q(db, "SELECT * FROM batch_soumissions ORDER BY date_soumis DESC"))
+def list_batches(db=Depends(get_db), statut: str = None):
+    """List submission batches, optionally filtered by statut"""
+    query = "SELECT * FROM batch_soumissions"
+    if statut:
+        query += f" WHERE statut = '{statut}'"
+    query += " ORDER BY date_soumis DESC"
+    
+    batches = serialize(q(db, query))
     if batches is None:
         return []
     elif isinstance(batches, dict):
@@ -382,6 +387,42 @@ def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
         return {"message": "Batch soumis à la banque"}
     except Exception as e:
         logger.error(f"Error submitting batch: {e}")
+        raise HTTPException(400, str(e))
+
+
+@router.put("/batches/{batch_id}", dependencies=[Depends(require_manager_or_admin)])
+def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
+    """Update batch status (e.g., mark as ENCAISSE when money received)"""
+    try:
+        statut = data.get('statut')
+        date_encaisse = data.get('date_encaisse', datetime.now().date())
+        
+        if statut == 'ENCAISSE':
+            exe(db, """
+                UPDATE batch_soumissions 
+                SET statut='ENCAISSE', date_encaisse=%s
+                WHERE id=%s
+            """, (date_encaisse, batch_id))
+            
+            # Update all items in batch to ENCAISSE
+            items = q(db, """
+                SELECT cheque_id, lettre_id FROM batch_items WHERE batch_id=%s
+            """, (batch_id,))
+            
+            for item in items:
+                if item.get('cheque_id'):
+                    exe(db, "UPDATE cheques SET statut='ENCAISSE', date_encaisse=%s WHERE id=%s", 
+                        (date_encaisse, item['cheque_id']))
+                if item.get('lettre_id'):
+                    exe(db, "UPDATE lettres_change SET statut='ENCAISSE', date_encaisse=%s WHERE id=%s", 
+                        (date_encaisse, item['lettre_id']))
+            
+            logger.info(f"Batch {batch_id} marked as received")
+            return {"message": "Batch marqué comme reçu"}
+        else:
+            raise HTTPException(400, "Statut non supporté")
+    except Exception as e:
+        logger.error(f"Error updating batch: {e}")
         raise HTTPException(400, str(e))
 
 

@@ -287,29 +287,8 @@ async function submitTresorerieItem(type, itemId) {
 
 async function loadTresorerieBatches() {
   try {
-    // Load pending items for batch creation
-    const cheques = await api('/api/tresorerie/cheques?statut=RECU');
-    const lettres = await api('/api/tresorerie/lettres-change?statut=RECU');
-    
-    const selectEl = $('batch-items');
-    selectEl.innerHTML = '';
-    
-    (cheques || []).forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = `cheque-${c.id}`;
-      opt.textContent = `🏦 ${c.numero} — ${c.montant} TND`;
-      selectEl.appendChild(opt);
-    });
-    
-    (lettres || []).forEach(l => {
-      const opt = document.createElement('option');
-      opt.value = `lettre-${l.id}`;
-      opt.textContent = `📜 ${l.numero} — ${l.montant} TND`;
-      selectEl.appendChild(opt);
-    });
-    
-    // Load batch history
-    const batches = await api('/api/tresorerie/batches');
+    // Load only SOUMIS batches
+    const batches = await api('/api/tresorerie/batches?statut=SOUMIS');
     const tableEl = $('tres-batch-table');
     const rows = [];
     
@@ -323,14 +302,14 @@ async function loadTresorerieBatches() {
           <td style="padding: 8px; font-family: monospace; font-size: 10px;">${b.reference_banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(b.statut)}">${b.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
-            ${b.statut === 'PLANIFIE' ? `<button class="fbtn" onclick="submitBatch(${b.id})" title="Soumettre">✓</button>` : '—'}
+            <button class="fbtn" onclick="markBatchAsReceived(${b.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
           </td>
         </tr>
       `);
     });
     
     tableEl.innerHTML = rows.length === 0 
-      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun batch</td></tr>'
+      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun batch soumis</td></tr>'
       : rows.join('');
   } catch (e) {
     toast('Erreur batches: ' + e.message, 'err');
@@ -393,6 +372,22 @@ async function submitBatch(batchId) {
     
     toast('Batch soumis à la banque ✓');
     loadTresorerieBatches();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+async function markBatchAsReceived(batchId) {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    await api(`/api/tresorerie/batches/${batchId}`, 'PUT', {
+      statut: 'ENCAISSE',
+      date_encaisse: today
+    });
+    
+    toast('Batch marqué comme reçu ✓');
+    await loadTresorerieBatches();
+    await loadTresorerieDashboard();
   } catch (e) {
     toast('Erreur: ' + e.message, 'err');
   }
