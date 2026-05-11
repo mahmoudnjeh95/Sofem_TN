@@ -115,22 +115,63 @@ async function loadTresorerieDashboard() {
     const timeEl = $('dashboard-time-breakdown');
     if (timeEl) {
       let html = '';
-      html += `<div style="margin-bottom: 15px;"><strong>📅 À Faire par Période</strong></div>`;
+      html += `<div style="margin-bottom: 20px;">
+        <div style="font-weight: 600; font-size: 14px; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
+          <span>📅</span><span>À Faire par Période</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+      `;
       
-      for (const [period, stats] of Object.entries(timeBreakdown)) {
+      const periodOrder = ['🔴 AUJOURD\'HUI', '🟠 CETTE SEMAINE', '🟡 CE MOIS', '🟢 PLUS TARD'];
+      const periodBg = {
+        '🔴 AUJOURD\'HUI': 'linear-gradient(135deg, rgba(240,82,82,.1), rgba(244,67,54,.05))',
+        '🟠 CETTE SEMAINE': 'linear-gradient(135deg, rgba(255,152,0,.1), rgba(255,111,0,.05))',
+        '🟡 CE MOIS': 'linear-gradient(135deg, rgba(255,193,7,.1), rgba(253,167,0,.05))',
+        '🟢 PLUS TARD': 'linear-gradient(135deg, rgba(76,175,80,.1), rgba(56,142,60,.05))'
+      };
+      
+      periodOrder.forEach(period => {
+        const stats = timeBreakdown[period] || { a_soumettre: 0, soumis: 0, encaisse: 0, montant_a_soumettre: 0 };
         const { a_soumettre, soumis, encaisse, montant_a_soumettre } = stats;
+        
         html += `
-          <div style="padding: 10px; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 8px; background: var(--bg-alt);">
-            <div style="font-weight: bold; margin-bottom: 6px;">${period}</div>
-            <div style="font-size: 11px; color: var(--muted);">
-              <div>🔴 À Soumettre: ${a_soumettre} items (${montant_a_soumettre.toFixed(3)} TND)</div>
-              <div>🟡 Soumis: ${soumis} items</div>
-              <div>🟢 Encaissé: ${encaisse} items</div>
+          <div style="background: ${periodBg[period]}; border: 1px solid var(--border); border-radius: 8px; padding: 15px; 
+            transition: transform .2s, box-shadow .2s; cursor: pointer;"
+            onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 4px 12px rgba(0,0,0,.15)'"
+            onmouseout="this.style.transform='none';this.style.boxShadow='none'">
+            <div style="font-weight: 600; font-size: 13px; margin-bottom: 12px; color: var(--accent);">${period}</div>
+            
+            <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
+              <div style="display: flex; align-items: center; gap: 8px; padding: 8px; background: rgba(255,255,255,.03); border-radius: 4px;">
+                <span style="font-size: 16px;">🔴</span>
+                <div style="flex: 1;">
+                  <div style="color: var(--muted); font-size: 10px;">À Soumettre</div>
+                  <div style="font-weight: 600; color: #F87171;">${a_soumettre}</div>
+                </div>
+                <div style="text-align: right; font-weight: 500; color: #F87171;">${montant_a_soumettre.toFixed(0)} TND</div>
+              </div>
+              
+              <div style="display: flex; align-items: center; gap: 8px; padding: 8px; background: rgba(255,255,255,.03); border-radius: 4px;">
+                <span style="font-size: 16px;">🟡</span>
+                <div style="flex: 1;">
+                  <div style="color: var(--muted); font-size: 10px;">Soumis</div>
+                  <div style="font-weight: 600; color: var(--accent);">${soumis}</div>
+                </div>
+              </div>
+              
+              <div style="display: flex; align-items: center; gap: 8px; padding: 8px; background: rgba(255,255,255,.03); border-radius: 4px;">
+                <span style="font-size: 16px;">✅</span>
+                <div style="flex: 1;">
+                  <div style="color: var(--muted); font-size: 10px;">Encaissé</div>
+                  <div style="font-weight: 600; color: #4CAF50;">${encaisse}</div>
+                </div>
+              </div>
             </div>
           </div>
         `;
-      }
+      });
       
+      html += `</div></div>`;
       timeEl.innerHTML = html;
     }
     
