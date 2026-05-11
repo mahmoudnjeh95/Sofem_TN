@@ -142,15 +142,24 @@ async function confirmerReception(brId, brNumero) {
     const br  = (brs || []).find(b => b.id === brId);
     if (!br) { toast('BR introuvable', 'err'); return; }
 
+    // Prevent reception if BR is already PARTIEL (cascading workflow not complete)
+    if (br.statut === 'PARTIEL') {
+      toast('⚠ Ce BR est marqué PARTIEL — complétez le précédent d\'abord', 'err');
+      return;
+    }
+
     const bcs = await api('/api/achats/bc');
     const bc  = (bcs || []).find(b => b.id === br.bc_id);
-    const ligne = bc?.lignes?.[0];
+    
+    // Get BR ligne (contains correct remaining quantity), not BC ligne
+    const brLigne = br.lignes?.[0];
+    const bcLigne = bc?.lignes?.[0];
 
     $('br-confirm-id').value        = brId;
     $('br-confirm-num').textContent = brNumero;
 
-    const mat   = ligne?.materiau_nom || ligne?.description || '—';
-    const unite = ligne?.unite || '';
+    const mat   = brLigne?.description || bcLigne?.description || '—';
+    const unite = brLigne?.unite || bcLigne?.unite || '';
     $('br-confirm-info').innerHTML = `
       <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
         <span>📦 <strong style="color:var(--text)">${mat}</strong></span>
@@ -159,13 +168,13 @@ async function confirmerReception(brId, brNumero) {
         <span>Unité: <strong style="color:var(--text)">${unite}</strong></span>
       </div>`;
 
-    const qteCmd = parseFloat(ligne?.quantite || 0);
-    const brLigne = br.lignes?.[0];  // Get BR ligne data to check already-received qty
+    // Use BR ligne's quantite_commandee (remaining quantity if cascading), not BC ligne's original quantity
+    const qteCmd = parseFloat(brLigne?.quantite_commandee || 0);
     const qteDejaRecue = parseFloat(brLigne?.quantite_recue || 0);  // Check if partially received already
     
     $('br-confirm-qte-cmd').value   = qteCmd;
     $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;  // Show received qty if partial, else 0
-    $('br-confirm-prix').value      = parseFloat(ligne?.prix_unitaire || 0);
+    $('br-confirm-prix').value      = parseFloat(brLigne?.prix_unitaire || bcLigne?.prix_unitaire || 0);
     $('br-confirm-notes').value     = '';
     $('br-confirm-status').style.display = 'none';
     updateBRTotal();
@@ -808,19 +817,28 @@ async function loadBR(queryString = '') {
 }
 
 function renderBRTable(brs) {
-  $('br-tb').innerHTML = brs.length === 0 ? empty(6) : brs.map(r => `<tr>
+  $('br-tb').innerHTML = brs.length === 0 ? empty(6) : brs.map(r => {
+    // Calculate aggregated quantities from lignes
+    const qteCmd = r.lignes?.reduce((sum, l) => sum + parseFloat(l.quantite_commandee || 0), 0) || 0;
+    const qteRecue = r.lignes?.reduce((sum, l) => sum + parseFloat(l.quantite_recue || 0), 0) || 0;
+    const unite = r.lignes?.[0]?.unite || '';
+    
+    return `<tr>
     <td><span class="of-num">${r.numero}</span></td>
     <td>${r.bc_numero||'—'}</td>
     <td>${r.fournisseur||'—'}</td>
-    <td><span class="badge b-completed">${r.statut}</span></td>
+    <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</td>
+    <td><span class="badge ${r.statut === 'EN_ATTENTE' ? 'b-draft' : r.statut === 'PARTIEL' ? 'b-inprogress' : r.statut === 'COMPLET' ? 'b-completed' : 'b-cancelled'}">${r.statut}</span></td>
     <td style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</td>
     <td style="display:flex;gap:3px;flex-wrap:wrap">
-      ${r.statut !== 'COMPLET' && r.statut !== 'ANNULE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
-      ${!['CANCELLED', 'COMPLET'].includes(r.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+      ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+      ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR: complétez le précédent">⏸ Partiel</button>` : ''}
+      ${!['CANCELLED', 'COMPLET'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌ Annuler</button>` : ''}
       <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
       <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
     </td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 }
 
 // ── Page Loaders ───────────────────────────────────────────
