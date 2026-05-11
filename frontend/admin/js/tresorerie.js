@@ -219,6 +219,59 @@ function getTimeBasedBreakdown(items) {
 
 // ── LIST & CAPTURE ────────────────────────────────────────
 
+// ── APP NOTIFICATIONS ────────────────────────────────────────
+
+const tresorerieNotifications = {
+  items: [],
+  add: function(message, type = 'info', icon = '📌') {
+    const now = new Date();
+    const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const item = {
+      message,
+      type, // 'info', 'success', 'warning', 'error'
+      icon,
+      time,
+      id: Date.now()
+    };
+    this.items.unshift(item);
+    // Keep only last 50 notifications
+    if (this.items.length > 50) this.items.pop();
+    this.render();
+  },
+  render: function() {
+    const notifEl = $('tres-app-notifications');
+    if (!notifEl) return;
+    
+    if (this.items.length === 0) {
+      notifEl.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--green);">
+        <div style="font-size: 20px; margin-bottom: 8px;">✅</div>
+        <div style="font-size: 12px; font-family: 'IBM Plex Mono', monospace;">Tout est OK — Aucune alerte</div>
+      </div>`;
+      return;
+    }
+    
+    const levelColors = {
+      'success': { bg: 'rgba(76,175,80,.12)', border: 'rgba(76,175,80,.3)', text: '#4CAF50' },
+      'info': { bg: 'rgba(59,130,246,.1)', border: 'rgba(59,130,246,.25)', text: '#93C5FD' },
+      'warning': { bg: 'rgba(245,166,35,.12)', border: 'rgba(245,166,35,.3)', text: 'var(--accent)' },
+      'error': { bg: 'rgba(212,43,43,.12)', border: 'rgba(212,43,43,.3)', text: '#F87171' }
+    };
+    
+    notifEl.innerHTML = this.items.map(item => {
+      const colors = levelColors[item.type] || levelColors.info;
+      return `<div style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; 
+        border: 1px solid ${colors.border}; border-radius: 4px; margin-bottom: 8px; 
+        background: ${colors.bg}; border-left: 3px solid ${colors.border};">
+        <span style="font-size: 14px; flex-shrink: 0; margin-top: 2px;">${item.icon}</span>
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-size: 11px; color: ${colors.text}; font-weight: 600; margin-bottom: 2px;">${item.message}</div>
+          <div style="font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace;">${item.time}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+};
+
 // ── LIST & CAPTURE ────────────────────────────────────────
 
 async function loadTresorerieList(filterString = '') {
@@ -394,6 +447,11 @@ async function saveTresorerieItem() {
     });
     
     toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) - Status: ${statut} ✓`);
+    tresorerieNotifications.add(
+      `${type === 'CHEQUE' ? '🏦 Chèque' : '📄 Lettre'} créé(e) · ${numero} (${montant} TND)`,
+      'success',
+      type === 'CHEQUE' ? '🏦' : '📄'
+    );
     
     // Clear form
     $('tres-numero').value = '';
@@ -446,6 +504,11 @@ async function submitTresorerieItem(type, itemId) {
     const res = await api(endpoint, 'PUT', data);
     
     toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} soumis ✓`, 'ok');
+    tresorerieNotifications.add(
+      `✈️ ${type === 'cheque' ? 'Chèque' : 'Lettre'} soumis à la banque`,
+      'success',
+      '✈️'
+    );
     
     // Reload the list
     await loadTresorerieList();
@@ -475,6 +538,11 @@ async function revertTresorerieItemStatus(type, itemId) {
     const res = await api(endpoint, 'PUT', data);
     
     toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} annulé ✓`, 'ok');
+    tresorerieNotifications.add(
+      `↩️ Soumission annulée · ${type === 'cheque' ? 'Chèque' : 'Lettre'} revenu à REÇU`,
+      'warning',
+      '↩️'
+    );
     
     // Reload the list
     await loadTresorerieList();
@@ -554,6 +622,11 @@ async function markItemAsReceived(type, itemId) {
     });
     
     toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} marqué comme reçu ✓`, 'ok');
+    tresorerieNotifications.add(
+      `✅ ${type === 'cheque' ? 'Chèque' : 'Lettre'} encaissé avec succès`,
+      'success',
+      '✅'
+    );
     await loadTresorerieBatches();
     await loadTresorerieDashboard();
   } catch (e) {
@@ -592,6 +665,8 @@ async function loadTresorerieSettings() {
       console.log('Clients load optional:', e.message);
     }
     
+    // Render any existing notifications
+    tresorerieNotifications.render();
   } catch (e) {
     toast('Erreur config: ' + e.message, 'err');
   }
