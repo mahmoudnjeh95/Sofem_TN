@@ -160,8 +160,11 @@ async function confirmerReception(brId, brNumero) {
       </div>`;
 
     const qteCmd = parseFloat(ligne?.quantite || 0);
+    const brLigne = br.lignes?.[0];  // Get BR ligne data to check already-received qty
+    const qteDejaRecue = parseFloat(brLigne?.quantite_recue || 0);  // Check if partially received already
+    
     $('br-confirm-qte-cmd').value   = qteCmd;
-    $('br-confirm-qte-recue').value = 0;  // Start with 0 — user enters actual received quantity
+    $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;  // Show received qty if partial, else 0
     $('br-confirm-prix').value      = parseFloat(ligne?.prix_unitaire || 0);
     $('br-confirm-notes').value     = '';
     $('br-confirm-status').style.display = 'none';
