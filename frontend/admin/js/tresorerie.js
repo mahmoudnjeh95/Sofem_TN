@@ -144,6 +144,7 @@ async function loadTresorerieList(filterString = '') {
     // Add cheques
     (tresorerieState.cheques || []).forEach(c => {
       const canSubmit = c.statut && ['RECU', 'A_SOUMETTRE'].includes(c.statut);
+      const canRevert = c.statut && ['SOUMIS', 'ENCAISSE'].includes(c.statut);
       rows.push(`
         <tr>
           <td style="padding: 8px;">🏦 Chèque</td>
@@ -154,6 +155,7 @@ async function loadTresorerieList(filterString = '') {
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
             ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('cheque', ${c.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
+            ${canRevert ? `<button class="fbtn" onclick="revertTresorerieItemStatus('cheque', ${c.id})" title="Annuler soumission" style="color: var(--orange); font-size: 11px;">↩️</button>` : ''}
             <button class="fbtn" onclick="updateTresorerieItem('cheque', ${c.id})" title="Éditer" style="font-size: 11px;">✎</button>
             <button class="fbtn" onclick="deleteTresorerieItem('cheque', ${c.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
           </td>
@@ -164,6 +166,7 @@ async function loadTresorerieList(filterString = '') {
     // Add lettres
     (tresorerieState.lettres || []).forEach(l => {
       const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
+      const canRevert = l.statut && ['SOUMIS', 'ENCAISSE'].includes(l.statut);
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
@@ -174,6 +177,7 @@ async function loadTresorerieList(filterString = '') {
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
             ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('lettre', ${l.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
+            ${canRevert ? `<button class="fbtn" onclick="revertTresorerieItemStatus('lettre', ${l.id})" title="Annuler soumission" style="color: var(--orange); font-size: 11px;">↩️</button>` : ''}
             <button class="fbtn" onclick="updateTresorerieItem('lettre', ${l.id})" title="Éditer" style="font-size: 11px;">✎</button>
             <button class="fbtn" onclick="deleteTresorerieItem('lettre', ${l.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
           </td>
@@ -272,6 +276,32 @@ async function submitTresorerieItem(type, itemId) {
     const res = await api(endpoint, 'PUT', data);
     
     toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} soumis ✓`, 'ok');
+    
+    // Reload the list
+    await loadTresorerieList();
+    
+    // Also reload dashboard
+    await loadTresorerieDashboard();
+  } catch (e) {
+    toast(`Erreur: ${e.message}`, 'err');
+  }
+}
+
+async function revertTresorerieItemStatus(type, itemId) {
+  if (!confirm('Confirmer l\'annulation de la soumission ?')) return;
+  
+  try {
+    const endpoint = type === 'cheque' ? `/api/tresorerie/cheques/${itemId}` : `/api/tresorerie/lettres-change/${itemId}`;
+    
+    // Revert status back to RECU
+    const data = {
+      statut: 'RECU',
+      date_soumis: null
+    };
+    
+    const res = await api(endpoint, 'PUT', data);
+    
+    toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} annulé ✓`, 'ok');
     
     // Reload the list
     await loadTresorerieList();
