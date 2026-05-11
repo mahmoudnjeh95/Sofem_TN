@@ -140,6 +140,7 @@ async function loadTresorerieList(filterString = '') {
     
     // Add cheques
     (tresorerieState.cheques || []).forEach(c => {
+      const canSubmit = c.statut && ['RECU', 'A_SOUMETTRE'].includes(c.statut);
       rows.push(`
         <tr>
           <td style="padding: 8px;">🏦 Chèque</td>
@@ -148,7 +149,8 @@ async function loadTresorerieList(filterString = '') {
           <td style="padding: 8px; font-size: 10px;">${c.date_recu}</td>
           <td style="padding: 8px; font-size: 10px;">${c.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
-          <td style="padding: 8px; text-align: center;">
+          <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
+            ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('cheque', ${c.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
             <button class="fbtn" onclick="updateTresorerieItem('cheque', ${c.id})" title="Éditer" style="font-size: 11px;">✎</button>
             <button class="fbtn" onclick="deleteTresorerieItem('cheque', ${c.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
           </td>
@@ -158,6 +160,7 @@ async function loadTresorerieList(filterString = '') {
     
     // Add lettres
     (tresorerieState.lettres || []).forEach(l => {
+      const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
@@ -166,7 +169,8 @@ async function loadTresorerieList(filterString = '') {
           <td style="padding: 8px; font-size: 10px;">${l.date_recu}</td>
           <td style="padding: 8px; font-size: 10px;">${l.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
-          <td style="padding: 8px; text-align: center;">
+          <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
+            ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('lettre', ${l.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
             <button class="fbtn" onclick="updateTresorerieItem('lettre', ${l.id})" title="Éditer" style="font-size: 11px;">✎</button>
             <button class="fbtn" onclick="deleteTresorerieItem('lettre', ${l.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
           </td>
@@ -247,6 +251,33 @@ async function uploadTresorerieFile(fileInput) {
     statusEl.textContent = '✓ Fichier traité (OCR extraction à implémenter)';
     setTimeout(() => statusEl.style.display = 'none', 2000);
   }, 1000);
+}
+
+// ── SUBMIT INDIVIDUAL ITEM ────────────────────────────────
+
+async function submitTresorerieItem(type, itemId) {
+  try {
+    const endpoint = type === 'cheque' ? `/api/tresorerie/cheques/${itemId}` : `/api/tresorerie/lettres-change/${itemId}`;
+    const today = new Date().toISOString().split('T')[0];
+    
+    // Update status to SOUMIS and set date_soumis
+    const data = {
+      statut: 'SOUMIS',
+      date_soumis: today
+    };
+    
+    const res = await api(endpoint, 'PUT', data);
+    
+    toast(`${type === 'cheque' ? 'Chèque' : 'Lettre'} soumis ✓`, 'ok');
+    
+    // Reload the list
+    await loadTresorerieList();
+    
+    // Also reload dashboard
+    await loadTresorerieDashboard();
+  } catch (e) {
+    toast(`Erreur: ${e.message}`, 'err');
+  }
 }
 
 // ── BATCH SUBMISSIONS ──────────────────────────────────────
