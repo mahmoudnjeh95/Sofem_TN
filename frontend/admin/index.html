@@ -525,7 +525,6 @@
   <div class="tres-tabs-container">
     <button class="tres-tab-btn active" data-tab="tres-dashboard" onclick="switchTresorerieTab('dashboard')">📊 Tableau de Bord</button>
     <button class="tres-tab-btn" data-tab="tres-list" onclick="switchTresorerieTab('list')">📋 Chèques & Lettres</button>
-    <button class="tres-tab-btn" data-tab="tres-batch" onclick="switchTresorerieTab('batch')">📅 Soumissions</button>
     <button class="tres-tab-btn" data-tab="tres-settings" onclick="switchTresorerieTab('settings')">⚙️ Paramètres</button>
   </div>
 
@@ -660,33 +659,7 @@
     </div>
   </div>
 
-  <!-- TAB 3: BATCH SUBMISSIONS -->
-  <div id="tres-batch" class="tab-content" style="display: none;">
-
-    <div class="card mt">
-      <div style="font-weight: bold; margin-bottom: 15px;">📅 Historique des Soumissions</div>
-      <div style="overflow-x: auto;">
-        <table style="width: 100%; font-size: 11px;">
-          <thead style="background: var(--bg-alt);">
-            <tr>
-              <th style="padding: 8px; text-align: left;">N° Batch</th>
-              <th style="padding: 8px; text-align: left;">Items</th>
-              <th style="padding: 8px; text-align: left;">Montant</th>
-              <th style="padding: 8px; text-align: left;">Date Soumis</th>
-              <th style="padding: 8px; text-align: left;">Référence Banque</th>
-              <th style="padding: 8px; text-align: left;">Statut</th>
-              <th style="padding: 8px; text-align: center;">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="tres-batch-table">
-            <tr><td colspan="7" style="text-align: center; padding: 20px;"><div class="loading"><div class="spin"></div></div></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 4: SETTINGS -->
+  <!-- TAB 3: SETTINGS -->
   <div id="tres-settings" class="tab-content" style="display: none;">
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
       
