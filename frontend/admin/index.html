@@ -72,6 +72,10 @@
     <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
   </div>
   <div class="nav-group">
+    <div class="nav-lbl">Finance</div>
+    <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
+  </div>
+  <div class="nav-group">
     <div class="nav-lbl" style="color:#D42B2B">Data</div>
     <div class="nav-item" data-p="reports">📊 Rapports</div>
     <div class="nav-item" data-p="activity">📜 Activité</div>
@@ -466,10 +470,239 @@
   <div class="card mt"><div id="fournisseurs-table"></div></div>
 </div>
 
+<!-- TRÉSORERIE -->
+<div class="page" id="page-tresorerie">
+  <div class="ph">
+    <div><div class="ph-title">💼 TRÉSORERIE</div>
+    <div class="ph-sub">// CHÈQUES · LETTRES DE CHANGE · SOUHAITS DE PAIEMENT</div></div>
+  </div>
 
+  <!-- Tabbed Navigation -->
+  <div class="tabs-bar" style="margin: 15px 0; display: flex; gap: 10px; border-bottom: 2px solid var(--border); flex-wrap: wrap;">
+    <button class="tab-btn active" data-tab="tres-dashboard" onclick="switchTresorerieTab('dashboard')">📊 Tableau de Bord</button>
+    <button class="tab-btn" data-tab="tres-list" onclick="switchTresorerieTab('list')">📋 Chèques & Lettres</button>
+    <button class="tab-btn" data-tab="tres-batch" onclick="switchTresorerieTab('batch')">📅 Soumissions</button>
+    <button class="tab-btn" data-tab="tres-settings" onclick="switchTresorerieTab('settings')">⚙️ Paramètres</button>
+  </div>
 
+  <!-- TAB 1: DASHBOARD -->
+  <div id="tres-dashboard" class="tab-content active" style="display: block;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin-bottom: 20px;">
+      <!-- Card: À Soumettre -->
+      <div class="card" style="background: linear-gradient(135deg, #FFA500 0%, #FF8C00 100%); color: white; padding: 20px; border-radius: 8px;">
+        <div style="font-size: 12px; opacity: 0.9;">À Soumettre</div>
+        <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
+          <span id="dashboard-a-soumettre">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-a-soumettre" style="font-size: 20px;">0 TND</span>
+        </div>
+        <div style="font-size: 11px; opacity: 0.8;">Échéance dans <span id="dashboard-jours"></span> jours</div>
+      </div>
 
+      <!-- Card: Soumis -->
+      <div class="card" style="background: linear-gradient(135deg, #00BCD4 0%, #0097A7 100%); color: white; padding: 20px; border-radius: 8px;">
+        <div style="font-size: 12px; opacity: 0.9;">Soumis à la Banque</div>
+        <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
+          <span id="dashboard-soumis">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-soumis" style="font-size: 20px;">0 TND</span>
+        </div>
+        <div style="font-size: 11px; opacity: 0.8;">En cours de traitement</div>
+      </div>
 
+      <!-- Card: Encaissés -->
+      <div class="card" style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); color: white; padding: 20px; border-radius: 8px;">
+        <div style="font-size: 12px; opacity: 0.9;">Encaissés</div>
+        <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
+          <span id="dashboard-encaisse">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-encaisse" style="font-size: 20px;">0 TND</span>
+        </div>
+        <div style="font-size: 11px; opacity: 0.8;">Confirmée par la banque</div>
+      </div>
+    </div>
+
+    <div class="card mt">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <div style="font-weight: bold; font-size: 14px;">📌 Derniers Mouvements</div>
+        <button class="btn btn-ghost btn-sm" onclick="loadTresorerieDashboard()">↺ Actualiser</button>
+      </div>
+      <div id="dashboard-recent" style="font-size: 12px; color: var(--muted); max-height: 300px; overflow-y: auto;"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: LIST & CAPTURE -->
+  <div id="tres-list" class="tab-content" style="display: none;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+      <!-- Capture Form -->
+      <div class="card">
+        <div style="font-weight: bold; margin-bottom: 15px;">➕ Nouveau Chèque / Lettre de Change</div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <select id="tres-type" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+            <option value="CHEQUE">Chèque</option>
+            <option value="LETTRE">Lettre de Change</option>
+          </select>
+          <input type="text" id="tres-numero" placeholder="Numéro de chèque/référence" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          <input type="number" id="tres-montant" placeholder="Montant" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          <input type="date" id="tres-date" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          <input type="text" id="tres-banque" placeholder="Banque/Ordre de paiement" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          <input type="text" id="tres-notes" placeholder="Notes (optionnel)" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          <button class="btn" onclick="saveTresorerieItem()" style="background: var(--accent);">💾 Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- Photo Upload -->
+      <div class="card">
+        <div style="font-weight: bold; margin-bottom: 15px;">📱 Scan de Document</div>
+        <div style="border: 2px dashed var(--border); border-radius: 8px; padding: 30px; text-align: center; cursor: pointer; background: rgba(0,0,0,0.02);" 
+             ondrop="dropTresorerieFile(event)" ondragover="event.preventDefault(); this.style.background='rgba(0,0,0,0.05)';" 
+             ondragleave="this.style.background='rgba(0,0,0,0.02)'">
+          <input type="file" id="tres-file" accept="image/*" style="display: none;" onchange="uploadTresorerieFile(this)">
+          <div style="font-size: 32px; margin-bottom: 10px;">📸</div>
+          <div style="font-size: 12px; color: var(--muted);">Déposer une image ou <a href="#" onclick="$('tres-file').click(); return false;" style="color: var(--accent);">parcourir</a></div>
+          <div id="tres-upload-status" style="margin-top: 10px; font-size: 11px; color: var(--muted); display: none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- List of Items -->
+    <div class="card mt">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <div style="font-weight: bold;">📋 Liste</div>
+        <select id="tres-filter-statut" onchange="loadTresorerieList()" style="padding: 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
+          <option value="">— Tous —</option>
+          <option value="RECU">Reçu</option>
+          <option value="A_SOUMETTRE">À soumettre</option>
+          <option value="SOUMIS">Soumis</option>
+          <option value="ENCAISSE">Encaissé</option>
+        </select>
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; font-size: 11px;">
+          <thead style="background: var(--bg-alt);">
+            <tr>
+              <th style="padding: 8px; text-align: left;">Type</th>
+              <th style="padding: 8px; text-align: left;">N° / Ref</th>
+              <th style="padding: 8px; text-align: left;">Montant</th>
+              <th style="padding: 8px; text-align: left;">Date Reçu</th>
+              <th style="padding: 8px; text-align: left;">Banque</th>
+              <th style="padding: 8px; text-align: left;">Statut</th>
+              <th style="padding: 8px; text-align: center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tres-list-table">
+            <tr><td colspan="7" style="text-align: center; padding: 20px;"><div class="loading"><div class="spin"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: BATCH SUBMISSIONS -->
+  <div id="tres-batch" class="tab-content" style="display: none;">
+    <div class="card" style="margin-bottom: 15px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: end;">
+        <div>
+          <label style="font-size: 12px; color: var(--muted);">Date de soumission</label>
+          <input type="date" id="batch-date" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%;">
+        </div>
+        <div>
+          <label style="font-size: 12px; color: var(--muted);">Items à soumettre</label>
+          <select id="batch-items" multiple style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; min-height: 60px;">
+          </select>
+        </div>
+        <div>
+          <label style="font-size: 12px; color: var(--muted);">Montant total</label>
+          <input type="text" id="batch-montant" readonly style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-alt);">
+        </div>
+        <button class="btn" onclick="createBatch()" style="background: var(--accent);">✓ Créer Batch</button>
+      </div>
+    </div>
+
+    <div class="card mt">
+      <div style="font-weight: bold; margin-bottom: 15px;">📅 Historique des Soumissions</div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; font-size: 11px;">
+          <thead style="background: var(--bg-alt);">
+            <tr>
+              <th style="padding: 8px; text-align: left;">N° Batch</th>
+              <th style="padding: 8px; text-align: left;">Items</th>
+              <th style="padding: 8px; text-align: left;">Montant</th>
+              <th style="padding: 8px; text-align: left;">Date Soumis</th>
+              <th style="padding: 8px; text-align: left;">Référence Banque</th>
+              <th style="padding: 8px; text-align: left;">Statut</th>
+              <th style="padding: 8px; text-align: center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tres-batch-table">
+            <tr><td colspan="7" style="text-align: center; padding: 20px;"><div class="loading"><div class="spin"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: SETTINGS -->
+  <div id="tres-settings" class="tab-content" style="display: none;">
+    <div class="card">
+      <div style="font-weight: bold; margin-bottom: 20px; font-size: 14px;">⚙️ Configuration Trésorerie</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        
+        <!-- Notifications Section -->
+        <div style="border: 1px solid var(--border); border-radius: 8px; padding: 15px;">
+          <div style="font-weight: bold; margin-bottom: 15px; color: var(--accent);">🔔 Notifications</div>
+          
+          <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+            <input type="checkbox" id="config-email" onchange="updateTresorerieConfig()">
+            <span style="font-size: 12px;">✉️ Email notifications</span>
+          </label>
+          
+          <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px; cursor: pointer;">
+            <input type="checkbox" id="config-app" onchange="updateTresorerieConfig()">
+            <span style="font-size: 12px;">🔔 App notifications</span>
+          </label>
+
+          <div style="border-top: 1px solid var(--border); padding-top: 15px;">
+            <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px;">Jours avant soumission</label>
+            <input type="number" id="config-jours-soumission" min="1" max="30" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;" onchange="updateTresorerieConfig()">
+          </div>
+
+          <div style="margin-top: 15px;">
+            <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px;">Jours avant encaissement</label>
+            <input type="number" id="config-jours-encaissement" min="1" max="30" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;" onchange="updateTresorerieConfig()">
+          </div>
+        </div>
+
+        <!-- Roles & Currency Section -->
+        <div style="border: 1px solid var(--border); border-radius: 8px; padding: 15px;">
+          <div style="font-weight: bold; margin-bottom: 15px; color: var(--accent);">👥 Rôles & Devise</div>
+          
+          <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px;">Rôles à notifier (séparés par comma)</label>
+          <input type="text" id="config-roles" placeholder="FINANCE,ADMIN" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px; margin-bottom: 15px;" onchange="updateTresorerieConfig()">
+
+          <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px;">Devise principale</label>
+          <select id="config-devise" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px; margin-bottom: 15px;" onchange="updateTresorerieConfig()">
+            <option value="TND">TND - Dinar Tunisien</option>
+            <option value="EUR">EUR - Euro</option>
+            <option value="USD">USD - Dollar US</option>
+          </select>
+
+          <button class="btn" onclick="saveTresorerieConfig()" style="background: var(--green); width: 100%; margin-top: 10px;">✓ Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- OPERATION TYPES -->
+<div class="page" id="page-op-types">
+  <div class="ph">
+    <div><div class="ph-title">TYPES D'<span>OPÉRATIONS</span></div>
+    <div class="ph-sub">// CATALOGUE DES OPÉRATIONS DE PRODUCTION</div></div>
+    <button class="btn" onclick="openNewOpType()">+ Nouvelle Opération</button>
+  </div>
+  <div id="filter-bar-operations" class="card mt"></div>
+  <div class="sec">
+    <div class="tw"><table>
+      <thead><tr><th>Ordre</th><th>Nom</th><th>Description</th><th>Statut</th><th>Actions</th></tr></thead>
+      <tbody id="op-types-tb"><tr><td colspan="5"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
+    </table></div>
+  </div>
+</div>
 
 
 
@@ -1819,6 +2052,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js"></script>
 <script src="/admin/js/planning.js?v=2"></script>
 <script src="/admin/js/fournisseurs.js"></script>
+<script src="/admin/js/tresorerie.js"></script>
 <script src="/admin/js/users.js"></script>
 <script src="/admin/js/operation_types.js"></script>
 <script src="/admin/js/settings.js"></script>

@@ -1,0 +1,392 @@
+// ── TRÉSORERIE MODULE ──────────────────────────────────────
+
+let tresorerieState = {
+  currentTab: 'dashboard',
+  cheques: [],
+  lettres: [],
+  batches: [],
+  config: {}
+};
+
+// ── TAB SWITCHING ──────────────────────────────────────────
+
+function switchTresorerieTab(tab) {
+  tresorerieState.currentTab = tab;
+  
+  // Update tab buttons
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.remove('active');
+  });
+  event.target.closest('.tab-btn').classList.add('active');
+  
+  // Hide all tabs
+  document.querySelectorAll('.tab-content').forEach(el => {
+    el.style.display = 'none';
+  });
+  
+  // Show selected tab
+  const tabId = `tres-${tab}`;
+  const tabEl = document.getElementById(tabId);
+  if (tabEl) {
+    tabEl.style.display = 'block';
+    
+    // Load data for this tab
+    if (tab === 'dashboard') {
+      loadTresorerieDashboard();
+    } else if (tab === 'list') {
+      loadTresorerieList();
+    } else if (tab === 'batch') {
+      loadTresorerieBatches();
+    } else if (tab === 'settings') {
+      loadTresorerieSettings();
+    }
+  }
+}
+
+// ── DASHBOARD ──────────────────────────────────────────────
+
+async function loadTresorerieDashboard() {
+  try {
+    const data = await api('/api/tresorerie/dashboard');
+    const cheques = data.cheques || {};
+    const lettres = data.lettres || {};
+    const jours = data.jours_avant_soumission || 3;
+    
+    // Total items to submit (À soumettre)
+    const totalAsSoumettre = (cheques.a_soumettre || 0) + (lettres.a_soumettre || 0);
+    const montantAsSoumettre = parseFloat(cheques.montant_a_soumettre || 0) + parseFloat(lettres.montant_a_soumettre || 0);
+    
+    const soumis = (cheques.soumis || 0) + (lettres.soumis || 0);
+    const montantSoumis = parseFloat(cheques.montant_soumis || 0) + parseFloat(lettres.montant_soumis || 0);
+    
+    const encaisse = (cheques.encaisse || 0) + (lettres.encaisse || 0);
+    const montantEncaisse = parseFloat(cheques.montant_encaisse || 0) + parseFloat(lettres.montant_encaisse || 0);
+    
+    // Update cards
+    $('dashboard-a-soumettre').textContent = totalAsSoumettre;
+    $('dashboard-montant-a-soumettre').textContent = montantAsSoumettre.toFixed(3) + ' TND';
+    $('dashboard-jours').textContent = jours;
+    
+    $('dashboard-soumis').textContent = soumis;
+    $('dashboard-montant-soumis').textContent = montantSoumis.toFixed(3) + ' TND';
+    
+    $('dashboard-encaisse').textContent = encaisse;
+    $('dashboard-montant-encaisse').textContent = montantEncaisse.toFixed(3) + ' TND';
+    
+    // Recent activity
+    const recentEl = $('dashboard-recent');
+    const recent = [];
+    recent.push(`<div style="padding: 8px; border-bottom: 1px solid var(--border);">✓ ${totalAsSoumettre} chèques/lettres à soumettre (${montantAsSoumettre.toFixed(3)} TND)</div>`);
+    recent.push(`<div style="padding: 8px; border-bottom: 1px solid var(--border);">📤 ${soumis} en cours auprès de la banque</div>`);
+    recent.push(`<div style="padding: 8px;">✅ ${encaisse} encaissés avec succès</div>`);
+    recentEl.innerHTML = recent.join('');
+  } catch (e) {
+    toast('Erreur dashboard: ' + e.message, 'err');
+  }
+}
+
+// ── LIST & CAPTURE ────────────────────────────────────────
+
+async function loadTresorerieList() {
+  try {
+    const statut = $('tres-filter-statut')?.value || '';
+    const cheques = await api('/api/tresorerie/cheques' + (statut ? `?statut=${statut}` : ''));
+    const lettres = await api('/api/tresorerie/lettres-change' + (statut ? `?statut=${statut}` : ''));
+    
+    tresorerieState.cheques = cheques || [];
+    tresorerieState.lettres = lettres || [];
+    
+    const tableEl = $('tres-list-table');
+    const rows = [];
+    
+    // Add cheques
+    (tresorerieState.cheques || []).forEach(c => {
+      rows.push(`
+        <tr>
+          <td style="padding: 8px;">🏦 Chèque</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${c.numero}</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${c.date_recu}</td>
+          <td style="padding: 8px; font-size: 10px;">${c.banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
+          <td style="padding: 8px; text-align: center;">
+            <button class="fbtn" onclick="updateTresorerieItem('cheque', ${c.id})" title="Éditer" style="font-size: 11px;">✎</button>
+            <button class="fbtn" onclick="deleteTresorerieItem('cheque', ${c.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
+          </td>
+        </tr>
+      `);
+    });
+    
+    // Add lettres
+    (tresorerieState.lettres || []).forEach(l => {
+      rows.push(`
+        <tr>
+          <td style="padding: 8px;">📜 Lettre</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${l.numero}</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${l.date_recu}</td>
+          <td style="padding: 8px; font-size: 10px;">${l.banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
+          <td style="padding: 8px; text-align: center;">
+            <button class="fbtn" onclick="updateTresorerieItem('lettre', ${l.id})" title="Éditer" style="font-size: 11px;">✎</button>
+            <button class="fbtn" onclick="deleteTresorerieItem('lettre', ${l.id})" title="Supprimer" style="color: var(--red); font-size: 11px;">🗑</button>
+          </td>
+        </tr>
+      `);
+    });
+    
+    tableEl.innerHTML = rows.length === 0 
+      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun élément</td></tr>'
+      : rows.join('');
+  } catch (e) {
+    toast('Erreur chargement liste: ' + e.message, 'err');
+  }
+}
+
+function getBadgeClass(statut) {
+  const badges = {
+    'RECU': 'b-draft',
+    'A_SOUMETTRE': 'b-inprogress',
+    'SOUMIS': 'b-approved',
+    'ENCAISSE': 'b-completed',
+    'REFUSE': 'b-cancelled'
+  };
+  return badges[statut] || 'b-draft';
+}
+
+async function saveTresorerieItem() {
+  const type = $('tres-type').value;
+  const numero = $('tres-numero').value;
+  const montant = parseFloat($('tres-montant').value);
+  const date = $('tres-date').value;
+  const banque = $('tres-banque').value;
+  const notes = $('tres-notes').value;
+  
+  if (!numero || montant <= 0 || !date) {
+    toast('Remplissez: Numéro, Montant, Date', 'err');
+    return;
+  }
+  
+  try {
+    const endpoint = type === 'CHEQUE' ? '/api/tresorerie/cheques' : '/api/tresorerie/lettres-change';
+    const res = await api(endpoint, 'POST', {
+      numero, montant, date_recu: date, banque, notes, devise: 'TND'
+    });
+    
+    toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) ✓`);
+    
+    // Clear form
+    $('tres-numero').value = '';
+    $('tres-montant').value = '';
+    $('tres-date').value = '';
+    $('tres-banque').value = '';
+    $('tres-notes').value = '';
+    
+    loadTresorerieList();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+function dropTresorerieFile(event) {
+  event.preventDefault();
+  const files = event.dataTransfer.files;
+  if (files.length) uploadTresorerieFile(files[0]);
+}
+
+async function uploadTresorerieFile(fileInput) {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  
+  const statusEl = $('tres-upload-status');
+  statusEl.style.display = 'block';
+  statusEl.textContent = '📤 Upload en cours...';
+  
+  // TODO: Implement OCR extraction
+  // For now, just show the file was received
+  setTimeout(() => {
+    statusEl.textContent = '✓ Fichier traité (OCR extraction à implémenter)';
+    setTimeout(() => statusEl.style.display = 'none', 2000);
+  }, 1000);
+}
+
+// ── BATCH SUBMISSIONS ──────────────────────────────────────
+
+async function loadTresorerieBatches() {
+  try {
+    // Load pending items for batch creation
+    const cheques = await api('/api/tresorerie/cheques?statut=RECU');
+    const lettres = await api('/api/tresorerie/lettres-change?statut=RECU');
+    
+    const selectEl = $('batch-items');
+    selectEl.innerHTML = '';
+    
+    (cheques || []).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = `cheque-${c.id}`;
+      opt.textContent = `🏦 ${c.numero} — ${c.montant} TND`;
+      selectEl.appendChild(opt);
+    });
+    
+    (lettres || []).forEach(l => {
+      const opt = document.createElement('option');
+      opt.value = `lettre-${l.id}`;
+      opt.textContent = `📜 ${l.numero} — ${l.montant} TND`;
+      selectEl.appendChild(opt);
+    });
+    
+    // Load batch history
+    const batches = await api('/api/tresorerie/batches');
+    const tableEl = $('tres-batch-table');
+    const rows = [];
+    
+    (batches || []).forEach(b => {
+      rows.push(`
+        <tr>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${b.numero}</td>
+          <td style="padding: 8px; font-size: 10px;">Voir détails</td>
+          <td style="padding: 8px; font-weight: bold;">${b.montant_total} ${b.devise}</td>
+          <td style="padding: 8px; font-size: 10px;">${b.date_soumis}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${b.reference_banque || '—'}</td>
+          <td style="padding: 8px;"><span class="badge ${getBadgeClass(b.statut)}">${b.statut}</span></td>
+          <td style="padding: 8px; text-align: center;">
+            ${b.statut === 'PLANIFIE' ? `<button class="fbtn" onclick="submitBatch(${b.id})" title="Soumettre">✓</button>` : '—'}
+          </td>
+        </tr>
+      `);
+    });
+    
+    tableEl.innerHTML = rows.length === 0 
+      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun batch</td></tr>'
+      : rows.join('');
+  } catch (e) {
+    toast('Erreur batches: ' + e.message, 'err');
+  }
+}
+
+async function createBatch() {
+  const dateEl = $('batch-date');
+  const itemsEl = $('batch-items');
+  const date = dateEl?.value;
+  const selectedOptions = itemsEl?.selectedOptions || [];
+  
+  if (!date || selectedOptions.length === 0) {
+    toast('Sélectionnez: date et items', 'err');
+    return;
+  }
+  
+  try {
+    const cheque_ids = [];
+    const lettre_ids = [];
+    let montant_total = 0;
+    
+    for (let opt of selectedOptions) {
+      const val = opt.value;
+      const id = parseInt(val.split('-')[1]);
+      
+      if (val.startsWith('cheque-')) {
+        cheque_ids.push(id);
+        montant_total += parseFloat(opt.textContent.split('—')[1]);
+      } else {
+        lettre_ids.push(id);
+        montant_total += parseFloat(opt.textContent.split('—')[1]);
+      }
+    }
+    
+    const res = await api('/api/tresorerie/batches', 'POST', {
+      date_soumis: date,
+      montant_total,
+      devise: 'TND',
+      cheque_ids,
+      lettre_ids
+    });
+    
+    toast(`Batch créé ✓ — ${selectedOptions.length} items`);
+    loadTresorerieBatches();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+async function submitBatch(batchId) {
+  const refEl = prompt('Référence banque:');
+  if (!refEl) return;
+  
+  try {
+    await api(`/api/tresorerie/batches/${batchId}/submit`, 'PUT', {
+      date_soumis: new Date().toISOString().split('T')[0],
+      reference_banque: refEl
+    });
+    
+    toast('Batch soumis à la banque ✓');
+    loadTresorerieBatches();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+// ── SETTINGS ────────────────────────────────────────────────
+
+async function loadTresorerieSettings() {
+  try {
+    const config = await api('/api/tresorerie/config');
+    tresorerieState.config = config;
+    
+    $('config-email').checked = config.email_notification ?? true;
+    $('config-app').checked = config.app_notification ?? true;
+    $('config-jours-soumission').value = config.jours_avant_soumission ?? 3;
+    $('config-jours-encaissement').value = config.jours_avant_encaissement ?? 7;
+    $('config-roles').value = config.notification_roles ?? 'FINANCE,ADMIN';
+    $('config-devise').value = config.devise_principale ?? 'TND';
+  } catch (e) {
+    toast('Erreur config: ' + e.message, 'err');
+  }
+}
+
+async function saveTresorerieConfig() {
+  try {
+    const config = {
+      email_notification: $('config-email').checked,
+      app_notification: $('config-app').checked,
+      jours_avant_soumission: parseInt($('config-jours-soumission').value),
+      jours_avant_encaissement: parseInt($('config-jours-encaissement').value),
+      notification_roles: $('config-roles').value,
+      devise_principale: $('config-devise').value
+    };
+    
+    const res = await api('/api/tresorerie/config', 'PUT', config);
+    toast('Configuration enregistrée ✓');
+    tresorerieState.config = res;
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+function updateTresorerieConfig() {
+  // Auto-save on change
+  saveTresorerieConfig();
+}
+
+// ── UTILITIES ──────────────────────────────────────────────
+
+function updateTresorerieItem(type, id) {
+  toast('Édition — À implémenter', 'info');
+}
+
+function deleteTresorerieItem(type, id) {
+  if (!confirm('Êtes-vous sûr?')) return;
+  toast('Suppression — À implémenter', 'info');
+}
+
+// ── PAGE LOADER ────────────────────────────────────────────
+
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['tresorerie'] = () => {
+  console.log('[pageLoader-tresorerie] CALLED');
+  
+  // Initialize with first tab active
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  if (tabBtns.length > 0) {
+    tabBtns[0].click();
+  }
+};
