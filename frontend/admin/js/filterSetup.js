@@ -211,6 +211,9 @@ async function initializeAllFilters() {
   // SUPPLIERS Filters
   setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
 
+  // FINANCE Filters (Trésorerie)
+  setupModuleFilter('tresorerie', 'filter-bar-tresorerie', loadTresorerieList);
+
   console.log('[filterSetup] ✓ All filters initialized');
 }
 

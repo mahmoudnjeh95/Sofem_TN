@@ -549,7 +549,53 @@ const FILTER_CONFIGS = {
 
   // ============ CALENDAR (Calendrier) ============
 
-  calendar: []
+  calendar: [],
+
+  // ============ FINANCE (Trésorerie) ============
+
+  tresorerie: [
+    {
+      name: 'search',
+      type: 'text',
+      placeholder: 'N° chèque, référence, banque...',
+    },
+    {
+      name: 'type',
+      type: 'select',
+      label: 'Type',
+      options: [
+        { value: 'CHEQUE', label: '🏦 Chèque' },
+        { value: 'LETTRE', label: '📜 Lettre de Change' }
+      ]
+    },
+    {
+      name: 'statut',
+      type: 'select',
+      label: 'Statut',
+      options: [
+        { value: 'RECU', label: '📨 Reçu' },
+        { value: 'A_SOUMETTRE', label: '🟡 À Soumettre' },
+        { value: 'SOUMIS', label: '✈️ Soumis' },
+        { value: 'ENCAISSE', label: '✓ Encaissé' }
+      ]
+    },
+    {
+      name: 'client',
+      type: 'multiselect',
+      label: 'Client(s)',
+      options: []
+    },
+    {
+      name: 'montant_range',
+      type: 'numberrange',
+      label: 'Montant (DT)'
+    },
+    {
+      name: 'date_range',
+      type: 'daterange',
+      label: 'Date Reçu'
+    }
+  ]
 };
 
 // Helper function to get filter config for a module

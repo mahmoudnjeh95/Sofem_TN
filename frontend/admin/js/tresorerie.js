@@ -87,11 +87,28 @@ async function loadTresorerieDashboard() {
 
 // ── LIST & CAPTURE ────────────────────────────────────────
 
-async function loadTresorerieList() {
+// ── LIST & CAPTURE ────────────────────────────────────────
+
+async function loadTresorerieList(filterString = '') {
   try {
-    const statut = $('tres-filter-statut')?.value || '';
-    const cheques = await api('/api/tresorerie/cheques' + (statut ? `?statut=${statut}` : ''));
-    const lettres = await api('/api/tresorerie/lettres-change' + (statut ? `?statut=${statut}` : ''));
+    // Use filter string from filter bar if provided, otherwise fall back to statut filter
+    let queryParams = '';
+    
+    if (filterString) {
+      queryParams = filterString;
+    } else {
+      const statut = $('tres-filter-statut')?.value || '';
+      if (statut) {
+        queryParams = `statut=${statut}`;
+      }
+    }
+
+    // Construct the query string with '?' if params exist
+    const queryString = queryParams ? `?${queryParams}` : '';
+    
+    // Call backend API with filters
+    const cheques = await api('/api/tresorerie/cheques' + queryString);
+    const lettres = await api('/api/tresorerie/lettres-change' + queryString);
     
     tresorerieState.cheques = cheques || [];
     tresorerieState.lettres = lettres || [];
@@ -329,29 +346,80 @@ async function submitBatch(batchId) {
 
 async function loadTresorerieSettings() {
   try {
+    // Load config
     const config = await api('/api/tresorerie/config');
     tresorerieState.config = config;
     
+    // Notifications
     $('config-email').checked = config.email_notification ?? true;
     $('config-app').checked = config.app_notification ?? true;
     $('config-jours-soumission').value = config.jours_avant_soumission ?? 3;
     $('config-jours-encaissement').value = config.jours_avant_encaissement ?? 7;
+    
+    // Email configuration
+    $('config-email-primary').value = config.email_principal ?? '';
+    const additionalEmails = config.notification_emails ? config.notification_emails.join('; ') : '';
+    $('config-email-additional').value = additionalEmails;
+    
+    // System config
     $('config-roles').value = config.notification_roles ?? 'FINANCE,ADMIN';
     $('config-devise').value = config.devise_principale ?? 'TND';
+    $('config-rappel-jour').value = config.date_rappel_jour ?? 5;
+    
+    // Load clients for dropdown (if exists)
+    try {
+      loadTresorerieClients();
+    } catch (e) {
+      console.log('Clients load optional:', e.message);
+    }
+    
   } catch (e) {
     toast('Erreur config: ' + e.message, 'err');
   }
 }
 
+async function loadTresorerieClients() {
+  try {
+    const clients = await api('/api/clients');
+    if (clients && clients.length > 0) {
+      const select = $('tres-client');
+      if (select) {
+        select.innerHTML = '<option value="">-- Sélectionner un client --</option>';
+        clients.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = `${c.nom} (${c.contact || 'N/A'})`;
+          select.appendChild(opt);
+        });
+      }
+    }
+  } catch (e) {
+    console.log('Could not load clients:', e.message);
+  }
+}
+
 async function saveTresorerieConfig() {
   try {
+    // Parse additional emails
+    const additionalEmailsText = $('config-email-additional').value || '';
+    let additionalEmails = [];
+    if (additionalEmailsText.trim()) {
+      additionalEmails = additionalEmailsText
+        .split(';')
+        .map(e => e.trim())
+        .filter(e => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    }
+    
     const config = {
       email_notification: $('config-email').checked,
       app_notification: $('config-app').checked,
       jours_avant_soumission: parseInt($('config-jours-soumission').value),
       jours_avant_encaissement: parseInt($('config-jours-encaissement').value),
+      email_principal: $('config-email-primary').value,
+      notification_emails: additionalEmails,
       notification_roles: $('config-roles').value,
-      devise_principale: $('config-devise').value
+      devise_principale: $('config-devise').value,
+      rappel_jour: parseInt($('config-rappel-jour').value)
     };
     
     const res = await api('/api/tresorerie/config', 'PUT', config);

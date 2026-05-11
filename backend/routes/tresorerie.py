@@ -14,13 +14,51 @@ router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie"])
 # ── CHEQUES ────────────────────────────────────────────────────
 
 @router.get("/cheques", dependencies=[Depends(require_manager_or_admin)])
-def list_cheques(statut: Optional[str] = None, db=Depends(get_db)):
-    """List all cheques with optional status filter"""
-    query = "SELECT * FROM cheques ORDER BY date_recu DESC"
+def list_cheques(
+    statut: Optional[str] = None,
+    search: Optional[str] = None,
+    type: Optional[str] = None,
+    client: Optional[str] = None,
+    montant_range_min: Optional[float] = None,
+    montant_range_max: Optional[float] = None,
+    date_range_start: Optional[str] = None,
+    date_range_end: Optional[str] = None,
+    db=Depends(get_db)
+):
+    """List cheques with advanced filtering"""
+    query = "SELECT * FROM cheques WHERE 1=1"
     params = []
+    
     if statut:
-        query = "SELECT * FROM cheques WHERE statut=%s ORDER BY date_recu DESC"
-        params = [statut]
+        query += " AND statut=%s"
+        params.append(statut)
+    
+    if search:
+        query += " AND (numero ILIKE %s OR banque ILIKE %s)"
+        search_term = f"%{search}%"
+        params.extend([search_term, search_term])
+    
+    if client:
+        query += " AND client_id=%s"
+        params.append(client)
+    
+    if montant_range_min is not None:
+        query += " AND montant >= %s"
+        params.append(montant_range_min)
+    
+    if montant_range_max is not None:
+        query += " AND montant <= %s"
+        params.append(montant_range_max)
+    
+    if date_range_start:
+        query += " AND date_recu >= %s"
+        params.append(date_range_start)
+    
+    if date_range_end:
+        query += " AND date_recu <= %s"
+        params.append(date_range_end)
+    
+    query += " ORDER BY date_recu DESC"
     
     cheques = serialize(q(db, query, params))
     if cheques is None:
@@ -87,13 +125,51 @@ def update_cheque(cheque_id: int, data: dict, db=Depends(get_db)):
 # ── LETTRES DE CHANGE ──────────────────────────────────────────
 
 @router.get("/lettres-change", dependencies=[Depends(require_manager_or_admin)])
-def list_lettres(statut: Optional[str] = None, db=Depends(get_db)):
-    """List all bills of exchange"""
-    query = "SELECT * FROM lettres_change ORDER BY date_recu DESC"
+def list_lettres(
+    statut: Optional[str] = None,
+    search: Optional[str] = None,
+    type: Optional[str] = None,
+    client: Optional[str] = None,
+    montant_range_min: Optional[float] = None,
+    montant_range_max: Optional[float] = None,
+    date_range_start: Optional[str] = None,
+    date_range_end: Optional[str] = None,
+    db=Depends(get_db)
+):
+    """List bills of exchange with advanced filtering"""
+    query = "SELECT * FROM lettres_change WHERE 1=1"
     params = []
+    
     if statut:
-        query = "SELECT * FROM lettres_change WHERE statut=%s ORDER BY date_recu DESC"
-        params = [statut]
+        query += " AND statut=%s"
+        params.append(statut)
+    
+    if search:
+        query += " AND (numero ILIKE %s OR banque ILIKE %s)"
+        search_term = f"%{search}%"
+        params.extend([search_term, search_term])
+    
+    if client:
+        query += " AND client_id=%s"
+        params.append(client)
+    
+    if montant_range_min is not None:
+        query += " AND montant >= %s"
+        params.append(montant_range_min)
+    
+    if montant_range_max is not None:
+        query += " AND montant <= %s"
+        params.append(montant_range_max)
+    
+    if date_range_start:
+        query += " AND date_recu >= %s"
+        params.append(date_range_start)
+    
+    if date_range_end:
+        query += " AND date_recu <= %s"
+        params.append(date_range_end)
+    
+    query += " ORDER BY date_recu DESC"
     
     lettres = serialize(q(db, query, params))
     if lettres is None:
@@ -328,16 +404,26 @@ def update_config(data: dict, db=Depends(get_db)):
         app_notification = data.get('app_notification', True)
         notification_roles = data.get('notification_roles', 'FINANCE,ADMIN')
         devise_principale = data.get('devise_principale', 'TND')
+        email_principal = data.get('email_principal', '')
+        notification_emails = data.get('notification_emails', [])
+        rappel_jour = data.get('rappel_jour', 5)
+        
+        # Convert notification_emails to JSON
+        import json
+        notification_emails_json = json.dumps(notification_emails)
         
         exe(db, """
             UPDATE tresorerie_config 
             SET jours_avant_soumission=%s, jours_avant_encaissement=%s, 
                 email_notification=%s, app_notification=%s, 
                 notification_roles=%s, devise_principale=%s,
+                email_principal=%s, notification_emails=%s,
+                date_rappel_jour=%s,
                 updated_at=CURRENT_TIMESTAMP
             WHERE id=1
         """, (jours_avant_soumission, jours_avant_encaissement, email_notification, 
-              app_notification, notification_roles, devise_principale))
+              app_notification, notification_roles, devise_principale, 
+              email_principal, notification_emails_json, rappel_jour))
         
         config = q(db, "SELECT * FROM tresorerie_config WHERE id=1", fetch_one=True)
         logger.info("Trésorerie config updated")
