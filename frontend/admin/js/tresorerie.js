@@ -350,16 +350,21 @@ async function loadTresorerieList(filterString = '') {
     const tableEl = $('tres-list-table');
     const rows = [];
     
+    // Load jours_avant_soumission for calculations
+    const config = await api('/api/tresorerie/config');
+    const joursAvant = config?.jours_avant_soumission || 3;
+    
     // Add cheques
     (tresorerieState.cheques || []).forEach(c => {
       const canSubmit = c.statut && ['RECU', 'A_SOUMETTRE'].includes(c.statut);
       const canRevert = c.statut && ['SOUMIS', 'ENCAISSE'].includes(c.statut);
+      const dueDate = calculateDueDate(c.date_recu, joursAvant);
       rows.push(`
         <tr>
           <td style="padding: 8px;">🏦 Chèque</td>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${c.numero}</td>
           <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.date_recu}</td>
+          <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
           <td style="padding: 8px; font-size: 10px;">${c.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
@@ -376,12 +381,13 @@ async function loadTresorerieList(filterString = '') {
     (tresorerieState.lettres || []).forEach(l => {
       const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
       const canRevert = l.statut && ['SOUMIS', 'ENCAISSE'].includes(l.statut);
+      const dueDate = calculateDueDate(l.date_recu, joursAvant);
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${l.numero}</td>
           <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${l.date_recu}</td>
+          <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
           <td style="padding: 8px; font-size: 10px;">${l.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
@@ -449,6 +455,20 @@ function getBadgeClass(statut) {
     'REFUSE': 'b-cancelled'
   };
   return badges[statut] || 'b-draft';
+}
+
+// Calculate due date (date_recu + jours_avant_soumission)
+function calculateDueDate(dateRecu, joursAvant = 3) {
+  let date = new Date(dateRecu);
+  if (isNaN(date.getTime())) {
+    const parts = dateRecu.split('/');
+    if (parts.length === 3) {
+      date = new Date(parts[2], parts[1] - 1, parts[0]);
+    }
+  }
+  if (isNaN(date.getTime())) return dateRecu;
+  date.setDate(date.getDate() + joursAvant);
+  return date.toISOString().split('T')[0];
 }
 
 async function saveTresorerieItem() {
