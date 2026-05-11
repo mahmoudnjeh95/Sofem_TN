@@ -161,7 +161,7 @@ async function confirmerReception(brId, brNumero) {
 
     const qteCmd = parseFloat(ligne?.quantite || 0);
     $('br-confirm-qte-cmd').value   = qteCmd;
-    $('br-confirm-qte-recue').value = qteCmd;
+    $('br-confirm-qte-recue').value = 0;  // Start with 0 — user enters actual received quantity
     $('br-confirm-prix').value      = parseFloat(ligne?.prix_unitaire || 0);
     $('br-confirm-notes').value     = '';
     $('br-confirm-status').style.display = 'none';
