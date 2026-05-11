@@ -318,6 +318,17 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             quantite_requise=round(float(b.quantite_requise) * data.quantite, 6)
         ) for b in bom_src]
 
+    # ── SAVE BOM TO of_bom TABLE ──
+    # This allows the detail modal to display materials correctly
+    for bom_item in bom_src:
+        if bom_item.materiau_id:
+            exe(db, """
+                INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (of_id, materiau_id) DO UPDATE
+                SET quantite_planifiee = EXCLUDED.quantite_planifiee
+            """, (of_id, bom_item.materiau_id, bom_item.quantite_requise))
+
     # Auto BL — race-free numbering
     bl_numero = None
     try:
