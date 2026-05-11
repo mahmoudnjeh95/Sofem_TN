@@ -96,6 +96,15 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
             da_qty = round(shortfall * 1.2 + minimum, 3)
             urgence = "URGENT" if shortfall > stock * 0.5 else "NORMAL"
 
+            # Check if DA already exists for this OF/material combination
+            existing_da = q(db, """
+                SELECT id FROM demandes_achat 
+                WHERE of_id = %s AND materiau_id = %s AND statut != 'CANCELLED'
+                LIMIT 1
+            """, (of_id, mat.get("id")), fetch_one=True)
+            if existing_da:
+                continue  # Skip if DA already exists for this material
+
             # Race-free DA numbering: insert with temp, finalize with id
             tmp = temp_numero("DA", db)
             da_row = q(db, """
