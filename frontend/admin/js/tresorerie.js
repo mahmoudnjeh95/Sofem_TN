@@ -107,6 +107,33 @@ async function loadTresorerieDashboard() {
     $('dashboard-encaisse').textContent = encaisse;
     $('dashboard-montant-encaisse').textContent = montantEncaisse.toFixed(3) + ' TND';
     
+    // Get time-based breakdown
+    const allItems = [...(allCheques || []), ...(allLettres || [])];
+    const timeBreakdown = getTimeBasedBreakdown(allItems);
+    
+    // Update time-based section
+    const timeEl = $('dashboard-time-breakdown');
+    if (timeEl) {
+      let html = '';
+      html += `<div style="margin-bottom: 15px;"><strong>📅 À Faire par Période</strong></div>`;
+      
+      for (const [period, stats] of Object.entries(timeBreakdown)) {
+        const { a_soumettre, soumis, encaisse, montant_a_soumettre } = stats;
+        html += `
+          <div style="padding: 10px; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 8px; background: var(--bg-alt);">
+            <div style="font-weight: bold; margin-bottom: 6px;">${period}</div>
+            <div style="font-size: 11px; color: var(--muted);">
+              <div>🔴 À Soumettre: ${a_soumettre} items (${montant_a_soumettre.toFixed(3)} TND)</div>
+              <div>🟡 Soumis: ${soumis} items</div>
+              <div>🟢 Encaissé: ${encaisse} items</div>
+            </div>
+          </div>
+        `;
+      }
+      
+      timeEl.innerHTML = html;
+    }
+    
     // Recent activity
     const recentEl = $('dashboard-recent');
     const recent = [];
@@ -117,6 +144,77 @@ async function loadTresorerieDashboard() {
   } catch (e) {
     toast('Erreur dashboard: ' + e.message, 'err');
   }
+}
+
+// Helper function to calculate time-based breakdown
+function getTimeBasedBreakdown(items) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  
+  const getPeriodStart = (days) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() - days);
+    return d;
+  };
+  
+  const periodRanges = {
+    '🔴 AUJOURD\'HUI': { start: today, end: new Date(today.getTime() + 86400000) },
+    '🟠 CETTE SEMAINE': { start: getPeriodStart(7), end: today },
+    '🟡 CE MOIS': { start: getPeriodStart(30), end: getPeriodStart(7) },
+    '🟢 PLUS TARD': { start: new Date(0), end: getPeriodStart(30) }
+  };
+  
+  const breakdown = {};
+  
+  for (const [period, range] of Object.entries(periodRanges)) {
+    breakdown[period] = {
+      a_soumettre: 0,
+      soumis: 0,
+      encaisse: 0,
+      montant_a_soumettre: 0
+    };
+  }
+  
+  items.forEach(item => {
+    if (!item.date_recu) return;
+    
+    // Parse date (format could be DD/MM/YYYY or YYYY-MM-DD)
+    let itemDate = new Date(item.date_recu);
+    if (isNaN(itemDate.getTime())) {
+      const parts = item.date_recu.split('/');
+      if (parts.length === 3) {
+        itemDate = new Date(parts[2], parts[1] - 1, parts[0]);
+      }
+    }
+    
+    if (isNaN(itemDate.getTime())) return;
+    
+    itemDate.setHours(0, 0, 0, 0);
+    
+    // Determine which period this item belongs to
+    let period = null;
+    for (const [p, range] of Object.entries(periodRanges)) {
+      if (itemDate >= range.start && itemDate <= range.end) {
+        period = p;
+        break;
+      }
+    }
+    
+    if (!period) period = '🟢 PLUS TARD'; // Default to later if date is old
+    
+    // Count by status
+    const status = (item.statut || 'RECU').toUpperCase();
+    if (status === 'A_SOUMETTRE') {
+      breakdown[period].a_soumettre++;
+      breakdown[period].montant_a_soumettre += parseFloat(item.montant || 0);
+    } else if (status === 'SOUMIS') {
+      breakdown[period].soumis++;
+    } else if (status === 'ENCAISSE') {
+      breakdown[period].encaisse++;
+    }
+  });
+  
+  return breakdown;
 }
 
 // ── LIST & CAPTURE ────────────────────────────────────────
