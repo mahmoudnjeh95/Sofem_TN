@@ -400,13 +400,14 @@ def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
         date_encaisse = data.get('date_encaisse', datetime.now().date())
         
         if statut == 'ENCAISSE':
+            # Update batch status only (batch table has no date_encaisse column)
             exe(db, """
                 UPDATE batch_soumissions 
-                SET statut='ENCAISSE', date_encaisse=%s
+                SET statut='ENCAISSE'
                 WHERE id=%s
-            """, (date_encaisse, batch_id))
+            """, (batch_id,))
             
-            # Update all items in batch to ENCAISSE
+            # Update all items in batch to ENCAISSE with date
             items = q(db, """
                 SELECT cheque_id, lettre_id FROM batch_items WHERE batch_id=%s
             """, (batch_id,))
