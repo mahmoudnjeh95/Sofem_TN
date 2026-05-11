@@ -50,6 +50,7 @@ function switchTresorerieTab(tab) {
       loadTresorerieBatches();
     } else if (tab === 'settings') {
       loadTresorerieSettings();
+      loadTresorerieActivityHistory();
     }
   } else {
     console.error(`[Tresorerie] Tab element not found: ${tabId}`);
@@ -261,6 +262,14 @@ function getTimeBasedBreakdown(items) {
 // ── LIST & CAPTURE ────────────────────────────────────────
 
 // ── APP NOTIFICATIONS ────────────────────────────────────────
+
+// ISO 9001 Compliant Activity Logging
+function logTresorerieActivity(action, itemType, itemId, itemNumber, details) {
+  const user = localStorage.getItem('user_nom') || 'Unknown';
+  const message = `${user} • ${action} • ${itemType} ${itemNumber} • ${details}`;
+  
+  logActivity(action, `TRESORERIE_${itemType}`, itemId, message);
+}
 
 const tresorerieNotifications = {
   items: [],
@@ -513,6 +522,13 @@ async function saveTresorerieItem() {
       'success',
       type === 'CHEQUE' ? '🏦' : '📄'
     );
+    logTresorerieActivity(
+      'TRESORERIE_CREATE',
+      type === 'CHEQUE' ? 'CHEQUE' : 'LETTRE',
+      res.id || null,
+      numero,
+      `Montant: ${montant} TND | Banque: ${banque} | Statut: ${statut}`
+    );
     
     // Clear form
     $('tres-numero').value = '';
@@ -570,6 +586,13 @@ async function submitTresorerieItem(type, itemId) {
       'success',
       '✈️'
     );
+    logTresorerieActivity(
+      'TRESORERIE_SUBMIT',
+      type === 'cheque' ? 'CHEQUE' : 'LETTRE',
+      itemId,
+      itemId,
+      `Soumission à la banque | Date: ${today}`
+    );
     
     // Reload the list
     await loadTresorerieList();
@@ -603,6 +626,13 @@ async function revertTresorerieItemStatus(type, itemId) {
       `↩️ Soumission annulée · ${type === 'cheque' ? 'Chèque' : 'Lettre'} revenu à REÇU`,
       'warning',
       '↩️'
+    );
+    logTresorerieActivity(
+      'TRESORERIE_REVERT',
+      type === 'cheque' ? 'CHEQUE' : 'LETTRE',
+      itemId,
+      itemId,
+      `Soumission annulée - Retour à REÇU`
     );
     
     // Reload the list
@@ -688,6 +718,13 @@ async function markItemAsReceived(type, itemId) {
       'success',
       '✅'
     );
+    logTresorerieActivity(
+      'TRESORERIE_CONFIRM',
+      type === 'cheque' ? 'CHEQUE' : 'LETTRE',
+      itemId,
+      itemId,
+      `Encaissement confirmé | Date: ${today}`
+    );
     await loadTresorerieBatches();
     await loadTresorerieDashboard();
   } catch (e) {
@@ -719,7 +756,84 @@ async function loadTresorerieSettings() {
     $('config-devise').value = config.devise_principale ?? 'TND';
     $('config-rappel-jour').value = config.date_rappel_jour ?? 5;
     
-    // Load clients for dropdown (if exists)
+    async function loadTresorerieActivityHistory() {
+  try {
+    // Fetch activity log filtered by tresorerie actions
+    const activity = await api('/api/notifications/activity?limit=50');
+    
+    if (!activity || activity.length === 0) {
+      $('tres-activity-history').innerHTML = `
+        <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--muted);">
+          Aucune activité Trésorerie
+        </td></tr>
+      `;
+      return;
+    }
+    
+    // Filter for tresorerie activities only
+    const tresorerieActivities = activity.filter(a => 
+      a.action && (
+        a.action.includes('TRESORERIE') ||
+        a.action.includes('CREATE') ||
+        a.action.includes('SUBMIT') ||
+        a.action.includes('CONFIRM') ||
+        a.action.includes('REVERT')
+      )
+    );
+    
+    if (tresorerieActivities.length === 0) {
+      $('tres-activity-history').innerHTML = `
+        <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--muted);">
+          Aucune activité Trésorerie
+        </td></tr>
+      `;
+      return;
+    }
+    
+    const rows = tresorerieActivities.slice(0, 20).map(a => {
+      const date = new Date(a.created_at).toLocaleString('fr-FR');
+      const user = a.user_nom || a.user_email || 'Système';
+      const actionIcon = {
+        'TRESORERIE_CREATE': '✏️',
+        'TRESORERIE_SUBMIT': '✈️',
+        'TRESORERIE_CONFIRM': '✅',
+        'TRESORERIE_REVERT': '↩️'
+      }[a.action] || '📝';
+      
+      const actionLabel = {
+        'TRESORERIE_CREATE': 'Créé',
+        'TRESORERIE_SUBMIT': 'Soumis',
+        'TRESORERIE_CONFIRM': 'Confirmé',
+        'TRESORERIE_REVERT': 'Annulé'
+      }[a.action] || a.action;
+      
+      return `
+        <tr style="border-bottom: 1px solid var(--border); hover-background: var(--bg-alt);">
+          <td style="padding: 8px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; font-size: 9px;">${date}</td>
+          <td style="padding: 8px;"><span style="font-weight: 600; color: var(--accent);">${actionIcon} ${actionLabel}</span></td>
+          <td style="padding: 8px; color: var(--muted); font-size: 10px;">${user}</td>
+          <td style="padding: 8px; color: var(--muted); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${a.detail}">${a.detail || '—'}</td>
+        </tr>
+      `;
+    }).join('');
+    
+    $('tres-activity-history').innerHTML = rows || `
+      <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--muted);">
+        Aucune activité
+      </td></tr>
+    `;
+    
+  } catch (e) {
+    console.error('Activity history error:', e);
+    $('tres-activity-history').innerHTML = `
+      <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--red);">
+        Erreur: ${e.message}
+      </td></tr>
+    `;
+  }
+}
+
+// Load on settings tab open
     try {
       loadTresorerieClients();
     } catch (e) {

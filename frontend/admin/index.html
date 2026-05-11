@@ -772,6 +772,29 @@
           ✓ Enregistrer Configuration
         </button>
       </div>
+
+      <!-- ISO 9001 Activity History -->
+      <div class="card mt">
+        <div style="font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; justify-content: space-between;">
+          <span>📜 Historique Activité ISO 9001</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadTresorerieActivityHistory()">↺ Actualiser</button>
+        </div>
+        <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
+          <table style="width: 100%; font-size: 10px; border-collapse: collapse;">
+            <thead style="position: sticky; top: 0; background: var(--bg-alt);">
+              <tr>
+                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Date/Heure</th>
+                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Action</th>
+                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Utilisateur</th>
+                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Détails</th>
+              </tr>
+            </thead>
+            <tbody id="tres-activity-history" style="background: var(--bg);">
+              <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--muted);">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </div>
