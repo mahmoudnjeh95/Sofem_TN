@@ -4,9 +4,8 @@ Trésorerie module - Manage cheques, bills of exchange, and financial tracking
 from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime, timedelta
 from typing import Optional, List
-from backend.database import get_db
-from backend.auth import require_manager_or_admin, get_current_user
-from backend.utils import q, exe, serialize, temp_numero, finalize_number
+from database import get_db, q, exe, serialize, temp_numero, finalize_number
+from auth import require_manager_or_admin, get_current_user
 import logging
 
 logger = logging.getLogger(__name__)
