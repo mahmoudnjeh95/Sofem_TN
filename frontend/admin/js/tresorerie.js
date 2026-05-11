@@ -45,6 +45,7 @@ function switchTresorerieTab(tab) {
       loadTresorerieDashboard();
     } else if (tab === 'list') {
       loadTresorerieList();
+      loadTresorerieClients();  // Load clients for dropdown
     } else if (tab === 'batch') {
       loadTresorerieBatches();
     } else if (tab === 'settings') {
@@ -60,6 +61,8 @@ async function loadTresoreriePage() {
   try {
     // Initialize dashboard on page load
     await loadTresorerieDashboard();
+    // Load clients for capture form dropdowns
+    await loadTresorerieClients();
   } catch (e) {
     console.error('[Tresorerie] Page load error:', e);
   }
@@ -507,8 +510,8 @@ window.pageLoaders['tresorerie'] = async () => {
   
   try {
     // Initialize dashboard tab
-    await loadTresorerieDashboard();
-    
+    await loadTresorerieDashboard();    // Pre-load clients for the capture form dropdown
+    await loadTresorerieClients();    
     // Activate first tab button
     const tabBtns = document.querySelectorAll('.tres-tab-btn');
     if (tabBtns.length > 0) {
