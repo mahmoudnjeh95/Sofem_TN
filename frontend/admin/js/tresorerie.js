@@ -572,14 +572,28 @@ async function uploadTresorerieFile(fileInput) {
     const formData = new FormData();
     formData.append('file', file);
     
-    // Call backend OCR endpoint
-    const response = await fetch('/api/tresorerie/extract-scan', {
+    // Get auth token from localStorage
+    const token = localStorage.getItem('token');
+    if (!token) {
+      throw new Error('Non authentifié. Veuillez vous connecter.');
+    }
+    
+    // Call backend OCR endpoint with proper authentication
+    const response = await fetch(API + '/api/tresorerie/extract-scan', {
       method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`
+        // Don't set Content-Type - let browser set it for FormData
+      },
       body: formData
     });
     
+    if (response.status === 401) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    
     if (!response.ok) {
-      const error = await response.json();
+      const error = await response.json().catch(() => ({ detail: response.statusText }));
       throw new Error(error.detail || 'Erreur OCR');
     }
     
