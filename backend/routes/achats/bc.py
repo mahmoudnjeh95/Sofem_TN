@@ -16,6 +16,7 @@ import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
 from routes.of.of_completed import get_of_completed
@@ -316,8 +317,14 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     # Header
     c.setFillColor(DARK); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-40*2.835, W, 2*2.835, fill=1, stroke=0)
-    c.setFillColor(RED);  c.roundRect(15*2.835, H-32*2.835, 22*2.835, 22*2.835, 4, fill=1, stroke=0)
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18); c.drawCentredString(26*2.835, H-24*2.835, "S")
+    # Logo
+    import os as _os
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
+    if _os.path.exists(_logo_path):
+        c.drawImage(_IR(_logo_path), 12*2.835, H-33*2.835, 24*2.835, 24*2.835, preserveAspectRatio=True, mask='auto')
+    else:
+        c.setFillColor(RED);  c.roundRect(15*2.835, H-32*2.835, 22*2.835, 22*2.835, 4, fill=1, stroke=0)
+        c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18); c.drawCentredString(26*2.835, H-24*2.835, "S")
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawString(42*2.835, H-22*2.835, S_NOM)
     c.setFillColor(RED);   c.setFont("Helvetica", 7);       c.drawString(42*2.835, H-27*2.835, S_TAG)
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7)

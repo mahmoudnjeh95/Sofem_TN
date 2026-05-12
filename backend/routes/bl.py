@@ -188,7 +188,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(RED);  c.rect(0, H-40*2.835, W, 2*2.835, fill=1, stroke=0)
     # ── Company logo ──────────────────────────────────────
     import os as _os
-    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "static", "logo.png")
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "frontend", "images", "sofem-logo.png")
     if _os.path.exists(_logo_path):
         c.drawImage(_IR(_logo_path), 12*2.835, H-33*2.835, 24*2.835, 24*2.835,
                     preserveAspectRatio=True, mask='auto')

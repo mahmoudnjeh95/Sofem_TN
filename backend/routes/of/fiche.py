@@ -146,7 +146,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(RED);  c.rect(0, H-37*mm, W, 2*mm, fill=1, stroke=0)
     # Logo box
     import os as _os
-    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "static", "logo.png")
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
     if _os.path.exists(_logo_path):
         c.drawImage(_IR(_logo_path), 10*mm, H-31*mm, 22*mm, 22*mm,
                     preserveAspectRatio=True, mask='auto')
