@@ -8,7 +8,7 @@ from database import get_db, q, exe, serialize, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 import logging
 import re
-import pytesseract
+import easyocr
 from PIL import Image
 import io
 from pathlib import Path
@@ -515,19 +515,43 @@ def mark_notification_read(notif_id: int, db=Depends(get_db)):
 
 # ── OCR DOCUMENT EXTRACTION ────────────────────────────────────
 
+# Initialize EasyOCR reader (lazy loading for performance)
+_ocr_reader = None
+
+def get_ocr_reader():
+    """Get or initialize EasyOCR reader (lazy loading)"""
+    global _ocr_reader
+    if _ocr_reader is None:
+        logger.info("Initializing EasyOCR reader (first time - may take 30-60 seconds)")
+        _ocr_reader = easyocr.Reader(['fr', 'ar'], gpu=False)  # Multi-language support
+    return _ocr_reader
+
 def extract_ocr_text(image_data: bytes) -> str:
-    """Extract text from image using Tesseract OCR"""
+    """Extract text from image using EasyOCR"""
     try:
         img = Image.open(io.BytesIO(image_data))
         # Convert to RGB if necessary
         if img.mode != 'RGB':
             img = img.convert('RGB')
-        # Extract text
-        text = pytesseract.image_to_string(img, lang='fra+ara')
+        
+        # Resize large images to reduce processing time (max 2000px)
+        max_size = 2000
+        if img.width > max_size or img.height > max_size:
+            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        
+        # Extract text using EasyOCR
+        reader = get_ocr_reader()
+        results = reader.readtext(img, detail=0)  # detail=0 returns only text
+        
+        # Combine results into single string
+        text = '\n'.join(results)
+        logger.info(f"OCR extraction complete. Text length: {len(text)} chars")
         return text
+        
     except Exception as e:
         logger.error(f"OCR extraction error: {e}")
         raise HTTPException(500, f"Erreur lors de l'extraction OCR: {str(e)}")
+
 
 
 def parse_extracted_text(text: str) -> dict:
