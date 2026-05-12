@@ -526,38 +526,67 @@ def get_ocr_reader():
         try:
             # Use exact language configuration that EasyOCR recommends for Arabic support
             # Arabic requires specific language companions
+            import time
+            start = time.time()
             _ocr_reader = easyocr.Reader(['en', 'fr'], gpu=False)
+            elapsed = time.time() - start
+            logger.info(f"✅ OCR reader initialized in {elapsed:.2f}s")
         except Exception as e:
             logger.error(f"Failed to initialize English+French OCR: {e}")
             logger.info("Retrying with English only...")
-            _ocr_reader = easyocr.Reader(['en'], gpu=False)
+            try:
+                import time
+                start = time.time()
+                _ocr_reader = easyocr.Reader(['en'], gpu=False)
+                elapsed = time.time() - start
+                logger.info(f"✅ OCR reader (English) initialized in {elapsed:.2f}s")
+            except Exception as e2:
+                logger.critical(f"Failed to initialize even English OCR: {e2}")
+                raise HTTPException(500, "OCR service unavailable. Please try again later.")
     return _ocr_reader
 
 def extract_ocr_text(image_data: bytes) -> str:
     """Extract text from image using EasyOCR"""
+    import time
     try:
+        start_time = time.time()
+        logger.info(f"Starting OCR extraction. File size: {len(image_data)} bytes")
+        
+        # Parse image
+        parse_start = time.time()
         img = Image.open(io.BytesIO(image_data))
-        # Convert to RGB if necessary
         if img.mode != 'RGB':
             img = img.convert('RGB')
+        logger.info(f"Image parsed in {time.time() - parse_start:.2f}s. Dimensions: {img.width}x{img.height}")
         
         # Resize large images to reduce processing time (max 2000px)
         max_size = 2000
         if img.width > max_size or img.height > max_size:
+            resize_start = time.time()
             img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+            logger.info(f"Image resized in {time.time() - resize_start:.2f}s to {img.width}x{img.height}")
         
         # Extract text using EasyOCR
         reader = get_ocr_reader()
+        ocr_start = time.time()
+        logger.info("Starting EasyOCR text extraction...")
         results = reader.readtext(img, detail=0)  # detail=0 returns only text
+        logger.info(f"✅ EasyOCR completed in {time.time() - ocr_start:.2f}s. Text lines: {len(results)}")
         
         # Combine results into single string
         text = '\n'.join(results)
-        logger.info(f"OCR extraction complete. Text length: {len(text)} chars")
+        total_time = time.time() - start_time
+        logger.info(f"✅ OCR extraction complete in {total_time:.2f}s. Text length: {len(text)} chars")
         return text
         
     except Exception as e:
-        logger.error(f"OCR extraction error: {e}")
-        raise HTTPException(500, f"Erreur lors de l'extraction OCR: {str(e)}")
+        logger.error(f"❌ OCR extraction error: {e}", exc_info=True)
+        error_msg = str(e)
+        if "timeout" in error_msg.lower():
+            raise HTTPException(504, "Traitement OCR trop long. Veuillez réessayer avec un fichier plus petit (max 10MB).")
+        elif "memory" in error_msg.lower() or "out of" in error_msg.lower():
+            raise HTTPException(503, "Service OCR temporairement indisponible. Veuillez réessayer plus tard.")
+        raise HTTPException(500, f"Erreur lors de l'extraction OCR: {error_msg[:100]}")
 
 
 
@@ -681,7 +710,16 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
     """
     Extract financial document data from scanned image using OCR.
     Supports checks and bills of exchange.
+    
+    Errors:
+    - 400: Unsupported file type
+    - 413: File too large (>10MB)
+    - 504: OCR processing timeout
+    - 503: OCR service unavailable
+    - 500: Other processing errors
     """
+    import time
+    request_start = time.time()
     try:
         # Validate file type
         allowed_types = {"image/png", "image/jpeg", "image/jpg", "application/pdf"}
@@ -693,13 +731,17 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
         if len(contents) > 10 * 1024 * 1024:  # 10MB limit
             raise HTTPException(413, "Fichier trop volumineux (max 10MB)")
         
-        # Extract text using OCR
+        # Extract text using OCR (may take 30-120 seconds)
+        logger.info(f"📄 Starting OCR extraction for file {file.filename} ({len(contents)} bytes)")
         ocr_text = extract_ocr_text(contents)
-        logger.info(f"OCR extraction completed. Text length: {len(ocr_text)} chars")
+        logger.info(f"✅ OCR extraction completed. Text length: {len(ocr_text)} chars")
         
         # Parse extracted text into structured data
         extracted_data = parse_extracted_text(ocr_text)
         extracted_data["raw_text"] = ocr_text  # Include raw for debugging
+        
+        total_time = time.time() - request_start
+        logger.info(f"✅ Document scan completed in {total_time:.2f}s with confidence {extracted_data['confidence']}%")
         
         return {
             "success": True,
@@ -708,8 +750,11 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
         }
     
     except HTTPException as e:
+        # Pass through HTTP exceptions (400, 413, 504, 503, 500)
         raise e
     except Exception as e:
-        logger.error(f"Document extraction error: {e}")
-        raise HTTPException(500, f"Erreur lors du traitement du document: {str(e)}")
+        elapsed = time.time() - request_start
+        logger.error(f"❌ Document extraction error after {elapsed:.2f}s: {e}", exc_info=True)
+        # Return generic error to avoid exposing sensitive info
+        raise HTTPException(500, f"Erreur lors du traitement du document. Veuillez réessayer plus tard.")
 

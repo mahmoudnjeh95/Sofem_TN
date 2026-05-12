@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 # PostgreSQL 14 driver (Neon compatible)
 from database_postgres import init_postgres as init_db
 # ── OF module
@@ -87,6 +87,30 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
+
+
+# ── Request Timeout Middleware (for OCR and heavy operations) ────────
+import asyncio
+
+class TimeoutMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        # Extend timeout for OCR endpoints
+        if "/extract-scan" in request.url.path:
+            try:
+                # Give OCR 120 seconds to complete
+                response = await asyncio.wait_for(call_next(request), timeout=120)
+                return response
+            except asyncio.TimeoutError:
+                logger.error(f"❌ Request timeout for {request.url.path}")
+                return JSONResponse(
+                    status_code=504,
+                    content={"detail": "Traitement trop long. Veuillez réessayer avec un fichier plus petit (max 5MB)."}
+                )
+        else:
+            response = await call_next(request)
+            return response
+
+app.add_middleware(TimeoutMiddleware)
 
 @app.on_event("startup")
 def startup():

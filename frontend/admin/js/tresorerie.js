@@ -564,8 +564,17 @@ async function uploadTresorerieFile(fileInput) {
   }
   
   const statusEl = $('tres-upload-status');
+  const progressContainer = $('tres-progress-container');
+  const progressBar = $('tres-progress-bar');
+  const progressText = $('tres-progress-text');
+  const progressPhase = $('tres-progress-phase');
+  
   statusEl.style.display = 'block';
+  progressContainer.style.display = 'block';
   statusEl.textContent = '📤 Upload et extraction OCR en cours...';
+  
+  // Reset progress bar
+  updateProgress(0, 'Initialisation...');
   
   try {
     // Create FormData for file upload
@@ -578,6 +587,14 @@ async function uploadTresorerieFile(fileInput) {
       throw new Error('Non authentifié. Veuillez vous connecter.');
     }
     
+    // Simulate upload progress (0-30%)
+    const uploadSimulation = setInterval(() => {
+      const currentWidth = parseFloat(progressBar.style.width) || 0;
+      if (currentWidth < 30) {
+        updateProgress(currentWidth + Math.random() * 5, '📤 Upload en cours...');
+      }
+    }, 200);
+    
     // Call backend OCR endpoint with proper authentication
     const response = await fetch(API + '/api/tresorerie/extract-scan', {
       method: 'POST',
@@ -588,6 +605,9 @@ async function uploadTresorerieFile(fileInput) {
       body: formData
     });
     
+    clearInterval(uploadSimulation);
+    updateProgress(35, '🔍 Traitement OCR en cours...');
+    
     if (response.status === 401) {
       throw new Error('Session expirée. Veuillez vous reconnecter.');
     }
@@ -596,6 +616,8 @@ async function uploadTresorerieFile(fileInput) {
       const error = await response.json().catch(() => ({ detail: response.statusText }));
       throw new Error(error.detail || 'Erreur OCR');
     }
+    
+    updateProgress(85, '✅ Finalisation...');
     
     const result = await response.json();
     
@@ -606,20 +628,62 @@ async function uploadTresorerieFile(fileInput) {
     const extracted = result.data;
     
     // Show extraction results modal
+    updateProgress(100, '✅ Complet!');
     showOCRExtractionModal(extracted);
     
     statusEl.textContent = `✓ Document analysé (confiance: ${extracted.confidence}%)`;
-    setTimeout(() => statusEl.style.display = 'none', 3000);
+    
+    // Hide progress bar and status after 2 seconds
+    setTimeout(() => {
+      progressContainer.style.display = 'none';
+      statusEl.style.display = 'none';
+    }, 2000);
     
     // Clear file input
     $('tres-file').value = '';
     
   } catch (e) {
     console.error('OCR extraction error:', e);
-    statusEl.textContent = `✗ Erreur: ${e.message}`;
-    toast(`Erreur extraction: ${e.message}`, 'err');
-    setTimeout(() => statusEl.style.display = 'none', 3000);
+    clearInterval(uploadSimulation);
+    
+    // Provide helpful error messages based on status code
+    let errorMsg = e.message;
+    if (response && response.status === 504) {
+      errorMsg = '⏱️ Traitement trop long. Essayez un fichier plus petit (<5MB)';
+    } else if (response && response.status === 503) {
+      errorMsg = '🔧 Service OCR temporairement indisponible. Réessayez dans quelques minutes';
+    } else if (response && response.status === 502) {
+      errorMsg = '⚠️ Serveur surchargé. Veuillez réessayer plus tard';
+    } else if (response && response.status === 413) {
+      errorMsg = '📦 Fichier trop volumineux (max 10MB)';
+    } else if (response && response.status === 400) {
+      errorMsg = '📄 Format de fichier non supporté (PNG, JPG, PDF)';
+    }
+    
+    // Show error in progress bar
+    updateProgress(100, `❌ ${errorMsg}`);
+    statusEl.textContent = `✗ Erreur: ${errorMsg}`;
+    toast(`Erreur extraction: ${errorMsg}`, 'err');
+    
+    // Hide after 5 seconds
+    setTimeout(() => {
+      progressContainer.style.display = 'none';
+      statusEl.style.display = 'none';
+    }, 5000);
   }
+}
+
+// Helper function to update progress bar
+function updateProgress(percent, phase) {
+  const progressBar = $('tres-progress-bar');
+  const progressText = $('tres-progress-text');
+  const progressPhase = $('tres-progress-phase');
+  
+  const clampedPercent = Math.min(100, Math.max(0, percent));
+  progressBar.style.width = clampedPercent + '%';
+  progressText.textContent = Math.round(clampedPercent) + '%';
+  progressPhase.textContent = phase;
+}
 }
 
 // Show modal with extracted data for review
