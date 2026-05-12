@@ -523,7 +523,8 @@ def get_ocr_reader():
     global _ocr_reader
     if _ocr_reader is None:
         logger.info("Initializing EasyOCR reader (first time - may take 30-60 seconds)")
-        _ocr_reader = easyocr.Reader(['fr', 'ar'], gpu=False)  # Multi-language support
+        # Arabic requires English as companion language in EasyOCR
+        _ocr_reader = easyocr.Reader(['en', 'ar', 'fr'], gpu=False)
     return _ocr_reader
 
 def extract_ocr_text(image_data: bytes) -> str:
