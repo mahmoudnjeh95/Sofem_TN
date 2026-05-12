@@ -58,6 +58,7 @@ const SYSTEM_GROUPS = {
     color: 'var(--green)',
     fields: [
       { cle:'tva_rate',            label:'TVA (%)',                     type:'number', step:'0.1',   full:false },
+      { cle:'timbre_montant',      label:'Montant Timbre (TND)',        type:'number', step:'0.001', full:false },
       { cle:'devise',              label:'Devise',                      type:'text',                 full:false },
       { cle:'overhead_pct',        label:'Frais généraux (%)',          type:'number', step:'0.1',   full:false },
       { cle:'prix_horaire_defaut', label:'Prix horaire défaut (TND/h)', type:'number', step:'0.001', full:false },
