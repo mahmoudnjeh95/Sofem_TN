@@ -1,12 +1,17 @@
 """
 Trésorerie module - Manage cheques, bills of exchange, and financial tracking
 """
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
 from database import get_db, q, exe, serialize, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 import logging
+import re
+import pytesseract
+from PIL import Image
+import io
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie"])
@@ -506,3 +511,174 @@ def mark_notification_read(notif_id: int, db=Depends(get_db)):
         WHERE id=%s
     """, (notif_id,))
     return {"message": "Notification marked as read"}
+
+
+# ── OCR DOCUMENT EXTRACTION ────────────────────────────────────
+
+def extract_ocr_text(image_data: bytes) -> str:
+    """Extract text from image using Tesseract OCR"""
+    try:
+        img = Image.open(io.BytesIO(image_data))
+        # Convert to RGB if necessary
+        if img.mode != 'RGB':
+            img = img.convert('RGB')
+        # Extract text
+        text = pytesseract.image_to_string(img, lang='fra+ara')
+        return text
+    except Exception as e:
+        logger.error(f"OCR extraction error: {e}")
+        raise HTTPException(500, f"Erreur lors de l'extraction OCR: {str(e)}")
+
+
+def parse_extracted_text(text: str) -> dict:
+    """
+    Parse OCR text to extract key financial document fields.
+    Returns structured data for both checks and bills of exchange.
+    """
+    data = {
+        "montant": None,
+        "devise": "TND",
+        "numero": None,
+        "banque": None,
+        "date_recu": None,
+        "date_echeance": None,
+        "beneficiaire": None,
+        "document_type": None,
+        "confidence": 0,  # Confidence score for extraction
+        "extracted_fields": []  # List of fields successfully extracted
+    }
+    
+    lines = text.split('\n')
+    
+    # Detect document type
+    text_lower = text.lower()
+    if 'cheque' in text_lower or 'chèque' in text_lower:
+        data["document_type"] = "CHEQUE"
+    elif 'lettre' in text_lower and 'change' in text_lower:
+        data["document_type"] = "LETTRE_CHANGE"
+    elif 'traite' in text_lower or 'effet' in text_lower:
+        data["document_type"] = "LETTRE_CHANGE"
+    
+    # Extract amounts - look for numeric values followed by TND/DT or payment indicators
+    amount_patterns = [
+        r'(\d+[\s,.]?\d*)\s*(?:TND|DT|\u062f\.ت)',  # Arabic: دت
+        r'Montant[:\s]+(\d+[\s,.]?\d*)',
+        r'Amount[:\s]+(\d+[\s,.]?\d*)',
+        r'(\d+[\s,.]?\d{2,3})\s+(?:mille|dinars)',
+    ]
+    
+    for pattern in amount_patterns:
+        matches = re.findall(pattern, text, re.IGNORECASE)
+        if matches:
+            for match in matches:
+                try:
+                    # Clean numeric value
+                    amount_str = match.replace(' ', '').replace(',', '.')
+                    amount = float(amount_str)
+                    # Valid check/letter amounts typically between 10 and 500,000 TND
+                    if 10 < amount < 500000:
+                        data["montant"] = round(amount, 3)
+                        data["extracted_fields"].append("montant")
+                        break
+                except (ValueError, AttributeError):
+                    continue
+            if data["montant"]:
+                break
+    
+    # Extract dates - multiple formats
+    date_patterns = [
+        r'(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{4})',  # DD/MM/YYYY
+        r'(?:le)?[\s:]+(\d{1,2})\s+(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|jan|fev|mar|avr|mai|jui|jul|aou|sep|oct|nov|dec)[\s]+(\d{4})',
+    ]
+    
+    for pattern in date_patterns:
+        matches = re.findall(pattern, text, re.IGNORECASE)
+        if matches:
+            for match in matches:
+                try:
+                    if len(match) == 3:
+                        day, month, year = match
+                        date_str = f"{year}-{month.zfill(2)}-{day.zfill(2)}"
+                        datetime.strptime(date_str, "%Y-%m-%d")
+                        if not data["date_recu"]:
+                            data["date_recu"] = date_str
+                            data["extracted_fields"].append("date_recu")
+                except (ValueError, IndexError):
+                    continue
+    
+    # Extract check/document number
+    number_patterns = [
+        r'Chèque\s+N[°#]?\s*:?\s*(\d+)',
+        r'Check\s+N[°#]?\s*:?\s*(\d+)',
+        r'N[°#]\s+chèque[:\s]+(\d+)',
+        r'(?:Ref|Reference|Numéro)[:\s]+(\d+)',
+        r'^(\d{5,8})\s*$',  # Standalone number (check number)
+    ]
+    
+    for pattern in number_patterns:
+        matches = re.findall(pattern, text, re.IGNORECASE | re.MULTILINE)
+        if matches and not data["numero"]:
+            data["numero"] = matches[0]
+            data["extracted_fields"].append("numero")
+            break
+    
+    # Extract bank name
+    bank_patterns = [
+        r'(?:Bank|Banque|BANK)[:\s]*([A-Za-z0-9\s]+)(?:\n|$)',
+        r'(ATB|BNA|BIAT|BTK|UBCI|STB|Amen|Assurance|Banque\s+\w+)',
+    ]
+    
+    for pattern in bank_patterns:
+        matches = re.findall(pattern, text, re.IGNORECASE)
+        if matches and not data["banque"]:
+            bank_name = matches[0].strip()
+            if len(bank_name) < 50:  # Reasonable bank name length
+                data["banque"] = bank_name
+                data["extracted_fields"].append("banque")
+                break
+    
+    # Calculate confidence score based on extracted fields
+    required_fields = ["montant", "numero", "date_recu"]
+    fields_found = sum(1 for f in required_fields if f in data["extracted_fields"])
+    data["confidence"] = min(100, int((fields_found / len(required_fields)) * 100))
+    
+    return data
+
+
+@router.post("/extract-scan", dependencies=[Depends(require_manager_or_admin)])
+async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends(get_db)):
+    """
+    Extract financial document data from scanned image using OCR.
+    Supports checks and bills of exchange.
+    """
+    try:
+        # Validate file type
+        allowed_types = {"image/png", "image/jpeg", "image/jpg", "application/pdf"}
+        if file.content_type not in allowed_types:
+            raise HTTPException(400, f"Type de fichier non supporté. Accepté: {allowed_types}")
+        
+        # Read image file
+        contents = await file.read()
+        if len(contents) > 10 * 1024 * 1024:  # 10MB limit
+            raise HTTPException(413, "Fichier trop volumineux (max 10MB)")
+        
+        # Extract text using OCR
+        ocr_text = extract_ocr_text(contents)
+        logger.info(f"OCR extraction completed. Text length: {len(ocr_text)} chars")
+        
+        # Parse extracted text into structured data
+        extracted_data = parse_extracted_text(ocr_text)
+        extracted_data["raw_text"] = ocr_text  # Include raw for debugging
+        
+        return {
+            "success": True,
+            "data": extracted_data,
+            "message": f"Document analysé avec confiance {extracted_data['confidence']}%"
+        }
+    
+    except HTTPException as e:
+        raise e
+    except Exception as e:
+        logger.error(f"Document extraction error: {e}")
+        raise HTTPException(500, f"Erreur lors du traitement du document: {str(e)}")
+

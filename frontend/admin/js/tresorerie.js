@@ -553,16 +553,149 @@ async function uploadTresorerieFile(fileInput) {
   const file = fileInput.files?.[0];
   if (!file) return;
   
+  // Validate file type and size
+  if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
+    toast('Format non supporté. PNG/JPG acceptés', 'err');
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    toast('Fichier trop volumineux (max 10MB)', 'err');
+    return;
+  }
+  
   const statusEl = $('tres-upload-status');
   statusEl.style.display = 'block';
-  statusEl.textContent = '📤 Upload en cours...';
+  statusEl.textContent = '📤 Upload et extraction OCR en cours...';
   
-  // TODO: Implement OCR extraction
-  // For now, just show the file was received
-  setTimeout(() => {
-    statusEl.textContent = '✓ Fichier traité (OCR extraction à implémenter)';
-    setTimeout(() => statusEl.style.display = 'none', 2000);
-  }, 1000);
+  try {
+    // Create FormData for file upload
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    // Call backend OCR endpoint
+    const response = await fetch('/api/tresorerie/extract-scan', {
+      method: 'POST',
+      body: formData
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Erreur OCR');
+    }
+    
+    const result = await response.json();
+    
+    if (!result.success) {
+      throw new Error(result.message || 'Extraction échouée');
+    }
+    
+    const extracted = result.data;
+    
+    // Show extraction results modal
+    showOCRExtractionModal(extracted);
+    
+    statusEl.textContent = `✓ Document analysé (confiance: ${extracted.confidence}%)`;
+    setTimeout(() => statusEl.style.display = 'none', 3000);
+    
+    // Clear file input
+    $('tres-file').value = '';
+    
+  } catch (e) {
+    console.error('OCR extraction error:', e);
+    statusEl.textContent = `✗ Erreur: ${e.message}`;
+    toast(`Erreur extraction: ${e.message}`, 'err');
+    setTimeout(() => statusEl.style.display = 'none', 3000);
+  }
+}
+
+// Show modal with extracted data for review
+function showOCRExtractionModal(extracted) {
+  const modal = document.createElement('div');
+  modal.id = 'ocr-modal';
+  modal.style.cssText = `
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center;
+    z-index: 1000; padding: 20px;
+  `;
+  
+  const { montant, numero, date_recu, banque, document_type, confidence, extracted_fields } = extracted;
+  
+  modal.innerHTML = `
+    <div style="background: white; border-radius: 12px; padding: 30px; max-width: 500px; width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h3 style="margin: 0; font-size: 18px; font-weight: 600;">📊 Données Extraites</h3>
+        <button onclick="$('ocr-modal').remove();" style="background: none; border: none; font-size: 20px; cursor: pointer; padding: 0;">✕</button>
+      </div>
+      
+      <div style="background: rgba(100,200,100,0.1); padding: 12px; border-radius: 6px; margin-bottom: 20px; font-size: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+          <span style="font-weight: 600; color: rgb(100,200,100);">✓ Confiance: ${confidence}%</span>
+        </div>
+        <div style="font-size: 11px; color: var(--muted);">
+          Champs détectés: ${extracted_fields.join(', ') || 'Aucun'}
+        </div>
+      </div>
+      
+      <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px;">
+        <div>
+          <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;">Type</label>
+          <input type="text" value="${document_type || 'NON DÉTECTÉ'}" readonly style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-alt);">
+        </div>
+        <div>
+          <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;">Numéro</label>
+          <input type="text" id="ocr-numero" value="${numero || ''}" placeholder="Numéro" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div>
+            <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;">Montant (TND)</label>
+            <input type="number" id="ocr-montant" value="${montant || ''}" placeholder="Montant" step="0.001" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;">Date Reçu</label>
+            <input type="date" id="ocr-date" value="${date_recu || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+          </div>
+        </div>
+        <div>
+          <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px;">Banque</label>
+          <input type="text" id="ocr-banque" value="${banque || ''}" placeholder="Banque" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
+        </div>
+      </div>
+      
+      <div style="display: flex; gap: 8px;">
+        <button onclick="applyOCRExtraction()" style="flex: 1; background: var(--accent); color: white; padding: 10px; border: none; border-radius: 6px; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+          ✓ Appliquer & Enregistrer
+        </button>
+        <button onclick="$('ocr-modal').remove();" style="flex: 1; background: var(--bg-alt); color: var(--text); padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+          ✕ Annuler
+        </button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(modal);
+}
+
+// Apply OCR extracted data to form and save
+async function applyOCRExtraction() {
+  const numero = $('ocr-numero').value;
+  const montant = $('ocr-montant').value;
+  const date_recu = $('ocr-date').value;
+  const banque = $('ocr-banque').value;
+  
+  // Fill form fields
+  $('tres-numero').value = numero;
+  $('tres-montant').value = montant;
+  $('tres-date').value = date_recu;
+  $('tres-banque').value = banque;
+  
+  // Close modal
+  const modal = $('ocr-modal');
+  if (modal) modal.remove();
+  
+  // Scroll to form
+  document.querySelector('#tres-numero')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  
+  toast('✓ Données appliquées au formulaire. Vérifiez et enregistrez.', 'ok');
 }
 
 // ── SUBMIT INDIVIDUAL ITEM ────────────────────────────────
