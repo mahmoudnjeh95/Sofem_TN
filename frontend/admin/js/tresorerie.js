@@ -46,6 +46,7 @@ function switchTresorerieTab(tab) {
     } else if (tab === 'list') {
       loadTresorerieList();
       loadTresorerieClients();  // Load clients for dropdown
+      updateTresorerieFormType();
     } else if (tab === 'batch') {
       loadTresorerieBatches();
     } else if (tab === 'settings') {
@@ -64,6 +65,7 @@ async function loadTresoreriePage() {
     await loadTresorerieDashboard();
     // Load clients for capture form dropdowns
     await loadTresorerieClients();
+    updateTresorerieFormType();
     // Load configuration for auto-status calculation
     await loadTresorerieSettings();
   } catch (e) {
@@ -480,6 +482,46 @@ function calculateDueDate(dateRecu, joursAvant = 3) {
   return date.toISOString().split('T')[0];
 }
 
+function updateTresorerieFormType() {
+  const type = $('tres-type')?.value || 'CHEQUE';
+  const letterBlock = $('tres-letter-destination-block');
+  const destinationType = $('tres-letter-destination-type');
+  const destinationName = $('tres-letter-destination-name');
+
+  if (!letterBlock || !destinationType || !destinationName) return;
+
+  if (type === 'LETTRE') {
+    letterBlock.style.display = 'flex';
+    destinationType.disabled = false;
+    destinationName.disabled = destinationType.value === 'BANK';
+    destinationName.required = destinationType.value === 'SUPPLIER';
+    if (destinationType.value === 'BANK') {
+      destinationName.value = '';
+    }
+  } else {
+    letterBlock.style.display = 'none';
+    destinationName.value = '';
+    destinationName.required = false;
+    destinationName.disabled = true;
+  }
+}
+
+function updateTresorerieLetterDestination() {
+  const destinationType = $('tres-letter-destination-type');
+  const destinationName = $('tres-letter-destination-name');
+  if (!destinationType || !destinationName) return;
+
+  if (destinationType.value === 'BANK') {
+    destinationName.value = '';
+    destinationName.disabled = true;
+    destinationName.required = false;
+  } else {
+    destinationName.disabled = false;
+    destinationName.required = true;
+    destinationName.focus();
+  }
+}
+
 async function saveTresorerieItem() {
   const type = $('tres-type').value;
   const numero = $('tres-numero').value;
@@ -487,9 +529,17 @@ async function saveTresorerieItem() {
   const date = $('tres-date').value;
   const banque = $('tres-banque').value;
   const notes = $('tres-notes').value;
+  const clientId = $('tres-client').value;
+  const destinationType = type === 'LETTRE' ? $('tres-letter-destination-type')?.value || 'BANK' : 'BANK';
+  const destinationName = type === 'LETTRE' ? ($('tres-letter-destination-name')?.value || '').trim() : '';
   
   if (!numero || montant <= 0 || !date) {
     toast('Remplissez: Numéro, Montant, Date', 'err');
+    return;
+  }
+
+  if (type === 'LETTRE' && destinationType === 'SUPPLIER' && !destinationName) {
+    toast('Veuillez saisir le nom du fournisseur / expéditeur', 'err');
     return;
   }
   
@@ -512,9 +562,23 @@ async function saveTresorerieItem() {
     }
     
     const endpoint = type === 'CHEQUE' ? '/api/tresorerie/cheques' : '/api/tresorerie/lettres-change';
-    const res = await api(endpoint, 'POST', {
-      numero, montant, date_recu: date, banque, notes, devise: 'TND', statut
-    });
+    const payload = {
+      numero,
+      montant,
+      date_recu: date,
+      banque,
+      notes,
+      devise: 'TND',
+      statut,
+      client_id: clientId || null
+    };
+
+    if (type === 'LETTRE') {
+      payload.destination_type = destinationType;
+      payload.destination_name = destinationType === 'SUPPLIER' ? destinationName : null;
+    }
+
+    const res = await api(endpoint, 'POST', payload);
     
     toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) - Status: ${statut} ✓`);
     tresorerieNotifications.add(
@@ -536,6 +600,10 @@ async function saveTresorerieItem() {
     $('tres-date').value = '';
     $('tres-banque').value = '';
     $('tres-notes').value = '';
+    $('tres-client').value = '';
+    if ($('tres-letter-destination-name')) $('tres-letter-destination-name').value = '';
+    if ($('tres-letter-destination-type')) $('tres-letter-destination-type').value = 'BANK';
+    updateTresorerieFormType();
     
     loadTresorerieList();
   } catch (e) {
@@ -545,8 +613,7 @@ async function saveTresorerieItem() {
 
 function dropTresorerieFile(event) {
   event.preventDefault();
-  const files = event.dataTransfer.files;
-  if (files.length) uploadTresorerieFile(files[0]);
+  toast("Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé.", 'info');
 }
 
 function setScanPhase(step, total, text) {
@@ -580,102 +647,7 @@ function hideScanProgress(delayMs = 0) {
 }
 
 async function uploadTresorerieFile(fileInput) {
-  const file = fileInput instanceof File ? fileInput : fileInput.files?.[0];
-  if (!file) return;
-
-  // Validate file type and size
-  if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
-    toast('Format non supporté. PNG/JPG acceptés', 'err');
-    return;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    toast('Fichier trop volumineux (max 5MB)', 'err');
-    return;
-  }
-
-  const statusEl = $('tres-upload-status');
-  let response;
-
-  statusEl.style.display = 'block';
-  statusEl.textContent = '📤 Upload et extraction OCR en cours...';
-
-  setScanPhase(1, 5, 'Validation du fichier');
-
-  try {
-    // Create FormData for file upload
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    // Get auth token from localStorage
-    const token = localStorage.getItem('token');
-    if (!token) {
-      throw new Error('Non authentifié. Veuillez vous connecter.');
-    }
-
-    setScanPhase(2, 5, 'Envoi du fichier au serveur');
-
-    // Call backend OCR endpoint with proper authentication
-    response = await fetch(API + '/api/tresorerie/extract-scan', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`
-        // Don't set Content-Type - let browser set it for FormData
-      },
-      body: formData
-    });
-
-    setScanPhase(3, 5, 'OCR en cours (analyse serveur)');
-
-    if (response.status === 401) {
-      throw new Error('Session expirée. Veuillez vous reconnecter.');
-    }
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: response.statusText }));
-      throw new Error(error.detail || 'Erreur OCR');
-    }
-
-    setScanPhase(4, 5, 'Traitement des données extraites');
-
-    const result = await response.json();
-
-    if (!result.success) {
-      throw new Error(result.message || 'Extraction échouée');
-    }
-
-    const extracted = result.data;
-
-    // Show extraction results modal
-    setScanPhase(5, 5, 'Terminé');
-    showOCRExtractionModal(extracted);
-
-    statusEl.textContent = `✓ Document analysé (confiance: ${extracted.confidence}%)`;
-    setTimeout(() => statusEl.style.display = 'none', 3000);
-    hideScanProgress(3000);
-
-    // Clear file input
-    $('tres-file').value = '';
-
-  } catch (e) {
-    console.error('OCR extraction error:', e);
-
-    let errorMsg = e.message || 'Erreur OCR';
-    if (response?.status === 503) {
-      errorMsg = 'Service OCR indisponible: mémoire serveur insuffisante. Réessayez plus tard.';
-    } else if (response?.status === 413) {
-      errorMsg = 'Fichier trop volumineux (max 5MB).';
-    } else if (response?.status === 400) {
-      errorMsg = 'Type de fichier non supporté. Utilisez JPG/PNG.';
-    } else if (response?.status === 502 || response?.status === 504) {
-      errorMsg = 'Serveur OCR temporairement indisponible. Réessayez dans quelques minutes.';
-    }
-
-    setScanPhase(5, 5, `Échec: ${errorMsg}`);
-    statusEl.textContent = `✗ Erreur: ${errorMsg}`;
-    toast(`Erreur extraction: ${errorMsg}`, 'err');
-    setTimeout(() => statusEl.style.display = 'none', 5000);
-    hideScanProgress(5000);
-  }
+  toast("Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé.", 'info');
 }
 
 // Show modal with extracted data for review

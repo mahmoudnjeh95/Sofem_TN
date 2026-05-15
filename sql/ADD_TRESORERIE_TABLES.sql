@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS lettres_change (
     banque VARCHAR(255),
     fournisseur_id INTEGER REFERENCES fournisseurs(id),
     client_id INTEGER REFERENCES clients(id),
+    destination_type VARCHAR(20) DEFAULT 'BANK', -- BANK or SUPPLIER
+    destination_name VARCHAR(255), -- Supplier name when destination_type = SUPPLIER
     date_recu DATE NOT NULL,
     date_soumis DATE,
     date_encaisse DATE,

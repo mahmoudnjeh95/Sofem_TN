@@ -1,6 +1,7 @@
 """
 Trésorerie module - Manage cheques, bills of exchange, and financial tracking
 """
+import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
@@ -8,13 +9,26 @@ from database import get_db, q, exe, serialize, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 import logging
 import re
-import easyocr
-from PIL import Image
-import io
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie"])
+
+SCAN_ENABLED = os.environ.get("TRESORERIE_SCAN_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
+SCAN_DISABLED_MESSAGE = "Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé."
+
+if SCAN_ENABLED:
+    try:
+        import easyocr
+        from PIL import Image
+        import io
+    except Exception as exc:
+        logger.warning(f"OCR dependencies unavailable, disabling scan feature: {exc}")
+        SCAN_ENABLED = False
+else:
+    easyocr = None
+    Image = None
+    io = None
 
 # ── CHEQUES ────────────────────────────────────────────────────
 
@@ -196,18 +210,28 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         banque = data.get('banque', '')
         fournisseur_id = data.get('fournisseur_id')
         client_id = data.get('client_id')
+        destination_type = (data.get('destination_type') or 'BANK').upper()
+        destination_name = data.get('destination_name') or None
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
         statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
             raise HTTPException(400, "Numero, montant et date_recu requis")
+
+        if destination_type not in {'BANK', 'SUPPLIER'}:
+            raise HTTPException(400, "destination_type must be BANK or SUPPLIER")
+
+        if destination_type == 'BANK':
+            destination_name = None
+        elif not destination_name:
+            raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
         lettre = q(db, """
-            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, destination_type, destination_name, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, date_recu, notes, statut), fetch_one=True)
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
         
         logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
@@ -224,13 +248,42 @@ def update_lettre(lettre_id: int, data: dict, db=Depends(get_db)):
         date_soumis = data.get('date_soumis')
         date_encaisse = data.get('date_encaisse')
         reference_banque = data.get('reference_banque')
+        destination_type = data.get('destination_type')
+        destination_name = data.get('destination_name')
         notes = data.get('notes')
+
+        if destination_type is not None:
+            destination_type = destination_type.upper()
+            if destination_type not in {'BANK', 'SUPPLIER'}:
+                raise HTTPException(400, "destination_type must be BANK or SUPPLIER")
+            if destination_type == 'BANK':
+                destination_name = None
+            elif destination_name is not None and not destination_name:
+                raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
-        exe(db, """
+        update_fields = [
+            "statut=%s",
+            "date_soumis=%s",
+            "date_encaisse=%s",
+            "reference_banque=%s",
+        ]
+        update_values = [statut, date_soumis, date_encaisse, reference_banque]
+
+        if destination_type is not None:
+            update_fields.append("destination_type=%s")
+            update_fields.append("destination_name=%s")
+            update_values.extend([destination_type, destination_name])
+
+        update_fields.append("notes=%s")
+        update_fields.append("updated_at=CURRENT_TIMESTAMP")
+        update_values.append(notes)
+        update_values.append(lettre_id)
+
+        exe(db, f"""
             UPDATE lettres_change 
-            SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
+            SET {', '.join(update_fields)}
             WHERE id=%s
-        """, (statut, date_soumis, date_encaisse, reference_banque, notes, lettre_id))
+        """, tuple(update_values))
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
         logger.info(f"Lettre de change {lettre_id} updated")
@@ -689,6 +742,9 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
     - PDF files are currently disabled for OCR in this endpoint.
     - Use JPG/PNG images only.
     """
+    if not SCAN_ENABLED:
+        raise HTTPException(503, SCAN_DISABLED_MESSAGE)
+
     try:
         # Validate file type
         allowed_types = {"image/png", "image/jpeg", "image/jpg"}
