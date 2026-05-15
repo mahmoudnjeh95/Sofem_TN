@@ -1,6 +1,7 @@
 """
 Trésorerie module - Manage cheques, bills of exchange, and financial tracking
 """
+import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
@@ -8,13 +9,26 @@ from database import get_db, q, exe, serialize, temp_numero, finalize_number
 from auth import require_manager_or_admin, get_current_user
 import logging
 import re
-import easyocr
-from PIL import Image
-import io
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie"])
+
+SCAN_ENABLED = os.environ.get("TRESORERIE_SCAN_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
+SCAN_DISABLED_MESSAGE = "Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé."
+
+if SCAN_ENABLED:
+    try:
+        import easyocr
+        from PIL import Image
+        import io
+    except Exception as exc:
+        logger.warning(f"OCR dependencies unavailable, disabling scan feature: {exc}")
+        SCAN_ENABLED = False
+else:
+    easyocr = None
+    Image = None
+    io = None
 
 # ── CHEQUES ────────────────────────────────────────────────────
 
@@ -196,18 +210,28 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         banque = data.get('banque', '')
         fournisseur_id = data.get('fournisseur_id')
         client_id = data.get('client_id')
+        destination_type = (data.get('destination_type') or 'BANK').upper()
+        destination_name = data.get('destination_name') or None
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
         statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
             raise HTTPException(400, "Numero, montant et date_recu requis")
+
+        if destination_type not in {'BANK', 'SUPPLIER'}:
+            raise HTTPException(400, "destination_type must be BANK or SUPPLIER")
+
+        if destination_type == 'BANK':
+            destination_name = None
+        elif not destination_name:
+            raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
         lettre = q(db, """
-            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, destination_type, destination_name, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, date_recu, notes, statut), fetch_one=True)
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
         
         logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
@@ -224,13 +248,42 @@ def update_lettre(lettre_id: int, data: dict, db=Depends(get_db)):
         date_soumis = data.get('date_soumis')
         date_encaisse = data.get('date_encaisse')
         reference_banque = data.get('reference_banque')
+        destination_type = data.get('destination_type')
+        destination_name = data.get('destination_name')
         notes = data.get('notes')
+
+        if destination_type is not None:
+            destination_type = destination_type.upper()
+            if destination_type not in {'BANK', 'SUPPLIER'}:
+                raise HTTPException(400, "destination_type must be BANK or SUPPLIER")
+            if destination_type == 'BANK':
+                destination_name = None
+            elif destination_name is not None and not destination_name:
+                raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
-        exe(db, """
+        update_fields = [
+            "statut=%s",
+            "date_soumis=%s",
+            "date_encaisse=%s",
+            "reference_banque=%s",
+        ]
+        update_values = [statut, date_soumis, date_encaisse, reference_banque]
+
+        if destination_type is not None:
+            update_fields.append("destination_type=%s")
+            update_fields.append("destination_name=%s")
+            update_values.extend([destination_type, destination_name])
+
+        update_fields.append("notes=%s")
+        update_fields.append("updated_at=CURRENT_TIMESTAMP")
+        update_values.append(notes)
+        update_values.append(lettre_id)
+
+        exe(db, f"""
             UPDATE lettres_change 
-            SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
+            SET {', '.join(update_fields)}
             WHERE id=%s
-        """, (statut, date_soumis, date_encaisse, reference_banque, notes, lettre_id))
+        """, tuple(update_values))
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
         logger.info(f"Lettre de change {lettre_id} updated")
@@ -526,67 +579,41 @@ def get_ocr_reader():
         try:
             # Use exact language configuration that EasyOCR recommends for Arabic support
             # Arabic requires specific language companions
-            import time
-            start = time.time()
             _ocr_reader = easyocr.Reader(['en', 'fr'], gpu=False)
-            elapsed = time.time() - start
-            logger.info(f"✅ OCR reader initialized in {elapsed:.2f}s")
         except Exception as e:
             logger.error(f"Failed to initialize English+French OCR: {e}")
             logger.info("Retrying with English only...")
-            try:
-                import time
-                start = time.time()
-                _ocr_reader = easyocr.Reader(['en'], gpu=False)
-                elapsed = time.time() - start
-                logger.info(f"✅ OCR reader (English) initialized in {elapsed:.2f}s")
-            except Exception as e2:
-                logger.critical(f"Failed to initialize even English OCR: {e2}")
-                raise HTTPException(500, "OCR service unavailable. Please try again later.")
+            _ocr_reader = easyocr.Reader(['en'], gpu=False)
     return _ocr_reader
 
 def extract_ocr_text(image_data: bytes) -> str:
     """Extract text from image using EasyOCR"""
-    import time
     try:
-        start_time = time.time()
-        logger.info(f"Starting OCR extraction. File size: {len(image_data)} bytes")
-        
-        # Parse image
-        parse_start = time.time()
         img = Image.open(io.BytesIO(image_data))
+        # Convert to RGB if necessary
         if img.mode != 'RGB':
             img = img.convert('RGB')
-        logger.info(f"Image parsed in {time.time() - parse_start:.2f}s. Dimensions: {img.width}x{img.height}")
         
         # Resize large images to reduce processing time (max 2000px)
         max_size = 2000
         if img.width > max_size or img.height > max_size:
-            resize_start = time.time()
             img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-            logger.info(f"Image resized in {time.time() - resize_start:.2f}s to {img.width}x{img.height}")
         
         # Extract text using EasyOCR
         reader = get_ocr_reader()
-        ocr_start = time.time()
-        logger.info("Starting EasyOCR text extraction...")
         results = reader.readtext(img, detail=0)  # detail=0 returns only text
-        logger.info(f"✅ EasyOCR completed in {time.time() - ocr_start:.2f}s. Text lines: {len(results)}")
         
         # Combine results into single string
         text = '\n'.join(results)
-        total_time = time.time() - start_time
-        logger.info(f"✅ OCR extraction complete in {total_time:.2f}s. Text length: {len(text)} chars")
+        logger.info(f"OCR extraction complete. Text length: {len(text)} chars")
         return text
         
     except Exception as e:
-        logger.error(f"❌ OCR extraction error: {e}", exc_info=True)
-        error_msg = str(e)
-        if "timeout" in error_msg.lower():
-            raise HTTPException(504, "Traitement OCR trop long. Veuillez réessayer avec un fichier plus petit (max 10MB).")
-        elif "memory" in error_msg.lower() or "out of" in error_msg.lower():
-            raise HTTPException(503, "Service OCR temporairement indisponible. Veuillez réessayer plus tard.")
-        raise HTTPException(500, f"Erreur lors de l'extraction OCR: {error_msg[:100]}")
+        logger.error(f"OCR extraction error: {e}")
+        error_text = str(e).lower()
+        if "out of memory" in error_text or "memory" in error_text:
+            raise HTTPException(503, "Service OCR temporairement indisponible (mémoire serveur insuffisante). Réessayez plus tard.")
+        raise HTTPException(500, f"Erreur lors de l'extraction OCR: {str(e)}")
 
 
 
@@ -710,38 +737,32 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
     """
     Extract financial document data from scanned image using OCR.
     Supports checks and bills of exchange.
-    
-    Errors:
-    - 400: Unsupported file type
-    - 413: File too large (>10MB)
-    - 504: OCR processing timeout
-    - 503: OCR service unavailable
-    - 500: Other processing errors
+
+    Notes:
+    - PDF files are currently disabled for OCR in this endpoint.
+    - Use JPG/PNG images only.
     """
-    import time
-    request_start = time.time()
+    if not SCAN_ENABLED:
+        raise HTTPException(503, SCAN_DISABLED_MESSAGE)
+
     try:
         # Validate file type
-        allowed_types = {"image/png", "image/jpeg", "image/jpg", "application/pdf"}
+        allowed_types = {"image/png", "image/jpeg", "image/jpg"}
         if file.content_type not in allowed_types:
-            raise HTTPException(400, f"Type de fichier non supporté. Accepté: {allowed_types}")
+            raise HTTPException(400, "Type de fichier non supporté. Formats acceptés: JPG, PNG.")
         
         # Read image file
         contents = await file.read()
-        if len(contents) > 10 * 1024 * 1024:  # 10MB limit
-            raise HTTPException(413, "Fichier trop volumineux (max 10MB)")
+        if len(contents) > 5 * 1024 * 1024:  # 5MB limit
+            raise HTTPException(413, "Fichier trop volumineux (max 5MB)")
         
-        # Extract text using OCR (may take 30-120 seconds)
-        logger.info(f"📄 Starting OCR extraction for file {file.filename} ({len(contents)} bytes)")
+        # Extract text using OCR
         ocr_text = extract_ocr_text(contents)
-        logger.info(f"✅ OCR extraction completed. Text length: {len(ocr_text)} chars")
+        logger.info(f"OCR extraction completed. Text length: {len(ocr_text)} chars")
         
         # Parse extracted text into structured data
         extracted_data = parse_extracted_text(ocr_text)
         extracted_data["raw_text"] = ocr_text  # Include raw for debugging
-        
-        total_time = time.time() - request_start
-        logger.info(f"✅ Document scan completed in {total_time:.2f}s with confidence {extracted_data['confidence']}%")
         
         return {
             "success": True,
@@ -750,11 +771,10 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
         }
     
     except HTTPException as e:
-        # Pass through HTTP exceptions (400, 413, 504, 503, 500)
         raise e
     except Exception as e:
-        elapsed = time.time() - request_start
-        logger.error(f"❌ Document extraction error after {elapsed:.2f}s: {e}", exc_info=True)
-        # Return generic error to avoid exposing sensitive info
-        raise HTTPException(500, f"Erreur lors du traitement du document. Veuillez réessayer plus tard.")
+        logger.error(f"Document extraction error: {e}")
+        if isinstance(e, MemoryError):
+            raise HTTPException(503, "Service OCR temporairement indisponible (mémoire serveur insuffisante). Réessayez plus tard.")
+        raise HTTPException(500, f"Erreur lors du traitement du document: {str(e)}")
 

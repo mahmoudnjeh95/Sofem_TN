@@ -46,6 +46,7 @@ function switchTresorerieTab(tab) {
     } else if (tab === 'list') {
       loadTresorerieList();
       loadTresorerieClients();  // Load clients for dropdown
+      updateTresorerieFormType();
     } else if (tab === 'batch') {
       loadTresorerieBatches();
     } else if (tab === 'settings') {
@@ -64,6 +65,7 @@ async function loadTresoreriePage() {
     await loadTresorerieDashboard();
     // Load clients for capture form dropdowns
     await loadTresorerieClients();
+    updateTresorerieFormType();
     // Load configuration for auto-status calculation
     await loadTresorerieSettings();
   } catch (e) {
@@ -480,6 +482,46 @@ function calculateDueDate(dateRecu, joursAvant = 3) {
   return date.toISOString().split('T')[0];
 }
 
+function updateTresorerieFormType() {
+  const type = $('tres-type')?.value || 'CHEQUE';
+  const letterBlock = $('tres-letter-destination-block');
+  const destinationType = $('tres-letter-destination-type');
+  const destinationName = $('tres-letter-destination-name');
+
+  if (!letterBlock || !destinationType || !destinationName) return;
+
+  if (type === 'LETTRE') {
+    letterBlock.style.display = 'flex';
+    destinationType.disabled = false;
+    destinationName.disabled = destinationType.value === 'BANK';
+    destinationName.required = destinationType.value === 'SUPPLIER';
+    if (destinationType.value === 'BANK') {
+      destinationName.value = '';
+    }
+  } else {
+    letterBlock.style.display = 'none';
+    destinationName.value = '';
+    destinationName.required = false;
+    destinationName.disabled = true;
+  }
+}
+
+function updateTresorerieLetterDestination() {
+  const destinationType = $('tres-letter-destination-type');
+  const destinationName = $('tres-letter-destination-name');
+  if (!destinationType || !destinationName) return;
+
+  if (destinationType.value === 'BANK') {
+    destinationName.value = '';
+    destinationName.disabled = true;
+    destinationName.required = false;
+  } else {
+    destinationName.disabled = false;
+    destinationName.required = true;
+    destinationName.focus();
+  }
+}
+
 async function saveTresorerieItem() {
   const type = $('tres-type').value;
   const numero = $('tres-numero').value;
@@ -487,9 +529,17 @@ async function saveTresorerieItem() {
   const date = $('tres-date').value;
   const banque = $('tres-banque').value;
   const notes = $('tres-notes').value;
+  const clientId = $('tres-client').value;
+  const destinationType = type === 'LETTRE' ? $('tres-letter-destination-type')?.value || 'BANK' : 'BANK';
+  const destinationName = type === 'LETTRE' ? ($('tres-letter-destination-name')?.value || '').trim() : '';
   
   if (!numero || montant <= 0 || !date) {
     toast('Remplissez: Numéro, Montant, Date', 'err');
+    return;
+  }
+
+  if (type === 'LETTRE' && destinationType === 'SUPPLIER' && !destinationName) {
+    toast('Veuillez saisir le nom du fournisseur / expéditeur', 'err');
     return;
   }
   
@@ -512,9 +562,23 @@ async function saveTresorerieItem() {
     }
     
     const endpoint = type === 'CHEQUE' ? '/api/tresorerie/cheques' : '/api/tresorerie/lettres-change';
-    const res = await api(endpoint, 'POST', {
-      numero, montant, date_recu: date, banque, notes, devise: 'TND', statut
-    });
+    const payload = {
+      numero,
+      montant,
+      date_recu: date,
+      banque,
+      notes,
+      devise: 'TND',
+      statut,
+      client_id: clientId || null
+    };
+
+    if (type === 'LETTRE') {
+      payload.destination_type = destinationType;
+      payload.destination_name = destinationType === 'SUPPLIER' ? destinationName : null;
+    }
+
+    const res = await api(endpoint, 'POST', payload);
     
     toast(`${type === 'CHEQUE' ? 'Chèque' : 'Lettre'} créé(e) - Status: ${statut} ✓`);
     tresorerieNotifications.add(
@@ -536,6 +600,10 @@ async function saveTresorerieItem() {
     $('tres-date').value = '';
     $('tres-banque').value = '';
     $('tres-notes').value = '';
+    $('tres-client').value = '';
+    if ($('tres-letter-destination-name')) $('tres-letter-destination-name').value = '';
+    if ($('tres-letter-destination-type')) $('tres-letter-destination-type').value = 'BANK';
+    updateTresorerieFormType();
     
     loadTresorerieList();
   } catch (e) {
@@ -545,145 +613,41 @@ async function saveTresorerieItem() {
 
 function dropTresorerieFile(event) {
   event.preventDefault();
-  const files = event.dataTransfer.files;
-  if (files.length) uploadTresorerieFile(files[0]);
+  toast("Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé.", 'info');
+}
+
+function setScanPhase(step, total, text) {
+  const progressWrap = $('tres-scan-progress');
+  const phaseEl = $('tres-scan-phase');
+  const lineEl = $('tres-scan-progress-line');
+  if (!progressWrap || !phaseEl || !lineEl) return;
+
+  progressWrap.style.display = 'block';
+  const percent = Math.min(100, Math.max(0, Math.round((step / total) * 100)));
+  phaseEl.textContent = `Étape ${step}/${total}: ${text}`;
+  lineEl.style.width = `${percent}%`;
+}
+
+function hideScanProgress(delayMs = 0) {
+  const doHide = () => {
+    const progressWrap = $('tres-scan-progress');
+    const phaseEl = $('tres-scan-phase');
+    const lineEl = $('tres-scan-progress-line');
+    if (!progressWrap || !phaseEl || !lineEl) return;
+    progressWrap.style.display = 'none';
+    phaseEl.textContent = '';
+    lineEl.style.width = '0%';
+  };
+
+  if (delayMs > 0) {
+    setTimeout(doHide, delayMs);
+  } else {
+    doHide();
+  }
 }
 
 async function uploadTresorerieFile(fileInput) {
-  const file = fileInput.files?.[0];
-  if (!file) return;
-  
-  // Validate file type and size
-  if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
-    toast('Format non supporté. PNG/JPG acceptés', 'err');
-    return;
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    toast('Fichier trop volumineux (max 10MB)', 'err');
-    return;
-  }
-  
-  const statusEl = $('tres-upload-status');
-  const progressContainer = $('tres-progress-container');
-  const progressBar = $('tres-progress-bar');
-  const progressText = $('tres-progress-text');
-  const progressPhase = $('tres-progress-phase');
-  
-  statusEl.style.display = 'block';
-  progressContainer.style.display = 'block';
-  statusEl.textContent = '📤 Upload et extraction OCR en cours...';
-  
-  // Reset progress bar
-  updateProgress(0, 'Initialisation...');
-  
-  try {
-    // Create FormData for file upload
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    // Get auth token from localStorage
-    const token = localStorage.getItem('token');
-    if (!token) {
-      throw new Error('Non authentifié. Veuillez vous connecter.');
-    }
-    
-    // Simulate upload progress (0-30%)
-    const uploadSimulation = setInterval(() => {
-      const currentWidth = parseFloat(progressBar.style.width) || 0;
-      if (currentWidth < 30) {
-        updateProgress(currentWidth + Math.random() * 5, '📤 Upload en cours...');
-      }
-    }, 200);
-    
-    // Call backend OCR endpoint with proper authentication
-    const response = await fetch(API + '/api/tresorerie/extract-scan', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`
-        // Don't set Content-Type - let browser set it for FormData
-      },
-      body: formData
-    });
-    
-    clearInterval(uploadSimulation);
-    updateProgress(35, '🔍 Traitement OCR en cours...');
-    
-    if (response.status === 401) {
-      throw new Error('Session expirée. Veuillez vous reconnecter.');
-    }
-    
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: response.statusText }));
-      throw new Error(error.detail || 'Erreur OCR');
-    }
-    
-    updateProgress(85, '✅ Finalisation...');
-    
-    const result = await response.json();
-    
-    if (!result.success) {
-      throw new Error(result.message || 'Extraction échouée');
-    }
-    
-    const extracted = result.data;
-    
-    // Show extraction results modal
-    updateProgress(100, '✅ Complet!');
-    showOCRExtractionModal(extracted);
-    
-    statusEl.textContent = `✓ Document analysé (confiance: ${extracted.confidence}%)`;
-    
-    // Hide progress bar and status after 2 seconds
-    setTimeout(() => {
-      progressContainer.style.display = 'none';
-      statusEl.style.display = 'none';
-    }, 2000);
-    
-    // Clear file input
-    $('tres-file').value = '';
-    
-  } catch (e) {
-    console.error('OCR extraction error:', e);
-    clearInterval(uploadSimulation);
-    
-    // Provide helpful error messages based on status code
-    let errorMsg = e.message;
-    if (response && response.status === 504) {
-      errorMsg = '⏱️ Traitement trop long. Essayez un fichier plus petit (<5MB)';
-    } else if (response && response.status === 503) {
-      errorMsg = '🔧 Service OCR temporairement indisponible. Réessayez dans quelques minutes';
-    } else if (response && response.status === 502) {
-      errorMsg = '⚠️ Serveur surchargé. Veuillez réessayer plus tard';
-    } else if (response && response.status === 413) {
-      errorMsg = '📦 Fichier trop volumineux (max 10MB)';
-    } else if (response && response.status === 400) {
-      errorMsg = '📄 Format de fichier non supporté (PNG, JPG, PDF)';
-    }
-    
-    // Show error in progress bar
-    updateProgress(100, `❌ ${errorMsg}`);
-    statusEl.textContent = `✗ Erreur: ${errorMsg}`;
-    toast(`Erreur extraction: ${errorMsg}`, 'err');
-    
-    // Hide after 5 seconds
-    setTimeout(() => {
-      progressContainer.style.display = 'none';
-      statusEl.style.display = 'none';
-    }, 5000);
-  }
-}
-
-// Helper function to update progress bar
-function updateProgress(percent, phase) {
-  const progressBar = $('tres-progress-bar');
-  const progressText = $('tres-progress-text');
-  const progressPhase = $('tres-progress-phase');
-  
-  const clampedPercent = Math.min(100, Math.max(0, percent));
-  progressBar.style.width = clampedPercent + '%';
-  progressText.textContent = Math.round(clampedPercent) + '%';
-  progressPhase.textContent = phase;
-}
+  toast("Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé.", 'info');
 }
 
 // Show modal with extracted data for review
