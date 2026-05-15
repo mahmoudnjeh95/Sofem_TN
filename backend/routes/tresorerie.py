@@ -557,6 +557,9 @@ def extract_ocr_text(image_data: bytes) -> str:
         
     except Exception as e:
         logger.error(f"OCR extraction error: {e}")
+        error_text = str(e).lower()
+        if "out of memory" in error_text or "memory" in error_text:
+            raise HTTPException(503, "Service OCR temporairement indisponible (mémoire serveur insuffisante). Réessayez plus tard.")
         raise HTTPException(500, f"Erreur lors de l'extraction OCR: {str(e)}")
 
 
@@ -681,17 +684,21 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
     """
     Extract financial document data from scanned image using OCR.
     Supports checks and bills of exchange.
+
+    Notes:
+    - PDF files are currently disabled for OCR in this endpoint.
+    - Use JPG/PNG images only.
     """
     try:
         # Validate file type
-        allowed_types = {"image/png", "image/jpeg", "image/jpg", "application/pdf"}
+        allowed_types = {"image/png", "image/jpeg", "image/jpg"}
         if file.content_type not in allowed_types:
-            raise HTTPException(400, f"Type de fichier non supporté. Accepté: {allowed_types}")
+            raise HTTPException(400, "Type de fichier non supporté. Formats acceptés: JPG, PNG.")
         
         # Read image file
         contents = await file.read()
-        if len(contents) > 10 * 1024 * 1024:  # 10MB limit
-            raise HTTPException(413, "Fichier trop volumineux (max 10MB)")
+        if len(contents) > 5 * 1024 * 1024:  # 5MB limit
+            raise HTTPException(413, "Fichier trop volumineux (max 5MB)")
         
         # Extract text using OCR
         ocr_text = extract_ocr_text(contents)
@@ -711,5 +718,7 @@ async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends
         raise e
     except Exception as e:
         logger.error(f"Document extraction error: {e}")
+        if isinstance(e, MemoryError):
+            raise HTTPException(503, "Service OCR temporairement indisponible (mémoire serveur insuffisante). Réessayez plus tard.")
         raise HTTPException(500, f"Erreur lors du traitement du document: {str(e)}")
 

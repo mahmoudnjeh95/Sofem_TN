@@ -549,24 +549,58 @@ function dropTresorerieFile(event) {
   if (files.length) uploadTresorerieFile(files[0]);
 }
 
+function setScanPhase(step, total, text) {
+  const progressWrap = $('tres-scan-progress');
+  const phaseEl = $('tres-scan-phase');
+  const lineEl = $('tres-scan-progress-line');
+  if (!progressWrap || !phaseEl || !lineEl) return;
+
+  progressWrap.style.display = 'block';
+  const percent = Math.min(100, Math.max(0, Math.round((step / total) * 100)));
+  phaseEl.textContent = `Étape ${step}/${total}: ${text}`;
+  lineEl.style.width = `${percent}%`;
+}
+
+function hideScanProgress(delayMs = 0) {
+  const doHide = () => {
+    const progressWrap = $('tres-scan-progress');
+    const phaseEl = $('tres-scan-phase');
+    const lineEl = $('tres-scan-progress-line');
+    if (!progressWrap || !phaseEl || !lineEl) return;
+    progressWrap.style.display = 'none';
+    phaseEl.textContent = '';
+    lineEl.style.width = '0%';
+  };
+
+  if (delayMs > 0) {
+    setTimeout(doHide, delayMs);
+  } else {
+    doHide();
+  }
+}
+
 async function uploadTresorerieFile(fileInput) {
-  const file = fileInput.files?.[0];
+  const file = fileInput instanceof File ? fileInput : fileInput.files?.[0];
   if (!file) return;
-  
+
   // Validate file type and size
   if (!['image/png', 'image/jpeg', 'image/jpg'].includes(file.type)) {
     toast('Format non supporté. PNG/JPG acceptés', 'err');
     return;
   }
-  if (file.size > 10 * 1024 * 1024) {
-    toast('Fichier trop volumineux (max 10MB)', 'err');
+  if (file.size > 5 * 1024 * 1024) {
+    toast('Fichier trop volumineux (max 5MB)', 'err');
     return;
   }
-  
+
   const statusEl = $('tres-upload-status');
+  let response;
+
   statusEl.style.display = 'block';
   statusEl.textContent = '📤 Upload et extraction OCR en cours...';
-  
+
+  setScanPhase(1, 5, 'Validation du fichier');
+
   try {
     // Create FormData for file upload
     const formData = new FormData();
@@ -577,9 +611,11 @@ async function uploadTresorerieFile(fileInput) {
     if (!token) {
       throw new Error('Non authentifié. Veuillez vous connecter.');
     }
-    
+
+    setScanPhase(2, 5, 'Envoi du fichier au serveur');
+
     // Call backend OCR endpoint with proper authentication
-    const response = await fetch(API + '/api/tresorerie/extract-scan', {
+    response = await fetch(API + '/api/tresorerie/extract-scan', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`
@@ -587,38 +623,58 @@ async function uploadTresorerieFile(fileInput) {
       },
       body: formData
     });
-    
+
+    setScanPhase(3, 5, 'OCR en cours (analyse serveur)');
+
     if (response.status === 401) {
       throw new Error('Session expirée. Veuillez vous reconnecter.');
     }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: response.statusText }));
       throw new Error(error.detail || 'Erreur OCR');
     }
-    
+
+    setScanPhase(4, 5, 'Traitement des données extraites');
+
     const result = await response.json();
-    
+
     if (!result.success) {
       throw new Error(result.message || 'Extraction échouée');
     }
-    
+
     const extracted = result.data;
-    
+
     // Show extraction results modal
+    setScanPhase(5, 5, 'Terminé');
     showOCRExtractionModal(extracted);
-    
+
     statusEl.textContent = `✓ Document analysé (confiance: ${extracted.confidence}%)`;
     setTimeout(() => statusEl.style.display = 'none', 3000);
-    
+    hideScanProgress(3000);
+
     // Clear file input
     $('tres-file').value = '';
-    
+
   } catch (e) {
     console.error('OCR extraction error:', e);
-    statusEl.textContent = `✗ Erreur: ${e.message}`;
-    toast(`Erreur extraction: ${e.message}`, 'err');
-    setTimeout(() => statusEl.style.display = 'none', 3000);
+
+    let errorMsg = e.message || 'Erreur OCR';
+    if (response?.status === 503) {
+      errorMsg = 'Service OCR indisponible: mémoire serveur insuffisante. Réessayez plus tard.';
+    } else if (response?.status === 413) {
+      errorMsg = 'Fichier trop volumineux (max 5MB).';
+    } else if (response?.status === 400) {
+      errorMsg = 'Type de fichier non supporté. Utilisez JPG/PNG.';
+    } else if (response?.status === 502 || response?.status === 504) {
+      errorMsg = 'Serveur OCR temporairement indisponible. Réessayez dans quelques minutes.';
+    }
+
+    setScanPhase(5, 5, `Échec: ${errorMsg}`);
+    statusEl.textContent = `✗ Erreur: ${errorMsg}`;
+    toast(`Erreur extraction: ${errorMsg}`, 'err');
+    setTimeout(() => statusEl.style.display = 'none', 5000);
+    hideScanProgress(5000);
   }
 }
 
