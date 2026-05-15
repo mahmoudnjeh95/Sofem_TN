@@ -45,39 +45,42 @@ def list_cheques(
     db=Depends(get_db)
 ):
     """List cheques with advanced filtering"""
-    query = "SELECT * FROM cheques WHERE 1=1"
+    query = """SELECT ch.*, COALESCE(cl.name, 'Inconnu') as client_name 
+              FROM cheques ch 
+              LEFT JOIN clients cl ON ch.client_id = cl.id 
+              WHERE 1=1"""
     params = []
     
     if statut:
-        query += " AND statut=%s"
+        query += " AND ch.statut=%s"
         params.append(statut)
     
     if search:
-        query += " AND (numero ILIKE %s OR banque ILIKE %s)"
+        query += " AND (ch.numero ILIKE %s OR ch.banque ILIKE %s OR cl.name ILIKE %s)"
         search_term = f"%{search}%"
-        params.extend([search_term, search_term])
+        params.extend([search_term, search_term, search_term])
     
     if client:
-        query += " AND client_id=%s"
+        query += " AND ch.client_id=%s"
         params.append(client)
     
     if montant_range_min is not None:
-        query += " AND montant >= %s"
+        query += " AND ch.montant >= %s"
         params.append(montant_range_min)
     
     if montant_range_max is not None:
-        query += " AND montant <= %s"
+        query += " AND ch.montant <= %s"
         params.append(montant_range_max)
     
     if date_range_start:
-        query += " AND date_recu >= %s"
+        query += " AND ch.date_recu >= %s"
         params.append(date_range_start)
     
     if date_range_end:
-        query += " AND date_recu <= %s"
+        query += " AND ch.date_recu <= %s"
         params.append(date_range_end)
     
-    query += " ORDER BY date_recu DESC"
+    query += " ORDER BY ch.date_recu DESC"
     
     cheques = serialize(q(db, query, params))
     if cheques is None:
@@ -157,39 +160,43 @@ def list_lettres(
     db=Depends(get_db)
 ):
     """List bills of exchange with advanced filtering"""
-    query = "SELECT * FROM lettres_change WHERE 1=1"
+    query = """SELECT l.*, COALESCE(cl.name, 'Inconnu') as client_name, COALESCE(f.nom, 'Inconnu') as fournisseur_name
+              FROM lettres_change l
+              LEFT JOIN clients cl ON l.client_id = cl.id
+              LEFT JOIN fournisseurs f ON l.fournisseur_id = f.id
+              WHERE 1=1"""
     params = []
     
     if statut:
-        query += " AND statut=%s"
+        query += " AND l.statut=%s"
         params.append(statut)
     
     if search:
-        query += " AND (numero ILIKE %s OR banque ILIKE %s)"
+        query += " AND (l.numero ILIKE %s OR l.banque ILIKE %s OR cl.name ILIKE %s OR f.nom ILIKE %s)"
         search_term = f"%{search}%"
-        params.extend([search_term, search_term])
+        params.extend([search_term, search_term, search_term, search_term])
     
     if client:
-        query += " AND client_id=%s"
+        query += " AND l.client_id=%s"
         params.append(client)
     
     if montant_range_min is not None:
-        query += " AND montant >= %s"
+        query += " AND l.montant >= %s"
         params.append(montant_range_min)
     
     if montant_range_max is not None:
-        query += " AND montant <= %s"
+        query += " AND l.montant <= %s"
         params.append(montant_range_max)
     
     if date_range_start:
-        query += " AND date_recu >= %s"
+        query += " AND l.date_recu >= %s"
         params.append(date_range_start)
     
     if date_range_end:
-        query += " AND date_recu <= %s"
+        query += " AND l.date_recu <= %s"
         params.append(date_range_end)
     
-    query += " ORDER BY date_recu DESC"
+    query += " ORDER BY l.date_recu DESC"
     
     lettres = serialize(q(db, query, params))
     if lettres is None:

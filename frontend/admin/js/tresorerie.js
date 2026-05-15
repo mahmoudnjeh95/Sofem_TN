@@ -376,6 +376,7 @@ async function loadTresorerieList(filterString = '') {
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${c.numero}</td>
           <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
+          <td style="padding: 8px; font-size: 10px;">${c.client_name || '—'}</td>
           <td style="padding: 8px; font-size: 10px;">${c.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
@@ -393,12 +394,17 @@ async function loadTresorerieList(filterString = '') {
       const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
       const canRevert = l.statut && ['SOUMIS', 'ENCAISSE'].includes(l.statut);
       const dueDate = calculateDueDate(l.date_recu, joursAvant);
+      // Show destination_name if SUPPLIER, otherwise show client_name or fournisseur_name
+      const expediteur = l.destination_type === 'SUPPLIER' && l.destination_name 
+        ? l.destination_name 
+        : (l.fournisseur_name || l.client_name || '—');
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${l.numero}</td>
           <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
+          <td style="padding: 8px; font-size: 10px;">${expediteur}</td>
           <td style="padding: 8px; font-size: 10px;">${l.banque || '—'}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
@@ -412,7 +418,7 @@ async function loadTresorerieList(filterString = '') {
     });
     
     tableEl.innerHTML = rows.length === 0 
-      ? '<tr><td colspan="7" style="padding: 20px; text-align: center; color: var(--muted);">Aucun élément</td></tr>'
+      ? '<tr><td colspan="8" style="padding: 20px; text-align: center; color: var(--muted);">Aucun élément</td></tr>'
       : rows.join('');
   } catch (e) {
     toast('Erreur chargement liste: ' + e.message, 'err');
