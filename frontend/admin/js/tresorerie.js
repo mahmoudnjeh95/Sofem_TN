@@ -8,6 +8,17 @@ let tresorerieState = {
   config: {}
 };
 
+// ── FILTER BAR INITIALIZATION ──────────────────────────────
+
+function initTresorerieFilterBar() {
+  const filters = filterConfigs.tresorerie || [];
+  
+  setupFilteredList('filter-bar-tresorerie', filters, async (params) => {
+    console.log('[initTresorerieFilterBar] Filter params:', params);
+    await loadTresorerieList(params);
+  });
+}
+
 // ── TAB SWITCHING ──────────────────────────────────────────
 
 function switchTresorerieTab(tab) {
@@ -44,6 +55,7 @@ function switchTresorerieTab(tab) {
     if (tab === 'dashboard') {
       loadTresorerieDashboard();
     } else if (tab === 'list') {
+      initTresorerieFilterBar();  // Initialize filter bar
       loadTresorerieList();
       loadTresorerieClients();  // Load clients for dropdown
       updateTresorerieFormType();
@@ -326,37 +338,73 @@ const tresorerieNotifications = {
 
 // ── LIST & CAPTURE ────────────────────────────────────────
 
-async function loadTresorerieList(filterString = '') {
+async function loadTresorerieList(queryString = '') {
   try {
-    // Use filter string from filter bar if provided, otherwise fall back to statut filter
-    let queryParams = '';
-    
-    if (filterString) {
-      queryParams = filterString;
-    } else {
-      const statut = $('tres-filter-statut')?.value || '';
-      if (statut) {
-        queryParams = `statut=${statut}`;
-      }
+    // Parse filter params from query string
+    const params = new URLSearchParams(queryString);
+    const type = params.get('type') || '';
+    const statut = params.get('statut') || '';
+    const search = params.get('search') || '';
+    const client = params.get('client') || '';
+    const dateStart = params.get('date_range_start') || '';
+    const dateEnd = params.get('date_range_end') || '';
+    const montantMin = params.get('montant_range_min') || '';
+    const montantMax = params.get('montant_range_max') || '';
+
+    // Build query string for API calls
+    const buildQueryString = (baseParams = {}) => {
+      const qs = new URLSearchParams();
+      
+      if (statut) qs.append('statut', statut);
+      if (search) qs.append('search', search);
+      if (client) qs.append('client', client);
+      if (dateStart) qs.append('date_range_start', dateStart);
+      if (dateEnd) qs.append('date_range_end', dateEnd);
+      if (montantMin) qs.append('montant_range_min', montantMin);
+      if (montantMax) qs.append('montant_range_max', montantMax);
+      
+      // Add any base params
+      Object.entries(baseParams).forEach(([k, v]) => {
+        if (v) qs.append(k, v);
+      });
+      
+      return qs.toString() ? '?' + qs.toString() : '';
+    };
+
+    // Load data based on type filter
+    let cheques = [];
+    let lettres = [];
+
+    if (!type || type === 'CHEQUE') {
+      const query = buildQueryString();
+      cheques = await api('/api/tresorerie/cheques' + query) || [];
     }
 
-    // Construct the query string with '?' if params exist
-    const queryString = queryParams ? `?${queryParams}` : '';
-    
-    // Call backend API with filters
-    const cheques = await api('/api/tresorerie/cheques' + queryString);
-    const lettres = await api('/api/tresorerie/lettres-change' + queryString);
-    
+    if (!type || type === 'LETTRE') {
+      const query = buildQueryString();
+      lettres = await api('/api/tresorerie/lettres-change' + query) || [];
+    }
+
     // Auto-update status based on current date and config
-    await autoUpdateItemsStatus(cheques || [], 'cheque');
-    await autoUpdateItemsStatus(lettres || [], 'lettre');
-    
+    if (cheques.length > 0) await autoUpdateItemsStatus(cheques, 'cheque');
+    if (lettres.length > 0) await autoUpdateItemsStatus(lettres, 'lettre');
+
     // Reload after auto-update to get fresh data
-    const chequesUpdated = await api('/api/tresorerie/cheques' + queryString);
-    const lettresUpdated = await api('/api/tresorerie/lettres-change' + queryString);
-    
-    tresorerieState.cheques = chequesUpdated || [];
-    tresorerieState.lettres = lettresUpdated || [];
+    let chequesUpdated = [];
+    let lettresUpdated = [];
+
+    if (!type || type === 'CHEQUE') {
+      const query = buildQueryString();
+      chequesUpdated = await api('/api/tresorerie/cheques' + query) || [];
+    }
+
+    if (!type || type === 'LETTRE') {
+      const query = buildQueryString();
+      lettresUpdated = await api('/api/tresorerie/lettres-change' + query) || [];
+    }
+
+    tresorerieState.cheques = chequesUpdated;
+    tresorerieState.lettres = lettresUpdated;
     
     const tableEl = $('tres-list-table');
     const rows = [];
