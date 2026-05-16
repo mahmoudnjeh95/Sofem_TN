@@ -73,13 +73,13 @@ function switchTresorerieTab(tab) {
 // Page loader for navigation system
 async function loadTresoreriePage() {
   try {
+    // Load configuration first so dashboard calculations use the real delays
+    await loadTresorerieSettings();
     // Initialize dashboard on page load
     await loadTresorerieDashboard();
     // Load clients for capture form dropdowns
     await loadTresorerieClients();
     updateTresorerieFormType();
-    // Load configuration for auto-status calculation
-    await loadTresorerieSettings();
   } catch (e) {
     console.error('[Tresorerie] Page load error:', e);
   }
@@ -89,6 +89,10 @@ async function loadTresoreriePage() {
 
 async function loadTresorerieDashboard() {
   try {
+    if (!tresorerieState.config || Object.keys(tresorerieState.config).length === 0) {
+      await loadTresorerieSettings();
+    }
+
     // Auto-update items status first
     const allCheques = await api('/api/tresorerie/cheques');
     const allLettres = await api('/api/tresorerie/lettres-change');
@@ -206,18 +210,54 @@ async function loadTresorerieDashboard() {
 function getTimeBasedBreakdown(items) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  
-  const getPeriodStart = (days) => {
-    const d = new Date(today);
-    d.setDate(d.getDate() - days);
-    return d;
+  const joursAvantSoumission = tresorerieState.config?.jours_avant_soumission || 3;
+
+  const parseItemDate = (value) => {
+    if (!value) return null;
+
+    let parsed = new Date(value);
+    if (!isNaN(parsed.getTime())) {
+      parsed.setHours(0, 0, 0, 0);
+      return parsed;
+    }
+
+    const parts = String(value).split('/');
+    if (parts.length === 3) {
+      parsed = new Date(parts[2], parts[1] - 1, parts[0]);
+      if (!isNaN(parsed.getTime())) {
+        parsed.setHours(0, 0, 0, 0);
+        return parsed;
+      }
+    }
+
+    return null;
+  };
+
+  const getRelevantDate = (item) => {
+    const status = (item.statut || 'RECU').toUpperCase();
+
+    if (status === 'SOUMIS') {
+      return parseItemDate(item.date_soumis || item.date_recu);
+    }
+
+    if (status === 'ENCAISSE') {
+      return parseItemDate(item.date_encaisse || item.date_soumis || item.date_recu);
+    }
+
+    const recuDate = parseItemDate(item.date_recu);
+    if (!recuDate) return null;
+
+    const dueDate = new Date(recuDate);
+    dueDate.setDate(dueDate.getDate() + joursAvantSoumission);
+    dueDate.setHours(0, 0, 0, 0);
+    return dueDate;
   };
   
   const periodRanges = {
-    '🔴 AUJOURD\'HUI': { start: today, end: new Date(today.getTime() + 86400000) },
-    '🟠 CETTE SEMAINE': { start: getPeriodStart(7), end: today },
-    '🟡 CE MOIS': { start: getPeriodStart(30), end: getPeriodStart(7) },
-    '🟢 PLUS TARD': { start: new Date(0), end: getPeriodStart(30) }
+    '🔴 AUJOURD\'HUI': { start: new Date(0), end: new Date(today.getTime() + 86400000) },
+    '🟠 CETTE SEMAINE': { start: new Date(today.getTime() + 86400000), end: new Date(today.getTime() + 7 * 86400000) },
+    '🟡 CE MOIS': { start: new Date(today.getTime() + 7 * 86400000), end: new Date(today.getTime() + 30 * 86400000) },
+    '🟢 PLUS TARD': { start: new Date(today.getTime() + 30 * 86400000), end: null }
   };
   
   const breakdown = {};
@@ -232,31 +272,21 @@ function getTimeBasedBreakdown(items) {
   }
   
   items.forEach(item => {
-    if (!item.date_recu) return;
-    
-    // Parse date (format could be DD/MM/YYYY or YYYY-MM-DD)
-    let itemDate = new Date(item.date_recu);
-    if (isNaN(itemDate.getTime())) {
-      const parts = item.date_recu.split('/');
-      if (parts.length === 3) {
-        itemDate = new Date(parts[2], parts[1] - 1, parts[0]);
-      }
-    }
-    
-    if (isNaN(itemDate.getTime())) return;
-    
-    itemDate.setHours(0, 0, 0, 0);
-    
+    const itemDate = getRelevantDate(item);
+    if (!itemDate) return;
+
     // Determine which period this item belongs to
     let period = null;
     for (const [p, range] of Object.entries(periodRanges)) {
-      if (itemDate >= range.start && itemDate <= range.end) {
+      if (itemDate >= range.start && (!range.end || itemDate < range.end)) {
         period = p;
         break;
       }
     }
-    
-    if (!period) period = '🟢 PLUS TARD'; // Default to later if date is old
+
+    if (!period) {
+      period = itemDate < today ? '🔴 AUJOURD\'HUI' : '🟢 PLUS TARD';
+    }
     
     // Count by status
     const status = (item.statut || 'RECU').toUpperCase();
