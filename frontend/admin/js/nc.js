@@ -134,8 +134,19 @@ async function populateNCForm() {
   
   // Populate Responsable dropdown
   if ($('nc-resp')) {
-    $('nc-resp').innerHTML = '<option value="">— Aucun —</option>' +
-      (_ncOps||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' ('+o.specialite+')':''}</option>`).join('');
+    if ((_ncOps||[]).length > 0) {
+      $('nc-resp').innerHTML = '<option value="">— Aucun —</option>' +
+        (_ncOps||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' ('+o.specialite+')':''}</option>`).join('');
+    } else {
+      // Fallback: if no operators returned, try to prefill with current user
+      const me = getUserInfo();
+      if (me && me.id) {
+        $('nc-resp').innerHTML = `<option value="">— Aucun —</option><option value="${me.id}">${me.prenom||''} ${me.nom||me.username||''} (Vous)</option>`;
+      } else {
+        // Show a disabled helpful message when no responsable available
+        $('nc-resp').innerHTML = '<option value="">— Aucun —</option><option value="" disabled>Aucun responsable disponible</option>';
+      }
+    }
   }
   
   // Setup OF field autocomplete
