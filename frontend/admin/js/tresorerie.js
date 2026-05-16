@@ -11,7 +11,7 @@ let tresorerieState = {
 // ── FILTER BAR INITIALIZATION ──────────────────────────────
 
 function initTresorerieFilterBar() {
-  const filters = filterConfigs.tresorerie || [];
+  const filters = FILTER_CONFIGS?.tresorerie || [];
   
   setupFilteredList('filter-bar-tresorerie', filters, async (params) => {
     console.log('[initTresorerieFilterBar] Filter params:', params);
