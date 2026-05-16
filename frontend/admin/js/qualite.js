@@ -148,13 +148,22 @@ async function updateCQStatus(id, statut) {
 
 // Quick NC creation from non-conforme CQ
 function createNCFromCQ(cqId, ofNum, cqNum) {
-  // Pre-fill NC modal and open it
-  if ($('nc-of')) {
-    const ofOpt = [...($('nc-of')?.options||[])].find(o => o.text.includes(ofNum));
-    if (ofOpt) $('nc-of').value = ofOpt.value;
-  }
-  if ($('nc-desc')) $('nc-desc').value = `Non-conformité détectée lors du contrôle ${cqNum}`;
-  closeModal('modal-qualite');
-  openModal('modal-nc');
-  toast('Formulaire NC pré-rempli ✓');
+  // Ensure NC form dropdowns are populated before opening
+  populateNCForm().then(() => {
+    // Pre-fill NC modal and open it
+    if ($('nc-of')) {
+      const ofOpt = [...($('nc-of')?.options||[])].find(o => o.text.includes(ofNum));
+      if (ofOpt) $('nc-of').value = ofOpt.value;
+    }
+    if ($('nc-desc')) $('nc-desc').value = `Non-conformité détectée lors du contrôle ${cqNum}`;
+    closeModal('modal-qualite');
+    openModal('modal-nc');
+    toast('Formulaire NC pré-rempli ✓');
+  }).catch(err => {
+    console.error('Failed to populate NC form:', err);
+    // Fallback: still open modal so user can enter data manually
+    closeModal('modal-qualite');
+    openModal('modal-nc');
+    toast('Formulaire NC ouvert (responsable non chargé)', 'err');
+  });
 }
