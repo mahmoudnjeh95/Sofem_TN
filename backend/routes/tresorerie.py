@@ -45,7 +45,7 @@ def list_cheques(
     db=Depends(get_db)
 ):
     """List cheques with advanced filtering"""
-    query = """SELECT ch.*, COALESCE(cl.name, 'Inconnu') as client_name 
+    query = """SELECT ch.*, COALESCE(cl.nom, 'Inconnu') as client_name 
               FROM cheques ch 
               LEFT JOIN clients cl ON ch.client_id = cl.id 
               WHERE 1=1"""
@@ -56,7 +56,7 @@ def list_cheques(
         params.append(statut)
     
     if search:
-        query += " AND (ch.numero ILIKE %s OR ch.banque ILIKE %s OR cl.name ILIKE %s)"
+        query += " AND (ch.numero ILIKE %s OR ch.banque ILIKE %s OR cl.nom ILIKE %s)"
         search_term = f"%{search}%"
         params.extend([search_term, search_term, search_term])
     
@@ -160,7 +160,7 @@ def list_lettres(
     db=Depends(get_db)
 ):
     """List bills of exchange with advanced filtering"""
-    query = """SELECT l.*, COALESCE(cl.name, 'Inconnu') as client_name, COALESCE(f.nom, 'Inconnu') as fournisseur_name
+    query = """SELECT l.*, COALESCE(cl.nom, 'Inconnu') as client_name, COALESCE(f.nom, 'Inconnu') as fournisseur_name
               FROM lettres_change l
               LEFT JOIN clients cl ON l.client_id = cl.id
               LEFT JOIN fournisseurs f ON l.fournisseur_id = f.id
@@ -172,7 +172,7 @@ def list_lettres(
         params.append(statut)
     
     if search:
-        query += " AND (l.numero ILIKE %s OR l.banque ILIKE %s OR cl.name ILIKE %s OR f.nom ILIKE %s)"
+        query += " AND (l.numero ILIKE %s OR l.banque ILIKE %s OR cl.nom ILIKE %s OR f.nom ILIKE %s)"
         search_term = f"%{search}%"
         params.extend([search_term, search_term, search_term, search_term])
     
