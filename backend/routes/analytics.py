@@ -1,6 +1,6 @@
 """SOFEM MES v6.0 — Analytics Routes"""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
 from auth import require_any_role
 
@@ -148,6 +148,88 @@ def analytics_achats(db=Depends(get_db)):
         "mouvements": mouvements,
         "top_fournisseurs": fournisseurs,
         "brs_attente": brs_attente
+    })
+
+
+@router.get("/inventory", dependencies=[Depends(require_any_role)])
+def analytics_inventory(
+    period: str = Query("month", pattern="^(week|month|year)$"),
+    db=Depends(get_db)
+):
+    """Inventory movement timeline grouped by week, month, or year."""
+    configs = {
+        "week": {
+            "interval": "12 weeks",
+            "date_trunc": "week",
+            "label_fmt": "IYYY-\"W\"IW",
+        },
+        "month": {
+            "interval": "12 months",
+            "date_trunc": "month",
+            "label_fmt": "YYYY-MM",
+        },
+        "year": {
+            "interval": "5 years",
+            "date_trunc": "year",
+            "label_fmt": "YYYY",
+        },
+    }
+    cfg = configs[period]
+
+    rows = q(db, f"""
+        SELECT
+            to_char(bucket_start, %s) AS period_label,
+            bucket_start::date AS period_start,
+            COUNT(*) AS mouvements,
+            COUNT(DISTINCT materiau_id) AS materiaux,
+            ROUND(SUM(CASE WHEN type='ENTREE' THEN quantite ELSE 0 END), 2) AS entree_qty,
+            ROUND(SUM(CASE WHEN type='SORTIE' THEN quantite ELSE 0 END), 2) AS sortie_qty,
+            ROUND(SUM(CASE
+                WHEN type='ENTREE' THEN quantite
+                WHEN type='SORTIE' THEN -quantite
+                ELSE quantite
+            END), 2) AS net_qty
+        FROM (
+            SELECT
+                date_trunc(%s, created_at) AS bucket_start,
+                materiau_id,
+                type,
+                quantite
+            FROM mouvements_stock
+            WHERE created_at >= NOW() - INTERVAL %s
+        ) base
+        GROUP BY bucket_start
+        ORDER BY bucket_start ASC
+    """, (cfg["label_fmt"], cfg["date_trunc"], cfg["interval"]))
+
+    summary = q(db, """
+        SELECT
+            COUNT(*) AS mouvements,
+            COUNT(DISTINCT materiau_id) AS materiaux,
+            ROUND(SUM(CASE WHEN type='ENTREE' THEN quantite ELSE 0 END), 2) AS entree_qty,
+            ROUND(SUM(CASE WHEN type='SORTIE' THEN quantite ELSE 0 END), 2) AS sortie_qty,
+            ROUND(SUM(CASE
+                WHEN type='ENTREE' THEN quantite
+                WHEN type='SORTIE' THEN -quantite
+                ELSE quantite
+            END), 2) AS net_qty
+        FROM mouvements_stock
+        WHERE created_at >= NOW() - INTERVAL %s
+    """, (cfg["interval"],), fetch_one=True)
+
+    by_type = q(db, """
+        SELECT type, COUNT(*) AS mouvements, ROUND(SUM(quantite), 2) AS quantite
+        FROM mouvements_stock
+        WHERE created_at >= NOW() - INTERVAL '12 months'
+        GROUP BY type
+        ORDER BY mouvements DESC
+    """)
+
+    return serialize({
+        "period": period,
+        "summary": summary,
+        "timeline": rows,
+        "by_type": by_type,
     })
 
 

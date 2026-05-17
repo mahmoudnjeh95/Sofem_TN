@@ -47,6 +47,13 @@ function typeBadge(type) {
   return '<span class="badge b-urgent">↓ SORTIE</span>';
 }
 
+let _inventoryPeriod = 'month';
+
+function setInventoryPeriod(period) {
+  _inventoryPeriod = period || 'month';
+  loadAnalyticsAchats();
+}
+
 // ══════════════════════════════════════════════════════════
 // A — ANALYTIQUE PRODUCTION
 // ══════════════════════════════════════════════════════════
@@ -135,7 +142,10 @@ async function loadAnalyticsProduction() {
 async function loadAnalyticsAchats() {
 
   try {
-    const d = await api('/api/analytics/achats');
+    const [d, inv] = await Promise.all([
+      api('/api/analytics/achats'),
+      api(`/api/analytics/inventory?period=${encodeURIComponent(_inventoryPeriod)}`)
+    ]);
     if (!d) return;
 
     const alertes = (d.stock||[]).filter(m=>parseFloat(m.pct||0)<=100).length;
@@ -152,6 +162,65 @@ async function loadAnalyticsAchats() {
       anKpiCard('BRs en attente',  brs_att,           'Réceptions pending',  brs_att>0?'a':'g');
 
     if ($('ana-valeur')) $('ana-valeur').textContent = `Valeur totale: ${valeur.toFixed(2)} DT`;
+
+    // Inventory timeline by selected period
+    if ($('inventory-period-label')) {
+      $('inventory-period-label').textContent = _inventoryPeriod === 'week' ? 'Vue hebdomadaire' : _inventoryPeriod === 'year' ? 'Vue annuelle' : 'Vue mensuelle';
+    }
+    if ($('inventory-kpis')) {
+      const summary = inv?.summary || {};
+      const mouvementCount = parseInt(summary.mouvements || 0);
+      const materiaux = parseInt(summary.materiaux || 0);
+      const entree = parseFloat(summary.entree_qty || 0);
+      const sortie = parseFloat(summary.sortie_qty || 0);
+      const net = parseFloat(summary.net_qty || 0);
+      $('inventory-kpis').innerHTML =
+        anKpiCard('Mouvements', mouvementCount, 'Sur la période', mouvementCount > 0 ? 'b' : 'g') +
+        anKpiCard('Matériaux touchés', materiaux, 'Articles actifs', materiaux > 0 ? 'a' : 'g') +
+        anKpiCard('Entrées', entree, 'Qté totale reçue', entree > 0 ? 'g' : '') +
+        anKpiCard('Sorties', sortie, 'Qté totale consommée', sortie > 0 ? 'a' : '') +
+        anKpiCard('Net', net, 'Entrées - sorties', net >= 0 ? 'g' : 'a');
+    }
+    if ($('inventory-chart')) {
+      const timeline = inv?.timeline || [];
+      if (!timeline.length) {
+        $('inventory-chart').innerHTML = '<div class="empty" style="padding:1rem">Aucun mouvement sur cette période</div>';
+      } else {
+        const maxAbs = Math.max(...timeline.map(x => Math.max(Math.abs(parseFloat(x.entree_qty || 0)), Math.abs(parseFloat(x.sortie_qty || 0)), Math.abs(parseFloat(x.net_qty || 0)))), 1);
+        $('inventory-chart').innerHTML = timeline.map(row => {
+          const entree = parseFloat(row.entree_qty || 0);
+          const sortie = parseFloat(row.sortie_qty || 0);
+          const net = parseFloat(row.net_qty || 0);
+          const entPct = Math.max(Math.round(entree / maxAbs * 100), 3);
+          const sorPct = Math.max(Math.round(sortie / maxAbs * 100), 3);
+          const netPct = Math.max(Math.round(Math.abs(net) / maxAbs * 100), 3);
+          const netColor = net >= 0 ? 'var(--green)' : 'var(--red)';
+          return `<div style="padding:.85rem 1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg2)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;gap:.75rem;flex-wrap:wrap">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${row.period_label}</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${row.mouvements} mouv. · ${row.materiaux} mat.</div>
+            </div>
+            <div style="display:grid;gap:.5rem">
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Entrées</span>
+                <div class="bar-w"><div class="bar-f ok" style="width:${entPct}%"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text);text-align:right">${entree}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Sorties</span>
+                <div class="bar-w"><div class="bar-f d" style="width:${sorPct}%"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text);text-align:right">${sortie}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Net</span>
+                <div class="bar-w"><div class="bar-f" style="width:${netPct}%;background:${netColor}"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${netColor};text-align:right">${net}</span>
+              </div>
+            </div>
+          </div>`;
+        }).join('');
+      }
+    }
 
     // Stock
     if ($('ana-stock')) {
