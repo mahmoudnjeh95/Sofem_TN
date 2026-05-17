@@ -330,7 +330,12 @@
         <div class="fg"><label>Rôle *</label><select id="usr-role"><option value="ADMIN">Admin</option><option value="MANAGER">Manager</option><option value="OPERATOR" selected>Opérateur</option></select></div>
         <div class="fg"><label>PIN * (4 chiffres)</label><input type="password" id="usr-pin" maxlength="4" placeholder="••••"></div>
       </div>
-      <div class="fg"><label>Opérateur lié (si rôle Opérateur)</label><select id="usr-op"><option value="">— Aucun —</option></select></div>
+      <div class="row2">
+        <div class="fg"><label>MFA</label>
+          <select id="usr-mfa-enabled"><option value="false" selected>Disabled</option><option value="true">Enabled</option></select>
+        </div>
+        <div class="fg"><label>Opérateur lié (si rôle Opérateur)</label><select id="usr-op"><option value="">— Aucun —</option></select></div>
+      </div>
     </div>
     <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-user')">Annuler</button><button class="btn" onclick="saveUser()">Créer</button></div>
   </div>

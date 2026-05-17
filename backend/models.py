@@ -7,6 +7,7 @@ from datetime import date
 # ── AUTH ──────────────────────────────────────────────────
 class PINLogin(BaseModel):
     pin: str
+    mfa_code: Optional[str] = None
 
 class UserCreate(BaseModel):
     nom: str; prenom: str; role: str; pin: str
@@ -14,12 +15,14 @@ class UserCreate(BaseModel):
     email: Optional[str] = None
     operateur_id: Optional[int] = None; actif: bool = True
     operations_ids: Optional[List[int]] = None
+    mfa_enabled: bool = False
 
 class UserUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
     role: Optional[str]=None; pin: Optional[str]=None; actif: Optional[bool]=None
     operateur_id: Optional[int]=None
     operations_ids: Optional[List[int]]=None
+    mfa_enabled: Optional[bool]=None
 
 # ── ISO 9001 — CANCELLATION & AUDIT ───────────────────────
 

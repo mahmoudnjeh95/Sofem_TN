@@ -56,6 +56,11 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg
 
   <div class="pin-label">Entrez votre code PIN</div>
 
+  <div class="pin-label" id="mfa-label" style="display:none;margin-top:-0.25rem">Entrez le code MFA</div>
+  <div style="display:none;margin-bottom:1rem" id="mfa-wrap">
+    <input id="mfa-code" type="text" inputmode="numeric" maxlength="6" placeholder="Code MFA 6 chiffres" style="width:100%;background:rgba(28,31,37,0.6);border:1px solid rgba(212,43,43,0.2);border-radius:12px;padding:0.95rem 1rem;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:2px;text-align:center">
+  </div>
+
   <div class="pin-dots" id="pin-dots">
     <div class="pin-dot" id="d0"></div>
     <div class="pin-dot" id="d1"></div>
@@ -79,6 +84,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg
   </div>
 
   <button class="btn-login" id="btn-login" onclick="doLogin()">CONNEXION</button>
+  <button class="btn-login" id="btn-sso" style="display:none;margin-top:.65rem;background:linear-gradient(135deg, #2B6CB0 0%, #1E4E8C 100%)" onclick="startSSO()">SSO</button>
   <div class="error" id="error-msg"></div>
 </div>
 
@@ -87,6 +93,24 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg
 <script>
 const API = window.location.origin;
 let pin = '';
+let mfaRequired = false;
+
+async function loadAuthOptions() {
+  try {
+    const r = await fetch(`${API}/api/auth/sso/config`);
+    if (!r.ok) return;
+    const cfg = await r.json();
+    if (cfg.enabled && document.getElementById('btn-sso')) {
+      const btn = document.getElementById('btn-sso');
+      btn.style.display = 'block';
+      btn.textContent = cfg.login_label || 'SSO';
+    }
+  } catch (e) {}
+}
+
+async function startSSO() {
+  window.location.href = `${API}/api/auth/sso/login`;
+}
 
 function pressKey(k) {
   if (pin.length >= 4) return;
@@ -94,7 +118,7 @@ function pressKey(k) {
   updateDots();
   if (pin.length === 4) {
     document.getElementById('btn-login').classList.add('ready');
-    setTimeout(doLogin, 300); // auto-submit on 4 digits
+    if (!mfaRequired) setTimeout(doLogin, 300); // auto-submit on 4 digits unless MFA step is active
   }
 }
 
@@ -118,13 +142,24 @@ async function doLogin() {
   const err = document.getElementById('error-msg');
   btn.textContent = '...';
   try {
+    const mfaCode = document.getElementById('mfa-code')?.value?.trim() || '';
     const r = await fetch(`${API}/api/auth/login`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({pin})
+      body: JSON.stringify({pin, mfa_code: mfaCode || null})
     });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.detail || 'PIN incorrect');
+    if (!r.ok) {
+      const detail = data.detail;
+      if (detail && typeof detail === 'object' && detail.mfa_required) {
+        mfaRequired = true;
+        document.getElementById('mfa-wrap').style.display = 'block';
+        document.getElementById('mfa-label').style.display = 'block';
+        document.getElementById('mfa-code')?.focus();
+        throw new Error(detail.message || 'MFA requise');
+      }
+      throw new Error((typeof detail === 'string' ? detail : detail?.message) || 'PIN incorrect');
+    }
 
     // Save token and user info
     localStorage.setItem('token', data.token);
@@ -144,8 +179,10 @@ async function doLogin() {
     }
   } catch(e) {
     err.textContent = e.message;
-    pin = '';
-    updateDots();
+    if (!mfaRequired) {
+      pin = '';
+      updateDots();
+    }
     btn.textContent = 'CONNEXION';
     btn.classList.remove('ready');
     // shake animation reset
@@ -160,6 +197,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Backspace') deleteKey();
   if (e.key === 'Enter' && pin.length === 4) doLogin();
 });
+
+loadAuthOptions();
 </script>
 </body>
 </html>

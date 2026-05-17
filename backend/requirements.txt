@@ -13,6 +13,7 @@ PyJWT==2.8.0
 reportlab==4.1.0
 passlib==1.7.4
 bcrypt==3.2.2
+pyotp==2.9.0
 pydantic==2.5.0
 pydantic-settings==2.1.0
 python-dotenv==1.0.0

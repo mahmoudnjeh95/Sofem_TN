@@ -11,7 +11,11 @@ SMARTMOVE · Mahmoud Njeh
 
 import os
 import hashlib
+import json
 import logging
+import secrets
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -20,6 +24,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Query
 from passlib.context import CryptContext
 import jwt
+import pyotp
 
 logger = logging.getLogger("sofem-mes")
 
@@ -36,11 +41,31 @@ if not SECRET_KEY:
 
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 12
+MFA_TOKEN_EXPIRE_MINUTES = 10
 
 security = HTTPBearer()
 
 # ── Bcrypt context ────────────────────────────────────────
 _bcrypt = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+ROLE_PERMISSIONS = {
+    "ADMIN": {"*"},
+    "MANAGER": {
+        "dashboard.view", "clients.view", "clients.manage", "products.view", "products.manage",
+        "production.view", "production.manage", "purchasing.view", "purchasing.manage",
+        "quality.view", "quality.manage", "inventory.view", "inventory.manage",
+        "finance.view", "finance.manage", "users.view"
+    },
+    "SUPERVISOR": {
+        "dashboard.view", "production.view", "production.manage", "quality.view", "quality.manage",
+        "inventory.view", "inventory.manage"
+    },
+    "QUALITY": {"dashboard.view", "quality.view", "quality.manage", "production.view"},
+    "PURCHASE": {"dashboard.view", "purchasing.view", "purchasing.manage", "inventory.view"},
+    "FINANCE": {"dashboard.view", "finance.view", "finance.manage", "purchasing.view"},
+    "OPERATOR": {"dashboard.view", "production.view", "production.manage"},
+    "USER": {"dashboard.view"},
+}
 
 
 def is_legacy_hash(hashed: str) -> bool:
@@ -75,6 +100,25 @@ def is_valid_bcrypt_hash(hashed: str) -> bool:
 def hash_pin(pin: str) -> str:
     """Hash a PIN with bcrypt."""
     return _bcrypt.hash(pin)
+
+
+def generate_mfa_secret() -> str:
+    return pyotp.random_base32()
+
+
+def build_mfa_provisioning_uri(secret: str, label: str, issuer: str = "SOFEM MES") -> str:
+    return pyotp.totp.TOTP(secret).provisioning_uri(name=label, issuer_name=issuer)
+
+
+def verify_mfa_code(secret: str, code: str) -> bool:
+    if not secret or not code:
+        return False
+    return pyotp.TOTP(secret).verify(code.strip(), valid_window=1)
+
+
+def generate_backup_codes(count: int = 8, length: int = 10) -> list[str]:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return ["".join(secrets.choice(alphabet) for _ in range(length)) for _ in range(count)]
 
 
 def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
@@ -136,16 +180,47 @@ def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
 # ── JWT ───────────────────────────────────────────────────
 
 def create_token(user_id: int, role: str, nom: str, prenom: str,
-                 operateur_id: Optional[int] = None) -> str:
+                 operateur_id: Optional[int] = None,
+                 mfa_verified: bool = False,
+                 auth_method: str = "password") -> str:
     payload = {
         "sub":          str(user_id),
         "role":         role,
         "nom":          nom,
         "prenom":       prenom,
         "operateur_id": operateur_id,
+        "mfa_verified": mfa_verified,
+        "auth_method":  auth_method,
         "exp":          datetime.utcnow() + timedelta(hours=TOKEN_EXPIRE_HOURS),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_mfa_challenge_token(user_id: int, role: str, nom: str, prenom: str,
+                               operateur_id: Optional[int] = None) -> str:
+    payload = {
+        "sub": str(user_id),
+        "role": role,
+        "nom": nom,
+        "prenom": prenom,
+        "operateur_id": operateur_id,
+        "stage": "mfa_pending",
+        "exp": datetime.utcnow() + timedelta(minutes=MFA_TOKEN_EXPIRE_MINUTES),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_signed_state(data: dict, expires_minutes: int = 15) -> str:
+    payload = dict(data)
+    payload["exp"] = datetime.utcnow() + timedelta(minutes=expires_minutes)
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_signed_state(token: str, purpose: str) -> dict:
+    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    if payload.get("purpose") != purpose:
+        raise HTTPException(401, "État SSO invalide")
+    return payload
 
 
 def decode_token(token: str) -> dict:
@@ -184,21 +259,80 @@ def get_pdf_user(
 
 
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
-    if user["role"] != "ADMIN":
+    if user.get("role") != "ADMIN":
         raise HTTPException(403, "Accès réservé aux administrateurs")
     return user
 
 
 def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
-    if user["role"] not in ("ADMIN", "MANAGER"):
+    if user.get("role") not in ("ADMIN", "MANAGER", "SUPERVISOR"):
         raise HTTPException(403, "Accès réservé aux managers et administrateurs")
     return user
 
 
 def require_any_role(user: dict = Depends(get_current_user)) -> dict:
-    if user["role"] not in ("ADMIN", "MANAGER", "OPERATOR"):
+    if user.get("role") not in ("ADMIN", "MANAGER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER"):
         raise HTTPException(403, "Accès non autorisé")
     return user
+
+
+def has_permission(user: dict, permission: str) -> bool:
+    role = (user or {}).get("role", "USER")
+    permissions = ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["USER"])
+    return "*" in permissions or permission in permissions
+
+
+def require_permission(permission: str):
+    def _dependency(user: dict = Depends(get_current_user)) -> dict:
+        if not has_permission(user, permission):
+            raise HTTPException(403, f"Accès refusé pour la permission {permission}")
+        return user
+    return _dependency
+
+
+def discover_oidc_configuration(issuer_url: str) -> dict:
+    issuer_url = issuer_url.rstrip("/")
+    discovery_url = f"{issuer_url}/.well-known/openid-configuration"
+    with urllib.request.urlopen(discovery_url, timeout=10) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def exchange_oidc_code(token_endpoint: str, client_id: str, client_secret: str,
+                       code: str, redirect_uri: str) -> dict:
+    payload = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }).encode("utf-8")
+    request_obj = urllib.request.Request(
+        token_endpoint,
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request_obj, timeout=15) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def verify_oidc_id_token(id_token: str, jwks_uri: str, issuer: str, client_id: str) -> dict:
+    header = jwt.get_unverified_header(id_token)
+    with urllib.request.urlopen(jwks_uri, timeout=10) as response:
+        jwks = json.loads(response.read().decode("utf-8"))
+
+    key_data = next((key for key in jwks.get("keys", []) if key.get("kid") == header.get("kid")), None)
+    if not key_data:
+        raise HTTPException(401, "Clé OIDC introuvable")
+
+    public_key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(key_data))
+    return jwt.decode(
+        id_token,
+        public_key,
+        algorithms=[header.get("alg", "RS256")],
+        audience=client_id,
+        issuer=issuer,
+    )
 
 
 # Backward-compatibility alias

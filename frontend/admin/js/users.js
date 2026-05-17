@@ -6,7 +6,7 @@ async function loadUsers() {
       api('/api/operation-types')
     ]);
     
-    $('users-tb').innerHTML = (users||[]).length===0 ? empty(6) : users.map(u => {
+    $('users-tb').innerHTML = (users||[]).length===0 ? empty(7) : users.map(u => {
       const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator'}[u.role]||'b-draft';
       const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
       const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
@@ -16,6 +16,7 @@ async function loadUsers() {
         <td>${u.prenom}</td>
         <td><span class="badge ${rb}">${u.role}</span></td>
         <td style="font-size:10px;color:var(--muted)">${op_names || '—'}</td>
+        <td>${u.mfa_enabled ? '<span class="badge b-completed">MFA ON</span>' : '<span class="badge b-draft">MFA OFF</span>'}</td>
         <td>${u.actif?'<span class="badge b-completed">ACTIF</span>':'<span class="badge b-cancelled">INACTIF</span>'}</td>
         <td style="display:flex;gap:6px">
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)" onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
@@ -35,6 +36,7 @@ async function editUserModal(userId) {
     const users = await api('/api/auth/users');
     const user = users.find(u => u.id === userId);
     if (!user) { toast('Utilisateur non trouvé', 'err'); return; }
+    window._currentEditUser = user;
     
     const optypes = await api('/api/operation-types');
     
@@ -71,6 +73,14 @@ async function editUserModal(userId) {
             <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
           </select>
         </div>
+
+          <div style="margin-bottom:12px">
+            <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">MFA</label>
+            <select id="edit-usr-mfa" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
+              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>Disabled</option>
+              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>Enabled</option>
+            </select>
+          </div>
         
         <div style="margin-bottom:12px">
           <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:8px;text-transform:uppercase">Opérations Assignées</label>
@@ -103,14 +113,24 @@ async function saveUserEdit(userId) {
     const nom = $('edit-usr-nom')?.value;
     const prenom = $('edit-usr-prenom')?.value;
     const role = $('edit-usr-role')?.value;
+    const mfa_enabled = $('edit-usr-mfa')?.value === 'true';
+    const wasMfaEnabled = !!window._currentEditUser?.mfa_enabled;
     
     // Get selected operations (directly assigned to user)
     const selectedOps = Array.from(document.querySelectorAll('.edit-optype-cb:checked')).map(cb => parseInt(cb.value));
     
     await api(`/api/auth/users/${userId}`, 'PUT', {
       nom, prenom, role,
+      mfa_enabled,
       operations_ids: selectedOps  // Assign operations directly to user
     });
+
+    if (mfa_enabled && !wasMfaEnabled) {
+      const mfa = await api(`/api/auth/users/${userId}/mfa/setup`, 'POST');
+      alert(`MFA activée pour ${nom} ${prenom}\n\nSecret: ${mfa.mfa_secret}\n\nCodes de secours:\n${(mfa.backup_codes || []).join('\n')}`);
+    } else if (!mfa_enabled && wasMfaEnabled) {
+      await api(`/api/auth/users/${userId}/mfa/disable`, 'POST');
+    }
     
     toast('Utilisateur mis à jour ✓');
     document.querySelector('.modal-bg')?.remove();
@@ -126,11 +146,16 @@ async function saveUser() {
   }
   if ($('usr-pin').value.length !== 4) { toast('PIN doit être 4 chiffres','err'); return; }
   try {
-    await api('/api/auth/users','POST',{
+    const res = await api('/api/auth/users','POST',{
       prenom: $('usr-prenom').value, nom: $('usr-nom').value,
       role: $('usr-role').value, pin: $('usr-pin').value,
-      operateur_id: $('usr-op').value ? parseInt($('usr-op').value) : null
+      operateur_id: $('usr-op').value ? parseInt($('usr-op').value) : null,
+      mfa_enabled: $('usr-mfa-enabled')?.value === 'true'
     });
+    if ($('usr-mfa-enabled')?.value === 'true' && res?.id) {
+      const mfa = await api(`/api/auth/users/${res.id}/mfa/setup`, 'POST');
+      alert(`MFA activée pour ${$('usr-prenom').value} ${$('usr-nom').value}\n\nSecret: ${mfa.mfa_secret}\n\nCodes de secours:\n${(mfa.backup_codes || []).join('\n')}`);
+    }
     toast('Utilisateur créé ✓'); closeModal('m-user'); loadUsers();
   } catch(e) { toast(e.message,'err'); }
 }

@@ -3,15 +3,23 @@ Fix: login now auto-upgrades legacy SHA-256 PIN hashes to bcrypt transparently.
 """
 
 import logging
+import os
+import json
+import secrets
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import (
-    create_token, require_admin, get_current_user,
+    create_token, create_mfa_challenge_token, require_admin, get_current_user,
     hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
+    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code,
+    discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
+    create_signed_state, verify_signed_state,
 )
 from models import PINLogin, UserCreate, UserUpdate
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
 logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -55,12 +63,40 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         logger.warning(f"⚠️ Failed to update PIN hash: {e}")
         # Non-fatal — user is still authenticated
 
+    if matched.get("mfa_enabled"):
+        if not data.mfa_code:
+            challenge_token = create_mfa_challenge_token(
+                user_id=matched["id"],
+                role=matched["role"],
+                nom=matched["nom"],
+                prenom=matched["prenom"],
+                operateur_id=matched.get("operateur_id"),
+            )
+            raise HTTPException(
+                status_code=401,
+                detail={"message": "MFA requise", "mfa_required": True, "mfa_token": challenge_token},
+            )
+        mfa_ok = verify_mfa_code(matched.get("mfa_secret"), data.mfa_code)
+        backup_codes = []
+        if not mfa_ok and matched.get("mfa_backup_codes"):
+            try:
+                backup_codes = json.loads(matched.get("mfa_backup_codes") or "[]")
+            except Exception:
+                backup_codes = []
+            if data.mfa_code.strip() in backup_codes:
+                backup_codes = [code for code in backup_codes if code != data.mfa_code.strip()]
+                exe(db, "UPDATE users SET mfa_backup_codes=%s WHERE id=%s", (json.dumps(backup_codes), matched["id"]))
+                mfa_ok = True
+        if not mfa_ok:
+            raise HTTPException(401, "Code MFA invalide")
+
     token = create_token(
         user_id=matched["id"],
         role=matched["role"],
         nom=matched["nom"],
         prenom=matched["prenom"],
         operateur_id=matched.get("operateur_id"),
+        mfa_verified=bool(matched.get("mfa_enabled")),
     )
     return {
         "token": token,
@@ -68,7 +104,150 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         "nom": matched["nom"],
         "prenom": matched["prenom"],
         "operateur_id": matched.get("operateur_id"),
+        "mfa_enabled": bool(matched.get("mfa_enabled")),
     }
+
+
+@router.post("/users/{uid}/mfa/setup", dependencies=[Depends(require_admin)])
+def setup_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
+    target = q(db, "SELECT id, nom, prenom, email, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
+    if not target:
+        raise HTTPException(404, "Utilisateur non trouvé")
+    secret = generate_mfa_secret()
+    backup_codes = generate_backup_codes()
+    label = target.get("email") or f"{target.get('prenom', '')} {target.get('nom', '')}".strip() or f"user-{uid}"
+    uri = build_mfa_provisioning_uri(secret, label)
+    exe(db, "UPDATE users SET mfa_secret=%s, mfa_enabled=TRUE, mfa_backup_codes=%s WHERE id=%s", (secret, json.dumps(backup_codes), uid))
+    return {"mfa_secret": secret, "otpauth_uri": uri, "backup_codes": backup_codes, "mfa_enabled": True}
+
+
+@router.post("/users/{uid}/mfa/disable", dependencies=[Depends(require_admin)])
+def disable_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
+    if not q(db, "SELECT id FROM users WHERE id=%s", (uid,), fetch_one=True):
+        raise HTTPException(404, "Utilisateur non trouvé")
+    exe(db, "UPDATE users SET mfa_enabled=FALSE, mfa_secret=NULL, mfa_backup_codes=NULL WHERE id=%s", (uid,))
+    return {"message": "MFA désactivée"}
+
+
+@router.get("/sso/config")
+def sso_config():
+    issuer = os.environ.get("OIDC_ISSUER_URL", "").strip()
+    client_id = os.environ.get("OIDC_CLIENT_ID", "").strip()
+    redirect_uri = os.environ.get("OIDC_REDIRECT_URI", "").strip()
+    enabled = bool(issuer and client_id and redirect_uri)
+    return {
+        "enabled": enabled,
+        "issuer": issuer if enabled else None,
+        "client_id": client_id if enabled else None,
+        "redirect_uri": redirect_uri if enabled else None,
+        "login_label": os.environ.get("OIDC_LOGIN_LABEL", "Se connecter via SSO") if enabled else None,
+    }
+
+
+@router.get("/sso/login")
+def sso_login():
+    issuer = os.environ.get("OIDC_ISSUER_URL", "").strip()
+    client_id = os.environ.get("OIDC_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("OIDC_CLIENT_SECRET", "").strip()
+    redirect_uri = os.environ.get("OIDC_REDIRECT_URI", "").strip()
+    scopes = os.environ.get("OIDC_SCOPES", "openid email profile").strip()
+    if not all([issuer, client_id, client_secret, redirect_uri]):
+        raise HTTPException(400, "SSO non configuré")
+
+    discovery = discover_oidc_configuration(issuer)
+    state = create_signed_state({"purpose": "oidc_state", "nonce": secrets.token_urlsafe(16)})
+    params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "scope": scopes,
+        "state": state,
+    }
+    auth_url = f"{discovery['authorization_endpoint']}?{urlencode(params)}"
+    return RedirectResponse(auth_url)
+
+
+@router.get("/sso/callback")
+def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(get_db)):
+    issuer = os.environ.get("OIDC_ISSUER_URL", "").strip().rstrip("/")
+    client_id = os.environ.get("OIDC_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("OIDC_CLIENT_SECRET", "").strip()
+    redirect_uri = os.environ.get("OIDC_REDIRECT_URI", "").strip()
+    auto_create = os.environ.get("OIDC_AUTO_CREATE_USERS", "true").lower() == "true"
+    default_role = os.environ.get("OIDC_DEFAULT_ROLE", "USER").upper()
+    if not all([issuer, client_id, client_secret, redirect_uri]):
+        raise HTTPException(400, "SSO non configuré")
+    if not code:
+        raise HTTPException(400, "Code OIDC manquant")
+    if not state:
+        raise HTTPException(400, "État OIDC manquant")
+
+    verify_signed_state(state, "oidc_state")
+
+    discovery = discover_oidc_configuration(issuer)
+    token_response = exchange_oidc_code(
+        discovery["token_endpoint"], client_id, client_secret, code, redirect_uri
+    )
+    id_token = token_response.get("id_token")
+    if not id_token:
+        raise HTTPException(401, "id_token absent")
+
+    claims = verify_oidc_id_token(id_token, discovery["jwks_uri"], discovery["issuer"], client_id)
+    email = (claims.get("email") or "").lower().strip()
+    full_name = claims.get("name") or email or claims.get("preferred_username") or "SSO User"
+    prenom, nom = (full_name.split(" ", 1) + [""])[:2]
+    subject = claims.get("sub")
+    provider = issuer
+
+    matched = None
+    if email:
+        matched = q(db, "SELECT * FROM users WHERE LOWER(email)=LOWER(%s) LIMIT 1", (email,), fetch_one=True)
+    if not matched and subject:
+        matched = q(db, "SELECT * FROM users WHERE sso_subject=%s LIMIT 1", (subject,), fetch_one=True)
+
+    if not matched and auto_create:
+        new_user_id = q(db, """
+            INSERT INTO users (username,email,nom,prenom,role,actif,sso_provider,sso_subject)
+                VALUES (%s,%s,%s,%s,%s,TRUE,%s,%s)
+                RETURNING id
+            """, (
+            (claims.get("preferred_username") or email or subject or "sso-user")[:80],
+            email or None,
+            nom or full_name,
+            prenom or full_name,
+            default_role,
+            provider,
+            subject,
+            ), fetch_one=True)["id"]
+        matched = q(db, "SELECT * FROM users WHERE id=%s", (new_user_id,), fetch_one=True)
+    elif matched:
+        exe(db, "UPDATE users SET sso_provider=%s, sso_subject=%s WHERE id=%s", (provider, subject, matched["id"]))
+    else:
+        raise HTTPException(403, "Utilisateur SSO introuvable")
+
+    token = create_token(
+        user_id=matched["id"],
+        role=matched["role"],
+        nom=matched["nom"],
+        prenom=matched["prenom"],
+        operateur_id=matched.get("operateur_id"),
+        mfa_verified=bool(matched.get("mfa_enabled")),
+        auth_method="sso",
+    )
+    html = f"""
+    <html><body style="font-family:sans-serif;background:#0e0f11;color:#e8e9eb;display:flex;align-items:center;justify-content:center;height:100vh;">
+      <div>Connexion SSO réussie. Redirection...</div>
+      <script>
+        localStorage.setItem('token', {json.dumps(token)});
+        localStorage.setItem('role', {json.dumps(matched['role'])});
+        localStorage.setItem('nom', {json.dumps(matched['nom'])});
+        localStorage.setItem('prenom', {json.dumps(matched['prenom'])});
+        localStorage.setItem('operateur_id', {json.dumps(str(matched.get('operateur_id') or ''))});
+        window.location.replace('/admin');
+      </script>
+    </body></html>
+    """
+    return HTMLResponse(html)
 
 
 @router.get("/me")
@@ -78,7 +257,7 @@ def me(user: dict = Depends(get_current_user)):
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 def list_users(db=Depends(get_db)):
-    return serialize(q(db, "SELECT id,nom,prenom,role,operateur_id,operations_ids,actif,created_at FROM users ORDER BY role,nom"))
+    return serialize(q(db, "SELECT id,nom,prenom,role,operateur_id,operations_ids,actif,created_at,mfa_enabled,sso_provider,sso_subject FROM users ORDER BY role,nom"))
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
@@ -87,10 +266,11 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
     # Auto-generate username from prenom + nom if not provided
     username = data.username or f"{data.prenom[0].lower()}.{data.nom.lower()}".replace(" ", "")
     ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
-    uid = exe(db, """
-        INSERT INTO users (username,email,nom,prenom,role,pin_hash,operateur_id,operations_ids,actif)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, ops_json, data.actif))
+    uid = q(db, """
+        INSERT INTO users (username,email,nom,prenom,role,pin_hash,operateur_id,operations_ids,actif,mfa_enabled)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id
+    """, (username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, ops_json, data.actif, data.mfa_enabled), fetch_one=True)["id"]
     
     # Log the activity
     try:
@@ -107,7 +287,8 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
                 "email": data.email,
                 "role": data.role,
                 "operateur_id": data.operateur_id,
-                "actif": data.actif
+                "actif": data.actif,
+                "mfa_enabled": data.mfa_enabled
             },
             changes_summary=f"Utilisateur {data.nom} créé avec rôle {data.role}"
         )
@@ -122,7 +303,7 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
 @log_with_data(action="UPDATE", entity_type="USER", entity_id_param="uid")
 def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     # Get old values for logging
-    old_user = q(db, "SELECT nom, prenom, role, pin_hash, actif, operateur_id FROM users WHERE id=%s", (uid,), fetch_one=True)
+    old_user = q(db, "SELECT nom, prenom, role, pin_hash, actif, operateur_id, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
     if not old_user:
         raise HTTPException(404, "Utilisateur non trouvé")
     
@@ -133,6 +314,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
     if data.pin    is not None: fields.append("pin_hash=%s"); params.append(hash_pin(data.pin))
     if data.actif  is not None: fields.append("actif=%s");    params.append(data.actif)
     if data.operateur_id is not None: fields.append("operateur_id=%s"); params.append(data.operateur_id)
+    if data.mfa_enabled is not None: fields.append("mfa_enabled=%s"); params.append(data.mfa_enabled)
     if fields:
         params.append(uid)
         exe(db, f"UPDATE users SET {','.join(fields)} WHERE id=%s", params)
@@ -150,7 +332,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
         log_activity(
             db, "UPDATE", "USER", uid, old_user.get("nom"),
             admin_id, admin_nom,
-            old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role"), "actif": old_user.get("actif")},
+            old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role"), "actif": old_user.get("actif"), "mfa_enabled": old_user.get("mfa_enabled")},
             new_value=data.dict(exclude_none=True),
             changes_summary=f"Utilisateur {old_user.get('nom')} mis à jour"
         )
