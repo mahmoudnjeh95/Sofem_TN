@@ -12,7 +12,7 @@ from database import get_db, q, exe, serialize, log_activity
 from auth import (
     create_token, create_mfa_challenge_token, require_admin, get_current_user,
     hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
-    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code,
+    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code, generate_backup_codes,
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
     create_signed_state, verify_signed_state,
 )
