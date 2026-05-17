@@ -964,6 +964,9 @@
         <option value="month" selected>Par mois</option>
         <option value="year">Par année</option>
       </select>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence pour la vue hebdomadaire">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence pour la vue mensuelle ou annuelle">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
       <button class="btn btn-ghost btn-sm" onclick="exportAnalyticsAchats()">⬇ CSV</button>
       <button class="btn btn-ghost" onclick="loadAnalyticsAchats()">↺ Actualiser</button>
     </div>
@@ -985,8 +988,14 @@
       </div>
     </div>
   </div>
-  <div class="sec" style="margin-top:1.25rem">
-    <div class="sec-h"><div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div><span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
+  <div class="sec" id="inventory-report" style="margin-top:1.25rem">
+    <div class="sec-h">
+      <div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
+        <span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span>
+        <span id="inventory-range-note" style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace"></span>
+      </div>
+    </div>
     <div class="kpi-grid" id="inventory-kpis" style="margin-bottom:1rem"></div>
     <div id="inventory-chart" style="display:grid;gap:.75rem;margin-bottom:1rem"></div>
   </div>
