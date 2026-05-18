@@ -320,7 +320,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     
     # Logo with proper sizing
     import os as _os
-    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "..", "frontend", "images", "sofem-logo.png")
     if _os.path.exists(_logo_path):
         c.drawImage(_IR(_logo_path), 14*2.835, H-42*2.835, 28*2.835, 28*2.835, preserveAspectRatio=True, mask='auto')
     else:
@@ -335,10 +335,10 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawString(48*2.835, H-38*2.835, f"{S_VILLE} · {S_TEL}")
     
     # Title and date on right
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 28); c.drawRightString(W-15*2.835, H-22*2.835, "BON DE COMMANDE")
-    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 14); c.drawRightString(W-15*2.835, H-30*2.835, bc["bc_numero"])
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawRightString(W-12*2.835, H-24*2.835, "BON DE COMMANDE")
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-12*2.835, H-31*2.835, bc["bc_numero"])
     c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 8)
-    c.drawRightString(W-15*2.835, H-36*2.835, f"Date: {now}")
+    c.drawRightString(W-12*2.835, H-37*2.835, f"Date: {now}")
 
     y = H - 65*mm
     # Supplier section
