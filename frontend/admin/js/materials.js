@@ -51,6 +51,11 @@ async function loadMaterials(filterParams = '') {
             data-min="${m.stock_minimum}"
             data-prix="${prix}"
             data-four="${(m.fournisseur||'').replace(/"/g,'&quot;')}"
+            data-lot="${m.lot_enabled?1:0}"
+            data-serial="${m.serial_enabled?1:0}"
+            data-valuation="${m.valuation_method||'WAC'}"
+            data-reorder-point="${m.reorder_point||0}"
+            data-reorder-qty="${m.reorder_qty||0}"
             onclick="openEditMateriauBtn(this)" title="Modifier">✎</button>
           <button class="fbtn" style="color:var(--red)"
             onclick="deleteMateriau(${m.id},'${m.nom.replace(/'/g,"\\'")}')">🗑</button>
@@ -99,7 +104,12 @@ async function saveMateriau() {
       stock_actuel:  parseFloat($('mat-stock').value)  || 0,
       stock_minimum: parseFloat($('mat-min').value)    || 0,
       prix_unitaire: parseFloat($('mat-prix')?.value)  || 0,
-      fournisseur:   $('mat-fourn-sel')?.value         || null
+      fournisseur:   $('mat-fourn-sel')?.value         || null,
+      lot_enabled:   !!$('mat-lot-enabled')?.checked,
+      serial_enabled: !!$('mat-serial-enabled')?.checked,
+      valuation_method: $('mat-valuation')?.value || 'WAC',
+      reorder_point: parseFloat($('mat-reorder-point')?.value) || 0,
+      reorder_qty: parseFloat($('mat-reorder-qty')?.value) || 0
     });
     toast(`${res.code||'Matériau'} créé ✓`); closeModal('m-mat'); loadMaterials();
   } catch(e) { toast(e.message, 'err'); }
@@ -115,6 +125,14 @@ function openEditMateriauBtn(btn) {
   // Set fournisseur dropdown
   const sel = $('mat-edit-four-sel');
   if (sel) sel.value = btn.dataset.four || '';
+  // Set new fields
+  try {
+    $('mat-edit-lot-enabled').checked = btn.dataset.lot === '1';
+    $('mat-edit-serial-enabled').checked = btn.dataset.serial === '1';
+    if ($('mat-edit-valuation')) $('mat-edit-valuation').value = btn.dataset.valuation || 'WAC';
+    if ($('mat-edit-reorder-point')) $('mat-edit-reorder-point').value = btn.dataset.reorderPoint || btn.dataset.reorder_point || btn.dataset.reorderPoint || 0;
+    if ($('mat-edit-reorder-qty')) $('mat-edit-reorder-qty').value = btn.dataset.reorderQty || btn.dataset.reorder_qty || btn.dataset.reorderQty || 0;
+  } catch(e) { console.debug('No extra mat fields to set', e); }
   openModal('m-mat-edit');
 }
 
@@ -127,7 +145,12 @@ async function saveEditMateriau() {
       unite:         $('mat-edit-unite').value || null,
       stock_minimum: parseFloat($('mat-edit-min').value)  || 0,
       prix_unitaire: parseFloat($('mat-edit-prix').value) || 0,
-      fournisseur:   $('mat-edit-four-sel')?.value        || null
+      fournisseur:   $('mat-edit-four-sel')?.value        || null,
+      lot_enabled:   !!$('mat-edit-lot-enabled')?.checked,
+      serial_enabled: !!$('mat-edit-serial-enabled')?.checked,
+      valuation_method: $('mat-edit-valuation')?.value || null,
+      reorder_point: parseFloat($('mat-edit-reorder-point')?.value) || 0,
+      reorder_qty: parseFloat($('mat-edit-reorder-qty')?.value) || 0
     });
     toast('Matériau mis à jour ✓'); closeModal('m-mat-edit'); loadMaterials();
   } catch(e) { toast(e.message, 'err'); }

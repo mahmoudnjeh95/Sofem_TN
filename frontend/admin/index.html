@@ -200,10 +200,18 @@
         <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">📄 Facture Groupée</button>
       </div>
     </div>
-    <div class="tw"><table>
-      <thead><tr><th><input type="checkbox" id="chk-all" onchange="toggleAllChk(this)"></th><th>N° OF</th><th>BL</th><th>Produit</th><th>Client</th><th>Qté</th><th>Priorité</th><th>Statut</th><th>Opérations</th><th>Chef Atelier</th><th>Échéance</th><th>Actions</th></tr></thead>
-      <tbody id="orders-tb"><tr><td colspan="12"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
-    </table></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.35rem 1.25rem .25rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span>✓ Sélection</span>
+        <span>OF</span>
+        <span>Produit</span>
+        <span>Client</span>
+        <span>Qté</span>
+        <span>Statut</span>
+      </div>
+      <div style="color:var(--accent)">Vue cartes lisible</div>
+    </div>
+    <div id="orders-tb" style="display:grid;gap:.85rem;padding:1rem 1.25rem 1.25rem 1.25rem"></div>
   </div>
 </div>
 

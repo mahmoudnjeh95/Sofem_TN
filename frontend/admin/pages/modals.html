@@ -266,6 +266,22 @@
           <option value="">— Aucun —</option>
         </select>
       </div>
+      <div class="row2" style="margin-top:.5rem">
+        <div class="fg"><label><input type="checkbox" id="mat-lot-enabled"> Activer gestion lots</label></div>
+        <div class="fg"><label><input type="checkbox" id="mat-serial-enabled"> Activer n° série</label></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>Méthode valorisation</label>
+          <select id="mat-valuation">
+            <option value="WAC" selected>WAC</option>
+            <option value="FIFO">FIFO</option>
+            <option value="LIFO">LIFO</option>
+          </select></div>
+        <div class="fg"><label>Seuil réappro. (reorder_point)</label><input type="number" id="mat-reorder-point" step="0.01" value="0"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>Qté réappro. suggérée (reorder_qty)</label><input type="number" id="mat-reorder-qty" step="0.01" value="0"></div>
+      </div>
     </div>
     <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-mat')">Annuler</button><button class="btn" onclick="saveMateriau()">Créer</button></div>
   </div>
@@ -515,6 +531,22 @@
         <select id="mat-edit-four-sel" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-size:12px;width:100%">
           <option value="">— Aucun —</option>
         </select>
+      </div>
+      <div class="row2" style="margin-top:.5rem">
+        <div class="fg"><label><input type="checkbox" id="mat-edit-lot-enabled"> Activer gestion lots</label></div>
+        <div class="fg"><label><input type="checkbox" id="mat-edit-serial-enabled"> Activer n° série</label></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>Méthode valorisation</label>
+          <select id="mat-edit-valuation">
+            <option value="WAC">WAC</option>
+            <option value="FIFO">FIFO</option>
+            <option value="LIFO">LIFO</option>
+          </select></div>
+        <div class="fg"><label>Seuil réappro. (reorder_point)</label><input type="number" id="mat-edit-reorder-point" step="0.01" value="0"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>Qté réappro. suggérée (reorder_qty)</label><input type="number" id="mat-edit-reorder-qty" step="0.01" value="0"></div>
       </div>
     </div>
     <div class="modal-f">

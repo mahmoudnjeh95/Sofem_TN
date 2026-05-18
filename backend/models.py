@@ -174,6 +174,11 @@ class MateriauCreate(BaseModel):
     stock_actuel: float=0; stock_minimum: float=0
     fournisseur: Optional[str]=None
     prix_unitaire: float=0.0
+    lot_enabled: bool = False
+    serial_enabled: bool = False
+    valuation_method: Optional[str] = "WAC"
+    reorder_point: Optional[float] = 0.0
+    reorder_qty: Optional[float] = 0.0
 
 class MateriauUpdate(BaseModel):
     nom:           Optional[str]   = None
@@ -181,6 +186,11 @@ class MateriauUpdate(BaseModel):
     stock_minimum: Optional[float] = None
     fournisseur:   Optional[str]   = None
     prix_unitaire: Optional[float] = None
+    lot_enabled: Optional[bool] = None
+    serial_enabled: Optional[bool] = None
+    valuation_method: Optional[str] = None
+    reorder_point: Optional[float] = None
+    reorder_qty: Optional[float] = None
 
 class MouvementCreate(BaseModel):
     materiau_id: int; of_id: Optional[int]=None

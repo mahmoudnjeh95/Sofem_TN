@@ -4,8 +4,115 @@ let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function orderMetric(label, value, accent = '') {
+  return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.65rem .75rem;min-width:0">
+    <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
+    <div style="font-size:13px;font-weight:700;line-height:1.2;color:${accent || 'var(--text)'};margin-top:2px">${value}</div>
+  </div>`;
+}
+
+function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
+  return `
+    ${of.statut==='COMPLETED' ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
+        onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
+        title="Fiche Résumé Production">📋 Fiche</button>
+      <button class="btn btn-ghost btn-sm" style="font-size:8px"
+        onclick="printFacture(${of.id},'client')"
+        title="Facture client">📄 Facture</button>
+      <button class="btn btn-ghost btn-sm" style="font-size:8px"
+        onclick="printFacture(${of.id},'interne')"
+        title="Rapport interne">🖨️ Interne</button>` : ''}
+
+    ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
+      <button class="btn btn-ghost btn-sm"
+        onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')">▶</button>` : ''}
+
+    ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED' ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
+        onclick="openEditOF(${of.id})"
+        title="Modifier">✎</button>` : ''}
+
+    <button class="btn btn-ghost btn-sm" style="color:#f59e0b"
+      onclick="openQuickTime(${of.id},'${ofNumeroSafe}')"
+      title="Modifier temps opérations">⏱</button>
+
+    <button class="btn btn-ghost btn-sm" style="color:var(--blue)"
+      onclick="duplicateOF(${of.id})"
+      title="Dupliquer">⎘</button>
+
+    ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--red)"
+        onclick="cancelOF(${of.id},'${ofNumeroSafe}','${prodNomSafe}','${ofStatutSafe}')"
+        title="Annuler cet OF">✕</button>` : ''}
+  `;
+}
+
+function orderCard(of) {
+  const blBadge = of.bl_numero
+    ? `<span class="of-num" style="font-size:10px;cursor:pointer" onclick="navigate('bl')" title="Voir BL">${escapeHtml(of.bl_numero)}</span>`
+    : '<span style="font-size:10px;color:var(--muted)">—</span>';
+  const blStatut = of.bl_statut === 'LIVRE'
+    ? '<span class="badge b-completed" style="font-size:8px">LIVRÉ</span>'
+    : of.bl_statut === 'EMIS'
+      ? '<span class="badge b-approved" style="font-size:8px">ÉMIS</span>'
+      : '';
+
+  const prodNomSafe = escapeHtml(of.produit_nom || '');
+  const ofNumeroSafe = escapeHtml(of.numero || '');
+  const ofStatutSafe = escapeHtml(of.statut || '');
+  const cancelled = of.statut === 'CANCELLED';
+  const rowStyle = cancelled
+    ? 'opacity:.62;border-color:rgba(212,43,43,.4);background:linear-gradient(180deg, rgba(212,43,43,.06), rgba(212,43,43,.02))'
+    : '';
+
+  return `<article class="of-card" style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:1rem 1.05rem;box-shadow:0 8px 24px rgba(0,0,0,.08);${rowStyle}">
+    <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
+          <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.15);accent-color:var(--red)">
+          <span class="of-num" style="cursor:pointer;font-size:16px;letter-spacing:.3px" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
+          ${pBadge(of.priorite)}
+          ${sBadge(of.statut)}
+          ${blBadge}
+          ${blStatut}
+        </div>
+
+        <div style="margin-top:.6rem;font-size:17px;line-height:1.2;font-weight:700;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
+        <div style="margin-top:.35rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
+          <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
+          <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
+          <span>Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
+        </div>
+
+        ${cancelled ? `<div style="margin-top:.55rem;font-size:10px;color:var(--red);font-family:'IBM Plex Mono',monospace" title="${escapeHtml(of.cancel_reason || '')}">✕ Annulé${of.cancel_reason ? ` · ${escapeHtml(of.cancel_reason)}` : ''}</div>` : ''}
+
+        <div style="margin-top:.8rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.55rem">
+          ${orderMetric('Qté', `<span style="font-size:18px">${escapeHtml(of.quantite)}</span>`)}
+          ${orderMetric('Opérations', `<span>${Array.isArray(of.operations) ? of.operations.length : (of.operations_count ?? of.operations ?? 0)}</span>`)}
+          ${orderMetric('Statut BL', blStatut ? blStatut : '<span style="font-size:13px;color:var(--muted)">—</span>')}
+          ${orderMetric('Client', escapeHtml(of.client_nom || '—'))}
+        </div>
+      </div>
+
+      <div style="display:flex;gap:.45rem;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start;max-width:100%">
+        ${orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe)}
+      </div>
+    </div>
+  </article>`;
+}
+
 async function loadOrders() {
-  $('orders-tb').innerHTML = loading(10);
+  $('orders-tb').innerHTML = '<div style="padding:1rem 0;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:11px">Chargement des OF...</div>';
   try {
     let url = '/api/of?limit=500';
     if (ofFilter.statut)   url += `&statut=${ofFilter.statut}`;
@@ -38,82 +145,9 @@ window.addEventListener('DOMContentLoaded', initClientFilter);
 
 function renderOrders(ofs) {
   $('search-count').textContent = `${ofs.length} ordre(s)`;
-  $('orders-tb').innerHTML = ofs.length === 0 ? empty(12, 'Aucun OF trouvé') : ofs.map(of => {
-    const blBadge = of.bl_numero
-      ? `<span class="of-num" style="font-size:9px;cursor:pointer" onclick="navigate('bl')" title="Voir BL">${of.bl_numero}</span>`
-      : '—';
-    const blStatut = of.bl_statut === 'LIVRE'
-      ? '<span class="badge b-completed" style="font-size:7px">LIVRÉ</span>'
-      : of.bl_statut === 'EMIS'
-        ? '<span class="badge b-approved" style="font-size:7px">ÉMIS</span>'
-        : '';
-
-    // Safe strings for onclick attributes
-    const prodNomSafe   = (of.produit_nom||'').replace(/'/g,"\\'");
-    const ofNumeroSafe  = (of.numero||'').replace(/'/g,"\\'");
-    const ofStatutSafe  = (of.statut||'').replace(/'/g,"\\'");
-
-    // Cancelled row style
-    const rowStyle = of.statut === 'CANCELLED'
-      ? 'opacity:.5;text-decoration:line-through'
-      : '';
-
-    return `<tr style="${rowStyle}">
-      <td><input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''}></td>
-      <td>
-        <span class="of-num" style="cursor:pointer" onclick="openOFDetail(${of.id})" title="Voir détail">${of.numero}</span>
-        ${of.statut==='CANCELLED'
-          ? `<div style="font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace;margin-top:2px"
-               title="${of.cancel_reason||''}">✕ ANNULÉ</div>`
-          : ''}
-      </td>
-      <td>${blBadge} ${blStatut}</td>
-      <td>${of.produit_nom}</td>
-      <td style="font-size:11px;color:var(--muted)">${of.client_nom||'—'}</td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${of.quantite}</td>
-      <td>${pBadge(of.priorite)}</td>
-      <td>${sBadge(of.statut)}</td>
-      <td>${dots(of.operations)}</td>
-      <td style="font-size:10px;color:var(--muted)">${of.chef_projet_nom||'—'}</td>
-      <td>${dateTd(of.date_echeance)}</td>
-      <td><div style="display:flex;gap:3px;flex-wrap:wrap">
-
-        ${of.statut==='COMPLETED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
-            onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
-            title="Fiche Résumé Production">📋 Fiche</button>
-          <button class="btn btn-ghost btn-sm" style="font-size:8px"
-            onclick="printFacture(${of.id},'client')"
-            title="Facture client">📄 Facture</button>
-          <button class="btn btn-ghost btn-sm" style="font-size:8px"
-            onclick="printFacture(${of.id},'interne')"
-            title="Rapport interne">🖨️ Interne</button>` : ''}
-
-        ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
-          <button class="btn btn-ghost btn-sm"
-            onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')">▶</button>` : ''}
-
-        ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-            onclick="openEditOF(${of.id})"
-            title="Modifier">✎</button>` : ''}
-
-        <button class="btn btn-ghost btn-sm" style="color:#f59e0b"
-          onclick="openQuickTime(${of.id},'${ofNumeroSafe}')"
-          title="Modifier temps opérations">⏱</button>
-
-        <button class="btn btn-ghost btn-sm" style="color:var(--blue)"
-          onclick="duplicateOF(${of.id})"
-          title="Dupliquer">⎘</button>
-
-        ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--red)"
-            onclick="cancelOF(${of.id},'${ofNumeroSafe}','${prodNomSafe}','${ofStatutSafe}')"
-            title="Annuler cet OF">✕</button>` : ''}
-
-      </div></td>
-    </tr>`;
-  }).join('');
+  $('orders-tb').innerHTML = ofs.length === 0
+    ? `<div style="padding:1.2rem;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center">Aucun OF trouvé</div>`
+    : ofs.map(of => orderCard(of)).join('');
 }
 
 function searchOF() {
