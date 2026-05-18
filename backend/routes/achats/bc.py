@@ -327,18 +327,18 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(RED);  c.roundRect(15*2.835, H-42*2.835, 28*2.835, 28*2.835, 4, fill=1, stroke=0)
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawCentredString(29*2.835, H-28*2.835, "S")
     
-    # Company info
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawString(48*2.835, H-24*2.835, S_NOM)
-    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 8);       c.drawString(48*2.835, H-30*2.835, S_TAG)
+    # Company info (left side)
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18); c.drawString(48*2.835, H-22*2.835, S_NOM)
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 8);       c.drawString(48*2.835, H-28*2.835, S_TAG)
     c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 7)
-    c.drawString(48*2.835, H-34*2.835, f"{S_ADDR}")
-    c.drawString(48*2.835, H-38*2.835, f"{S_VILLE} · {S_TEL}")
+    c.drawString(48*2.835, H-32*2.835, f"{S_ADDR}")
+    c.drawString(48*2.835, H-36*2.835, f"{S_VILLE} · {S_TEL}")
     
-    # Title and date on right
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawRightString(W-12*2.835, H-24*2.835, "BON DE COMMANDE")
-    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-12*2.835, H-31*2.835, bc["bc_numero"])
-    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 8)
-    c.drawRightString(W-12*2.835, H-37*2.835, f"Date: {now}")
+    # Title and details (right side) - better spacing
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-10*2.835, H-20*2.835, "BON DE COMMANDE")
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 14); c.drawRightString(W-10*2.835, H-28*2.835, bc["bc_numero"])
+    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 7.5)
+    c.drawRightString(W-10*2.835, H-34*2.835, f"Date: {now}")
 
     y = H - 65*mm
     # Supplier section
