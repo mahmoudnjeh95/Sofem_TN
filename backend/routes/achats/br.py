@@ -83,8 +83,8 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
     year = datetime.now().year
     tmp = temp_numero("BR", db)
     br_row = q(db, """
-        INSERT INTO bons_reception (numero,bc_id,date_reception,statut,notes)
-        VALUES (%s,%s,%s,%s,%s)
+        INSERT INTO bons_reception (numero,bc_id,date_reception,statut,notes,posted_to_stock)
+        VALUES (%s,%s,%s,%s,%s,FALSE)
         RETURNING id
     """, (tmp, data.bc_id, data.date_reception, data.statut, data.notes), fetch_one=True)
     br_id = br_row["id"] if br_row else None
@@ -113,12 +113,25 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
                     (apres, bcl["materiau_id"]))
                 exe(db, """
                     INSERT INTO mouvements_stock
-                      (materiau_id,type,quantite,stock_avant,stock_apres,motif)
-                    VALUES (%s,'ENTREE',%s,%s,%s,%s)
-                """, (bcl["materiau_id"], l.quantite_recue, avant, apres, f"Réception {numero}"))
+                      (materiau_id,type,quantite,stock_avant,stock_apres,motif,
+                       document_type,document_id,reference,unit_cost)
+                    VALUES (%s,'ENTREE',%s,%s,%s,%s,%s,%s,%s,%s)
+                """, (
+                    bcl["materiau_id"],
+                    l.quantite_recue,
+                    avant,
+                    apres,
+                    f"Réception {numero}",
+                    'BR',
+                    br_id,
+                    numero,
+                    price,
+                ))
 
     exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s",
         ("RECU" if data.statut == "COMPLET" else "RECU_PARTIEL", data.bc_id))
+    exe(db, "UPDATE bons_reception SET posted_to_stock=TRUE, received_by=%s WHERE id=%s",
+        (user.get("id"), br_id))
     
     log_activity(db, "CREATE", "BR", br_id, numero,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
@@ -139,6 +152,8 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     """
     br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
     if not br: raise HTTPException(404, "BR introuvable")
+    if br.get("posted_to_stock"):
+        raise HTTPException(409, "BR deja poste au stock")
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
 
@@ -225,12 +240,20 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                 apres = avant + qte_recue
                 exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
                     (apres, l.get("materiau_id")))
-                exe(db, """
-                    INSERT INTO mouvements_stock
-                      (materiau_id, type, quantite, stock_avant, stock_apres, motif)
-                    VALUES (%s, 'ENTREE', %s, %s, %s, %s)
-                """, (l.get("materiau_id"), qte_recue, avant, apres,
-                      f"Reception {br.get('numero', '—')}"))
+                existing_move = q(db, """
+                    SELECT id FROM mouvements_stock
+                    WHERE document_type='BR' AND document_id=%s AND materiau_id=%s
+                    LIMIT 1
+                """, (br_id, l.get("materiau_id")), fetch_one=True)
+                if not existing_move:
+                    exe(db, """
+                        INSERT INTO mouvements_stock
+                          (materiau_id, type, quantite, stock_avant, stock_apres, motif,
+                           document_type, document_id, reference, unit_cost)
+                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s)
+                    """, (l.get("materiau_id"), qte_recue, avant, apres,
+                          f"Reception {br.get('numero', '—')}",
+                          'BR', br_id, br.get('numero', '—'), prix_unitaire))
                 stock_updates.append({
                     "materiau": l.get("materiau_nom", "—"),
                     "quantite": qte_recue,
@@ -249,9 +272,9 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     logger.info(f"[BR Confirm] Updating BR {br_id} to status: {br_statut}")
     exe(db, """
         UPDATE bons_reception
-        SET statut=%s, date_reception=CURRENT_DATE
+        SET statut=%s, date_reception=CURRENT_DATE, posted_to_stock=TRUE, received_by=%s
         WHERE id=%s
-    """, (br_statut, br_id))
+    """, (br_statut, user.get('id'), br_id))
     logger.info(f"[BR Confirm] BR {br_id} status update complete")
 
     # Mark BC with appropriate status

@@ -185,6 +185,12 @@ class MateriauUpdate(BaseModel):
 class MouvementCreate(BaseModel):
     materiau_id: int; of_id: Optional[int]=None
     type: str; quantite: float; motif: Optional[str]=None
+    document_type: Optional[str] = None
+    document_id: Optional[int] = None
+    reference: Optional[str] = None
+    lot_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    unit_cost: Optional[float] = None
 
 # ── ACHATS ────────────────────────────────────────────────
 class DACreate(BaseModel):
@@ -225,6 +231,29 @@ class BRConfirm(BaseModel):
     quantite_recue: float
     prix_unitaire: float = 0  # Manually entered price at reception time
     notes: Optional[str] = None
+
+class InventoryRequisitionCreate(BaseModel):
+    materiau_id: Optional[int] = None
+    of_id: Optional[int] = None
+    description: str
+    objet: Optional[str] = None
+    quantite: float
+    unite: str = "pcs"
+    urgence: str = "NORMAL"
+    notes: Optional[str] = None
+    demandeur_id: Optional[int] = None
+
+class InventoryPurchaseOrderLine(BaseModel):
+    materiau_id: Optional[int] = None
+    description: str
+    quantite: float
+    unite: str = "pcs"
+
+class InventoryPurchaseOrderCreate(BaseModel):
+    fournisseur: str
+    da_id: Optional[int] = None
+    notes: Optional[str] = None
+    lignes: List[InventoryPurchaseOrderLine] = []
 
 class FACreate(BaseModel):
     # For purchase invoices (materials)

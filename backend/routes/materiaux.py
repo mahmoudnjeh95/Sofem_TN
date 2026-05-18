@@ -155,9 +155,24 @@ def mouvement_stock(data: MouvementCreate, request: Request,
     exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, data.materiau_id))
     exe(db, """
         INSERT INTO mouvements_stock
-            (materiau_id,of_id,type,quantite,stock_avant,stock_apres,motif)
-        VALUES (%s,%s,%s,%s,%s,%s,%s)
-    """, (data.materiau_id, data.of_id, data.type, data.quantite, avant, apres, data.motif))
+            (materiau_id,of_id,type,quantite,stock_avant,stock_apres,motif,
+             document_type,document_id,reference,lot_number,serial_number,unit_cost)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (
+        data.materiau_id,
+        data.of_id,
+        data.type,
+        data.quantite,
+        avant,
+        apres,
+        data.motif,
+        data.document_type,
+        data.document_id,
+        data.reference,
+        data.lot_number,
+        data.serial_number,
+        data.unit_cost,
+    ))
 
     log_activity(
         db,
