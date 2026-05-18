@@ -347,7 +347,6 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     y_cur = y - 14*mm
     cols = [15*mm, 105*mm, 155*mm]
     c.setFillColor(DARK); c.rect(15*mm, y_cur-6*mm, W-30*mm, 8*mm, fill=1, stroke=0)
-    for i, h in enumerate(["DÉSIGNATION", "QTÉ", "UNITÉ"]):
     # Header
     c.setFillColor(DARK); c.rect(0, H-50*2.835, W, 50*2.835, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-52*2.835, W, 2*2.835, fill=1, stroke=0)
