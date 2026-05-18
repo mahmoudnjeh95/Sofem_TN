@@ -197,7 +197,10 @@ function searchOF() {
       (of.client_nom||'').toLowerCase().includes(txt) ||
       (of.chef_projet_nom||'').toLowerCase().includes(txt);
     const matchDate = !date || (of.date_echeance||'').startsWith(date);
-    return matchTxt && matchDate;
+    const matchStatut = !ofFilter.statut || of.statut === ofFilter.statut;
+    const matchPriorite = !ofFilter.priorite || of.priorite === ofFilter.priorite;
+    const matchClient = !ofFilter.client || (of.client_id && of.client_id.toString() === ofFilter.client.toString());
+    return matchTxt && matchDate && matchStatut && matchPriorite && matchClient;
   }));
 }
 
