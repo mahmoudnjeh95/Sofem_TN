@@ -374,7 +374,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawRightString(W-15*2.835, H-36*2.835, f"Date: {now}")
 
     y = H - 65*mm
-    # Supplier and status section
+    # Supplier section
     c.setFillColor(LIGHT); c.rect(0, y-24*mm, W, 24*mm, fill=1, stroke=0)
     c.setStrokeColor(BORDER); c.setLineWidth(0.5); c.line(0, y, W, y); c.line(0, y-24*mm, W, y-24*mm)
     
@@ -383,9 +383,6 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-15*mm, f"DA réf: {bc.get('da_numero', '—')}")
     c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-19*mm, f"Notes:{(bc.get('notes') or '—')[:50]}")
     
-    c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 8);  c.drawRightString(W-15*mm, y-4*mm, "STATUT")
-    status_color = RED if bc.get("statut") in ("DRAFT", "PENDING") else colors.HexColor("#10B981") if bc.get("statut") == "ENVOYE" else GRAY
-    c.setFillColor(status_color); c.setFont("Helvetica-Bold", 12); c.drawRightString(W-15*mm, y-10*mm, bc.get("statut", "—"))
     c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawRightString(W-15*mm, y-15*mm, f"Créé: {now}")
 
     y_cur = y - 28*mm
