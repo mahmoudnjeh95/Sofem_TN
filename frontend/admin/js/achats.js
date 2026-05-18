@@ -786,6 +786,7 @@ function renderBCTable(bcs) {
     <td style="display:flex;gap:3px;flex-wrap:wrap">
       ${['DRAFT', 'PENDING'].includes(b.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateBC(${b.id},'ENVOYE')" title="Envoyer">✓ Envoyer</button>` : ''}
       ${!['CANCELLED', 'RECEIVED'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${b.fournisseur}','${b.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+      <button class="fbtn" onclick="printBC(${b.id},'${b.numero}')" title="Imprimer">🖨</button>
       <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
       <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
     </td>
@@ -1004,6 +1005,10 @@ function deleteDA(id) {
 function editBC(id) { 
   // Get BC data and open modal for editing
   toast('Édition BC — à implémenter complet', 'info'); 
+}
+function printBC(id, numero) { 
+  const token = localStorage.getItem('token');
+  window.open(`/api/achats/bc/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
 }
 function deleteBC(id) { 
   if (confirm('Supprimer ce BC ?')) { 
