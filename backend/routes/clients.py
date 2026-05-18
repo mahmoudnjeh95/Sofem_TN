@@ -13,14 +13,23 @@ router = APIRouter(prefix="/api/clients", tags=["clients"])
 
 
 def next_code(db) -> str:
-    rows = q(db, "SELECT code FROM clients WHERE code LIKE 'CLT-%' ORDER BY id DESC LIMIT 1")
-    last = 0
-    if rows:
-        try:
-            last = int(rows[0]["code"].split("-")[-1])
-        except (ValueError, IndexError) as e:
-            logger.warning(f"Failed to parse client code: {e}")
-    return f"CLT-{str(last+1).zfill(3)}"
+    """Generate next client code by finding max existing code and incrementing by 1"""
+    # Use PostgreSQL to extract numeric part and find max
+    rows = q(db, """
+        SELECT COALESCE(
+            MAX(CAST(SUBSTRING(code FROM '[0-9]+') AS INTEGER)), 
+            0
+        ) as max_code_num
+        FROM clients
+        WHERE code ~ 'CLT-[0-9]+'
+    """)
+    
+    max_num = 0
+    if rows and rows[0].get("max_code_num"):
+        max_num = rows[0]["max_code_num"]
+    
+    next_num = max_num + 1
+    return f"CLT-{str(next_num).zfill(3)}"
 
 
 @router.get("")
