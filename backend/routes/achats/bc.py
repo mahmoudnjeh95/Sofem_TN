@@ -348,6 +348,52 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     cols = [15*mm, 105*mm, 155*mm]
     c.setFillColor(DARK); c.rect(15*mm, y_cur-6*mm, W-30*mm, 8*mm, fill=1, stroke=0)
     for i, h in enumerate(["DÉSIGNATION", "QTÉ", "UNITÉ"]):
+    # Header
+    c.setFillColor(DARK); c.rect(0, H-50*2.835, W, 50*2.835, fill=1, stroke=0)
+    c.setFillColor(RED);  c.rect(0, H-52*2.835, W, 2*2.835, fill=1, stroke=0)
+    
+    # Logo with proper sizing
+    import os as _os
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
+    if _os.path.exists(_logo_path):
+        c.drawImage(_IR(_logo_path), 14*2.835, H-42*2.835, 28*2.835, 28*2.835, preserveAspectRatio=True, mask='auto')
+    else:
+        c.setFillColor(RED);  c.roundRect(15*2.835, H-42*2.835, 28*2.835, 28*2.835, 4, fill=1, stroke=0)
+        c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawCentredString(29*2.835, H-28*2.835, "S")
+    
+    # Company info
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawString(48*2.835, H-24*2.835, S_NOM)
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 8);       c.drawString(48*2.835, H-30*2.835, S_TAG)
+    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 7)
+    c.drawString(48*2.835, H-34*2.835, f"{S_ADDR}")
+    c.drawString(48*2.835, H-38*2.835, f"{S_VILLE} · {S_TEL}")
+    
+    # Title and date on right
+    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 28); c.drawRightString(W-15*2.835, H-22*2.835, "BON DE COMMANDE")
+    c.setFillColor(RED);   c.setFont("Helvetica-Bold", 14); c.drawRightString(W-15*2.835, H-30*2.835, bc["bc_numero"])
+    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 8)
+    c.drawRightString(W-15*2.835, H-36*2.835, f"Date: {now}")
+
+    y = H - 65*mm
+    # Supplier and status section
+    c.setFillColor(LIGHT); c.rect(0, y-24*mm, W, 24*mm, fill=1, stroke=0)
+    c.setStrokeColor(BORDER); c.setLineWidth(0.5); c.line(0, y, W, y); c.line(0, y-24*mm, W, y-24*mm)
+    
+    c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 8);  c.drawString(15*mm, y-4*mm, "FOURNISSEUR")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 12); c.drawString(15*mm, y-10*mm, str(bc.get("fournisseur", "—"))[:50])
+    c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-15*mm, f"DA réf: {bc.get('da_numero', '—')}")
+    c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-19*mm, f"Notes:{(bc.get('notes') or '—')[:50]}")
+    
+    c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 8);  c.drawRightString(W-15*mm, y-4*mm, "STATUT")
+    status_color = RED if bc.get("statut") in ("DRAFT", "PENDING") else colors.HexColor("#10B981") if bc.get("statut") == "ENVOYE" else GRAY
+    c.setFillColor(status_color); c.setFont("Helvetica-Bold", 12); c.drawRightString(W-15*mm, y-10*mm, bc.get("statut", "—"))
+    c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawRightString(W-15*mm, y-15*mm, f"Créé: {now}")
+
+    y_cur = y - 28*mm
+    # Table header
+    cols = [15*mm, 120*mm, 155*mm]
+    c.setFillColor(DARK); c.rect(15*mm, y_cur-7*mm, W-30*mm, 9*mm, fill=1, stroke=0)
+    for i, h in enumerate(["DÉSIGNATION", "QTÉ", "UNITÉ"]):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7); c.drawString(cols[i]+2*mm, y_cur-3*mm, h)
     y_cur -= 6*mm
     for idx, l in enumerate(bc["lignes"]):
