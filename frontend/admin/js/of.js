@@ -74,21 +74,29 @@ function orderCard(of) {
   const rowStyle = cancelled
     ? 'opacity:.62;border-color:rgba(212,43,43,.4);background:linear-gradient(180deg, rgba(212,43,43,.06), rgba(212,43,43,.02))'
     : '';
+  const operationsCount = Array.isArray(of.operations)
+    ? of.operations.length
+    : Number(of.operations_count ?? of.operations ?? 0) || 0;
+  const operationsDots = Array.isArray(of.operations) ? dots(of.operations) : '—';
 
-  return `<article class="of-card" style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:1rem 1.05rem;box-shadow:0 8px 24px rgba(0,0,0,.08);${rowStyle}">
+  return `<article class="of-card" style="margin:0 0 1.15rem 0;background:var(--bg2);border:1px solid var(--border);border-radius:18px;padding:1.1rem 1.1rem 1.05rem 1.1rem;box-shadow:0 10px 28px rgba(0,0,0,.12);${rowStyle}">
     <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
       <div style="min-width:0;flex:1">
-        <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
-          <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.15);accent-color:var(--red)">
-          <span class="of-num" style="cursor:pointer;font-size:16px;letter-spacing:.3px" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-width:0">
+            <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.2);accent-color:var(--red);margin-top:2px">
+            <span class="of-num" style="cursor:pointer;font-size:18px;letter-spacing:.4px;font-weight:700" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
+            <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);padding:.18rem .45rem;border:1px solid var(--border);border-radius:999px;background:var(--bg3)">ID ${escapeHtml(of.id)}</span>
+          </div>
+          <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ordre de fabrication</div>
           ${pBadge(of.priorite)}
           ${sBadge(of.statut)}
           ${blBadge}
           ${blStatut}
         </div>
 
-        <div style="margin-top:.6rem;font-size:17px;line-height:1.2;font-weight:700;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
-        <div style="margin-top:.35rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
+        <div style="margin-top:.85rem;font-size:17px;line-height:1.25;font-weight:700;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
+        <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
           <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
           <span>Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
@@ -96,9 +104,17 @@ function orderCard(of) {
 
         ${cancelled ? `<div style="margin-top:.55rem;font-size:10px;color:var(--red);font-family:'IBM Plex Mono',monospace" title="${escapeHtml(of.cancel_reason || '')}">✕ Annulé${of.cancel_reason ? ` · ${escapeHtml(of.cancel_reason)}` : ''}</div>` : ''}
 
-        <div style="margin-top:.8rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.55rem">
+        <div style="margin-top:.95rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.7rem">
           ${orderMetric('Qté', `<span style="font-size:18px">${escapeHtml(of.quantite)}</span>`)}
-          ${orderMetric('Opérations', `<span>${Array.isArray(of.operations) ? of.operations.length : (of.operations_count ?? of.operations ?? 0)}</span>`)}
+          ${orderMetric('Opérations', `
+            <div style="display:flex;align-items:baseline;gap:.35rem;flex-wrap:wrap">
+              <span style="font-size:18px">${operationsCount}</span>
+              <span style="font-size:11px;color:var(--muted)">étape${operationsCount > 1 ? 's' : ''}</span>
+            </div>
+            <div style="margin-top:.4rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
+              ${operationsDots}
+            </div>
+          `)}
           ${orderMetric('Statut BL', blStatut ? blStatut : '<span style="font-size:13px;color:var(--muted)">—</span>')}
           ${orderMetric('Client', escapeHtml(of.client_nom || '—'))}
         </div>
