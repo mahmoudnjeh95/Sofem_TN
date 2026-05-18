@@ -348,7 +348,6 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 8);  c.drawString(15*mm, y-4*mm, "FOURNISSEUR")
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 12); c.drawString(15*mm, y-10*mm, str(bc.get("fournisseur", "—"))[:50])
     c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-15*mm, f"DA réf: {bc.get('da_numero', '—')}")
-    c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawString(15*mm, y-19*mm, f"Notes:{(bc.get('notes') or '—')[:50]}")
     
     c.setFillColor(GRAY); c.setFont("Helvetica", 7.5);     c.drawRightString(W-15*mm, y-15*mm, f"Créé: {now}")
 
