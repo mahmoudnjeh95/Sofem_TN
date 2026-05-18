@@ -185,9 +185,8 @@
         <option value="">— Client: Tous —</option>
       </select>
       <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
-        <input id="search-of" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
-          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:160px;transition:border-color .15s"
-          onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+        <input id="search-of" class="filter-input" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
+          style="width:260px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'>
         <input id="search-date" type="date" oninput="searchOF()"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
