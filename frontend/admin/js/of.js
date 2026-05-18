@@ -135,6 +135,7 @@ async function loadOrders() {
     if (ofFilter.client)   url += `&client=${ofFilter.client}`;
     allOFs = await api(url) || [];
     renderOrders(allOFs);
+    updateFilterBadges();
   } catch(e) { toast('Erreur OFs: ' + e.message, 'err'); }
 }
 
@@ -155,6 +156,26 @@ function filterOFByClient(clientId) {
   loadOrders();
 }
 
+// Update filter badge counts
+function updateFilterBadges() {
+  if (!allOFs?.length) {
+    document.querySelectorAll('.fbtn-badge').forEach(b => b.textContent = '0');
+    return;
+  }
+  const counts = {
+    all: allOFs.length,
+    IN_PROGRESS: allOFs.filter(o => o.statut === 'IN_PROGRESS').length,
+    DRAFT: allOFs.filter(o => o.statut === 'DRAFT').length,
+    APPROVED: allOFs.filter(o => o.statut === 'APPROVED').length,
+    COMPLETED: allOFs.filter(o => o.statut === 'COMPLETED').length,
+    URGENT: allOFs.filter(o => o.priorite === 'URGENT').length
+  };
+  document.querySelectorAll('.fbtn-badge').forEach(badge => {
+    const status = badge.getAttribute('data-status');
+    badge.textContent = counts[status] || '0';
+  });
+}
+
 // Call this when page loads
 window.addEventListener('DOMContentLoaded', initClientFilter);
 
@@ -163,6 +184,7 @@ function renderOrders(ofs) {
   $('orders-tb').innerHTML = ofs.length === 0
     ? `<div style="padding:1.2rem;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center">Aucun OF trouvé</div>`
     : ofs.map(of => orderCard(of)).join('');
+  updateFilterBadges();
 }
 
 function searchOF() {

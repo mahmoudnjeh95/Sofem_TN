@@ -175,12 +175,12 @@
   </div>
   <div class="sec">
     <div class="fbar">
-      <button class="fbtn active" onclick="filterOF(this,'')">Tous</button>
-      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')">En cours</button>
-      <button class="fbtn" onclick="filterOF(this,'DRAFT')">Brouillon</button>
-      <button class="fbtn" onclick="filterOF(this,'APPROVED')">Approuvé</button>
-      <button class="fbtn" onclick="filterOF(this,'COMPLETED')">Terminé</button>
-      <button class="fbtn" onclick="filterOF(this,'URGENT','p')">🔴 Urgent</button>
+      <button class="fbtn active" onclick="filterOF(this,'')"><span class="fbtn-icon">📋</span>Tous<span class="fbtn-badge" data-status="all">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')"><span class="fbtn-icon">▶</span>En cours<span class="fbtn-badge" data-status="IN_PROGRESS">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'DRAFT')"><span class="fbtn-icon">📝</span>Brouillon<span class="fbtn-badge" data-status="DRAFT">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">✓</span>Approuvé<span class="fbtn-badge" data-status="APPROVED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">✓✓</span>Terminé<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">🔴</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
       <select id="filter-client" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;transition:border-color .15s;max-width:140px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <option value="">— Client: Tous —</option>
       </select>
