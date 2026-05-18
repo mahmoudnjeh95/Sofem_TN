@@ -79,8 +79,8 @@ tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
 tbody tr:hover{background:rgba(255,255,255,.03)}
 tbody tr:last-child{border-bottom:none}
 td{padding:.75rem 1rem;vertical-align:middle}
-.of-num{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)}
-.badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:8px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;font-weight:600;text-transform:uppercase;white-space:nowrap}
+.of-num{font-family:'IBM Plex Mono',monospace;font-size:20px;font-weight:800;color:var(--red)}
+.badge{display:inline-block;padding:4px 8px;border-radius:6px;font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;font-weight:800;text-transform:uppercase;white-space:nowrap}
 .b-urgent{background:rgba(212,43,43,.2);color:#F87171}
 .b-high{background:rgba(245,166,35,.2);color:var(--accent)}
 .b-normal{background:rgba(59,130,246,.2);color:#60A5FA}

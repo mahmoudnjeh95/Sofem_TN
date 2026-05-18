@@ -15,8 +15,8 @@ function escapeHtml(value) {
 
 function orderMetric(label, value, accent = '') {
   return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.65rem .75rem;min-width:0">
-    <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
-    <div style="font-size:13px;font-weight:700;line-height:1.2;color:${accent || 'var(--text)'};margin-top:2px">${value}</div>
+    <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
+    <div style="font-size:16px;font-weight:800;line-height:1.1;color:${accent || 'var(--text)'};margin-top:4px">${value}</div>
   </div>`;
 }
 
@@ -85,8 +85,7 @@ function orderCard(of) {
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-width:0">
             <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.2);accent-color:var(--red);margin-top:2px">
-            <span class="of-num" style="cursor:pointer;font-size:18px;letter-spacing:.4px;font-weight:700" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
-            <span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);padding:.18rem .45rem;border:1px solid var(--border);border-radius:999px;background:var(--bg3)">ID ${escapeHtml(of.id)}</span>
+            <span class="of-num" style="cursor:pointer;font-size:22px;letter-spacing:.4px;font-weight:900;line-height:1" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
           </div>
           <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ordre de fabrication</div>
           ${pBadge(of.priorite)}
@@ -95,11 +94,11 @@ function orderCard(of) {
           ${blStatut}
         </div>
 
-        <div style="margin-top:.85rem;font-size:17px;line-height:1.25;font-weight:700;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
-        <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
+        <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
+        <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
           <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
-          <span>Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
+          <span style="font-weight:800;color:var(--text)">Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
         </div>
 
         ${cancelled ? `<div style="margin-top:.55rem;font-size:10px;color:var(--red);font-family:'IBM Plex Mono',monospace" title="${escapeHtml(of.cancel_reason || '')}">✕ Annulé${of.cancel_reason ? ` · ${escapeHtml(of.cancel_reason)}` : ''}</div>` : ''}
