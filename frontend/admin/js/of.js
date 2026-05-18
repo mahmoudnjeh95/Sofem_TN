@@ -204,7 +204,8 @@ function searchOF() {
 function filterOF(btn, val, field = '') {
   document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  ofFilter = { statut:'', priorite:'' };
+  const clientVal = ofFilter.client; // Preserve client filter
+  ofFilter = { statut:'', priorite:'', client: clientVal };
   if (field==='p') ofFilter.priorite = val; else ofFilter.statut = val;
   $('search-of').value = ''; $('search-date').value = '';
   loadOrders();
@@ -213,7 +214,8 @@ function filterOF(btn, val, field = '') {
 function clearSearch() {
   $('search-of').value = '';
   $('search-date').value = '';
-  ofFilter = { statut:'', priorite:'' };
+  ofFilter = { statut:'', priorite:'', client:'' };
+  $('filter-client').value = '';
   document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
   document.querySelector('#page-orders .fbtn')?.classList.add('active');
   loadOrders();
