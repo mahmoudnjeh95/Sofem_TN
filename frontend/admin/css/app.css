@@ -179,3 +179,19 @@ td{padding:.75rem 1rem;vertical-align:middle}
   .filter-group{width:100%}
   .filter-input,.filter-select,.filter-date,.filter-clear-btn{width:100%}
 }
+
+/* Density modes: compact vs comfortable */
+[data-density="compact"] .of-num { font-size:14px !important; }
+[data-density="compact"] .badge { font-size:9px !important; padding:2px 6px !important; border-radius:4px !important; }
+[data-density="compact"] .of-card { padding:.6rem !important; border-radius:12px !important; }
+[data-density="compact"] .ph-title { font-size:24px !important; }
+[data-density="compact"] .sec-title { font-size:9px !important; }
+[data-density="compact"] .kpi-val { font-size:28px !important; }
+
+[data-density="comfortable"] .of-num { font-size:20px !important; }
+[data-density="comfortable"] .badge { font-size:11px !important; padding:4px 8px !important; border-radius:6px !important; }
+[data-density="comfortable"] .of-card { padding:1.1rem !important; }
+
+/* Ensure SDOTS spacing adapts */
+[data-density="compact"] .sdots { gap:6px; }
+[data-density="comfortable"] .sdots { gap:3px; }
