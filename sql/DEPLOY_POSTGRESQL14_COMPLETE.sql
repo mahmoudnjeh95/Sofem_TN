@@ -51,11 +51,15 @@ CREATE TABLE IF NOT EXISTS materiaux (
 -- Clients
 CREATE TABLE IF NOT EXISTS clients (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code VARCHAR(20) UNIQUE,
     nom VARCHAR(200) NOT NULL,
     matricule_fiscal VARCHAR(50),
     adresse VARCHAR(500),
     ville VARCHAR(100),
     telephone VARCHAR(20),
+    email VARCHAR(200),
+    notes TEXT,
+    actif BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

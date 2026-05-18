@@ -54,9 +54,8 @@ function renderStatusBar() {
       </div>
 
       <!-- Day -->
-      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(59,130,246,0.08);border:1px solid #3B82F6;border-radius:8px;cursor:pointer" 
-           onclick="switchTimelineView('day')" 
-           style="opacity:${_timelineView==='day'?'1':'0.6'};background:${_timelineView==='day'?'rgba(59,130,246,0.15)':'rgba(59,130,246,0.08)'}">
+      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(59,130,246,0.08);border:1px solid #3B82F6;border-radius:8px;cursor:pointer;opacity:${_timelineView==='day'?'1':'0.6'}" 
+           onclick="switchTimelineView('day')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Aujourd'hui</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
           <span style="font-size:28px;font-weight:bold;color:#3B82F6">${stats.day}</span>
@@ -65,9 +64,8 @@ function renderStatusBar() {
       </div>
 
       <!-- Week -->
-      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(132,204,22,0.08);border:1px solid #84CC16;border-radius:8px;cursor:pointer"
-           onclick="switchTimelineView('week'"
-           style="opacity:${_timelineView==='week'?'1':'0.6'};background:${_timelineView==='week'?'rgba(132,204,22,0.15)':'rgba(132,204,22,0.08)'}">
+      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(132,204,22,0.08);border:1px solid #84CC16;border-radius:8px;cursor:pointer;opacity:${_timelineView==='week'?'1':'0.6'}"
+           onclick="switchTimelineView('week')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Cette Semaine</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
           <span style="font-size:28px;font-weight:bold;color:#84CC16">${stats.week}</span>
@@ -76,9 +74,8 @@ function renderStatusBar() {
       </div>
 
       <!-- Month -->
-      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(168,85,247,0.08);border:1px solid #A855F7;border-radius:8px;cursor:pointer"
-           onclick="switchTimelineView('month')"
-           style="opacity:${_timelineView==='month'?'1':'0.6'};background:${_timelineView==='month'?'rgba(168,85,247,0.15)':'rgba(168,85,247,0.08)'}">
+      <div style="display:flex;flex-direction:column;gap:.5rem;padding:1rem;background:rgba(168,85,247,0.08);border:1px solid #A855F7;border-radius:8px;cursor:pointer;opacity:${_timelineView==='month'?'1':'0.6'}"
+           onclick="switchTimelineView('month')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ce Mois</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
           <span style="font-size:28px;font-weight:bold;color:#A855F7">${stats.month}</span>
@@ -105,7 +102,13 @@ function renderStatusBar() {
     const monitorPage = $('page-monitor');
     statusContainer = document.createElement('div');
     statusContainer.id = 'status-bar-monitor';
-    monitorPage.insertBefore(statusContainer, $('filter-bar-monitor'));
+    // Insert after the mon-stats element
+    const monStats = $('mon-stats');
+    if (monStats && monStats.nextElementSibling) {
+      monitorPage.insertBefore(statusContainer, monStats.nextElementSibling);
+    } else {
+      monitorPage.appendChild(statusContainer);
+    }
   }
   statusContainer.innerHTML = statusBar;
 }
@@ -113,6 +116,7 @@ function renderStatusBar() {
 function switchTimelineView(view) {
   _timelineView = view;
   renderStatusBar();
+  renderMonitorTable();
 }
 
 // Time range helper functions
@@ -140,12 +144,23 @@ function isThisMonth(dateStr) {
 }
 
 function renderMonitorTable() {
-  if (_monitorOfs.length === 0) {
+  // Filter based on selected timeline view
+  let filteredOFs = _monitorOfs;
+  
+  if (_timelineView === 'day') {
+    filteredOFs = _monitorOfs.filter(o => isToday(o.created_at));
+  } else if (_timelineView === 'week') {
+    filteredOFs = _monitorOfs.filter(o => isThisWeek(o.created_at));
+  } else if (_timelineView === 'month') {
+    filteredOFs = _monitorOfs.filter(o => isThisMonth(o.created_at));
+  }
+  
+  if (filteredOFs.length === 0) {
     $('monitor-tb').innerHTML = empty(5, 'Aucun ordre');
     return;
   }
 
-  $('monitor-tb').innerHTML = _monitorOfs.map(of => {
+  $('monitor-tb').innerHTML = filteredOFs.map(of => {
     const ops     = of.operations || [];
     const done    = ops.filter(o => o.statut === 'COMPLETED').length;
     const total   = ops.length;
