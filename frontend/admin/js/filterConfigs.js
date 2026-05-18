@@ -197,6 +197,24 @@ const FILTER_CONFIGS = {
     {
       name: 'statut',
       type: 'select',
+    // Inventaire
+    inventory: [
+      {
+        name: 'search',
+        type: 'text',
+        label: 'Recherche matériau'
+      },
+      {
+        name: 'period',
+        type: 'select',
+        label: 'Période',
+        options: [
+          { label: 'Semaine', value: 'week' },
+          { label: 'Mois', value: 'month' },
+          { label: 'Année', value: 'year' }
+        ]
+      }
+    ],
       label: 'Statut',
       options: [
         { value: 'ACTIF', label: '🟢 Actif' },

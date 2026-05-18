@@ -190,6 +190,7 @@ async function initializeAllFilters() {
   setupModuleFilter('fa', 'filter-bar-fa', loadFA);
 
   // MANAGEMENT Filters  
+  setupModuleFilter('inventory', 'filter-bar-inventory', loadInventory);
   setupModuleFilter('materials', 'filter-bar-materials', loadMaterials);
   setupModuleFilter('products', 'filter-bar-products', loadProducts);
   setupModuleFilter('clients', 'filter-bar-clients', loadClients);

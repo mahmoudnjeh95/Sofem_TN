@@ -44,6 +44,7 @@
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Gestion</div>
+    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
     <div class="nav-item" data-p="materials">📦 Matériaux</div>
     <div class="nav-item" data-p="products">⚙️ Produits</div>
     <div class="nav-item" data-p="clients">🏢 Clients</div>
@@ -220,6 +221,71 @@
       <tbody id="monitor-tb"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
     </table></div>
   </div>
+</div>
+
+<!-- INVENTORY -->
+<div class="page" id="page-inventory">
+  <div class="ph">
+    <div>
+      <div class="ph-title">MODULE <span>INVENTAIRE</span></div>
+      <div class="ph-sub">// STOCK COURANT · MOUVEMENTS · RAPPORTS PÉRIODE</div>
+    </div>
+    <div class="ph-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+      <select id="inventory-period" onchange="setInventoryPeriod(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+        <option value="week">Par semaine</option>
+        <option value="month" selected>Par mois</option>
+        <option value="year">Par année</option>
+      </select>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence">
+      <input id="inventory-search" type="search" placeholder="Rechercher un matériau..." oninput="setInventorySearch(this.value)" style="min-width:220px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .7rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
+      <button class="btn btn-ghost btn-sm" onclick="loadInventory()">↺ Actualiser</button>
+      <button class="btn" onclick="openModal('m-mv')">+ Mouvement</button>
+    </div>
+  </div>
+  <div id="filter-bar-inventory" class="card mt"></div>
+  <div class="kpi-grid" id="inventory-kpis"></div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec" style="grid-column:1/-1">
+      <div class="sec-h">
+        <div class="sec-title">RAPPORT <span class="ac">STOCK COURANT</span></div>
+        <span id="inventory-scope-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span>
+      </div>
+      <div id="inventory-summary" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">MATÉRIAUX <span class="ac">CRITIQUES</span></div></div>
+      <div id="inventory-alerts"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">TOP <span class="ac">MOUVEMENTS</span></div></div>
+      <div id="inventory-top-movers"></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÉRIAUX</span></div></div>
+      <div class="tw"><table>
+        <thead><tr><th>Code</th><th>Matériau</th><th>Stock</th><th>Min.</th><th>Unité</th><th>Valeur</th><th>Fournisseur</th><th>Statut</th><th>Actions</th></tr></thead>
+        <tbody id="inventory-materials"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
+      </table></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:1.25rem">
+      <div class="sec">
+        <div class="sec-h"><div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div><span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
+        <div id="inventory-timeline" style="display:grid;gap:.75rem"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">RÉCENTS</span></div></div>
+        <div class="tw"><table>
+          <thead><tr><th>Type</th><th>Matériau</th><th>Qté</th><th>Avant</th><th>Après</th><th>OF</th><th>Date</th></tr></thead>
+          <tbody id="inventory-movements"><tr><td colspan="7"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+  <div id="inventory-print-source" style="display:none"></div>
 </div>
 
 <!-- MATERIALS -->
@@ -2184,6 +2250,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/operator_dashboard_enhanced.js"></script>
 <script src="/admin/js/of.js"></script>
 <script src="/admin/js/materials.js"></script>
+<script src="/admin/js/inventory.js"></script>
 <script src="/admin/js/operators.js"></script>
 <script src="/admin/js/products.js"></script>
 <script src="/admin/js/clients.js"></script>
@@ -2216,6 +2283,7 @@ window.pageLoaders = {
   orders:                  loadOrders,
   monitor:                 loadMonitor,
   bl:                      loadBL,
+  inventory:               loadInventory,
   materials:               loadMaterials,
   operators:               loadOperators,
   products:                loadProducts,
