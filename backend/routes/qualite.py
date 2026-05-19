@@ -375,6 +375,9 @@ def get_cq_details(cqId: int, conn=Depends(get_db), user=Depends(require_any_rol
     
     if not cq:
         raise HTTPException(404, "Contrôle de qualité non trouvé")
+
+    if not isinstance(cq, dict):
+        cq = dict(cq)
     
     # Get all NCs for this CQ
     cols = _nc_columns(conn)

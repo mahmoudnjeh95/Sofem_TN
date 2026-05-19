@@ -37,12 +37,15 @@ async function loadOperators(queryString = '') {
     }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
+    $('ops-tb').innerHTML = filtered.length === 0 ? empty(11) : filtered.map(o => {
       const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
                     : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
                     :                         `${o.taux_horaire} TND/h`;
       const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
       const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
+      const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
+      const statusCls = isActive ? 'b-completed' : 'b-draft';
+      const statusLabel = isActive ? 'ACTIF' : 'INACTIF';
       return `<tr>
         <td>
           <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
@@ -52,10 +55,10 @@ async function loadOperators(queryString = '') {
         <td>${o.prenom}</td>
         <td><strong>${o.nom}</strong></td>
         <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
+        <td><span class="badge ${statusCls}">${statusLabel}</span></td>
         <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge b-completed">ACTIF</span></td>
         <td>
           <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
@@ -131,52 +134,32 @@ function initOperatorsFilterBar() {
       { value: 'RESPONSABLE', label: 'Responsable' },
       { value: 'TECHNICIEN', label: 'Technicien' },
       { value: 'OPERATEUR', label: 'Opérateur' }
+    ]},
+    { name: 'status', type: 'select', label: 'Statut', options: [
+      { value: 'ACTIF', label: 'Actif' },
+      { value: 'INACTIF', label: 'Inactif' }
     ]}
   ];
-  
-  setupFilteredList('filter-bar-operators', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const role = new URLSearchParams(params).get('role') || '';
-    const ops = await api('/api/operateurs') || [];
-    let filtered = ops;
-    
-    if (q) {
-      filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(q.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
-      );
-    }
-    if (role) {
-      filtered = filtered.filter(o => o.role === role);
-    }
-    
-    const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
-      const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
-                    : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
-                    :                         `${o.taux_horaire} TND/h`;
-      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
-      const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
-      return `<tr>
-        <td>
-          <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
-            align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;
-            font-size:14px;color:#fff;flex-shrink:0">${init(o)}</div>
-        </td>
-        <td>${o.prenom}</td>
-        <td><strong>${o.nom}</strong></td>
-        <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-        <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge b-completed">ACTIF</span></td>
-        <td>
-          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
-        </td>
-      </tr>`;
-    }).join('');
-  });
+
+  // If FilterBar class is available, use it (more robust)
+  if (typeof FilterBar === 'function') {
+    const fb = new FilterBar({ id: 'filter-operators', onChange: async (state) => {
+      const params = new URLSearchParams();
+      Object.entries(state||{}).forEach(([k,v]) => {
+        if (Array.isArray(v)) v.forEach(x => params.append(k, x)); else params.append(k, v);
+      });
+      await loadOperators(params.toString());
+    }});
+    fb.init('filter-bar-operators', filters);
+    return;
+  }
+
+  // Fallback: try existing setupFilteredList if available
+  if (typeof setupFilteredList === 'function') {
+    setupFilteredList('filter-bar-operators', filters, async (params) => {
+      await loadOperators(params);
+    });
+  }
 }
 
 // ── Page Loader ────────────────────────────────────────────

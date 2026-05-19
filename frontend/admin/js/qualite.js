@@ -210,9 +210,43 @@ async function viewCQHistory(cqId, cqNum) {
       }
       return;
     }
-    const cq = data.cq || {};
-    const ncs = data.ncs || [];
-    const activities = data.all_activities || [];
+    const parseLegacyRow = (value) => {
+      if (typeof value !== 'string' || !value.startsWith('RealDictRow([')) return value;
+      const inner = value.replace(/^RealDictRow\(\[/, '').replace(/\]\)$/, '');
+      const result = {};
+      const parts = inner.split(/\),\s*\(/);
+      for (const part of parts) {
+        const cleaned = part.replace(/^\(/, '').replace(/\)$/, '');
+        const commaIndex = cleaned.indexOf(',');
+        if (commaIndex === -1) continue;
+        const key = cleaned.slice(0, commaIndex).trim().replace(/^'/, '').replace(/'$/, '');
+        const raw = cleaned.slice(commaIndex + 1).trim();
+        if (!key) continue;
+        if (raw === 'None') { result[key] = null; continue; }
+        const dec = raw.match(/^Decimal\('([^']+)'\)$/);
+        if (dec) { result[key] = Number(dec[1]); continue; }
+        const dt = raw.match(/^datetime\.datetime\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})(?:,\s*(\d{1,2}),\s*(\d{1,2})(?:,\s*(\d{1,2}))?)?\)$/);
+        if (dt) {
+          const [_, y, m, d, hh = '0', mm = '0', ss = '0'] = dt;
+          const pad = n => String(n).padStart(2, '0');
+          result[key] = `${y}-${pad(m)}-${pad(d)} ${pad(hh)}:${pad(mm)}:${pad(ss)}`;
+          continue;
+        }
+        if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+          result[key] = raw.slice(1, -1);
+          continue;
+        }
+        const num = Number(raw);
+        result[key] = Number.isNaN(num) ? raw : num;
+      }
+      return result;
+    };
+
+    const cq = parseLegacyRow((data.cq && typeof data.cq === 'object' && !Array.isArray(data.cq)) ? data.cq : data.cq) || {};
+    const ncs = Array.isArray(data.ncs) ? data.ncs : [];
+    const activities = Array.isArray(data.all_activities)
+      ? data.all_activities
+      : (Array.isArray(data.cq_activity) ? data.cq_activity : []);
     
     const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
     const ncMap = { OUVERTE:'o', EN_COURS:'y', CLOTUREE:'g' };

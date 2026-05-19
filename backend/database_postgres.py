@@ -13,6 +13,7 @@ Features:
 import os
 import json
 import logging
+from collections.abc import Mapping
 from typing import List, Dict, Optional, Any, Tuple
 from datetime import date, datetime, timedelta
 import psycopg2
@@ -227,25 +228,30 @@ def serialize(row_list: List[Dict]) -> List[Dict]:
     Convert psycopg2 query results to JSON-serializable format
     Handles datetime, date, and Decimal types
     """
+    def _normalize(value):
+        if value is None:
+            return None
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        if isinstance(value, Mapping):
+            return {key: _normalize(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple, set)):
+            return [_normalize(item) for item in value]
+        if hasattr(value, '__dict__'):
+            return str(value)
+        return value
+
     if row_list is None:
         return None
-    
-    if isinstance(row_list, dict):
-        row_list = [row_list]
-    
-    result = []
-    for row in row_list:
-        serialized_row = {}
-        for key, value in row.items():
-            if isinstance(value, (datetime, date)):
-                serialized_row[key] = value.isoformat()
-            elif hasattr(value, '__dict__'):
-                serialized_row[key] = str(value)
-            else:
-                serialized_row[key] = value
-        result.append(serialized_row)
-    
-    return result if len(result) > 1 else (result[0] if result else None)
+
+    if isinstance(row_list, Mapping):
+        return _normalize(row_list)
+
+    if isinstance(row_list, (list, tuple, set)):
+        result = [_normalize(row) for row in row_list]
+        return result if len(result) > 1 else (result[0] if result else None)
+
+    return _normalize(row_list)
 
 def temp_numero(prefix: str, db) -> str:
     """
