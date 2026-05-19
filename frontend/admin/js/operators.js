@@ -39,12 +39,28 @@ async function loadOperators(queryString = '') {
     // Apply status filter
     const statusRaw = params.get('status') || '';
     if (statusRaw) {
-      const s = statusRaw.toLowerCase();
-      if (s === 'true' || s === 'actif' || s === 'active') {
-        filtered = filtered.filter(o => (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true));
-      } else if (s === 'false' || s === 'inactif' || s === 'inactive') {
-        filtered = filtered.filter(o => (o.actif !== undefined) ? !o.actif : (o.active !== undefined ? !o.active : false));
-      }
+      const statusMap = {
+        'ACTIF': 'ACTIF',
+        'ACTIVE': 'ACTIF',
+        'INACTIF': 'INACTIF',
+        'INACTIVE': 'INACTIF',
+        'CONGE': 'CONGE',
+        'RETRAITE': 'RETRAITE',
+        'TRUE': 'ACTIF',
+        'FALSE': 'INACTIF'
+      };
+      const mappedStatus = statusMap[statusRaw.toUpperCase()] || statusRaw.toUpperCase();
+      filtered = filtered.filter(o => {
+        // Try statut field first, then fall back to actif boolean
+        if (o.statut) {
+          return o.statut === mappedStatus;
+        } else if (o.actif !== undefined) {
+          // Convert boolean to status enum
+          const boolStatus = !!o.actif ? 'ACTIF' : 'INACTIF';
+          return boolStatus === mappedStatus;
+        }
+        return mappedStatus === 'ACTIF';
+      });
     }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
@@ -54,9 +70,17 @@ async function loadOperators(queryString = '') {
                     :                         `${o.taux_horaire} TND/h`;
       const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
       const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
-      const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
-      const statusCls = isActive ? 'b-completed' : 'b-draft';
-      const statusLabel = isActive ? 'ACTIF' : 'INACTIF';
+      // Determine status from statut field or actif boolean
+      let statusLabel = 'ACTIF';
+      let statusCls = 'b-completed';
+      if (o.statut) {
+        statusLabel = o.statut;
+        statusCls = o.statut === 'ACTIF' ? 'b-completed' : (o.statut === 'CONGE' ? 'b-normal' : 'b-draft');
+      } else {
+        const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
+        statusLabel = isActive ? 'ACTIF' : 'INACTIF';
+        statusCls = isActive ? 'b-completed' : 'b-draft';
+      }
       return `<tr>
         <td>
           <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
@@ -84,7 +108,7 @@ function openNewOperateur() {
   ['op-prenom','op-nom','op-tel','op-email'].forEach(id => $(id).value='');
   $('op-spec').value = 'Ponçage';
   if ($('op-role')) $('op-role').value = 'OPERATEUR';
-  if ($('op-status')) $('op-status').value = 'true';
+  if ($('op-status')) $('op-status').value = 'ACTIF';
   $('op-taux-type').value = 'HORAIRE';
   $('op-taux-h').value = '0'; $('op-taux-p').value = '0';
   onTauxTypeChange();
@@ -99,8 +123,14 @@ function openEditOperateur(o) {
   $('op-tel').value      = o.telephone||'';
   $('op-email').value    = o.email||'';
   if ($('op-role')) $('op-role').value = o.role || 'OPERATEUR';
-  const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
-  if ($('op-status')) $('op-status').value = isActive ? 'true' : 'false';
+  // Use statut field if available, otherwise convert from actif boolean
+  let status = 'ACTIF';
+  if (o.statut) {
+    status = o.statut;
+  } else if (o.actif !== undefined) {
+    status = !!o.actif ? 'ACTIF' : 'INACTIF';
+  }
+  if ($('op-status')) $('op-status').value = status;
   $('op-taux-type').value = o.type_taux||'HORAIRE';
   $('op-taux-h').value   = o.taux_horaire||0;
   $('op-taux-p').value   = o.taux_piece||0;
@@ -117,11 +147,13 @@ function onTauxTypeChange() {
 async function saveOperateur() {
   const id = $('op-edit-id').value;
   if (!$('op-prenom').value||!$('op-nom').value) { toast('Prénom et Nom requis','err'); return; }
+  const statusValue = $('op-status')?.value || 'ACTIF';
   const data = {
     prenom: $('op-prenom').value, nom: $('op-nom').value,
     specialite: $('op-spec').value,
     role: $('op-role')?.value || 'OPERATEUR',
-    actif: $('op-status')?.value === 'true' ? true : false,
+    statut: statusValue,
+    actif: statusValue === 'ACTIF' ? true : false,
     telephone: $('op-tel').value||null, email: $('op-email').value||null,
     type_taux: $('op-taux-type').value,
     taux_horaire: parseFloat($('op-taux-h').value)||0,

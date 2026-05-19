@@ -91,6 +91,8 @@ class OperateurCreate(BaseModel):
     taux_horaire: float = 0
     taux_piece: float = 0
     type_taux: str = "HORAIRE"
+    statut: Optional[str] = "ACTIF"
+    actif: Optional[bool] = None
 
 class OperateurUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
@@ -100,6 +102,7 @@ class OperateurUpdate(BaseModel):
     taux_horaire: Optional[float]=None
     taux_piece: Optional[float]=None
     type_taux: Optional[str]=None
+    statut: Optional[str]=None
 
 # ── OF ────────────────────────────────────────────────────
 class OperationIn(BaseModel):
