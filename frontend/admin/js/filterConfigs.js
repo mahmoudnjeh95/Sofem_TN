@@ -396,10 +396,17 @@ const FILTER_CONFIGS = {
       ]
     },
     {
-      name: 'departement',
+      name: 'atelier',
       type: 'select',
-      label: 'Département',
-      options: []
+      label: 'Atelier',
+      options: [
+        { value: 'PONÇAGE', label: 'Ponçage' },
+        { value: 'SANDING', label: 'Sanding' },
+        { value: 'ASSEMBLAGE', label: 'Assemblage' },
+        { value: 'ASSEMBLY', label: 'Assembly' },
+        { value: 'FRAISAGE', label: 'Fraisage' },
+        { value: 'MILLING', label: 'Milling' }
+      ]
     },
     {
       name: 'type',

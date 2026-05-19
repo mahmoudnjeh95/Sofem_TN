@@ -32,18 +32,23 @@ async function loadMachines(queryString = '') {
       // Map display values to database values and normalize accents/casing
       const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
       const sNorm = normalize(status);
-      const statusMap = {
-        'OPERATIONNELLE': 'OPERATIONNELLE',
-        'OPERATIONNELLE': 'OPERATIONNELLE',
-        'EN MAINTENANCE': 'EN_MAINTENANCE',
-        'EN_MAINTENANCE': 'EN_MAINTENANCE',
-        'EN PANNE': 'EN_PANNE',
-        'EN_PANNE': 'EN_PANNE',
-        'ARRETEE': 'ARRETEE',
-        'ARRETEE': 'ARRETEE'
-      };
-      const dbStatus = statusMap[sNorm] || sNorm;
-      filtered = filtered.filter(m => normalize(m.statut) === normalize(dbStatus));
+      filtered = filtered.filter(m => normalize(m.statut) === sNorm);
+    }
+    
+    // Filter by atelier
+    const atelier = params.get('atelier') || '';
+    if (atelier) {
+      const aNorm = (atelier || '').normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+      filtered = filtered.filter(m => {
+        const mAtel = (m.atelier || '').normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+        return mAtel === aNorm;
+      });
+    }
+    
+    // Filter by type
+    const type = params.get('type') || '';
+    if (type) {
+      filtered = filtered.filter(m => (m.type || '').toLowerCase() === type.toLowerCase());
     }
     console.log('[loadMachines] Total machines:', machines.length, 'Filtered:', filtered.length);
 
