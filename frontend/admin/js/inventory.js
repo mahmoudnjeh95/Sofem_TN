@@ -126,8 +126,17 @@ function printInventoryReport() {
   printWindow.print();
 }
 
-async function loadInventory() {
+async function loadInventory(queryString = '') {
   try {
+    // If filter params provided, update state (for filter bar integration)
+    if (queryString) {
+      const params = new URLSearchParams(queryString);
+      const search = params.get('search');
+      const period = params.get('period');
+      if (search !== null) _inventoryState.search = search;
+      if (period !== null) _inventoryState.period = period;
+    }
+    
     ensureInventoryStateDefaults();
     const [dashboardResult, procurementResult, lotsResult, reorderResult] = await Promise.allSettled([
       api(`/api/inventory/dashboard?${inventoryQueryParams()}`),

@@ -202,7 +202,7 @@ const FILTER_CONFIGS = {
       {
         name: 'search',
         type: 'text',
-        label: 'Recherche matériau'
+        placeholder: 'Code matériau, nom...'
       },
       {
         name: 'period',
@@ -215,29 +215,6 @@ const FILTER_CONFIGS = {
         ]
       }
     ],
-      label: 'Statut',
-      options: [
-        { value: 'ACTIF', label: '🟢 Actif' },
-        { value: 'INACTIF', label: '⚪ Inactif' },
-        { value: 'SUSPENDU', label: '🔒 Suspendu' }
-      ]
-    },
-    {
-      name: 'localite',
-      type: 'select',
-      label: 'Localité',
-      options: []
-    },
-    {
-      name: 'type',
-      type: 'select',
-      label: 'Type',
-      options: [
-        { value: 'ENTREPRISE', label: '🏢 Entreprise' },
-        { value: 'PARTICULIER', label: '👤 Particulier' }
-      ]
-    }
-  ],
 
   // Opérateurs
   operators: [
