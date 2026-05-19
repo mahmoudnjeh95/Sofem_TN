@@ -22,6 +22,18 @@ async function loadProducts(queryString = '') {
       );
     }
 
+    // Apply price range filter
+    const priceMin = params.get('prix_range_min');
+    const priceMax = params.get('prix_range_max');
+    if (priceMin || priceMax) {
+      const min = priceMin ? parseFloat(priceMin) : 0;
+      const max = priceMax ? parseFloat(priceMax) : Infinity;
+      list = list.filter(p => {
+        const prix = parseFloat(p.prix_vente_ht || 0);
+        return prix >= min && prix <= max;
+      });
+    }
+
     // Next code preview
     const sofem = list.filter(p=>p.code.startsWith('SOFEM-')).sort((a,b)=>b.code.localeCompare(a.code));
     const nextNum = sofem.length ? parseInt(sofem[0].code.split('-')[1]||0)+1 : 1;
