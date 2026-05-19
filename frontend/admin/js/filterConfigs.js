@@ -279,18 +279,15 @@ const FILTER_CONFIGS = {
     {
       name: 'search',
       type: 'text',
-      placeholder: 'Numéro BL, client...',
+      placeholder: 'Numéro BL, client, OF...',
     },
     {
       name: 'statut',
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'BROUILLON', label: '📝 Brouillon' },
-        { value: 'PREPARE', label: '📦 Préparé' },
-        { value: 'EN_COURS_LIVRAISON', label: '🚚 En Cours de Livraison' },
-        { value: 'LIVREE', label: '✓ Livrée' },
-        { value: 'REJETE', label: '✗ Rejeté' }
+        { value: 'LIVRE', label: '✓ Livrée' },
+        { value: 'ANNULE', label: '✗ Annulée' }
       ]
     },
     {
