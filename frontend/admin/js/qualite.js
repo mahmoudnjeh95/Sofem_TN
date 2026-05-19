@@ -193,8 +193,23 @@ async function createNCFromCQ(cqId, ofNum, cqNum) {
 
 // ── CQ HISTORY VIEWER ─────────────────────────────────────
 async function viewCQHistory(cqId, cqNum) {
+  console.log('[viewCQHistory] called for cqId:', cqId, 'cqNum:', cqNum);
   try {
     const data = await api(`/api/qualite/cq/${cqId}`);
+    console.log('[viewCQHistory] api response:', data);
+
+    if (!data) {
+      // Show modal with informative message when API returns nothing (401 or network)
+      const container = document.getElementById('m-history-content');
+      if (container) {
+        container.innerHTML = `<div style="padding:20px;color:var(--muted)">Aucune donnée reçue du serveur. Vérifiez la connexion ou reconnectez-vous.</div>`;
+        const sub = document.getElementById('m-history-sub'); if (sub) sub.textContent = '';
+        openModal('m-history');
+      } else {
+        toast('Aucune donnée reçue du serveur', 'err');
+      }
+      return;
+    }
     const cq = data.cq || {};
     const ncs = data.ncs || [];
     const activities = data.all_activities || [];
