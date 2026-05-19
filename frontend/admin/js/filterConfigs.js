@@ -606,3 +606,32 @@ function enhanceFilterConfig(config, dynamicData = {}) {
 }
 
 console.log('[filterConfigs.js] ✓ Filter configurations loaded');
+    {
+      name: 'montant_range',
+      type: 'numberrange',
+      label: 'Montant (DT)'
+    },
+    {
+      name: 'date_range',
+      type: 'daterange',
+      label: 'Date Reçu'
+    }
+  ]
+};
+
+// Helper function to get filter config for a module
+function getFilterConfig(moduleName) {
+  return FILTER_CONFIGS[moduleName] || [];
+}
+
+// Helper to dynamically populate select options (e.g. with API data)
+function enhanceFilterConfig(config, dynamicData = {}) {
+  return config.map(filter => {
+    if (dynamicData[filter.name]) {
+      filter.options = dynamicData[filter.name];
+    }
+    return filter;
+  });
+}
+
+console.log('[filterConfigs.js] ✓ Filter configurations loaded');
