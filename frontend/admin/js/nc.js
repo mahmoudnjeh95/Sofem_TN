@@ -17,18 +17,41 @@ function _slaBadge(n) {
 async function viewNCTimeline(nid, ncNumero) {
   try {
     const rows = await api(`/api/qualite/nc/${nid}/timeline`) || [];
-    if (!rows.length) {
-      toast(`Aucun événement timeline pour ${ncNumero}`);
-      return;
+    const activities = Array.isArray(rows) ? rows : [];
+
+    // Build NC header and timeline similar to CQ history modal
+    const nc = await api(`/api/qualite/nc/${nid}`) || {};
+
+    let timeline = '<p style="color:var(--muted)">Aucune activité</p>';
+    if (activities.length > 0) {
+      const parts = activities.slice(0,50).map(a => {
+        const ts = (a.timestamp_utc || '').slice(0,16);
+        const icon = a.action_type === 'STATUS_CHANGED' ? '→' : a.action_type === 'CREATE' ? '✚' : '✎';
+        return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
+            <div style="color:var(--muted)">${icon} ${ts}</div>
+            <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
+            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${a.user_nom}</div>` : ''}
+            ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
+          </div>`;
+      });
+      timeline = `<div style="margin:12px 0;max-height:360px;overflow-y:auto">
+        <strong style="font-size:11px;color:var(--muted)">Historique NC:</strong>
+        ${parts.join('')}
+      </div>`;
     }
-    const lines = rows.slice(0, 15).map(r => {
-      const when = (r.timestamp_utc || '').replace('T', ' ').slice(0, 19);
-      const who = r.user_nom || 'Système';
-      const what = r.changes_summary || r.action_type || 'Mise à jour';
-      const why = r.reason ? ` | Raison: ${r.reason}` : '';
-      return `${when} | ${who} | ${what}${why}`;
-    }).join('\n');
-    alert(`Timeline ${ncNumero}\n\n${lines}`);
+
+    const content = `\n      <div style="padding:12px;background:var(--bg2);border-radius:8px">\n        <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px">\n          <div>\n            <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Non-Conformité</strong>\n            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${nc.nc_numero || ncNumero}</div>\n            <div style="font-size:11px;color:var(--muted)">\n              <div>OF: ${nc.of_numero || '—'}</div>\n              <div>Type défaut: ${nc.type_defaut || '—'}</div>\n              <div>Gravité: ${nc.gravite || '—'}</div>\n              <div>Responsable: ${nc.responsable_nom || nc.responsable_prenom || '—'}</div>\n              <div style="margin-top:6px"><span class="badge ${nc.statut? (nc.statut==='CLOTUREE'?'b-completed':'b-draft') : 'b-draft'}">${nc.statut || '—'}</span></div>\n            </div>\n          </div>\n        </div>\n        ${timeline}\n      </div>`;
+
+    // store last history for export/copy compatibility
+    window._lastCQHistory = { nc, activities };
+    const sub = document.getElementById('m-history-sub'); if (sub) sub.textContent = `${nc.of_numero || ''}`;
+    const container = document.getElementById('m-history-content');
+    if (container) {
+      container.innerHTML = content;
+      openModal('m-history');
+    } else {
+      alert(content);
+    }
   } catch (e) {
     toast('Erreur timeline NC: ' + e.message, 'err');
   }
@@ -67,33 +90,52 @@ async function loadNC() {
     const gIcon = { MINEURE:'🟡', MAJEURE:'🟠', CRITIQUE:'🔴' };
     const sMap = { OUVERTE:'b-urgent', EN_COURS:'b-inprogress', CLOTUREE:'b-completed' };
 
-    if ($('nc-table')) $('nc-table').innerHTML = (ncs||[]).length === 0 ? empty(8, 'Aucune non-conformité') :
-      `<table><thead><tr>
-        <th>N° NC</th><th>OF</th><th>Type Défaut</th><th>Gravité</th>
-        <th>Action Corrective</th><th>Responsable</th><th>Statut</th><th>Actions</th>
-      </tr></thead><tbody>
-      ${ncs.map(n => `<tr>
-        <td><span class="of-num" style="font-size:9px">${n.nc_numero}</span></td>
-        <td><span class="of-num" style="font-size:9px;color:var(--muted)">${n.of_numero||'—'}</span></td>
-        <td><strong style="font-size:11px">${n.type_defaut}</strong>
-          ${n.description?`<div style="font-size:10px;color:var(--muted);margin-top:1px">${n.description.slice(0,60)}${n.description.length>60?'...':''}</div>`:''}
-        </td>
-        <td><span class="badge ${gMap[n.gravite]||'b-normal'}">${gIcon[n.gravite]||''} ${n.gravite}</span></td>
-        <td style="font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.action_corrective||'—'}</td>
-        <td style="font-size:11px">${n.responsable_prenom?n.responsable_prenom+' '+n.responsable_nom:'—'}</td>
-        <td><span class="badge ${sMap[n.statut]||'b-draft'}">${n.statut.replace('_',' ')}</span>${_slaBadge(n)}</td>
-        <td style="display:flex;gap:3px">
-          <select class="fbtn" onchange="updateNCStatus(${n.id},this.value);this.value=''"
-            style="font-size:9px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
-            <option value="">▾</option>
-            <option value="OUVERTE">Ouverte</option>
-            <option value="EN_COURS">En Cours</option>
-            <option value="CLOTUREE">✓ Clôturée</option>
-          </select>
-          <button class="fbtn" style="font-size:9px" onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">Timeline</button>
-        </td>
-      </tr>`).join('')}
-      </tbody></table>`;
+    if ($('nc-table')) {
+      if (!(ncs||[]).length) {
+        $('nc-table').innerHTML = empty(6, 'Aucune non-conformité');
+      } else {
+        $('nc-table').innerHTML = `
+          <div class="cq-cards">
+            ${ncs.map(n => `
+              <div class="cq-card">
+                <div class="cq-head">
+                  <div>
+                    <div class="cq-num" style="cursor:default">${n.nc_numero}</div>
+                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${n.of_numero||''}')">${n.of_numero||'—'}</span> · ${n.type_defaut||'—'}</div>
+                  </div>
+                  <div style="text-align:right">
+                    <div class="badge ${sMap[n.statut]||'b-draft'}">${(n.statut||'').replace('_',' ')}</div>
+                    <div style="margin-top:6px" class="badge-small">${n.gravite||''}</div>
+                  </div>
+                </div>
+                <div class="cq-body">
+                  <div class="cq-info">
+                    <div style="font-size:12px;color:var(--muted)">Responsable: ${n.responsable_prenom? (n.responsable_prenom+' '+n.responsable_nom) : '—'}</div>
+                    <div style="margin-top:8px;color:var(--muted);font-size:11px">${n.description? n.description.slice(0,120) : ''}${n.description && n.description.length>120 ? '...' : ''}</div>
+                  </div>
+                  <div class="cq-stats">
+                    <div style="text-align:right">
+                      <div style="font-size:11px">Action<br><strong>${n.action_corrective||'—'}</strong></div>
+                    </div>
+                    <div style="text-align:right">
+                      ${_slaBadge(n)}
+                    </div>
+                  </div>
+                </div>
+                <div class="cq-actions">
+                  <select class="fbtn" onchange="updateNCStatus(${n.id},this.value);this.value=''">
+                    <option value="">▾</option>
+                    <option value="OUVERTE">Ouverte</option>
+                    <option value="EN_COURS">En Cours</option>
+                    <option value="CLOTUREE">✓ Clôturée</option>
+                  </select>
+                  <button class="fbtn" onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">Voir historique</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>`;
+      }
+    }
 
   } catch(e) {
     if ($('nc-table')) $('nc-table').innerHTML = empty(8, 'Erreur chargement NC');
