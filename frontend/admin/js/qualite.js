@@ -267,7 +267,18 @@ async function viewCQHistory(cqId, cqNum) {
         ${timeline}
       </div>`;
     
-    alert(content);
+    // Render into in-app modal instead of blocking browser alert
+    const container = document.getElementById('m-history-content');
+    if (container) {
+      container.innerHTML = content;
+      openModal('m-history');
+      // ensure modal is visible (overlay handling)
+      const el = document.getElementById('m-history');
+      if (el) el.style.display = 'block';
+    } else {
+      // Fallback to alert if modal container missing
+      alert(content);
+    }
   } catch (e) {
     toast('Erreur chargement CQ: ' + e.message, 'err');
   }
