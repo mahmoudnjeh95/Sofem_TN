@@ -59,7 +59,7 @@ async function loadQualite() {
           <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green);text-align:center">${c.quantite_conforme||0}</td>
           <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red);text-align:center">${c.quantite_rebut||0}</td>
           <td>
-            <span class="badge ${sMap[c.statut]||'b-draft'}">${c.statut.replace('_',' ')}</span>
+            <span class="badge ${sMap[c.statut]||'b-draft'}">${(c.statut||'').replace('_',' ')}</span>
             <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-left:4px">${taux}%</span>
           </td>
           <td style="display:flex;gap:3px">
@@ -141,7 +141,7 @@ async function updateCQStatus(id, statut) {
   if (!statut) return;
   try {
     await api(`/api/qualite/controles/${id}`, 'PUT', { statut });
-    toast(`Statut → ${statut.replace('_',' ')} ✓`);
+    toast(`Statut → ${(statut||'').replace('_',' ')} ✓`);
     loadQualite();
   } catch(e) { toast(e.message, 'err'); }
 }
@@ -234,7 +234,7 @@ async function viewCQHistory(cqId, cqNum) {
               <div>Produit: ${cq.produit_nom || '—'}</div>
               <div>Date: ${(cq.date_controle || '').slice(0, 10)}</div>
               <div>Contrôleur: ${cq.operateur_nom || '—'}</div>
-              <div style="margin-top:6px"><span class="badge ${sMap[cq.statut]||'b-draft'}">${cq.statut.replace('_',' ')}</span></div>
+              <div style="margin-top:6px"><span class="badge ${sMap[cq.statut]||'b-draft'}">${(cq.statut||'').replace('_',' ')}</span></div>
             </div>
           </div>
           <div>
