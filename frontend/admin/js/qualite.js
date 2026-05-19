@@ -49,7 +49,7 @@ async function loadQualite() {
         const taux = c.quantite_controlée > 0
           ? Math.round(c.quantite_conforme / c.quantite_controlée * 100) : 0;
         return `<tr>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:9px">${c.cq_numero}</td>
+          <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;cursor:pointer;color:var(--link)" onclick="viewCQHistory(${c.id},'${c.cq_numero}')" title="Cliquez pour voir l'historique">${c.cq_numero}</td>
           <td><span class="of-num" style="font-size:9px">${c.of_numero||'—'}</span></td>
           <td style="font-size:11px;color:var(--muted)">${c.produit_nom||'—'}</td>
           <td style="font-size:10px;color:var(--muted)">${c.type_controle}</td>
@@ -173,5 +173,87 @@ async function createNCFromCQ(cqId, ofNum, cqNum) {
     closeModal('modal-qualite');
     openModal('modal-nc');
     toast('Formulaire NC ouvert (préremplissage partiel)', 'err');
+  }
+}
+
+// ── CQ HISTORY VIEWER ─────────────────────────────────────
+async function viewCQHistory(cqId, cqNum) {
+  try {
+    const data = await api(`/api/qualite/cq/${cqId}`);
+    const cq = data.cq || {};
+    const ncs = data.ncs || [];
+    const activities = data.all_activities || [];
+    
+    const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
+    const ncMap = { OUVERTE:'o', EN_COURS:'y', CLOTUREE:'g' };
+    
+    // Build NC summary
+    const ncSummary = ncs.length === 0 ? '<p style="color:var(--muted)">Aucune NC liée</p>' : `
+      <div style="margin:12px 0">
+        <strong style="font-size:11px;color:var(--muted)">NCs Liées (${ncs.length}):</strong>
+        <table style="font-size:9px;margin-top:6px;width:100%">
+          <thead><tr><th style="text-align:left">N° NC</th><th style="text-align:left">Défaut</th><th style="text-align:left">Sévérité</th><th style="text-align:left">Statut</th><th style="text-align:left">Âge SLA</th></tr></thead>
+          <tbody>
+            ${ncs.map(nc => `<tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:4px 0;cursor:pointer;color:var(--link)" onclick="viewNCTimeline(${nc.id},'${nc.nc_numero}')"><strong>${nc.nc_numero}</strong></td>
+              <td style="padding:4px 0">${nc.type_defaut}</td>
+              <td style="padding:4px 0"><span class="badge b-${nc.gravite==='CRITIQUE'?'urgent':nc.gravite==='MAJEURE'?'inprogress':'draft'}">${nc.gravite}</span></td>
+              <td style="padding:4px 0"><span class="badge b-${ncMap[nc.statut]||'draft'}">${nc.statut}</span></td>
+              <td style="padding:4px 0;color:${nc.sla_overdue?'var(--red)':'var(--text)'}"><strong>${nc.sla_age_days}/${nc.sla_target_days}j</strong></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    
+    // Build activity timeline
+    const timeline = activities.length === 0 ? '<p style="color:var(--muted)">Aucune activité</p>' : `
+      <div style="margin:12px 0;max-height:300px;overflow-y:auto">
+        <strong style="font-size:11px;color:var(--muted)">Historique Complet:</strong>
+        ${activities.slice(0, 50).map((item, idx) => {
+          const a = item[0];
+          const type = item[1];
+          const ts = (a.timestamp_utc || '').slice(0, 16);
+          const icon = a.action_type === 'STATUS_CHANGED' ? '→' : a.action_type === 'CREATE' ? '✚' : '✎';
+          return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
+            <div style="color:var(--muted)">${icon} ${ts}</div>
+            <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
+            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${a.user_nom}</div>` : ''}
+            ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>`;
+    
+    const content = `
+      <div style="padding:12px;background:var(--bg2);border-radius:8px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+          <div>
+            <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Contrôle Qualité</strong>
+            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${cq.cq_numero || cqNum}</div>
+            <div style="font-size:11px;color:var(--muted)">
+              <div>OF: ${cq.of_numero || '—'}</div>
+              <div>Produit: ${cq.produit_nom || '—'}</div>
+              <div>Date: ${(cq.date_controle || '').slice(0, 10)}</div>
+              <div>Contrôleur: ${cq.operateur_nom || '—'}</div>
+              <div style="margin-top:6px"><span class="badge ${sMap[cq.statut]||'b-draft'}">${cq.statut.replace('_',' ')}</span></div>
+            </div>
+          </div>
+          <div>
+            <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Résultats</strong>
+            <div style="font-size:11px;color:var(--text)">
+              <div>Contrôlé: ${cq.quantite_controlée || 0}</div>
+              <div style="color:var(--green)">✓ Conforme: ${cq.quantite_conforme || 0}</div>
+              <div style="color:var(--red)">✗ Rebut: ${cq.quantite_rebut || 0}</div>
+              ${cq.quantite_controlée > 0 ? `<div style="margin-top:6px">Taux: ${Math.round((cq.quantite_conforme || 0) / (cq.quantite_controlée || 1) * 100)}%</div>` : ''}
+            </div>
+          </div>
+        </div>
+        
+        ${ncSummary}
+        ${timeline}
+      </div>`;
+    
+    alert(content);
+  } catch (e) {
+    toast('Erreur chargement CQ: ' + e.message, 'err');
   }
 }

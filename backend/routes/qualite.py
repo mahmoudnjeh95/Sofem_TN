@@ -322,8 +322,124 @@ def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(requi
             reason=reason,
             application_module="qualite"
         )
+        
+        # Auto-close CQ when NC is closed to CLOTUREE
+        if requested_status == "CLOTUREE":
+            nc_with_cq = q(conn, "SELECT cq_id FROM non_conformites WHERE id=%s", (nid,), fetch_one=True)
+            if nc_with_cq and nc_with_cq.get("cq_id"):
+                cq_id = nc_with_cq["cq_id"]
+                # Check if all NCs for this CQ are now closed
+                open_ncs = q(conn, f"""
+                    SELECT COUNT(*) as c FROM non_conformites
+                    WHERE cq_id = %s AND COALESCE({status_col}, 'OUVERTE') != 'CLOTUREE'
+                """, (cq_id,), fetch_one=True)
+                if open_ncs and open_ncs["c"] == 0:
+                    # All NCs closed, auto-close CQ to CONFORME
+                    exe(conn, "UPDATE controles_qualite SET statut=%s WHERE id=%s", ("CONFORME", cq_id))
+                    cq_numero = q(conn, "SELECT cq_numero FROM controles_qualite WHERE id=%s", (cq_id,), fetch_one=True)
+                    if cq_numero:
+                        log_activity(
+                            conn,
+                            action="STATUS_CHANGED",
+                            entity_type="CONTROLE_QC",
+                            entity_id=cq_id,
+                            entity_numero=cq_numero.get("cq_numero"),
+                            user_id=user_id,
+                            user_nom=user_nom,
+                            old_value={"statut": "NON_CONFORME"},
+                            new_value={"statut": "CONFORME"},
+                            changes_summary=f"CQ {cq_numero.get('cq_numero')} auto-fermée → CONFORME (tous les NC fermés)",
+                            reason="Toutes les non-conformités liées sont fermées",
+                            application_module="qualite"
+                        )
     
     return {"message": "NC mise à jour"}
+
+
+# ── CQ DÉTAILS & HISTORIQUE ──────────────────────────────
+
+@router.get("/cq/{cqId}")
+def get_cq_details(cqId: int, conn=Depends(get_db), user=Depends(require_any_role)):
+    # Get CQ details
+    cq = q(conn, """
+        SELECT cq.*,
+               of_.numero AS of_numero, of_.produit_id,
+               p.nom as produit_nom,
+               o.nom as operateur_nom, o.prenom as operateur_prenom
+        FROM controles_qualite cq
+        LEFT JOIN ordres_fabrication of_ ON of_.id = cq.of_id
+        LEFT JOIN produits p ON p.id = of_.produit_id
+        LEFT JOIN operateurs o ON o.id = cq.operateur_id
+        WHERE cq.id = %s
+    """, (cqId,), fetch_one=True)
+    
+    if not cq:
+        raise HTTPException(404, "Contrôle de qualité non trouvé")
+    
+    # Get all NCs for this CQ
+    cols = _nc_columns(conn)
+    status_col = _pick_col(cols, "statut", "resultat") or "resultat"
+    severity_col = _pick_col(cols, "gravite", "severite") or "severite"
+    detected_col = _pick_col(cols, "created_at", "date_detection") or "date_detection"
+    
+    ncs = q(conn, f"""
+        SELECT nc.*,
+               nc.{severity_col} AS gravite,
+               COALESCE(nc.{status_col}, 'OUVERTE') AS statut,
+               nc.{detected_col} AS detected_at,
+               GREATEST(0, CAST(EXTRACT(EPOCH FROM (NOW() - nc.{detected_col})) / 86400 AS INTEGER)) AS sla_age_days,
+               CASE
+                   WHEN nc.{severity_col} = 'CRITIQUE' THEN 3
+                   WHEN nc.{severity_col} = 'MAJEURE' THEN 7
+                   ELSE 14
+               END AS sla_target_days,
+               CASE
+                   WHEN GREATEST(0, CAST(EXTRACT(EPOCH FROM (NOW() - nc.{detected_col})) / 86400 AS INTEGER)) >
+                        CASE
+                            WHEN nc.{severity_col} = 'CRITIQUE' THEN 3
+                            WHEN nc.{severity_col} = 'MAJEURE' THEN 7
+                            ELSE 14
+                        END
+                   THEN TRUE ELSE FALSE
+               END AS sla_overdue
+        FROM non_conformites nc
+        WHERE nc.cq_id = %s
+        ORDER BY nc.{detected_col} DESC
+    """, (cqId,))
+    
+    # Get complete activity log for CQ and all its NCs
+    cq_activity = q(conn, """
+        SELECT id, timestamp_utc, action_type, entity_type, entity_id, entity_numero,
+               user_id, user_nom, user_role, changes_summary, reason, old_value, new_value
+        FROM audit_log
+        WHERE entity_type = 'CONTROLE_QC' AND entity_id = %s
+        ORDER BY timestamp_utc DESC
+    """, (cqId,))
+    
+    nc_activity = []
+    if ncs:
+        nc_ids = tuple(nc["id"] for nc in ncs)
+        nc_activity = q(conn, f"""
+            SELECT id, timestamp_utc, action_type, entity_type, entity_id, entity_numero,
+                   user_id, user_nom, user_role, changes_summary, reason, old_value, new_value
+            FROM audit_log
+            WHERE entity_type = 'NON_CONFORMITE' AND entity_id IN {str(nc_ids).replace('(', '(').replace(')', ')')}
+            ORDER BY timestamp_utc DESC
+        """)
+    
+    # Merge and sort all activities by timestamp
+    all_activities = sorted(
+        [(a, 'cq') for a in cq_activity] + [(a, 'nc') for a in nc_activity],
+        key=lambda x: x[0].get('timestamp_utc') or '',
+        reverse=True
+    )
+    
+    return serialize({
+        "cq": cq,
+        "ncs": ncs,
+        "cq_activity": cq_activity,
+        "all_activities": all_activities
+    })
 
 
 # ── STATS QUALITÉ ─────────────────────────────────────────
