@@ -38,45 +38,60 @@ async function loadQualite() {
       $('cq-date').value = new Date().toISOString().split('T')[0];
     }
 
-    // Table
+    // Card grid view (more readable)
     const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
-    $('qualite-table').innerHTML = (cqs||[]).length === 0 ? empty(10) :
-      `<table><thead><tr>
-        <th>N° CQ</th><th>OF</th><th>Produit</th><th>Type</th><th>Contrôleur</th>
-        <th>Date</th><th>Contrôlé</th><th>✓ Conf.</th><th>✗ Rebut</th><th>Résultat</th><th></th>
-      </tr></thead><tbody>
-      ${(cqs||[]).map(c => {
-        const taux = c.quantite_controlée > 0
-          ? Math.round(c.quantite_conforme / c.quantite_controlée * 100) : 0;
-        return `<tr>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;cursor:pointer;color:var(--link)" onclick="viewCQHistory(${c.id},'${c.cq_numero}')" title="Cliquez pour voir l'historique">${c.cq_numero}</td>
-          <td><span class="of-num" style="font-size:9px">${c.of_numero||'—'}</span></td>
-          <td style="font-size:11px;color:var(--muted)">${c.produit_nom||'—'}</td>
-          <td style="font-size:10px;color:var(--muted)">${c.type_controle}</td>
-          <td style="font-size:11px">${c.operateur_nom||'—'}</td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${(c.date_controle||'').slice(0,10)}</td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:center">${c.quantite_controlée||0}</td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green);text-align:center">${c.quantite_conforme||0}</td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red);text-align:center">${c.quantite_rebut||0}</td>
-          <td>
-            <span class="badge ${sMap[c.statut]||'b-draft'}">${(c.statut||'').replace('_',' ')}</span>
-            <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-left:4px">${taux}%</span>
-          </td>
-          <td style="display:flex;gap:3px">
-            <select class="fbtn" onchange="updateCQStatus(${c.id},this.value);this.value=''"
-              style="font-size:9px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
-              <option value="">▾</option>
-              <option value="CONFORME">✓ Conforme</option>
-              <option value="NON_CONFORME">✗ Non Conforme</option>
-              <option value="EN_ATTENTE">⏳ En Attente</option>
-            </select>
-            ${c.statut === 'NON_CONFORME'
-              ? `<button class="fbtn" style="color:var(--accent);font-size:9px" onclick="createNCFromCQ(${c.id},'${c.of_numero||''}','${c.cq_numero}')">+NC</button>`
-              : ''}
-          </td>
-        </tr>`;
-      }).join('')}
-      </tbody></table>`;
+    const cards = (cqs||[]);
+    if (!cards || cards.length === 0) {
+      $('qualite-table').innerHTML = empty(6);
+    } else {
+      $('qualite-table').innerHTML = `
+        <div class="cq-cards">
+          ${cards.map(c => {
+            const taux = c.quantite_controlée > 0 ? Math.round(c.quantite_conforme / c.quantite_controlée * 100) : 0;
+            return (`
+              <div class="cq-card">
+                <div class="cq-head">
+                  <div>
+                    <div class="cq-num" onclick="viewCQHistory(${c.id},'${c.cq_numero}')">${c.cq_numero}</div>
+                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${c.of_numero||''}')">${c.of_numero||'—'}</span> · ${c.produit_nom||'—'}</div>
+                  </div>
+                  <div style="text-align:right">
+                    <div class="badge ${sMap[c.statut]||'b-draft'}">${(c.statut||'').replace('_',' ')}</div>
+                    <div style="margin-top:6px" class="badge-small" title="SLA">${c.sla_age_days||0}/${c.sla_target_days||0}j${c.sla_overdue? ' ⚠':''}</div>
+                  </div>
+                </div>
+                <div class="cq-body">
+                  <div class="cq-info">
+                    <div style="font-size:12px;color:var(--muted)">Date: ${(c.date_controle||'').slice(0,10)} · Contrôleur: ${c.operateur_nom||'—'}</div>
+                    <div style="margin-top:8px">${c.type_controle || ''}</div>
+                  </div>
+                  <div class="cq-stats">
+                    <div style="text-align:right">
+                      <div style="font-size:11px">Contrôlé<br><strong>${c.quantite_controlée||0}</strong></div>
+                    </div>
+                    <div style="text-align:right">
+                      <div style="font-size:11px;color:var(--green)">✓ Conforme<br><strong>${c.quantite_conforme||0}</strong></div>
+                    </div>
+                    <div style="text-align:right">
+                      <div style="font-size:11px;color:var(--red)">✗ Rebut<br><strong>${c.quantite_rebut||0}</strong></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="cq-actions">
+                  <select class="fbtn" onchange="updateCQStatus(${c.id},this.value);this.value=''">
+                    <option value="">▾</option>
+                    <option value="CONFORME">✓ Conforme</option>
+                    <option value="NON_CONFORME">✗ Non Conforme</option>
+                    <option value="EN_ATTENTE">⏳ En Attente</option>
+                  </select>
+                  ${c.statut === 'NON_CONFORME' ? `<button class="fbtn" onclick="createNCFromCQ(${c.id},'${c.of_numero||''}','${c.cq_numero}')">+NC</button>` : ''}
+                  <button class="fbtn" onclick="viewCQHistory(${c.id},'${c.cq_numero}')">Voir historique</button>
+                </div>
+              </div>
+            `);
+          }).join('')}
+        </div>`;
+    }
 
   } catch(e) { toast('Erreur qualité: ' + e.message, 'err'); }
 }
