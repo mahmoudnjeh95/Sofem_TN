@@ -170,6 +170,48 @@ def get_nc_timeline(nid: int, conn=Depends(get_db), user=Depends(require_any_rol
     return serialize(rows)
 
 
+@router.get("/nc/{nid}")
+def get_nc_details(nid: int, conn=Depends(get_db), user=Depends(require_any_role)):
+    cols = _nc_columns(conn)
+    status_col = _pick_col(cols, "statut", "resultat") or "resultat"
+    severity_col = _pick_col(cols, "gravite", "severite") or "severite"
+    detected_col = _pick_col(cols, "created_at", "date_detection") or "date_detection"
+
+    row = q(conn, f"""
+        SELECT nc.*,
+               cq.cq_numero,
+               of_.numero AS of_numero,
+               o.nom as responsable_nom, o.prenom as responsable_prenom,
+               nc.{severity_col} AS gravite,
+               COALESCE(nc.{status_col}, 'OUVERTE') AS statut,
+               nc.{detected_col} AS detected_at,
+               GREATEST(0, CAST(EXTRACT(EPOCH FROM (NOW() - nc.{detected_col})) / 86400 AS INTEGER)) AS sla_age_days,
+               CASE
+                   WHEN nc.{severity_col} = 'CRITIQUE' THEN 3
+                   WHEN nc.{severity_col} = 'MAJEURE' THEN 7
+                   ELSE 14
+               END AS sla_target_days,
+               CASE
+                   WHEN GREATEST(0, CAST(EXTRACT(EPOCH FROM (NOW() - nc.{detected_col})) / 86400 AS INTEGER)) >
+                        CASE
+                            WHEN nc.{severity_col} = 'CRITIQUE' THEN 3
+                            WHEN nc.{severity_col} = 'MAJEURE' THEN 7
+                            ELSE 14
+                        END
+                   THEN TRUE ELSE FALSE
+               END AS sla_overdue
+        FROM non_conformites nc
+        LEFT JOIN controles_qualite cq ON cq.id = nc.cq_id
+        LEFT JOIN ordres_fabrication of_ ON of_.id = nc.of_id
+        LEFT JOIN operateurs o ON o.id = nc.responsable_id
+        WHERE nc.id = %s
+    """, (nid,), fetch_one=True)
+
+    if not row:
+        raise HTTPException(404, "Non-conformité non trouvée")
+    return serialize(row)
+
+
 @router.post("/nc", status_code=201)
 @log_database_operation(action="CREATE", entity_type="NON_CONFORMITE")
 def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):

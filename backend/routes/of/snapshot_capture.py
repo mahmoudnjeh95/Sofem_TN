@@ -33,6 +33,14 @@ def capture_of_snapshot(db, of_id, user_id=None):
     """
     
     try:
+        # Detect deployed schema variant for of_invoice_snapshot (legacy vs current)
+        snapshot_cols = q(db, """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'of_invoice_snapshot'
+        """) or []
+        snapshot_cols = {c.get("column_name") for c in snapshot_cols if isinstance(c, dict)}
+
         # ─── 1. Get OF and Product Info ────────────────────────────
         of = q(db, """
             SELECT o.id, o.numero, o.quantite, o.produit_id,
@@ -166,16 +174,64 @@ def capture_of_snapshot(db, of_id, user_id=None):
         # ─── 5. Store in Database ────────────────────────────────
         snapshot_json = json.dumps(snapshot_data, default=str)
         total_cost = snapshot_data["costs"]["grand_total"]
-        
-        exe(db, """
-            INSERT INTO of_invoice_snapshot 
-            (of_id, of_numero, snapshot_json, total_cost, created_by)
-            VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (of_id) DO UPDATE SET
-                snapshot_json = EXCLUDED.snapshot_json,
-                total_cost = EXCLUDED.total_cost,
-                created_at = CURRENT_TIMESTAMP
-        """, (of_id, of_numero, snapshot_json, total_cost, user_id))
+
+        # Legacy schema path (contains of_numero/snapshot_json/total_cost)
+        if {"of_numero", "snapshot_json", "total_cost"}.issubset(snapshot_cols):
+            exe(db, """
+                INSERT INTO of_invoice_snapshot 
+                (of_id, of_numero, snapshot_json, total_cost, created_by)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (of_id) DO UPDATE SET
+                    snapshot_json = EXCLUDED.snapshot_json,
+                    total_cost = EXCLUDED.total_cost
+            """, (of_id, of_numero, snapshot_json, total_cost, user_id))
+        else:
+            # Current schema path (v8+): store frozen invoice values per-column
+            exe(db, """
+                INSERT INTO of_invoice_snapshot
+                (of_id, produit_id, produit_nom, produit_code, produit_prix_unitaire,
+                 quantite_of, montant_vente_ht,
+                 cost_materiel_estime, cost_main_oeuvre_estime,
+                 cost_total_estime, cost_total_reel,
+                 marge_brute_estime, marge_brute_reel,
+                 marge_pourcentage, marge_pourcentage_reel,
+                 snapshot_at_completion, updated_by)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), %s)
+                ON CONFLICT (of_id) DO UPDATE SET
+                    produit_id = EXCLUDED.produit_id,
+                    produit_nom = EXCLUDED.produit_nom,
+                    produit_code = EXCLUDED.produit_code,
+                    produit_prix_unitaire = EXCLUDED.produit_prix_unitaire,
+                    quantite_of = EXCLUDED.quantite_of,
+                    montant_vente_ht = EXCLUDED.montant_vente_ht,
+                    cost_materiel_estime = EXCLUDED.cost_materiel_estime,
+                    cost_main_oeuvre_estime = EXCLUDED.cost_main_oeuvre_estime,
+                    cost_total_estime = EXCLUDED.cost_total_estime,
+                    cost_total_reel = EXCLUDED.cost_total_reel,
+                    marge_brute_estime = EXCLUDED.marge_brute_estime,
+                    marge_brute_reel = EXCLUDED.marge_brute_reel,
+                    marge_pourcentage = EXCLUDED.marge_pourcentage,
+                    marge_pourcentage_reel = EXCLUDED.marge_pourcentage_reel,
+                    snapshot_at_completion = NOW(),
+                    updated_by = EXCLUDED.updated_by
+            """, (
+                of_id,
+                of.get("produit_id"),
+                of.get("produit_nom"),
+                of.get("produit_code"),
+                product_price,
+                product_qty,
+                product_line_total,
+                round(total_material_cost, 2),
+                round(total_operation_cost, 2),
+                round(total_material_cost + total_operation_cost, 2),
+                round(total_material_cost + total_operation_cost, 2),
+                round(product_line_total - (total_material_cost + total_operation_cost), 2),
+                round(product_line_total - (total_material_cost + total_operation_cost), 2),
+                round(((product_line_total - (total_material_cost + total_operation_cost)) / product_line_total * 100), 2) if product_line_total else 0,
+                round(((product_line_total - (total_material_cost + total_operation_cost)) / product_line_total * 100), 2) if product_line_total else 0,
+                user_id
+            ))
         
         logger.info(f"✓ Snapshot captured for OF {of_numero}: "
                    f"Materials={total_material_cost:.2f}, "
