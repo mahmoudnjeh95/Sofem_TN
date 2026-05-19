@@ -481,29 +481,22 @@ const FILTER_CONFIGS = {
     {
       name: 'search',
       type: 'text',
-      placeholder: 'Nom, contact, localité...',
-    },
-    {
-      name: 'specialite',
-      type: 'multiselect',
-      label: 'Spécialité(s)',
-      options: []
+      placeholder: 'Nom, contact, email...',
     },
     {
       name: 'statut',
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'APPROUVE', label: '✓ Approuvé' },
-        { value: 'EN_EVALUATION', label: '🔍 En Évaluation' },
-        { value: 'SUSPENDU', label: '🔒 Suspendu' },
-        { value: 'REJETE', label: '✗ Rejeté' }
+        { value: 'ACTIF', label: '✓ Actif' },
+        { value: 'INACTIF', label: '○ Inactif' },
+        { value: 'BLACKLISTE', label: '✕ Blacklisté' }
       ]
     },
     {
-      name: 'localite',
+      name: 'specialite',
       type: 'select',
-      label: 'Localité',
+      label: 'Spécialité',
       options: []
     }
   ],
