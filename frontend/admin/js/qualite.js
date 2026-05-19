@@ -267,6 +267,12 @@ async function viewCQHistory(cqId, cqNum) {
         ${timeline}
       </div>`;
     
+    // store last history for export/copy
+    window._lastCQHistory = { cq, ncs, activities };
+    // update modal subtitle
+    const sub = document.getElementById('m-history-sub');
+    if (sub) sub.textContent = `${cq.of_numero || ''}`;
+
     // Render into in-app modal instead of blocking browser alert
     const container = document.getElementById('m-history-content');
     if (container) {
@@ -279,4 +285,82 @@ async function viewCQHistory(cqId, cqNum) {
   } catch (e) {
     toast('Erreur chargement CQ: ' + e.message, 'err');
   }
+}
+
+// ===== Export / Copy helpers for history modal =====
+function exportHistoryText() {
+  const d = window._lastCQHistory;
+  if (!d) { toast('Aucune historique chargé', 'err'); return; }
+  const { cq, ncs, activities } = d;
+  let out = '';
+  out += `CQ: ${cq.cq_numero || ''}\n`;
+  out += `OF: ${cq.of_numero || ''} · Produit: ${cq.produit_nom || ''}\n`;
+  out += `Date: ${(cq.date_controle||'').slice(0,10)} · Contrôleur: ${cq.operateur_nom||''}\n`;
+  out += `Contrôlé: ${cq.quantite_controlée||0}  Conforme: ${cq.quantite_conforme||0}  Rebut: ${cq.quantite_rebut||0}\n\n`;
+
+  out += `NCs Liées (${(ncs||[]).length}):\n`;
+  (ncs||[]).forEach(nc => {
+    out += `- ${nc.nc_numero} | ${nc.type_defaut||''} | ${nc.gravite||''} | ${nc.statut||''} | SLA: ${nc.sla_age_days||''}/${nc.sla_target_days||''}j\n`;
+  });
+
+  out += `\nHistorique (${(activities||[]).length}):\n`;
+  (activities||[]).forEach(item => {
+    const a = item[0];
+    const ts = (a.timestamp_utc||'').slice(0,19).replace('T',' ');
+    out += `${ts} · ${a.action_type || ''} · ${a.changes_summary || ''}`;
+    if (a.user_nom) out += ` · Par: ${a.user_nom}`;
+    if (a.reason) out += ` · Motif: ${a.reason}`;
+    out += '\n';
+  });
+
+  // try clipboard
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(out).then(() => toast('Historique copié dans le presse-papiers ✓'))
+      .catch(() => fallbackCopyText(out));
+  } else {
+    fallbackCopyText(out);
+  }
+}
+
+function fallbackCopyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast('Historique copié dans le presse-papiers ✓'); } catch(e) { toast('Échec copie', 'err'); }
+  ta.remove();
+}
+
+function exportHistoryCSV() {
+  const d = window._lastCQHistory;
+  if (!d) { toast('Aucune historique chargé', 'err'); return; }
+  const { cq, ncs, activities } = d;
+  const rows = [];
+  // header
+  rows.push(['Type','ID','Timestamp','User','Action','Details']);
+  // CQ summary row
+  rows.push(['CQ', cq.id || '', '', '', 'SUMMARY', `OF:${cq.of_numero||''} | Produit:${cq.produit_nom||''} | Date:${(cq.date_controle||'').slice(0,10)} | Ctrl:${cq.operateur_nom||''}`]);
+  // NC rows
+  (ncs||[]).forEach(nc => rows.push(['NC', nc.id || '', '', '', nc.statut || '', `${nc.nc_numero} | ${nc.type_defaut||''} | ${nc.gravite||''} | SLA:${nc.sla_age_days||''}/${nc.sla_target_days||''}j` ]));
+  // Activities
+  (activities||[]).forEach(it => {
+    const a = it[0];
+    const ts = (a.timestamp_utc||'').slice(0,19).replace('T',' ');
+    rows.push(['ACTIVITY', a.id || '', ts, a.user_nom || '', a.action_type || '', (a.changes_summary||'') + (a.reason? ' | Motif: ' + a.reason : '')]);
+  });
+
+  // build CSV
+  const esc = v => `"${String(v||'').replace(/"/g,'""')}"`;
+  const csv = rows.map(r => r.map(esc).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const name = `history-${(cq.cq_numero||cq.id||'export').toString().replace(/\s+/g,'_')}.csv`;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('Export CSV généré ✓');
 }

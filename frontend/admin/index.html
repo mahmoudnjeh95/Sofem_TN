@@ -325,8 +325,15 @@
 <div id="m-history" class="overlay" style="display:none;">
   <div style="max-width:900px;margin:6vh auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,0.4);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <div style="font-weight:700">Détails & Historique</div>
-      <div><button class="fbtn" onclick="closeModal('m-history')">✕ Fermer</button></div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="font-weight:700">Détails & Historique</div>
+        <div style="font-size:12px;color:var(--muted)" id="m-history-sub"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="fbtn" onclick="exportHistoryText()">📋 Copy</button>
+        <button class="fbtn" onclick="exportHistoryCSV()">⬇ CSV</button>
+        <button class="fbtn" onclick="closeModal('m-history')">✕ Fermer</button>
+      </div>
     </div>
     <div id="m-history-content" style="max-height:70vh;overflow:auto;padding-right:6px"></div>
   </div>
