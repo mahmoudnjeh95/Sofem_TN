@@ -147,23 +147,30 @@ async function updateCQStatus(id, statut) {
 }
 
 // Quick NC creation from non-conforme CQ
-function createNCFromCQ(cqId, ofNum, cqNum) {
-  // Ensure NC form dropdowns are populated before opening
-  populateNCForm().then(() => {
-    // Pre-fill NC modal and open it
-    if ($('nc-of')) {
-      const ofOpt = [...($('nc-of')?.options||[])].find(o => o.text.includes(ofNum));
-      if (ofOpt) $('nc-of').value = ofOpt.value;
+async function createNCFromCQ(cqId, ofNum, cqNum) {
+  try {
+    // Ensure NC form data is ready first (responsables, resets, etc.)
+    await populateNCForm();
+
+    let linkedOF = null;
+    if (ofNum) {
+      const ofs = await api('/api/of?limit=500') || [];
+      linkedOF = ofs.find(o => (o.numero || '').toLowerCase() === String(ofNum).toLowerCase()) || null;
     }
+
+    if ($('nc-of')) $('nc-of').value = linkedOF ? String(linkedOF.id) : '';
+    if ($('nc-of-search')) $('nc-of-search').value = linkedOF
+      ? `${linkedOF.numero} · ${linkedOF.produit_nom || ''}`
+      : (ofNum || '');
     if ($('nc-desc')) $('nc-desc').value = `Non-conformité détectée lors du contrôle ${cqNum}`;
+
     closeModal('modal-qualite');
     openModal('modal-nc');
-    toast('Formulaire NC pré-rempli ✓');
-  }).catch(err => {
-    console.error('Failed to populate NC form:', err);
-    // Fallback: still open modal so user can enter data manually
+    toast(linkedOF ? 'OF liée auto-sélectionnée ✓' : 'Formulaire NC pré-rempli ✓');
+  } catch (err) {
+    console.error('Failed to prefill NC from CQ:', err);
     closeModal('modal-qualite');
     openModal('modal-nc');
-    toast('Formulaire NC ouvert (responsable non chargé)', 'err');
-  });
+    toast('Formulaire NC ouvert (préremplissage partiel)', 'err');
+  }
 }

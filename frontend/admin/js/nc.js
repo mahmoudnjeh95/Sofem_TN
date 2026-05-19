@@ -131,6 +131,13 @@ async function populateNCForm() {
   if ($('nc-of')) $('nc-of').value = '';
   if ($('nc-desc')) $('nc-desc').value = '';
   if ($('nc-action')) $('nc-action').value = '';
+
+  // Populate hidden OF select so selecting from autocomplete stores a valid value.
+  if ($('nc-of')) {
+    $('nc-of').innerHTML = '<option value="">— Aucun —</option>' +
+      (_ncOFs || []).map(o => `<option value="${o.id}">${o.numero} · ${o.produit_nom || ''}</option>`).join('');
+    $('nc-of').value = '';
+  }
   
   // Populate Responsable dropdown
   if ($('nc-resp')) {
@@ -197,9 +204,19 @@ function filterOFSuggestions(val) {
 }
 
 function selectOF(id, numero, produit) {
-  $('nc-of').value = id;
-  $('nc-of-search').value = `${numero} · ${produit}`;
-  $('nc-of-suggestions').style.display = 'none';
+  const select = $('nc-of');
+  const input = $('nc-of-search');
+  const suggestions = $('nc-of-suggestions');
+
+  if (select) {
+    select.value = String(id || '');
+  }
+  if (input) {
+    input.value = `${numero} · ${produit || ''}`;
+  }
+  if (suggestions) {
+    suggestions.style.display = 'none';
+  }
 }
 
 function openNCModal() {
