@@ -35,7 +35,7 @@ async function loadClients(queryString = '') {
       <td style="font-size:11px">${c.telephone||'—'}</td>
       <td style="font-size:11px">${c.email||'—'}</td>
       <td style="font-size:11px">${[c.ville,c.adresse].filter(Boolean).join(' — ')||'—'}</td>
-      <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}')">✎</button>
+      <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})">✕</button></td>
     </tr>`).join('');
   } catch(e) { toast('Erreur clients: ' + e.message, 'err'); }
@@ -51,6 +51,7 @@ async function saveClient() {
     ville:            $('client-ville').value.trim()|| null,
     adresse:          $('client-adresse').value.trim()|| null,
     notes:            $('client-notes').value.trim()|| null,
+    actif:            $('client-status')?.value === 'true' ? true : false,
   };
   if (!data.nom) { toast('Nom obligatoire', 'err'); return; }
   try {
@@ -65,13 +66,15 @@ async function saveClient() {
   } catch(e) { toast(e.message,'err'); }
 }
 
-function editClient(id, nom, mf, tel, email, ville) {
+function editClient(id, nom, mf, tel, email, ville, actif) {
   $('client-edit-id').value = id;
   $('client-nom').value   = nom;
   $('client-mf').value    = mf;
   $('client-tel').value   = tel;
   $('client-email').value = email;
   $('client-ville').value = ville;
+  const isActive = actif !== undefined ? !!actif : true;
+  if ($('client-status')) $('client-status').value = isActive ? 'true' : 'false';
   openModal('m-client');
 }
 
@@ -79,6 +82,7 @@ function newClient() {
   $('client-edit-id').value = '';
   ['client-nom','client-mf','client-tel','client-email','client-ville','client-adresse','client-notes']
     .forEach(id => $(id).value = '');
+  if ($('client-status')) $('client-status').value = 'true';
   openModal('m-client');
 }
 

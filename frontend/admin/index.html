@@ -1262,7 +1262,14 @@
       <div class="row2">
         <div class="fg"><label>Téléphone</label><input type="text" id="client-tel"></div>
         <div class="fg"><label>Email</label><input type="email" id="client-email"></div>
+      </div>
+      <div class="row2">
         <div class="fg"><label>Ville</label><input type="text" id="client-ville" value="Sfax"></div>
+        <div class="fg"><label>Statut</label>
+          <select id="client-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="true">Actif</option>
+            <option value="false">Inactif</option>
+          </select></div>
       </div>
       <div class="fg"><label>Adresse</label><textarea id="client-adresse" rows="2"></textarea></div>
       <div class="fg"><label>Notes</label><textarea id="client-notes" rows="2"></textarea></div>
@@ -1287,13 +1294,20 @@
       </div>
       <div class="fg"><label>Spécialité</label>
         <input type="text" id="op-spec" placeholder="Ex: Ponçage, Fraisage, AutoCAD..."></div>
-      <div class="fg"><label>Rôle</label>
-        <select id="op-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
-          <option value="OPERATEUR">Opérateur</option>
-          <option value="CHEF_ATELIER">Chef d'Atelier</option>
-          <option value="TECHNICIEN">Technicien</option>
-          <option value="RESPONSABLE">Responsable</option>
-        </select></div>
+      <div class="row2">
+        <div class="fg"><label>Rôle</label>
+          <select id="op-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="OPERATEUR">Opérateur</option>
+            <option value="CHEF_ATELIER">Chef d'Atelier</option>
+            <option value="TECHNICIEN">Technicien</option>
+            <option value="RESPONSABLE">Responsable</option>
+          </select></div>
+        <div class="fg"><label>Statut</label>
+          <select id="op-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="true">Actif</option>
+            <option value="false">Inactif</option>
+          </select></div>
+      </div>
       <div class="row2">
         <div class="fg"><label>Téléphone</label><input type="text" id="op-tel"></div>
         <div class="fg"><label>Email</label><input type="email" id="op-email"></div>

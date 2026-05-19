@@ -35,6 +35,17 @@ async function loadOperators(queryString = '') {
       const wanted = roles.map(r => roleMap[ normalize(r) ] || normalize(r));
       filtered = filtered.filter(o => wanted.includes( normalize(o.role) ));
     }
+
+    // Apply status filter
+    const statusRaw = params.get('status') || '';
+    if (statusRaw) {
+      const s = statusRaw.toLowerCase();
+      if (s === 'true' || s === 'actif' || s === 'active') {
+        filtered = filtered.filter(o => (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true));
+      } else if (s === 'false' || s === 'inactif' || s === 'inactive') {
+        filtered = filtered.filter(o => (o.actif !== undefined) ? !o.actif : (o.active !== undefined ? !o.active : false));
+      }
+    }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
     $('ops-tb').innerHTML = filtered.length === 0 ? empty(11) : filtered.map(o => {
@@ -55,10 +66,10 @@ async function loadOperators(queryString = '') {
         <td>${o.prenom}</td>
         <td><strong>${o.nom}</strong></td>
         <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-        <td><span class="badge ${statusCls}">${statusLabel}</span></td>
         <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
+        <td><span class="badge ${statusCls}">${statusLabel}</span></td>
         <td>
           <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
@@ -73,6 +84,7 @@ function openNewOperateur() {
   ['op-prenom','op-nom','op-tel','op-email'].forEach(id => $(id).value='');
   $('op-spec').value = 'Ponçage';
   if ($('op-role')) $('op-role').value = 'OPERATEUR';
+  if ($('op-status')) $('op-status').value = 'true';
   $('op-taux-type').value = 'HORAIRE';
   $('op-taux-h').value = '0'; $('op-taux-p').value = '0';
   onTauxTypeChange();
@@ -87,6 +99,8 @@ function openEditOperateur(o) {
   $('op-tel').value      = o.telephone||'';
   $('op-email').value    = o.email||'';
   if ($('op-role')) $('op-role').value = o.role || 'OPERATEUR';
+  const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
+  if ($('op-status')) $('op-status').value = isActive ? 'true' : 'false';
   $('op-taux-type').value = o.type_taux||'HORAIRE';
   $('op-taux-h').value   = o.taux_horaire||0;
   $('op-taux-p').value   = o.taux_piece||0;
@@ -107,6 +121,7 @@ async function saveOperateur() {
     prenom: $('op-prenom').value, nom: $('op-nom').value,
     specialite: $('op-spec').value,
     role: $('op-role')?.value || 'OPERATEUR',
+    actif: $('op-status')?.value === 'true' ? true : false,
     telephone: $('op-tel').value||null, email: $('op-email').value||null,
     type_taux: $('op-taux-type').value,
     taux_horaire: parseFloat($('op-taux-h').value)||0,
@@ -136,8 +151,8 @@ function initOperatorsFilterBar() {
       { value: 'OPERATEUR', label: 'Opérateur' }
     ]},
     { name: 'status', type: 'select', label: 'Statut', options: [
-      { value: 'ACTIF', label: 'Actif' },
-      { value: 'INACTIF', label: 'Inactif' }
+      { value: 'true', label: 'Actif' },
+      { value: 'false', label: 'Inactif' }
     ]}
   ];
 
@@ -177,10 +192,14 @@ window.pageLoaders['operators'] = () => {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
       { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'Chef Atelier', label: 'Chef Atelier' },
-        { value: 'Responsable', label: 'Responsable' },
-        { value: 'Technicien', label: 'Technicien' },
-        { value: 'Opérateur', label: 'Opérateur' }
+        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
+        { value: 'RESPONSABLE', label: 'Responsable' },
+        { value: 'TECHNICIEN', label: 'Technicien' },
+        { value: 'OPERATEUR', label: 'Opérateur' }
+      ]},
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'true', label: 'Actif' },
+        { value: 'false', label: 'Inactif' }
       ]}
     ];
     
