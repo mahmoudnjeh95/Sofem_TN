@@ -43,7 +43,7 @@ async function populateMaintenanceForm() {
   }
 }
 
-async function loadMaintenance(){
+async function loadMaintenance(queryString = ''){
   try {
     console.log('[Maintenance] Loading maintenance data...');
     const [omsResp, stats, machines, ops] = await Promise.all([
@@ -54,7 +54,7 @@ async function loadMaintenance(){
     ]);
     
     // Handle error responses from API
-    const oms = omsResp && omsResp.error ? null : omsResp;
+    let oms = omsResp && omsResp.error ? null : omsResp;
     const statsValid = stats && !stats.error ? stats : null;
     
     // Log what we got
