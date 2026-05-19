@@ -272,9 +272,6 @@ async function viewCQHistory(cqId, cqNum) {
     if (container) {
       container.innerHTML = content;
       openModal('m-history');
-      // ensure modal is visible (overlay handling)
-      const el = document.getElementById('m-history');
-      if (el) el.style.display = 'block';
     } else {
       // Fallback to alert if modal container missing
       alert(content);
