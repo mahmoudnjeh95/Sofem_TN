@@ -1,6 +1,6 @@
 // ── qualite.js v6 ────────────────────────────────────────
 
-async function loadQualite() {
+async function loadQualite(queryString = '') {
   try {
     const [cqs, ofs, ops] = await Promise.all([
       api('/api/qualite/controles'),
@@ -8,10 +8,45 @@ async function loadQualite() {
       api('/api/operateurs')
     ]);
 
+    // Apply filters from queryString
+    let filtered = Array.isArray(cqs) ? [...cqs] : [];
+    if (queryString) {
+      const params = new URLSearchParams(queryString);
+      const search = params.get('search') || '';
+      const statut = params.get('statut') || '';
+      const typeProdu = params.get('type_produit') || '';
+
+      if (search) {
+        const q = search.toLowerCase();
+        filtered = filtered.filter(c =>
+          (c.cq_numero && c.cq_numero.toLowerCase().includes(q)) ||
+          (c.of_numero && c.of_numero.toLowerCase().includes(q)) ||
+          (c.produit_nom && c.produit_nom.toLowerCase().includes(q))
+        );
+      }
+
+      if (statut) {
+        const sMap = {
+          'EN_ATTENTE': ['EN_ATTENTE'],
+          'ACCEPTE': ['CONFORME'],
+          'REJETE': ['NON_CONFORME'],
+          'CONDITIONNEL': ['EN_COURS']
+        };
+        const wanted = sMap[statut] || [statut];
+        filtered = filtered.filter(c => wanted.includes(c.statut));
+      }
+
+      if (typeProdu) {
+        filtered = filtered.filter(c => 
+          (c.produit_nom || '').toLowerCase().includes(typeProdu.toLowerCase())
+        );
+      }
+    }
+
     // KPIs
-    const total   = (cqs||[]).length;
-    const conf    = (cqs||[]).filter(c => c.statut === 'CONFORME').length;
-    const nonConf = (cqs||[]).filter(c => c.statut === 'NON_CONFORME').length;
+    const total   = filtered.length;
+    const conf    = filtered.filter(c => c.statut === 'CONFORME').length;
+    const nonConf = filtered.filter(c => c.statut === 'NON_CONFORME').length;
     const taux    = total > 0 ? Math.round(conf / total * 100) : 0;
 
     $('qualite-kpis').innerHTML = `
@@ -40,7 +75,7 @@ async function loadQualite() {
 
     // Card grid view (more readable)
     const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
-    const cards = (cqs||[]);
+    const cards = filtered;
     if (!cards || cards.length === 0) {
       $('qualite-table').innerHTML = empty(6);
     } else {

@@ -57,7 +57,7 @@ async function viewNCTimeline(nid, ncNumero) {
   }
 }
 
-async function loadNC() {
+async function loadNC(queryString = '') {
   try {
     const [ncsRaw, ofsRaw, opsRaw] = await Promise.all([
       api('/api/qualite/nc'),
@@ -65,13 +65,39 @@ async function loadNC() {
       api('/api/operateurs')
     ]);
 
-    const ncs = Array.isArray(ncsRaw) ? ncsRaw : [];
+    const allNCs = Array.isArray(ncsRaw) ? ncsRaw : [];
     const ofs = Array.isArray(ofsRaw) ? ofsRaw : [];
     const ops = Array.isArray(opsRaw) ? opsRaw : [];
 
     // Store for form population
     _ncOFs = ofs;
     _ncOps = ops;
+
+    // Apply filters from queryString
+    let ncs = [...allNCs];
+    if (queryString) {
+      const params = new URLSearchParams(queryString);
+      const search = params.get('search') || '';
+      const gravite = params.get('gravite') || '';
+      const statut = params.get('statut') || '';
+
+      if (search) {
+        const q = search.toLowerCase();
+        ncs = ncs.filter(n =>
+          (n.nc_numero && n.nc_numero.toLowerCase().includes(q)) ||
+          (n.description && n.description.toLowerCase().includes(q)) ||
+          (n.of_numero && n.of_numero.toLowerCase().includes(q))
+        );
+      }
+
+      if (gravite) {
+        ncs = ncs.filter(n => n.gravite === gravite);
+      }
+
+      if (statut) {
+        ncs = ncs.filter(n => n.statut === statut);
+      }
+    }
 
     // KPIs
     const open = ncs.filter(n => n.statut === 'OUVERTE').length;
