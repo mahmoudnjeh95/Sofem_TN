@@ -119,19 +119,34 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
     Returns:
         Dict or List[Dict]
     """
-    try:
-        cursor = db.cursor(cursor_factory=extras.RealDictCursor)
+    def _run(conn):
+        cursor = conn.cursor(cursor_factory=extras.RealDictCursor)
         if params:
             cursor.execute(query, params)
         else:
             cursor.execute(query)
-        
-        if fetch_one:
-            return cursor.fetchone()
-        return cursor.fetchall()
+        return cursor.fetchone() if fetch_one else cursor.fetchall()
+
+    try:
+        return _run(db)
     except Error as e:
+        msg = str(e).lower()
+        is_transient_ssl = 'ssl connection has been closed unexpectedly' in msg or 'connection already closed' in msg
         logger.error(f"❌ Query error: {e}")
-        raise
+        if not is_transient_ssl or connection_pool is None:
+            raise
+
+        logger.warning("⚠️ Retrying query once with a fresh pooled connection")
+        retry_conn = None
+        try:
+            retry_conn = connection_pool.getconn()
+            result = _run(retry_conn)
+            if retry_conn and not retry_conn.closed:
+                retry_conn.commit()
+            return result
+        finally:
+            if retry_conn and not retry_conn.closed:
+                connection_pool.putconn(retry_conn)
 
 def exe(db, query: str, params: Tuple = None):
     """
@@ -139,25 +154,40 @@ def exe(db, query: str, params: Tuple = None):
     Returns number of affected rows
     Handles closed connections gracefully
     """
-    try:
-        cursor = db.cursor()
+    def _run(conn):
+        cursor = conn.cursor()
         if params:
             cursor.execute(query, params)
         else:
             cursor.execute(query)
-        
         affected = cursor.rowcount
-        if db and not db.closed:
-            db.commit()
+        if conn and not conn.closed:
+            conn.commit()
         return affected
+
+    try:
+        return _run(db)
     except Error as e:
         if db and not db.closed:
             try:
                 db.rollback()
             except (psycopg2.InterfaceError, psycopg2.OperationalError):
                 pass  # Connection already closed
+
+        msg = str(e).lower()
+        is_transient_ssl = 'ssl connection has been closed unexpectedly' in msg or 'connection already closed' in msg
         logger.error(f"❌ Execute error: {e}")
-        raise
+        if not is_transient_ssl or connection_pool is None:
+            raise
+
+        logger.warning("⚠️ Retrying execute once with a fresh pooled connection")
+        retry_conn = None
+        try:
+            retry_conn = connection_pool.getconn()
+            return _run(retry_conn)
+        finally:
+            if retry_conn and not retry_conn.closed:
+                connection_pool.putconn(retry_conn)
 
 def exe_raw(db, query: str, params: Tuple = None):
     """

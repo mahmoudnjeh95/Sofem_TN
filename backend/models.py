@@ -1,7 +1,7 @@
 """SOFEM MES v6.0 — Pydantic Models (Commit 01 — ISO 9001 soft delete)"""
 
 from pydantic import BaseModel, validator
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import date
 
 # ── AUTH ──────────────────────────────────────────────────
@@ -346,11 +346,15 @@ class NCCreate(BaseModel):
     type_defaut: str; description: Optional[str]=None
     gravite: str="MINEURE"; statut: str="OUVERTE"
     action_corrective: Optional[str]=None; responsable_id: Optional[int]=None
+    confirm_duplicate: bool = False
 
 class NCUpdate(BaseModel):
     statut: Optional[str]=None; gravite: Optional[str]=None
     action_corrective: Optional[str]=None
     responsable_id: Optional[int]=None; date_cloture: Optional[date]=None
+    closure_reason: Optional[str]=None
+    closure_checklist: Optional[Dict[str, Any]]=None
+    transition_note: Optional[str]=None
 
 # ── MAINTENANCE ───────────────────────────────────────────
 class MaintenanceCreate(BaseModel):

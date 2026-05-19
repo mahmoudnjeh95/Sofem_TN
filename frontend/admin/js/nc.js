@@ -2,21 +2,56 @@
 let _ncOFs = [];  // Store OFs for autocomplete
 let _ncOps = [];  // Store operators for dropdown
 
+function _slaBadge(n) {
+  if (!n) return '';
+  const age = Number(n.sla_age_days || 0);
+  const target = Number(n.sla_target_days || 0);
+  if (!target) return '';
+  const overdue = Boolean(n.sla_overdue);
+  const color = overdue ? 'var(--red)' : 'var(--accent)';
+  const bg = overdue ? 'rgba(212,43,43,0.12)' : 'rgba(18,68,132,0.12)';
+  const text = overdue ? `SLA dépassé (${age}j / ${target}j)` : `SLA ${age}j / ${target}j`;
+  return `<div style="margin-top:2px;font-size:9px;padding:2px 6px;border-radius:10px;background:${bg};color:${color};display:inline-block">${text}</div>`;
+}
+
+async function viewNCTimeline(nid, ncNumero) {
+  try {
+    const rows = await api(`/api/qualite/nc/${nid}/timeline`) || [];
+    if (!rows.length) {
+      toast(`Aucun événement timeline pour ${ncNumero}`);
+      return;
+    }
+    const lines = rows.slice(0, 15).map(r => {
+      const when = (r.timestamp_utc || '').replace('T', ' ').slice(0, 19);
+      const who = r.user_nom || 'Système';
+      const what = r.changes_summary || r.action_type || 'Mise à jour';
+      const why = r.reason ? ` | Raison: ${r.reason}` : '';
+      return `${when} | ${who} | ${what}${why}`;
+    }).join('\n');
+    alert(`Timeline ${ncNumero}\n\n${lines}`);
+  } catch (e) {
+    toast('Erreur timeline NC: ' + e.message, 'err');
+  }
+}
+
 async function loadNC() {
   try {
-    const [ncs, ofs, ops] = await Promise.all([
+    const [ncsRaw, ofsRaw, opsRaw] = await Promise.all([
       api('/api/qualite/nc'),
       api('/api/of?limit=500'),
       api('/api/operateurs')
     ]);
-    if (!ncs) return;
-    
+
+    const ncs = Array.isArray(ncsRaw) ? ncsRaw : [];
+    const ofs = Array.isArray(ofsRaw) ? ofsRaw : [];
+    const ops = Array.isArray(opsRaw) ? opsRaw : [];
+
     // Store for form population
-    _ncOFs = ofs || [];
-    _ncOps = ops || [];
+    _ncOFs = ofs;
+    _ncOps = ops;
 
     // KPIs
-    const open = (ncs||[]).filter(n => n.statut === 'OUVERTE').length;
+    const open = ncs.filter(n => n.statut === 'OUVERTE').length;
     const inpr = (ncs||[]).filter(n => n.statut === 'EN_COURS').length;
     const crit = (ncs||[]).filter(n => n.gravite === 'CRITIQUE').length;
     const clos = (ncs||[]).filter(n => n.statut === 'CLOTUREE').length;
@@ -37,7 +72,7 @@ async function loadNC() {
         <th>N° NC</th><th>OF</th><th>Type Défaut</th><th>Gravité</th>
         <th>Action Corrective</th><th>Responsable</th><th>Statut</th><th>Actions</th>
       </tr></thead><tbody>
-      ${(ncs||[]).map(n => `<tr>
+      ${ncs.map(n => `<tr>
         <td><span class="of-num" style="font-size:9px">${n.nc_numero}</span></td>
         <td><span class="of-num" style="font-size:9px;color:var(--muted)">${n.of_numero||'—'}</span></td>
         <td><strong style="font-size:11px">${n.type_defaut}</strong>
@@ -46,7 +81,7 @@ async function loadNC() {
         <td><span class="badge ${gMap[n.gravite]||'b-normal'}">${gIcon[n.gravite]||''} ${n.gravite}</span></td>
         <td style="font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.action_corrective||'—'}</td>
         <td style="font-size:11px">${n.responsable_prenom?n.responsable_prenom+' '+n.responsable_nom:'—'}</td>
-        <td><span class="badge ${sMap[n.statut]||'b-draft'}">${n.statut.replace('_',' ')}</span></td>
+        <td><span class="badge ${sMap[n.statut]||'b-draft'}">${n.statut.replace('_',' ')}</span>${_slaBadge(n)}</td>
         <td style="display:flex;gap:3px">
           <select class="fbtn" onchange="updateNCStatus(${n.id},this.value);this.value=''"
             style="font-size:9px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
@@ -55,11 +90,15 @@ async function loadNC() {
             <option value="EN_COURS">En Cours</option>
             <option value="CLOTUREE">✓ Clôturée</option>
           </select>
+          <button class="fbtn" style="font-size:9px" onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">Timeline</button>
         </td>
       </tr>`).join('')}
       </tbody></table>`;
 
-  } catch(e) { toast('Erreur NC: ' + e.message, 'err'); }
+  } catch(e) {
+    if ($('nc-table')) $('nc-table').innerHTML = empty(8, 'Erreur chargement NC');
+    toast('Erreur NC: ' + e.message, 'err');
+  }
 }
 
 // Handle OF autocomplete
@@ -226,23 +265,68 @@ function openNCModal() {
 
 async function saveNC() {
   if (!$('nc-defaut')?.value?.trim()) { toast('Type de défaut obligatoire', 'err'); return; }
+  const fromCQ = window.__ncFromCQ || null;
+
+  const payload = {
+    cq_id:             fromCQ?.cqId || null,
+    of_id:             $('nc-of')?.value      ? parseInt($('nc-of').value)   : null,
+    type_defaut:       $('nc-defaut').value.trim(),
+    description:       $('nc-desc')?.value    || null,
+    gravite:           $('nc-gravite')?.value || 'MINEURE',
+    action_corrective: $('nc-action')?.value  || null,
+    responsable_id:    $('nc-resp')?.value     ? parseInt($('nc-resp').value) : null,
+    confirm_duplicate: false,
+  };
+
   try {
-    await api('/api/qualite/nc', 'POST', {
-      of_id:             $('nc-of')?.value      ? parseInt($('nc-of').value)   : null,
-      type_defaut:       $('nc-defaut').value.trim(),
-      description:       $('nc-desc')?.value    || null,
-      gravite:           $('nc-gravite')?.value || 'MINEURE',
-      action_corrective: $('nc-action')?.value  || null,
-      responsable_id:    $('nc-resp')?.value     ? parseInt($('nc-resp').value) : null
-    });
-    toast('NC créée ✓'); closeModal('modal-nc'); loadNC();
-  } catch(e) { toast(e.message, 'err'); }
+    await api('/api/qualite/nc', 'POST', payload);
+    toast('NC créée ✓');
+    closeModal('modal-nc');
+    window.__ncFromCQ = null;
+    loadNC();
+  } catch(e) {
+    const msg = String(e.message || '');
+    if (msg.includes('409') || msg.toLowerCase().includes('déjà ouverte')) {
+      const confirmed = confirm('Une NC existe déjà pour ce CQ. Voulez-vous créer une NC supplémentaire ?');
+      if (confirmed) {
+        payload.confirm_duplicate = true;
+        await api('/api/qualite/nc', 'POST', payload);
+        toast('NC dupliquée créée ✓');
+        closeModal('modal-nc');
+        window.__ncFromCQ = null;
+        loadNC();
+        return;
+      }
+      toast('Création NC annulée');
+      return;
+    }
+    toast(e.message, 'err');
+  }
 }
 
 async function updateNCStatus(id, statut) {
   if (!statut) return;
   const data = { statut };
-  if (statut === 'CLOTUREE') data.date_cloture = new Date().toISOString().split('T')[0];
+  if (statut === 'CLOTUREE') {
+    const rootCause = confirm('Clôture NC: cause racine identifiée ?');
+    if (!rootCause) { toast('Checklist incomplète', 'err'); return; }
+    const correctiveDone = confirm('Action corrective implémentée ?');
+    if (!correctiveDone) { toast('Checklist incomplète', 'err'); return; }
+    const effective = confirm('Efficacité vérifiée ?');
+    if (!effective) { toast('Checklist incomplète', 'err'); return; }
+    const closureReason = prompt('Motif de clôture (obligatoire) :', 'Action corrective appliquée et vérifiée');
+    if (!closureReason || closureReason.trim().length < 5) {
+      toast('Motif de clôture obligatoire (min 5 caractères)', 'err');
+      return;
+    }
+    data.date_cloture = new Date().toISOString().split('T')[0];
+    data.closure_reason = closureReason.trim();
+    data.closure_checklist = {
+      root_cause_identified: true,
+      corrective_action_implemented: true,
+      effectiveness_verified: true,
+    };
+  }
   try {
     await api(`/api/qualite/nc/${id}`, 'PUT', data);
     toast(`NC → ${statut.replace('_',' ')} ✓`); loadNC();

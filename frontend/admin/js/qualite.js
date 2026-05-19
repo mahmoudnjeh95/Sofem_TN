@@ -151,6 +151,7 @@ async function createNCFromCQ(cqId, ofNum, cqNum) {
   try {
     // Ensure NC form data is ready first (responsables, resets, etc.)
     await populateNCForm();
+    window.__ncFromCQ = { cqId, cqNum };
 
     let linkedOF = null;
     if (ofNum) {

@@ -2,9 +2,162 @@
 let _monitorOfs   = [];
 let _monitorTimer = null;
 let _timelineView = 'day'; // day, week, month
+let _monitorPreferenceLoaded = false;
+
+function getMonitorViewPrefKey() {
+  const me = (typeof getUserInfo === 'function' && getUserInfo()) || {};
+  const uid = me.id || me.username || 'anonymous';
+  return `monitor.timeline.default.${uid}`;
+}
+
+function loadMonitorViewPreference() {
+  try {
+    const saved = localStorage.getItem(getMonitorViewPrefKey());
+    if (saved && ['day', 'week', 'month'].includes(saved)) {
+      _timelineView = saved;
+    }
+  } catch (_) {}
+}
+
+function saveMonitorViewPreference(view) {
+  try {
+    localStorage.setItem(getMonitorViewPrefKey(), view);
+  } catch (_) {}
+}
+
+function getOperationDurationMinutes(op) {
+  if (!op) return null;
+  if (typeof op.duree_reelle === 'number' && op.duree_reelle > 0) return op.duree_reelle;
+  if (op.debut && op.fin) {
+    const minutes = Math.round((new Date(op.fin) - new Date(op.debut)) / 60000);
+    return minutes > 0 ? minutes : null;
+  }
+  return null;
+}
+
+function computeBottleneckAndRisk() {
+  const completedOpsByName = {};
+  const inProgressCounts = {};
+  const risky = [];
+
+  _monitorOfs.forEach(of => {
+    const ops = of.operations || [];
+    ops.forEach(op => {
+      const name = op.operation_nom || 'Opération';
+      if (op.statut === 'COMPLETED') {
+        const mins = getOperationDurationMinutes(op);
+        if (mins) {
+          if (!completedOpsByName[name]) completedOpsByName[name] = [];
+          completedOpsByName[name].push(mins);
+        }
+      }
+      if (op.statut === 'IN_PROGRESS') {
+        inProgressCounts[name] = (inProgressCounts[name] || 0) + 1;
+      }
+    });
+  });
+
+  let bottleneckName = null;
+  let bottleneckCount = 0;
+  Object.entries(inProgressCounts).forEach(([name, count]) => {
+    if (count > bottleneckCount) {
+      bottleneckName = name;
+      bottleneckCount = count;
+    }
+  });
+
+  _monitorOfs
+    .filter(of => of.statut === 'IN_PROGRESS')
+    .forEach(of => {
+      const ops = of.operations || [];
+      if (!ops.length) return;
+
+      let expectedTotal = 0;
+      let elapsedTotal = 0;
+
+      ops.forEach(op => {
+        const opName = op.operation_nom || 'Opération';
+        const historical = completedOpsByName[opName] || [];
+        const avg = historical.length
+          ? Math.round(historical.reduce((a, b) => a + b, 0) / historical.length)
+          : 60;
+        expectedTotal += avg;
+
+        const actual = getOperationDurationMinutes(op);
+        if (actual) {
+          elapsedTotal += actual;
+        } else if (op.statut === 'IN_PROGRESS' && op.debut) {
+          elapsedTotal += Math.max(0, Math.round((Date.now() - new Date(op.debut).getTime()) / 60000));
+        }
+      });
+
+      if (expectedTotal <= 0) return;
+      const ratio = elapsedTotal / expectedTotal;
+      const due = of.date_echeance ? new Date(of.date_echeance) : null;
+      const overdue = due ? (Date.now() > due.getTime()) : false;
+
+      if (ratio >= 1.1 || overdue) {
+        risky.push({
+          ofId: of.id,
+          numero: of.numero,
+          produit: of.produit_nom,
+          ratio,
+          overdue,
+          expectedTotal,
+          elapsedTotal
+        });
+      }
+    });
+
+  risky.sort((a, b) => b.ratio - a.ratio);
+
+  return {
+    bottleneckName,
+    bottleneckCount,
+    risky: risky.slice(0, 5)
+  };
+}
+
+function renderMonitorInsights() {
+  const insights = computeBottleneckAndRisk();
+  const bottleneck = insights.bottleneckName
+    ? `<div style="padding:.8rem;border:1px solid rgba(212,43,43,0.25);border-radius:8px;background:rgba(212,43,43,0.08)">
+         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Bottleneck</div>
+         <div style="margin-top:.25rem;font-size:12px;color:var(--text)"><strong>${insights.bottleneckName}</strong> · ${insights.bottleneckCount} OF en cours</div>
+       </div>`
+    : `<div style="padding:.8rem;border:1px solid var(--border);border-radius:8px;background:var(--bg2)">
+         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Bottleneck</div>
+         <div style="margin-top:.25rem;font-size:12px;color:var(--muted)">Aucun goulot détecté</div>
+       </div>`;
+
+  const riskRows = insights.risky.length
+    ? insights.risky.map(r => {
+        const severityColor = r.overdue || r.ratio >= 1.4 ? 'var(--red)' : '#f59e0b';
+        return `<div style="display:flex;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-bottom:1px dashed var(--border)">
+          <div style="font-size:11px;color:var(--text)"><strong>${r.numero}</strong> · ${r.produit || '—'}</div>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${severityColor}">${Math.round(r.ratio * 100)}%</div>
+        </div>`;
+      }).join('')
+    : '<div style="font-size:11px;color:var(--muted)">Aucun risque de retard détecté.</div>';
+
+  return `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+      ${bottleneck}
+      <div style="padding:.8rem;border:1px solid var(--border);border-radius:8px;background:var(--bg2)">
+        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Risk Panel (retard prédit)</div>
+        <div style="margin-top:.25rem">${riskRows}</div>
+      </div>
+    </div>
+  `;
+}
 
 async function loadMonitor() {
   try {
+    if (!_monitorPreferenceLoaded) {
+      loadMonitorViewPreference();
+      _monitorPreferenceLoaded = true;
+    }
+
     const all = await api('/api/of?limit=500') || [];
     
     // Include both IN_PROGRESS and COMPLETED orders
@@ -94,6 +247,8 @@ function renderStatusBar() {
         <div style="height:100%;width:${completionRate}%;background:linear-gradient(90deg,var(--red),var(--green));transition:width .3s"></div>
       </div>
     </div>
+
+    ${renderMonitorInsights()}
   `;
 
   // Find or create status bar container
@@ -115,6 +270,7 @@ function renderStatusBar() {
 
 function switchTimelineView(view) {
   _timelineView = view;
+  saveMonitorViewPreference(view);
   renderStatusBar();
   renderMonitorTable();
 }
