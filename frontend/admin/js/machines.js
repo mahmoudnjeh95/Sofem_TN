@@ -11,7 +11,8 @@ async function loadMachines(queryString = '') {
     // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    const status = params.get('status') || '';
+    // accept either 'status' or 'statut' for compatibility
+    const status = params.get('status') || params.get('statut') || '';
     
     const [machines, stats] = await Promise.all([
       api('/api/machines'),
@@ -28,15 +29,21 @@ async function loadMachines(queryString = '') {
       );
     }
     if (status) {
-      // Map display values to database values
+      // Map display values to database values and normalize accents/casing
+      const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+      const sNorm = normalize(status);
       const statusMap = {
-        'Opérationnelle': 'OPERATIONNELLE',
-        'En Maintenance': 'EN_MAINTENANCE',
-        'En Panne': 'EN_PANNE',
-        'Arrêtée': 'ARRETEE'
+        'OPERATIONNELLE': 'OPERATIONNELLE',
+        'OPERATIONNELLE': 'OPERATIONNELLE',
+        'EN MAINTENANCE': 'EN_MAINTENANCE',
+        'EN_MAINTENANCE': 'EN_MAINTENANCE',
+        'EN PANNE': 'EN_PANNE',
+        'EN_PANNE': 'EN_PANNE',
+        'ARRETEE': 'ARRETEE',
+        'ARRETEE': 'ARRETEE'
       };
-      const dbStatus = statusMap[status] || status;
-      filtered = filtered.filter(m => m.statut === dbStatus);
+      const dbStatus = statusMap[sNorm] || sNorm;
+      filtered = filtered.filter(m => normalize(m.statut) === normalize(dbStatus));
     }
     console.log('[loadMachines] Total machines:', machines.length, 'Filtered:', filtered.length);
 

@@ -4,29 +4,36 @@ async function loadOperators(queryString = '') {
     // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    const role = params.get('role') || '';
+    // support multiple role params as role=xxx&role=yyy
+    const roles = params.getAll('role').length ? params.getAll('role') : (params.get('role') ? [params.get('role')] : []);
     
     const ops = await api('/api/operateurs') || [];
     let filtered = ops;
-    
+
+    const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+
     // Apply search filter
     if (search) {
+      const q = search.toLowerCase();
       filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(search.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(search.toLowerCase()))
+        (o.prenom && o.prenom.toLowerCase().includes(q)) ||
+        (o.nom && o.nom.toLowerCase().includes(q))
       );
     }
-    
-    // Apply role filter (map display values to database enums)
-    if (role) {
+
+    // Apply role filter (map display values to database enums), support display labels or enum values
+    if (roles && roles.length) {
       const roleMap = {
-        'Chef Atelier': 'CHEF_ATELIER',
-        'Responsable': 'RESPONSABLE',
-        'Technicien': 'TECHNICIEN',
-        'Opérateur': 'OPERATEUR'
+        'CHEF ATELIER': 'CHEF_ATELIER',
+        'CHEF_ATELIER': 'CHEF_ATELIER',
+        'RESPONSABLE': 'RESPONSABLE',
+        'TECHNICIEN': 'TECHNICIEN',
+        'OPERATEUR': 'OPERATEUR',
+        'OPERADOR': 'OPERATEUR',
+        'OPERATEUR': 'OPERATEUR'
       };
-      const dbRole = roleMap[role] || role;
-      filtered = filtered.filter(o => o.role === dbRole);
+      const wanted = roles.map(r => roleMap[ normalize(r) ] || normalize(r));
+      filtered = filtered.filter(o => wanted.includes( normalize(o.role) ));
     }
     
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');

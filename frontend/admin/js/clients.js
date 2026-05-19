@@ -2,21 +2,30 @@ async function loadClients(queryString = '') {
   try {
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    const status = params.get('status') || 'true';
+    // Accept status or statut param and various formats (true/false, Actifs/Inactifs)
+    const statusRaw = params.get('status') || params.get('statut') || '';
     
     let clients = await api('/api/clients?show_inactive=true') || [];
-    
+
+    const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
     // Apply filters
     if (search) {
+      const q = search.toLowerCase();
       clients = clients.filter(c => 
-        (c.nom && c.nom.toLowerCase().includes(search.toLowerCase())) ||
-        (c.code && c.code.toLowerCase().includes(search.toLowerCase()))
+        (c.nom && c.nom.toLowerCase().includes(q)) ||
+        (c.code && c.code.toLowerCase().includes(q))
       );
     }
-    if (status === 'true') {
+    if (statusRaw) {
+      const s = normalize(statusRaw);
+      if (s === 'true' || s === 'actifs' || s === 'actif' || s === 'active') {
+        clients = clients.filter(c => c.actif);
+      } else if (s === 'false' || s === 'inactifs' || s === 'inactif' || s === 'inactive') {
+        clients = clients.filter(c => !c.actif);
+      }
+    } else {
+      // default: show only active
       clients = clients.filter(c => c.actif);
-    } else if (status === 'false') {
-      clients = clients.filter(c => !c.actif);
     }
     
     $('clients-tb').innerHTML = clients.length === 0 ? empty(7) : clients.map(c => `<tr>
