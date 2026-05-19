@@ -5,6 +5,7 @@
 
 const FILTER_CONFIGS = {
   // ============ PROCUREMENT (Achats) ============
+  
   // DA: Demandes d'Achat
   da: [
     {
@@ -196,24 +197,32 @@ const FILTER_CONFIGS = {
     {
       name: 'statut',
       type: 'select',
-    // Inventaire
-    inventory: [
-      {
-        name: 'search',
-        type: 'text',
-        placeholder: 'Code matériau, nom...'
-      },
-      {
-        name: 'period',
-        type: 'select',
-        label: 'Période',
-        options: [
-          { label: 'Semaine', value: 'week' },
-          { label: 'Mois', value: 'month' },
-          { label: 'Année', value: 'year' }
-        ]
-      }
-    ],
+      label: 'Statut',
+      options: [
+        { value: 'true', label: 'Actifs' },
+        { value: 'false', label: 'Inactifs' }
+      ]
+    }
+  ],
+
+  // Inventaire
+  inventory: [
+    {
+      name: 'search',
+      type: 'text',
+      placeholder: 'Code matériau, nom...'
+    },
+    {
+      name: 'period',
+      type: 'select',
+      label: 'Période',
+      options: [
+        { label: 'Semaine', value: 'week' },
+        { label: 'Mois', value: 'month' },
+        { label: 'Année', value: 'year' }
+      ]
+    }
+  ],
 
   // Opérateurs
   operators: [
@@ -480,22 +489,29 @@ const FILTER_CONFIGS = {
     {
       name: 'search',
       type: 'text',
-      placeholder: 'Nom, contact, email...',
+      placeholder: 'Nom, contact, localité...',
+    },
+    {
+      name: 'specialite',
+      type: 'multiselect',
+      label: 'Spécialité(s)',
+      options: []
     },
     {
       name: 'statut',
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'ACTIF', label: '✓ Actif' },
-        { value: 'INACTIF', label: '○ Inactif' },
-        { value: 'BLACKLISTE', label: '✕ Blacklisté' }
+        { value: 'APPROUVE', label: '✓ Approuvé' },
+        { value: 'EN_EVALUATION', label: '🔍 En Évaluation' },
+        { value: 'SUSPENDU', label: '🔒 Suspendu' },
+        { value: 'REJETE', label: '✗ Rejeté' }
       ]
     },
     {
-      name: 'specialite',
+      name: 'localite',
       type: 'select',
-      label: 'Spécialité',
+      label: 'Localité',
       options: []
     }
   ],
@@ -528,7 +544,7 @@ const FILTER_CONFIGS = {
     {
       name: 'type_alerte',
       type: 'select',
-      label: 'Type d\'Alerte',
+      label: 'Type d' + "'" + 'Alerte',
       options: [
         { value: 'TEMPERATURE', label: '🌡️ Température' },
         { value: 'PRESSION', label: '📊 Pression' },
@@ -576,37 +592,6 @@ const FILTER_CONFIGS = {
       label: 'Client(s)',
       options: []
     },
-      {
-        name: 'montant_range',
-        type: 'numberrange',
-        label: 'Montant (DT)'
-      },
-      {
-        name: 'date_range',
-        type: 'daterange',
-        label: 'Date Reçu'
-      }
-    ]
-
-
-  // Helper function to get filter config for a module
-};
-
-  function getFilterConfig(moduleName) {
-    return FILTER_CONFIGS[moduleName] || [];
-  }
-
-  // Helper to dynamically populate select options (e.g. with API data)
-  function enhanceFilterConfig(config, dynamicData = {}) {
-    return config.map(filter => {
-      if (dynamicData[filter.name]) {
-        filter.options = dynamicData[filter.name];
-      }
-      return filter;
-    });
-  }
-
-  console.log('[filterConfigs.js] ✓ Filter configurations loaded');
     {
       name: 'montant_range',
       type: 'numberrange',
