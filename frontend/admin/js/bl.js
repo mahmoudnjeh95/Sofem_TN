@@ -12,9 +12,61 @@ function getBLStatusBadge(statut) {
   return statusMap[statut] || 'b-draft';
 }
 
-async function loadBL() {
+async function loadBL(filters = '') {
   try {
-    const bls = await api('/api/bl') || [];
+    const url = '/api/bl' + (filters ? '?' + filters : '');
+    const blsRaw = await api(url) || [];
+    let bls = blsRaw;
+
+    // If filters were provided, apply a client-side normalization/filtering
+    if (filters) {
+      try {
+        const params = new URLSearchParams(filters);
+        for (const [key, value] of params.entries()) {
+          if (!value) continue;
+          // Support multiple values for same key
+          const values = params.getAll(key);
+
+          if (key === 'statut') {
+            // Normalize matching: handle variations like LIVRE / LIVRÉ / LIVREE
+            bls = bls.filter(bl => {
+              const s = (bl.statut || '').toString().toUpperCase();
+              return values.some(v => {
+                const fv = (v || '').toString().toUpperCase();
+                if (!fv) return false;
+                if (fv === 'LIVREE' || fv === 'LIVRE' || fv === 'LIVRÉ' || fv === 'LIVRÊ') {
+                  return s === 'LIVRE' || s === 'LIVRÉ' || s === 'LIVREE';
+                }
+                // Generic compare after removing accents and non-word chars
+                const norm = txt => (txt || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^A-Z0-9_]/g, '');
+                return norm(s).includes(norm(fv));
+              });
+            });
+          } else if (key === 'client') {
+            // Try to match by client id or by destinataire name
+            bls = bls.filter(bl => {
+              const clientId = bl.client_id || bl.client || null;
+              // direct id match
+              if (clientId && values.includes(String(clientId))) return true;
+              // fallback: match by client label from global filterDataCache if available
+              if (window.filterDataCache && Array.isArray(window.filterDataCache.clients)) {
+                for (const v of values) {
+                  const match = window.filterDataCache.clients.find(c => String(c.value) === String(v));
+                  if (match && (bl.destinataire || '').toLowerCase().includes((match.label || '').toLowerCase())) return true;
+                }
+              }
+              // final fallback: substring match against destinataire
+              return values.some(v => (bl.destinataire || '').toLowerCase().includes((v || '').toLowerCase()));
+            });
+          } else if (key === 'search') {
+            const q = value.toLowerCase();
+            bls = bls.filter(bl => (bl.bl_numero || '').toLowerCase().includes(q) || (bl.of_numero || '').toLowerCase().includes(q) || (bl.destinataire || '').toLowerCase().includes(q));
+          }
+        }
+      } catch (err) {
+        console.warn('[loadBL] Filter parsing failed, continuing without client-side filter:', err);
+      }
+    }
     $('bl-tb').innerHTML = bls.length === 0 ? empty(8) : bls.map(bl => {
       const isLivre = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
       const badge = getBLStatusBadge(bl.statut);
