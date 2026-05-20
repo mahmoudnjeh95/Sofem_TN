@@ -496,7 +496,8 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
                  entity_numero: str = None, user_id: int = None, user_nom: str = None,
                  user_role: str = None, user_email: str = None, ip_address: str = None,
                  old_value: Dict = None, new_value: Dict = None, changes_summary: str = None,
-                 reason: str = None, application_module: str = None, user_agent: str = None):
+                 reason: str = None, application_module: str = None, user_agent: str = None,
+                 detail: Any = None):
     """
     ISO 9001 Compliant Activity Logging
     Records: WHO, WHEN, WHAT, WHERE, WHY
@@ -506,6 +507,13 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
     ISO 9001: log_activity(db, action=..., entity_type=..., user_id=..., old_value=..., etc.)
     """
     try:
+        # Backward compatibility: some routes pass `detail=` instead of `changes_summary=`.
+        if not changes_summary and detail is not None:
+            if isinstance(detail, (dict, list)):
+                changes_summary = json.dumps(detail, ensure_ascii=False)
+            else:
+                changes_summary = str(detail)
+
         # Generate meaningful summary if not provided
         if not changes_summary:
             if action in ('UPDATE', 'MODIFY'):
