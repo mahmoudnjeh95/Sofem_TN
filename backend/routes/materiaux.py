@@ -353,6 +353,11 @@ def deactivate_materiau(mat_id: int, data: DeactivateRequest = None,
             f"Matériau utilisé dans {active['n']} OF(s) actif(s) — impossible de désactiver")
 
     reason_text = data.reason if data else None
+    code = mat.get("code") or f"ID-{mat_id}"
+    nom = mat.get("nom") or "(sans nom)"
+    summary = f"{code} · MATERIAU supprimé · {nom}"
+    if reason_text:
+        summary += f" - {reason_text}"
 
     soft_delete(
         db,
@@ -363,20 +368,8 @@ def deactivate_materiau(mat_id: int, data: DeactivateRequest = None,
         reason        = reason_text or '',
         entity_type   = "MATERIAU",
         entity_numero = mat.get("code"),
-    )
-
-    # Explicit structured activity log for deactivation (ISO 9001)
-    log_activity(
-        db,
-        action        = 'DELETE',
-        entity_type   = 'MATERIAU',
-        entity_id     = mat_id,
-        entity_numero = mat.get('code'),
-        user_id       = user.get('id'),
-        user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-        reason        = reason_text,
-        changes_summary = f"Matériau {mat.get('code')} désactivé",
+        changes_summary = summary,
         ip_address    = request.client.host if request and request.client else None,
     )
 
-    return {"message": f"Matériau {mat.get('code')} désactivé"}
+    return {"message": f"Matériau {code} désactivé"}
