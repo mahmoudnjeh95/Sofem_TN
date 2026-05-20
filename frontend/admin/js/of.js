@@ -4,6 +4,128 @@ let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function orderMetric(label, value, accent = '') {
+  return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.65rem .75rem;min-width:0">
+    <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
+    <div style="font-size:16px;font-weight:800;line-height:1.1;color:${accent || 'var(--text)'};margin-top:4px">${value}</div>
+  </div>`;
+}
+
+function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
+  const canPrintDocs = typeof canPrintSensitiveDocuments === 'function' ? canPrintSensitiveDocuments() : true;
+  return `
+    ${of.statut==='COMPLETED' && canPrintDocs ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
+        onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
+        title="Fiche Résumé Production">📋 Fiche</button>
+      <button class="btn btn-ghost btn-sm" style="font-size:8px"
+        onclick="printFacture(${of.id},'client')"
+        title="Facture client">📄 Facture</button>
+      <button class="btn btn-ghost btn-sm" style="font-size:8px"
+        onclick="printFacture(${of.id},'interne')"
+        title="Rapport interne">🖨️ Interne</button>` : ''}
+
+    ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
+      <button class="btn btn-ghost btn-sm"
+        onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')">▶</button>` : ''}
+
+    ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED' ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
+        onclick="openEditOF(${of.id})"
+        title="Modifier">✎</button>` : ''}
+
+    <button class="btn btn-ghost btn-sm" style="color:#f59e0b"
+      onclick="openQuickTime(${of.id},'${ofNumeroSafe}')"
+      title="Modifier temps opérations">⏱</button>
+
+    <button class="btn btn-ghost btn-sm" style="color:var(--blue)"
+      onclick="duplicateOF(${of.id})"
+      title="Dupliquer">⎘</button>
+
+    ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
+      <button class="btn btn-ghost btn-sm" style="color:var(--red)"
+        onclick="cancelOF(${of.id},'${ofNumeroSafe}','${prodNomSafe}','${ofStatutSafe}')"
+        title="Annuler cet OF">✕</button>` : ''}
+  `;
+}
+
+function orderCard(of) {
+  const blBadge = of.bl_numero
+    ? `<span class="of-num" style="font-size:10px;cursor:pointer" onclick="navigate('bl')" title="Voir BL">${escapeHtml(of.bl_numero)}</span>`
+    : '<span style="font-size:10px;color:var(--muted)">—</span>';
+  const blStatut = of.bl_statut === 'LIVRE'
+    ? '<span class="badge b-completed" style="font-size:8px">LIVRÉ</span>'
+    : of.bl_statut === 'EMIS'
+      ? '<span class="badge b-approved" style="font-size:8px">ÉMIS</span>'
+      : '';
+
+  const prodNomSafe = escapeHtml(of.produit_nom || '');
+  const ofNumeroSafe = escapeHtml(of.numero || '');
+  const ofStatutSafe = escapeHtml(of.statut || '');
+  const cancelled = of.statut === 'CANCELLED';
+  const rowStyle = cancelled
+    ? 'opacity:.62;border-color:rgba(212,43,43,.4);background:linear-gradient(180deg, rgba(212,43,43,.06), rgba(212,43,43,.02))'
+    : '';
+  const operationsCount = Array.isArray(of.operations)
+    ? of.operations.length
+    : Number(of.operations_count ?? of.operations ?? 0) || 0;
+  const operationsDots = Array.isArray(of.operations) ? dots(of.operations) : '—';
+
+  return `<article class="of-card" style="margin:0 0 1.15rem 0;background:var(--bg2);border:1px solid var(--border);border-radius:18px;padding:1.1rem 1.1rem 1.05rem 1.1rem;box-shadow:0 10px 28px rgba(0,0,0,.12);${rowStyle}">
+    <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-width:0">
+            <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.2);accent-color:var(--red);margin-top:2px">
+            <span class="of-num" style="cursor:pointer;font-size:22px;letter-spacing:.4px;font-weight:900;line-height:1" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
+          </div>
+          <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ordre de fabrication</div>
+          ${pBadge(of.priorite)}
+          ${sBadge(of.statut)}
+          ${blBadge}
+          ${blStatut}
+        </div>
+
+        <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
+        <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
+          <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
+          <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
+          <span style="font-weight:800;color:var(--text)">Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
+        </div>
+
+        ${cancelled ? `<div style="margin-top:.55rem;font-size:10px;color:var(--red);font-family:'IBM Plex Mono',monospace" title="${escapeHtml(of.cancel_reason || '')}">✕ Annulé${of.cancel_reason ? ` · ${escapeHtml(of.cancel_reason)}` : ''}</div>` : ''}
+
+        <div style="margin-top:.95rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.7rem">
+          ${orderMetric('Qté', `<span style="font-size:18px">${escapeHtml(of.quantite)}</span>`)}
+          ${orderMetric('Opérations', `
+            <div style="display:flex;align-items:baseline;gap:.35rem;flex-wrap:wrap">
+              <span style="font-size:18px">${operationsCount}</span>
+              <span style="font-size:11px;color:var(--muted)">étape${operationsCount > 1 ? 's' : ''}</span>
+            </div>
+            <div style="margin-top:.4rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
+              ${operationsDots}
+            </div>
+          `)}
+          ${orderMetric('Statut BL', blStatut ? blStatut : '<span style="font-size:13px;color:var(--muted)">—</span>')}
+          ${orderMetric('Client', escapeHtml(of.client_nom || '—'))}
+        </div>
+      </div>
+
+      <div style="display:flex;gap:.45rem;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start;max-width:100%">
+        ${orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe)}
+      </div>
+    </div>
+  </article>`;
+}
 async function loadOrders() {
   $('orders-tb').innerHTML = loading(10);
   try {
@@ -246,6 +368,10 @@ function cancelOF(ofId, ofNumero, produitNom, statut) {
 }
 
 function printFacture(ofId, type='interne') {
+  if (typeof canPrintSensitiveDocuments === 'function' && !canPrintSensitiveDocuments()) {
+    toast('Accès réservé', 'err');
+    return;
+  }
   const token = localStorage.getItem('token');
   window.open(`/api/facture/${ofId}?type=${type}&token=${encodeURIComponent(token)}`, '_blank');
 }
@@ -259,6 +385,10 @@ function toggleAllChk(master) {
 }
 
 async function printGroupedInvoice() {
+  if (typeof canPrintSensitiveDocuments === 'function' && !canPrintSensitiveDocuments()) {
+    toast('Accès réservé', 'err');
+    return;
+  }
   const ids = [...document.querySelectorAll('.of-chk:checked')].map(c => parseInt(c.value));
   if (!ids.length) { toast('Sélectionner au moins un OF terminé', 'err'); return; }
   try {

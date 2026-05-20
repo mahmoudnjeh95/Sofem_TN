@@ -27,6 +27,7 @@ async function loadProducts(queryString = '') {
     const nextNum = sofem.length ? parseInt(sofem[0].code.split('-')[1]||0)+1 : 1;
     if ($('prod-code-preview')) $('prod-code-preview').textContent = `SOFEM-${String(nextNum).padStart(3,'0')}`;
 
+    const showPricing = typeof canSeePricing === 'function' ? canSeePricing() : true;
     $('prods-tb').innerHTML = list.length===0 ? empty(6) : list.map(p => {
       const bomPills = (p.bom||[]).map(b =>
         `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
@@ -37,8 +38,8 @@ async function loadProducts(queryString = '') {
         <td><strong>${p.nom}</strong></td>
         <td style="color:var(--muted);font-size:10px">${p.description||'—'}</td>
         <td style="color:var(--muted)">${p.unite}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
-          ${prix > 0 ? prix.toFixed(3) + ' DT' : '—'}
+        <td class="role-price-only" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
+          ${showPricing ? (prix > 0 ? prix.toFixed(3) + ' DT' : '—') : '—'}
         </td>
         <td>
           ${bomPills||'<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
@@ -50,7 +51,7 @@ async function loadProducts(queryString = '') {
             data-id="${p.id}"
             data-nom="${p.nom.replace(/"/g,'&quot;')}"
             data-unite="${p.unite}"
-            data-prix="${prix}"
+            data-prix="${showPricing ? prix : ''}"
             data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
             onclick="openEditProduitBtn(this)">✎</button>
         </td>
@@ -63,12 +64,15 @@ async function loadProducts(queryString = '') {
 async function saveProduit() {
   if (!$('prod-nom').value) { toast('Nom requis','err'); return; }
   try {
-    const res = await api('/api/produits','POST',{
+    const payload = {
       nom:          $('prod-nom').value,
       description:  $('prod-desc').value  || null,
       unite:        $('prod-unite').value  || 'pcs',
-      prix_vente_ht: parseFloat($('prod-prix')?.value) || 0
-    });
+    };
+    if (typeof canSeePricing !== 'function' || canSeePricing()) {
+      payload.prix_vente_ht = parseFloat($('prod-prix')?.value) || 0;
+    }
+    const res = await api('/api/produits','POST', payload);
     toast(`${res.code} créé ✓`); closeModal('m-prod'); loadProducts();
   } catch(e) { toast(e.message,'err'); }
 }
@@ -78,7 +82,9 @@ function openEditProduit(id, nom, unite, prix, desc) {
   $('prod-edit-id').value   = id;
   $('prod-edit-nom').value  = nom;
   $('prod-edit-unite').value = unite;
-  $('prod-edit-prix').value  = prix || 0;
+  if (typeof canSeePricing !== 'function' || canSeePricing()) {
+    $('prod-edit-prix').value = prix || 0;
+  }
   $('prod-edit-desc').value  = desc || '';
   openModal('m-prod-edit');
 }
@@ -87,7 +93,9 @@ function openEditProduitBtn(btn) {
   $('prod-edit-id').value   = btn.dataset.id;
   $('prod-edit-nom').value  = btn.dataset.nom;
   $('prod-edit-unite').value = btn.dataset.unite;
-  $('prod-edit-prix').value  = btn.dataset.prix || 0;
+  if (typeof canSeePricing !== 'function' || canSeePricing()) {
+    $('prod-edit-prix').value = btn.dataset.prix || 0;
+  }
   $('prod-edit-desc').value  = btn.dataset.desc || '';
   openModal('m-prod-edit');
 }
@@ -96,12 +104,15 @@ async function saveEditProduit() {
   const id = $('prod-edit-id').value;
   if (!id) return;
   try {
-    await api(`/api/produits/${id}`, 'PUT', {
+    const payload = {
       nom:           $('prod-edit-nom').value,
       unite:         $('prod-edit-unite').value   || 'pcs',
-      prix_vente_ht: parseFloat($('prod-edit-prix').value) || 0,
       description:   $('prod-edit-desc').value    || null
-    });
+    };
+    if (typeof canSeePricing !== 'function' || canSeePricing()) {
+      payload.prix_vente_ht = parseFloat($('prod-edit-prix').value) || 0;
+    }
+    await api(`/api/produits/${id}`, 'PUT', payload);
     toast('Produit mis à jour ✓'); closeModal('m-prod-edit'); loadProducts();
   } catch(e) { toast(e.message,'err'); }
 }
@@ -163,6 +174,7 @@ function initProductsFilterBar() {
       (p.nom && p.nom.toLowerCase().includes(q.toLowerCase()))
     ) : prods;
     
+    const showPricing = typeof canSeePricing === 'function' ? canSeePricing() : true;
     $('prods-tb').innerHTML = filtered.length === 0 ? empty(6) : filtered.map(p => {
       const bomPills = (p.bom||[]).map(b =>
         `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
@@ -173,8 +185,8 @@ function initProductsFilterBar() {
         <td><strong>${p.nom}</strong></td>
         <td style="color:var(--muted);font-size:10px">${p.description||'—'}</td>
         <td style="color:var(--muted)">${p.unite}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
-          ${prix > 0 ? prix.toFixed(3) + ' DT' : '—'}
+        <td class="role-price-only" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
+          ${showPricing ? (prix > 0 ? prix.toFixed(3) + ' DT' : '—') : '—'}
         </td>
         <td>
           ${bomPills||'<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
@@ -186,7 +198,7 @@ function initProductsFilterBar() {
             data-id="${p.id}"
             data-nom="${p.nom.replace(/"/g,'&quot;')}"
             data-unite="${p.unite}"
-            data-prix="${prix}"
+            data-prix="${showPricing ? prix : ''}"
             data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
             onclick="openEditProduitBtn(this)">✎</button>
         </td>

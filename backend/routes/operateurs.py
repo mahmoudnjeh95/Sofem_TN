@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, can_view_pricing
 from models import OperateurCreate, OperateurUpdate
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
 
 @router.get("")
-def list_operateurs(role: str = None, db=Depends(get_db)):
+def list_operateurs(role: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     # Optional role filter: ?role=CHEF_ATELIER
     try:
         sql = "SELECT * FROM operateurs WHERE actif = TRUE"
@@ -23,11 +23,17 @@ def list_operateurs(role: str = None, db=Depends(get_db)):
     except Exception:
         # role column not migrated yet — return all
         ops = q(db, "SELECT * FROM operateurs WHERE actif = TRUE ORDER BY nom")
-    return serialize(ops)
+    ops = serialize(ops)
+    if not can_view_pricing(user):
+        for op in ops:
+            op["taux_horaire"] = None
+            op["taux_piece"] = None
+            op["type_taux"] = None
+    return ops
 
 
 @router.get("/{op_id}", dependencies=[Depends(require_any_role)])
-def get_operateur(op_id: int, db=Depends(get_db)):
+def get_operateur(op_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not op: raise HTTPException(404, "Opérateur introuvable")
     try:
@@ -42,7 +48,12 @@ def get_operateur(op_id: int, db=Depends(get_db)):
         """, (op_id,))
     except Exception:
         op["operations_recentes"] = []
-    return serialize(op)
+    op = serialize(op)
+    if not can_view_pricing(user):
+        op["taux_horaire"] = None
+        op["taux_piece"] = None
+        op["type_taux"] = None
+    return op
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])

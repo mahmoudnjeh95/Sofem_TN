@@ -107,9 +107,9 @@ const SYSTEM_GROUPS = {
       { cle:'session_timeout_min', label:'Timeout session (minutes)',          type:'number',  full:false },
       { cle:'pin_min_length',      label:'Longueur PIN minimum',               type:'number',  full:false },
       { cle:'da_approve_role',     label:'Rôle requis pour approuver DA',      type:'select',  full:false,
-        options:['MANAGER','ADMIN'] },
+        options:['MANAGER','ADMIN','CHEF_ATELIER'] },
       { cle:'of_delete_role',      label:'Rôle requis pour supprimer OF',      type:'select',  full:false,
-        options:['MANAGER','ADMIN'] },
+        options:['MANAGER','ADMIN','CHEF_ATELIER'] },
     ]
   }
 };
@@ -636,6 +636,7 @@ function renderUtilisateursTab() {
             <select id="su-role">
               <option value="OPERATOR">Opérateur</option>
               <option value="MANAGER">Manager</option>
+              <option value="CHEF_ATELIER">Chef Atelier</option>
               <option value="ADMIN">Admin</option>
             </select>
           </div>
@@ -717,8 +718,8 @@ async function loadSettingsUsers() {
       `).join('');
     }
 
-    const roleColors = { ADMIN:'b-admin', MANAGER:'b-manager', OPERATOR:'b-operator' };
-    const roleLabels = { ADMIN:'Admin', MANAGER:'Manager', OPERATOR:'Opérateur' };
+    const roleColors = { ADMIN:'b-admin', MANAGER:'b-manager', OPERATOR:'b-operator', CHEF_ATELIER:'b-approved' };
+    const roleLabels = { ADMIN:'Admin', MANAGER:'Manager', OPERATOR:'Opérateur', CHEF_ATELIER:'Chef Atelier' };
 
     const tbody = $('su-table');
     if (!tbody) return;
@@ -748,6 +749,7 @@ async function loadSettingsUsers() {
                 padding:3px 6px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace">
               <option value="OPERATOR" ${u.role==='OPERATOR'?'selected':''}>Opérateur</option>
               <option value="MANAGER"  ${u.role==='MANAGER' ?'selected':''}>Manager</option>
+              <option value="CHEF_ATELIER" ${u.role==='CHEF_ATELIER'?'selected':''}>Chef Atelier</option>
               <option value="ADMIN"    ${u.role==='ADMIN'   ?'selected':''}>Admin</option>
             </select>
           </td>
@@ -811,7 +813,7 @@ async function saveSettingsUser() {
 async function changeUserRole(userId, newRole) {
   try {
     await api(`/api/auth/users/${userId}`, 'PUT', { role: newRole });
-    const labels = { ADMIN:'Admin', MANAGER:'Manager', OPERATOR:'Opérateur' };
+    const labels = { ADMIN:'Admin', MANAGER:'Manager', OPERATOR:'Opérateur', CHEF_ATELIER:'Chef Atelier' };
     toast(`Rôle mis à jour → ${labels[newRole]||newRole} ✓`);
   } catch(e) {
     toast(e.message,'err');

@@ -29,11 +29,14 @@ async function loadOperators(queryString = '') {
       filtered = filtered.filter(o => o.role === dbRole);
     }
     
+    const showPricing = typeof canSeePricing === 'function' ? canSeePricing() : true;
     const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
-      const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
+    $('ops-tb').innerHTML = filtered.length === 0 ? empty(11) : filtered.map(o => {
+      const tauxStr = !showPricing ? '—' : (o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
                     : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
-                    :                         `${o.taux_horaire} TND/h`;
+                    :                         `${o.taux_horaire} TND/h`);
+      const statusLabel = o.actif === false ? 'INACTIF' : 'ACTIF';
+      const statusCls = o.actif === false ? 'b-draft' : 'b-completed';
       const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
       const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
       return `<tr>
@@ -47,8 +50,8 @@ async function loadOperators(queryString = '') {
         <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
         <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge b-completed">ACTIF</span></td>
+        <td class="role-price-only" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
+        <td><span class="badge ${statusCls}">${statusLabel}</span></td>
         <td>
           <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
@@ -78,8 +81,10 @@ function openEditOperateur(o) {
   $('op-email').value    = o.email||'';
   if ($('op-role')) $('op-role').value = o.role || 'OPERATEUR';
   $('op-taux-type').value = o.type_taux||'HORAIRE';
-  $('op-taux-h').value   = o.taux_horaire||0;
-  $('op-taux-p').value   = o.taux_piece||0;
+  if (typeof canSeePricing !== 'function' || canSeePricing()) {
+    $('op-taux-h').value = o.taux_horaire||0;
+    $('op-taux-p').value = o.taux_piece||0;
+  }
   onTauxTypeChange();
   openModal('m-op');
 }
@@ -99,9 +104,11 @@ async function saveOperateur() {
     role: $('op-role')?.value || 'OPERATEUR',
     telephone: $('op-tel').value||null, email: $('op-email').value||null,
     type_taux: $('op-taux-type').value,
-    taux_horaire: parseFloat($('op-taux-h').value)||0,
-    taux_piece:   parseFloat($('op-taux-p').value)||0,
   };
+  if (typeof canSeePricing !== 'function' || canSeePricing()) {
+    data.taux_horaire = parseFloat($('op-taux-h').value)||0;
+    data.taux_piece   = parseFloat($('op-taux-p').value)||0;
+  }
   try {
     if (id) { await api(`/api/operateurs/${id}`,'PUT',data); toast('Opérateur mis à jour ✓'); }
     else    { await api('/api/operateurs','POST',data); toast('Opérateur créé ✓'); }

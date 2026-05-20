@@ -47,6 +47,7 @@ function toast(msg, type = 'ok') {
 // Modal
 function openModal(id) { 
   $(id)?.classList.add('open');
+  applyRoleBasedVisibility($(id) || document);
   
   // Call modal-specific initialization functions
   if (id === 'm-bc') {
@@ -127,6 +128,40 @@ function getUserInfo() {
   } catch { return {}; }
 }
 
+function getUserRole() {
+  return String(getUserInfo().role || '').toUpperCase();
+}
+
+function isChefAtelier() {
+  return getUserRole() === 'CHEF_ATELIER';
+}
+
+function canSeePricing() {
+  return !isChefAtelier();
+}
+
+function canPrintSensitiveDocuments() {
+  return !isChefAtelier();
+}
+
+function applyRoleBasedVisibility(root = document) {
+  const hidePricing = !canSeePricing();
+  const hidePrinting = !canPrintSensitiveDocuments();
+
+  root.querySelectorAll('.role-price-only').forEach(el => {
+    el.style.display = hidePricing ? 'none' : '';
+  });
+
+  root.querySelectorAll('.role-print-only').forEach(el => {
+    el.style.display = hidePrinting ? 'none' : '';
+  });
+
+  ['taux-h-row', 'taux-p-row', 'prod-price-wrap', 'prod-edit-price-wrap'].forEach(id => {
+    const el = $(id);
+    if (el) el.style.display = hidePricing ? 'none' : '';
+  });
+}
+
 // Nav router
 let currentPage = 'dashboard';
 function navigate(page) {
@@ -148,6 +183,7 @@ function navigate(page) {
   } else {
     console.log(`[navigate] ❌ No pageLoader for ${page}`);
   }
+  applyRoleBasedVisibility();
   // Persist active page across refreshes
   try { localStorage.setItem('sofem_last_page', page); } catch(e) {}
   location.hash = page;
@@ -168,6 +204,7 @@ window.addEventListener('DOMContentLoaded', () => {
   } else {
     navigate('dashboard');
   }
+  applyRoleBasedVisibility();
 });
 
 // PDF URL helper — appends token for authenticated PDF endpoints
