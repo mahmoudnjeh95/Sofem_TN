@@ -160,8 +160,9 @@ async function saveEditMateriau() {
 async function deleteMateriau(id, nom) {
   if (!confirm(`Supprimer "${nom}" ?`)) return;
   try {
-    // send an explicit empty reason to satisfy backend validation
-    await api(`/api/materiaux/${id}`, 'DELETE', { reason: '' });
+    const reason = prompt(`Raison pour supprimer "${nom}" ? (facultatif)`);
+    if (reason === null) return; // user cancelled the prompt
+    await api(`/api/materiaux/${id}`, 'DELETE', { reason: reason || '' });
     toast('Matériau supprimé ✓'); loadMaterials();
   } catch(e) { toast(e.message, 'err'); }
 }
