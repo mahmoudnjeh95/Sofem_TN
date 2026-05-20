@@ -344,6 +344,21 @@ def log_database_operation(action: str, entity_type: str = None):
             
             # Execute function
             result = func(*args, **kwargs)
+
+            # Extract identifiers from common return payload shapes
+            entity_id = None
+            entity_numero = None
+            if isinstance(result, int):
+                entity_id = result
+            elif isinstance(result, dict):
+                # Common API patterns: {"id": ...}, {"*_id": ...}, {"code"|"numero": ...}
+                entity_id = result.get("id")
+                if entity_id is None:
+                    for k, v in result.items():
+                        if isinstance(k, str) and k.endswith("_id") and isinstance(v, int):
+                            entity_id = v
+                            break
+                entity_numero = result.get("numero") or result.get("code")
             
             # Log if we have db and user
             if db and user:
@@ -355,7 +370,8 @@ def log_database_operation(action: str, entity_type: str = None):
                         db,
                         action=action,
                         entity_type=entity_type or func.__name__.upper(),
-                        entity_id=result if isinstance(result, int) else None,
+                        entity_id=entity_id,
+                        entity_numero=entity_numero,
                         user_id=user_id,
                         user_email=user_email,
                         user_role=user_role,
