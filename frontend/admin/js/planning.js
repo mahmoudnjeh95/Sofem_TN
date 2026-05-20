@@ -18,7 +18,7 @@ const STATUS_LABEL = {
 };
 const PRIO_LABEL = { LOW:'Basse', NORMAL:'Normale', HIGH:'Haute', URGENT:'URGENT' };
 
-async function loadPlanning(){
+async function loadPlanning(queryString = ''){
   const [rows, ofs, machines, ops] = await Promise.all([
     api('/api/planning'),
     api('/api/of'),

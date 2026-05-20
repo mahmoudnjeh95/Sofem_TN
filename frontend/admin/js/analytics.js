@@ -47,6 +47,102 @@ function typeBadge(type) {
   return '<span class="badge b-urgent">↓ SORTIE</span>';
 }
 
+let _inventoryPeriod = 'month';
+let _inventoryMonth = '';
+let _inventoryYear = '';
+
+function ensureInventoryDefaults() {
+  const now = new Date();
+  if ($('inventory-month') && !_inventoryMonth) {
+    _inventoryMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    $('inventory-month').value = _inventoryMonth;
+  }
+  if ($('inventory-year') && !_inventoryYear) {
+    _inventoryYear = String(now.getFullYear());
+    $('inventory-year').value = _inventoryYear;
+  }
+}
+
+function setInventoryMonth(value) {
+  _inventoryMonth = value || '';
+  loadAnalyticsAchats();
+}
+
+function setInventoryYear(value) {
+  _inventoryYear = value || '';
+  loadAnalyticsAchats();
+}
+
+function setInventoryPeriod(period) {
+  _inventoryPeriod = period || 'month';
+  loadAnalyticsAchats();
+}
+
+function buildInventoryQuery() {
+  const params = new URLSearchParams({ period: _inventoryPeriod });
+  if (_inventoryMonth) {
+    const [year, month] = _inventoryMonth.split('-');
+    if (year) params.set('year', year);
+    if (month) params.set('month', month);
+  } else if (_inventoryYear) {
+    params.set('year', _inventoryYear);
+  }
+  return params.toString();
+}
+
+function formatInventoryScopeLabel(scopeLabel) {
+  if (scopeLabel) return scopeLabel;
+  if (_inventoryPeriod === 'week' && _inventoryMonth) return `Semaines de ${_inventoryMonth}`;
+  if (_inventoryPeriod === 'month' && _inventoryYear) return `Année ${_inventoryYear}`;
+  if (_inventoryPeriod === 'year' && _inventoryYear) return `Période ${_inventoryYear}`;
+  return _inventoryPeriod === 'week' ? 'Vue hebdomadaire' : _inventoryPeriod === 'year' ? 'Vue annuelle' : 'Vue mensuelle';
+}
+
+function printInventoryReport() {
+  const report = $('inventory-report');
+  if (!report) return;
+
+  const scopeLabel = $('inventory-period-label')?.textContent || formatInventoryScopeLabel();
+  const scopeNote = $('inventory-range-note')?.textContent || '';
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) return;
+
+  printWindow.document.write('<html><head><title>Rapport inventaire</title>');
+  printWindow.document.write('<style>');
+  printWindow.document.write('body{font-family:Arial,sans-serif;margin:1.2cm;color:#111827}');
+  printWindow.document.write('.header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:2px solid #111827;padding-bottom:.75rem;margin-bottom:1rem}');
+  printWindow.document.write('.title{font-size:20px;font-weight:700;letter-spacing:.02em}');
+  printWindow.document.write('.meta{font-size:11px;color:#6b7280;margin-top:.25rem}');
+  printWindow.document.write('.section{margin-top:1rem}');
+  printWindow.document.write('.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6rem}');
+  printWindow.document.write('.kpi{border:1px solid #d1d5db;border-radius:10px;padding:.7rem .8rem;background:#fff}');
+  printWindow.document.write('.kpi-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280}');
+  printWindow.document.write('.kpi-val{font-size:20px;font-weight:700;margin-top:.15rem}');
+  printWindow.document.write('.kpi-det{font-size:11px;color:#6b7280;margin-top:.15rem}');
+  printWindow.document.write('.report-card{border:1px solid #d1d5db;border-radius:12px;padding:.9rem 1rem;margin-bottom:.7rem;background:#fff}');
+  printWindow.document.write('.report-row{display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center;margin-top:.4rem}');
+  printWindow.document.write('.bar-w{height:6px;background:#e5e7eb;border-radius:999px;overflow:hidden}');
+  printWindow.document.write('.bar-f{height:100%;border-radius:999px}');
+  printWindow.document.write('.ok{background:#16a34a}.d{background:#dc2626}.w{background:#d97706}');
+  printWindow.document.write('table{width:100%;border-collapse:collapse;margin-top:.8rem;font-size:11px}');
+  printWindow.document.write('th,td{border:1px solid #d1d5db;padding:.35rem .45rem;text-align:left;vertical-align:top}');
+  printWindow.document.write('th{background:#f3f4f6}');
+  printWindow.document.write('.muted{color:#6b7280}');
+  printWindow.document.write('@media print{body{margin:.6cm}}');
+  printWindow.document.write('</style></head><body>');
+  printWindow.document.write(`<div class="header"><div><div class="title">Rapport inventaire</div><div class="meta">${scopeLabel}${scopeNote ? ` · ${scopeNote}` : ''}</div></div><div class="meta">Généré le ${new Date().toLocaleString('fr-FR')}</div></div>`);
+  printWindow.document.write(`<div class="section"><div class="kpi-grid">${$('inventory-kpis')?.innerHTML || ''}</div></div>`);
+  printWindow.document.write(`<div class="section"><h3 style="margin:.25rem 0 .6rem 0;font-size:14px">Tendance</h3>${$('inventory-chart')?.innerHTML || ''}</div>`);
+  printWindow.document.write('<div class="section"><h3 style="margin:.25rem 0 .6rem 0;font-size:14px">Mouvements récents</h3>');
+  printWindow.document.write('<table><thead><tr><th>Type</th><th>Matériau</th><th>Quantité</th><th>Stock avant</th><th>Stock après</th><th>Motif</th><th>Date</th></tr></thead><tbody>');
+  printWindow.document.write(($('ana-mouvements')?.innerHTML || '').replace(/<tr><td colspan="7"[^>]*>.*?<\/td><\/tr>/, '<tr><td colspan="7" class="muted">Aucun mouvement</td></tr>'));
+  printWindow.document.write('</tbody></table></div>');
+  printWindow.document.write('</body></html>');
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
 // ══════════════════════════════════════════════════════════
 // A — ANALYTIQUE PRODUCTION
 // ══════════════════════════════════════════════════════════
@@ -135,7 +231,14 @@ async function loadAnalyticsProduction() {
 async function loadAnalyticsAchats() {
 
   try {
-    const d = await api('/api/analytics/achats');
+    ensureInventoryDefaults();
+
+    const [dResult, invResult] = await Promise.allSettled([
+      api('/api/analytics/achats'),
+      api(`/api/analytics/inventory?${buildInventoryQuery()}`)
+    ]);
+    const d = dResult.status === 'fulfilled' ? dResult.value : null;
+    const inv = invResult.status === 'fulfilled' ? invResult.value : null;
     if (!d) return;
 
     const alertes = (d.stock||[]).filter(m=>parseFloat(m.pct||0)<=100).length;
@@ -152,6 +255,72 @@ async function loadAnalyticsAchats() {
       anKpiCard('BRs en attente',  brs_att,           'Réceptions pending',  brs_att>0?'a':'g');
 
     if ($('ana-valeur')) $('ana-valeur').textContent = `Valeur totale: ${valeur.toFixed(2)} DT`;
+
+    // Inventory timeline by selected period
+    if ($('inventory-period-label')) {
+      $('inventory-period-label').textContent = formatInventoryScopeLabel(inv?.scope_label);
+    }
+    if ($('inventory-range-note')) {
+      const parts = [];
+      if (_inventoryMonth) parts.push(`Mois ${_inventoryMonth}`);
+      else if (_inventoryYear) parts.push(`Année ${_inventoryYear}`);
+      parts.push(_inventoryPeriod === 'week' ? 'Vue hebdomadaire' : _inventoryPeriod === 'year' ? 'Vue annuelle' : 'Vue mensuelle');
+      $('inventory-range-note').textContent = parts.join(' · ');
+    }
+    if ($('inventory-kpis')) {
+      const summary = inv?.summary || {};
+      const mouvementCount = parseInt(summary.mouvements || 0);
+      const materiaux = parseInt(summary.materiaux || 0);
+      const entree = parseFloat(summary.entree_qty || 0);
+      const sortie = parseFloat(summary.sortie_qty || 0);
+      const net = parseFloat(summary.net_qty || 0);
+      $('inventory-kpis').innerHTML =
+        anKpiCard('Mouvements', mouvementCount, 'Sur la période', mouvementCount > 0 ? 'b' : 'g') +
+        anKpiCard('Matériaux touchés', materiaux, 'Articles actifs', materiaux > 0 ? 'a' : 'g') +
+        anKpiCard('Entrées', entree, 'Qté totale reçue', entree > 0 ? 'g' : '') +
+        anKpiCard('Sorties', sortie, 'Qté totale consommée', sortie > 0 ? 'a' : '') +
+        anKpiCard('Net', net, 'Entrées - sorties', net >= 0 ? 'g' : 'a');
+    }
+    if ($('inventory-chart')) {
+      const timeline = inv?.timeline || [];
+      if (!timeline.length) {
+        $('inventory-chart').innerHTML = '<div class="empty" style="padding:1rem">Aucun mouvement sur cette période</div>';
+      } else {
+        const maxAbs = Math.max(...timeline.map(x => Math.max(Math.abs(parseFloat(x.entree_qty || 0)), Math.abs(parseFloat(x.sortie_qty || 0)), Math.abs(parseFloat(x.net_qty || 0)))), 1);
+        $('inventory-chart').innerHTML = timeline.map(row => {
+          const entree = parseFloat(row.entree_qty || 0);
+          const sortie = parseFloat(row.sortie_qty || 0);
+          const net = parseFloat(row.net_qty || 0);
+          const entPct = Math.max(Math.round(entree / maxAbs * 100), 3);
+          const sorPct = Math.max(Math.round(sortie / maxAbs * 100), 3);
+          const netPct = Math.max(Math.round(Math.abs(net) / maxAbs * 100), 3);
+          const netColor = net >= 0 ? 'var(--green)' : 'var(--red)';
+          return `<div class="report-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;gap:.75rem;flex-wrap:wrap">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${row.period_label}</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${row.mouvements} mouv. · ${row.materiaux} mat.</div>
+            </div>
+            <div style="display:grid;gap:.5rem">
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Entrées</span>
+                <div class="bar-w"><div class="bar-f ok" style="width:${entPct}%"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text);text-align:right">${entree}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Sorties</span>
+                <div class="bar-w"><div class="bar-f d" style="width:${sorPct}%"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text);text-align:right">${sortie}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
+                <span style="font-size:10px;color:var(--muted)">Net</span>
+                <div class="bar-w"><div class="bar-f" style="width:${netPct}%;background:${netColor}"></div></div>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${netColor};text-align:right">${net}</span>
+              </div>
+            </div>
+          </div>`;
+        }).join('');
+      }
+    }
 
     // Stock
     if ($('ana-stock')) {

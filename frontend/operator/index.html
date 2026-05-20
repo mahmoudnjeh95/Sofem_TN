@@ -101,6 +101,8 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
       <div class="user-nm" id="user-nm">—</div>
     </div>
     <div class="clock" id="clock">—</div>
+    <button id="density-toggle-btn" onclick="toggleDensity()" title="Basculer densité" 
+      style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:13px;width:auto;height:30px;border-radius:6px;cursor:pointer;margin-right:.5rem;padding:4px 8px">🗜️</button>
     <button class="btn-logout" onclick="logout()">QUITTER</button>
   </div>
 </header>
@@ -219,6 +221,19 @@ $('op-sub').textContent  = `// OPÉRATEUR · ${prenom.toUpperCase()} ${nom.toUpp
 
 function tick(){ $('clock').textContent = new Date().toLocaleString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
 tick(); setInterval(tick, 1000);
+
+// Density toggle (operator view)
+function setDensity(d) {
+  if (!d) d = 'comfortable';
+  try {
+    document.documentElement.setAttribute('data-density', d);
+    const s = JSON.parse(localStorage.getItem('sofem_display') || '{}'); s.density = d; localStorage.setItem('sofem_display', JSON.stringify(s));
+    const btn = document.getElementById('density-toggle-btn'); if (btn) btn.textContent = d === 'compact' ? '🔽' : '🗜️';
+  } catch(e){}
+}
+function toggleDensity(){ const cur = document.documentElement.getAttribute('data-density') || (JSON.parse(localStorage.getItem('sofem_display')||'{}').density) || 'comfortable'; const next = cur==='compact'?'comfortable':'compact'; setDensity(next); toast(next==='compact'?'Mode Compact':'Mode Confortable'); }
+// restore
+try{ setDensity(JSON.parse(localStorage.getItem('sofem_display')||'{}').density || 'comfortable'); }catch(e){ setDensity('comfortable'); }
 
 function logout(){ localStorage.clear(); window.location.href='/'; }
 

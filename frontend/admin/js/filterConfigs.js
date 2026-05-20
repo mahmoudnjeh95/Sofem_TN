@@ -199,24 +199,27 @@ const FILTER_CONFIGS = {
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'ACTIF', label: '🟢 Actif' },
-        { value: 'INACTIF', label: '⚪ Inactif' },
-        { value: 'SUSPENDU', label: '🔒 Suspendu' }
+        { value: 'true', label: 'Actifs' },
+        { value: 'false', label: 'Inactifs' }
       ]
+    }
+  ],
+
+  // Inventaire
+  inventory: [
+    {
+      name: 'search',
+      type: 'text',
+      placeholder: 'Code matériau, nom...'
     },
     {
-      name: 'localite',
+      name: 'period',
       type: 'select',
-      label: 'Localité',
-      options: []
-    },
-    {
-      name: 'type',
-      type: 'select',
-      label: 'Type',
+      label: 'Période',
       options: [
-        { value: 'ENTREPRISE', label: '🏢 Entreprise' },
-        { value: 'PARTICULIER', label: '👤 Particulier' }
+        { label: 'Semaine', value: 'week' },
+        { label: 'Mois', value: 'month' },
+        { label: 'Année', value: 'year' }
       ]
     }
   ],
@@ -261,18 +264,15 @@ const FILTER_CONFIGS = {
     {
       name: 'search',
       type: 'text',
-      placeholder: 'Numéro BL, client...',
+      placeholder: 'Numéro BL, client, OF...',
     },
     {
       name: 'statut',
       type: 'select',
       label: 'Statut',
       options: [
-        { value: 'BROUILLON', label: '📝 Brouillon' },
-        { value: 'PREPARE', label: '📦 Préparé' },
-        { value: 'EN_COURS_LIVRAISON', label: '🚚 En Cours de Livraison' },
-        { value: 'LIVREE', label: '✓ Livrée' },
-        { value: 'REJETE', label: '✗ Rejeté' }
+        { value: 'LIVRE', label: '✓ Livrée' },
+        { value: 'ANNULE', label: '✗ Annulée' }
       ]
     },
     {
@@ -381,10 +381,17 @@ const FILTER_CONFIGS = {
       ]
     },
     {
-      name: 'departement',
+      name: 'atelier',
       type: 'select',
-      label: 'Département',
-      options: []
+      label: 'Atelier',
+      options: [
+        { value: 'PONÇAGE', label: 'Ponçage' },
+        { value: 'SANDING', label: 'Sanding' },
+        { value: 'ASSEMBLAGE', label: 'Assemblage' },
+        { value: 'ASSEMBLY', label: 'Assembly' },
+        { value: 'FRAISAGE', label: 'Fraisage' },
+        { value: 'MILLING', label: 'Milling' }
+      ]
     },
     {
       name: 'type',
@@ -537,7 +544,7 @@ const FILTER_CONFIGS = {
     {
       name: 'type_alerte',
       type: 'select',
-      label: 'Type d\'Alerte',
+      label: 'Type d' + "'" + 'Alerte',
       options: [
         { value: 'TEMPERATURE', label: '🌡️ Température' },
         { value: 'PRESSION', label: '📊 Pression' },

@@ -130,6 +130,7 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
 
 @router.get("")
 def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
+            client: Optional[str] = None,
             limit: int = 100, offset: int = 0,
             user=Depends(require_any_role), db=Depends(get_db)):
     """
@@ -152,6 +153,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     params = []
     if statut:   sql += " AND o.statut=%s";   params.append(statut)
     if priorite: sql += " AND o.priorite=%s"; params.append(priorite)
+    if client:   sql += " AND o.client_id=%s";   params.append(int(client))
     sql += f" ORDER BY o.created_at DESC LIMIT {int(limit)} OFFSET {int(offset)}"
     ofs = q(db, sql, params)
 

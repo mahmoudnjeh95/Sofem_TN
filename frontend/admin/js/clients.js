@@ -1,23 +1,57 @@
+let _clientsLoadingInProgress = false;
+
 async function loadClients(queryString = '') {
+  // Prevent duplicate simultaneous loads
+  if (_clientsLoadingInProgress) return;
+  _clientsLoadingInProgress = true;
+  
   try {
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    const status = params.get('status') || 'true';
+    // Accept status or statut param and various formats (true/false, Actifs/Inactifs)
+    const statusRaw = params.get('status') || params.get('statut') || '';
     
     let clients = await api('/api/clients?show_inactive=true') || [];
-    
+
+    const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
     // Apply filters
     if (search) {
+      const q = search.toLowerCase();
       clients = clients.filter(c => 
-        (c.nom && c.nom.toLowerCase().includes(search.toLowerCase())) ||
-        (c.code && c.code.toLowerCase().includes(search.toLowerCase()))
+        (c.nom && c.nom.toLowerCase().includes(q)) ||
+        (c.code && c.code.toLowerCase().includes(q))
       );
     }
-    if (status === 'true') {
+    if (statusRaw) {
+      const s = normalize(statusRaw);
+      if (s === 'true' || s === 'actifs' || s === 'actif' || s === 'active') {
+        clients = clients.filter(c => c.actif);
+      } else if (s === 'false' || s === 'inactifs' || s === 'inactif' || s === 'inactive') {
+        clients = clients.filter(c => !c.actif);
+      }
+    } else {
+      // default: show only active
       clients = clients.filter(c => c.actif);
-    } else if (status === 'false') {
-      clients = clients.filter(c => !c.actif);
     }
+
+    // Remove accidental duplicates from the rendered list
+    const seenClientKeys = new Set();
+    clients = clients.filter(c => {
+      const key = (c.code || '').trim() || `id:${c.id}`;
+      if (seenClientKeys.has(key)) return false;
+      seenClientKeys.add(key);
+      return true;
+    });
+    
+    // Sort by code (CLT-001, CLT-002, etc.)
+    clients.sort((a, b) => {
+      const codeA = (a.code || '').toLowerCase();
+      const codeB = (b.code || '').toLowerCase();
+      // Extract number from CLT-XXX format
+      const numA = parseInt(codeA.replace(/\D/g, '')) || 0;
+      const numB = parseInt(codeB.replace(/\D/g, '')) || 0;
+      return numA - numB;
+    });
     
     $('clients-tb').innerHTML = clients.length === 0 ? empty(7) : clients.map(c => `<tr>
       <td><span class="of-num">${c.code}</span></td>
@@ -26,10 +60,14 @@ async function loadClients(queryString = '') {
       <td style="font-size:11px">${c.telephone||'—'}</td>
       <td style="font-size:11px">${c.email||'—'}</td>
       <td style="font-size:11px">${[c.ville,c.adresse].filter(Boolean).join(' — ')||'—'}</td>
-      <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}')">✎</button>
+      <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})">✕</button></td>
     </tr>`).join('');
-  } catch(e) { toast('Erreur clients: ' + e.message, 'err'); }
+  } catch(e) { 
+    toast('Erreur clients: ' + e.message, 'err'); 
+  } finally {
+    _clientsLoadingInProgress = false;
+  }
 }
 
 async function saveClient() {
@@ -42,6 +80,7 @@ async function saveClient() {
     ville:            $('client-ville').value.trim()|| null,
     adresse:          $('client-adresse').value.trim()|| null,
     notes:            $('client-notes').value.trim()|| null,
+    actif:            $('client-status')?.value === 'true' ? true : false,
   };
   if (!data.nom) { toast('Nom obligatoire', 'err'); return; }
   try {
@@ -56,13 +95,15 @@ async function saveClient() {
   } catch(e) { toast(e.message,'err'); }
 }
 
-function editClient(id, nom, mf, tel, email, ville) {
+function editClient(id, nom, mf, tel, email, ville, actif) {
   $('client-edit-id').value = id;
   $('client-nom').value   = nom;
   $('client-mf').value    = mf;
   $('client-tel').value   = tel;
   $('client-email').value = email;
   $('client-ville').value = ville;
+  const isActive = actif !== undefined ? !!actif : true;
+  if ($('client-status')) $('client-status').value = isActive ? 'true' : 'false';
   openModal('m-client');
 }
 
@@ -70,6 +111,7 @@ function newClient() {
   $('client-edit-id').value = '';
   ['client-nom','client-mf','client-tel','client-email','client-ville','client-adresse','client-notes']
     .forEach(id => $(id).value = '');
+  if ($('client-status')) $('client-status').value = 'true';
   openModal('m-client');
 }
 

@@ -1,6 +1,8 @@
 """SOFEM MES v6.0 — Analytics Routes"""
 
-from fastapi import APIRouter, Depends
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
 from auth import require_any_role
 
@@ -148,6 +150,119 @@ def analytics_achats(db=Depends(get_db)):
         "mouvements": mouvements,
         "top_fournisseurs": fournisseurs,
         "brs_attente": brs_attente
+    })
+
+
+@router.get("/inventory", dependencies=[Depends(require_any_role)])
+def analytics_inventory(
+    period: str = Query("month", pattern="^(week|month|year)$"),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    db=Depends(get_db)
+):
+    """Inventory movement timeline grouped by week, month, or year."""
+    def next_month(value: date) -> date:
+        anchor = value.replace(day=28) + timedelta(days=4)
+        return anchor.replace(day=1)
+
+    today = date.today()
+    if period == "week":
+        if year and month:
+            start_date = date(year, month, 1)
+            end_date = next_month(start_date)
+            scope_label = f"{start_date.strftime('%B %Y')}"
+        elif year:
+            start_date = date(year, 1, 1)
+            end_date = date(year + 1, 1, 1)
+            scope_label = f"Année {year}"
+        else:
+            end_date = today + timedelta(days=1)
+            start_date = end_date - timedelta(weeks=12)
+            scope_label = "12 dernières semaines"
+        date_trunc = "week"
+        label_fmt = "IYYY-\"W\"IW"
+    elif period == "month":
+        if year:
+            start_date = date(year, 1, 1)
+            end_date = date(year + 1, 1, 1)
+            scope_label = f"Année {year}"
+        else:
+            end_date = today + timedelta(days=1)
+            start_date = end_date - timedelta(days=365)
+            scope_label = "12 derniers mois"
+        date_trunc = "month"
+        label_fmt = "YYYY-MM"
+    else:
+        focus_year = year or today.year
+        start_year = focus_year - 4
+        start_date = date(start_year, 1, 1)
+        end_date = date(focus_year + 1, 1, 1)
+        scope_label = f"{start_year} - {focus_year}"
+        date_trunc = "year"
+        label_fmt = "YYYY"
+
+    rows = q(db, """
+        SELECT
+            to_char(bucket_start, %s) AS period_label,
+            bucket_start::date AS period_start,
+            COUNT(*) AS mouvements,
+            COUNT(DISTINCT materiau_id) AS materiaux,
+            ROUND(SUM(CASE WHEN type='ENTREE' THEN quantite ELSE 0 END), 2) AS entree_qty,
+            ROUND(SUM(CASE WHEN type='SORTIE' THEN quantite ELSE 0 END), 2) AS sortie_qty,
+            ROUND(SUM(CASE
+                WHEN type='ENTREE' THEN quantite
+                WHEN type='SORTIE' THEN -quantite
+                ELSE quantite
+            END), 2) AS net_qty
+        FROM (
+            SELECT
+                date_trunc(%s, created_at) AS bucket_start,
+                materiau_id,
+                type,
+                quantite
+            FROM mouvements_stock
+            WHERE created_at >= %s
+              AND created_at < %s
+        ) base
+        GROUP BY bucket_start
+        ORDER BY bucket_start ASC
+    """, (label_fmt, date_trunc, start_date, end_date))
+
+    summary = q(db, """
+        SELECT
+            COUNT(*) AS mouvements,
+            COUNT(DISTINCT materiau_id) AS materiaux,
+            ROUND(SUM(CASE WHEN type='ENTREE' THEN quantite ELSE 0 END), 2) AS entree_qty,
+            ROUND(SUM(CASE WHEN type='SORTIE' THEN quantite ELSE 0 END), 2) AS sortie_qty,
+            ROUND(SUM(CASE
+                WHEN type='ENTREE' THEN quantite
+                WHEN type='SORTIE' THEN -quantite
+                ELSE quantite
+            END), 2) AS net_qty
+        FROM mouvements_stock
+        WHERE created_at >= %s
+          AND created_at < %s
+    """, (start_date, end_date), fetch_one=True)
+
+    by_type = q(db, """
+        SELECT type, COUNT(*) AS mouvements, ROUND(SUM(quantite), 2) AS quantite
+        FROM mouvements_stock
+        WHERE created_at >= %s
+          AND created_at < %s
+        GROUP BY type
+        ORDER BY mouvements DESC
+    """, (start_date, end_date))
+
+    return serialize({
+        "period": period,
+        "year": year,
+        "month": month,
+        "scope_label": scope_label,
+        "scope_start": start_date.isoformat(),
+        "scope_end": end_date.isoformat(),
+        "summary": summary,
+        "timeline": rows,
+        "by_type": by_type,
     })
 
 

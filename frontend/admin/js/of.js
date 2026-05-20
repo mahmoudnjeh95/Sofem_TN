@@ -127,7 +127,7 @@ function orderCard(of) {
   </article>`;
 }
 async function loadOrders() {
-  $('orders-tb').innerHTML = loading(10);
+  $('orders-tb').innerHTML = '<div style="padding:1rem 0;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:11px">Chargement des OF...</div>';
   try {
     let url = '/api/of?limit=500';
     if (ofFilter.statut)   url += `&statut=${ofFilter.statut}`;
@@ -135,6 +135,7 @@ async function loadOrders() {
     if (ofFilter.client)   url += `&client=${ofFilter.client}`;
     allOFs = await api(url) || [];
     renderOrders(allOFs);
+    updateFilterBadges();
   } catch(e) { toast('Erreur OFs: ' + e.message, 'err'); }
 }
 
@@ -155,87 +156,35 @@ function filterOFByClient(clientId) {
   loadOrders();
 }
 
+// Update filter badge counts
+function updateFilterBadges() {
+  if (!allOFs?.length) {
+    document.querySelectorAll('.fbtn-badge').forEach(b => b.textContent = '0');
+    return;
+  }
+  const counts = {
+    all: allOFs.length,
+    IN_PROGRESS: allOFs.filter(o => o.statut === 'IN_PROGRESS').length,
+    DRAFT: allOFs.filter(o => o.statut === 'DRAFT').length,
+    APPROVED: allOFs.filter(o => o.statut === 'APPROVED').length,
+    COMPLETED: allOFs.filter(o => o.statut === 'COMPLETED').length,
+    URGENT: allOFs.filter(o => o.priorite === 'URGENT').length
+  };
+  document.querySelectorAll('.fbtn-badge').forEach(badge => {
+    const status = badge.getAttribute('data-status');
+    badge.textContent = counts[status] || '0';
+  });
+}
+
 // Call this when page loads
 window.addEventListener('DOMContentLoaded', initClientFilter);
 
 function renderOrders(ofs) {
   $('search-count').textContent = `${ofs.length} ordre(s)`;
-  $('orders-tb').innerHTML = ofs.length === 0 ? empty(12, 'Aucun OF trouvé') : ofs.map(of => {
-    const blBadge = of.bl_numero
-      ? `<span class="of-num" style="font-size:9px;cursor:pointer" onclick="navigate('bl')" title="Voir BL">${of.bl_numero}</span>`
-      : '—';
-    const blStatut = of.bl_statut === 'LIVRE'
-      ? '<span class="badge b-completed" style="font-size:7px">LIVRÉ</span>'
-      : of.bl_statut === 'EMIS'
-        ? '<span class="badge b-approved" style="font-size:7px">ÉMIS</span>'
-        : '';
-
-    // Safe strings for onclick attributes
-    const prodNomSafe   = (of.produit_nom||'').replace(/'/g,"\\'");
-    const ofNumeroSafe  = (of.numero||'').replace(/'/g,"\\'");
-    const ofStatutSafe  = (of.statut||'').replace(/'/g,"\\'");
-
-    // Cancelled row style
-    const rowStyle = of.statut === 'CANCELLED'
-      ? 'opacity:.5;text-decoration:line-through'
-      : '';
-
-    return `<tr style="${rowStyle}">
-      <td><input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''}></td>
-      <td>
-        <span class="of-num" style="cursor:pointer" onclick="openOFDetail(${of.id})" title="Voir détail">${of.numero}</span>
-        ${of.statut==='CANCELLED'
-          ? `<div style="font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace;margin-top:2px"
-               title="${of.cancel_reason||''}">✕ ANNULÉ</div>`
-          : ''}
-      </td>
-      <td>${blBadge} ${blStatut}</td>
-      <td>${of.produit_nom}</td>
-      <td style="font-size:11px;color:var(--muted)">${of.client_nom||'—'}</td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${of.quantite}</td>
-      <td>${pBadge(of.priorite)}</td>
-      <td>${sBadge(of.statut)}</td>
-      <td>${dots(of.operations)}</td>
-      <td style="font-size:10px;color:var(--muted)">${of.chef_projet_nom||'—'}</td>
-      <td>${dateTd(of.date_echeance)}</td>
-      <td><div style="display:flex;gap:3px;flex-wrap:wrap">
-
-        ${of.statut==='COMPLETED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
-            onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
-            title="Fiche Résumé Production">📋 Fiche</button>
-          <button class="btn btn-ghost btn-sm" style="font-size:8px"
-            onclick="printFacture(${of.id},'client')"
-            title="Facture client">📄 Facture</button>
-          <button class="btn btn-ghost btn-sm" style="font-size:8px"
-            onclick="printFacture(${of.id},'interne')"
-            title="Rapport interne">🖨️ Interne</button>` : ''}
-
-        ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
-          <button class="btn btn-ghost btn-sm"
-            onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')">▶</button>` : ''}
-
-        ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-            onclick="openEditOF(${of.id})"
-            title="Modifier">✎</button>` : ''}
-
-        <button class="btn btn-ghost btn-sm" style="color:#f59e0b"
-          onclick="openQuickTime(${of.id},'${ofNumeroSafe}')"
-          title="Modifier temps opérations">⏱</button>
-
-        <button class="btn btn-ghost btn-sm" style="color:var(--blue)"
-          onclick="duplicateOF(${of.id})"
-          title="Dupliquer">⎘</button>
-
-        ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
-          <button class="btn btn-ghost btn-sm" style="color:var(--red)"
-            onclick="cancelOF(${of.id},'${ofNumeroSafe}','${prodNomSafe}','${ofStatutSafe}')"
-            title="Annuler cet OF">✕</button>` : ''}
-
-      </div></td>
-    </tr>`;
-  }).join('');
+  $('orders-tb').innerHTML = ofs.length === 0
+    ? `<div style="padding:1.2rem;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center">Aucun OF trouvé</div>`
+    : ofs.map(of => orderCard(of)).join('');
+  updateFilterBadges();
 }
 
 function searchOF() {
@@ -248,23 +197,34 @@ function searchOF() {
       (of.client_nom||'').toLowerCase().includes(txt) ||
       (of.chef_projet_nom||'').toLowerCase().includes(txt);
     const matchDate = !date || (of.date_echeance||'').startsWith(date);
-    return matchTxt && matchDate;
+    const matchStatut = !ofFilter.statut || of.statut === ofFilter.statut;
+    const matchPriorite = !ofFilter.priorite || of.priorite === ofFilter.priorite;
+    const matchClient = !ofFilter.client || (of.client_id && of.client_id.toString() === ofFilter.client.toString());
+    return matchTxt && matchDate && matchStatut && matchPriorite && matchClient;
   }));
 }
 
 function filterOF(btn, val, field = '') {
   document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  ofFilter = { statut:'', priorite:'' };
+  const clientVal = ofFilter.client; // Preserve client filter
+  ofFilter = { statut:'', priorite:'', client: clientVal };
   if (field==='p') ofFilter.priorite = val; else ofFilter.statut = val;
-  $('search-of').value = ''; $('search-date').value = '';
+  const searchInput = $('search-of');
+  const dateInput = $('search-date');
+  if (searchInput) searchInput.value = '';
+  if (dateInput) dateInput.value = '';
   loadOrders();
 }
 
 function clearSearch() {
-  $('search-of').value = '';
-  $('search-date').value = '';
-  ofFilter = { statut:'', priorite:'' };
+  const searchInput = $('search-of');
+  const dateInput = $('search-date');
+  const clientInput = $('filter-client');
+  if (searchInput) searchInput.value = '';
+  if (dateInput) dateInput.value = '';
+  if (clientInput) clientInput.value = '';
+  ofFilter = { statut:'', priorite:'', client:'' };
   document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
   document.querySelector('#page-orders .fbtn')?.classList.add('active');
   loadOrders();

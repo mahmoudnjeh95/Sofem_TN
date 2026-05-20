@@ -59,23 +59,37 @@ def get_operateur(op_id: int, user=Depends(get_current_user), db=Depends(get_db)
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="CREATE", entity_type="OPERATEUR")
 def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+    # Determine statut and actif values
+    statut = data.statut or "ACTIF"
+    actif = data.actif if data.actif is not None else (statut == "ACTIF")
+    
     try:
         oid = exe(db, """
             INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
-                                    taux_horaire,taux_piece,type_taux)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                    taux_horaire,taux_piece,type_taux,statut,actif)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """, (data.nom, data.prenom, data.specialite, data.role,
               data.telephone, data.email,
-              data.taux_horaire, data.taux_piece, data.type_taux))
-    except Exception:
-        # role column not yet migrated — insert without it
-        oid = exe(db, """
-            INSERT INTO operateurs (nom,prenom,specialite,telephone,email,
-                                    taux_horaire,taux_piece,type_taux)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-        """, (data.nom, data.prenom, data.specialite,
-              data.telephone, data.email,
-              data.taux_horaire, data.taux_piece, data.type_taux))
+              data.taux_horaire, data.taux_piece, data.type_taux, statut, actif))
+    except Exception as e:
+        # Try without statut column if it doesn't exist yet (backward compatibility)
+        try:
+            oid = exe(db, """
+                INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
+                                        taux_horaire,taux_piece,type_taux,actif)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, (data.nom, data.prenom, data.specialite, data.role,
+                  data.telephone, data.email,
+                  data.taux_horaire, data.taux_piece, data.type_taux, actif))
+        except Exception:
+            # role column not yet migrated — insert without it
+            oid = exe(db, """
+                INSERT INTO operateurs (nom,prenom,specialite,telephone,email,
+                                        taux_horaire,taux_piece,type_taux,actif)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, (data.nom, data.prenom, data.specialite,
+                  data.telephone, data.email,
+                  data.taux_horaire, data.taux_piece, data.type_taux, actif))
     
     # Log the activity
     try:
@@ -110,18 +124,31 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
     if not old_op:
         raise HTTPException(404, "Opérateur non trouvé")
     
+    # Handle statut/actif synchronization
+    data_dict = data.dict(exclude_none=True)
+    
+    # If statut is provided, also set actif accordingly
+    if 'statut' in data_dict:
+        statut = data_dict['statut']
+        data_dict['actif'] = (statut == 'ACTIF')
+    # If actif is provided without statut, convert to statut format
+    elif 'actif' in data_dict:
+        data_dict['statut'] = 'ACTIF' if data_dict['actif'] else 'INACTIF'
+    
     fields, params = [], []
-    for f, v in data.dict(exclude_none=True).items():
+    for f, v in data_dict.items():
         fields.append(f"{f}=%s"); params.append(v)
+    
     if not fields: raise HTTPException(400, "Aucune donnée")
     params.append(op_id)
+    
     try:
         exe(db, f"UPDATE operateurs SET {','.join(fields)} WHERE id=%s", params)
-    except Exception:
-        # Retry without role field if column not yet migrated
+    except Exception as e:
+        # Retry without statut field if column not yet migrated
         safe_fields, safe_params = [], []
-        for f, v in data.dict(exclude_none=True).items():
-            if f == "role": continue
+        for f, v in data_dict.items():
+            if f in ["role", "statut"]: continue
             safe_fields.append(f"{f}=%s"); safe_params.append(v)
         if safe_fields:
             safe_params.append(op_id)
@@ -150,7 +177,13 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
 @log_delete(entity_type="OPERATEUR")
 def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     old_op = q(db, "SELECT nom, prenom FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
-    exe(db, "UPDATE operateurs SET actif=FALSE WHERE id=%s", (op_id,))
+    
+    # Try to set statut to INACTIF (new 4-status system), fall back to actif=FALSE
+    try:
+        exe(db, "UPDATE operateurs SET statut='INACTIF', actif=FALSE WHERE id=%s", (op_id,))
+    except Exception:
+        # Fallback for older database schema without statut column
+        exe(db, "UPDATE operateurs SET actif=FALSE WHERE id=%s", (op_id,))
     
     # Log the activity
     try:

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23D42B2B'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/admin/css/app.css">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css">
 
 </head>
 <body>
@@ -24,6 +25,8 @@
         font-size:14px;width:30px;height:30px;border-radius:6px;cursor:pointer;
         margin-right:.5rem;display:flex;align-items:center;justify-content:center"
       id="theme-toggle-btn">🌙</button>
+    <button id="density-toggle-btn" onclick="toggleDensity()" title="Basculer densité" 
+      style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:13px;width:auto;height:30px;border-radius:6px;cursor:pointer;margin-right:.5rem;padding:4px 8px">🗜️</button>
     <button class="btn-logout" onclick="logout()">DÉCONNEXION</button>
   </div>
 </header>
@@ -44,6 +47,7 @@
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Gestion</div>
+    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
     <div class="nav-item" data-p="materials">📦 Matériaux</div>
     <div class="nav-item" data-p="products">⚙️ Produits</div>
     <div class="nav-item" data-p="clients">🏢 Clients</div>
@@ -172,19 +176,18 @@
   </div>
   <div class="sec">
     <div class="fbar">
-      <button class="fbtn active" onclick="filterOF(this,'')">Tous</button>
-      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')">En cours</button>
-      <button class="fbtn" onclick="filterOF(this,'DRAFT')">Brouillon</button>
-      <button class="fbtn" onclick="filterOF(this,'APPROVED')">Approuvé</button>
-      <button class="fbtn" onclick="filterOF(this,'COMPLETED')">Terminé</button>
-      <button class="fbtn" onclick="filterOF(this,'URGENT','p')">🔴 Urgent</button>
-      <select id="filter-client" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;transition:border-color .15s;max-width:140px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+      <button class="fbtn active" onclick="filterOF(this,'')"><span class="fbtn-icon">📋</span>Tous<span class="fbtn-badge" data-status="all">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')"><span class="fbtn-icon">▶</span>En cours<span class="fbtn-badge" data-status="IN_PROGRESS">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'DRAFT')"><span class="fbtn-icon">📝</span>Brouillon<span class="fbtn-badge" data-status="DRAFT">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">✓</span>Approuvé<span class="fbtn-badge" data-status="APPROVED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">✓✓</span>Terminé<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">🔴</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
+      <select id="filter-client" class="fbtn" style="font-size:11px;padding:.4rem .6rem;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;outline:none;transition:border-color .15s;cursor:pointer;max-width:180px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <option value="">— Client: Tous —</option>
       </select>
       <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
-        <input id="search-of" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
-          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:160px;transition:border-color .15s"
-          onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+        <input id="search-of" class="filter-input" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
+          style="width:260px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'>
         <input id="search-date" type="date" oninput="searchOF()"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
@@ -199,10 +202,18 @@
         <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">📄 Facture Groupée</button>
       </div>
     </div>
-    <div class="tw"><table>
-      <thead><tr><th><input type="checkbox" id="chk-all" onchange="toggleAllChk(this)"></th><th>N° OF</th><th>BL</th><th>Produit</th><th>Client</th><th>Qté</th><th>Priorité</th><th>Statut</th><th>Opérations</th><th>Chef Atelier</th><th>Échéance</th><th>Actions</th></tr></thead>
-      <tbody id="orders-tb"><tr><td colspan="12"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
-    </table></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.35rem 1.25rem .25rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span>✓ Sélection</span>
+        <span>OF</span>
+        <span>Produit</span>
+        <span>Client</span>
+        <span>Qté</span>
+        <span>Statut</span>
+      </div>
+      <div style="color:var(--accent)">Vue cartes lisible</div>
+    </div>
+    <div id="orders-tb" style="display:grid;gap:1.15rem;padding:1.15rem 1.25rem 1.35rem 1.25rem"></div>
   </div>
 </div>
 
@@ -212,13 +223,119 @@
     <div><div class="ph-title">MONITORING <span>PRODUCTION</span></div><div class="ph-sub">// CLIQUER SUR UNE ÉTAPE POUR AVANCER</div></div>
     <button class="btn btn-ghost" onclick="loadMonitor()">↺ Actualiser</button>
   </div>
-  <div id="filter-bar-monitor" class="card mt"></div>
   <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:.25rem 0" id="mon-stats"></div>
   <div class="sec">
     <div class="tw"><table>
       <thead><tr><th>N° OF / Client</th><th>Produit</th><th>Opérations & Progression</th><th>En Cours</th></tr></thead>
       <tbody id="monitor-tb"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
     </table></div>
+  </div>
+</div>
+
+<!-- INVENTORY -->
+<div class="page" id="page-inventory">
+  <div class="ph">
+    <div>
+      <div class="ph-title">MODULE <span>INVENTAIRE</span></div>
+      <div class="ph-sub">// STOCK COURANT · MOUVEMENTS · RAPPORTS PÉRIODE</div>
+    </div>
+    <div class="ph-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+      <select id="inventory-period" onchange="setInventoryPeriod(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+        <option value="week">Par semaine</option>
+        <option value="month" selected>Par mois</option>
+        <option value="year">Par année</option>
+      </select>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence">
+      <input id="inventory-search" type="search" placeholder="Rechercher un matériau..." oninput="setInventorySearch(this.value)" style="min-width:220px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .7rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
+      <button class="btn btn-ghost btn-sm" onclick="loadInventory()">↺ Actualiser</button>
+      <button class="btn" onclick="openModal('m-mv')">+ Mouvement</button>
+    </div>
+  </div>
+  <div id="filter-bar-inventory" class="card mt"></div>
+  <div class="kpi-grid" id="inventory-kpis"></div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec" style="grid-column:1/-1">
+      <div class="sec-h">
+        <div class="sec-title">RAPPORT <span class="ac">STOCK COURANT</span></div>
+        <span id="inventory-scope-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span>
+      </div>
+      <div id="inventory-summary" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">MATÉRIAUX <span class="ac">CRITIQUES</span></div></div>
+      <div id="inventory-alerts"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">TOP <span class="ac">MOUVEMENTS</span></div></div>
+      <div id="inventory-top-movers"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">RÉAPPRO <span class="ac">SUGGÉRÉE</span></div></div>
+      <div id="inventory-reorder-suggestions"></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">ACHATS <span class="ac">REQUISITIONS</span></div></div>
+      <div id="inventory-requisitions"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">LOTS <span class="ac">ET SÉRIES</span></div></div>
+      <div id="inventory-lots"></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">BONS <span class="ac">COMMANDE</span></div></div>
+      <div id="inventory-purchase-orders"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">BONS <span class="ac">RÉCEPTION</span></div></div>
+      <div id="inventory-receipts"></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÉRIAUX</span></div></div>
+      <div class="tw"><table>
+        <thead><tr><th>Code</th><th>Matériau</th><th>Stock</th><th>Min.</th><th>Unité</th><th>Valeur</th><th>Fournisseur</th><th>Statut</th><th>Actions</th></tr></thead>
+        <tbody id="inventory-materials"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
+      </table></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:1.25rem">
+      <div class="sec">
+        <div class="sec-h"><div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div><span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
+        <div id="inventory-timeline" style="display:grid;gap:.75rem"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">RÉCENTS</span></div></div>
+        <div class="tw"><table>
+          <thead><tr><th>Type</th><th>Matériau</th><th>Qté</th><th>Avant</th><th>Après</th><th>OF</th><th>Date</th></tr></thead>
+          <tbody id="inventory-movements"><tr><td colspan="7"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+  <div id="inventory-print-source" style="display:none"></div>
+</div>
+
+<!-- GENERIC MODAL: History / Details -->
+<div id="m-history" class="overlay">
+  <div style="max-width:900px;margin:6vh auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,0.4);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="font-weight:700">Détails & Historique</div>
+        <div style="font-size:12px;color:var(--muted)" id="m-history-sub"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="fbtn" onclick="exportHistoryText()">📋 Copy</button>
+        <button class="fbtn" onclick="exportHistoryCSV()">⬇ CSV</button>
+        <button class="fbtn" onclick="closeModal('m-history')">✕ Fermer</button>
+      </div>
+    </div>
+    <div id="m-history-content" style="max-height:70vh;overflow:auto;padding-right:6px"></div>
   </div>
 </div>
 
@@ -958,7 +1075,18 @@
 <div class="page" id="page-analytics-achats">
   <div class="ph">
     <div><div class="ph-title">ANALYTIQUE <span>ACHATS & STOCK</span></div><div class="ph-sub">// MATÉRIAUX · FOURNISSEURS · FLUX ACHATS</div></div>
-    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsAchats()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsAchats()">↺ Actualiser</button></div>
+    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+      <select id="inventory-period" onchange="setInventoryPeriod(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+        <option value="week">Par semaine</option>
+        <option value="month" selected>Par mois</option>
+        <option value="year">Par année</option>
+      </select>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence pour la vue hebdomadaire">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence pour la vue mensuelle ou annuelle">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportAnalyticsAchats()">⬇ CSV</button>
+      <button class="btn btn-ghost" onclick="loadAnalyticsAchats()">↺ Actualiser</button>
+    </div>
   </div>
   <div class="kpi-grid" id="ana-kpis"></div>
   <div class="grid2">
@@ -976,6 +1104,17 @@
         <div id="ana-fournisseurs"><div class="loading"><div class="spin"></div></div></div>
       </div>
     </div>
+  </div>
+  <div class="sec" id="inventory-report" style="margin-top:1.25rem">
+    <div class="sec-h">
+      <div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
+        <span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span>
+        <span id="inventory-range-note" style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace"></span>
+      </div>
+    </div>
+    <div class="kpi-grid" id="inventory-kpis" style="margin-bottom:1rem"></div>
+    <div id="inventory-chart" style="display:grid;gap:.75rem;margin-bottom:1rem"></div>
   </div>
   <div class="sec" style="margin-top:1.25rem">
     <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">STOCK RÉCENTS</span></div></div>
@@ -1123,7 +1262,14 @@
       <div class="row2">
         <div class="fg"><label>Téléphone</label><input type="text" id="client-tel"></div>
         <div class="fg"><label>Email</label><input type="email" id="client-email"></div>
+      </div>
+      <div class="row2">
         <div class="fg"><label>Ville</label><input type="text" id="client-ville" value="Sfax"></div>
+        <div class="fg"><label>Statut</label>
+          <select id="client-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="true">Actif</option>
+            <option value="false">Inactif</option>
+          </select></div>
       </div>
       <div class="fg"><label>Adresse</label><textarea id="client-adresse" rows="2"></textarea></div>
       <div class="fg"><label>Notes</label><textarea id="client-notes" rows="2"></textarea></div>
@@ -1148,13 +1294,22 @@
       </div>
       <div class="fg"><label>Spécialité</label>
         <input type="text" id="op-spec" placeholder="Ex: Ponçage, Fraisage, AutoCAD..."></div>
-      <div class="fg"><label>Rôle</label>
-        <select id="op-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
-          <option value="OPERATEUR">Opérateur</option>
-          <option value="CHEF_ATELIER">Chef d'Atelier</option>
-          <option value="TECHNICIEN">Technicien</option>
-          <option value="RESPONSABLE">Responsable</option>
-        </select></div>
+      <div class="row2">
+        <div class="fg"><label>Rôle</label>
+          <select id="op-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="OPERATEUR">Opérateur</option>
+            <option value="CHEF_ATELIER">Chef d'Atelier</option>
+            <option value="TECHNICIEN">Technicien</option>
+            <option value="RESPONSABLE">Responsable</option>
+          </select></div>
+        <div class="fg"><label>Statut</label>
+          <select id="op-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="ACTIF">Actif</option>
+            <option value="INACTIF">Inactif</option>
+            <option value="CONGE">Congé</option>
+            <option value="RETRAITE">Retraité</option>
+          </select></div>
+      </div>
       <div class="row2">
         <div class="fg"><label>Téléphone</label><input type="text" id="op-tel"></div>
         <div class="fg"><label>Email</label><input type="email" id="op-email"></div>
@@ -2162,6 +2317,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/operator_dashboard_enhanced.js"></script>
 <script src="/admin/js/of.js"></script>
 <script src="/admin/js/materials.js"></script>
+<script src="/admin/js/inventory.js"></script>
 <script src="/admin/js/operators.js"></script>
 <script src="/admin/js/products.js"></script>
 <script src="/admin/js/clients.js"></script>
@@ -2194,6 +2350,7 @@ window.pageLoaders = {
   orders:                  loadOrders,
   monitor:                 loadMonitor,
   bl:                      loadBL,
+  inventory:               loadInventory,
   materials:               loadMaterials,
   operators:               loadOperators,
   products:                loadProducts,

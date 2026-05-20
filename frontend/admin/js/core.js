@@ -270,3 +270,34 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   } catch(e) {}
 })();
+
+// ── Density (compact / comfortable) ───────────────────────
+function setDensity(d) {
+  if (!d) d = 'comfortable';
+  try {
+    document.documentElement.setAttribute('data-density', d);
+    const saved = JSON.parse(localStorage.getItem('sofem_display') || '{}');
+    saved.density = d;
+    localStorage.setItem('sofem_display', JSON.stringify(saved));
+    const btn = document.getElementById('density-toggle-btn');
+    if (btn) btn.textContent = d === 'compact' ? '🔽' : '🗜️';
+  } catch(e) { console.error('setDensity', e); }
+}
+
+function toggleDensity() {
+  try {
+    const cur = document.documentElement.getAttribute('data-density') || (JSON.parse(localStorage.getItem('sofem_display')||'{}').density) || 'comfortable';
+    const next = cur === 'compact' ? 'comfortable' : 'compact';
+    setDensity(next);
+    toast(next === 'compact' ? 'Mode Compact' : 'Mode Confortable');
+  } catch(e) { console.error('toggleDensity', e); }
+}
+
+// Initialize density on load
+window.addEventListener('DOMContentLoaded', () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('sofem_display') || '{}');
+    const density = saved.density || 'comfortable';
+    setDensity(density);
+  } catch(e) { setDensity('comfortable'); }
+});

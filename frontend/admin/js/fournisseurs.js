@@ -1,8 +1,36 @@
 // ── fournisseurs.js v6 ────────────────────────────────────
 
-async function loadFournisseurs() {
+async function loadFournisseurs(queryString = '') {
   try {
-    const fournisseurs = await api('/api/fournisseurs') || [];
+    let fournisseurs = await api('/api/fournisseurs') || [];
+    
+    // Apply filters from queryString
+    if (queryString) {
+      const params = new URLSearchParams(queryString);
+      const search = params.get('search') || '';
+      const statut = params.get('statut') || '';
+      const specialite = params.get('specialite') || '';
+
+      if (search) {
+        const q = search.toLowerCase();
+        fournisseurs = fournisseurs.filter(f =>
+          (f.nom && f.nom.toLowerCase().includes(q)) ||
+          (f.contact && f.contact.toLowerCase().includes(q)) ||
+          (f.email && f.email.toLowerCase().includes(q)) ||
+          (f.ville && f.ville.toLowerCase().includes(q))
+        );
+      }
+
+      if (statut) {
+        fournisseurs = fournisseurs.filter(f => f.statut === statut);
+      }
+
+      if (specialite) {
+        fournisseurs = fournisseurs.filter(f => 
+          (f.specialite && f.specialite.toLowerCase().includes(specialite.toLowerCase()))
+        );
+      }
+    }
 
     // Auto-code preview
     const codes = fournisseurs.filter(f=>(f.code||'').startsWith('FOURN-')).sort((a,b)=>b.code.localeCompare(a.code));

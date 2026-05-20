@@ -4,29 +4,63 @@ async function loadOperators(queryString = '') {
     // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    const role = params.get('role') || '';
+    // support multiple role params as role=xxx&role=yyy
+    const roles = params.getAll('role').length ? params.getAll('role') : (params.get('role') ? [params.get('role')] : []);
     
     const ops = await api('/api/operateurs') || [];
     let filtered = ops;
-    
+
+    const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+
     // Apply search filter
     if (search) {
+      const q = search.toLowerCase();
       filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(search.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(search.toLowerCase()))
+        (o.prenom && o.prenom.toLowerCase().includes(q)) ||
+        (o.nom && o.nom.toLowerCase().includes(q))
       );
     }
-    
-    // Apply role filter (map display values to database enums)
-    if (role) {
+
+    // Apply role filter (map display values to database enums), support display labels or enum values
+    if (roles && roles.length) {
       const roleMap = {
-        'Chef Atelier': 'CHEF_ATELIER',
-        'Responsable': 'RESPONSABLE',
-        'Technicien': 'TECHNICIEN',
-        'Opérateur': 'OPERATEUR'
+        'CHEF ATELIER': 'CHEF_ATELIER',
+        'CHEF_ATELIER': 'CHEF_ATELIER',
+        'RESPONSABLE': 'RESPONSABLE',
+        'TECHNICIEN': 'TECHNICIEN',
+        'OPERATEUR': 'OPERATEUR',
+        'OPERADOR': 'OPERATEUR',
+        'OPERATEUR': 'OPERATEUR'
       };
-      const dbRole = roleMap[role] || role;
-      filtered = filtered.filter(o => o.role === dbRole);
+      const wanted = roles.map(r => roleMap[ normalize(r) ] || normalize(r));
+      filtered = filtered.filter(o => wanted.includes( normalize(o.role) ));
+    }
+
+    // Apply status filter
+    const statusRaw = params.get('status') || '';
+    if (statusRaw) {
+      const statusMap = {
+        'ACTIF': 'ACTIF',
+        'ACTIVE': 'ACTIF',
+        'INACTIF': 'INACTIF',
+        'INACTIVE': 'INACTIF',
+        'CONGE': 'CONGE',
+        'RETRAITE': 'RETRAITE',
+        'TRUE': 'ACTIF',
+        'FALSE': 'INACTIF'
+      };
+      const mappedStatus = statusMap[statusRaw.toUpperCase()] || statusRaw.toUpperCase();
+      filtered = filtered.filter(o => {
+        // Try statut field first, then fall back to actif boolean
+        if (o.statut) {
+          return o.statut === mappedStatus;
+        } else if (o.actif !== undefined) {
+          // Convert boolean to status enum
+          const boolStatus = !!o.actif ? 'ACTIF' : 'INACTIF';
+          return boolStatus === mappedStatus;
+        }
+        return mappedStatus === 'ACTIF';
+      });
     }
     
     const showPricing = typeof canSeePricing === 'function' ? canSeePricing() : true;
@@ -39,6 +73,17 @@ async function loadOperators(queryString = '') {
       const statusCls = o.actif === false ? 'b-draft' : 'b-completed';
       const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
       const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
+      // Determine status from statut field or actif boolean
+      let statusLabel = 'ACTIF';
+      let statusCls = 'b-completed';
+      if (o.statut) {
+        statusLabel = o.statut;
+        statusCls = o.statut === 'ACTIF' ? 'b-completed' : (o.statut === 'CONGE' ? 'b-normal' : 'b-draft');
+      } else {
+        const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
+        statusLabel = isActive ? 'ACTIF' : 'INACTIF';
+        statusCls = isActive ? 'b-completed' : 'b-draft';
+      }
       return `<tr>
         <td>
           <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
@@ -66,6 +111,7 @@ function openNewOperateur() {
   ['op-prenom','op-nom','op-tel','op-email'].forEach(id => $(id).value='');
   $('op-spec').value = 'Ponçage';
   if ($('op-role')) $('op-role').value = 'OPERATEUR';
+  if ($('op-status')) $('op-status').value = 'ACTIF';
   $('op-taux-type').value = 'HORAIRE';
   $('op-taux-h').value = '0'; $('op-taux-p').value = '0';
   onTauxTypeChange();
@@ -80,6 +126,14 @@ function openEditOperateur(o) {
   $('op-tel').value      = o.telephone||'';
   $('op-email').value    = o.email||'';
   if ($('op-role')) $('op-role').value = o.role || 'OPERATEUR';
+  // Use statut field if available, otherwise convert from actif boolean
+  let status = 'ACTIF';
+  if (o.statut) {
+    status = o.statut;
+  } else if (o.actif !== undefined) {
+    status = !!o.actif ? 'ACTIF' : 'INACTIF';
+  }
+  if ($('op-status')) $('op-status').value = status;
   $('op-taux-type').value = o.type_taux||'HORAIRE';
   if (typeof canSeePricing !== 'function' || canSeePricing()) {
     $('op-taux-h').value = o.taux_horaire||0;
@@ -98,10 +152,13 @@ function onTauxTypeChange() {
 async function saveOperateur() {
   const id = $('op-edit-id').value;
   if (!$('op-prenom').value||!$('op-nom').value) { toast('Prénom et Nom requis','err'); return; }
+  const statusValue = $('op-status')?.value || 'ACTIF';
   const data = {
     prenom: $('op-prenom').value, nom: $('op-nom').value,
     specialite: $('op-spec').value,
     role: $('op-role')?.value || 'OPERATEUR',
+    statut: statusValue,
+    actif: statusValue === 'ACTIF' ? true : false,
     telephone: $('op-tel').value||null, email: $('op-email').value||null,
     type_taux: $('op-taux-type').value,
   };
@@ -131,52 +188,32 @@ function initOperatorsFilterBar() {
       { value: 'RESPONSABLE', label: 'Responsable' },
       { value: 'TECHNICIEN', label: 'Technicien' },
       { value: 'OPERATEUR', label: 'Opérateur' }
+    ]},
+    { name: 'status', type: 'select', label: 'Statut', options: [
+      { value: 'true', label: 'Actif' },
+      { value: 'false', label: 'Inactif' }
     ]}
   ];
-  
-  setupFilteredList('filter-bar-operators', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const role = new URLSearchParams(params).get('role') || '';
-    const ops = await api('/api/operateurs') || [];
-    let filtered = ops;
-    
-    if (q) {
-      filtered = filtered.filter(o =>
-        (o.prenom && o.prenom.toLowerCase().includes(q.toLowerCase())) ||
-        (o.nom && o.nom.toLowerCase().includes(q.toLowerCase()))
-      );
-    }
-    if (role) {
-      filtered = filtered.filter(o => o.role === role);
-    }
-    
-    const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(10) : filtered.map(o => {
-      const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
-                    : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
-                    :                         `${o.taux_horaire} TND/h`;
-      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
-      const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
-      return `<tr>
-        <td>
-          <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
-            align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;
-            font-size:14px;color:#fff;flex-shrink:0">${init(o)}</div>
-        </td>
-        <td>${o.prenom}</td>
-        <td><strong>${o.nom}</strong></td>
-        <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-        <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge b-completed">ACTIF</span></td>
-        <td>
-          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
-        </td>
-      </tr>`;
-    }).join('');
-  });
+
+  // If FilterBar class is available, use it (more robust)
+  if (typeof FilterBar === 'function') {
+    const fb = new FilterBar({ id: 'filter-operators', onChange: async (state) => {
+      const params = new URLSearchParams();
+      Object.entries(state||{}).forEach(([k,v]) => {
+        if (Array.isArray(v)) v.forEach(x => params.append(k, x)); else params.append(k, v);
+      });
+      await loadOperators(params.toString());
+    }});
+    fb.init('filter-bar-operators', filters);
+    return;
+  }
+
+  // Fallback: try existing setupFilteredList if available
+  if (typeof setupFilteredList === 'function') {
+    setupFilteredList('filter-bar-operators', filters, async (params) => {
+      await loadOperators(params);
+    });
+  }
 }
 
 // ── Page Loader ────────────────────────────────────────────
@@ -194,10 +231,14 @@ window.pageLoaders['operators'] = () => {
     const filters = [
       { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
       { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'Chef Atelier', label: 'Chef Atelier' },
-        { value: 'Responsable', label: 'Responsable' },
-        { value: 'Technicien', label: 'Technicien' },
-        { value: 'Opérateur', label: 'Opérateur' }
+        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
+        { value: 'RESPONSABLE', label: 'Responsable' },
+        { value: 'TECHNICIEN', label: 'Technicien' },
+        { value: 'OPERATEUR', label: 'Opérateur' }
+      ]},
+      { name: 'status', type: 'select', label: 'Statut', options: [
+        { value: 'true', label: 'Actif' },
+        { value: 'false', label: 'Inactif' }
       ]}
     ];
     

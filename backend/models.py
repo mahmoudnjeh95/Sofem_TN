@@ -1,7 +1,7 @@
 """SOFEM MES v6.0 — Pydantic Models (Commit 01 — ISO 9001 soft delete)"""
 
 from pydantic import BaseModel, validator
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import date
 
 # ── AUTH ──────────────────────────────────────────────────
@@ -91,6 +91,8 @@ class OperateurCreate(BaseModel):
     taux_horaire: float = 0
     taux_piece: float = 0
     type_taux: str = "HORAIRE"
+    statut: Optional[str] = "ACTIF"
+    actif: Optional[bool] = None
 
 class OperateurUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
@@ -100,6 +102,7 @@ class OperateurUpdate(BaseModel):
     taux_horaire: Optional[float]=None
     taux_piece: Optional[float]=None
     type_taux: Optional[str]=None
+    statut: Optional[str]=None
 
 # ── OF ────────────────────────────────────────────────────
 class OperationIn(BaseModel):
@@ -174,6 +177,11 @@ class MateriauCreate(BaseModel):
     stock_actuel: float=0; stock_minimum: float=0
     fournisseur: Optional[str]=None
     prix_unitaire: float=0.0
+    lot_enabled: bool = False
+    serial_enabled: bool = False
+    valuation_method: Optional[str] = "WAC"
+    reorder_point: Optional[float] = 0.0
+    reorder_qty: Optional[float] = 0.0
 
 class MateriauUpdate(BaseModel):
     nom:           Optional[str]   = None
@@ -181,10 +189,21 @@ class MateriauUpdate(BaseModel):
     stock_minimum: Optional[float] = None
     fournisseur:   Optional[str]   = None
     prix_unitaire: Optional[float] = None
+    lot_enabled: Optional[bool] = None
+    serial_enabled: Optional[bool] = None
+    valuation_method: Optional[str] = None
+    reorder_point: Optional[float] = None
+    reorder_qty: Optional[float] = None
 
 class MouvementCreate(BaseModel):
     materiau_id: int; of_id: Optional[int]=None
     type: str; quantite: float; motif: Optional[str]=None
+    document_type: Optional[str] = None
+    document_id: Optional[int] = None
+    reference: Optional[str] = None
+    lot_number: Optional[str] = None
+    serial_number: Optional[str] = None
+    unit_cost: Optional[float] = None
 
 # ── ACHATS ────────────────────────────────────────────────
 class DACreate(BaseModel):
@@ -225,6 +244,29 @@ class BRConfirm(BaseModel):
     quantite_recue: float
     prix_unitaire: float = 0  # Manually entered price at reception time
     notes: Optional[str] = None
+
+class InventoryRequisitionCreate(BaseModel):
+    materiau_id: Optional[int] = None
+    of_id: Optional[int] = None
+    description: str
+    objet: Optional[str] = None
+    quantite: float
+    unite: str = "pcs"
+    urgence: str = "NORMAL"
+    notes: Optional[str] = None
+    demandeur_id: Optional[int] = None
+
+class InventoryPurchaseOrderLine(BaseModel):
+    materiau_id: Optional[int] = None
+    description: str
+    quantite: float
+    unite: str = "pcs"
+
+class InventoryPurchaseOrderCreate(BaseModel):
+    fournisseur: str
+    da_id: Optional[int] = None
+    notes: Optional[str] = None
+    lignes: List[InventoryPurchaseOrderLine] = []
 
 class FACreate(BaseModel):
     # For purchase invoices (materials)
@@ -307,11 +349,15 @@ class NCCreate(BaseModel):
     type_defaut: str; description: Optional[str]=None
     gravite: str="MINEURE"; statut: str="OUVERTE"
     action_corrective: Optional[str]=None; responsable_id: Optional[int]=None
+    confirm_duplicate: bool = False
 
 class NCUpdate(BaseModel):
     statut: Optional[str]=None; gravite: Optional[str]=None
     action_corrective: Optional[str]=None
     responsable_id: Optional[int]=None; date_cloture: Optional[date]=None
+    closure_reason: Optional[str]=None
+    closure_checklist: Optional[Dict[str, Any]]=None
+    transition_note: Optional[str]=None
 
 # ── MAINTENANCE ───────────────────────────────────────────
 class MaintenanceCreate(BaseModel):

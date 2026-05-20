@@ -69,6 +69,12 @@ async function loadFilterData() {
  * Get filter configuration for a specific module
  */
 function getFilterConfig(moduleName) {
+  // Ensure FILTER_CONFIGS is defined
+  if (typeof FILTER_CONFIGS === 'undefined') {
+    console.error('[filterSetup] FATAL: FILTER_CONFIGS is not defined! Ensure filterConfigs.js is loaded before filterSetup.js');
+    return [];
+  }
+  
   const config = FILTER_CONFIGS[moduleName];
   if (!config) {
     console.warn(`[filterSetup] No filter config found for module: ${moduleName}`);
@@ -190,6 +196,7 @@ async function initializeAllFilters() {
   setupModuleFilter('fa', 'filter-bar-fa', loadFA);
 
   // MANAGEMENT Filters  
+  setupModuleFilter('inventory', 'filter-bar-inventory', loadInventory);
   setupModuleFilter('materials', 'filter-bar-materials', loadMaterials);
   setupModuleFilter('products', 'filter-bar-products', loadProducts);
   setupModuleFilter('clients', 'filter-bar-clients', loadClients);
@@ -220,11 +227,23 @@ async function initializeAllFilters() {
 /**
  * Auto-initialize filters when page is ready
  */
+function startFilterInitialization() {
+  // Check if FILTER_CONFIGS is available
+  if (typeof FILTER_CONFIGS === 'undefined') {
+    console.warn('[filterSetup] FILTER_CONFIGS not yet available, retrying in 100ms...');
+    setTimeout(startFilterInitialization, 100);
+    return;
+  }
+  
+  console.log('[filterSetup] ✓ FILTER_CONFIGS is available, initializing filters...');
+  initializeAllFilters();
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initializeAllFilters);
+  document.addEventListener('DOMContentLoaded', startFilterInitialization);
 } else {
   // DOM is already ready
-  initializeAllFilters();
+  startFilterInitialization();
 }
 
 console.log('[filterSetup.js] ✓ Filter setup script loaded');

@@ -119,10 +119,13 @@ def create_materiau(data: MateriauCreate, request: Request,
         data.code = f"MAT-{str(n).zfill(3)}"
 
     mid = exe(db, """
-        INSERT INTO materiaux (code,nom,unite,stock_actuel,stock_minimum,fournisseur,prix_unitaire)
-        VALUES (%s,%s,%s,%s,%s,%s,%s)
+                INSERT INTO materiaux (code,nom,unite,stock_actuel,stock_minimum,fournisseur,prix_unitaire,
+                                                             lot_enabled, serial_enabled, valuation_method, reorder_point, reorder_qty)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (data.code, data.nom, data.unite, data.stock_actuel,
-          data.stock_minimum, data.fournisseur, data.prix_unitaire))
+                    data.stock_minimum, data.fournisseur, data.prix_unitaire,
+                    bool(data.lot_enabled), bool(data.serial_enabled), data.valuation_method,
+                    float(data.reorder_point or 0), float(data.reorder_qty or 0)))
 
     log_activity(
         db,
@@ -155,9 +158,24 @@ def mouvement_stock(data: MouvementCreate, request: Request,
     exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, data.materiau_id))
     exe(db, """
         INSERT INTO mouvements_stock
-            (materiau_id,of_id,type,quantite,stock_avant,stock_apres,motif)
-        VALUES (%s,%s,%s,%s,%s,%s,%s)
-    """, (data.materiau_id, data.of_id, data.type, data.quantite, avant, apres, data.motif))
+            (materiau_id,of_id,type,quantite,stock_avant,stock_apres,motif,
+             document_type,document_id,reference,lot_number,serial_number,unit_cost)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (
+        data.materiau_id,
+        data.of_id,
+        data.type,
+        data.quantite,
+        avant,
+        apres,
+        data.motif,
+        data.document_type,
+        data.document_id,
+        data.reference,
+        data.lot_number,
+        data.serial_number,
+        data.unit_cost,
+    ))
 
     log_activity(
         db,
