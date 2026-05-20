@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from database import get_db, q, serialize
-from auth import require_any_role, get_pdf_user
+from auth import require_any_role, get_pdf_user, can_print_sensitive_documents
 from datetime import datetime
 import io
 import logging
@@ -25,6 +25,8 @@ router = APIRouter(prefix="/api/of", tags=["fiche"])
 
 @router.get("/{of_id}/fiche")
 def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    if not can_print_sensitive_documents(user):
+        raise HTTPException(403, "Accès réservé")
     of = q(db, """
         SELECT o.*, p.nom produit_nom, p.code produit_code,
                p.prix_vente_ht,

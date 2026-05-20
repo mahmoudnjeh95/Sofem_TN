@@ -1486,7 +1486,7 @@
       <div class="fg"><label>Nom *</label><input type="text" id="prod-nom"></div>
       <div class="row2">
         <div class="fg"><label>Unité</label><input type="text" id="prod-unite" value="pcs"></div>
-        <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
+        <div class="fg" id="prod-price-wrap"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
       </div>
       <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
     </div>
@@ -1675,7 +1675,7 @@
       <div class="row2">
         <div class="fg"><label>Unité</label>
           <input type="text" id="prod-edit-unite" value="pcs"></div>
-        <div class="fg"><label>Prix Vente HT (DT/unité)</label>
+        <div class="fg" id="prod-edit-price-wrap"><label>Prix Vente HT (DT/unité)</label>
           <input type="number" id="prod-edit-prix" step="0.001" value="0"></div>
       </div>
       <div class="fg"><label>Description</label>

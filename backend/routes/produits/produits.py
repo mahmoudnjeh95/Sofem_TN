@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 import logging
 from database import get_db, q, exe, serialize, log_activity, log_price_change
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, can_view_pricing
 from models import ProduitCreate, ProduitUpdate
 
 logger = logging.getLogger("sofem-mes")
@@ -25,7 +25,7 @@ def next_code(db) -> str:
 
 
 @router.get("", dependencies=[Depends(require_any_role)])
-def list_produits(db=Depends(get_db)):
+def list_produits(user=Depends(get_current_user), db=Depends(get_db)):
     prods = q(db, "SELECT * FROM produits ORDER BY nom")
     for p in prods:
         p["bom"] = q(db, """
@@ -33,11 +33,13 @@ def list_produits(db=Depends(get_db)):
             FROM bom b JOIN materiaux m ON m.id = b.materiau_id
             WHERE b.produit_id = %s ORDER BY m.nom
         """, (p["id"],))
+        if not can_view_pricing(user):
+            p["prix_vente_ht"] = None
     return serialize(prods)
 
 
 @router.get("/{pid}", dependencies=[Depends(require_any_role)])
-def get_produit(pid: int, db=Depends(get_db)):
+def get_produit(pid: int, user=Depends(get_current_user), db=Depends(get_db)):
     p = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not p: raise HTTPException(404, "Produit introuvable")
     p["bom"] = q(db, """
@@ -46,6 +48,8 @@ def get_produit(pid: int, db=Depends(get_db)):
         FROM bom b JOIN materiaux m ON m.id = b.materiau_id
         WHERE b.produit_id = %s ORDER BY m.nom
     """, (pid,))
+    if not can_view_pricing(user):
+        p["prix_vente_ht"] = None
     return serialize(p)
 
 
@@ -153,8 +157,10 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
 
 
 @router.get("/{pid}/prix-historique", dependencies=[Depends(require_any_role)])
-def get_prix_historique_produit(pid: int, db=Depends(get_db)):
+def get_prix_historique_produit(pid: int, user=Depends(get_current_user), db=Depends(get_db)):
     """Get price change history for a product."""
+    if not can_view_pricing(user):
+        raise HTTPException(403, "Accès réservé")
     prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit non trouvé")

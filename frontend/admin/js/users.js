@@ -7,7 +7,7 @@ async function loadUsers() {
     ]);
     
     $('users-tb').innerHTML = (users||[]).length===0 ? empty(7) : users.map(u => {
-      const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator'}[u.role]||'b-draft';
+      const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator',CHEF_ATELIER:'b-approved'}[u.role]||'b-draft';
       const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
       const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
       
@@ -70,6 +70,7 @@ async function editUserModal(userId) {
           <select id="edit-usr-role" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
             <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>🔐 ADMIN - Administrateur</option>
             <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>📋 MANAGER - Responsable</option>
+            <option value="CHEF_ATELIER" ${user.role === 'CHEF_ATELIER' ? 'selected' : ''}>🏭 CHEF_ATELIER - Chef Atelier</option>
             <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
           </select>
         </div>
