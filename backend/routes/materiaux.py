@@ -332,8 +332,8 @@ def get_prix_historique(mat_id: int, db=Depends(get_db)):
 
 
 @router.delete("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
-def deactivate_materiau(mat_id: int, data: DeactivateRequest,
-                        request: Request, user=Depends(get_current_user),
+def deactivate_materiau(mat_id: int, data: DeactivateRequest = None,
+                        request: Request = None, user=Depends(get_current_user),
                         db=Depends(get_db)):
     """
     ISO 9001 — materiaux are never physically deleted.
@@ -352,14 +352,31 @@ def deactivate_materiau(mat_id: int, data: DeactivateRequest,
         raise HTTPException(400,
             f"Matériau utilisé dans {active['n']} OF(s) actif(s) — impossible de désactiver")
 
+    reason_text = data.reason if data else None
+
     soft_delete(
         db,
         table         = "materiaux",
         record_id     = mat_id,
         user_id       = user.get("id"),
         user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-        reason        = data.reason,
+        reason        = reason_text or '',
         entity_type   = "MATERIAU",
         entity_numero = mat.get("code"),
     )
+
+    # Explicit structured activity log for deactivation (ISO 9001)
+    log_activity(
+        db,
+        action        = 'DELETE',
+        entity_type   = 'MATERIAU',
+        entity_id     = mat_id,
+        entity_numero = mat.get('code'),
+        user_id       = user.get('id'),
+        user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+        reason        = reason_text,
+        changes_summary = f"Matériau {mat.get('code')} désactivé",
+        ip_address    = request.client.host if request and request.client else None,
+    )
+
     return {"message": f"Matériau {mat.get('code')} désactivé"}
