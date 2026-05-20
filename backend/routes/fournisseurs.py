@@ -14,6 +14,19 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/fournisseurs", tags=["fournisseurs"])
 
+SUPPLIER_DB_FIELDS = {
+    "code",
+    "nom",
+    "contact",
+    "telephone",
+    "email",
+    "adresse",
+    "ville",
+    "matricule_fiscal",
+    "statut",
+    "notes",
+}
+
 
 @router.get("")
 def list_fournisseurs(conn=Depends(get_db)):
@@ -57,11 +70,15 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
     if not data.code:
         count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", fetch_one=True)["c"]
         data.code = f"FOURN-{count+1:04d}"
+    payload = data.dict(exclude_none=True)
+    payload.pop("pays", None)
+    payload = {k: v for k, v in payload.items() if k in SUPPLIER_DB_FIELDS}
+    columns = ",".join(payload.keys())
+    placeholders = ",".join(["%s"] * len(payload))
     fid = exe(conn, """
-        INSERT INTO fournisseurs (code,nom,contact,telephone,email,adresse,ville,pays,matricule_fiscal,statut,notes)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (data.code, data.nom, data.contact, data.telephone, data.email,
-          data.adresse, data.ville, data.pays, data.matricule_fiscal, data.statut, data.notes))
+        INSERT INTO fournisseurs ({columns})
+        VALUES ({placeholders})
+    """.format(columns=columns, placeholders=placeholders), tuple(payload.values()))
     return {"id": fid, "message": "Fournisseur créé"}
 
 
@@ -70,6 +87,8 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
 def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
+        if f not in SUPPLIER_DB_FIELDS:
+            continue
         fields.append(f"{f}=%s")
         vals.append(v)
     if not fields:
