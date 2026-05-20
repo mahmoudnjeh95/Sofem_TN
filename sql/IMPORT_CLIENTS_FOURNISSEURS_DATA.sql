@@ -10,11 +10,11 @@
 -- ──────────────────────────────────────────────────────────────────────────
 
 -- Update existing clients: append 'CLT-00test' to code
-UPDATE clients SET code = CONCAT(code, '-CLT-00test') 
+UPDATE clients SET code = CONCAT(code, 'CLT-00test') 
   WHERE code IS NOT NULL AND code != '';
 
 -- Update existing fournisseurs: append 'FOUR-00test' to code
-UPDATE fournisseurs SET code = CONCAT(code, '-FOUR-00test') 
+UPDATE fournisseurs SET code = CONCAT(code, 'FOUR-00test') 
   WHERE code IS NOT NULL AND code != '';
 
 -- ──────────────────────────────────────────────────────────────────────────

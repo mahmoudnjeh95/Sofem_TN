@@ -36,8 +36,21 @@ def next_code(db) -> str:
 def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """List clients. By default only active ones. Pass ?show_inactive=true for all."""
     if show_inactive:
-        return serialize(q(db, "SELECT * FROM clients ORDER BY actif DESC, nom"))
-    return serialize(q(db, "SELECT * FROM clients WHERE actif=TRUE ORDER BY nom"))
+        return serialize(q(db, """
+            SELECT *
+            FROM clients
+            ORDER BY
+              COALESCE(NULLIF(REGEXP_REPLACE(code, '\\D', '', 'g'), '')::int, 999999),
+              nom
+        """))
+    return serialize(q(db, """
+        SELECT *
+        FROM clients
+        WHERE actif=TRUE
+        ORDER BY
+          COALESCE(NULLIF(REGEXP_REPLACE(code, '\\D', '', 'g'), '')::int, 999999),
+          nom
+    """))
 
 
 @router.get("/{cid}", dependencies=[Depends(require_any_role)])

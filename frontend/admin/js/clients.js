@@ -33,6 +33,15 @@ async function loadClients(queryString = '') {
       // default: show only active
       clients = clients.filter(c => c.actif);
     }
+
+    // Remove accidental duplicates from the rendered list
+    const seenClientKeys = new Set();
+    clients = clients.filter(c => {
+      const key = (c.code || '').trim() || `id:${c.id}`;
+      if (seenClientKeys.has(key)) return false;
+      seenClientKeys.add(key);
+      return true;
+    });
     
     // Sort by code (CLT-001, CLT-002, etc.)
     clients.sort((a, b) => {
