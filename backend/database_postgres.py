@@ -435,14 +435,18 @@ def log_id_allocation(db, doc_type: str, doc_id: int, doc_numero: str, action: s
     except Exception as e:
         logger.warning(f"Could not log ID allocation: {e}")
 
-def soft_delete(db, table: str, record_id: int, reason: str = ""):
+def soft_delete(db, table: str, record_id: int, reason: str = "", **kwargs):
     """
     Soft delete: mark as inactive/deleted instead of removing
     Never physically deletes for audit trail
+
+    Accepts extra keyword args for richer audit logging (user_id, user_nom,
+    entity_type, entity_numero, etc.) and will include them in the
+    structured `log_activity` call when provided.
     """
     # Try 'actif', 'statut', or 'is_deleted' columns
     columns_to_try = ['actif', 'statut', 'is_deleted']
-    
+
     for col in columns_to_try:
         try:
             if col == 'is_deleted':
@@ -451,13 +455,40 @@ def soft_delete(db, table: str, record_id: int, reason: str = ""):
                 query = f"UPDATE {table} SET {col} = FALSE WHERE id = %s"
             elif col == 'statut':
                 query = f"UPDATE {table} SET {col} = 'DELETED' WHERE id = %s"
-            
+
             exe(db, query, (record_id,))
-            log_activity(db, f"Soft deleted {table} #{record_id}: {reason}", record_id)
+
+            # Build structured audit log parameters
+            log_kwargs = {
+                'action': kwargs.get('action', 'DELETE'),
+                'entity_type': kwargs.get('entity_type', table.upper()),
+                'entity_id': record_id,
+                'entity_numero': kwargs.get('entity_numero'),
+                'user_id': kwargs.get('user_id'),
+                'user_nom': kwargs.get('user_nom'),
+                'user_email': kwargs.get('user_email'),
+                'user_role': kwargs.get('user_role'),
+                'ip_address': kwargs.get('ip_address'),
+                'old_value': kwargs.get('old_value'),
+                'new_value': kwargs.get('new_value'),
+                'changes_summary': kwargs.get('changes_summary', f"{table} #{record_id} soft-deleted"),
+                'reason': reason or kwargs.get('reason')
+            }
+
+            # Call log_activity with structured args
+            try:
+                log_activity(db, **log_kwargs)
+            except Exception:
+                # Fallback to simple legacy logging so soft_delete is resilient
+                try:
+                    log_activity(db, f"Soft deleted {table} #{record_id}: {reason}", record_id)
+                except Exception:
+                    logger.exception("Failed to write soft_delete audit log")
+
             return True
-        except:
+        except Exception:
             continue
-    
+
     logger.warning(f"Could not soft-delete {table} #{record_id} - no deletion column found")
     return False
 
