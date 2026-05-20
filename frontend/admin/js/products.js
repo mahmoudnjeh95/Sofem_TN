@@ -121,8 +121,23 @@ async function saveEditProduit() {
 // ── BOM EDITOR ────────────────────────────────────────────
 async function openBOMEditor(prodId, prodNom) {
   _bomEditorProdId = prodId;
-  const bom = await api(`/api/produits/${prodId}/bom`) || [];
-  _bomLines = bom.map(b=>({...b}));
+  try {
+    const bom = await api(`/api/produits/${prodId}/bom`) || [];
+    let lines = [];
+    if (Array.isArray(bom)) {
+      lines = bom;
+    } else if (bom && Array.isArray(bom.bom)) {
+      // some responses might wrap the array in an object { bom: [...] }
+      lines = bom.bom;
+    } else if (bom && typeof bom === 'object') {
+      // fallback: convert object values to array
+      lines = Object.values(bom);
+    }
+    _bomLines = lines.map(b => ({ ...b }));
+  } catch (err) {
+    toast('Impossible de charger le BOM: ' + (err.message || err), 'err');
+    _bomLines = [];
+  }
   $('bom-prod-title').textContent = prodNom;
   renderBOMEditor();
   openModal('m-bom');
