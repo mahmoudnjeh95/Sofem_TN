@@ -56,6 +56,11 @@ ROLE_PERMISSIONS = {
         "quality.view", "quality.manage", "inventory.view", "inventory.manage",
         "finance.view", "finance.manage", "users.view"
     },
+    "CHEF_ATELIER": {
+        "dashboard.view", "clients.view", "products.view",
+        "production.view", "production.manage", "quality.view", "quality.manage",
+        "inventory.view"
+    },
     "SUPERVISOR": {
         "dashboard.view", "production.view", "production.manage", "quality.view", "quality.manage",
         "inventory.view", "inventory.manage"
@@ -271,7 +276,7 @@ def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_any_role(user: dict = Depends(get_current_user)) -> dict:
-    if user.get("role") not in ("ADMIN", "MANAGER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER"):
+    if user.get("role") not in ("ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER"):
         raise HTTPException(403, "Accès non autorisé")
     return user
 
@@ -280,6 +285,18 @@ def has_permission(user: dict, permission: str) -> bool:
     role = (user or {}).get("role", "USER")
     permissions = ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["USER"])
     return "*" in permissions or permission in permissions
+
+
+def is_chef_atelier(user: dict) -> bool:
+    return ((user or {}).get("role") or "").upper() == "CHEF_ATELIER"
+
+
+def can_view_pricing(user: dict) -> bool:
+    return not is_chef_atelier(user)
+
+
+def can_print_sensitive_documents(user: dict) -> bool:
+    return not is_chef_atelier(user)
 
 
 def require_permission(permission: str):

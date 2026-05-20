@@ -21,8 +21,9 @@ function orderMetric(label, value, accent = '') {
 }
 
 function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
+  const canPrintDocs = typeof canPrintSensitiveDocuments === 'function' ? canPrintSensitiveDocuments() : true;
   return `
-    ${of.statut==='COMPLETED' ? `
+    ${of.statut==='COMPLETED' && canPrintDocs ? `
       <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
         onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
         title="Fiche Résumé Production">📋 Fiche</button>
@@ -125,7 +126,6 @@ function orderCard(of) {
     </div>
   </article>`;
 }
-
 async function loadOrders() {
   $('orders-tb').innerHTML = '<div style="padding:1rem 0;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:11px">Chargement des OF...</div>';
   try {
@@ -328,6 +328,10 @@ function cancelOF(ofId, ofNumero, produitNom, statut) {
 }
 
 function printFacture(ofId, type='interne') {
+  if (typeof canPrintSensitiveDocuments === 'function' && !canPrintSensitiveDocuments()) {
+    toast('Accès réservé', 'err');
+    return;
+  }
   const token = localStorage.getItem('token');
   window.open(`/api/facture/${ofId}?type=${type}&token=${encodeURIComponent(token)}`, '_blank');
 }
@@ -341,6 +345,10 @@ function toggleAllChk(master) {
 }
 
 async function printGroupedInvoice() {
+  if (typeof canPrintSensitiveDocuments === 'function' && !canPrintSensitiveDocuments()) {
+    toast('Accès réservé', 'err');
+    return;
+  }
   const ids = [...document.querySelectorAll('.of-chk:checked')].map(c => parseInt(c.value));
   if (!ids.length) { toast('Sélectionner au moins un OF terminé', 'err'); return; }
   try {

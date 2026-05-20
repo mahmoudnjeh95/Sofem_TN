@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
+import psycopg2
 from database import get_db, q, exe, serialize, log_activity, log_price_change
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, can_view_pricing
 from models import ProduitCreate, ProduitUpdate
 
 logger = logging.getLogger("sofem-mes")
@@ -14,18 +15,26 @@ router = APIRouter(prefix="/api/produits", tags=["produits"])
 
 
 def next_code(db) -> str:
-    rows = q(db, "SELECT code FROM produits WHERE code LIKE 'SOFEM-%' ORDER BY id DESC LIMIT 1")
-    last = 0
-    if rows:
-        try:
-            last = int(rows[0]["code"].split("-")[-1])
-        except (ValueError, IndexError) as e:
-            logger.warning(f"Failed to parse product code: {e}")
-    return f"SOFEM-{str(last+1).zfill(3)}"
+    row = q(db, """
+        SELECT COALESCE(
+            MAX(
+                CASE
+                    WHEN split_part(code, '-', 2) ~ '^[0-9]+$'
+                    THEN CAST(split_part(code, '-', 2) AS INTEGER)
+                    ELSE NULL
+                END
+            ),
+            0
+        ) AS last_num
+        FROM produits
+        WHERE code LIKE 'SOFEM-%'
+    """, fetch_one=True)
+    last_num = int(row["last_num"] or 0) if row else 0
+    return f"SOFEM-{str(last_num + 1).zfill(3)}"
 
 
 @router.get("", dependencies=[Depends(require_any_role)])
-def list_produits(db=Depends(get_db)):
+def list_produits(user=Depends(get_current_user), db=Depends(get_db)):
     prods = q(db, "SELECT * FROM produits ORDER BY nom")
     for p in prods:
         p["bom"] = q(db, """
@@ -33,11 +42,13 @@ def list_produits(db=Depends(get_db)):
             FROM bom b JOIN materiaux m ON m.id = b.materiau_id
             WHERE b.produit_id = %s ORDER BY m.nom
         """, (p["id"],))
+        if not can_view_pricing(user):
+            p["prix_vente_ht"] = None
     return serialize(prods)
 
 
 @router.get("/{pid}", dependencies=[Depends(require_any_role)])
-def get_produit(pid: int, db=Depends(get_db)):
+def get_produit(pid: int, user=Depends(get_current_user), db=Depends(get_db)):
     p = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not p: raise HTTPException(404, "Produit introuvable")
     p["bom"] = q(db, """
@@ -46,16 +57,24 @@ def get_produit(pid: int, db=Depends(get_db)):
         FROM bom b JOIN materiaux m ON m.id = b.materiau_id
         WHERE b.produit_id = %s ORDER BY m.nom
     """, (pid,))
+    if not can_view_pricing(user):
+        p["prix_vente_ht"] = None
     return serialize(p)
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_produit(data: ProduitCreate, db=Depends(get_db)):
-    code = next_code(db)
-    pid = exe(db,
-        "INSERT INTO produits (code,nom,description,prix_vente_ht) VALUES (%s,%s,%s,%s)",
-        (code, data.nom, data.description, data.prix_vente_ht))
-    return {"id": pid, "code": code, "message": f"Produit créé — {code}"}
+    for attempt in range(5):
+        code = next_code(db)
+        try:
+            pid = exe(db,
+                "INSERT INTO produits (code,nom,description,prix_vente_ht) VALUES (%s,%s,%s,%s)",
+                (code, data.nom, data.description, data.prix_vente_ht))
+            return {"id": pid, "code": code, "message": f"Produit créé — {code}"}
+        except psycopg2.errors.UniqueViolation:
+            logger.warning("Product code collision while creating %s, retrying (%s/5)", data.nom, attempt + 1)
+            if attempt == 4:
+                raise HTTPException(409, "Impossible de générer un code produit unique, veuillez réessayer")
 
 
 @router.put("/{pid}", dependencies=[Depends(require_manager_or_admin)])
@@ -153,8 +172,10 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
 
 
 @router.get("/{pid}/prix-historique", dependencies=[Depends(require_any_role)])
-def get_prix_historique_produit(pid: int, db=Depends(get_db)):
+def get_prix_historique_produit(pid: int, user=Depends(get_current_user), db=Depends(get_db)):
     """Get price change history for a product."""
+    if not can_view_pricing(user):
+        raise HTTPException(403, "Accès réservé")
     prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit non trouvé")
