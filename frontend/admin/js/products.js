@@ -23,8 +23,14 @@ async function loadProducts(queryString = '') {
     }
 
     // Next code preview
-    const sofem = list.filter(p=>p.code.startsWith('SOFEM-')).sort((a,b)=>b.code.localeCompare(a.code));
-    const nextNum = sofem.length ? parseInt(sofem[0].code.split('-')[1]||0)+1 : 1;
+    const sofem = list
+      .filter(p => typeof p.code === 'string' && p.code.startsWith('SOFEM-'))
+      .map(p => ({
+        code: p.code,
+        num: parseInt((p.code.split('-')[1] || '0'), 10) || 0
+      }))
+      .sort((a, b) => b.num - a.num);
+    const nextNum = sofem.length ? sofem[0].num + 1 : 1;
     if ($('prod-code-preview')) $('prod-code-preview').textContent = `SOFEM-${String(nextNum).padStart(3,'0')}`;
 
     const showPricing = typeof canSeePricing === 'function' ? canSeePricing() : true;
