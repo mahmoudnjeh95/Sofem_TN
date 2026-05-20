@@ -1,4 +1,10 @@
+let _clientsLoadingInProgress = false;
+
 async function loadClients(queryString = '') {
+  // Prevent duplicate simultaneous loads
+  if (_clientsLoadingInProgress) return;
+  _clientsLoadingInProgress = true;
+  
   try {
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
@@ -28,6 +34,16 @@ async function loadClients(queryString = '') {
       clients = clients.filter(c => c.actif);
     }
     
+    // Sort by code (CLT-001, CLT-002, etc.)
+    clients.sort((a, b) => {
+      const codeA = (a.code || '').toLowerCase();
+      const codeB = (b.code || '').toLowerCase();
+      // Extract number from CLT-XXX format
+      const numA = parseInt(codeA.replace(/\D/g, '')) || 0;
+      const numB = parseInt(codeB.replace(/\D/g, '')) || 0;
+      return numA - numB;
+    });
+    
     $('clients-tb').innerHTML = clients.length === 0 ? empty(7) : clients.map(c => `<tr>
       <td><span class="of-num">${c.code}</span></td>
       <td><strong>${c.nom}</strong></td>
@@ -38,7 +54,11 @@ async function loadClients(queryString = '') {
       <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})">✕</button></td>
     </tr>`).join('');
-  } catch(e) { toast('Erreur clients: ' + e.message, 'err'); }
+  } catch(e) { 
+    toast('Erreur clients: ' + e.message, 'err'); 
+  } finally {
+    _clientsLoadingInProgress = false;
+  }
 }
 
 async function saveClient() {
