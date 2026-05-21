@@ -157,6 +157,11 @@ const RBAC_CONFIG = {
     label: 'Opérateur',
     pages: ['dashboard', 'operator_dashboard']
   }
+  ,
+  CUSTOM: {
+    label: 'Custom Role',
+    pages: []
+  }
 };
 
 /**

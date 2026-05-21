@@ -71,6 +71,7 @@ async function editUserModal(userId) {
             <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>🔐 ADMIN - Administrateur</option>
             <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>📋 MANAGER - Responsable</option>
             <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
+            <option value="CUSTOM" ${user.role === 'CUSTOM' ? 'selected' : ''}>⭐ CUSTOM - Custom Role</option>
           </select>
         </div>
 

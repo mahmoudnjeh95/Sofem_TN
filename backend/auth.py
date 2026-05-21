@@ -65,6 +65,7 @@ ROLE_PERMISSIONS = {
     "FINANCE": {"dashboard.view", "finance.view", "finance.manage", "purchasing.view"},
     "OPERATOR": {"dashboard.view", "production.view", "production.manage"},
     "USER": {"dashboard.view"},
+    "CUSTOM": set(),
 }
 
 
@@ -271,7 +272,7 @@ def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_any_role(user: dict = Depends(get_current_user)) -> dict:
-    if user.get("role") not in ("ADMIN", "MANAGER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER"):
+    if user.get("role") not in ("ADMIN", "MANAGER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER", "CUSTOM"):
         raise HTTPException(403, "Accès non autorisé")
     return user
 
@@ -301,6 +302,7 @@ RBAC_ROLES = {
     "QUALITY_MANAGER": {"label": "Chef Qualité", "level": 3},
     "FINANCE": {"label": "Finance", "level": 3},
     "OPERATOR": {"label": "Opérateur", "level": 1},
+    "CUSTOM": {"label": "Custom Role", "level": 2},
 }
 
 
