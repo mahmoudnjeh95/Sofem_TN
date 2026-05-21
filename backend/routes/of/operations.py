@@ -63,6 +63,16 @@ def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
 def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      user=Depends(require_any_role), db=Depends(get_db)):
     op = _get_op(db, of_id, op_id)
+
+    if user and user.get("role") == "OPERATOR":
+        operateur_id = user.get("operateur_id")
+        if not operateur_id:
+            raise HTTPException(403, "Opérateur non associé au compte")
+        linked = q(db, "SELECT 1 FROM op_operateurs WHERE of_operation_id=%s AND operateur_id=%s LIMIT 1",
+                   (op_id, operateur_id), fetch_one=True)
+        if not linked:
+            raise HTTPException(403, "Accès refusé pour cette opération")
+
     fields, params = [], []
 
     if data.operation_nom is not None: fields.append("nom=%s"); params.append(data.operation_nom)

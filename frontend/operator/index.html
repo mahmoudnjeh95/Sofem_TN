@@ -49,12 +49,9 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .of-qty{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
 .badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:8px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;font-weight:600;text-transform:uppercase}
 .b-urgent{background:rgba(212,43,43,.2);color:#F87171}.b-high{background:rgba(245,166,35,.2);color:var(--accent)}.b-normal{background:rgba(59,130,246,.2);color:#60A5FA}.b-low{background:rgba(107,114,128,.2);color:var(--muted)}.b-completed{background:rgba(34,197,94,.15);color:var(--green)}.b-inprogress{background:var(--red-g);color:#F87171}.b-draft{background:rgba(107,114,128,.15);color:var(--muted)}
-/* Stage steps */
-.stages{display:flex;align-items:center;gap:0;width:100%}
-.stage-step{flex:1;position:relative}
-.stage-step::after{content:'';position:absolute;right:0;top:50%;transform:translateY(-50%);width:1px;height:60%;background:var(--border)}
-.stage-step:last-child::after{display:none}
-.stage-btn{width:100%;padding:.85rem .35rem;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;background:transparent;cursor:pointer;transition:background .15s;border-radius:6px}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;width:100%}
+.stage-step{position:relative}
+.stage-btn{width:100%;height:100%;padding:.9rem .55rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--border);background:var(--bg3);cursor:pointer;transition:transform .15s, background .15s, border-color .15s;border-radius:8px;min-height:112px}
 .stage-btn:hover:not(:disabled){background:rgba(255,255,255,.04)}
 .stage-btn:disabled{cursor:default}
 .stage-icon{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid transparent;margin:0 auto;transition:all .2s}
@@ -210,8 +207,6 @@ const toast = (msg, type='ok') => {
   setTimeout(()=>t.classList.remove('show'), 3000);
 };
 
-const STAGES = ['AutoCAD','Découpage','Pliage','Soudage','Ponçage'];
-
 async function api(path, opts={}) {
   const currentToken = localStorage.getItem('token');
   if (!currentToken) { logout(); return null; }
@@ -267,29 +262,41 @@ function renderOFCard(of, showActions=true) {
   const deadline = of.date_echeance;
   const diff = deadline ? (new Date(deadline) - new Date()) / 86400000 : 99;
   const dc = diff < 0 ? 'color:var(--red)' : diff < 3 ? 'color:var(--accent)' : 'color:var(--muted)';
-  const stepsData = (of.operations || of.etapes || []).map(op => ({
-    id: op.id || op.op_id || op.operation_id || null,
-    name: op.operation_nom || op.nom || op.etape || '',
-    statut: op.statut || 'PENDING'
-  }));
+  const stepsData = (of.operations || of.etapes || [])
+    .slice()
+    .sort((a, b) => (Number(a.ordre || a.order || 0) - Number(b.ordre || b.order || 0)) || Number(a.id || 0) - Number(b.id || 0))
+    .map((op, index) => ({
+      id: op.id || op.op_id || op.operation_id || null,
+      ordre: Number(op.ordre || op.order || index + 1),
+      name: op.operation_nom || op.nom || op.etape || `Étape ${index + 1}`,
+      statut: op.statut || 'PENDING',
+      operateurIds: String(op.operateur_ids || '')
+        .split(',')
+        .map(v => parseInt(v, 10))
+        .filter(Number.isFinite)
+    }));
 
-  const stages = STAGES.map(s => {
-    const e = stepsData.find(x => String(x.name || '').toLowerCase() === String(s).toLowerCase());
-    const opId = e ? e.id : null;
-    const st = e ? e.statut : 'PENDING';
+  const stages = stepsData.length
+    ? stepsData.map((step) => {
+    const opId = step.id;
+    const st = step.statut;
     const cls = st==='COMPLETED' ? 'done' : st==='IN_PROGRESS' ? 'active' : 'pending';
     const icon = st==='COMPLETED' ? '✓' : st==='IN_PROGRESS' ? '⬛' : '○';
-    const canAdvance = showActions && (st==='PENDING'||st==='IN_PROGRESS') && of.statut!=='COMPLETED';
+    const canAdvance = showActions && (st==='PENDING'||st==='IN_PROGRESS') && of.statut!=='COMPLETED' && (
+      userRole !== 'OPERATOR' || !operateur_id || step.operateurIds.includes(operateur_id)
+    );
     const actionLbl = st==='PENDING' ? 'DÉMARRER' : st==='IN_PROGRESS' ? 'TERMINER' : '';
 
     return `<div class="stage-step">
-      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''} onclick="${canAdvance && opId ? `advEtape(${of.id},${opId},${JSON.stringify(s)},${JSON.stringify(st)})` : ''}" title="${s}">
+      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''} onclick="${canAdvance && opId ? `advEtape(${of.id},${opId},${JSON.stringify(step.name)},${JSON.stringify(st)})` : ''}" title="${step.name}">
         <div class="stage-icon ${cls}">${icon}</div>
-        <div class="stage-lbl">${s}</div>
+        <div class="stage-lbl">${escHtml(step.name)}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)">#${step.ordre}</div>
         ${canAdvance&&actionLbl?`<div class="stage-action">${actionLbl}</div>`:''}
       </button>
     </div>`;
-  }).join('');
+    }).join('')
+    : `<div class="empty" style="grid-column:1/-1">Aucune opération définie pour cet OF</div>`;
 
   return `<div class="of-card">
     <div class="of-card-top">
