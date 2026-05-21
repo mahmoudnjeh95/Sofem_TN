@@ -159,7 +159,8 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     ofs = q(db, sql, params)
 
     if not ofs:
-        return serialize(ofs)
+        # Ensure consistent JSON shape for empty results: return an empty list
+        return []
 
     # ── Batch-fetch all operations in ONE query (eliminates N+1) ──
     of_ids = [of["id"] for of in ofs]
@@ -190,7 +191,13 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     for of in ofs:
         of["operations"] = ops_by_of.get(of["id"], [])
 
-    return serialize(ofs)
+    # Serialize results and guarantee we always return a JSON array
+    serialized = serialize(ofs)
+    if serialized is None:
+        return []
+    if isinstance(serialized, dict):
+        return [serialized]
+    return serialized
 
 
 # ── GET single OF ─────────────────────────────────────────
