@@ -272,7 +272,8 @@ def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_any_role(user: dict = Depends(get_current_user)) -> dict:
-    if user.get("role") not in ("ADMIN", "MANAGER", "OPERATOR", "SUPERVISOR", "QUALITY", "PURCHASE", "FINANCE", "USER", "CUSTOM"):
+    allowed_roles = set(RBAC_ROLES.keys()) | {"QUALITY", "PURCHASE", "USER"}
+    if user.get("role") not in allowed_roles:
         raise HTTPException(403, "Accès non autorisé")
     return user
 
