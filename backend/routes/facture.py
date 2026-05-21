@@ -235,9 +235,9 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     icol("OF",of["numero"],f"Créé: {str(of.get('created_at',''))[:10]}",15*mm)
     icol("Produit",of["produit_nom"],f"Code: {of.get('produit_code','—')}\nAtelier: {of.get('atelier','—')}",75*mm)
-    bl_ids_label = ", ".join([str(b.get("id")) for b in of.get("bls", []) if b.get("id")]) if of.get("bls") else "—"
+    # Prefer showing BL numbers only (user-visible), not internal DB IDs
     bl_nums_label = ", ".join([b.get("numero", "—") for b in of.get("bls", [])]) if of.get("bls") else "—"
-    icol("BL ID", bl_ids_label, f"BL N°: {bl_nums_label}\nBL lié(s): {len(of.get('bls') or [])}",145*mm)
+    icol("BL N°", bl_nums_label, f"BL lié(s): {len(of.get('bls') or [])}",145*mm)
 
     # KPIs
     y_kpi = y - 18*mm
@@ -456,8 +456,8 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold",9); c.drawString(20*mm,y_cur,"BONS DE LIVRAISON LIÉS")
     y_cur -= 8*mm
     c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
-    for i,h in enumerate(["N° OF","BL ID","N° BL"]):
-        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7.5); c.drawString([15*mm,90*mm,130*mm][i]+2*mm,y_cur-3*mm,h)
+    for i,h in enumerate(["N° OF","N° BL"]):
+        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7.5); c.drawString([15*mm,130*mm][i]+2*mm,y_cur-3*mm,h)
     y_cur -= 6*mm
     for idx,of in enumerate(ofs):
         bls = of.get("bls") or []
@@ -467,8 +467,7 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
         if idx % 2 == 0:
             c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
         c.setFillColor(RED); c.setFont("Helvetica-Bold",8); c.drawString(17*mm,y_cur+2.5*mm,str(of.get("numero","—")))
-        c.setFillColor(DARK); c.setFont("Helvetica",8); c.drawString(92*mm,y_cur+2.5*mm,", ".join([str(b.get("id")) for b in bls if b.get("id")])[:18])
-        c.drawString(132*mm,y_cur+2.5*mm,bl_label[:30])
+        c.setFillColor(DARK); c.setFont("Helvetica",8); c.drawString(132*mm,y_cur+2.5*mm,bl_label[:30])
         c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
 
     # Totals
