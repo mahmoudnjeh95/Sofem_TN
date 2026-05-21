@@ -173,7 +173,7 @@ def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
 
 
 # ── MATERIALS: For current task ────────────────────────────
-@router.get("/{opId}/material-status", dependencies=[Depends(require_any_role)])
+@router.get("/{opId}/material-status", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
 def get_operator_materials(opId: int, db=Depends(get_db)):
     """
     Materials needed for operator's current task (most urgent)
@@ -220,7 +220,7 @@ def get_operator_materials(opId: int, db=Depends(get_db)):
 
 
 # ── MESSAGES: Task comments and communications ─────────────
-@router.get("/{opId}/messages", dependencies=[Depends(require_any_role)])
+@router.get("/{opId}/messages", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
 def get_operator_messages(opId: int, db=Depends(get_db)):
     """
     Recent comments, messages, and task handover notes from audit log
