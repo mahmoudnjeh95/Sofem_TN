@@ -257,7 +257,7 @@ def get_operator_messages(opId: int, db=Depends(get_db)):
 
 
 # ── POST MESSAGE: Operator can send messages/requests ──────
-@router.post("/{opId}/message", dependencies=[Depends(require_any_role)])
+@router.post("/{opId}/message", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
 def post_operator_message(opId: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """
     Operator sends message: help request, issue report, etc.
