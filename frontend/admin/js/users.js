@@ -30,6 +30,21 @@ async function loadUsers() {
   } catch(e) { toast('Erreur users: '+e.message,'err'); }
 }
 
+// Fetch available roles from backend and populate role selects
+async function loadRoles(selectedRole = null) {
+  try {
+    const roles = await api('/api/auth/roles');
+    if (!roles) return;
+    // Build options sorted by level desc
+    const sorted = Object.entries(roles).sort((a,b) => (b[1].level||0)-(a[1].level||0));
+    const opts = sorted.map(([k,v]) => `<option value="${k}" ${k===selectedRole? 'selected' : ''}>${v.label ? v.label : k} (${k})</option>`).join('');
+    const editSel = $('edit-usr-role');
+    const createSel = $('usr-role');
+    if (editSel) editSel.innerHTML = opts;
+    if (createSel) createSel.innerHTML = opts;
+  } catch(e) { console.warn('loadRoles error', e); }
+}
+
 async function editUserModal(userId) {
   try {
     // Fetch user details
@@ -39,6 +54,8 @@ async function editUserModal(userId) {
     window._currentEditUser = user;
     
     const optypes = await api('/api/operation-types');
+    // Populate role select dynamically
+    await loadRoles(user.role);
     
     // Parse operations_ids if exists
     const user_ops = user.operations_ids ? user.operations_ids.split(',').map(o => parseInt(o)) : [];
@@ -67,12 +84,7 @@ async function editUserModal(userId) {
         
         <div style="margin-bottom:12px">
           <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Rôle</label>
-          <select id="edit-usr-role" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-            <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>🔐 ADMIN - Administrateur</option>
-            <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>📋 MANAGER - Responsable</option>
-            <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
-            <option value="SUPERVISOR" ${user.role === 'SUPERVISOR' ? 'selected' : ''}>⭐ SUPERVISOR - Superviseur</option>
-          </select>
+          <select id="edit-usr-role" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)"></select>
         </div>
 
           <div style="margin-bottom:12px">
@@ -179,3 +191,8 @@ function showFormModal(title, content) {
   modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
   document.body.appendChild(modal);
 }
+
+// Initialize role selects on script load
+(async function initUserRoleSelects(){
+  try { await loadRoles(); } catch(e) { console.warn('initUserRoleSelects', e); }
+})();

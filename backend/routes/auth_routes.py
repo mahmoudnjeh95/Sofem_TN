@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import (
     create_token, create_mfa_challenge_token, require_admin, get_current_user,
+    RBAC_ROLES,
     hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
     generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code,
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
@@ -253,6 +254,12 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
 @router.get("/me")
 def me(user: dict = Depends(get_current_user)):
     return user
+
+
+@router.get("/roles")
+def list_roles():
+    """Return available RBAC roles (key -> label, level)."""
+    return {k: {"label": v.get("label"), "level": v.get("level", 0)} for k, v in RBAC_ROLES.items()}
 
 
 @router.get("/users", dependencies=[Depends(require_admin)])
