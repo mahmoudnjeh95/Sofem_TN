@@ -58,6 +58,7 @@ const SYSTEM_GROUPS = {
     color: 'var(--green)',
     fields: [
       { cle:'tva_rate',            label:'TVA (%)',                     type:'number', step:'0.1',   full:false },
+      { cle:'fodec_rate',          label:'FODEC (%)',                   type:'number', step:'0.1',   full:false, default: 1 },
       { cle:'timbre_montant',      label:'Montant Timbre (TND)',        type:'number', step:'0.001', full:false },
       { cle:'devise',              label:'Devise',                      type:'text',                 full:false },
       { cle:'overhead_pct',        label:'Frais généraux (%)',          type:'number', step:'0.1',   full:false },
@@ -231,7 +232,7 @@ function renderSystemeTab() {
 }
 
 function renderSystemField(f) {
-  const val = _settings[f.cle] ?? '';
+  const val = _settings[f.cle] ?? (f.default ?? '');
   const id  = `stg-${f.cle}`;
   const fullClass = f.full ? 'sfull' : '';
 

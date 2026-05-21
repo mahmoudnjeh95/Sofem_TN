@@ -87,6 +87,23 @@ def get_of_data(of_id, db):
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op2.of_id=%s
         GROUP BY op2.id ORDER BY op2.ordre""", (of_id,))
+
+    # Fetch BL references linked to this OF (usually one, but grouped invoices should carry all)
+    bl_rows = serialize(q(db, """
+        SELECT id, numero, statut, date_livraison
+        FROM bons_livraison
+        WHERE of_id = %s
+        ORDER BY id
+    """, (of_id,)))
+    if bl_rows is None:
+        bl_rows = []
+    elif isinstance(bl_rows, dict):
+        bl_rows = [bl_rows]
+    elif not isinstance(bl_rows, list):
+        bl_rows = []
+    of["bls"] = bl_rows
+    of["bl_numero"] = bl_rows[0]["numero"] if bl_rows else None
+    of["bl_ids"] = [b.get("id") for b in bl_rows if b.get("id")]
     
     return serialize(of)
 
@@ -140,6 +157,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     S_MF   = cfg.get("societe_mf",        "000000000/A/M/000")
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
     TVA_RATE = float(cfg.get("tva_rate",  19)) / 100
+    FODEC_RATE = float(cfg.get("fodec_rate", 1)) / 100
     TIMBRE_MONTANT = float(cfg.get("timbre_montant", 1.0))
     PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
 
@@ -217,7 +235,9 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     icol("OF",of["numero"],f"Créé: {str(of.get('created_at',''))[:10]}",15*mm)
     icol("Produit",of["produit_nom"],f"Code: {of.get('produit_code','—')}\nAtelier: {of.get('atelier','—')}",75*mm)
-    icol("Opérateur",of.get("operateur_nom","—"),f"Échéance: {of.get('date_echeance','—')}\nPriorité: {of.get('priorite','—')}",145*mm)
+    bl_ids_label = ", ".join([str(b.get("id")) for b in of.get("bls", []) if b.get("id")]) if of.get("bls") else "—"
+    bl_nums_label = ", ".join([b.get("numero", "—") for b in of.get("bls", [])]) if of.get("bls") else "—"
+    icol("BL ID", bl_ids_label, f"BL N°: {bl_nums_label}\nBL lié(s): {len(of.get('bls') or [])}",145*mm)
 
     # KPIs
     y_kpi = y - 18*mm
@@ -312,7 +332,10 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     lbl_sec="DÉTAIL FINANCIER" if type=="interne" else "FACTURE CLIENT"
     y_cur=sec_title(lbl_sec,y_cur)
     qty = float(of.get("quantite") or 1)
-    ht=float(of.get('prix_vente_ht') or 85.0)*qty; tva=ht*TVA_RATE; ttc=ht+tva+TIMBRE_MONTANT
+    ht=float(of.get('prix_vente_ht') or 85.0)*qty
+    fodec=ht*FODEC_RATE
+    tva=ht*TVA_RATE
+    ttc=ht+fodec+tva+TIMBRE_MONTANT
     cols_p=[15*mm,90*mm,130*mm,165*mm]
     c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
     for i,h in enumerate(["DÉSIGNATION","QTÉ","PRIX UNIT. HT","TOTAL HT"]):
@@ -327,7 +350,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     y_cur-=12*mm; bx=W-85*mm
     tva_label = f"TVA ({round(TVA_RATE*100)}%)"
-    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",DARK,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",DARK,WHITE)]:
         rh=9*mm if lbl!="TOTAL TTC" else 11*mm
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
         c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 11)
@@ -373,6 +396,7 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
     S_MF    = cfg.get("societe_mf",        "000000000/A/M/000")
     PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
     TVA_RATE  = float(cfg.get("tva_rate", 19)) / 100
+    FODEC_RATE = float(cfg.get("fodec_rate", 1)) / 100
     TIMBRE_MONTANT = float(cfg.get("timbre_montant", 1.0))
 
 
@@ -386,8 +410,9 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
     now = datetime.now().strftime("%d / %m / %Y")
     fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
     total_ht  = sum(float(of.get('prix_vente_ht') or 85.0) * float(of.get("quantite") or 1) for of in ofs)
+    total_fodec = round(total_ht * FODEC_RATE, 3)
     total_tva = round(total_ht * TVA_RATE, 3)
-    total_ttc = round(total_ht + total_tva + TIMBRE_MONTANT, 3)
+    total_ttc = round(total_ht + total_fodec + total_tva + TIMBRE_MONTANT, 3)
 
     draw_header(c,W,H,colors,"FACTURE GROUPÉE CLIENT",fac_num,now)
 
@@ -425,9 +450,30 @@ def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
         c.setFont("Helvetica-Bold",8); c.drawString(cols[4]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
         c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
 
+    # BL references section for grouped invoices
+    y_cur -= 6*mm
+    c.setFillColor(RED); c.rect(15*mm,y_cur-0.5*mm,3*mm,5*mm,fill=1,stroke=0)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",9); c.drawString(20*mm,y_cur,"BONS DE LIVRAISON LIÉS")
+    y_cur -= 8*mm
+    c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
+    for i,h in enumerate(["N° OF","BL ID","N° BL"]):
+        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7.5); c.drawString([15*mm,90*mm,130*mm][i]+2*mm,y_cur-3*mm,h)
+    y_cur -= 6*mm
+    for idx,of in enumerate(ofs):
+        bls = of.get("bls") or []
+        bl_label = ", ".join([b.get("numero", "—") for b in bls]) if bls else "—"
+        rh = 8*mm
+        y_cur -= rh
+        if idx % 2 == 0:
+            c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
+        c.setFillColor(RED); c.setFont("Helvetica-Bold",8); c.drawString(17*mm,y_cur+2.5*mm,str(of.get("numero","—")))
+        c.setFillColor(DARK); c.setFont("Helvetica",8); c.drawString(92*mm,y_cur+2.5*mm,", ".join([str(b.get("id")) for b in bls if b.get("id")])[:18])
+        c.drawString(132*mm,y_cur+2.5*mm,bl_label[:30])
+        c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
+
     # Totals
     y_cur-=14*mm; bx=W-85*mm
-    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",DARK,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",DARK,WHITE)]:
         rh=9*mm if lbl!="TOTAL TTC" else 12*mm
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
         c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 12)
