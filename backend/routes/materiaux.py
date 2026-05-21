@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 import logging
 from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document
-from auth import require_roles_decorator, get_current_user
+from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
 

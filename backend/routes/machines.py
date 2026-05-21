@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
-from auth import require_roles_decorator, get_current_user
+from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 

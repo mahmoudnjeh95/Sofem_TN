@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
-from auth import require_roles_decorator
+from auth import require_roles_decorator, require_any_role
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 

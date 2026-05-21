@@ -5,7 +5,7 @@ SMARTMOVE · Mahmoud Njeh
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_roles_decorator, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, require_manager_or_admin, get_current_user, require_any_role
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
 from datetime import date
