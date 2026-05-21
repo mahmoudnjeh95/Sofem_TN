@@ -232,17 +232,62 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
                 **result,
             }
 
-    fields, params = [], []
-    for f, v in data.dict(exclude_none=True).items():
-        fields.append(f"{f}=%s")
-        params.append(v)
-    if fields:
+    updates = data.dict(exclude_none=True)
+    if updates:
+        # If quantity changes, capture old value for logging and adjust linked BC/BR draft lines
+        old_quant = float(da.get("quantite") or 0)
+        new_quant = float(updates.get("quantite")) if updates.get("quantite") is not None else None
+
+        # Apply the update to the DA
+        fields, params = [], []
+        for f, v in updates.items():
+            fields.append(f"{f}=%s")
+            params.append(v)
         params.append(da_id)
         exe(db, f"UPDATE demandes_achat SET {','.join(fields)} WHERE id=%s", params)
-        log_activity(db, "UPDATE", "DA", da_id, da["numero"],
-                     user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                     new_value=data.dict(exclude_none=True),
-                     changes_summary=f"DA {da['numero']} mise à jour")
+
+        # If quantite changed, update related BC lines (only for editable BCs) and BR ligne commandée
+        if new_quant is not None and new_quant != old_quant:
+            try:
+                # Find BCs linked to this DA that are still DRAFT (editable)
+                bc_rows = q(db, "SELECT id, statut FROM bons_commande WHERE da_id=%s", (da_id,))
+                if isinstance(bc_rows, dict):
+                    bc_rows = [bc_rows]
+                for bc in bc_rows or []:
+                    # Only update BC lines for BC in DRAFT state
+                    if bc.get('statut') != 'DRAFT':
+                        continue
+                    # Update bc_lignes quantite for this material
+                    exe(db, "UPDATE bc_lignes SET quantite=%s WHERE bc_id=%s AND materiau_id=%s",
+                        (new_quant, bc.get('id'), da.get('materiau_id')))
+                    # Update br_lignes.quantite_commandee if a BR exists and is not yet received
+                    br_rows = q(db, "SELECT br.id, br.statut FROM bons_reception br JOIN bons_commande bc ON bc.id = br.bc_id WHERE bc.id = %s", (bc.get('id'),))
+                    if isinstance(br_rows, dict):
+                        br_rows = [br_rows]
+                    for br in br_rows or []:
+                        if br.get('statut') in ('COMPLET', 'RECU'):
+                            continue
+                        # Find bc_ligne id
+                        bc_ligne = q(db, "SELECT id FROM bc_lignes WHERE bc_id=%s AND materiau_id=%s", (bc.get('id'), da.get('materiau_id')), fetch_one=True)
+                        if bc_ligne:
+                            exe(db, "UPDATE br_lignes SET quantite_commandee=%s WHERE bc_ligne_id=%s",
+                                (new_quant, bc_ligne.get('id')))
+            except Exception as e:
+                logger.warning(f"Failed to propagate DA quantity change to BC/BR for DA {da_id}: {e}")
+
+        # Log the update with clear audit message
+        changelog = updates.copy()
+        if new_quant is not None and new_quant != old_quant:
+            changes_summary = f"DA {da['numero']} quantité: {old_quant} → {new_quant}"
+            log_activity(db, "UPDATE", "DA", da_id, da["numero"],
+                         user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                         old_value={"quantite": old_quant}, new_value={"quantite": new_quant},
+                         changes_summary=changes_summary)
+        else:
+            log_activity(db, "UPDATE", "DA", da_id, da["numero"],
+                         user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                         new_value=changelog,
+                         changes_summary=f"DA {da['numero']} mise à jour")
     return {"message": "DA mise à jour"}
 
 
