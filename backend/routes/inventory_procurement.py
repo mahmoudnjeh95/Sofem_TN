@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from auth import get_current_user, require_roles_decorator
+from auth import get_current_user, require_roles_decorator, require_manager_or_admin
 from database import exe, finalize_number, get_db, log_activity, q, serialize, temp_numero
 from models import InventoryPurchaseOrderCreate, InventoryRequisitionCreate
 
