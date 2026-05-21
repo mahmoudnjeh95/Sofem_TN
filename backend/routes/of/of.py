@@ -564,17 +564,24 @@ def update_of(of_id: int, data: OFUpdate,
 
     # Get settings BEFORE transaction (cannot use inside transaction)
     deduct_stock_enabled = get_all_settings(db).get("stock_deduction_auto", True)
-    
-    # Stock deduction ONLY on APPROVED (DRAFT→APPROVED transition)
-    # This reserves materials when OF is approved, not when it starts IN_PROGRESS
-    deduct_stock = (
+
+    # Two deduction modes supported:
+    # 1) Reservation on APPROVED (DRAFT -> APPROVED) — legacy behaviour
+    # 2) Actual stock removal on START (APPROVED -> IN_PROGRESS) — requested behaviour
+    deduct_on_approve = (
         data.statut == "APPROVED"
         and of["statut"] == "DRAFT"
         and deduct_stock_enabled
     )
+    deduct_on_start = (
+        data.statut == "IN_PROGRESS"
+        and of["statut"] == "APPROVED"
+        and deduct_stock_enabled
+    )
 
-    if deduct_stock:
-        # Read BOM BEFORE opening the transaction (reads are fine outside)
+    # Read BOM BEFORE opening the transaction if either mode is enabled
+    bom = None
+    if deduct_on_approve or deduct_on_start:
         bom = q(db, """
             SELECT ob.materiau_id, ob.quantite_planifiee AS quantite_requise,
                    m.nom, m.unite, m.stock_actuel
@@ -608,23 +615,32 @@ def update_of(of_id: int, data: OFUpdate,
                 application_module="ordres_fabrication"
             )
 
-        # 3. Deduct stock atomically with the status change (on APPROVED)
+        # 3. Deduct stock atomically with the status change (on APPROVED or on START)
         deducted_materials = []
-        if deduct_stock:
+        if bom and (deduct_on_approve or deduct_on_start):
             for b in bom:
                 try:
+                    materiau_id = b.get('materiau_id')
                     avant  = float(b.get("stock_actuel") or 0)
                     deduct = float(b.get("quantite_requise") or 0)
+
+                    # Avoid double-deduction: skip if a SORTIE movement already recorded for this OF+material
+                    exists = q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1", (of_id, materiau_id), fetch_one=True)
+                    if exists:
+                        logger.info(f"Skipping stock deduction for materiau {materiau_id} in OF {of_id}: already deducted")
+                        continue
+
                     apres  = max(0.0, avant - deduct)
                     exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                        (apres, b.get("materiau_id")))
+                        (apres, materiau_id))
+                    motif_text = (f"Réservation matériaux — OF {of.get('numero')} approuvée" if deduct_on_approve
+                                  else f"Sortie stock — OF {of.get('numero')} démarré")
                     exe(db, """
                         INSERT INTO mouvements_stock
                           (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
                         VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
-                    """, (b.get("materiau_id"), of_id, deduct, avant, apres,
-                          f"Réservation matériaux — OF {of.get('numero')} approuvée"))
-                    
+                    """, (materiau_id, of_id, deduct, avant, apres, motif_text))
+
                     # Track for summary logging
                     deducted_materials.append({
                         "materiau_nom": b.get('nom', 'Material'),
@@ -634,7 +650,7 @@ def update_of(of_id: int, data: OFUpdate,
                         "stock_avant": avant,
                         "stock_apres": apres
                     })
-                    
+
                     # Log stock deduction for audit trail
                     log_activity(
                         db,
@@ -647,8 +663,9 @@ def update_of(of_id: int, data: OFUpdate,
                         user_role=user_role,
                         old_value={"stock_materiau": avant},
                         new_value={"stock_materiau": apres},
-                        changes_summary=f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})",
-                        reason="OF approved - materials reserved for production",
+                        changes_summary=(f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})" if deduct_on_approve
+                                         else f"Stock sorti: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})"),
+                        reason=("OF approved - materials reserved for production" if deduct_on_approve else "OF started - materials removed from stock"),
                         application_module="stock_management"
                     )
                 except (ValueError, TypeError) as e:
