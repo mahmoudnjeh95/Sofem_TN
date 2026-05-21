@@ -127,6 +127,44 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
     return das
 
 
+def _user_role(user: dict) -> str:
+    return str((user or {}).get("role") or "").upper()
+
+
+def _user_numeric_id(user: dict) -> Optional[int]:
+    raw = (user or {}).get("sub") or (user or {}).get("id")
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _can_access_of(db, of_row: dict, user: dict) -> bool:
+    role = _user_role(user)
+    user_id = _user_numeric_id(user)
+
+    if role in ("ADMIN", "MANAGER", "SUPERVISOR"):
+        return True
+
+    if role == "CHEF_ATELIER":
+        return user_id is not None and int(of_row.get("chef_projet_id") or 0) == user_id
+
+    if role == "OPERATOR":
+        operateur_id = (user or {}).get("operateur_id")
+        if not operateur_id:
+            return False
+        linked = q(db, """
+            SELECT 1
+            FROM of_operations op
+            JOIN op_operateurs oo ON oo.of_operation_id = op.id
+            WHERE op.of_id = %s AND oo.operateur_id = %s
+            LIMIT 1
+        """, (of_row.get("id"), operateur_id), fetch_one=True)
+        return bool(linked)
+
+    return True
+
+
 # ── LIST OF ───────────────────────────────────────────────
 
 @router.get("")
@@ -152,6 +190,14 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
         WHERE 1=1
     """
     params = []
+    role = _user_role(user)
+    user_id = _user_numeric_id(user)
+    if role == "CHEF_ATELIER" and user_id is not None:
+        sql += " AND o.chef_projet_id=%s"
+        params.append(user_id)
+    elif role == "OPERATOR" and user and user.get("operateur_id"):
+        sql += " AND EXISTS (SELECT 1 FROM of_operations op JOIN op_operateurs oo ON oo.of_operation_id = op.id WHERE op.of_id = o.id AND oo.operateur_id=%s)"
+        params.append(user.get("operateur_id"))
     if statut:   sql += " AND o.statut=%s";   params.append(statut)
     if priorite: sql += " AND o.priorite=%s"; params.append(priorite)
     if client:   sql += " AND o.client_id=%s";   params.append(int(client))
@@ -207,6 +253,8 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
     of = get_of_full(db, of_id)
     if not of:
         raise HTTPException(404, "OF non trouvé")
+    if not _can_access_of(db, of, user):
+        raise HTTPException(403, "Accès refusé pour cet OF")
 
     # CRITICAL: Freeze price for legacy OFs on first view
     # This ensures old OFs created before frozen pricing feature get their price locked

@@ -24,9 +24,9 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .clock{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)}
 .main{flex:1;padding:1.5rem;max-width:900px;margin:0 auto;width:100%}
 .ph{margin-bottom:1.5rem}
-.ph-title{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:3px}
+.ph-title{font-family:'Bebas Neue',sans-serif;font-size:34px;letter-spacing:3px}
 .ph-title span{color:var(--red)}
-.ph-sub{font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px}
+.ph-sub{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:4px;letter-spacing:1px}
 .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;margin-bottom:1.5rem}
 .kpi{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.9rem;position:relative;overflow:hidden;text-align:center}
 .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--red)}
@@ -40,12 +40,12 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .sec-title .ac{color:var(--red)}
 /* OF Cards */
 .of-cards{display:flex;flex-direction:column;gap:0}
-.of-card{padding:1.1rem 1.25rem;border-bottom:1px solid var(--border);transition:background .15s}
+.of-card{padding:1.35rem 1.45rem;border-bottom:1px solid var(--border);transition:background .15s}
 .of-card:last-child{border-bottom:none}
 .of-card:hover{background:rgba(255,255,255,.02)}
 .of-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;gap:.5rem;flex-wrap:wrap}
 .of-num{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--red);font-weight:600}
-.of-prod{font-size:14px;font-weight:500;flex:1;margin:0 .5rem}
+.of-prod{font-size:16px;font-weight:600;flex:1;margin:0 .65rem}
 .of-qty{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
 .badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:8px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;font-weight:600;text-transform:uppercase}
 .b-urgent{background:rgba(212,43,43,.2);color:#F87171}.b-high{background:rgba(245,166,35,.2);color:var(--accent)}.b-normal{background:rgba(59,130,246,.2);color:#60A5FA}.b-low{background:rgba(107,114,128,.2);color:var(--muted)}.b-completed{background:rgba(34,197,94,.15);color:var(--green)}.b-inprogress{background:var(--red-g);color:#F87171}.b-draft{background:rgba(107,114,128,.15);color:var(--muted)}
@@ -54,17 +54,17 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .stage-step{flex:1;position:relative}
 .stage-step::after{content:'';position:absolute;right:0;top:50%;transform:translateY(-50%);width:1px;height:60%;background:var(--border)}
 .stage-step:last-child::after{display:none}
-.stage-btn{width:100%;padding:.6rem .3rem;display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:transparent;cursor:pointer;transition:background .15s;border-radius:4px}
+.stage-btn{width:100%;padding:.85rem .35rem;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;background:transparent;cursor:pointer;transition:background .15s;border-radius:6px}
 .stage-btn:hover:not(:disabled){background:rgba(255,255,255,.04)}
 .stage-btn:disabled{cursor:default}
-.stage-icon{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid transparent;margin:0 auto;transition:all .2s}
+.stage-icon{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid transparent;margin:0 auto;transition:all .2s}
 .stage-icon.done{background:rgba(34,197,94,.15);border-color:var(--green);color:var(--green)}
 .stage-icon.active{background:var(--red-g);border-color:var(--red);color:var(--red);animation:ring 1.5s infinite}
 .stage-icon.pending{background:var(--bg3);border-color:var(--border);color:var(--muted)}
 @keyframes ring{0%,100%{box-shadow:0 0 0 0 rgba(212,43,43,.4)}50%{box-shadow:0 0 0 5px rgba(212,43,43,0)}}
-.stage-lbl{font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);text-align:center;letter-spacing:.5px}
-.stage-action{font-size:7px;color:var(--red);font-family:'IBM Plex Mono',monospace;margin-top:1px}
-.deadline{display:flex;align-items:center;gap:.5rem;margin-top:.6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
+.stage-lbl{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-align:center;letter-spacing:.5px}
+.stage-action{font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace;margin-top:1px}
+.deadline{display:flex;align-items:center;gap:.5rem;margin-top:.8rem;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)}
 /* Materials read-only */
 .mat-row{display:flex;align-items:center;padding:.65rem 1.25rem;border-bottom:1px solid var(--border);gap:.75rem}
 .mat-row:last-child{border-bottom:none}
@@ -159,17 +159,24 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
       </div>
       <div id="da-form" style="display:none;padding:1rem 1.25rem;border-bottom:1px solid var(--border);background:var(--bg3)">
         <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.5rem">
-          <input type="text" id="op-da-desc" placeholder="Description du besoin *"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem;color:var(--text);font-size:12px;outline:none">
+          <select id="op-da-mat" onchange="onDAMaterialChange()"
+            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+            <option value="">Chargement des matériaux...</option>
+          </select>
           <input type="number" id="op-da-qte" value="1" min="0.01" step="0.01"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem;color:var(--text);font-size:12px;outline:none">
+            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
           <input type="text" id="op-da-unite" value="pcs"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem;color:var(--text);font-size:12px;outline:none">
+            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
         </div>
-        <div style="display:flex;gap:.5rem">
-          <select id="op-da-urgence" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem;color:var(--text);font-size:12px;flex:1">
+        <div id="op-da-custom-wrap" style="display:none;margin-bottom:.5rem">
+          <input type="text" id="op-da-custom" placeholder="Si le matériau n'est pas listé, décris-le ici"
+            style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+          <select id="op-da-urgence" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;flex:1;min-width:120px">
             <option value="NORMAL">Normal</option><option value="URGENT">URGENT</option>
           </select>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);flex:2;min-width:220px">Si un matériau manque, choisis "Nouveau matériau" et sa description sera transmise avec la demande.</span>
           <button class="btn btn-sm" onclick="submitDA()">Envoyer</button>
           <button class="btn btn-ghost btn-sm" onclick="$('da-form').style.display='none'">Annuler</button>
         </div>
@@ -190,6 +197,10 @@ const nom        = localStorage.getItem('nom');
 const prenom     = localStorage.getItem('prenom');
 const operateur_id_raw = parseInt(localStorage.getItem('operateur_id') || '0', 10);
 const operateur_id = Number.isFinite(operateur_id_raw) && operateur_id_raw > 0 ? operateur_id_raw : null;
+const userInfo = (() => { try { return JSON.parse(atob(token.split('.')[1])); } catch(e) { return {}; } })();
+const userRole = String(userInfo.role || 'OPERATOR').toUpperCase();
+const userId = Number.parseInt(userInfo.sub || '0', 10) || 0;
+const ROLE_LABELS = { ADMIN: 'ADMIN', MANAGER: 'MANAGER', CHEF_ATELIER: 'CHEF ATELIER', SUPERVISOR: 'SUPERVISEUR', OPERATOR: 'OPÉRATEUR' };
 
 if (!token) window.location.href = '/';
 
@@ -218,7 +229,9 @@ async function api(path, opts={}) {
 const initials = (prenom[0]||'') + (nom[0]||'');
 $('user-av').textContent = initials;
 $('user-nm').textContent = `${prenom} ${nom}`;
-$('op-sub').textContent  = `// OPÉRATEUR · ${prenom.toUpperCase()} ${nom.toUpperCase()}`;
+$('op-sub').textContent  = `// ${ROLE_LABELS[userRole] || userRole} · ${prenom.toUpperCase()} ${nom.toUpperCase()}`;
+const opBadge = document.querySelector('.op-badge');
+if (opBadge) opBadge.textContent = ROLE_LABELS[userRole] || userRole;
 
 function tick(){ $('clock').textContent = new Date().toLocaleString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
 tick(); setInterval(tick, 1000);
@@ -238,25 +251,39 @@ try{ setDensity(JSON.parse(localStorage.getItem('sofem_display')||'{}').density 
 
 function logout(){ localStorage.clear(); window.location.href='/'; }
 
-function pBadge(p){const m={URGENT:'b-urgent',HIGH:'b-high',NORMAL:'b-normal',LOW:'b-low'};const l={URGENT:'URGENT',HIGH:'HAUTE',NORMAL:'NORMAL',LOW:'BASSE'};return`<span class="badge ${m[p]||'b-normal'}">${l[p]||p}`;}
+function pBadge(p){const m={URGENT:'b-urgent',HIGH:'b-high',NORMAL:'b-normal',LOW:'b-low'};const l={URGENT:'URGENT',HIGH:'HAUTE',NORMAL:'NORMAL',LOW:'BASSE'};return`<span class="badge ${m[p]||'b-normal'}">${l[p]||p}</span>`;}
 function sBadge(s){const m={IN_PROGRESS:'b-inprogress',COMPLETED:'b-completed',DRAFT:'b-draft',APPROVED:'b-approved'};const l={IN_PROGRESS:'En Cours',COMPLETED:'Terminé',DRAFT:'Brouillon',APPROVED:'Approuvé'};return`<span class="badge ${m[s]||'b-draft'}">${l[s]||s}</span>`;}
+
+function escHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function renderOFCard(of, showActions=true) {
   const deadline = of.date_echeance;
   const diff = deadline ? (new Date(deadline) - new Date()) / 86400000 : 99;
   const dc = diff < 0 ? 'color:var(--red)' : diff < 3 ? 'color:var(--accent)' : 'color:var(--muted)';
+  const stepsData = (of.operations || of.etapes || []).map(op => ({
+    id: op.id || op.op_id || op.operation_id || null,
+    name: op.operation_nom || op.nom || op.etape || '',
+    statut: op.statut || 'PENDING'
+  }));
 
   const stages = STAGES.map(s => {
-    const e = (of.etapes||[]).find(x => x.etape === s);
+    const e = stepsData.find(x => String(x.name || '').toLowerCase() === String(s).toLowerCase());
+    const opId = e ? e.id : null;
     const st = e ? e.statut : 'PENDING';
     const cls = st==='COMPLETED' ? 'done' : st==='IN_PROGRESS' ? 'active' : 'pending';
     const icon = st==='COMPLETED' ? '✓' : st==='IN_PROGRESS' ? '⬛' : '○';
     const canAdvance = showActions && (st==='PENDING'||st==='IN_PROGRESS') && of.statut!=='COMPLETED';
-    const nextSt = {PENDING:'IN_PROGRESS',IN_PROGRESS:'COMPLETED'}[st];
     const actionLbl = st==='PENDING' ? 'DÉMARRER' : st==='IN_PROGRESS' ? 'TERMINER' : '';
 
     return `<div class="stage-step">
-      <button class="stage-btn" ${!canAdvance?'disabled':''} onclick="${canAdvance?`advEtape(${of.id},'${s}','${st}')`:''}" title="${s}">
+      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''} onclick="${canAdvance && opId ? `advEtape(${of.id},${opId},${JSON.stringify(s)},${JSON.stringify(st)})` : ''}" title="${s}">
         <div class="stage-icon ${cls}">${icon}</div>
         <div class="stage-lbl">${s}</div>
         ${canAdvance&&actionLbl?`<div class="stage-action">${actionLbl}</div>`:''}
@@ -301,16 +328,23 @@ async function loadData() {
     const allOFs = await api('/api/of');
     if (!allOFs) return;
 
+    const visibleOFs = allOFs.filter(of => {
+      if (userRole === 'CHEF_ATELIER') {
+        return Number(of.chef_projet_id || 0) === userId;
+      }
+      return true;
+    });
+
     // Active = IN_PROGRESS + APPROVED (ready to start)
-    const active = allOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut));
+    const active = visibleOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut));
     $('active-ofs').innerHTML = active.length === 0
       ? '<div class="empty">✓ Aucun ordre en cours ou approuvé</div>'
       : active.map(of => renderOFCard(of, true)).join('');
 
     // All my OFs (all statuses)
-    $('all-ofs').innerHTML = allOFs.length === 0
+    $('all-ofs').innerHTML = visibleOFs.length === 0
       ? '<div class="empty">Aucun ordre assigné</div>'
-      : allOFs.map(of => renderOFCard(of, ['IN_PROGRESS','APPROVED'].includes(of.statut))).join('');
+      : visibleOFs.map(of => renderOFCard(of, ['IN_PROGRESS','APPROVED'].includes(of.statut))).join('');
 
     // Stock (read only)
     const mats = await api('/api/materiaux');
@@ -333,11 +367,11 @@ async function loadData() {
   } catch(e) { toast('Erreur: '+e.message, 'err'); }
 }
 
-async function advEtape(ofId, etape, current) {
+async function advEtape(ofId, opId, etape, current) {
   const next = {PENDING:'IN_PROGRESS', IN_PROGRESS:'COMPLETED'}[current];
   if (!next) return;
   try {
-    await api(`/api/of/${ofId}/etape/${encodeURIComponent(etape)}`, {
+    await api(`/api/of/${ofId}/operations/${opId}`, {
       method: 'PUT',
       body: JSON.stringify({statut: next, operateur_id: operateur_id || null})
     });
@@ -358,13 +392,58 @@ loadData();
 setInterval(loadData, 3000);
 
 // ── DEMANDES ACHAT (Operator) ─────────────────────────────
-function showDAForm(){ $('da-form').style.display='block'; }
+let _daMaterials = [];
+
+function showDAForm(){
+  $('da-form').style.display='block';
+  if (!_daMaterials.length) loadDAmaterials();
+}
+
+async function loadDAmaterials() {
+  try {
+    const materials = await api('/api/materiaux');
+    _daMaterials = Array.isArray(materials) ? materials : [];
+    const select = $('op-da-mat');
+    if (!select) return;
+
+    const options = [
+      '<option value="">-- Choisir un matériau --</option>',
+      ..._daMaterials.map(m => `<option value="${m.id}" data-unite="${escHtml(m.unite || 'pcs')}" data-nom="${escHtml(m.nom || '')}">${escHtml(m.nom || 'Matériau')} (${escHtml(m.unite || 'pcs')})</option>`),
+      '<option value="__OTHER__">➕ Nouveau matériau / non listé</option>'
+    ];
+    select.innerHTML = options.join('');
+    onDAMaterialChange();
+  } catch(e) {
+    console.warn('loadDAmaterials', e);
+  }
+}
+
+function onDAMaterialChange() {
+  const sel = $('op-da-mat');
+  if (!sel) return;
+  const customWrap = $('op-da-custom-wrap');
+  const custom = $('op-da-custom');
+  const unite = $('op-da-unite');
+  const opt = sel.selectedOptions?.[0];
+
+  if (sel.value === '__OTHER__') {
+    if (customWrap) customWrap.style.display = 'block';
+    if (custom) custom.placeholder = 'Décris le matériau à demander';
+    if (unite) unite.value = 'pcs';
+    return;
+  }
+
+  if (customWrap) customWrap.style.display = 'none';
+  if (custom) custom.value = '';
+  if (unite && opt?.dataset?.unite) unite.value = opt.dataset.unite;
+}
 
 async function loadMyDA(){
   try{
     const das = await api('/api/achats/da');
     if(!das){$('op-da-list').innerHTML='<div class="empty">Erreur chargement</div>';return;}
-    const myDas = das.filter(d => d.demandeur_id === operateur_id || true); // show all for now
+    const myUserId = Number(userId || 0);
+    const myDas = das.filter(d => Number(d.demandeur_id || 0) === myUserId);
     $('op-da-list').innerHTML = myDas.length===0
       ? '<div class="empty">Aucune demande d\'achat</div>'
       : myDas.map(da=>{
@@ -381,19 +460,37 @@ async function loadMyDA(){
 }
 
 async function submitDA(){
-  const desc=$('op-da-desc').value;
+  const matSel = $('op-da-mat').value;
+  const custom = $('op-da-custom')?.value?.trim() || '';
+  const matOpt = $('op-da-mat')?.selectedOptions?.[0];
+  let materiau_id = null;
+  let desc = '';
+
+  if (!matSel) { toast('Choisis un matériau', 'err'); return; }
+  if (matSel === '__OTHER__') {
+    if (!custom) { toast('Décris le nouveau matériau', 'err'); return; }
+    desc = custom;
+  } else {
+    materiau_id = parseInt(matSel, 10);
+    desc = matOpt?.dataset?.nom || matOpt?.textContent || '';
+  }
+
   if(!desc){toast('Description requise','err');return;}
   try{
     await api('/api/achats/da',{method:'POST',body:JSON.stringify({
+      materiau_id:materiau_id,
       description:desc,
+      objet:'Demande atelier',
       quantite:parseFloat($('op-da-qte').value||1),
       unite:$('op-da-unite').value||'pcs',
       urgence:$('op-da-urgence').value,
-      demandeur_id:operateur_id||null
+      demandeur_id:userId||null
     })});
     toast('Demande envoyée au manager ✓');
     $('da-form').style.display='none';
-    $('op-da-desc').value='';
+    $('op-da-mat').value='';
+    $('op-da-custom').value='';
+    $('op-da-custom-wrap').style.display='none';
     loadMyDA();
   }catch(e){toast(e.message,'err');}
 }
