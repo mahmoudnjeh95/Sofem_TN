@@ -288,7 +288,13 @@ function renderOFCard(of, showActions=true) {
     const actionLbl = st==='PENDING' ? 'DÉMARRER' : st==='IN_PROGRESS' ? 'TERMINER' : '';
 
     return `<div class="stage-step">
-      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''} onclick="${canAdvance && opId ? `advEtape(${of.id},${opId},${JSON.stringify(step.name)},${JSON.stringify(st)})` : ''}" title="${step.name}">
+      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''}
+        data-of-id="${of.id}"
+        data-op-id="${opId || ''}"
+        data-etape="${escHtml(step.name)}"
+        data-status="${st}"
+        onclick="if (!this.disabled) advEtape(this.dataset.ofId, this.dataset.opId, this.dataset.etape, this.dataset.status)"
+        title="${escHtml(step.name)}">
         <div class="stage-icon ${cls}">${icon}</div>
         <div class="stage-lbl">${escHtml(step.name)}</div>
         <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)">#${step.ordre}</div>
