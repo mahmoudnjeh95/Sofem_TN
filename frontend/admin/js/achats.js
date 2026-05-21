@@ -1035,21 +1035,69 @@ function deleteBR(id) {
   } 
 }
 
+function ensureDAModal() {
+  if (document.getElementById('m-da-edit')) return true;
+
+  const html = `
+<div class="overlay" id="m-da-edit">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">MODIFIER LA QUANTITÉ DA</div><button class="x" onclick="closeModal('m-da-edit')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="da-edit-id">
+      <div class="fg"><label>DA N°</label><div id="da-edit-num" style="font-weight:700;color:var(--accent)"></div></div>
+      <div class="fg"><label>Description</label><div id="da-edit-desc" style="color:var(--muted)"></div></div>
+      <div class="row2">
+        <div class="fg"><label>Quantité requise *</label>
+          <input type="number" id="da-edit-qte" min="0.01" step="0.01" value="1"></div>
+        <div class="fg"><label>Unité</label><input type="text" id="da-edit-unite" value="pcs"></div>
+      </div>
+      <div class="fg"><label>Notes (optionnel)</label><textarea id="da-edit-notes" rows="2"></textarea></div>
+    </div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-da-edit')">Annuler</button><button class="btn" onclick="saveEditDA()">Enregistrer</button></div>
+  </div>
+</div>`;
+
+  document.body.insertAdjacentHTML('beforeend', html);
+  return true;
+}
+
 function openEditDA(id, numero, description, quantite, unite) {
-  $('da-edit-id').value = id;
-  $('da-edit-num').textContent = numero || '';
-  $('da-edit-desc').textContent = description || '';
-  $('da-edit-qte').value = quantite || 0;
-  $('da-edit-unite').value = unite || 'pcs';
-  $('da-edit-notes').value = '';
+  if (!ensureDAModal()) {
+    toast('Modal édition DA introuvable', 'err');
+    return;
+  }
+
+  const idEl = $('da-edit-id');
+  const numEl = $('da-edit-num');
+  const descEl = $('da-edit-desc');
+  const qteEl = $('da-edit-qte');
+  const uniteEl = $('da-edit-unite');
+  const notesEl = $('da-edit-notes');
+
+  if (!idEl || !numEl || !descEl || !qteEl || !uniteEl || !notesEl) {
+    toast('Modal édition DA incomplète', 'err');
+    return;
+  }
+
+  idEl.value = id;
+  numEl.textContent = numero || '';
+  descEl.textContent = description || '';
+  qteEl.value = quantite || 0;
+  uniteEl.value = unite || 'pcs';
+  notesEl.value = '';
   openModal('m-da-edit');
 }
 
 async function saveEditDA() {
-  const id = parseInt($('da-edit-id').value || 0);
+  if (!ensureDAModal()) {
+    toast('Modal édition DA introuvable', 'err');
+    return;
+  }
+
+  const id = parseInt($('da-edit-id')?.value || 0);
   if (!id) return toast('DA introuvable', 'err');
-  const qte = parseFloat($('da-edit-qte').value) || 0;
-  const notes = $('da-edit-notes').value || null;
+  const qte = parseFloat($('da-edit-qte')?.value) || 0;
+  const notes = $('da-edit-notes')?.value || null;
   if (qte <= 0) { toast('Quantité invalide', 'err'); return; }
   try {
     await api(`/api/achats/da/${id}`, 'PUT', { quantite: qte, notes });
