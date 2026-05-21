@@ -324,12 +324,27 @@ function renderOFCard(of, showActions=true) {
 async function loadData() {
   try {
     // Dashboard stats
-    const dash = operateur_id ? await api(`/api/dashboard/operator/${operateur_id}`) : null;
-    if(dash) {
-      $('k-actifs').textContent  = dash.mes_ofs_actifs;
-      $('k-done').textContent    = dash.ofs_termines;
-      $('k-etapes').textContent  = dash.etapes_en_cours;
-      $('k-perf').textContent    = dash.performance + '%';
+    let dash = null;
+    try {
+      if (userRole === 'OPERATOR' && operateur_id) {
+        dash = await api(`/api/dashboard/operator/${operateur_id}`);
+      } else {
+        dash = await api('/api/dashboard');
+      }
+    } catch(e) {
+      dash = null;
+    }
+
+    if (dash) {
+      const kActifs = Number(dash.mes_ofs_actifs ?? dash.ordres_actifs ?? dash.total_ofs ?? 0) || 0;
+      const kDone = Number(dash.ofs_termines ?? dash.completed_today ?? dash.comp_m ?? 0) || 0;
+      const kEtapes = Number(dash.etapes_en_cours ?? dash.in_progress ?? dash.etapes_en_cours ?? 0) || 0;
+      const perfRaw = dash.performance ?? dash.taux_completion ?? dash.taux_completion ?? 0;
+      const perf = (typeof perfRaw === 'number') ? perfRaw : Number(perfRaw || 0);
+      $('k-actifs').textContent  = kActifs;
+      $('k-done').textContent    = kDone;
+      $('k-etapes').textContent  = kEtapes;
+      $('k-perf').textContent    = perf + '%';
     } else {
       $('k-actifs').textContent = '0';
       $('k-done').textContent = '0';
