@@ -222,6 +222,7 @@ class DAUpdate(BaseModel):
     valideur_id: Optional[int] = None
     objet: Optional[str] = None
     notes: Optional[str] = None
+    quantite: Optional[float] = None
 
 class BCLigne(BaseModel):
     materiau_id: Optional[int]=None; description: str

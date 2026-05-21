@@ -77,6 +77,9 @@ async function _oldLoadDA_DEPRECATED() {
         <td style="font-size:10px;color:var(--muted)">${da.of_numero || '—'}</td>
         <td>${bcBrCell}</td>
         <td style="display:flex;gap:3px;flex-wrap:wrap">
+          ${!['RECEIVED','ORDERED','CANCELLED'].includes(da.statut)
+            ? `<button class="fbtn" style="color:var(--blue)" onclick="openEditDA(${da.id},'${(da.da_numero||'').replace(/'/g,"\\'")}','${(da.description||'').replace(/'/g,"\\'")}',${da.quantite},'${da.unite||'pcs'}')" title="Modifier Qté">✎ Qté</button>`
+            : ''}
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/da/${da.id}/ba?token=' + encodeURIComponent(token), '_blank')" title="BA PDF">📋 BA</button>
           ${da.statut === 'PENDING'
             ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${da.id},'APPROVED')" title="Approuver">✓</button>
@@ -1023,4 +1026,28 @@ function deleteBR(id) {
   if (confirm('Supprimer ce BR ?')) { 
     toast('Suppression BR #' + id + ' — à implémenter'); 
   } 
+}
+
+function openEditDA(id, numero, description, quantite, unite) {
+  $('da-edit-id').value = id;
+  $('da-edit-num').textContent = numero || '';
+  $('da-edit-desc').textContent = description || '';
+  $('da-edit-qte').value = quantite || 0;
+  $('da-edit-unite').value = unite || 'pcs';
+  $('da-edit-notes').value = '';
+  openModal('m-da-edit');
+}
+
+async function saveEditDA() {
+  const id = parseInt($('da-edit-id').value || 0);
+  if (!id) return toast('DA introuvable', 'err');
+  const qte = parseFloat($('da-edit-qte').value) || 0;
+  const notes = $('da-edit-notes').value || null;
+  if (qte <= 0) { toast('Quantité invalide', 'err'); return; }
+  try {
+    await api(`/api/achats/da/${id}`, 'PUT', { quantite: qte, notes });
+    toast('Quantité DA mise à jour ✓');
+    closeModal('m-da-edit');
+    loadDA(); loadBC(); loadBR();
+  } catch(e) { toast(e.message, 'err'); }
 }
