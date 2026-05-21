@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
 from database import get_db, q, exe, serialize, temp_numero, finalize_number
-from auth import require_roles_decorator, get_current_user
+from auth import require_roles_decorator, get_current_user, require_manager_or_admin
 import logging
 import re
 from pathlib import Path
