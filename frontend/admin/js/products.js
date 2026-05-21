@@ -65,6 +65,8 @@ async function loadProducts(queryString = '') {
             data-prix="${prix}"
             data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
             onclick="openEditProduitBtn(this)">✎</button>
+          <button class="fbtn" style="color:var(--red);margin-left:4px"
+            onclick="deleteProduit(${p.id},'${p.code.replace(/'/g,"\\'")}','${p.nom.replace(/'/g,"\\'")}')" title="Supprimer">🗑</button>
         </td>
       </tr>`;
     }).join('');
@@ -85,6 +87,21 @@ async function saveProduit() {
   } catch(e) { toast(e.message,'err'); }
 }
 
+async function deleteProduit(id, code, nom) {
+  const reason = prompt(`Supprimer le produit ${code} - ${nom} ?\n\nMotif (optionnel, conseillé):`);
+  if (reason !== null && reason.trim().length > 0 && reason.trim().length < 5) {
+    toast('Le motif doit contenir au moins 5 caractères', 'err');
+    return;
+  }
+
+  if (!confirm(`Confirmer la suppression du produit ${code} - ${nom} ?`)) return;
+
+  try {
+    await api(`/api/produits/${id}`, 'DELETE', reason && reason.trim() ? { reason: reason.trim() } : null);
+    toast(`Produit ${code} supprimé ✓`);
+    loadProducts();
+  } catch (e) { toast(e.message, 'err'); }
+}
 // ── EDIT ──────────────────────────────────────────────────
 function openEditProduit(id, nom, unite, prix, desc) {
   $('prod-edit-id').value   = id;
@@ -216,6 +233,8 @@ function initProductsFilterBar() {
             data-prix="${prix}"
             data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
             onclick="openEditProduitBtn(this)">✎</button>
+          <button class="fbtn" style="color:var(--red);margin-left:4px"
+            onclick="deleteProduit(${p.id},'${p.code.replace(/'/g,"\\'")}','${p.nom.replace(/'/g,"\\'")}')" title="Supprimer">🗑</button>
         </td>
       </tr>`;
     }).join('');

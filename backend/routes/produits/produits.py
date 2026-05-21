@@ -6,7 +6,7 @@ import json
 import logging
 from database import get_db, q, exe, serialize, log_activity, log_price_change
 from auth import require_any_role, require_manager_or_admin, get_current_user
-from models import ProduitCreate, ProduitUpdate
+from models import ProduitCreate, ProduitUpdate, DeactivateRequest
 
 logger = logging.getLogger("sofem-mes")
 
@@ -70,11 +70,41 @@ def update_produit(pid: int, data: ProduitUpdate, db=Depends(get_db)):
 
 
 @router.delete("/{pid}", dependencies=[Depends(require_manager_or_admin)])
-def delete_produit(pid: int, db=Depends(get_db)):
+def delete_produit(pid: int, data: DeactivateRequest = None,
+                   request: Request = None, user=Depends(get_current_user),
+                   db=Depends(get_db)):
+    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
+    if not prod:
+        raise HTTPException(404, "Produit introuvable")
+
     if q(db, "SELECT id FROM ordres_fabrication WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
         raise HTTPException(400, "Produit utilisé dans des OFs")
+
+    if q(db, "SELECT id FROM bom WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
+        raise HTTPException(400, "Produit utilisé dans un BOM")
+
+    reason_text = data.reason if data else None
+    summary = f"PRODUIT supprimé · {prod.get('code')} · {prod.get('nom')}"
+    if reason_text:
+        summary += f" - {reason_text}"
+
     exe(db, "DELETE FROM produits WHERE id=%s", (pid,))
-    return {"message": "Produit supprimé"}
+
+    log_activity(
+        db,
+        action="DELETE",
+        entity_type="PRODUIT",
+        entity_id=pid,
+        entity_numero=prod.get("code"),
+        user_id=user.get("id"),
+        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+        reason=reason_text,
+        changes_summary=summary,
+        ip_address=request.client.host if request and request.client else None,
+        application_module="produits"
+    )
+
+    return {"message": f"Produit {prod.get('code')} supprimé"}
 
 
 @router.put("/{pid}/prix", dependencies=[Depends(require_manager_or_admin)])
