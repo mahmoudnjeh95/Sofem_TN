@@ -997,9 +997,15 @@ async function saveFA() {
 }
 
 // Stub functions for edit/delete actions
-function editDA(id) { 
-  // Get DA data and open modal for editing
-  toast('Édition DA — à implémenter complet', 'info'); 
+async function editDA(id) {
+  try {
+    const das = await api('/api/achats/da') || [];
+    const da = (das || []).find(d => parseInt(d.id) === parseInt(id));
+    if (!da) { toast('DA introuvable', 'err'); return; }
+    // Support different number keys (`numero` or `da_numero`) from older APIs
+    const numero = da.numero || da.da_numero || '';
+    openEditDA(da.id, numero, da.description || '', da.quantite || 0, da.unite || 'pcs');
+  } catch (e) { toast('Erreur ouverture édition DA: ' + e.message, 'err'); }
 }
 function deleteDA(id) { 
   if (confirm('Supprimer cette DA ?')) { 
