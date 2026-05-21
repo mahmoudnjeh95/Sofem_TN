@@ -69,8 +69,6 @@ async function editUserModal(userId) {
     window._currentEditUser = user;
     
     const optypes = await api('/api/operation-types');
-    // Populate role select dynamically
-    await loadRoles(user.role);
     
     // Parse operations_ids if exists
     const user_ops = user.operations_ids ? user.operations_ids.split(',').map(o => parseInt(o)) : [];
@@ -127,6 +125,8 @@ async function editUserModal(userId) {
     
     // Show modal
     showFormModal('Modifier Utilisateur', html);
+    // Populate the newly inserted select after the modal exists in the DOM
+    await loadRoles(user.role);
   } catch(e) { 
     toast('Erreur: '+e.message, 'err'); 
   }
