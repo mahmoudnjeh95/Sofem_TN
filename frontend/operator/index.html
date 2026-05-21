@@ -188,7 +188,8 @@ const API        = window.location.origin;
 const token      = localStorage.getItem('token');
 const nom        = localStorage.getItem('nom');
 const prenom     = localStorage.getItem('prenom');
-const operateur_id = parseInt(localStorage.getItem('operateur_id') || '0');
+const operateur_id_raw = parseInt(localStorage.getItem('operateur_id') || '0', 10);
+const operateur_id = Number.isFinite(operateur_id_raw) && operateur_id_raw > 0 ? operateur_id_raw : null;
 
 if (!token) window.location.href = '/';
 
@@ -283,12 +284,17 @@ function renderOFCard(of, showActions=true) {
 async function loadData() {
   try {
     // Dashboard stats
-    const dash = await api(`/api/dashboard/operator/${operateur_id}`);
+    const dash = operateur_id ? await api(`/api/dashboard/operator/${operateur_id}`) : null;
     if(dash) {
       $('k-actifs').textContent  = dash.mes_ofs_actifs;
       $('k-done').textContent    = dash.ofs_termines;
       $('k-etapes').textContent  = dash.etapes_en_cours;
       $('k-perf').textContent    = dash.performance + '%';
+    } else {
+      $('k-actifs').textContent = '0';
+      $('k-done').textContent = '0';
+      $('k-etapes').textContent = '0';
+      $('k-perf').textContent = '0%';
     }
 
     // All OFs assigned to me (backend already filters by operateur_id from token)
