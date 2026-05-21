@@ -323,34 +323,7 @@ function renderOFCard(of, showActions=true) {
 
 async function loadData() {
   try {
-    // Dashboard stats
-    let dash = null;
-    try {
-      if (userRole === 'OPERATOR' && operateur_id) {
-        dash = await api(`/api/dashboard/operator/${operateur_id}`);
-      } else {
-        dash = await api('/api/dashboard');
-      }
-    } catch(e) {
-      dash = null;
-    }
-
-    if (dash) {
-      const kActifs = Number(dash.mes_ofs_actifs ?? dash.ordres_actifs ?? dash.total_ofs ?? 0) || 0;
-      const kDone = Number(dash.ofs_termines ?? dash.completed_today ?? dash.comp_m ?? 0) || 0;
-      const kEtapes = Number(dash.etapes_en_cours ?? dash.in_progress ?? dash.etapes_en_cours ?? 0) || 0;
-      const perfRaw = dash.performance ?? dash.taux_completion ?? dash.taux_completion ?? 0;
-      const perf = (typeof perfRaw === 'number') ? perfRaw : Number(perfRaw || 0);
-      $('k-actifs').textContent  = kActifs;
-      $('k-done').textContent    = kDone;
-      $('k-etapes').textContent  = kEtapes;
-      $('k-perf').textContent    = perf + '%';
-    } else {
-      $('k-actifs').textContent = '0';
-      $('k-done').textContent = '0';
-      $('k-etapes').textContent = '0';
-      $('k-perf').textContent = '0%';
-    }
+    // Defer KPI calculation until we have the OF list (so we can scope per-role)
 
     // All OFs assigned to me (backend already filters by operateur_id from token)
     const allOFs = await api('/api/of');
@@ -362,6 +335,48 @@ async function loadData() {
       }
       return true;
     });
+
+    // KPI calculation per role
+    try {
+      if (userRole === 'OPERATOR' && operateur_id) {
+        const dash = await api(`/api/dashboard/operator/${operateur_id}`);
+        $('k-actifs').textContent  = Number(dash.mes_ofs_actifs || 0);
+        $('k-done').textContent    = Number(dash.ofs_termines || 0);
+        $('k-etapes').textContent  = Number(dash.etapes_en_cours || 0);
+        $('k-perf').textContent    = (Number(dash.performance || 0)) + '%';
+      } else if (userRole === 'CHEF_ATELIER') {
+        const kActifs = visibleOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut)).length;
+        const kDone = visibleOFs.filter(o => o.statut === 'COMPLETED').length;
+        // count operations across visible OFs
+        let totalOps = 0, opsCompleted = 0, opsInProgress = 0;
+        visibleOFs.forEach(o => {
+          const ops = Array.isArray(o.operations) ? o.operations : (Array.isArray(o.etapes) ? o.etapes : []);
+          totalOps += ops.length;
+          opsCompleted += ops.filter(op => op.statut === 'COMPLETED').length;
+          opsInProgress += ops.filter(op => op.statut === 'IN_PROGRESS').length;
+        });
+        const perf = totalOps > 0 ? Math.round((opsCompleted / totalOps) * 100) : 0;
+        $('k-actifs').textContent  = kActifs;
+        $('k-done').textContent    = kDone;
+        $('k-etapes').textContent  = opsInProgress;
+        $('k-perf').textContent    = perf + '%';
+      } else {
+        const dash = await api('/api/dashboard');
+        const kActifs = Number(dash.ordres_actifs || dash.total_ofs || 0);
+        const kDone = Number(dash.completed_today || dash.comp_m || 0);
+        const kEtapes = Number(dash.in_progress || 0);
+        const perf = Number(dash.taux_completion || dash.taux_completion || 0);
+        $('k-actifs').textContent  = kActifs;
+        $('k-done').textContent    = kDone;
+        $('k-etapes').textContent  = kEtapes;
+        $('k-perf').textContent    = perf + '%';
+      }
+    } catch(e) {
+      $('k-actifs').textContent = '0';
+      $('k-done').textContent = '0';
+      $('k-etapes').textContent = '0';
+      $('k-perf').textContent = '0%';
+    }
 
     // Active = IN_PROGRESS + APPROVED (ready to start)
     const active = visibleOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut));
