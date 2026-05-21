@@ -233,6 +233,9 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
             }
 
     updates = data.dict(exclude_none=True)
+    # Prevent edits to quantity for already received DAs
+    if updates.get('quantite') is not None and da.get('statut') in ('RECEIVED', 'RECU'):
+        raise HTTPException(400, 'Impossible de modifier la quantité pour une DA déjà reçue')
     if updates:
         # If quantity changes, capture old value for logging and adjust linked BC/BR draft lines
         old_quant = float(da.get("quantite") or 0)

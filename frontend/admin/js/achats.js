@@ -77,9 +77,10 @@ async function _oldLoadDA_DEPRECATED() {
         <td style="font-size:10px;color:var(--muted)">${da.of_numero || '—'}</td>
         <td>${bcBrCell}</td>
         <td style="display:flex;gap:3px;flex-wrap:wrap">
-          ${!['RECEIVED','ORDERED','CANCELLED'].includes(da.statut)
-            ? `<button class="fbtn" style="color:var(--blue)" onclick="openEditDA(${da.id},'${(da.da_numero||'').replace(/'/g,"\\'")}','${(da.description||'').replace(/'/g,"\\'")}',${da.quantite},'${da.unite||'pcs'}')" title="Modifier Qté">✎ Qté</button>`
-            : ''}
+          ${(() => {
+            const disabled = ['RECEIVED','RECU','ORDERED','CANCELLED'].includes(da.statut);
+            return `<button class="fbtn" style="color:var(--blue)" ${disabled? 'disabled title="DA reçue — modification désactivée"' : `onclick="openEditDA(${da.id},'${(da.da_numero||'').replace(/'/g,"\\'")}','${(da.description||'').replace(/'/g,"\\'")}',${da.quantite},'${da.unite||'pcs'}')" title="Modifier Qté"`} >✎ Qté</button>`
+          })()}
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/da/${da.id}/ba?token=' + encodeURIComponent(token), '_blank')" title="BA PDF">📋 BA</button>
           ${da.statut === 'PENDING'
             ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${da.id},'APPROVED')" title="Approuver">✓</button>
