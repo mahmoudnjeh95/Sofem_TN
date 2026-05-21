@@ -11,9 +11,11 @@ from datetime import datetime, timedelta
 logger = logging.getLogger("sofem-operator-dashboard")
 router = APIRouter(prefix="/api/dashboard/operator", tags=["operator-dashboard"])
 
+OPERATOR_DASHBOARD_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER", "SUPERVISOR", "OPERATOR"]
+
 
 # ── ALERTS: Real-time critical information ────────────────
-@router.get("/{opId}/alerts", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
+@router.get("/{opId}/alerts", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
 def get_operator_alerts(opId: int, db=Depends(get_db)):
     """
     Real-time alerts for operator:
@@ -114,7 +116,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
 
 
 # ── TASK TIMELINE: Smart task organization ────────────────
-@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
+@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
 def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
     """
     Tasks organized by: URGENCY (< 2h, TODAY, THIS WEEK) → then by STATUS
@@ -173,7 +175,7 @@ def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
 
 
 # ── MATERIALS: For current task ────────────────────────────
-@router.get("/{opId}/material-status", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
+@router.get("/{opId}/material-status", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
 def get_operator_materials(opId: int, db=Depends(get_db)):
     """
     Materials needed for operator's current task (most urgent)
@@ -220,7 +222,7 @@ def get_operator_materials(opId: int, db=Depends(get_db)):
 
 
 # ── MESSAGES: Task comments and communications ─────────────
-@router.get("/{opId}/messages", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
+@router.get("/{opId}/messages", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
 def get_operator_messages(opId: int, db=Depends(get_db)):
     """
     Recent comments, messages, and task handover notes from audit log
@@ -257,7 +259,7 @@ def get_operator_messages(opId: int, db=Depends(get_db)):
 
 
 # ── POST MESSAGE: Operator can send messages/requests ──────
-@router.post("/{opId}/message", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
+@router.post("/{opId}/message", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
 def post_operator_message(opId: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """
     Operator sends message: help request, issue report, etc.
