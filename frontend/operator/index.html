@@ -125,6 +125,9 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
       <div class="tab" onclick="switchTab(this,'tab-all')">TOUS MES OFs</div>
       <div class="tab" onclick="switchTab(this,'tab-stock')">STOCK</div>
       <div class="tab" onclick="switchTab(this,'tab-da');loadMyDA()">📝 DEMANDES ACHAT</div>
+      <div class="tab" id="tab-bl-btn" style="display:none" onclick="switchTab(this,'tab-bl');loadBLs()">📦 BONS LIVRAISON</div>
+      <div class="tab" id="tab-bc-btn" style="display:none" onclick="switchTab(this,'tab-bc');loadBCs()">🧾 BONS COMMANDE</div>
+      <div class="tab" id="tab-br-btn" style="display:none" onclick="switchTab(this,'tab-br');loadBRs()">🚚 BONS RECEPTION</div>
     </div>
 
     <!-- Active OFs -->
@@ -180,6 +183,18 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
       </div>
       <div id="op-da-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
     </div>
+
+    <div class="tab-content" id="tab-bl">
+      <div id="bl-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+    </div>
+
+    <div class="tab-content" id="tab-bc">
+      <div id="bc-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+    </div>
+
+    <div class="tab-content" id="tab-br">
+      <div id="br-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+    </div>
   </div>
 </main>
 
@@ -227,6 +242,14 @@ $('user-nm').textContent = `${prenom} ${nom}`;
 $('op-sub').textContent  = `// ${ROLE_LABELS[userRole] || userRole} · ${prenom.toUpperCase()} ${nom.toUpperCase()}`;
 const opBadge = document.querySelector('.op-badge');
 if (opBadge) opBadge.textContent = ROLE_LABELS[userRole] || userRole;
+
+// Show purchase/document tabs to CHEF_ATELIER
+try {
+  if (userRole === 'CHEF_ATELIER') {
+    const show = id => { const e = document.getElementById(id); if (e) e.style.display = 'block'; };
+    show('tab-bl-btn'); show('tab-bc-btn'); show('tab-br-btn');
+  }
+} catch(e) {}
 
 function tick(){ $('clock').textContent = new Date().toLocaleString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
 tick(); setInterval(tick, 1000);
@@ -500,6 +523,50 @@ async function loadMyDA(){
           </div>`;
         }).join('');
   }catch(e){ $('op-da-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+}
+
+// ------- BL / BC / BR loaders for Chef Atelier -------
+async function loadBLs(){
+  try{
+    const bls = await api('/api/bl');
+    if(!bls){$('bl-list').innerHTML='<div class="empty">Erreur chargement</div>';return}
+    $('bl-list').innerHTML = bls.length===0 ? '<div class="empty">Aucun bon de livraison</div>' : bls.map(b=>{
+      return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div style="font-size:12px;font-weight:600">${escHtml(b.bl_numero||b.numero||'BL-?')} · ${escHtml(b.produit_nom||'—')}</div>
+          <div style="font-size:9px;color:var(--muted)">${escHtml(b.of_numero||'—')} · ${escHtml(b.client_nom||'—')}</div>
+        </div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(b.of_statut||'—')} · ${escHtml(b.statut||'—')}</div>
+      </div>`}).join('');
+  }catch(e){$('bl-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
+}
+
+async function loadBCs(){
+  try{
+    const bcs = await api('/api/achats/bc');
+    if(!bcs){$('bc-list').innerHTML='<div class="empty">Erreur chargement</div>';return}
+    $('bc-list').innerHTML = bcs.length===0 ? '<div class="empty">Aucun bon de commande</div>' : bcs.map(bc=>{
+      const lines = (bc.lignes||[]).map(l=>`${escHtml(l.materiau_nom||l.description||'—')} (${l.quantite||0}${escHtml(l.unite||'')})`).join('<br>');
+      return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border)">
+        <div style="font-size:12px;font-weight:600">${escHtml(bc.bc_numero||bc.numero||'BC-?')} · ${escHtml(bc.fournisseur||'—')}</div>
+        <div style="font-size:9px;color:var(--muted)">${lines}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(bc.statut||'—')}</div>
+      </div>`}).join('');
+  }catch(e){$('bc-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
+}
+
+async function loadBRs(){
+  try{
+    const brs = await api('/api/achats/br');
+    if(!brs){$('br-list').innerHTML='<div class="empty">Erreur chargement</div>';return}
+    $('br-list').innerHTML = brs.length===0 ? '<div class="empty">Aucun bon de réception</div>' : brs.map(br=>{
+      const lines = (br.lignes||[]).map(l=>`${escHtml(l.materiau_nom||l.description||'—')} (${l.quantite_recue||0})`).join('<br>');
+      return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border)">
+        <div style="font-size:12px;font-weight:600">${escHtml(br.br_numero||br.numero||'BR-?')} · ${escHtml(br.bc_numero||'—')}</div>
+        <div style="font-size:9px;color:var(--muted)">${lines}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(br.statut||'—')}</div>
+      </div>`}).join('');
+  }catch(e){$('br-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
 }
 
 async function submitDA(){
