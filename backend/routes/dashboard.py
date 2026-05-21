@@ -64,25 +64,49 @@ def dashboard(db=Depends(get_db)):
 @router.get("/operator/{operateur_id}", dependencies=[Depends(require_any_role)])
 def dashboard_operator(operateur_id: int, db=Depends(get_db)):
     """Dashboard for a specific operator."""
-    # Single aggregated query for operator stats
+    # Compute operator-specific dashboard values.
+    # - mes_ofs_actifs: number of distinct OFs that are "active" for this operator
+    #   (an OF is considered active if its overall statut is APPROVED or IN_PROGRESS
+    #    and the operator is assigned to at least one operation of that OF).
+    # - etapes_en_cours: number of operations assigned to this operator that are IN_PROGRESS
+    # - ofs_termines: number of completed operations assigned to this operator
+
     row = q(db, """
         SELECT
-            COALESCE(SUM(CASE WHEN o.statut = 'IN_PROGRESS' THEN 1 ELSE 0 END), 0)   AS mes_ops_actifs,
-            COALESCE(SUM(CASE WHEN o.statut = 'COMPLETED' THEN 1 ELSE 0 END), 0)     AS termines,
-            COUNT(DISTINCT o.id)                       AS total
+            -- distinct active OFs for this operator (OF statut APPROVED or IN_PROGRESS)
+            COALESCE(
+              (SELECT COUNT(DISTINCT o2.id)
+               FROM op_operateurs oo2
+               JOIN of_operations op2 ON op2.id = oo2.of_operation_id
+               JOIN ordres_fabrication o2 ON o2.id = op2.of_id
+               WHERE oo2.operateur_id = %s AND o2.statut IN ('APPROVED','IN_PROGRESS')
+              ), 0) AS mes_ofs_actifs,
+
+            -- operations assigned to this operator that are currently IN_PROGRESS
+            COALESCE(SUM(CASE WHEN op.statut = 'IN_PROGRESS' THEN 1 ELSE 0 END), 0) AS etapes_en_cours,
+
+            -- completed operations assigned to this operator
+            COALESCE(SUM(CASE WHEN op.statut = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS ops_termines
         FROM op_operateurs oo
         JOIN of_operations op ON op.id = oo.of_operation_id
         JOIN ordres_fabrication o ON o.id = op.of_id
         WHERE oo.operateur_id = %s
-    """, (operateur_id,), fetch_one=True)
+    """, (operateur_id, operateur_id), fetch_one=True)
 
-    total    = int(row["total"]         or 0)
-    termines = int(row["termines"]      or 0)
-    actifs   = int(row["mes_ops_actifs"] or 0)
-    perf     = round(termines / total * 100, 1) if total > 0 else 0
+    mes_ofs_actifs = int(row.get("mes_ofs_actifs", 0) or 0)
+    etapes_en_cours = int(row.get("etapes_en_cours", 0) or 0)
+    ops_termines = int(row.get("ops_termines", 0) or 0)
+
+    # For performance, use ratio of completed assigned ops vs total assigned ops
+    total_assigned = q(db, """
+        SELECT COUNT(*) AS n FROM op_operateurs WHERE operateur_id = %s
+    """, (operateur_id,), fetch_one=True)["n"]
+    total_assigned = int(total_assigned or 0)
+    performance = round(ops_termines / total_assigned * 100, 1) if total_assigned > 0 else 0
 
     return {
-        "mes_ofs_actifs": actifs,
-        "ofs_termines":   termines,
-        "performance":    perf,
+        "mes_ofs_actifs": mes_ofs_actifs,
+        "ofs_termines":   ops_termines,
+        "etapes_en_cours": etapes_en_cours,
+        "performance":    performance,
     }
