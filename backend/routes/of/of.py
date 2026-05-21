@@ -93,7 +93,8 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
             if stock >= needed:
                 continue
             shortfall = needed - stock
-            da_qty = round(shortfall * 1.2 + minimum, 3)
+            # Request only the shortfall needed for this OF (do not add safety stock or minimums)
+            da_qty = round(shortfall, 3)
             urgence = "URGENT" if shortfall > stock * 0.5 else "NORMAL"
 
             # Check if DA already exists for this OF/material combination
