@@ -323,10 +323,11 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         except (ValueError, TypeError):
             bom_src = []
     else:
-        # Multiply overrides by OF quantity
+        # Frontend sends `bom_overrides` as total planned quantities for the OF
+        # Do not multiply again by `data.quantite` to avoid double-counting.
         bom_src = [BOMOverride(
             materiau_id=b.materiau_id,
-            quantite_requise=round(float(b.quantite_requise) * data.quantite, 6)
+            quantite_requise=round(float(b.quantite_requise), 6)
         ) for b in bom_src]
 
     # ── SAVE BOM TO of_bom TABLE ──
