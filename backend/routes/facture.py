@@ -8,7 +8,7 @@ SMARTMOVE · Mahmoud Njeh
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from database import get_db, q, serialize
-from auth import require_any_role, get_pdf_user, require_manager_or_admin
+from auth import require_any_role, get_pdf_user, require_manager_or_admin, require_roles_decorator
 from pydantic import BaseModel
 from typing import List
 from datetime import datetime
@@ -146,6 +146,12 @@ def draw_footer(c, W, colors, numero, now,
 # ── SINGLE OF FACTURE ─────────────────────────────────────
 @router.get("/{of_id}")
 def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", db=Depends(get_db)):
+    # ── RBAC Phase 2: Only ADMIN, MANAGER, and FINANCE can generate factures ──
+    user_role = user.get("role") if user else None
+    allowed_roles = ["ADMIN", "MANAGER", "FINANCE"]
+    if user_role not in allowed_roles:
+        raise HTTPException(403, f"Accès refusé. Rôles autorisés: {', '.join(allowed_roles)}")
+    
     of = get_of_data(of_id, db)
     # Load settings
     cfg = get_all_settings(db)
@@ -375,7 +381,13 @@ class MultiOFRequest(BaseModel):
     of_ids: List[int]
 
 @router.post("/grouped")
-def get_facture_groupee(data: MultiOFRequest, db=Depends(get_db)):
+def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Depends(get_db)):
+    # ── RBAC Phase 2: Only ADMIN, MANAGER, and FINANCE can generate grouped factures ──
+    user_role = user.get("role") if user else None
+    allowed_roles = ["ADMIN", "MANAGER", "FINANCE"]
+    if user_role not in allowed_roles:
+        raise HTTPException(403, f"Accès refusé. Rôles autorisés: {', '.join(allowed_roles)}")
+    
     if not data.of_ids:
         raise HTTPException(400, "Aucun OF sélectionné")
 

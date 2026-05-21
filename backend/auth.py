@@ -290,6 +290,89 @@ def require_permission(permission: str):
     return _dependency
 
 
+# ── RBAC Phase 2: Role-Based Access Control Decorators ──────────────────
+# Maps frontend roles (RBAC_CONFIG) to backend permission levels
+
+RBAC_ROLES = {
+    "ADMIN": {"label": "Administrator", "level": 5},
+    "MANAGER": {"label": "Responsable", "level": 4},
+    "CHEF_ATELIER": {"label": "Chef Atelier", "level": 3},
+    "WAREHOUSE_MANAGER": {"label": "Chef Magasin", "level": 3},
+    "QUALITY_MANAGER": {"label": "Chef Qualité", "level": 3},
+    "FINANCE": {"label": "Finance", "level": 3},
+    "OPERATOR": {"label": "Opérateur", "level": 1},
+}
+
+
+def require_role_decorator(required_role: str):
+    """
+    Decorator to require a SPECIFIC role.
+    Usage: @require_role_decorator("CHEF_ATELIER")
+    
+    Returns: Dependency function for FastAPI
+    """
+    def _dependency(user: dict = Depends(get_current_user)) -> dict:
+        user_role = user.get("role") if user else None
+        if user_role != required_role:
+            raise HTTPException(403, f"Accès refusé. Rôle requis: {required_role}")
+        return user
+    return _dependency
+
+
+def require_roles_decorator(allowed_roles: list):
+    """
+    Decorator to require ONE OF multiple roles.
+    Usage: @require_roles_decorator(["ADMIN", "MANAGER"])
+    
+    Returns: Dependency function for FastAPI
+    """
+    def _dependency(user: dict = Depends(get_current_user)) -> dict:
+        user_role = user.get("role") if user else None
+        if user_role not in allowed_roles:
+            roles_str = ", ".join(allowed_roles)
+            raise HTTPException(403, f"Accès refusé. Rôles requis: {roles_str}")
+        return user
+    return _dependency
+
+
+def require_roles_or_higher_decorator(min_role: str):
+    """
+    Decorator to require a role at a certain level or HIGHER.
+    Role hierarchy: ADMIN (5) > MANAGER (4) > Specialists (3) > OPERATOR (1)
+    
+    Usage: @require_roles_or_higher_decorator("MANAGER")  # Allows ADMIN and MANAGER
+    
+    Returns: Dependency function for FastAPI
+    """
+    def _dependency(user: dict = Depends(get_current_user)) -> dict:
+        user_role = user.get("role") if user else None
+        
+        if user_role not in RBAC_ROLES:
+            raise HTTPException(403, "Accès refusé. Rôle invalide ou non défini")
+        
+        min_level = RBAC_ROLES.get(min_role, {}).get("level", 0)
+        user_level = RBAC_ROLES.get(user_role, {}).get("level", -1)
+        
+        if user_level < min_level:
+            raise HTTPException(403, f"Accès refusé. Niveau requis: {min_role} ou supérieur")
+        return user
+    return _dependency
+
+
+def check_role_access(user_role: str, required_role: str) -> bool:
+    """
+    Helper to check if a user's role has access to a resource.
+    Returns True if user role matches or exceeds required role level.
+    """
+    if user_role not in RBAC_ROLES or required_role not in RBAC_ROLES:
+        return False
+    
+    user_level = RBAC_ROLES[user_role].get("level", 0)
+    required_level = RBAC_ROLES[required_role].get("level", 0)
+    
+    return user_level >= required_level
+
+
 def discover_oidc_configuration(issuer_url: str) -> dict:
     issuer_url = issuer_url.rstrip("/")
     discovery_url = f"{issuer_url}/.well-known/openid-configuration"
