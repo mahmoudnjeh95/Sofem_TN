@@ -65,7 +65,7 @@ ROLE_PERMISSIONS = {
     "FINANCE": {"dashboard.view", "finance.view", "finance.manage", "purchasing.view"},
     "OPERATOR": {"dashboard.view", "production.view", "production.manage"},
     "USER": {"dashboard.view"},
-    "CUSTOM": set(),
+    # Removed placeholder CUSTOM (replaced by SUPERVISOR in RBAC_ROLES)
 }
 
 
@@ -302,7 +302,7 @@ RBAC_ROLES = {
     "QUALITY_MANAGER": {"label": "Chef Qualité", "level": 3},
     "FINANCE": {"label": "Finance", "level": 3},
     "OPERATOR": {"label": "Opérateur", "level": 1},
-    "CUSTOM": {"label": "Custom Role", "level": 2},
+    "SUPERVISOR": {"label": "Superviseur", "level": 3},
 }
 
 

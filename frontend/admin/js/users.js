@@ -7,7 +7,7 @@ async function loadUsers() {
     ]);
     
     $('users-tb').innerHTML = (users||[]).length===0 ? empty(7) : users.map(u => {
-      const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator'}[u.role]||'b-draft';
+      const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator',SUPERVISOR:'b-supervisor'}[u.role]||'b-draft';
       const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
       const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
       
@@ -71,7 +71,7 @@ async function editUserModal(userId) {
             <option value="ADMIN" ${user.role === 'ADMIN' ? 'selected' : ''}>🔐 ADMIN - Administrateur</option>
             <option value="MANAGER" ${user.role === 'MANAGER' ? 'selected' : ''}>📋 MANAGER - Responsable</option>
             <option value="OPERATOR" ${user.role === 'OPERATOR' ? 'selected' : ''}>👤 OPERATOR - Opérateur</option>
-            <option value="CUSTOM" ${user.role === 'CUSTOM' ? 'selected' : ''}>⭐ CUSTOM - Custom Role</option>
+            <option value="SUPERVISOR" ${user.role === 'SUPERVISOR' ? 'selected' : ''}>⭐ SUPERVISOR - Superviseur</option>
           </select>
         </div>
 

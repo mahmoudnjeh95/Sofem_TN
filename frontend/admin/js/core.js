@@ -158,9 +158,9 @@ const RBAC_CONFIG = {
     pages: ['dashboard', 'operator_dashboard']
   }
   ,
-  CUSTOM: {
-    label: 'Custom Role',
-    pages: []
+  SUPERVISOR: {
+    label: 'Superviseur',
+    pages: ['dashboard', 'of', 'monitoring', 'bl', 'stock', 'qualite']
   }
 };
 
