@@ -127,9 +127,94 @@ function getUserInfo() {
   } catch { return {}; }
 }
 
+// ── RBAC (Role-Based Access Control) Configuration V1 ───
+const RBAC_CONFIG = {
+  ADMIN: {
+    label: 'Administrator',
+    pages: ['all']  // All pages visible
+  },
+  MANAGER: {
+    label: 'Responsable',
+    pages: ['all_except_user_settings']  // All except user management
+  },
+  CHEF_ATELIER: {
+    label: 'Chef Atelier',
+    pages: ['dashboard', 'of', 'monitoring', 'bl', 'stock', 'cancel', 'maintenance', 'planification']
+  },
+  WAREHOUSE_MANAGER: {
+    label: 'Chef Magasin',
+    pages: ['dashboard', 'stock', 'inventory', 'achats', 'bl', 'materiel']
+  },
+  QUALITY_MANAGER: {
+    label: 'Chef Qualité',
+    pages: ['dashboard', 'qualite', 'nc', 'analytics', 'bl']
+  },
+  FINANCE: {
+    label: 'Finance',
+    pages: ['dashboard', 'facture', 'tresorerie', 'analytics', 'settings']
+  },
+  OPERATOR: {
+    label: 'Opérateur',
+    pages: ['dashboard', 'operator_dashboard']
+  }
+};
+
+/**
+ * Check if a page is visible for the user's role
+ * @param {string} page - Page name (e.g., 'factures', 'settings')
+ * @param {string} userRole - User role from token (e.g., 'CHEF_ATELIER')
+ * @returns {boolean} true if page is visible
+ */
+function isPageVisibleForRole(page, userRole) {
+  if (!userRole || !RBAC_CONFIG[userRole]) return false;
+  const roleConfig = RBAC_CONFIG[userRole];
+  if (roleConfig.pages.includes('all')) return true;
+  if (roleConfig.pages.includes('all_except_user_settings') && page !== 'users') return true;
+  return roleConfig.pages.includes(page);
+}
+
+/**
+ * Initialize role-based nav visibility on page load
+ * Shows/hides/grays nav items based on user role
+ */
+function initRoleBasedNav() {
+  const userInfo = getUserInfo();
+  const userRole = userInfo.role || 'OPERATOR';
+  
+  // Find all nav items with data-page attribute
+  document.querySelectorAll('.nav-item[data-p]').forEach(item => {
+    const page = item.getAttribute('data-p');
+    const isVisible = isPageVisibleForRole(page, userRole);
+    
+    if (!isVisible) {
+      // Gray out and disable the item
+      item.setAttribute('data-hidden', 'true');
+      item.style.opacity = '0.48';
+      item.style.pointerEvents = 'none';
+      item.style.cursor = 'not-allowed';
+      item.title = `Accès refusé pour ${RBAC_CONFIG[userRole].label}`;
+      // Prevent click navigation
+      item.removeEventListener('click', null);
+    }
+  });
+  
+  console.log(`[RBAC] Initialized nav for role: ${userRole} (${RBAC_CONFIG[userRole]?.label || 'Unknown'})`);
+}
+
 // Nav router
 let currentPage = 'dashboard';
 function navigate(page) {
+  // ── RBAC CHECK: Verify user has permission to navigate to this page ──
+  const userInfo = getUserInfo();
+  const userRole = userInfo.role || 'OPERATOR';
+  
+  if (!isPageVisibleForRole(page, userRole)) {
+    console.warn(`[navigate] ❌ Access denied to page '${page}' for role '${userRole}'`);
+    toast(`⛔ Accès refusé à cette page pour ${RBAC_CONFIG[userRole]?.label || userRole}`, 'err');
+    // Stay on current page (don't navigate)
+    return;
+  }
+  
   console.log(`[navigate] Going to page: ${page}`);
   currentPage = page;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -154,11 +239,24 @@ function navigate(page) {
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
-  item.addEventListener('click', () => navigate(item.dataset.p));
+  item.addEventListener('click', (e) => {
+    // Prevent navigation if item is hidden/disabled (data-hidden="true")
+    if (item.getAttribute('data-hidden') === 'true') {
+      e.preventDefault();
+      const userInfo = getUserInfo();
+      const userRole = userInfo.role || 'OPERATOR';
+      toast(`⛔ Accès refusé pour ${RBAC_CONFIG[userRole]?.label || userRole}`, 'err');
+      return;
+    }
+    navigate(item.dataset.p);
+  });
 });
 
 // On load: restore last active page from hash or localStorage
 window.addEventListener('DOMContentLoaded', () => {
+  // Initialize role-based nav visibility first
+  initRoleBasedNav();
+  
   const hash = location.hash?.replace('#', '');
   const saved = localStorage.getItem('sofem_last_page');
   const restore = hash || saved || 'dashboard';
