@@ -4,12 +4,12 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
-from auth import require_any_role
+from auth import require_roles_decorator
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
-@router.get("/production", dependencies=[Depends(require_any_role)])
+@router.get("/production", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "QUALITY_MANAGER"]))])
 def analytics_production(db=Depends(get_db)):
     # OF par mois (12 derniers mois)
     par_mois = q(db, """
@@ -79,7 +79,7 @@ def analytics_production(db=Depends(get_db)):
     })
 
 
-@router.get("/achats", dependencies=[Depends(require_any_role)])
+@router.get("/achats", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
 def analytics_achats(db=Depends(get_db)):
     # Stock avec alertes
     stock = q(db, """

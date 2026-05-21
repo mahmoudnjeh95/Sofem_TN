@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
 from database import get_db, q, exe, serialize, temp_numero, finalize_number
-from auth import require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_current_user
 import logging
 import re
 from pathlib import Path
@@ -32,7 +32,7 @@ else:
 
 # ── CHEQUES ────────────────────────────────────────────────────
 
-@router.get("/cheques", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
 def list_cheques(
     statut: Optional[str] = None,
     search: Optional[str] = None,
@@ -90,7 +90,7 @@ def list_cheques(
     return cheques if isinstance(cheques, list) else []
 
 
-@router.post("/cheques", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@router.post("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
 def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new cheque entry"""
     try:

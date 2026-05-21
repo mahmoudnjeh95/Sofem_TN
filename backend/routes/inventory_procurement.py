@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from auth import get_current_user, require_any_role, require_manager_or_admin
+from auth import get_current_user, require_roles_decorator
 from database import exe, finalize_number, get_db, log_activity, q, serialize, temp_numero
 from models import InventoryPurchaseOrderCreate, InventoryRequisitionCreate
 
@@ -18,7 +18,7 @@ def _as_list(rows):
     return normalized or []
 
 
-@router.get("/reorder-suggestions", dependencies=[Depends(require_any_role)])
+@router.get("/reorder-suggestions", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]))])
 def reorder_suggestions(db=Depends(get_db)):
     rows = q(db, """
         SELECT
@@ -42,7 +42,7 @@ def reorder_suggestions(db=Depends(get_db)):
     return normalized or []
 
 
-@router.get("/lots", dependencies=[Depends(require_any_role)])
+@router.get("/lots", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]))])
 def inventory_lots(db=Depends(get_db)):
     rows = q(db, """
         SELECT sl.*, m.code materiau_code, m.nom materiau_nom, m.unite
@@ -57,7 +57,7 @@ def inventory_lots(db=Depends(get_db)):
     return normalized or []
 
 
-@router.get("/procurement", dependencies=[Depends(require_any_role)])
+@router.get("/procurement", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER", "FINANCE"]))])
 def inventory_procurement(db=Depends(get_db)):
     requisitions = q(db, """
         SELECT da.id, da.numero da_numero, da.statut, da.quantite, da.unite, da.urgence,
@@ -104,7 +104,7 @@ def inventory_procurement(db=Depends(get_db)):
     })
 
 
-@router.post("/requisitions", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("/requisitions", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]))])
 def create_inventory_requisition(
     data: InventoryRequisitionCreate,
     user=Depends(get_current_user),

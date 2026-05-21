@@ -5,13 +5,13 @@ Includes: OF, OFs operations, DA, BC, BR, FA, Quality controls, and activity log
 
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, serialize
-from auth import require_any_role
+from auth import require_roles_decorator
 from datetime import datetime
 
 router = APIRouter(prefix="/api/of", tags=["dossier"])
 
 
-@router.get("/{of_id}/dossier", dependencies=[Depends(require_any_role)])
+@router.get("/{of_id}/dossier", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
 def get_of_dossier(of_id: int, db=Depends(get_db)):
     """
     Get complete dossier for an OF: documents, operations, QC, activity log.

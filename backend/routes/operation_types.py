@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
 from database import get_db, q, exe, serialize
-from auth import require_any_role, require_manager_or_admin
+from auth import require_roles_decorator, require_manager_or_admin
 from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operation-types", tags=["operation-types"])
@@ -22,7 +22,7 @@ class OpTypeUpdate(BaseModel):
     actif: Optional[bool] = None
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def list_op_types(db=Depends(get_db)):
     return serialize(q(db, """
         SELECT * FROM operation_types

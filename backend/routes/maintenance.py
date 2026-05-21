@@ -5,7 +5,7 @@ SMARTMOVE · Mahmoud Njeh
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_current_user
 from models import MaintenanceCreate, MaintenanceUpdate, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete, log_status_transition
 from datetime import date
@@ -13,7 +13,7 @@ from datetime import date
 router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
 def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
     try:
         # Try full schema first
@@ -90,7 +90,7 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
         return {"error": str(e), "data": []}
 
 
-@router.get("/{oid}")
+@router.get("/{oid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
 def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     try:
         # Try full schema first
@@ -133,7 +133,7 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
         raise HTTPException(500, str(e))
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     try:

@@ -3,7 +3,7 @@
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, require_manager_or_admin, get_current_user
 from models import ClientCreate, ClientUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -32,7 +32,7 @@ def next_code(db) -> str:
     return f"CLT-{str(next_num).zfill(3)}"
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
 def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """List clients. By default only active ones. Pass ?show_inactive=true for all."""
     if show_inactive:
@@ -53,7 +53,7 @@ def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """))
 
 
-@router.get("/{cid}", dependencies=[Depends(require_any_role)])
+@router.get("/{cid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
 def get_client(cid: int, db=Depends(get_db)):
     c = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
     if not c: raise HTTPException(404, "Client introuvable")

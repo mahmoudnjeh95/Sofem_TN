@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
-from auth import require_any_role, get_pdf_user, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_pdf_user, require_manager_or_admin, get_current_user
 from models import BLCreate, BLUpdate, BLLivrer, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_with_data, log_delete
 from datetime import datetime
@@ -24,7 +24,7 @@ logger = logging.getLogger("sofem-bl")
 router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
 def list_bl(db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id

@@ -5,7 +5,7 @@ SMARTMOVE · Mahmoud Njeh
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, require_manager_or_admin, get_current_user
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
 from datetime import date
@@ -31,7 +31,7 @@ def _pick_col(cols, *candidates):
 
 # ── CONTRÔLES QUALITÉ ─────────────────────────────────────
 
-@router.get("/controles")
+@router.get("/controles", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
 def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
     rows = q(conn, """
         SELECT cq.*,
@@ -47,7 +47,7 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(rows)
 
 
-@router.post("/controles", status_code=201)
+@router.post("/controles", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="CONTROLE_QC")
 def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
@@ -82,7 +82,7 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
     return {"id": cid, "cq_numero": cq_num, "message": "Contrôle créé"}
 
 
-@router.put("/controles/{cid}")
+@router.put("/controles/{cid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
 @log_with_data(action="UPDATE", entity_type="CONTROLE_QC", entity_id_param="cid")
 def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Map Pydantic field names to actual DB column names (accent in DB column)
@@ -119,7 +119,7 @@ def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends
 
 # ── NON-CONFORMITÉS ───────────────────────────────────────
 
-@router.get("/nc")
+@router.get("/nc", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
 def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
     cols = _nc_columns(conn)
     status_col = _pick_col(cols, "statut", "resultat") or "resultat"

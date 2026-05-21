@@ -5,13 +5,13 @@ SMARTMOVE · Mahmoud Njeh
 
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize
-from auth import require_any_role, require_manager_or_admin
+from auth import require_roles_decorator, require_manager_or_admin
 from models import PlanningCreate, PlanningUpdate
 
 router = APIRouter(prefix="/api/planning", tags=["planning"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def list_planning(conn=Depends(get_db)):
     rows = q(conn, """
         SELECT pp.*,
@@ -28,7 +28,7 @@ def list_planning(conn=Depends(get_db)):
     return serialize(rows)
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def create_planning(data: PlanningCreate, conn=Depends(get_db)):
     # Conflict check: same machine, overlapping time
     if data.machine_id:
@@ -47,7 +47,7 @@ def create_planning(data: PlanningCreate, conn=Depends(get_db)):
     return {"id": pid, "message": "Planification créée"}
 
 
-@router.put("/{pid}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{pid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def update_planning(pid: int, data: PlanningUpdate, conn=Depends(get_db)):
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
@@ -60,13 +60,13 @@ def update_planning(pid: int, data: PlanningUpdate, conn=Depends(get_db)):
     return {"message": "Planning mis à jour"}
 
 
-@router.delete("/{pid}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{pid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def delete_planning(pid: int, conn=Depends(get_db)):
     exe(conn, "DELETE FROM planning_production WHERE id=%s", (pid,))
     return {"message": "Entrée supprimée"}
 
 
-@router.get("/gantt", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/gantt", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def gantt_data(conn=Depends(get_db)):
     """Returns data structured for Gantt chart rendering."""
     rows = q(conn, """

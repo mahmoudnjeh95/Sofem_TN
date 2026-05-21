@@ -5,7 +5,7 @@ Real-time alerts, task timelines, materials, and messaging for operators
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize
-from auth import require_any_role, get_current_user
+from auth import require_roles_decorator, get_current_user
 from datetime import datetime, timedelta
 
 logger = logging.getLogger("sofem-operator-dashboard")
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/dashboard/operator", tags=["operator-dashboard"]
 
 
 # ── ALERTS: Real-time critical information ────────────────
-@router.get("/{opId}/alerts", dependencies=[Depends(require_any_role)])
+@router.get("/{opId}/alerts", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
 def get_operator_alerts(opId: int, db=Depends(get_db)):
     """
     Real-time alerts for operator:
@@ -114,7 +114,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
 
 
 # ── TASK TIMELINE: Smart task organization ────────────────
-@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_any_role)])
+@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "OPERATOR"]))])
 def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
     """
     Tasks organized by: URGENCY (< 2h, TODAY, THIS WEEK) → then by STATUS

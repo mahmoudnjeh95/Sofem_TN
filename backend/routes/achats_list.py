@@ -3,7 +3,7 @@ Provides shortcuts to achats module routes
 """
 from fastapi import APIRouter, Depends
 from database import get_db, serialize, q
-from auth import require_any_role
+from auth import require_roles_decorator
 
 logger_da = __import__('logging').getLogger("sofem-achats-list")
 
@@ -11,7 +11,7 @@ router = APIRouter(tags=["achats-list"])
 
 
 # ── DA (Demandes d'Achat) List ────────────────────────────
-@router.get("/api/da", dependencies=[Depends(require_any_role)])
+@router.get("/api/da", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE", "QUALITY_MANAGER"]))])
 def list_da_shortcut(limit: int = 300, db=Depends(get_db)):
     """List all Demandes d'Achat for calendar view"""
     das = serialize(q(db, f"""
@@ -29,7 +29,7 @@ def list_da_shortcut(limit: int = 300, db=Depends(get_db)):
 
 
 # ── BC (Bons de Commande) List ─────────────────────────────
-@router.get("/api/bc", dependencies=[Depends(require_any_role)])
+@router.get("/api/bc", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]))])
 def list_bc_shortcut(limit: int = 300, db=Depends(get_db)):
     """List all Bons de Commande for calendar view"""
     bcs = serialize(q(db, f"""
@@ -46,7 +46,7 @@ def list_bc_shortcut(limit: int = 300, db=Depends(get_db)):
 
 
 # ── BR (Bons de Réception) List ────────────────────────────
-@router.get("/api/br", dependencies=[Depends(require_any_role)])
+@router.get("/api/br", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
 def list_br_shortcut(limit: int = 300, db=Depends(get_db)):
     """List all Bons de Réception for calendar view"""
     brs = serialize(q(db, f"""

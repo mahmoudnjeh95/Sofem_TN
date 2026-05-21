@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 import logging
 from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_current_user
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
 
@@ -14,7 +14,7 @@ logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/materiaux", tags=["materiaux"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
 def list_materiaux(
     show_inactive: bool = False,
     search: str = None,
@@ -106,7 +106,7 @@ def list_materiaux(
         raise HTTPException(500, f"Erreur lors du chargement des matériaux: {str(e)}")
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="MATERIAU")
 def create_materiau(data: MateriauCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
@@ -142,7 +142,7 @@ def create_materiau(data: MateriauCreate, request: Request,
     return {"id": mid, "code": data.code, "message": "Matériau créé"}
 
 
-@router.post("/mouvement", dependencies=[Depends(require_any_role)])
+@router.post("/mouvement", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="STOCK_MOVEMENT")
 def mouvement_stock(data: MouvementCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):

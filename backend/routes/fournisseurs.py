@@ -5,7 +5,7 @@ SMARTMOVE · Mahmoud Njeh
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize
-from auth import require_any_role, require_manager_or_admin
+from auth import require_roles_decorator, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate
 from activity_logger import log_database_operation, log_with_data, log_delete
 import logging
@@ -28,7 +28,7 @@ SUPPLIER_DB_FIELDS = {
 }
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
 def list_fournisseurs(conn=Depends(get_db)):
     try:
         rows = q(conn, "SELECT * FROM fournisseurs ORDER BY nom")
@@ -38,7 +38,7 @@ def list_fournisseurs(conn=Depends(get_db)):
         return []
 
 
-@router.get("/{fid}")
+@router.get("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
 def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     row = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True)
     if not row:
@@ -64,7 +64,7 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
     return serialize(row)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="FOURNISSEUR")
 def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     if not data.code:
@@ -82,7 +82,7 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
     return {"id": fid, "message": "Fournisseur créé"}
 
 
-@router.put("/{fid}")
+@router.put("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_with_data(action="UPDATE", entity_type="FOURNISSEUR", entity_id_param="fid")
 def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     fields, vals = [], []
@@ -98,7 +98,7 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
     return {"message": "Fournisseur mis à jour"}
 
 
-@router.delete("/{fid}")
+@router.delete("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_delete(entity_type="FOURNISSEUR")
 def delete_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     exe(conn, "DELETE FROM fournisseurs WHERE id=%s", (fid,))

@@ -2,21 +2,21 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_current_user
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/machines", tags=["machines"])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
 def list_machines(show_inactive: bool = False, conn=Depends(get_db)):
     base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
     rows = q(conn, f"SELECT * FROM machines {base} ORDER BY atelier, nom")
     return serialize(rows)
 
 
-@router.get("/{mid}")
+@router.get("/{mid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
 def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     row = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not row: raise HTTPException(404, "Machine introuvable")
@@ -30,7 +30,7 @@ def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(row)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="MACHINE")
 def create_machine(data: MachineCreate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
@@ -51,7 +51,7 @@ def create_machine(data: MachineCreate, request: Request,
     return {"id": mid, "message": "Machine créée"}
 
 
-@router.put("/{mid}")
+@router.put("/{mid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
 @log_with_data(action="UPDATE", entity_type="MACHINE", entity_id_param="mid")
 def update_machine(mid: int, data: MachineUpdate, request: Request,
                    conn=Depends(get_db), user=Depends(require_manager_or_admin)):
@@ -74,7 +74,7 @@ def update_machine(mid: int, data: MachineUpdate, request: Request,
     return {"message": "Machine mise à jour"}
 
 
-@router.delete("/{mid}")
+@router.delete("/{mid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
 @log_delete(entity_type="MACHINE")
 def deactivate_machine(mid: int, data: DeactivateRequest,
                        request: Request,
@@ -101,7 +101,7 @@ def deactivate_machine(mid: int, data: DeactivateRequest,
     return {"message": f"Machine {machine.get('code')} désactivée"}
 
 
-@router.get("/stats/overview")
+@router.get("/stats/overview", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 def machines_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
     total      = q(conn, "SELECT COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL", fetch_one=True)["c"]
     by_status  = q(conn, "SELECT statut, COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL GROUP BY statut")
