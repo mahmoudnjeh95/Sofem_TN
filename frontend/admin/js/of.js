@@ -363,7 +363,7 @@ async function openOFModal() {
   _ofBomData = [];
   const [prods, ops, chefs, clients, machines, opTypes] = await Promise.all([
     api('/api/produits'), api('/api/operateurs'),
-    api('/api/operateurs?role=CHEF_ATELIER'),
+    loadChefAtelierUsers(),
     api('/api/clients'),  api('/api/machines'),
     api('/api/operation-types')
   ]);
@@ -377,11 +377,11 @@ async function openOFModal() {
   $('of-chef').innerHTML = '<option value="">— Non assigné —</option>' +
     (chefs?.length
       ? chefs.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('')
-      : ops.map(o => `<option value="${o.id}" style="color:var(--muted)">${o.prenom} ${o.nom} (aucun chef défini)</option>`).join('')
+      : '<option value="" disabled>— Aucun chef atelier actif —</option>'
     );
   if (!chefs?.length) {
     const lbl = $('of-chef').closest?.('.fg')?.querySelector?.('label');
-    if (lbl) lbl.innerHTML = 'Chef Atelier <span style="color:var(--accent);font-size:9px">⚠ Définir rôle dans Opérateurs</span>';
+    if (lbl) lbl.innerHTML = 'Chef Atelier <span style="color:var(--accent);font-size:9px">⚠ Définir dans Gestion Utilisateurs</span>';
   }
 
   window._opsCache = ops || [];
@@ -481,6 +481,11 @@ function toggleOpOnOp(opIdx, operateurId, checked) {
   if (!checked) _ofOpsData[opIdx].operateur_ids = ids.filter(id => id !== operateurId);
 }
 
+async function loadChefAtelierUsers() {
+  const users = await api('/api/auth/users');
+  return (users || []).filter(u => u.actif !== false && u.role === 'CHEF_ATELIER');
+}
+
 async function createOF() {
   if (!$('of-prod').value || !$('of-date').value) {
     toast('Produit et date obligatoires', 'err'); return;
@@ -523,7 +528,7 @@ async function openEditOF(ofId) {
   if (!of) return;
   const [prods, ops, chefs, clients, machines, opTypes] = await Promise.all([
     api('/api/produits'), api('/api/operateurs'),
-    api('/api/operateurs?role=CHEF_ATELIER'),
+    loadChefAtelierUsers(),
     api('/api/clients'),  api('/api/machines'),
     api('/api/operation-types')
   ]);
@@ -538,7 +543,7 @@ async function openEditOF(ofId) {
   $('of-chef').innerHTML = '<option value="">— Non assigné —</option>' +
     (chefs?.length
       ? chefs.map(o => `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${o.prenom} ${o.nom}</option>`).join('')
-      : ops.map(o => `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${o.prenom} ${o.nom}</option>`).join('')
+      : '<option value="" disabled>— Aucun chef atelier actif —</option>'
     );
   $('of-prio').value        = of.priorite || 'NORMAL';
   $('of-atelier').value     = of.atelier || 'Atelier A';
@@ -609,10 +614,10 @@ async function saveEditOF() {
 // ── OF DUPLICATION ────────────────────────────────────────
 async function duplicateOF(id) {
   try {
-    const [of, clients, ops] = await Promise.all([
+    const [of, clients, chefs] = await Promise.all([
       api(`/api/of/${id}`),
       api('/api/clients'),
-      api('/api/operateurs')
+      loadChefAtelierUsers()
     ]);
     if (!of) return;
 
@@ -633,7 +638,7 @@ async function duplicateOF(id) {
       ).join('');
 
     $('dup-chef').innerHTML = '<option value="">— Non assigné —</option>' +
-      (ops||[]).map(o =>
+      (chefs||[]).map(o =>
         `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${o.prenom} ${o.nom}</option>`
       ).join('');
 
