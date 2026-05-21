@@ -31,13 +31,28 @@ async function loadUsers() {
 }
 
 // Fetch available roles from backend and populate role selects
+const ROLE_ICONS = {
+  ADMIN: '🔐',
+  MANAGER: '📋',
+  OPERATOR: '👤',
+  SUPERVISOR: '⭐',
+  CHEF_ATELIER: '🛠️',
+  WAREHOUSE_MANAGER: '📦',
+  QUALITY_MANAGER: '✅',
+  FINANCE: '💰'
+};
+
 async function loadRoles(selectedRole = null) {
   try {
     const roles = await api('/api/auth/roles');
     if (!roles) return;
     // Build options sorted by level desc
     const sorted = Object.entries(roles).sort((a,b) => (b[1].level||0)-(a[1].level||0));
-    const opts = sorted.map(([k,v]) => `<option value="${k}" ${k===selectedRole? 'selected' : ''}>${v.label ? v.label : k} (${k})</option>`).join('');
+    const opts = sorted.map(([k,v]) => {
+      const icon = ROLE_ICONS[k] ? `${ROLE_ICONS[k]} ` : '';
+      const label = v.label ? v.label : k;
+      return `<option value="${k}" ${k===selectedRole? 'selected' : ''}>${icon}${k} - ${label}</option>`;
+    }).join('');
     const editSel = $('edit-usr-role');
     const createSel = $('usr-role');
     if (editSel) editSel.innerHTML = opts;
