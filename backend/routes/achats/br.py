@@ -362,7 +362,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     return response
 
 
-@router.put("/{br_id}/quantite", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{br_id}/quantite", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_with_data(action="UPDATE", entity_type="BR", entity_id_param="br_id")
 def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), request: Request = None):
     """Update the received quantity before confirming (partial reception)."""
@@ -512,7 +512,7 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=BR_{br['br_numero']}.pdf"})
 
 
-@router.put("/{br_id}/cancel", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{br_id}/cancel", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BR")
 def cancel_br(br_id: int, cancel_data: dict, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
