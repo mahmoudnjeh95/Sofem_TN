@@ -172,6 +172,84 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 <footer class="footer">SOFEM MES v3.0 · SMARTMOVE · © 2025</footer>
 <div class="toast" id="toast"></div>
 
+<!-- Admin-style modals (BL livrer/edit, DA edit, BR confirm) -->
+<div class="overlay" id="m-bl-livrer" style="display:none">
+  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">📦 MARQUER COMME LIVRÉ</div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-bl-livrer')">✕ Fermer</button></div>
+    </div>
+    <input type="hidden" id="bl-livrer-id">
+    <div style="margin-bottom:.5rem">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase">Bon de Livraison</div>
+      <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:6px">—</div>
+    </div>
+    <div style="margin-bottom:.5rem"><label>Destinataire *</label><input type="text" id="bl-dest" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
+    <div style="margin-bottom:.5rem"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div style="margin-bottom:.5rem"><label>Date de livraison *</label><input type="date" id="bl-date-liv" style="margin-top:6px;padding:.4rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
+    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="bl-liv-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
+      <button class="btn btn-ghost" onclick="closeModal('m-bl-livrer')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmLivraison()">✓ Confirmer Livraison + PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="m-bl-edit" style="display:none">
+  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">✎ MODIFIER BL</div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-bl-edit')">✕ Fermer</button></div>
+    </div>
+    <input type="hidden" id="bl-edit-id">
+    <div style="margin-bottom:.5rem"><label>BL N°</label><div id="bl-edit-num" style="font-weight:700;color:var(--accent);margin-top:6px">—</div></div>
+    <div style="margin-bottom:.5rem"><label>Destinataire</label><input type="text" id="bl-edit-dest" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
+    <div style="margin-bottom:.5rem"><label>Adresse</label><textarea id="bl-edit-adresse" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="bl-edit-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
+      <button class="btn btn-ghost" onclick="closeModal('m-bl-edit')">Annuler</button>
+      <button class="btn" onclick="saveBLEdit()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="m-da-edit" style="display:none">
+  <div style="max-width:520px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">MODIFIER LA QUANTITÉ DA</div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-da-edit')">✕ Fermer</button></div>
+    </div>
+    <input type="hidden" id="da-edit-id">
+    <div style="margin-bottom:.5rem"><label>DA N°</label><div id="da-edit-num" style="font-weight:700;color:var(--accent);margin-top:6px">—</div></div>
+    <div style="margin-bottom:.5rem"><label>Description</label><div id="da-edit-desc" style="color:var(--muted);margin-top:6px">—</div></div>
+    <div style="display:flex;gap:.5rem;margin-top:6px;margin-bottom:.5rem"><input type="number" id="da-edit-qte" min="0.01" step="0.01" value="1" style="flex:1;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"><input type="text" id="da-edit-unite" value="pcs" style="width:120px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
+    <div style="margin-bottom:.5rem"><label>Notes (optionnel)</label><textarea id="da-edit-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
+      <button class="btn btn-ghost" onclick="closeModal('m-da-edit')">Annuler</button>
+      <button class="btn" onclick="saveEditDA()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="m-br-confirm" style="display:none">
+  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">CONFIRMER RÉCEPTION (BR)</div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-br-confirm')">✕ Fermer</button></div>
+    </div>
+    <input type="hidden" id="br-confirm-id">
+    <div id="br-confirm-info" style="margin-bottom:.5rem;color:var(--muted)"></div>
+    <div style="display:flex;gap:.5rem;margin-bottom:.5rem"><div style="flex:1"><label>Qté commandée</label><input id="br-confirm-qte-cmd" readonly style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div><div style="width:140px"><label>Qté reçue</label><input id="br-confirm-qte-recue" type="number" min="0" step="0.001" value="0" oninput="updateBRTotal()" style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div></div>
+    <div style="display:flex;gap:.5rem;margin-bottom:.5rem"><div style="flex:1"><label>Prix unitaire</label><input id="br-confirm-prix" type="number" min="0" step="0.001" value="0" oninput="updateBRTotal()" style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div><div style="width:140px"><label>Total</label><input id="br-confirm-total" readonly style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div></div>
+    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="br-confirm-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
+    <div id="br-confirm-status" style="display:none;padding:.5rem;border-radius:6px;margin-bottom:.5rem"></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
+      <button class="btn btn-ghost" onclick="closeModal('m-br-confirm')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="submitConfirmerReception()">Confirmer Réception</button>
+    </div>
+  </div>
+</div>
+
 <script>
 'use strict';
 const API        = window.location.origin;
@@ -501,7 +579,7 @@ async function loadMyDA(){
               <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${da.da_numero} · ${da.quantite} ${da.unite} · ${da.urgence}</div>
             </div>
             <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;${sc}">${da.statut}</span>
-            ${canEdit ? `<button class="btn btn-sm" data-da-id="${da.id}" data-da-description="${escHtml(da.description || '')}" data-da-quantite="${escHtml(da.quantite || 0)}" data-da-objet="${escHtml(da.objet || '')}" data-da-notes="${escHtml(da.notes || '')}" onclick="editDAFromButton(this)">Modifier</button>` : ''}
+            ${canEdit ? `<button class="btn btn-sm" data-da-id="${da.id}" data-da-num="${escHtml(da.da_numero||'')}" data-da-description="${escHtml(da.description || '')}" data-da-quantite="${escHtml(da.quantite || 0)}" data-da-unite="${escHtml(da.unite||'pcs')}" data-da-objet="${escHtml(da.objet || '')}" data-da-notes="${escHtml(da.notes || '')}" onclick="editDAFromButton(this)">Modifier</button>` : ''}
             ${canPrint ? `<button class="btn btn-sm" onclick="printDA(${da.id})">Imprimer</button>` : ''}
           </div>`;
         }).join('');
@@ -516,27 +594,14 @@ async function editDAFromButton(btn) {
   const currentObjet = btn?.dataset?.daObjet || '';
   const currentNotes = btn?.dataset?.daNotes || '';
   if (userRole !== 'CHEF_ATELIER') return;
-  const description = window.prompt('Description DA', currentDescription || '')?.trim();
-  if (description === null) return;
-  const quantiteInput = window.prompt('Quantité DA', String(currentQuantite || 1));
-  if (quantiteInput === null) return;
-  const quantite = parseFloat(quantiteInput);
-  if (!Number.isFinite(quantite) || quantite <= 0) {
-    toast('Quantité invalide', 'err');
-    return;
-  }
-  const objet = window.prompt('Objet DA', currentObjet || '') ?? currentObjet;
-  const notes = window.prompt('Notes DA', currentNotes || '') ?? currentNotes;
-  try {
-    await api(`/api/achats/da/${daId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ description, quantite, objet, notes })
-    });
-    toast('DA modifiée ✓');
-    loadMyDA();
-  } catch(e) {
-    toast(e.message, 'err');
-  }
+  // Open modal with prefilled values
+  $('da-edit-id').value = daId;
+  $('da-edit-num').textContent = btn?.dataset?.daNumero || '';
+  $('da-edit-desc').textContent = currentDescription || '';
+  $('da-edit-qte').value = currentQuantite || 1;
+  $('da-edit-unite').value = btn?.dataset?.daUnite || 'pcs';
+  $('da-edit-notes').value = currentNotes || '';
+  openModal('m-da-edit');
 }
 
 function printDA(daId) {
@@ -606,6 +671,147 @@ async function submitDA(){
 
 function printBC(bcId) {
   window.open(`/api/achats/bc/${bcId}/pdf`, '_blank');
+}
+
+// --- Modal helpers ---
+function openModal(id){ const el=document.getElementById(id); if(!el) return; el.style.display='block'; }
+function closeModal(id){ const el=document.getElementById(id); if(!el) return; el.style.display='none'; }
+
+// --- BL actions (admin-like) ---
+async function deliverBL(blId){
+  try{
+    // Fetch BL to populate modal
+    let bl = null;
+    try { bl = await api(`/api/bl/${blId}`); } catch(e) { /* fallback */ }
+    if (!bl) {
+      const list = await api('/api/bl'); bl = (list||[]).find(b=>b.id===blId) || null;
+    }
+    const num = bl?.bl_numero || bl?.numero || '—';
+    openLivrerModal(blId, num, bl?.destinataire || '', bl?.of_statut || '');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function openLivrerModal(blId, blNum, dest, ofStatut){
+  if (ofStatut && ofStatut !== 'COMPLETED'){
+    // allow but warn — keep simple
+  }
+  $('bl-livrer-id').value = blId;
+  $('bl-livrer-num').textContent = blNum || '—';
+  $('bl-dest').value = dest || '';
+  $('bl-adresse').value = '';
+  $('bl-date-liv').value = new Date().toISOString().split('T')[0];
+  $('bl-liv-notes').value = '';
+  openModal('m-bl-livrer');
+}
+
+async function confirmLivraison(){
+  const id = Number($('bl-livrer-id').value || 0);
+  if (!$('bl-dest').value || !$('bl-date-liv').value) { toast('Destinataire et date requis','err'); return; }
+  try{
+    await api(`/api/bl/${id}/livrer`, { method:'PUT', body: JSON.stringify({ destinataire: $('bl-dest').value, adresse: $('bl-adresse').value, date_livraison: $('bl-date-liv').value, notes: $('bl-liv-notes').value || null }) });
+    toast('BL livré — OF clôturé ✓');
+    closeModal('m-bl-livrer');
+    window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
+    loadBLs();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function printBL(id){ window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank'); }
+
+async function openBLEdit(blId, blNum, dest, adresse, notes){
+  $('bl-edit-id').value = blId;
+  $('bl-edit-num').textContent = blNum || '';
+  $('bl-edit-dest').value = dest || '';
+  $('bl-edit-adresse').value = adresse || '';
+  $('bl-edit-notes').value = notes || '';
+  openModal('m-bl-edit');
+}
+
+async function saveBLEdit(){
+  const id = Number($('bl-edit-id').value || 0);
+  const dest = $('bl-edit-dest').value || '';
+  const addr = $('bl-edit-adresse').value || '';
+  const nts = $('bl-edit-notes').value || null;
+  try{
+    const params = new URLSearchParams();
+    if (dest) params.append('destinataire', dest);
+    if (addr) params.append('adresse', addr);
+    if (nts) params.append('notes', nts);
+    const res = await fetch(`${API}/api/bl/${id}/details?${params.toString()}`, { method:'PUT', headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    if (!res.ok) throw new Error('Erreur mise à jour BL');
+    toast('BL mis à jour ✓');
+    closeModal('m-bl-edit');
+    loadBLs();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function cancelBL(id, numero, ofNumero, statut){
+  const reason = prompt(`Annuler BL ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if (!reason || reason.trim().length < 5) { toast('Motif requis (min. 5 caractères)','err'); return; }
+  try{ await api(`/api/bl/${id}/cancel`, { method:'PUT', body: JSON.stringify({ reason }) }); toast(`${numero} annulé ✓`); loadBLs(); } catch(e){ toast(e.message,'err'); }
+}
+
+// --- DA edit modal save ---
+async function saveEditDA(){
+  const id = Number($('da-edit-id').value || 0);
+  const quantite = parseFloat($('da-edit-qte').value || 0);
+  const unite = $('da-edit-unite').value || 'pcs';
+  const notes = $('da-edit-notes').value || null;
+  if (!id) return; if (!Number.isFinite(quantite) || quantite <= 0) { toast('Quantité invalide','err'); return; }
+  try{
+    await api(`/api/achats/da/${id}`, { method:'PUT', body: JSON.stringify({ quantite, unite, notes }) });
+    toast('DA modifiée ✓'); closeModal('m-da-edit'); loadMyDA();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+// --- BR confirm (reception) ---
+async function confirmerReception(brId, brNumero){
+  try{
+    const brs = await api('/api/achats/br');
+    const br = (brs||[]).find(b=>b.id===brId);
+    if (!br) { toast('BR introuvable','err'); return; }
+    if (br.statut === 'PARTIEL') { toast("⚠ Ce BR est marqué PARTIEL — complétez le précédent d'abord", 'err'); return; }
+    const bcs = await api('/api/achats/bc');
+    const bc = (bcs||[]).find(b=>b.id===br.bc_id) || null;
+    const brLigne = br.lignes?.[0]; const bcLigne = bc?.lignes?.[0];
+    $('br-confirm-id').value = brId;
+    $('br-confirm-info').innerHTML = `<div style="display:flex;gap:1.5rem;flex-wrap:wrap"><span>📦 <strong style="color:var(--text)">${escHtml(brLigne?.description||bcLigne?.description||'—')}</strong></span><span>🏭 Fournisseur: <strong style="color:var(--text)">${escHtml(br.fournisseur||'—')}</strong></span><span>📋 BC: <strong style="color:var(--accent)">${escHtml(br.bc_numero||'—')}</strong></span></div>`;
+    const qteCmd = parseFloat(brLigne?.quantite_commandee || 0);
+    const qteDejaRecue = parseFloat(brLigne?.quantite_recue || 0);
+    $('br-confirm-qte-cmd').value = qteCmd;
+    $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;
+    $('br-confirm-prix').value = parseFloat(brLigne?.prix_unitaire || bcLigne?.prix_unitaire || 0);
+    $('br-confirm-notes').value = '';
+    $('br-confirm-status').style.display = 'none'; updateBRTotal(); openModal('m-br-confirm');
+  }catch(e){ toast(e.message,'err'); }
+}
+
+function updateBRTotal(){
+  const qte = parseFloat($('br-confirm-qte-recue')?.value || 0);
+  const prix = parseFloat($('br-confirm-prix')?.value || 0);
+  const total = Math.round(qte * prix * 1000) / 1000;
+  const totalEl = $('br-confirm-total'); if (totalEl) totalEl.value = total;
+  const qteCmd = parseFloat($('br-confirm-qte-cmd')?.value || 0);
+  const statusEl = $('br-confirm-status'); if (statusEl && qteCmd > 0){
+    if (qte <= 0){ statusEl.style.display='block'; statusEl.style.background='rgba(212,43,43,0.1)'; statusEl.style.border='1px solid var(--red)'; statusEl.style.color='var(--red)'; statusEl.textContent='⚠ Quantité reçue doit être > 0'; }
+    else if (qte < qteCmd){ statusEl.style.display='block'; statusEl.style.background='rgba(245,158,11,0.1)'; statusEl.style.border='1px solid #f59e0b'; statusEl.style.color='#f59e0b'; statusEl.textContent=`⚠ Réception partielle — ${qte} / ${qteCmd} reçus`; }
+    else { statusEl.style.display='block'; statusEl.style.background='rgba(22,163,74,0.1)'; statusEl.style.border='1px solid var(--green)'; statusEl.style.color='var(--green)'; statusEl.textContent=`✓ Réception complète — ${qte} sur ${qteCmd} commandés`; }
+  }
+}
+
+async function submitConfirmerReception(){
+  const brId = Number($('br-confirm-id').value || 0);
+  const qteRecue = parseFloat($('br-confirm-qte-recue').value || 0);
+  const prix = parseFloat($('br-confirm-prix').value || 0);
+  const notes = $('br-confirm-notes').value || null;
+  if (!qteRecue || qteRecue <= 0){ toast('Quantité reçue requise','err'); return; }
+  if (prix <= 0){ toast('Prix unitaire requis','err'); return; }
+  try{
+    const res = await api(`/api/achats/br/${brId}/confirmer`, { method:'PUT', body: JSON.stringify({ quantite_recue: qteRecue, prix_unitaire: prix, notes }) });
+    toast((res && res.message) ? res.message + ' ✓' : 'Réception confirmée ✓');
+    closeModal('m-br-confirm');
+    loadMyDA(); loadBRs(); loadBCs();
+  }catch(e){ toast(e.message,'err'); }
 }
 
 function printBR(brId) {
