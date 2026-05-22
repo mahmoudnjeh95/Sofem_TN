@@ -305,10 +305,21 @@ if (typeof window.openModal !== 'function') {
   window.openModal = function(id){ const el=document.getElementById(id); if(!el) return; el.style.display='block'; };
 }
 
+// Provide closeModal fallback
+if (typeof window.closeModal !== 'function') {
+  window.closeModal = function(id){ const el=document.getElementById(id); if(!el) return; el.style.display='none'; };
+}
+
 // printBL exists later in this file; provide safe alias if missing
 if (typeof window.printBL !== 'function') {
   window.printBL = function(id){ const token = localStorage.getItem('token'); window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank'); };
 }
+
+// deliverBL defined later; provide alias that waits for the real implementation
+window.deliverBL = function(blId){
+  if (typeof deliverBL === 'function') return deliverBL(blId);
+  return _waitFor('deliverBL').then(fn => fn(blId));
+};
 
 const $ = id => document.getElementById(id);
 const toast = (msg, type='ok') => {
