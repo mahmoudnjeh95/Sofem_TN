@@ -722,7 +722,94 @@ async function cancelDA(id,numero,description,statut){
   try{
     const res = await api(`/api/achats/da/${id}/cancel`,'PUT',{reason});
     toast(`${numero} annulée ✓`);
-    loadDA();loadBCs();loadBRs();
+    loadDA();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+// ── BC MANAGEMENT (Create/List/Update/Cancel) for CHEF_ATELIER ──
+async function loadBCs(){
+  try{
+    const bcs = await api('/api/achats/bc');
+    if(!bcs){$('bc-list').innerHTML='<div class="empty">Erreur chargement</div>';return;}
+    renderBCTable(bcs);
+    $('panel-bc').dataset.loaded='true';
+  }catch(e){ $('bc-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+}
+
+function renderBCTable(bcs){
+  $('bc-list').innerHTML = (!bcs || bcs.length===0) ? '<div class="empty">Aucun bon de commande</div>' : bcs.map(bc=>{
+    const badge = {DRAFT:'b-draft',ENVOYE:'b-approved',ANNULE:'b-cancelled'}[bc.statut]||'b-draft';
+    return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:300px">
+        <div style="font-size:11px;font-weight:500">${escHtml(bc.bc_numero||'BC-?')} · ${escHtml(bc.fournisseur)}</div>
+        <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${bc.montant_ht||0} TND HT · ${bc.montant_ttc||0} TND TTC ${bc.da_numero ? '· DA: ' + bc.da_numero : ''}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span class="badge ${badge}">${bc.statut}</span>
+        ${bc.statut==='DRAFT' ? `<button class="fbtn" style="color:var(--green);white-space:nowrap" onclick="updateBC(${bc.id},'ENVOYE')">✓ Envoyer</button>` : ''}
+        ${!['ANNULE','RECU'].includes(bc.statut) ? `<button class="fbtn" style="color:var(--accent);white-space:nowrap" onclick="cancelBC(${bc.id},'${(bc.bc_numero||'').replace(/'/g,"\\\'")}','${(bc.fournisseur||'').replace(/'/g,"\\\'")}','${bc.statut}')">✕ Annuler</button>` : ''}
+        <button class="btn btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/bc/${bc.id}/pdf?token=' + encodeURIComponent(token), '_blank')">📋 PDF</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function updateBC(id,statut){
+  if(!statut)return;
+  try{
+    await api(`/api/achats/bc/${id}`,'PUT',{statut});
+    toast(`BC → ${statut} ✓`);
+    loadBCs();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function cancelBC(id,numero,fournisseur,statut){
+  const reason = prompt(`Annuler BC ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if(!reason || reason.trim().length < 5){toast('Motif requis (min. 5 caractères)','err');return;}
+  try{
+    const res = await api(`/api/achats/bc/${id}/cancel`,'PUT',{reason});
+    toast(`${numero} annulé ✓`);
+    loadBCs();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+// ── BR MANAGEMENT (List/Confirm/Cancel) for CHEF_ATELIER ──
+async function loadBRs(){
+  try{
+    const brs = await api('/api/achats/br');
+    if(!brs){$('br-list').innerHTML='<div class="empty">Erreur chargement</div>';return;}
+    renderBRTable(brs);
+    $('panel-br').dataset.loaded='true';
+  }catch(e){ $('br-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+}
+
+function renderBRTable(brs){
+  $('br-list').innerHTML = (!brs || brs.length===0) ? '<div class="empty">Aucun bon de réception</div>' : brs.map(br=>{
+    const badge = {EN_ATTENTE:'b-draft',PARTIEL:'b-inprogress',COMPLET:'b-completed',ANNULE:'b-cancelled'}[br.statut]||'b-draft';
+    const qteCmd = br.lignes?.reduce((sum,l)=>sum+(parseFloat(l.quantite_commandee||0)),0)||0;
+    const qteRecue = br.lignes?.reduce((sum,l)=>sum+(parseFloat(l.quantite_recue||0)),0)||0;
+    return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:300px">
+        <div style="font-size:11px;font-weight:500">${escHtml(br.br_numero||'BR-?')} · ${escHtml(br.fournisseur||'—')}</div>
+        <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${qteRecue}/${qteCmd} ${br.unite||''} · ${escHtml(br.bc_numero||'—')}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span class="badge ${badge}">${br.statut}</span>
+        ${br.statut==='EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green);white-space:nowrap" onclick="confirmerReception(${br.id},'${(br.br_numero||'').replace(/'/g,"\\\'")}')">✓ Réceptionner</button>` : ''}
+        ${!['ANNULE','COMPLET'].includes(br.statut) && br.statut!=='PARTIEL' ? `<button class="fbtn" style="color:var(--accent);white-space:nowrap" onclick="cancelBR(${br.id},'${(br.br_numero||'').replace(/'/g,"\\\'")}','${br.statut}')">✕ Annuler</button>` : ''}
+        <button class="btn btn-sm" onclick="printBR(${br.id})">📋 PDF</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function cancelBR(id,numero,statut){
+  const reason = prompt(`Annuler BR ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if(!reason || reason.trim().length < 5){toast('Motif requis (min. 5 caractères)','err');return;}
+  try{
+    const res = await api(`/api/achats/br/${id}/cancel`,'PUT',{reason});
+    toast(`${numero} annulé ✓`);
+    loadBRs();
   }catch(e){ toast(e.message,'err'); }
 }
 
