@@ -395,25 +395,4 @@ function printBR(brId) {
   window.open(`/api/achats/br/${brId}/pdf?token=${encodeURIComponent(token)}`, '_blank');
 }
 
-// ── HELPERS ───────────────────────────────────────────────────────────────
-function openModal(id) { const el = document.getElementById(id); if (!el) return; el.style.display = 'block'; }
-function closeModal(id) { const el = document.getElementById(id); if (!el) return; el.style.display = 'none'; }
-function escHtml(txt) { const div = document.createElement('div'); div.textContent = txt; return div.innerHTML; }
-function $(id) { return document.getElementById(id); }
-async function api(url, method = 'GET', body = null) {
-  const opts = { method, headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } };
-  if (body) opts.body = typeof body === 'string' ? body : JSON.stringify(body);
-  const res = await fetch(url, opts);
-  if (!res.ok) throw new Error(`API Error: ${res.status} ${res.statusText}`);
-  return res.json();
-}
-function toast(msg, typ) {
-  const el = document.getElementById('toast');
-  if (!el) return;
-  el.textContent = msg;
-  el.className = 'toast ' + (typ || 'info');
-  el.style.display = 'block';
-  setTimeout(() => { el.style.display = 'none'; }, 3000);
-}
-
 console.log('[achats-shared.js] Loaded: loadDA, loadBC, loadBR with shared rendering');
