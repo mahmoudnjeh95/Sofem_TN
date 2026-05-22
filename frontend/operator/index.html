@@ -292,11 +292,12 @@ $('op-sub').textContent  = `// ${ROLE_LABELS[userRole] || userRole} · ${prenom.
 const opBadge = document.querySelector('.op-badge');
 if (opBadge) opBadge.textContent = ROLE_LABELS[userRole] || userRole;
 
-// Show purchase/document tabs to CHEF_ATELIER
+// Show purchase/document menu items to CHEF_ATELIER
 try {
   if (userRole === 'CHEF_ATELIER') {
     const show = id => { const e = document.getElementById(id); if (e) e.style.display = 'block'; };
-    show('tab-bl-btn'); show('tab-bc-btn'); show('tab-br-btn');
+    // operator sidebar uses menu-bl/menu-bc/menu-br IDs
+    show('menu-bl'); show('menu-bc'); show('menu-br');
   }
 } catch(e) {}
 
