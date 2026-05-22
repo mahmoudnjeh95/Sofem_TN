@@ -220,6 +220,7 @@ class DACreate(BaseModel):
 class DAUpdate(BaseModel):
     statut: Optional[str] = None
     valideur_id: Optional[int] = None
+    description: Optional[str] = None
     objet: Optional[str] = None
     notes: Optional[str] = None
     quantite: Optional[float] = None

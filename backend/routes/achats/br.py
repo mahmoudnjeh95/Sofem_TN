@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
+from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user
 from models import BRCreate, BRConfirm
 from activity_logger import log_database_operation, log_status_transition, log_with_data
 from datetime import datetime
@@ -77,7 +77,7 @@ def list_br(db=Depends(get_db)):
     return brs
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="BR")
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
@@ -140,7 +140,7 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
     return {"id": br_id, "br_numero": numero, "message": "BR créé — stock mis à jour"}
 
 
-@router.put("/{br_id}/confirmer", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{br_id}/confirmer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BR")
 def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """

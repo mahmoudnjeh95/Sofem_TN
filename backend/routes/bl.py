@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
-from auth import require_roles_decorator, get_pdf_user, require_manager_or_admin, get_current_user
+from auth import require_roles_decorator, get_pdf_user, get_current_user
 from models import BLCreate, BLUpdate, BLLivrer, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_with_data, log_delete
 from datetime import datetime
@@ -64,7 +64,7 @@ def list_bl(db=Depends(get_db)):
     """))
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="BL")
 def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     # ── CRITICAL: Validate of_id is provided and valid ──
@@ -95,7 +95,7 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     return {"id": bl_id, "bl_numero": numero, "message": "BL créé"}
 
 
-@router.put("/{bl_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{bl_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_with_data(action="UPDATE", entity_type="BL", entity_id_param="bl_id")
 def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request = None):
     fields, params = [], []
@@ -108,8 +108,8 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
     return {"message": "BL mis à jour"}
 
 
-@router.put("/{bl_id}/livrer", dependencies=[Depends(require_manager_or_admin)])
-@router.post("/{bl_id}/livrer", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.post("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     exe(db, """

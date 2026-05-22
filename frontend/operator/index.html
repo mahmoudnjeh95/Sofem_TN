@@ -22,7 +22,13 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .btn-logout{background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:3px 9px;border-radius:4px;cursor:pointer;transition:all .15s}
 .btn-logout:hover{border-color:var(--red);color:var(--red)}
 .clock{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)}
-.main{flex:1;padding:1.5rem;max-width:900px;margin:0 auto;width:100%}
+.app-shell{flex:1;display:flex;min-height:0;overflow:hidden}
+.sidebar{width:240px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
+.sidebar-h{padding:1rem 1.2rem .5rem;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.side-link{padding:.75rem 1.2rem;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;color:var(--muted);cursor:pointer;border-left:3px solid transparent;transition:all .15s}
+.side-link:hover{background:rgba(255,255,255,.03);color:var(--text)}
+.side-link.active{background:rgba(212,43,43,.12);border-left-color:var(--red);color:#fff}
+.main{flex:1;padding:1.25rem;min-width:0;overflow-y:auto}
 .ph{margin-bottom:1.5rem}
 .ph-title{font-family:'Bebas Neue',sans-serif;font-size:34px;letter-spacing:3px}
 .ph-title span{color:var(--red)}
@@ -38,6 +44,8 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .sec-h{padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
 .sec-title{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase}
 .sec-title .ac{color:var(--red)}
+.panel{display:none}
+.panel.active{display:block}
 /* OF Cards */
 .of-cards{display:flex;flex-direction:column;gap:0}
 .of-card{padding:1.35rem 1.45rem;border-bottom:1px solid var(--border);transition:background .15s}
@@ -104,99 +112,62 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
   </div>
 </header>
 
-<main class="main">
-  <div class="ph">
-    <div class="ph-title">MES <span>TÂCHES</span></div>
-    <div class="ph-sub" id="op-sub">// CHARGEMENT...</div>
-  </div>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-h">Navigation</div>
+    <div class="side-link active" onclick="showPanel('panel-of-active', this)">EN COURS</div>
+    <div class="side-link" onclick="showPanel('panel-of-all', this)">TOUS MES OFs</div>
+    <div class="side-link" onclick="showPanel('panel-stock', this)">STOCK</div>
+    <div class="side-link" onclick="showPanel('panel-da', this);loadMyDA()">DEMANDES ACHAT</div>
+    <div class="side-link" id="menu-bl" style="display:none" onclick="showPanel('panel-bl', this);loadBLs()">BONS LIVRAISON</div>
+    <div class="side-link" id="menu-bc" style="display:none" onclick="showPanel('panel-bc', this);loadBCs()">BONS COMMANDE</div>
+    <div class="side-link" id="menu-br" style="display:none" onclick="showPanel('panel-br', this);loadBRs()">BONS RECEPTION</div>
+  </aside>
 
-  <!-- KPIs -->
-  <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-lbl">OFs Actifs</div><div class="kpi-val r" id="k-actifs">—</div></div>
-    <div class="kpi g"><div class="kpi-lbl">Terminés</div><div class="kpi-val g" id="k-done">—</div></div>
-    <div class="kpi a"><div class="kpi-lbl">Étapes en cours</div><div class="kpi-val a" id="k-etapes">—</div></div>
-    <div class="kpi b"><div class="kpi-lbl">Performance</div><div class="kpi-val b" id="k-perf">—</div></div>
-  </div>
-
-  <!-- OFs Tabs -->
-  <div class="sec">
-    <div class="tabs">
-      <div class="tab active" onclick="switchTab(this,'tab-active')">EN COURS</div>
-      <div class="tab" onclick="switchTab(this,'tab-all')">TOUS MES OFs</div>
-      <div class="tab" onclick="switchTab(this,'tab-stock')">STOCK</div>
-      <div class="tab" onclick="switchTab(this,'tab-da');loadMyDA()">📝 DEMANDES ACHAT</div>
-      <div class="tab" id="tab-bl-btn" style="display:none" onclick="switchTab(this,'tab-bl');loadBLs()">📦 BONS LIVRAISON</div>
-      <div class="tab" id="tab-bc-btn" style="display:none" onclick="switchTab(this,'tab-bc');loadBCs()">🧾 BONS COMMANDE</div>
-      <div class="tab" id="tab-br-btn" style="display:none" onclick="switchTab(this,'tab-br');loadBRs()">🚚 BONS RECEPTION</div>
+  <main class="main">
+    <div class="ph">
+      <div class="ph-title">MES <span>TÂCHES</span></div>
+      <div class="ph-sub" id="op-sub">// CHARGEMENT...</div>
     </div>
 
-    <!-- Active OFs -->
-    <div class="tab-content active" id="tab-active">
-      <div class="of-cards" id="active-ofs">
-        <div class="loading"><div class="spin"></div>CHARGEMENT...</div>
-      </div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-lbl">OFs Actifs</div><div class="kpi-val r" id="k-actifs">—</div></div>
+      <div class="kpi g"><div class="kpi-lbl">Terminés</div><div class="kpi-val g" id="k-done">—</div></div>
+      <div class="kpi a"><div class="kpi-lbl">Étapes en cours</div><div class="kpi-val a" id="k-etapes">—</div></div>
+      <div class="kpi b"><div class="kpi-lbl">Performance</div><div class="kpi-val b" id="k-perf">—</div></div>
     </div>
 
-    <!-- All OFs -->
-    <div class="tab-content" id="tab-all">
-      <div class="of-cards" id="all-ofs">
-        <div class="loading"><div class="spin"></div>CHARGEMENT...</div>
-      </div>
-    </div>
-
-    <!-- Stock (read only) -->
-    <div class="tab-content" id="tab-stock">
-      <div id="stock-list">
-        <div class="loading"><div class="spin"></div>CHARGEMENT...</div>
-      </div>
-    </div>
-
-    <!-- Demandes Achat -->
-    <div class="tab-content" id="tab-da">
-      <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">MES DEMANDES D'ACHAT</div>
-        <button class="btn btn-sm" onclick="showDAForm()">+ Nouvelle Demande</button>
-      </div>
-      <div id="da-form" style="display:none;padding:1rem 1.25rem;border-bottom:1px solid var(--border);background:var(--bg3)">
-        <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.5rem">
-          <select id="op-da-mat" onchange="onDAMaterialChange()"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
-            <option value="">Chargement des matériaux...</option>
-          </select>
-          <input type="number" id="op-da-qte" value="1" min="0.01" step="0.01"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
-          <input type="text" id="op-da-unite" value="pcs"
-            style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+    <section class="sec">
+      <div id="panel-of-active" class="panel active"><div class="of-cards" id="active-ofs"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+      <div id="panel-of-all" class="panel"><div class="of-cards" id="all-ofs"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+      <div id="panel-stock" class="panel"><div id="stock-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+      <div id="panel-da" class="panel">
+        <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">MES DEMANDES D'ACHAT</div>
+          <button class="btn btn-sm" onclick="showDAForm()">+ Nouvelle Demande</button>
         </div>
-        <div id="op-da-custom-wrap" style="display:none;margin-bottom:.5rem">
-          <input type="text" id="op-da-custom" placeholder="Si le matériau n'est pas listé, décris-le ici"
-            style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+        <div id="da-form" style="display:none;padding:1rem 1.25rem;border-bottom:1px solid var(--border);background:var(--bg3)">
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.5rem">
+            <select id="op-da-mat" onchange="onDAMaterialChange()" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none"><option value="">Chargement des matériaux...</option></select>
+            <input type="number" id="op-da-qte" value="1" min="0.01" step="0.01" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+            <input type="text" id="op-da-unite" value="pcs" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
+          </div>
+          <div id="op-da-custom-wrap" style="display:none;margin-bottom:.5rem"><input type="text" id="op-da-custom" placeholder="Si le matériau n'est pas listé, décris-le ici" style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none"></div>
+          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+            <select id="op-da-urgence" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;flex:1;min-width:120px"><option value="NORMAL">Normal</option><option value="URGENT">URGENT</option></select>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);flex:2;min-width:220px">Si un matériau manque, choisis "Nouveau matériau" et sa description sera transmise avec la demande.</span>
+            <button class="btn btn-sm" onclick="submitDA()">Envoyer</button>
+            <button class="btn btn-ghost btn-sm" onclick="$('da-form').style.display='none'">Annuler</button>
+          </div>
         </div>
-        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
-          <select id="op-da-urgence" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;flex:1;min-width:120px">
-            <option value="NORMAL">Normal</option><option value="URGENT">URGENT</option>
-          </select>
-          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);flex:2;min-width:220px">Si un matériau manque, choisis "Nouveau matériau" et sa description sera transmise avec la demande.</span>
-          <button class="btn btn-sm" onclick="submitDA()">Envoyer</button>
-          <button class="btn btn-ghost btn-sm" onclick="$('da-form').style.display='none'">Annuler</button>
-        </div>
+        <div id="op-da-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
       </div>
-      <div id="op-da-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
-    </div>
-
-    <div class="tab-content" id="tab-bl">
-      <div id="bl-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
-    </div>
-
-    <div class="tab-content" id="tab-bc">
-      <div id="bc-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
-    </div>
-
-    <div class="tab-content" id="tab-br">
-      <div id="br-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
-    </div>
-  </div>
-</main>
+      <div id="panel-bl" class="panel"><div id="bl-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+      <div id="panel-bc" class="panel"><div id="bc-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+      <div id="panel-br" class="panel"><div id="br-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
+    </section>
+  </main>
+</div>
 
 <footer class="footer">SOFEM MES v3.0 · SMARTMOVE · © 2025</footer>
 <div class="toast" id="toast"></div>
@@ -268,6 +239,14 @@ function toggleDensity(){ const cur = document.documentElement.getAttribute('dat
 try{ setDensity(JSON.parse(localStorage.getItem('sofem_display')||'{}').density || 'comfortable'); }catch(e){ setDensity('comfortable'); }
 
 function logout(){ localStorage.clear(); window.location.href='/'; }
+
+function showPanel(panelId, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const panel = $(panelId);
+  if (panel) panel.classList.add('active');
+  document.querySelectorAll('.side-link').forEach(s => s.classList.remove('active'));
+  if (el) el.classList.add('active');
+}
 
 function pBadge(p){const m={URGENT:'b-urgent',HIGH:'b-high',NORMAL:'b-normal',LOW:'b-low'};const l={URGENT:'URGENT',HIGH:'HAUTE',NORMAL:'NORMAL',LOW:'BASSE'};return`<span class="badge ${m[p]||'b-normal'}">${l[p]||p}</span>`;}
 function sBadge(s){const m={IN_PROGRESS:'b-inprogress',COMPLETED:'b-completed',DRAFT:'b-draft',APPROVED:'b-approved'};const l={IN_PROGRESS:'En Cours',COMPLETED:'Terminé',DRAFT:'Brouillon',APPROVED:'Approuvé'};return`<span class="badge ${m[s]||'b-draft'}">${l[s]||s}</span>`;}
@@ -514,15 +493,48 @@ async function loadMyDA(){
       ? '<div class="empty">Aucune demande d\'achat</div>'
       : myDas.map(da=>{
           const sc = da.statut==='APPROVED'?'color:var(--green)':da.statut==='REJECTED'?'color:var(--red)':da.statut==='ORDERED'?'color:var(--blue)':'color:var(--muted)';
+          const canEdit = userRole === 'CHEF_ATELIER' && da.statut !== 'ORDERED' && da.statut !== 'REJECTED';
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:.75rem">
             <div style="flex:1">
               <div style="font-size:12px;font-weight:500">${da.description}</div>
               <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${da.da_numero} · ${da.quantite} ${da.unite} · ${da.urgence}</div>
             </div>
             <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;${sc}">${da.statut}</span>
+            ${canEdit ? `<button class="btn btn-sm" data-da-id="${da.id}" data-da-description="${escHtml(da.description || '')}" data-da-quantite="${escHtml(da.quantite || 0)}" data-da-objet="${escHtml(da.objet || '')}" data-da-notes="${escHtml(da.notes || '')}" onclick="editDAFromButton(this)">Modifier</button>` : ''}
           </div>`;
         }).join('');
+    $('panel-da').dataset.loaded = 'true';
   }catch(e){ $('op-da-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+}
+
+async function editDAFromButton(btn) {
+  const daId = Number(btn?.dataset?.daId || 0);
+  const currentDescription = btn?.dataset?.daDescription || '';
+  const currentQuantite = btn?.dataset?.daQuantite || '1';
+  const currentObjet = btn?.dataset?.daObjet || '';
+  const currentNotes = btn?.dataset?.daNotes || '';
+  if (userRole !== 'CHEF_ATELIER') return;
+  const description = window.prompt('Description DA', currentDescription || '')?.trim();
+  if (description === null) return;
+  const quantiteInput = window.prompt('Quantité DA', String(currentQuantite || 1));
+  if (quantiteInput === null) return;
+  const quantite = parseFloat(quantiteInput);
+  if (!Number.isFinite(quantite) || quantite <= 0) {
+    toast('Quantité invalide', 'err');
+    return;
+  }
+  const objet = window.prompt('Objet DA', currentObjet || '') ?? currentObjet;
+  const notes = window.prompt('Notes DA', currentNotes || '') ?? currentNotes;
+  try {
+    await api(`/api/achats/da/${daId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ description, quantite, objet, notes })
+    });
+    toast('DA modifiée ✓');
+    loadMyDA();
+  } catch(e) {
+    toast(e.message, 'err');
+  }
 }
 
 // ------- BL / BC / BR loaders for Chef Atelier -------
@@ -538,6 +550,7 @@ async function loadBLs(){
         </div>
         <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(b.of_statut||'—')} · ${escHtml(b.statut||'—')}</div>
       </div>`}).join('');
+    $('panel-bl').dataset.loaded = 'true';
   }catch(e){$('bl-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
 }
 
@@ -552,6 +565,7 @@ async function loadBCs(){
         <div style="font-size:9px;color:var(--muted)">${lines}</div>
         <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(bc.statut||'—')}</div>
       </div>`}).join('');
+    $('panel-bc').dataset.loaded = 'true';
   }catch(e){$('bc-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
 }
 
@@ -566,6 +580,7 @@ async function loadBRs(){
         <div style="font-size:9px;color:var(--muted)">${lines}</div>
         <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(br.statut||'—')}</div>
       </div>`}).join('');
+    $('panel-br').dataset.loaded = 'true';
   }catch(e){$('br-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
 }
 

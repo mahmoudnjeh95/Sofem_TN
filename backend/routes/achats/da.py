@@ -9,7 +9,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
+from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user
 from models import DACreate, DAUpdate, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
@@ -205,7 +205,7 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
 
 # ── UPDATE ────────────────────────────────────────────────
 
-@router.put("/{da_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{da_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="DA")
 def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
