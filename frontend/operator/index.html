@@ -494,6 +494,7 @@ async function loadMyDA(){
       : myDas.map(da=>{
           const sc = da.statut==='APPROVED'?'color:var(--green)':da.statut==='REJECTED'?'color:var(--red)':da.statut==='ORDERED'?'color:var(--blue)':'color:var(--muted)';
           const canEdit = userRole === 'CHEF_ATELIER' && da.statut !== 'ORDERED' && da.statut !== 'REJECTED';
+          const canPrint = userRole === 'CHEF_ATELIER';
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:.75rem">
             <div style="flex:1">
               <div style="font-size:12px;font-weight:500">${da.description}</div>
@@ -501,6 +502,7 @@ async function loadMyDA(){
             </div>
             <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;${sc}">${da.statut}</span>
             ${canEdit ? `<button class="btn btn-sm" data-da-id="${da.id}" data-da-description="${escHtml(da.description || '')}" data-da-quantite="${escHtml(da.quantite || 0)}" data-da-objet="${escHtml(da.objet || '')}" data-da-notes="${escHtml(da.notes || '')}" onclick="editDAFromButton(this)">Modifier</button>` : ''}
+            ${canPrint ? `<button class="btn btn-sm" onclick="printDA(${da.id})">Imprimer</button>` : ''}
           </div>`;
         }).join('');
     $('panel-da').dataset.loaded = 'true';
@@ -537,18 +539,27 @@ async function editDAFromButton(btn) {
   }
 }
 
+function printDA(daId) {
+  window.open(`/api/achats/da/${daId}/ba`, '_blank');
+}
+
 // ------- BL / BC / BR loaders for Chef Atelier -------
 async function loadBLs(){
   try{
     const bls = await api('/api/bl');
     if(!bls){$('bl-list').innerHTML='<div class="empty">Erreur chargement</div>';return}
     $('bl-list').innerHTML = bls.length===0 ? '<div class="empty">Aucun bon de livraison</div>' : bls.map(b=>{
+      const canDeliver = userRole === 'CHEF_ATELIER' && String(b.statut || '').toUpperCase() !== 'LIVRE';
       return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
         <div>
           <div style="font-size:12px;font-weight:600">${escHtml(b.bl_numero||b.numero||'BL-?')} · ${escHtml(b.produit_nom||'—')}</div>
           <div style="font-size:9px;color:var(--muted)">${escHtml(b.of_numero||'—')} · ${escHtml(b.client_nom||'—')}</div>
         </div>
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(b.of_statut||'—')} · ${escHtml(b.statut||'—')}</div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(b.of_statut||'—')} · ${escHtml(b.statut||'—')}</div>
+          ${canDeliver ? `<button class="btn btn-sm btn-primary" onclick="deliverBL(${b.id})">Livrer</button>` : ''}
+          <button class="btn btn-sm" onclick="printBL(${b.id})">Imprimer</button>
+        </div>
       </div>`}).join('');
     $('panel-bl').dataset.loaded = 'true';
   }catch(e){$('bl-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
@@ -563,7 +574,10 @@ async function loadBCs(){
       return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border)">
         <div style="font-size:12px;font-weight:600">${escHtml(bc.bc_numero||bc.numero||'BC-?')} · ${escHtml(bc.fournisseur||'—')}</div>
         <div style="font-size:9px;color:var(--muted)">${lines}</div>
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(bc.statut||'—')}</div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(bc.statut||'—')}</div>
+          <button class="btn btn-sm" onclick="printBC(${bc.id})">Imprimer</button>
+        </div>
       </div>`}).join('');
     $('panel-bc').dataset.loaded = 'true';
   }catch(e){$('bc-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
@@ -578,7 +592,10 @@ async function loadBRs(){
       return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border)">
         <div style="font-size:12px;font-weight:600">${escHtml(br.br_numero||br.numero||'BR-?')} · ${escHtml(br.bc_numero||'—')}</div>
         <div style="font-size:9px;color:var(--muted)">${lines}</div>
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(br.statut||'—')}</div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(br.statut||'—')}</div>
+          <button class="btn btn-sm" onclick="printBR(${br.id})">Imprimer</button>
+        </div>
       </div>`}).join('');
     $('panel-br').dataset.loaded = 'true';
   }catch(e){$('br-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
@@ -586,6 +603,14 @@ async function loadBRs(){
 
 async function submitDA(){
   const matSel = $('op-da-mat').value;
+
+function printBC(bcId) {
+  window.open(`/api/achats/bc/${bcId}/pdf`, '_blank');
+}
+
+function printBR(brId) {
+  window.open(`/api/achats/br/${brId}/pdf`, '_blank');
+}
   const custom = $('op-da-custom')?.value?.trim() || '';
   const matOpt = $('op-da-mat')?.selectedOptions?.[0];
   let materiau_id = null;
