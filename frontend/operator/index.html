@@ -119,6 +119,7 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
     <div class="side-link" onclick="showPanel('panel-of-all', this)">TOUS MES OFs</div>
     <div class="side-link" onclick="showPanel('panel-stock', this)">STOCK</div>
     <div class="side-link" onclick="showPanel('panel-da', this);loadMyDA()">DEMANDES ACHAT</div>
+    <div class="side-link" id="menu-da-manage" style="display:none" onclick="showPanel('panel-da-manage', this);loadDA()">DEMANDES À APPROUVER</div>
     <div class="side-link" id="menu-bl" style="display:none" onclick="showPanel('panel-bl', this);loadBLs()">BONS LIVRAISON</div>
     <div class="side-link" id="menu-bc" style="display:none" onclick="showPanel('panel-bc', this);loadBCs()">BONS COMMANDE</div>
     <div class="side-link" id="menu-br" style="display:none" onclick="showPanel('panel-br', this);loadBRs()">BONS RECEPTION</div>
@@ -161,6 +162,12 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
           </div>
         </div>
         <div id="op-da-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+      </div>
+      <div id="panel-da-manage" class="panel">
+        <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">DEMANDES À APPROUVER</div>
+        </div>
+        <div id="da-manage-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
       </div>
       <div id="panel-bl" class="panel"><div id="bl-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
       <div id="panel-bc" class="panel"><div id="bc-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
@@ -296,8 +303,8 @@ if (opBadge) opBadge.textContent = ROLE_LABELS[userRole] || userRole;
 try {
   if (userRole === 'CHEF_ATELIER') {
     const show = id => { const e = document.getElementById(id); if (e) e.style.display = 'block'; };
-    // operator sidebar uses menu-bl/menu-bc/menu-br IDs
-    show('menu-bl'); show('menu-bc'); show('menu-br');
+    // operator sidebar uses menu-da-manage/menu-bl/menu-bc/menu-br IDs
+    show('menu-da-manage'); show('menu-bl'); show('menu-bc'); show('menu-br');
   }
 } catch(e) {}
 
@@ -665,6 +672,58 @@ async function loadBRs(){
       </div>`}).join('');
     $('panel-br').dataset.loaded = 'true';
   }catch(e){$('br-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
+}
+
+// ── DA MANAGEMENT (Approval/Rejection) for CHEF_ATELIER ──────────────
+async function loadDA(){
+  try{
+    const das = await api('/api/achats/da');
+    if(!das){$('da-manage-list').innerHTML='<div class="empty">Erreur chargement</div>';return;}
+    renderDATable(das);
+    $('panel-da-manage').dataset.loaded = 'true';
+  }catch(e){ $('da-manage-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+}
+
+function renderDATable(das){
+  $('da-manage-list').innerHTML = (!das || das.length===0) ? '<div class="empty">Aucune demande d\'achat</div>' : das.map(da=>{
+    const badge = {PENDING:'b-draft',APPROVED:'b-approved',REJECTED:'b-cancelled',ORDERED:'b-inprogress',RECEIVED:'b-completed'}[da.statut]||'b-draft';
+    const statutLabel = {PENDING:'En attente',APPROVED:'Approuvée',REJECTED:'Rejetée',ORDERED:'Commandée',RECEIVED:'Reçue'}[da.statut]||da.statut;
+    const bcBrCell = da.bc ? `<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:3px"><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent)">${da.bc.bc_numero}</span><button class="btn btn-ghost btn-sm" style="font-size:8px;padding:1px 5px" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/bc/${da.bc.id}/pdf?token=' + encodeURIComponent(token), '_blank')" title="Imprimer BC">🖨️</button></div></div>` : '—';
+    return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:300px">
+        <div style="font-size:11px;font-weight:500">${escHtml(da.da_numero||'DA-?')} · ${escHtml(da.description)}</div>
+        <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${da.quantite} ${da.unite} · ${da.urgence} · Demandeur: ${da.demandeur_name||'—'} · ${da.materiau_nom||'—'}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;${da.urgence==='URGENT'?'color:var(--red)':'color:var(--muted)'}"><span class="badge ${badge}">${statutLabel}</span></span>
+        ${da.statut!=='PENDING' ? '' : `<button class="fbtn" style="color:var(--green);white-space:nowrap" onclick="updateDA(${da.id},'APPROVED')">✓ Approuver</button>
+        <button class="fbtn" style="color:var(--red);white-space:nowrap" onclick="updateDA(${da.id},'REJECTED')">✕ Rejeter</button>`}
+        ${!['CANCELLED','RECEIVED','ORDERED'].includes(da.statut) ? `<button class="fbtn" style="color:var(--accent);white-space:nowrap" onclick="cancelDA(${da.id},'${(da.da_numero||'').replace(/'/g,"\\\'")}','${(da.description||'').replace(/'/g,"\\\'")}','${da.statut}')">✕ Annuler</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function updateDA(id,statut){
+  try{
+    const res = await api(`/api/achats/da/${id}`,'PUT',{statut});
+    if(statut==='APPROVED' && res.bc_numero){
+      toast(`DA approuvée ✓ — ${res.bc_numero} + ${res.br_numero} créés`);
+    }else{
+      toast(`DA → ${statut} ✓`);
+    }
+    loadDA(); loadBCs(); loadBRs();
+  }catch(e){ toast(e.message,'err'); }
+}
+
+async function cancelDA(id,numero,description,statut){
+  const reason = prompt(`Annuler DA ${numero}?\n\nMotif d'annulation (obligatoire):`);
+  if(!reason || reason.trim().length < 5){toast('Motif requis (min. 5 caractères)','err');return;}
+  try{
+    const res = await api(`/api/achats/da/${id}/cancel`,'PUT',{reason});
+    toast(`${numero} annulée ✓`);
+    loadDA();loadBCs();loadBRs();
+  }catch(e){ toast(e.message,'err'); }
 }
 
 async function submitDA(){
