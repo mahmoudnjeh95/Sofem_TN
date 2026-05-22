@@ -277,6 +277,39 @@ const script = document.createElement('script');
 script.src = '/js/achats-shared.js';
 document.head.appendChild(script);
 
+// Safety wrappers: shared module defines `loadDA`, `loadBC`, `loadBR`.
+// Operator HTML previously called `loadBCs`/`loadBRs` — provide aliases
+// that wait briefly for the shared functions to appear.
+function _waitFor(fnName, timeout = 5000) {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    (function check() {
+      if (typeof window[fnName] === 'function') return resolve(window[fnName]);
+      if (Date.now() - start > timeout) return reject(new Error(fnName + ' not available'));
+      setTimeout(check, 50);
+    })();
+  });
+}
+
+window.loadBCs = function(query='') {
+  if (typeof loadBC === 'function') return loadBC(query);
+  return _waitFor('loadBC').then(fn => fn(query));
+};
+window.loadBRs = function(query='') {
+  if (typeof loadBR === 'function') return loadBR(query);
+  return _waitFor('loadBR').then(fn => fn(query));
+};
+
+// Provide a minimal openModal fallback in case it's used before page helpers
+if (typeof window.openModal !== 'function') {
+  window.openModal = function(id){ const el=document.getElementById(id); if(!el) return; el.style.display='block'; };
+}
+
+// printBL exists later in this file; provide safe alias if missing
+if (typeof window.printBL !== 'function') {
+  window.printBL = function(id){ const token = localStorage.getItem('token'); window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank'); };
+}
+
 const $ = id => document.getElementById(id);
 const toast = (msg, type='ok') => {
   const t=$('toast'); t.textContent=msg; t.className=`toast ${type} show`;
