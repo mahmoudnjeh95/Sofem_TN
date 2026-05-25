@@ -399,7 +399,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     try:
         montant_lettres = montant_en_toutes_lettres_fr(ttc)
         c.setFillColor(GRAY); c.setFont("Helvetica",8)
-        c.drawString(15*mm, y_cur-8*mm, f"Montant en toutes lettres: {montant_lettres}")
+        c.drawString(15*mm, y_cur-8*mm, f"Arrétée la présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:
         pass
@@ -537,7 +537,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
     try:
         montant_lettres = montant_en_toutes_lettres_fr(total_ttc)
         c.setFillColor(GRAY); c.setFont("Helvetica",8)
-        c.drawString(15*mm, y_cur-8*mm, f"Montant en toutes lettres: {montant_lettres}")
+        c.drawString(15*mm, y_cur-8*mm, f"Arrétée la présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:
         pass
