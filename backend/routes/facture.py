@@ -338,10 +338,11 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     lbl_sec="DÉTAIL FINANCIER" if type=="interne" else "FACTURE CLIENT"
     y_cur=sec_title(lbl_sec,y_cur)
     qty = float(of.get("quantite") or 1)
-    ht=float(of.get('prix_vente_ht') or 85.0)*qty
-    fodec=ht*FODEC_RATE
-    tva=ht*TVA_RATE
-    ttc=ht+fodec+tva+TIMBRE_MONTANT
+    ht = float(of.get('prix_vente_ht') or 85.0) * qty
+    fodec = ht * FODEC_RATE
+    # TVA applied on (HT + FODEC)
+    tva = (ht + fodec) * TVA_RATE
+    ttc = ht + fodec + tva + TIMBRE_MONTANT
     cols_p=[15*mm,90*mm,130*mm,165*mm]
     c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
     for i,h in enumerate(["DÉSIGNATION","QTÉ","PRIX UNIT. HT","TOTAL HT"]):
@@ -423,7 +424,8 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
     fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
     total_ht  = sum(float(of.get('prix_vente_ht') or 85.0) * float(of.get("quantite") or 1) for of in ofs)
     total_fodec = round(total_ht * FODEC_RATE, 3)
-    total_tva = round(total_ht * TVA_RATE, 3)
+    # Apply TVA on (Total HT + Total FODEC)
+    total_tva = round((total_ht + total_fodec) * TVA_RATE, 3)
     total_ttc = round(total_ht + total_fodec + total_tva + TIMBRE_MONTANT, 3)
 
     draw_header(c,W,H,colors,"FACTURE GROUPÉE CLIENT",fac_num,now)
