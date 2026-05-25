@@ -19,4 +19,4 @@ pydantic-settings==2.1.0
 python-dotenv==1.0.0
 # Analytics (optional):
 neo4j==5.13.0
-num2words==0.0.10
+num2words==0.5.12
