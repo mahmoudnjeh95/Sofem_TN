@@ -341,16 +341,16 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     BORDER = colors.HexColor("#CCCCCC")
     now = datetime.now().strftime("%d/%m/%Y")
 
-    c.setFillColor(DARK); c.rect(0, H-32*mm, W, 32*mm, fill=1, stroke=0)
+    c.setFillColor(LIGHT); c.rect(0, H-32*mm, W, 32*mm, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-34*mm, W, 2*mm, fill=1, stroke=0)
     c.setFillColor(RED);  c.roundRect(12*mm, H-28*mm, 18*mm, 18*mm, 3, fill=1, stroke=0)
     c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 14); c.drawCentredString(21*mm, H-21*mm, "S")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 16); c.drawString(34*mm, H-20*mm, S_NOM)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 16); c.drawString(34*mm, H-20*mm, S_NOM)
     c.setFillColor(RED);   c.setFont("Helvetica", 6.5)
     c.drawString(34*mm, H-25*mm, S_TAGLINE.upper())
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-12*mm, H-18*mm, "BESOINS & ACHATS")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-12*mm, H-18*mm, "BESOINS & ACHATS")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 9);  c.drawRightString(W-12*mm, H-24*mm, "ENR-ACH-01")
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7.5)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 7.5)
     c.drawRightString(W-12*mm, H-29*mm, f"Rev. 00  .  {now}")
 
     y = H - 50*mm

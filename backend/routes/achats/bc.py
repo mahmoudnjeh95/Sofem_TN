@@ -315,7 +315,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     now = datetime.now().strftime("%d / %m / %Y")
 
     # Header
-    c.setFillColor(DARK); c.rect(0, H-50*2.835, W, 50*2.835, fill=1, stroke=0)
+    c.setFillColor(LIGHT); c.rect(0, H-50*2.835, W, 50*2.835, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-52*2.835, W, 2*2.835, fill=1, stroke=0)
     
     # Logo with proper sizing
@@ -328,16 +328,16 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 22); c.drawCentredString(29*2.835, H-28*2.835, "S")
     
     # Company info (left side)
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18); c.drawString(48*2.835, H-22*2.835, S_NOM)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 18); c.drawString(48*2.835, H-22*2.835, S_NOM)
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 8);       c.drawString(48*2.835, H-28*2.835, S_TAG)
-    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 7)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 7)
     c.drawString(48*2.835, H-32*2.835, f"{S_ADDR}")
     c.drawString(48*2.835, H-36*2.835, f"{S_VILLE} · {S_TEL}")
     
     # Title and details (right side) - better spacing
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-10*2.835, H-20*2.835, "BON DE COMMANDE")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 20); c.drawRightString(W-10*2.835, H-20*2.835, "BON DE COMMANDE")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 14); c.drawRightString(W-10*2.835, H-28*2.835, bc["bc_numero"])
-    c.setFillColor(colors.HexColor("#D1D5DB")); c.setFont("Helvetica", 7.5)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 7.5)
     c.drawRightString(W-10*2.835, H-34*2.835, f"Date: {now}")
 
     y = H - 65*mm

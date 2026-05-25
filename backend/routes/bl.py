@@ -184,7 +184,7 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     now = datetime.now().strftime("%d / %m / %Y")
 
     # Header
-    c.setFillColor(DARK); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
+    c.setFillColor(LIGHT); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-40*2.835, W, 2*2.835, fill=1, stroke=0)
     # ── Company logo ──────────────────────────────────────
     import os as _os
@@ -195,13 +195,13 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     else:
         c.setFillColor(RED); c.roundRect(13*2.835, H-33*2.835, 26*2.835, 26*2.835, 4, fill=1, stroke=0)
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawCentredString(26*2.835, H-20*2.835, "S")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 20); c.drawString(42*2.835, H-22*2.835, S_NOM)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 20); c.drawString(42*2.835, H-22*2.835, S_NOM)
     c.setFillColor(RED);   c.setFont("Helvetica", 7);       c.drawString(42*2.835, H-27*2.835, S_TAG)
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 7)
     c.drawString(42*2.835, H-32*2.835, f"{S_ADDR} · {S_VILLE} · {S_TEL}")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18); c.drawRightString(W-15*2.835, H-20*2.835, "BON DE LIVRAISON")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 18); c.drawRightString(W-15*2.835, H-20*2.835, "BON DE LIVRAISON")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-15*2.835, H-27*2.835, str(bl.get("bl_numero", "ERROR: NO NUMBER")))
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 8)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 8)
     c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {now}")
 
     # Info band

@@ -110,8 +110,8 @@ def get_of_data(of_id, db):
     return serialize(of)
 
 def draw_header(c, W, H, colors, title, numero, now):
-    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); WHITE=colors.white
-    c.setFillColor(DARK); c.rect(0,H-38*2.835,W,38*2.835,fill=1,stroke=0)
+    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); WHITE=colors.white; LIGHT=colors.HexColor("#F9FAFB")
+    c.setFillColor(LIGHT); c.rect(0,H-38*2.835,W,38*2.835,fill=1,stroke=0)
     c.setFillColor(RED);  c.rect(0,H-40*2.835,W,2*2.835,fill=1,stroke=0)
     # Logo
     import os as _os
@@ -122,13 +122,13 @@ def draw_header(c, W, H, colors, title, numero, now):
     else:
         c.setFillColor(RED);  c.roundRect(12*2.835,H-34*2.835,28*2.835,28*2.835,4,fill=1,stroke=0)
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold",22); c.drawCentredString(26*2.835,H-20*2.835,"S")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold",20); c.drawString(42*2.835,H-22*2.835,"SOFEM")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",20); c.drawString(42*2.835,H-22*2.835,"SOFEM")
     c.setFillColor(RED); c.setFont("Helvetica",7); c.drawString(42*2.835,H-27*2.835,"PARTENAIRE DES BRIQUETERIES")
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica",7)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",7)
     c.drawString(42*2.835,H-32*2.835,"Route Sidi Salem 2.5KM · Sfax · +216 74 469 181")
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold",26); c.drawRightString(W-15*2.835,H-20*2.835,title)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",26); c.drawRightString(W-15*2.835,H-20*2.835,title)
     c.setFillColor(RED); c.setFont("Helvetica-Bold",13); c.drawRightString(W-15*2.835,H-27*2.835,numero)
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica",8)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",8)
     c.drawRightString(W-15*2.835,H-33*2.835,f"Date: {now}")
 
 def draw_footer(c, W, colors, numero, now,
@@ -248,11 +248,11 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
         c.showPage()
         page_num[0] += 1
         # Mini continuation header
-        c.setFillColor(colors.HexColor("#111")); c.rect(0, H-12*mm, W, 12*mm, fill=1, stroke=0)
+        c.setFillColor(colors.HexColor("#F9FAFB")); c.rect(0, H-12*mm, W, 12*mm, fill=1, stroke=0)
         c.setFillColor(colors.HexColor("#D42B2B")); c.rect(0, H-13*mm, W, 1*mm, fill=1, stroke=0)
-        c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 9)
+        c.setFillColor(colors.HexColor("#111")); c.setFont("Helvetica-Bold", 9)
         c.drawString(15*mm, H-8*mm, f"{S_NOM}  ·  FACTURE {fac_num+suffix}  (suite)")
-        c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 7)
+        c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 7)
         c.drawRightString(W-15*mm, H-8*mm, f"Page {page_num[0]}")
         return H - 18*mm
 
@@ -277,7 +277,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     # KPIs
     y_kpi = y - 18*mm
-    kpis=[("QUANTITÉ PRODUITE",f"{str(float(of.get('quantite') or 0))} pcs",RED),("STATUT","TERMINÉ ✓",GREEN),("N° FACTURE",fac_num+suffix,DARK)]
+    kpis=[("QUANTITÉ PRODUITE",f"{str(float(of.get('quantite') or 0))} pcs",RED),("CLIENT",str(of.get('client_nom') or "—"),DARK),("N° FACTURE",fac_num+suffix,DARK)]
     bw=(W-30*mm)/3
     for i,(lbl,val,col) in enumerate(kpis):
         bx=15*mm+i*bw
@@ -398,7 +398,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     # Montant en toutes lettres (FR, dinar(s)/millime(s))
     try:
         montant_lettres = montant_en_toutes_lettres_fr(ttc)
-        c.setFillColor(GRAY); c.setFont("Helvetica",8)
+        c.setFillColor(DARK); c.setFont("Helvetica-Bold",10)
         c.drawString(15*mm, y_cur-8*mm, f"Arrétée la présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:

@@ -142,7 +142,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     now = datetime.now().strftime("%d/%m/%Y")
 
     # ── HEADER ──────────────────────────────────────────
-    c.setFillColor(DARK); c.rect(0, H-35*mm, W, 35*mm, fill=1, stroke=0)
+    c.setFillColor(LIGHT); c.rect(0, H-35*mm, W, 35*mm, fill=1, stroke=0)
     c.setFillColor(RED);  c.rect(0, H-37*mm, W, 2*mm, fill=1, stroke=0)
     # Logo box
     import os as _os
@@ -155,18 +155,18 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18)
         c.drawCentredString(23*mm, H-19*mm, "S")
     # Company name
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 18)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 18)
     c.drawString(36*mm, H-20*mm, S_NOM)
     c.setFillColor(RED); c.setFont("Helvetica", 7)
     c.drawString(36*mm, H-25*mm, S_TAG.upper()[:55])
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 6.5)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 6.5)
     c.drawString(36*mm, H-29*mm, f"{S_ADDR} · {S_VILLE} · {S_TEL}")
     # Title right
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 16)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 16)
     c.drawRightString(W-12*mm, H-20*mm, "FICHE DE RÉSUMÉ PRODUCTION")
     c.setFillColor(RED); c.setFont("Helvetica-Bold", 10)
     c.drawRightString(W-12*mm, H-26*mm, "ENR-PRD-02")
-    c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica", 8)
+    c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 8)
     c.drawRightString(W-12*mm, H-30*mm, f"Rév. {PDF_REV}  ·  Date: {now}  ·  Page 1/1")
 
     # ── INFO BAND — 2 rows × 4 cols ────────────────────
