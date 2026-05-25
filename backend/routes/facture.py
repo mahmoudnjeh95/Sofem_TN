@@ -21,6 +21,8 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
+from num2words import num2words
+import math
 
 router = APIRouter(prefix="/api/facture", tags=["facture"])
 
@@ -142,6 +144,34 @@ def draw_footer(c, W, colors, numero, now,
     c.drawString(15*2.835,5*2.835,f"{S_ADDR} · {S_VILLE} · {S_WEB} · MF: {S_MF}")
     c.drawRightString(W-15*2.835,9*2.835,f"{numero} · {now}")
     c.drawRightString(W-15*2.835,5*2.835,PDF_PIED)
+
+
+def montant_en_toutes_lettres_fr(amount: float) -> str:
+    """Return amount in French words as 'X dinars et Y millimes'.
+
+    amount: float expressed in TND (with up to 3 decimals for millimes)
+    """
+    try:
+        amt = round(float(amount), 3)
+    except Exception:
+        return ""
+    entier = int(math.floor(abs(amt)))
+    milli = int(round((abs(amt) - entier) * 1000))
+    # Normalize milli (e.g., 1000 -> carry)
+    if milli == 1000:
+        entier += 1
+        milli = 0
+
+    # Use num2words for French
+    parts = []
+    parts.append(f"{num2words(entier, lang='fr')} {'dinar' if entier==1 else 'dinars'}")
+    if milli:
+        parts.append(f"{num2words(milli, lang='fr')} {'millime' if milli==1 else 'millimes'}")
+
+    sign = "-" if amt < 0 else ""
+    if parts:
+        return sign + " et ".join(parts)
+    return sign + f"{num2words(0, lang='fr')} dinars"
 
 # ── SINGLE OF FACTURE ─────────────────────────────────────
 @router.get("/{of_id}")
@@ -365,6 +395,15 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
         c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
         y_cur-=rh
 
+    # Montant en toutes lettres (FR, dinar(s)/millime(s))
+    try:
+        montant_lettres = montant_en_toutes_lettres_fr(ttc)
+        c.setFillColor(GRAY); c.setFont("Helvetica",8)
+        c.drawString(15*mm, y_cur-8*mm, f"Montant en toutes lettres: {montant_lettres}")
+        y_cur -= 12*mm
+    except Exception:
+        pass
+
     # Signature
     y_sig=y_cur-16*mm
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)
@@ -428,7 +467,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
     total_tva = round((total_ht + total_fodec) * TVA_RATE, 3)
     total_ttc = round(total_ht + total_fodec + total_tva + TIMBRE_MONTANT, 3)
 
-    draw_header(c,W,H,colors,"FACTURE GROUPÉE CLIENT",fac_num,now)
+    draw_header(c,W,H,colors,"facture",fac_num,now)
 
     y=H-63*mm
     c.setFillColor(LIGHT); c.rect(0,y,W,16*mm,fill=1,stroke=0)
@@ -493,6 +532,15 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
         c.drawString(bx+3*mm,y_cur-rh+3*mm,lbl); c.drawRightString(W-17*mm,y_cur-rh+3*mm,val)
         c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
         y_cur-=rh
+
+    # Montant en toutes lettres (FR, dinar(s)/millime(s)) for grouped invoice
+    try:
+        montant_lettres = montant_en_toutes_lettres_fr(total_ttc)
+        c.setFillColor(GRAY); c.setFont("Helvetica",8)
+        c.drawString(15*mm, y_cur-8*mm, f"Montant en toutes lettres: {montant_lettres}")
+        y_cur -= 12*mm
+    except Exception:
+        pass
 
     # Signature
     y_sig=y_cur-16*mm
