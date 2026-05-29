@@ -29,6 +29,7 @@ from routes.achats.fa import router as fa_router
 from routes.clients          import router as clients_router
 from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
+from routes.admin_backup      import router as admin_backup_router
 from routes.facture      import router as facture_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
@@ -143,6 +144,7 @@ app.include_router(fa_router)
 app.include_router(clients_router)
 app.include_router(op_types_router)
 app.include_router(settings_router)
+app.include_router(admin_backup_router)
 app.include_router(facture_router)
 app.include_router(operateurs_router)
 app.include_router(operator_dashboard_router)

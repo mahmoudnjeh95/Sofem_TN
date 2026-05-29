@@ -100,6 +100,14 @@ const SYSTEM_GROUPS = {
       { cle:'pdf_entete_custom',label:'En-tête personnalisé',      type:'textarea', full:true  },
     ]
   },
+  backup: {
+    icon: '💽', label: 'Sauvegardes',
+    desc: 'Dossier local utilisé par la sauvegarde nocturne et les exports manuels',
+    color: 'var(--accent)',
+    fields: [
+      { cle:'backup_local_path', label:'Dossier local des sauvegardes', type:'text', full:true, default:'C:\\SOFEM_BACKUPS' },
+    ]
+  },
   acces: {
     icon: '🔐', label: 'Gestion des Accès',
     desc: 'Politiques de sécurité et de rôles',
@@ -226,6 +234,13 @@ function renderSystemeTab() {
         <div class="sfgrid">
           ${meta.fields.map(f => renderSystemField(f)).join('')}
         </div>
+        ${groupe === 'backup' ? `
+          <div style="margin-top:1rem;padding:1rem;background:var(--bg3);border:1px solid var(--border);border-radius:8px;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
+            <button class="btn" onclick="downloadBackupNow()">⬇️ Télécharger une sauvegarde</button>
+            <button class="btn btn-ghost" onclick="createLocalBackupNow()">💾 Créer la sauvegarde locale maintenant</button>
+            <span style="font-size:11px;color:var(--muted)">Le script planifié utilisera le chemin défini ci-dessus.</span>
+          </div>
+        ` : ''}
       </div>
     `).join('')}
   `;
@@ -573,6 +588,47 @@ async function saveAllSettings() {
     await api('/api/settings/bulk', 'PUT', { settings: updates });
     toast('✅ Tous les paramètres système sauvegardés');
   } catch(e) { toast(e.message, 'err'); }
+}
+
+async function createLocalBackupNow() {
+  try {
+    const result = await api('/api/admin/backups/run', 'POST');
+    toast(`💾 Sauvegarde locale créée: ${result.path}`);
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+async function downloadBackupNow() {
+  try {
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${API}/api/admin/backups/download`, {
+      method: 'GET',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ detail: response.statusText }));
+      throw new Error(err.detail || 'Erreur lors du téléchargement');
+    }
+
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get('Content-Disposition') || '';
+    const match = contentDisposition.match(/filename="?([^";]+)"?/i);
+    const filename = match?.[1] || `sofem_backup_${Date.now()}.sql`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast('⬇️ Téléchargement de la sauvegarde lancé');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
 }
 
 function saveDisplayAll() {
