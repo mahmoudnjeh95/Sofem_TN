@@ -235,10 +235,23 @@ function renderSystemeTab() {
           ${meta.fields.map(f => renderSystemField(f)).join('')}
         </div>
         ${groupe === 'backup' ? `
-          <div style="margin-top:1rem;padding:1rem;background:var(--bg3);border:1px solid var(--border);border-radius:8px;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
-            <button class="btn" onclick="downloadBackupNow()">⬇️ Télécharger une sauvegarde</button>
-            <button class="btn btn-ghost" onclick="createLocalBackupNow()">💾 Créer la sauvegarde locale maintenant</button>
-            <span style="font-size:11px;color:var(--muted)">Le script planifié utilisera le chemin défini ci-dessus.</span>
+          <div style="margin-top:1rem;padding:1rem;background:var(--bg3);border:1px solid var(--border);border-radius:8px;">
+            <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;">
+              <button class="btn" id="btn-download-backup" onclick="downloadBackupNow()">⬇️ Télécharger une sauvegarde</button>
+              <button class="btn btn-ghost" id="btn-local-backup" onclick="createLocalBackupNow()">💾 Créer la sauvegarde locale maintenant</button>
+              <span style="font-size:11px;color:var(--muted)">Le script planifié utilisera le chemin défini ci-dessus.</span>
+            </div>
+            <div id="backup-progress-container" style="display:none;margin-top:1rem;">
+              <div style="display:flex;align-items:center;gap:.75rem;">
+                <div style="width:100%;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+                  <div id="backup-progress-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#4f46e5,#7c3aed);animation:pulse 1.5s ease-in-out infinite;transition:width 0.3s ease;"></div>
+                </div>
+              </div>
+              <div id="backup-status-text" style="margin-top:.5rem;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:.5rem;">
+                <span id="status-spinner">⏳</span>
+                <span id="status-message">Initialisation de la sauvegarde...</span>
+              </div>
+            </div>
           </div>
         ` : ''}
       </div>
@@ -590,29 +603,71 @@ async function saveAllSettings() {
   } catch(e) { toast(e.message, 'err'); }
 }
 
+// Backup helpers
+function showBackupProgress(show = true) {
+  const container = document.getElementById('backup-progress-container');
+  if (container) container.style.display = show ? 'block' : 'none';
+}
+
+function setBackupStatus(message, spinner = '⏳') {
+  const statusMsg = document.getElementById('status-message');
+  const statusSpinner = document.getElementById('status-spinner');
+  if (statusMsg) statusMsg.textContent = message;
+  if (statusSpinner) statusSpinner.textContent = spinner;
+}
+
+function disableBackupButtons(disabled = true) {
+  const btn1 = document.getElementById('btn-download-backup');
+  const btn2 = document.getElementById('btn-local-backup');
+  if (btn1) btn1.disabled = disabled;
+  if (btn2) btn2.disabled = disabled;
+}
+
 async function createLocalBackupNow() {
   try {
+    showBackupProgress(true);
+    setBackupStatus('Préparation de la sauvegarde locale...', '🔄');
+    disableBackupButtons(true);
+    
     const result = await api('/api/admin/backups/run', 'POST');
+    
+    setBackupStatus(`Sauvegarde locale créée: ${result.filename}`, '✅');
+    await new Promise(r => setTimeout(r, 2000));
+    showBackupProgress(false);
+    disableBackupButtons(false);
+    
     toast(`💾 Sauvegarde locale créée: ${result.path}`);
   } catch (e) {
+    setBackupStatus(`Erreur: ${e.message}`, '❌');
+    disableBackupButtons(false);
+    await new Promise(r => setTimeout(r, 3000));
+    showBackupProgress(false);
     toast(e.message, 'err');
   }
 }
 
 async function downloadBackupNow() {
   try {
+    showBackupProgress(true);
+    setBackupStatus('Préparation de la sauvegarde...', '🔄');
+    disableBackupButtons(true);
+    
     const token = localStorage.getItem('token');
+    
+    setBackupStatus('Création de la sauvegarde...', '⏳');
     const response = await fetch(`${API}/api/admin/backups/download`, {
       method: 'GET',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+    
     if (!response.ok) {
       const err = await response.json().catch(() => ({ detail: response.statusText }));
       throw new Error(err.detail || 'Erreur lors du téléchargement');
     }
 
+    setBackupStatus('Téléchargement en cours...', '📥');
     const blob = await response.blob();
     const contentDisposition = response.headers.get('Content-Disposition') || '';
     const match = contentDisposition.match(/filename="?([^";]+)"?/i);
@@ -625,8 +680,18 @@ async function downloadBackupNow() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    toast('⬇️ Téléchargement de la sauvegarde lancé');
+    
+    setBackupStatus(`Téléchargement complété: ${filename}`, '✅');
+    await new Promise(r => setTimeout(r, 2000));
+    showBackupProgress(false);
+    disableBackupButtons(false);
+    
+    toast('⬇️ Sauvegarde téléchargée avec succès');
   } catch (e) {
+    setBackupStatus(`Erreur: ${e.message}`, '❌');
+    disableBackupButtons(false);
+    await new Promise(r => setTimeout(r, 3000));
+    showBackupProgress(false);
     toast(e.message, 'err');
   }
 }
