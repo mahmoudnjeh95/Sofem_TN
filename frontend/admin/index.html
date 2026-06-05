@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/admin/css/qualite-cards.css">
 <link rel="stylesheet" href="/admin/css/professional-theme.css">
 <link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css">
+<link rel="stylesheet" href="/admin/css/datatable.css">
 
 </head>
 <body>
@@ -352,17 +353,11 @@
   </div>
   <div id="filter-bar-materials" class="card mt"></div>
   <div class="sec">
-    <div class="tw"><table>
-      <thead><tr><th>Code</th><th>Matériau</th><th>Stock</th><th>Min.</th><th>Unité</th><th>Prix/u (DT)</th><th>Fournisseur</th><th>Niveau</th><th>Actions</th></tr></thead>
-      <tbody id="mats-tb"><tr><td colspan="8"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
-    </table></div>
+    <div id="mats-dt" class="mt"></div>
   </div>
   <div class="sec">
     <div class="sec-h"><div class="sec-title">HISTORIQUE <span class="ac">MOUVEMENTS</span></div></div>
-    <div class="tw"><table>
-      <thead><tr><th>Date</th><th>Matériau</th><th>Type</th><th>Qté</th><th>Avant</th><th>Après</th><th>OF</th><th>Motif</th></tr></thead>
-      <tbody id="mvt-tb"><tr><td colspan="8"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
-    </table></div>
+    <div id="mvt-dt" class="mt"></div>
   </div>
 </div>
 
@@ -2312,6 +2307,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="/admin/js/core.js"></script>
+<script src="/admin/js/datatable.js"></script>
 <script src="/admin/js/phase1-enhancements.js"></script>
 <script src="/admin/js/filterBar.js"></script>
 <script src="/admin/js/filterConfigs.js"></script>
