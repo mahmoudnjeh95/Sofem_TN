@@ -1,0 +1,441 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   SOFEM ERP — DASHBOARD SPECIFIC ENHANCEMENTS
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* Dashboard KPI Grid - Professional Layout */
+#page-dashboard .kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 2rem;
+}
+
+/* Dashboard KPI - Animated Value Change */
+.kpi-val {
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.kpi-val.update-anim {
+  animation: value-update 0.5s ease-in-out;
+}
+
+@keyframes value-update {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Recent Orders Table Enhancement */
+#page-dashboard .tw table tbody tr {
+  transition: all 0.2s ease;
+}
+
+#page-dashboard .tw table tbody tr:hover {
+  background: linear-gradient(90deg, rgba(46, 124, 184, 0.08) 0%, transparent 100%);
+  box-shadow: inset 0 0 0 1px rgba(46, 124, 184, 0.1);
+}
+
+/* Order Number (OF) - Professional Styling */
+.of-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #1F5AA0 0%, #2E7CB8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.of-num:hover {
+  filter: drop-shadow(0 0 4px rgba(46, 124, 184, 0.3));
+  transform: scale(1.02);
+}
+
+/* Pipeline Status Badges */
+.sb {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+
+.sb.active::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  background: #EF4444;
+  border-radius: 50%;
+  animation: blink-dot 1s ease-in-out infinite;
+}
+
+@keyframes blink-dot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Analytics Button Enhancement */
+#page-dashboard .fbtn {
+  position: relative;
+  overflow: hidden;
+}
+
+#page-dashboard .fbtn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transition: left 0.4s ease;
+  pointer-events: none;
+}
+
+#page-dashboard .fbtn:hover::after {
+  left: 100%;
+}
+
+/* Dashboard Section Enhancement - Depth */
+#page-dashboard .sec {
+  position: relative;
+  background: linear-gradient(135deg, #FFFFFF 0%, #F9FAFB 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#page-dashboard .sec::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(46, 124, 184, 0.2), transparent);
+  pointer-events: none;
+}
+
+/* KPI Detail Text Animation */
+.kpi-det {
+  transition: all 0.3s ease;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.kpi:hover .kpi-det {
+  color: #1F5AA0;
+  font-weight: 500;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   ORDERS PAGE SPECIFIC ENHANCEMENTS
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* Orders Page Container */
+#page-orders .fbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(249, 250, 251, 0.7) 100%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(229, 231, 235, 0.7);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05),
+              inset 0 0 20px rgba(255, 255, 255, 0.2);
+}
+
+/* Order Card Container */
+#orders-tb {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+/* Individual Order Card Enhancement */
+#orders-tb > div {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F9FAFB 100%);
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 1.25rem;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+}
+
+#orders-tb > div::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #2E7CB8 0%, #3B82F6 100%);
+  transition: height 0.3s ease;
+}
+
+#orders-tb > div:hover {
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+  border-color: #D1D5DB;
+}
+
+#orders-tb > div:hover::before {
+  height: 3px;
+}
+
+/* Status Badge in Order Card */
+#orders-tb .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+/* Order Information Grid */
+#orders-tb > div > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Search and Filter Input Enhancement */
+#search-of,
+#search-date {
+  transition: all 0.2s ease;
+  border-radius: 6px;
+}
+
+#search-of:focus,
+#search-date:focus {
+  box-shadow: 0 0 0 3px rgba(46, 124, 184, 0.1);
+  border-color: #2E7CB8 !important;
+}
+
+/* Filter Count Badge */
+#search-count {
+  background: linear-gradient(135deg, #E8F2FF 0%, #DBEAFE 100%);
+  color: #0C4A6E;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+#search-count:hover {
+  box-shadow: 0 4px 6px -1px rgba(46, 124, 184, 0.2);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   INVENTORY PAGE SPECIFIC ENHANCEMENTS
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+/* Inventory Material Item Enhancement */
+.mat-item {
+  display: flex;
+  align-items: center;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid #E5E7EB;
+  gap: 1rem;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.mat-item:hover {
+  background: linear-gradient(90deg, rgba(46, 124, 184, 0.05) 0%, transparent 100%);
+  border-bottom-color: #D1D5DB;
+}
+
+.mat-item:last-child {
+  border-bottom: none;
+}
+
+/* Material Name */
+.mat-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1F2937;
+  transition: all 0.2s ease;
+}
+
+.mat-item:hover .mat-name {
+  color: #1F5AA0;
+  font-weight: 600;
+}
+
+/* Material Reference */
+.mat-ref {
+  font-size: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  color: #9CA3AF;
+  transition: all 0.2s ease;
+}
+
+.mat-item:hover .mat-ref {
+  color: #6B7280;
+}
+
+/* Progress Bar Enhancement */
+.bar-w {
+  flex: 1;
+  height: 6px;
+  background: linear-gradient(90deg, #F3F4F6 0%, #E5E7EB 100%);
+  border-radius: 3px;
+  overflow: hidden;
+  min-width: 60px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.bar-f {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+
+.bar-f::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  animation: shimmer 2s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.bar-f.ok {
+  background: linear-gradient(90deg, #10B981 0%, #059669 100%);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+}
+
+.bar-f.w {
+  background: linear-gradient(90deg, #F59E0B 0%, #D97706 100%);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.3);
+}
+
+.bar-f.d {
+  background: linear-gradient(90deg, #EF4444 0%, #DC2626 100%);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   RESPONSIVE ADJUSTMENTS FOR PHASE 1
+   ═════════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 1024px) {
+  #page-dashboard .kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+
+  #orders-tb {
+    padding: 1rem;
+  }
+
+  #orders-tb > div {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 768px) {
+  #page-dashboard .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+
+  #orders-tb {
+    padding: 0.75rem;
+    gap: 0.75rem;
+  }
+
+  #orders-tb > div {
+    padding: 1rem;
+  }
+
+  .mat-item {
+    padding: 0.75rem 1rem;
+  }
+
+  .bar-w {
+    height: 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  #page-dashboard .kpi-grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  #orders-tb {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+
+  #orders-tb > div {
+    padding: 0.75rem;
+    border-radius: 8px;
+  }
+
+  #orders-tb > div > div {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .mat-item {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.5rem 1rem;
+  }
+
+  .bar-w {
+    height: 4px;
+    width: 100%;
+  }
+
+  .bar-pct {
+    margin-top: 0.5rem;
+  }
+}
+
+/* Animation for loading state */
+@keyframes skeleton-loading {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.kpi.loading,
+#orders-tb > div.loading {
+  animation: skeleton-loading 2s infinite;
+  background: linear-gradient(90deg, #F0F0F0 25%, #E0E0E0 50%, #F0F0F0 75%);
+  background-size: 1000px 100%;
+}
