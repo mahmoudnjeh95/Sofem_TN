@@ -1,4 +1,83 @@
 // ── operators.js ─────────────────────────────────────────
+let _opsDT = null;
+
+const _ROLE_LABEL = { CHEF_ATELIER:'Chef Atelier', RESPONSABLE:'Responsable', TECHNICIEN:'Technicien', OPERATEUR:'Opérateur' };
+const _ROLE_CLS   = { CHEF_ATELIER:'b-approved', RESPONSABLE:'b-inprogress', TECHNICIEN:'b-normal', OPERATEUR:'b-draft' };
+
+function _initOpsDT() {
+  if (_opsDT) return;
+  _opsDT = new DataTable('ops-dt', {
+    columns: [
+      {
+        key: '_avatar', label: '', width: '46px',
+        render: o => {
+          const init = (o.prenom[0]||'') + (o.nom[0]||'');
+          return `<div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:14px;color:#fff;flex-shrink:0">${init}</div>`;
+        }
+      },
+      { key: 'prenom', label: 'Prénom', sortable: true },
+      { key: 'nom',    label: 'Nom',    sortable: true, render: o => `<strong>${o.nom}</strong>` },
+      {
+        key: 'specialite', label: 'Spécialité', sortable: true,
+        render: o => `<span class="badge b-draft">${o.specialite || '—'}</span>`
+      },
+      {
+        key: 'role', label: 'Rôle', sortable: true,
+        render: o => {
+          const lbl = _ROLE_LABEL[o.role || 'OPERATEUR'] || 'Opérateur';
+          const cls = _ROLE_CLS[o.role  || 'OPERATEUR'] || 'b-draft';
+          return `<span class="badge ${cls}" style="font-size:9px">${lbl}</span>`;
+        }
+      },
+      {
+        key: 'telephone', label: 'Téléphone', width: '120px',
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone || '—'}</span>`
+      },
+      {
+        key: 'taux_horaire', label: 'Taux', sortable: true, type: 'number',
+        render: o => {
+          const t = o.type_taux === 'PIECE' ? `${o.taux_piece} TND/pcs`
+                  : o.type_taux === 'BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
+                  :                           `${o.taux_horaire} TND/h`;
+          return `<span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${t}</span>`;
+        }
+      },
+      {
+        key: 'statut', label: 'Statut', sortable: true,
+        render: o => {
+          let lbl = 'ACTIF', cls = 'b-completed';
+          if (o.statut) {
+            lbl = o.statut;
+            cls = o.statut === 'ACTIF' ? 'b-completed' : (o.statut === 'CONGE' ? 'b-normal' : 'b-draft');
+          } else {
+            const active = o.actif !== undefined ? !!o.actif : true;
+            lbl = active ? 'ACTIF' : 'INACTIF';
+            cls = active ? 'b-completed' : 'b-draft';
+          }
+          return `<span class="badge ${cls}">${lbl}</span>`;
+        }
+      },
+      {
+        key: '_actions', label: 'Actions', width: '70px',
+        render: o => {
+          const oJson = JSON.stringify(o).replace(/"/g,'&quot;');
+          return `<div style="display:flex;gap:3px">
+            <button class="fbtn" onclick="openEditOperateur(${oJson})" title="Modifier">✎</button>
+            <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'operateurs',
+    storageKey:     'operators',
+    emptyMsg:       'Aucun opérateur',
+  });
+}
+
 async function loadOperators(queryString = '') {
   try {
     // Parse query parameters for filtering
@@ -63,43 +142,8 @@ async function loadOperators(queryString = '') {
       });
     }
     
-    const init = o => (o.prenom[0]||'')+(o.nom[0]||'');
-    $('ops-tb').innerHTML = filtered.length === 0 ? empty(11) : filtered.map(o => {
-      const tauxStr = o.type_taux==='PIECE' ? `${o.taux_piece} TND/pcs`
-                    : o.type_taux==='BOTH'  ? `${o.taux_horaire} TND/h + ${o.taux_piece} TND/pcs`
-                    :                         `${o.taux_horaire} TND/h`;
-      const roleLabel = {CHEF_ATELIER:'Chef Atelier',RESPONSABLE:'Responsable',TECHNICIEN:'Technicien',OPERATEUR:'Opérateur'}[o.role||'OPERATEUR']||'Opérateur';
-      const roleCls   = {CHEF_ATELIER:'b-approved',RESPONSABLE:'b-inprogress',TECHNICIEN:'b-normal',OPERATEUR:'b-draft'}[o.role||'OPERATEUR']||'b-draft';
-      // Determine status from statut field or actif boolean
-      let statusLabel = 'ACTIF';
-      let statusCls = 'b-completed';
-      if (o.statut) {
-        statusLabel = o.statut;
-        statusCls = o.statut === 'ACTIF' ? 'b-completed' : (o.statut === 'CONGE' ? 'b-normal' : 'b-draft');
-      } else {
-        const isActive = (o.actif !== undefined) ? !!o.actif : (o.active !== undefined ? !!o.active : true);
-        statusLabel = isActive ? 'ACTIF' : 'INACTIF';
-        statusCls = isActive ? 'b-completed' : 'b-draft';
-      }
-      return `<tr>
-        <td>
-          <div style="width:34px;height:34px;border-radius:50%;background:var(--red);display:flex;
-            align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;
-            font-size:14px;color:#fff;flex-shrink:0">${init(o)}</div>
-        </td>
-        <td>${o.prenom}</td>
-        <td><strong>${o.nom}</strong></td>
-        <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-        <td><span class="badge ${roleCls}" style="font-size:9px">${roleLabel}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">${tauxStr}</td>
-        <td><span class="badge ${statusCls}">${statusLabel}</span></td>
-        <td>
-          <button class="fbtn" onclick="openEditOperateur(${JSON.stringify(o).replace(/"/g,'&quot;')})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
-        </td>
-      </tr>`;
-    }).join('');
+    _initOpsDT();
+    _opsDT.render(filtered);
   } catch(e) { toast('Erreur opérateurs: ' + e.message, 'err'); }
 }
 

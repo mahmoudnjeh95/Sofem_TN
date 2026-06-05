@@ -2,6 +2,71 @@
 let _allMats = [];
 let _bomEditorProdId = null;
 let _bomLines = [];
+let _prodsDT = null;
+
+function _initProdsDT() {
+  if (_prodsDT) return;
+  _prodsDT = new DataTable('prods-dt', {
+    columns: [
+      {
+        key: 'code', label: 'Code', sortable: true, width: '100px',
+        render: p => `<span class="of-num">${p.code}</span>`
+      },
+      { key: 'nom', label: 'Produit', sortable: true, render: p => `<strong>${p.nom}</strong>` },
+      {
+        key: 'description', label: 'Description',
+        render: p => `<span style="color:var(--muted);font-size:10px">${p.description || '—'}</span>`
+      },
+      {
+        key: 'unite', label: 'Unité', sortable: true, width: '70px',
+        render: p => `<span style="color:var(--muted)">${p.unite}</span>`
+      },
+      {
+        key: 'prix_vente_ht', label: 'Prix Vente HT', sortable: true, type: 'number', width: '110px',
+        render: p => {
+          const prix = parseFloat(p.prix_vente_ht || 0);
+          return prix > 0
+            ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${prix.toFixed(3)} DT</span>`
+            : `<span style="color:var(--muted)">—</span>`;
+        }
+      },
+      {
+        key: '_bom', label: 'BOM (Matériaux)',
+        render: p => {
+          const pills = (p.bom || []).map(b =>
+            `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3,#374151);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
+          ).join('');
+          return `${pills || '<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
+            <button class="fbtn" style="color:var(--accent);margin-left:4px"
+              onclick="openBOMEditor(${p.id},'${p.nom.replace(/'/g,"\\'")}')">✎ BOM</button>`;
+        }
+      },
+      {
+        key: '_actions', label: '', width: '60px',
+        render: p => {
+          const nomEsc = p.nom.replace(/"/g, '&quot;');
+          const codeSafe = p.code.replace(/'/g, "\\'");
+          const nomSafe  = p.nom.replace(/'/g, "\\'");
+          return `<div style="display:flex;gap:3px">
+            <button class="fbtn"
+              data-id="${p.id}" data-nom="${nomEsc}" data-unite="${p.unite}"
+              data-prix="${parseFloat(p.prix_vente_ht||0)}" data-desc="${(p.description||'').replace(/"/g,'&quot;')}"
+              onclick="openEditProduitBtn(this)">✎</button>
+            <button class="fbtn" style="color:var(--red)"
+              onclick="deleteProduit(${p.id},'${codeSafe}','${nomSafe}')" title="Supprimer">🗑</button>
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'produits',
+    storageKey:     'products',
+    emptyMsg:       'Aucun produit',
+  });
+}
 
 async function loadProducts(queryString = '') {
   try {
@@ -39,37 +104,8 @@ async function loadProducts(queryString = '') {
     const nextNum = sofem.length ? parseInt(sofem[0].code.split('-')[1]||0)+1 : 1;
     if ($('prod-code-preview')) $('prod-code-preview').textContent = `SOFEM-${String(nextNum).padStart(3,'0')}`;
 
-    $('prods-tb').innerHTML = list.length===0 ? empty(6) : list.map(p => {
-      const bomPills = (p.bom||[]).map(b =>
-        `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
-      ).join('');
-      const prix = parseFloat(p.prix_vente_ht||0);
-      return `<tr>
-        <td><span class="of-num">${p.code}</span></td>
-        <td><strong>${p.nom}</strong></td>
-        <td style="color:var(--muted);font-size:10px">${p.description||'—'}</td>
-        <td style="color:var(--muted)">${p.unite}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
-          ${prix > 0 ? prix.toFixed(3) + ' DT' : '—'}
-        </td>
-        <td>
-          ${bomPills||'<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
-          <button class="fbtn" style="color:var(--accent);margin-left:4px"
-            onclick="openBOMEditor(${p.id},'${p.nom.replace(/'/g,"\\'")}')">✎ BOM</button>
-        </td>
-        <td>
-          <button class="fbtn"
-            data-id="${p.id}"
-            data-nom="${p.nom.replace(/"/g,'&quot;')}"
-            data-unite="${p.unite}"
-            data-prix="${prix}"
-            data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
-            onclick="openEditProduitBtn(this)">✎</button>
-          <button class="fbtn" style="color:var(--red);margin-left:4px"
-            onclick="deleteProduit(${p.id},'${p.code.replace(/'/g,"\\'")}','${p.nom.replace(/'/g,"\\'")}')" title="Supprimer">🗑</button>
-        </td>
-      </tr>`;
-    }).join('');
+    _initProdsDT();
+    _prodsDT.render(list);
   } catch(e) { toast('Erreur produits: ' + e.message,'err'); }
 }
 

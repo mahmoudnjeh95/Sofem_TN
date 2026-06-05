@@ -1,4 +1,62 @@
 // ── machines.js v6 ───────────────────────────────────────
+let _machinesDT = null;
+
+function _initMachinesDT() {
+  if (_machinesDT) return;
+  _machinesDT = new DataTable('machines-table', {
+    columns: [
+      {
+        key: 'code', label: 'Code', sortable: true, width: '90px',
+        render: m => `<span class="of-num" style="font-size:9px">${m.code || '—'}</span>`
+      },
+      { key: 'nom', label: 'Nom', sortable: true, render: m => `<strong>${m.nom}</strong>` },
+      {
+        key: 'type', label: 'Type', sortable: true,
+        render: m => `<span style="color:var(--muted);font-size:11px">${m.type || '—'}</span>`
+      },
+      {
+        key: 'atelier', label: 'Atelier', sortable: true,
+        render: m => `<span style="color:var(--muted);font-size:11px">${m.atelier || '—'}</span>`
+      },
+      {
+        key: 'marque', label: 'Marque / Modèle',
+        render: m => `<span style="font-size:11px">${[m.marque, m.modele].filter(Boolean).join(' / ') || '—'}</span>`
+      },
+      {
+        key: 'statut', label: 'Statut', sortable: true, width: '130px',
+        render: m => {
+          const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
+          return `<span class="badge ${st.cls}">${st.label}</span>`;
+        }
+      },
+      {
+        key: '_actions', label: 'Actions', width: '110px',
+        render: m => {
+          const nomSafe = m.nom.replace(/'/g, "\\'");
+          const statusOpts = Object.entries(MACHINE_STATUS)
+            .map(([k,v]) => `<option value="${k}" ${m.statut===k?'disabled':''}>${v.label}</option>`)
+            .join('');
+          return `<div style="display:flex;gap:4px;align-items:center">
+            <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
+              style="font-size:10px;padding:2px 4px;background:var(--bg3,#1f2937);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+              <option value="">Statut ▾</option>${statusOpts}
+            </select>
+            <button class="fbtn" onclick="openEditMachine(${m.id})" title="Modifier">✎</button>
+            <button class="fbtn" style="color:var(--red)" onclick="deleteMachine(${m.id},'${nomSafe}')">🗑</button>
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     false,  // filter bar handles search
+    exportFilename: 'machines',
+    storageKey:     'machines',
+    emptyMsg:       'Aucune machine',
+  });
+}
+
 const MACHINE_STATUS = {
   OPERATIONNELLE: { label: 'Opérationnelle', cls: 'b-completed',  color: 'var(--green)' },
   EN_MAINTENANCE: { label: 'En Maintenance',  cls: 'b-inprogress', color: 'var(--accent)' },
@@ -65,34 +123,8 @@ async function loadMachines(queryString = '') {
       <div class="kpi"><div class="kpi-lbl">En Panne</div><div class="kpi-val r">${panne}</div></div>`;
 
     // Table
-    $('machines-table').innerHTML = filtered.length === 0 ? empty(7) :
-      `<table><thead><tr>
-        <th>Code</th><th>Nom</th><th>Type</th><th>Atelier</th>
-        <th>Marque / Modèle</th><th>Statut</th><th>Actions</th>
-      </tr></thead><tbody>
-      ${filtered.map(m => {
-        const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
-        return `<tr>
-          <td><span class="of-num" style="font-size:9px">${m.code||'—'}</span></td>
-          <td><strong>${m.nom}</strong></td>
-          <td style="color:var(--muted);font-size:11px">${m.type||'—'}</td>
-          <td style="color:var(--muted);font-size:11px">${m.atelier||'—'}</td>
-          <td style="font-size:11px">${[m.marque,m.modele].filter(Boolean).join(' / ')||'—'}</td>
-          <td><span class="badge ${st.cls}">${st.label}</span></td>
-          <td style="display:flex;gap:4px">
-            <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
-              style="font-size:10px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
-              <option value="">Statut ▾</option>
-              ${Object.entries(MACHINE_STATUS).map(([k,v]) =>
-                `<option value="${k}" ${m.statut===k?'disabled':''}>${v.label}</option>`
-              ).join('')}
-            </select>
-            <button class="fbtn" onclick="openEditMachine(${m.id})" title="Modifier">✎</button>
-            <button class="fbtn" style="color:var(--red)" onclick="deleteMachine(${m.id},'${m.nom.replace(/'/g,"\\'")}')">🗑</button>
-          </td>
-        </tr>`;
-      }).join('')}
-      </tbody></table>`;
+    _initMachinesDT();
+    _machinesDT.render(filtered);
 
     // Update code preview
     const codes = machines.filter(m=>(m.code||'').startsWith('MCH-')).sort((a,b)=>b.code.localeCompare(a.code));
