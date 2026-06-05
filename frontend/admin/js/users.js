@@ -1,33 +1,66 @@
 // ── users.js ─────────────────────────────────────────────
+let _usersDT = null;
+
+function _initUsersDT() {
+  if (_usersDT) return;
+  const ROLE_CLS = { ADMIN:'b-admin', MANAGER:'b-manager', OPERATOR:'b-operator', SUPERVISOR:'b-supervisor' };
+  _usersDT = new DataTable('users-dt', {
+    columns: [
+      { key: 'nom',    label: 'Nom',    sortable: true, render: u => `<span style="font-weight:500">${u.nom}</span>` },
+      { key: 'prenom', label: 'Prénom', sortable: true },
+      {
+        key: 'role', label: 'Rôle', sortable: true,
+        render: u => `<span class="badge ${ROLE_CLS[u.role] || 'b-draft'}">${u.role}</span>`
+      },
+      {
+        key: '_ops', label: 'Opérateur lié',
+        render: u => {
+          const ids = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
+          const names = (window._optypes || []).filter(op => ids.includes(op.id)).map(op => op.nom).join(', ');
+          return `<span style="font-size:10px;color:var(--muted)">${names || '—'}</span>`;
+        }
+      },
+      {
+        key: 'mfa_enabled', label: 'MFA', width: '80px',
+        render: u => u.mfa_enabled
+          ? '<span class="badge b-completed">MFA ON</span>'
+          : '<span class="badge b-draft">MFA OFF</span>'
+      },
+      {
+        key: 'actif', label: 'Statut', sortable: true, width: '90px',
+        render: u => u.actif
+          ? '<span class="badge b-completed">ACTIF</span>'
+          : '<span class="badge b-cancelled">INACTIF</span>'
+      },
+      {
+        key: '_actions', label: 'Actions', width: '120px',
+        render: u => `<div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)"
+            onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)"
+            onclick="deactivateUser(${u.id})" title="Désactiver">✕</button>
+        </div>`
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     false,
+    searchable:     true,
+    storageKey:     'users',
+    emptyMsg:       'Aucun utilisateur',
+  });
+}
+
 async function loadUsers() {
   try {
     const [users, optypes] = await Promise.all([
-      api('/api/auth/users'), 
+      api('/api/auth/users'),
       api('/api/operation-types')
     ]);
-    
-    $('users-tb').innerHTML = (users||[]).length===0 ? empty(7) : users.map(u => {
-      const rb = {ADMIN:'b-admin',MANAGER:'b-manager',OPERATOR:'b-operator',SUPERVISOR:'b-supervisor'}[u.role]||'b-draft';
-      const user_ops = u.operations_ids ? u.operations_ids.split(',').map(o => parseInt(o)) : [];
-      const op_names = (optypes||[]).filter(op => user_ops.includes(op.id)).map(op => op.nom).join(', ');
-      
-      return `<tr>
-        <td style="font-weight:500">${u.nom}</td>
-        <td>${u.prenom}</td>
-        <td><span class="badge ${rb}">${u.role}</span></td>
-        <td style="font-size:10px;color:var(--muted)">${op_names || '—'}</td>
-        <td>${u.mfa_enabled ? '<span class="badge b-completed">MFA ON</span>' : '<span class="badge b-draft">MFA OFF</span>'}</td>
-        <td>${u.actif?'<span class="badge b-completed">ACTIF</span>':'<span class="badge b-cancelled">INACTIF</span>'}</td>
-        <td style="display:flex;gap:6px">
-          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)" onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
-          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)" onclick="deactivateUser(${u.id})" title="Désactiver">✕</button>
-        </td>
-      </tr>`;
-    }).join('');
-    
-    // Store operation types for later use
     window._optypes = optypes || [];
-  } catch(e) { toast('Erreur users: '+e.message,'err'); }
+    _initUsersDT();
+    _usersDT.render(users || []);
+  } catch(e) { toast('Erreur users: ' + e.message, 'err'); }
 }
 
 // Fetch available roles from backend and populate role selects

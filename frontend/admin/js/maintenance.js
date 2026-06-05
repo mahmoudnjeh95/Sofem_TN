@@ -1,7 +1,79 @@
 // ── maintenance.js ─────────────────────────────────────────
 
-let _maintenanceOMs = [];  // Store OMs globally for calendar
-let _editingOMId = null;   // Track if editing an existing OM
+let _maintenanceOMs = [];
+let _editingOMId = null;
+let _maintenanceDT = null;
+
+const _OM_PMAP = { BASSE:'b-low', NORMAL:'b-normal', HAUTE:'b-high', URGENT:'b-urgent' };
+const _OM_SMAP = { PLANIFIE:'b-draft', EN_COURS:'b-inprogress', TERMINE:'b-completed', ANNULE:'b-cancelled' };
+const _OM_TMAP = { PREVENTIVE:'🛡️', CORRECTIVE:'🔨', URGENCE:'🚨' };
+
+function _initMaintenanceDT() {
+  if (_maintenanceDT) return;
+  _maintenanceDT = new DataTable('maintenance-table', {
+    columns: [
+      {
+        key: 'om_numero', label: 'N°', sortable: true, width: '100px',
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.om_numero || '?'}</span>`
+      },
+      {
+        key: 'type_maintenance', label: 'Type', sortable: true, width: '110px',
+        render: o => `${_OM_TMAP[o.type_maintenance] || ''} <span style="font-size:10px">${o.type_maintenance || '—'}</span>`
+      },
+      { key: 'titre', label: 'Titre', sortable: true },
+      {
+        key: 'machine_nom', label: 'Machine', sortable: true,
+        render: o => `<span style="font-size:11px">${o.machine_nom || '—'}</span>`
+      },
+      {
+        key: '_tech', label: 'Technicien',
+        render: o => `<span style="font-size:11px">${o.technicien_prenom ? o.technicien_prenom + ' ' + (o.technicien_nom || '') : '—'}</span>`
+      },
+      {
+        key: 'date_planifiee', label: 'Date', sortable: true, width: '110px',
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.date_planifiee || '—'}</span>`
+      },
+      {
+        key: 'priorite', label: 'Priorité', sortable: true, width: '90px',
+        render: o => `<span class="badge ${_OM_PMAP[o.priorite] || 'b-normal'}">${o.priorite || 'N/A'}</span>`
+      },
+      {
+        key: 'statut', label: 'Statut', sortable: true, width: '110px',
+        render: o => `<span class="badge ${_OM_SMAP[o.statut] || 'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g, ' ')}</span>`
+      },
+      {
+        key: '_actions', label: 'Actions', width: '150px',
+        render: o => {
+          const titre = (o.titre || '').replace(/'/g, "\\'");
+          const cancelBtn = o.statut !== 'TERMINE' && o.statut !== 'ANNULE'
+            ? `<button class="fbtn" style="color:var(--accent)"
+                onclick="cancelMaintenance(${o.id},'${o.om_numero}','${titre}','${o.statut}')"
+                title="Annuler">✕</button>`
+            : '';
+          return `<div style="display:flex;gap:4px;align-items:center">
+            <button class="fbtn" style="color:var(--accent)" onclick="editMaintenance(${o.id})" title="Modifier">✎</button>
+            <select class="fbtn" onchange="updateOMStatus(${o.id},this.value);this.value=''"
+              style="font-size:9px;padding:2px 4px;background:var(--bg3,#1f2937);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+              <option value="">Statut ▾</option>
+              <option value="PLANIFIE">Planifié</option>
+              <option value="EN_COURS">En Cours</option>
+              <option value="TERMINE">Terminé</option>
+            </select>
+            ${cancelBtn}
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'maintenance',
+    storageKey:     'maintenance',
+    emptyMsg:       'Aucun ordre de maintenance',
+    rowClass:       o => o.priorite === 'URGENT' ? 'dt-row-urgent' : '',
+  });
+}
 
 // Register page loader
 window.pageLoaders = window.pageLoaders || {};
@@ -96,41 +168,9 @@ async function loadMaintenance(queryString = ''){
     }
     
     console.log('[Maintenance] Rendering table with', oms.length, 'OMs');
-    
-    // Store OMs globally for calendar rendering
     _maintenanceOMs = oms;
-
-    const pMap={BASSE:'b-low',NORMAL:'b-normal',HAUTE:'b-high',URGENT:'b-urgent'};
-    const sMap={PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
-    const tMap={PREVENTIVE:'🛡️',CORRECTIVE:'🔨',URGENCE:'🚨'};
-    
-    $('maintenance-table').innerHTML=`
-      <table><thead><tr><th>N°</th><th>Type</th><th>Titre</th><th>Machine</th><th>Technicien</th><th>Date</th><th>Priorité</th><th>Statut</th><th>Actions</th></tr></thead>
-      <tbody>${oms.map(o=>`<tr>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.om_numero || '?'}</td>
-        <td>${tMap[o.type_maintenance]||''} <span style="font-size:10px">${o.type_maintenance || '—'}</span></td>
-        <td>${o.titre || '—'}</td>
-        <td style="font-size:11px">${o.machine_nom||'—'}</td>
-        <td style="font-size:11px">${o.technicien_prenom?o.technicien_prenom+' '+(o.technicien_nom||''):'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.date_planifiee||'—'}</td>
-        <td><span class="badge ${pMap[o.priorite]||'b-normal'}">${o.priorite || 'N/A'}</span></td>
-        <td><span class="badge ${sMap[o.statut]||'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g,' ')}</span></td>
-        <td style="display:flex;gap:4px;align-items:center">
-      <button class="fbtn" style="color:var(--accent)" onclick="editMaintenance(${o.id})" title="Modifier">✎</button>
-      <select class="fbtn" onchange="updateOMStatus(${o.id},this.value)">
-        <option value="">Changer statut</option>
-        <option value="PLANIFIE">Planifié</option>
-        <option value="EN_COURS">En Cours</option>
-        <option value="TERMINE">Terminé</option>
-      </select>
-      ${o.statut !== 'TERMINE' && o.statut !== 'ANNULE'
-        ? `<button class="fbtn" style="color:var(--accent)"
-             onclick="cancelMaintenance(${o.id},'${o.om_numero}','${(o.titre||'').replace(/'/g,"\\'")}','${o.statut}')"
-             title="Annuler">✕</button>`
-        : ''}
-    </td>
-      </tr>`).join('')}</tbody></table>
-    `;
+    _initMaintenanceDT();
+    _maintenanceDT.render(oms);
   } catch(e) {
     console.error('[Maintenance] Error loading maintenance:', e);
     toast('Erreur chargement maintenance: ' + e.message, 'err');
