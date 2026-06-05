@@ -1,23 +1,71 @@
 let _clientsLoadingInProgress = false;
+let _clientsDT = null;
+
+function _initClientsDT() {
+  if (_clientsDT) return;
+  _clientsDT = new DataTable('clients-dt', {
+    columns: [
+      {
+        key: 'code', label: 'Code', sortable: true, width: '90px',
+        render: c => `<span class="of-num">${c.code}</span>`
+      },
+      {
+        key: 'nom', label: 'Nom', sortable: true,
+        render: c => `<strong>${c.nom}</strong>`
+      },
+      {
+        key: 'matricule_fiscal', label: 'MF', width: '120px',
+        render: c => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${c.matricule_fiscal || '—'}</span>`
+      },
+      {
+        key: 'telephone', label: 'Téléphone', width: '110px',
+        render: c => `<span style="font-size:11px">${c.telephone || '—'}</span>`
+      },
+      {
+        key: 'email', label: 'Email', sortable: true,
+        render: c => `<span style="font-size:11px">${c.email || '—'}</span>`
+      },
+      {
+        key: 'ville', label: 'Ville', sortable: true,
+        render: c => `<span style="font-size:11px">${[c.ville, c.adresse].filter(Boolean).join(' — ') || '—'}</span>`
+      },
+      {
+        key: '_actions', label: 'Actions', width: '70px',
+        render: c => {
+          const nomSafe = c.nom.replace(/'/g, "\\'");
+          return `<div style="display:flex;gap:3px">
+            <button class="fbtn"
+              onclick="editClient(${c.id},'${nomSafe}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})"
+              title="Modifier">✎</button>
+            <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">✕</button>
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'clients',
+    storageKey:     'clients',
+    emptyMsg:       'Aucun client',
+  });
+}
 
 async function loadClients(queryString = '') {
-  // Prevent duplicate simultaneous loads
   if (_clientsLoadingInProgress) return;
   _clientsLoadingInProgress = true;
-  
   try {
-    const params = new URLSearchParams(queryString);
-    const search = params.get('search') || '';
-    // Accept status or statut param and various formats (true/false, Actifs/Inactifs)
+    const params   = new URLSearchParams(queryString);
+    const search   = params.get('search') || '';
     const statusRaw = params.get('status') || params.get('statut') || '';
-    
+
     let clients = await api('/api/clients?show_inactive=true') || [];
 
     const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
-    // Apply filters
     if (search) {
       const q = search.toLowerCase();
-      clients = clients.filter(c => 
+      clients = clients.filter(c =>
         (c.nom && c.nom.toLowerCase().includes(q)) ||
         (c.code && c.code.toLowerCase().includes(q))
       );
@@ -30,41 +78,29 @@ async function loadClients(queryString = '') {
         clients = clients.filter(c => !c.actif);
       }
     } else {
-      // default: show only active
       clients = clients.filter(c => c.actif);
     }
 
-    // Remove accidental duplicates from the rendered list
-    const seenClientKeys = new Set();
+    // Dedup
+    const seen = new Set();
     clients = clients.filter(c => {
       const key = (c.code || '').trim() || `id:${c.id}`;
-      if (seenClientKeys.has(key)) return false;
-      seenClientKeys.add(key);
+      if (seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
-    
-    // Sort by code (CLT-001, CLT-002, etc.)
+
+    // Sort by numeric code
     clients.sort((a, b) => {
-      const codeA = (a.code || '').toLowerCase();
-      const codeB = (b.code || '').toLowerCase();
-      // Extract number from CLT-XXX format
-      const numA = parseInt(codeA.replace(/\D/g, '')) || 0;
-      const numB = parseInt(codeB.replace(/\D/g, '')) || 0;
-      return numA - numB;
+      const na = parseInt((a.code || '').replace(/\D/g,'')) || 0;
+      const nb = parseInt((b.code || '').replace(/\D/g,'')) || 0;
+      return na - nb;
     });
-    
-    $('clients-tb').innerHTML = clients.length === 0 ? empty(7) : clients.map(c => `<tr>
-      <td><span class="of-num">${c.code}</span></td>
-      <td><strong>${c.nom}</strong></td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${c.matricule_fiscal||'—'}</td>
-      <td style="font-size:11px">${c.telephone||'—'}</td>
-      <td style="font-size:11px">${c.email||'—'}</td>
-      <td style="font-size:11px">${[c.ville,c.adresse].filter(Boolean).join(' — ')||'—'}</td>
-      <td><button class="fbtn" onclick="editClient(${c.id},'${c.nom.replace(/'/g,"\\'")}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})">✕</button></td>
-    </tr>`).join('');
-  } catch(e) { 
-    toast('Erreur clients: ' + e.message, 'err'); 
+
+    _initClientsDT();
+    _clientsDT.render(clients);
+  } catch(e) {
+    toast('Erreur clients: ' + e.message, 'err');
   } finally {
     _clientsLoadingInProgress = false;
   }

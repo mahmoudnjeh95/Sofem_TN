@@ -1,74 +1,100 @@
 // ── fournisseurs.js v6 ────────────────────────────────────
 
-async function loadFournisseurs(queryString = '') {
-  try {
-    let fournisseurs = await api('/api/fournisseurs') || [];
-    
-    // Apply filters from queryString
-    if (queryString) {
-      const params = new URLSearchParams(queryString);
-      const search = params.get('search') || '';
-      const statut = params.get('statut') || '';
-      const specialite = params.get('specialite') || '';
+let _fournisseursDT = null;
 
-      if (search) {
-        const q = search.toLowerCase();
-        fournisseurs = fournisseurs.filter(f =>
-          (f.nom && f.nom.toLowerCase().includes(q)) ||
-          (f.contact && f.contact.toLowerCase().includes(q)) ||
-          (f.email && f.email.toLowerCase().includes(q)) ||
-          (f.ville && f.ville.toLowerCase().includes(q))
-        );
-      }
+const _STATUT_MAP  = { ACTIF:'b-completed', INACTIF:'b-draft', BLACKLISTE:'b-urgent' };
+const _STATUT_ICON = { ACTIF:'✓', INACTIF:'○', BLACKLISTE:'✕' };
 
-      if (statut) {
-        fournisseurs = fournisseurs.filter(f => f.statut === statut);
-      }
-
-      if (specialite) {
-        fournisseurs = fournisseurs.filter(f => 
-          (f.specialite && f.specialite.toLowerCase().includes(specialite.toLowerCase()))
-        );
-      }
-    }
-
-    // Auto-code preview
-    const codes = fournisseurs.filter(f=>(f.code||'').startsWith('FOURN-')).sort((a,b)=>b.code.localeCompare(a.code));
-    const nextN = codes.length ? parseInt(codes[0].code.split('-')[1]||0)+1 : 1;
-    if ($('fourn-code-preview')) $('fourn-code-preview').textContent = `FOURN-${String(nextN).padStart(3,'0')}`;
-
-    const sMap  = { ACTIF:'b-completed', INACTIF:'b-draft', BLACKLISTE:'b-urgent' };
-    const sIcon = { ACTIF:'✓', INACTIF:'○', BLACKLISTE:'✕' };
-
-    $('fournisseurs-table').innerHTML = fournisseurs.length === 0 ? empty(8, 'Aucun fournisseur') :
-      `<table><thead><tr>
-        <th>Code</th><th>Raison Sociale</th><th>Contact</th>
-        <th>Téléphone</th><th>Email</th><th>Ville</th><th>Statut</th><th>Actions</th>
-      </tr></thead><tbody>
-      ${fournisseurs.map(f => `<tr>
-        <td><span class="of-num" style="font-size:9px">${f.code||'—'}</span></td>
-        <td>
-          <strong>${f.nom}</strong>
-          ${f.matricule_fiscal?`<div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">MF: ${f.matricule_fiscal}</div>`:''}
-        </td>
-        <td style="font-size:11px">${f.contact||'—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${f.telephone||'—'}</td>
-        <td style="font-size:11px;color:var(--muted)">${f.email||'—'}</td>
-        <td style="font-size:11px">${[f.ville,f.pays].filter(Boolean).join(', ')||'—'}</td>
-        <td><span class="badge ${sMap[f.statut]||'b-draft'}">${sIcon[f.statut]||''} ${f.statut}</span></td>
-        <td style="display:flex;gap:3px">
+function _initFournisseursDT() {
+  if (_fournisseursDT) return;
+  _fournisseursDT = new DataTable('fournisseurs-dt', {
+    columns: [
+      {
+        key: 'code', label: 'Code', sortable: true, width: '100px',
+        render: f => `<span class="of-num" style="font-size:9px">${f.code || '—'}</span>`
+      },
+      {
+        key: 'nom', label: 'Raison Sociale', sortable: true,
+        render: f => `<strong>${f.nom}</strong>${f.matricule_fiscal
+          ? `<div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">MF: ${f.matricule_fiscal}</div>`
+          : ''}`
+      },
+      {
+        key: 'contact', label: 'Contact', sortable: true,
+        render: f => `<span style="font-size:11px">${f.contact || '—'}</span>`
+      },
+      {
+        key: 'telephone', label: 'Téléphone', width: '120px',
+        render: f => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${f.telephone || '—'}</span>`
+      },
+      {
+        key: 'email', label: 'Email', sortable: true,
+        render: f => `<span style="font-size:11px;color:var(--muted)">${f.email || '—'}</span>`
+      },
+      {
+        key: 'ville', label: 'Ville', sortable: true,
+        render: f => `<span style="font-size:11px">${[f.ville, f.pays].filter(Boolean).join(', ') || '—'}</span>`
+      },
+      {
+        key: 'statut', label: 'Statut', sortable: true, width: '100px',
+        render: f => `<span class="badge ${_STATUT_MAP[f.statut] || 'b-draft'}">${_STATUT_ICON[f.statut] || ''} ${f.statut}</span>`
+      },
+      {
+        key: '_actions', label: 'Actions', width: '100px',
+        render: f => `<div style="display:flex;gap:3px;align-items:center">
           <button class="fbtn" onclick="openEditFournisseur(${f.id})" title="Modifier">✎</button>
           <select class="fbtn" onchange="updateFournisseurStatut(${f.id},this.value);this.value=''"
-            style="font-size:9px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+            style="font-size:9px;padding:2px 4px;background:var(--bg3,#1f2937);border:1px solid var(--border);border-radius:4px;color:var(--text)">
             <option value="">Statut ▾</option>
             <option value="ACTIF">✓ Actif</option>
             <option value="INACTIF">○ Inactif</option>
             <option value="BLACKLISTE">✕ Blacklisté</option>
           </select>
-        </td>
-      </tr>`).join('')}
-      </tbody></table>`;
+        </div>`
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'fournisseurs',
+    storageKey:     'fournisseurs',
+    emptyMsg:       'Aucun fournisseur',
+  });
+}
 
+async function loadFournisseurs(queryString = '') {
+  try {
+    let fournisseurs = await api('/api/fournisseurs') || [];
+
+    if (queryString) {
+      const params     = new URLSearchParams(queryString);
+      const search     = params.get('search') || '';
+      const statut     = params.get('statut') || '';
+      const specialite = params.get('specialite') || '';
+
+      if (search) {
+        const q = search.toLowerCase();
+        fournisseurs = fournisseurs.filter(f =>
+          (f.nom      && f.nom.toLowerCase().includes(q)) ||
+          (f.contact  && f.contact.toLowerCase().includes(q)) ||
+          (f.email    && f.email.toLowerCase().includes(q)) ||
+          (f.ville    && f.ville.toLowerCase().includes(q))
+        );
+      }
+      if (statut)     fournisseurs = fournisseurs.filter(f => f.statut === statut);
+      if (specialite) fournisseurs = fournisseurs.filter(f =>
+        f.specialite && f.specialite.toLowerCase().includes(specialite.toLowerCase())
+      );
+    }
+
+    // Auto-code preview
+    const codes = fournisseurs.filter(f => (f.code||'').startsWith('FOURN-')).sort((a,b) => b.code.localeCompare(a.code));
+    const nextN = codes.length ? parseInt(codes[0].code.split('-')[1]||0)+1 : 1;
+    if ($('fourn-code-preview')) $('fourn-code-preview').textContent = `FOURN-${String(nextN).padStart(3,'0')}`;
+
+    _initFournisseursDT();
+    _fournisseursDT.render(fournisseurs);
   } catch(e) { toast('Erreur fournisseurs: ' + e.message, 'err'); }
 }
 
