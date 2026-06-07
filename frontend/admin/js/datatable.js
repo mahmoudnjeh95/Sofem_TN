@@ -5,9 +5,8 @@
 class DataTable {
   constructor(containerId, options = {}) {
     this.cid = containerId;
-    this.el = document.getElementById(containerId);
-    if (!this.el) { console.warn(`[DataTable] Container #${containerId} not found`); return; }
 
+    // Initialize all instance properties FIRST so the object is always in a valid state
     this.o = Object.assign({
       columns:        [],       // { key, label, sortable, visible, type, render, editable, inputType, width }
       idKey:          'id',     // field used as row identifier
@@ -32,6 +31,9 @@ class DataTable {
     this._search   = '';
     this._vis      = {};          // { colKey: bool }
 
+    this.el = document.getElementById(containerId);
+    if (!this.el) { console.warn(`[DataTable] Container #${containerId} not found`); return; }
+
     this._loadColPrefs();
     this._buildUI();
   }
@@ -40,6 +42,7 @@ class DataTable {
 
   /** Replace data and re-render */
   render(data) {
+    if (!this.el) return;
     this._data = data || [];
     this._selected.clear();
     this._expanded.clear();
@@ -52,6 +55,7 @@ class DataTable {
 
   /** Re-render with current data (after external filter) */
   refresh() {
+    if (!this.el) return;
     this._applyFilters();
     this._renderHead();
     this._renderBody();
@@ -88,6 +92,7 @@ class DataTable {
   // ── Build DOM structure ───────────────────────────────────────────────────
 
   _buildUI() {
+    if (!this.el) return;
     const id = this.cid;
     this.el.classList.add('dt-container');
     this.el.innerHTML = `
