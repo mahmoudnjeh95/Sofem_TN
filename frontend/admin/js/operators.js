@@ -72,6 +72,7 @@ function _initOpsDT() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'operateurs',
     storageKey:     'operators',
     emptyMsg:       'Aucun opérateur',
@@ -216,78 +217,8 @@ async function deleteOperateur(id) {
   catch(e) { toast(e.message,'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initOperatorsFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-    { name: 'role', type: 'select', label: 'Rôle', options: [
-      { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
-      { value: 'RESPONSABLE', label: 'Responsable' },
-      { value: 'TECHNICIEN', label: 'Technicien' },
-      { value: 'OPERATEUR', label: 'Opérateur' }
-    ]},
-    { name: 'status', type: 'select', label: 'Statut', options: [
-      { value: 'true', label: 'Actif' },
-      { value: 'false', label: 'Inactif' }
-    ]}
-  ];
-
-  // If FilterBar class is available, use it (more robust)
-  if (typeof FilterBar === 'function') {
-    const fb = new FilterBar({ id: 'filter-operators', onChange: async (state) => {
-      const params = new URLSearchParams();
-      Object.entries(state||{}).forEach(([k,v]) => {
-        if (Array.isArray(v)) v.forEach(x => params.append(k, x)); else params.append(k, v);
-      });
-      await loadOperators(params.toString());
-    }});
-    fb.init('filter-bar-operators', filters);
-    return;
-  }
-
-  // Fallback: try existing setupFilteredList if available
-  if (typeof setupFilteredList === 'function') {
-    setupFilteredList('filter-bar-operators', filters, async (params) => {
-      await loadOperators(params);
-    });
-  }
-}
+function initOperatorsFilterBar() { /* no-op — filter bar removed */ }
 
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['operators'] = () => {
-  console.log('[pageLoader-operators] ========== CALLED ==========');
-  
-  const container = document.getElementById('filter-bar-operators');
-  console.log('[pageLoader-operators] Container found?', !!container);
-  console.log('[pageLoader-operators] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-operators] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Prénom, nom...' },
-      { name: 'role', type: 'select', label: 'Rôle', options: [
-        { value: 'CHEF_ATELIER', label: 'Chef Atelier' },
-        { value: 'RESPONSABLE', label: 'Responsable' },
-        { value: 'TECHNICIEN', label: 'Technicien' },
-        { value: 'OPERATEUR', label: 'Opérateur' }
-      ]},
-      { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'true', label: 'Actif' },
-        { value: 'false', label: 'Inactif' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-operators] Calling setupFilteredList');
-    setupFilteredList('filter-bar-operators', filters, async (params) => {
-      console.log('[pageLoader-operators] Filter callback triggered with params:', params);
-      await loadOperators(params);
-    });
-  } else {
-    console.log('[pageLoader-operators] ❌ Conditions not met');
-  }
-  
-  console.log('[pageLoader-operators] Calling loadOperators()');
-  loadOperators();
-};
+window.pageLoaders['operators'] = () => { loadOperators(); };

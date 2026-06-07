@@ -68,6 +68,7 @@ function _initMaintenanceDT() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'maintenance',
     storageKey:     'maintenance',
     emptyMsg:       'Aucun ordre de maintenance',

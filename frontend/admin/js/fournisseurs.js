@@ -57,6 +57,7 @@ function _initFournisseursDT() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'fournisseurs',
     storageKey:     'fournisseurs',
     emptyMsg:       'Aucun fournisseur',

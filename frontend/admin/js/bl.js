@@ -66,6 +66,7 @@ function _initBlDT() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'bons_livraison',
     storageKey:     'bl',
     emptyMsg:       'Aucun bon de livraison',

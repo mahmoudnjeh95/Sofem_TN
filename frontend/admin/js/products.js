@@ -70,6 +70,7 @@ function _initProdsDT() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'produits',
     storageKey:     'products',
     emptyMsg:       'Aucun produit',
@@ -270,79 +271,11 @@ async function saveBOM() {
   } catch(e) { toast(e.message,'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initProductsFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
-  ];
-  
-  setupFilteredList('filter-bar-products', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const prods = await api('/api/produits') || [];
-    const filtered = q ? prods.filter(p => 
-      (p.code && p.code.toLowerCase().includes(q.toLowerCase())) ||
-      (p.nom && p.nom.toLowerCase().includes(q.toLowerCase()))
-    ) : prods;
-    
-    $('prods-tb').innerHTML = filtered.length === 0 ? empty(6) : filtered.map(p => {
-      const bomPills = (p.bom||[]).map(b =>
-        `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
-      ).join('');
-      const prix = parseFloat(p.prix_vente_ht||0);
-      return `<tr>
-        <td><span class="of-num">${p.code}</span></td>
-        <td><strong>${p.nom}</strong></td>
-        <td style="color:var(--muted);font-size:10px">${p.description||'—'}</td>
-        <td style="color:var(--muted)">${p.unite}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
-          ${prix > 0 ? prix.toFixed(3) + ' DT' : '—'}
-        </td>
-        <td>
-          ${bomPills||'<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
-          <button class="fbtn" style="color:var(--accent);margin-left:4px"
-            onclick="openBOMEditor(${p.id},'${p.nom.replace(/'/g,"\\'")}')">✎ BOM</button>
-        </td>
-        <td>
-          <button class="fbtn"
-            data-id="${p.id}"
-            data-nom="${p.nom.replace(/"/g,'&quot;')}"
-            data-unite="${p.unite}"
-            data-prix="${prix}"
-            data-desc="${(p.description||''). replace(/"/g,'&quot;')}"
-            onclick="openEditProduitBtn(this)">✎</button>
-          <button class="fbtn" style="color:var(--red);margin-left:4px"
-            onclick="deleteProduit(${p.id},'${p.code.replace(/'/g,"\\'")}','${p.nom.replace(/'/g,"\\'")}')" title="Supprimer">🗑</button>
-        </td>
-      </tr>`;
-    }).join('');
-  });
-}
+// ── (filter bar removed — DataTable columnFilters handles search) ──────────
+function initProductsFilterBar() { /* no-op */ }
 
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['products'] = () => {
-  console.log('[pageLoader-products] ========== CALLED ==========');
-  
-  const container = document.getElementById('filter-bar-products');
-  console.log('[pageLoader-products] Container found?', !!container);
-  console.log('[pageLoader-products] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-products] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' }
-    ];
-    
-    console.log('[pageLoader-products] Calling setupFilteredList');
-    setupFilteredList('filter-bar-products', filters, async (params) => {
-      console.log('[pageLoader-products] Filter callback triggered with params:', params);
-      await loadProducts(params);
-    });
-  } else {
-    console.log('[pageLoader-products] ❌ Conditions not met');
-  }
-  
-  console.log('[pageLoader-products] Calling loadProducts()');
   loadProducts();
 };

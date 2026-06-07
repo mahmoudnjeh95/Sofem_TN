@@ -90,76 +90,8 @@ async function deleteOpType(id) {
   } catch(e) { toast(e.message, 'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initOperationsFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
-    { name: 'statut', type: 'select', label: 'Statut', options: [
-      { value: 'actif', label: 'Actives' },
-      { value: 'inactif', label: 'Inactives' }
-    ]}
-  ];
-  
-  setupFilteredList('filter-bar-operations', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const statut = new URLSearchParams(params).get('statut') || '';
-    const types = await api('/api/operation-types/all') || [];
-    let filtered = types;
-    
-    if (q) {
-      filtered = filtered.filter(t =>
-        (t.nom && t.nom.toLowerCase().includes(q.toLowerCase())) ||
-        (t.description && t.description.toLowerCase().includes(q.toLowerCase()))
-      );
-    }
-    if (statut === 'actif') {
-      filtered = filtered.filter(t => t.actif);
-    } else if (statut === 'inactif') {
-      filtered = filtered.filter(t => !t.actif);
-    }
-    
-    $('op-types-tb').innerHTML = filtered.length === 0 ? empty(5) : filtered.map(t => `<tr>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${t.ordre}</td>
-      <td><strong>${t.nom}</strong></td>
-      <td style="font-size:11px;color:var(--muted)">${t.description||'—'}</td>
-      <td><span class="badge ${t.actif?'b-completed':'b-cancelled'}">${t.actif?'ACTIF':'INACTIF'}</span></td>
-      <td style="display:flex;gap:4px">
-        <button class="fbtn" onclick="editOpType(${t.id},'${t.nom.replace(/'/g,"\\'")}','${(t.description||'').replace(/'/g,"\\'")}',${t.ordre})">✎</button>
-        <button class="fbtn" style="color:var(--red)" onclick="deleteOpType(${t.id})">✕</button>
-      </td>
-    </tr>`).join('');
-  });
-}
+function initOperationsFilterBar() { /* no-op — filter bar removed */ }
 
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['op-types'] = () => {
-  console.log('[pageLoader-op-types] ========== CALLED ==========');
-  
-  const container = document.getElementById('filter-bar-operations');
-  console.log('[pageLoader-op-types] Container found?', !!container);
-  console.log('[pageLoader-op-types] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-op-types] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Nom, description...' },
-      { name: 'statut', type: 'select', label: 'Statut', options: [
-        { value: 'actif', label: 'Actives' },
-        { value: 'inactif', label: 'Inactives' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-op-types] Calling setupFilteredList');
-    setupFilteredList('filter-bar-operations', filters, async (params) => {
-      console.log('[pageLoader-op-types] Filter callback triggered with params:', params);
-      await loadOpTypes(params);
-    });
-  } else {
-    console.log('[pageLoader-op-types] ❌ Conditions not met');
-  }
-  
-  console.log('[pageLoader-op-types] Calling loadOpTypes()');
-  loadOpTypes();
-};
+window.pageLoaders['op-types'] = () => { loadOpTypes(); };

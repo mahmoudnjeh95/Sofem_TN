@@ -655,73 +655,6 @@ async function saveBR() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-// ── FILTER BARS ───────────────────────────────────────────
-
-// DA Filter Bar
-// DA Filter Bar
-function initDAFilterBar() {
-  console.log('[initDAFilterBar] START');
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 N° DA, matériau...' },
-    { name: 'statut', type: 'select', label: 'Statut', options: [
-      { value: 'CREATION', label: 'En création' },
-      { value: 'SOUMIS', label: 'Soumis' },
-      { value: 'APPROUVE', label: 'Approuvé' },
-      { value: 'REFUSE', label: 'Refusé' },
-      { value: 'ANNULE', label: 'Annulé' }
-    ]},
-    { name: 'date_range', type: 'daterange', label: 'Période' }
-  ];
-  
-  console.log('[initDAFilterBar] About to call setupFilteredList with:', 'filter-bar-da', filters);
-  setupFilteredList('filter-bar-da', filters, async (params) => {
-    await loadDA(params);
-  });
-  console.log('[initDAFilterBar] DONE');
-}
-
-// BC Filter Bar
-function initBCFilterBar() {
-  console.log('[initBCFilterBar] START');
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 N° BC, fournisseur...' },
-    { name: 'statut', type: 'select', label: 'Statut', options: [
-      { value: 'CREATION', label: 'En création' },
-      { value: 'SOUMIS', label: 'Soumis' },
-      { value: 'APPROUVE', label: 'Approuvé' },
-      { value: 'RECEP_PARTIELLE', label: 'Réception partielle' },
-      { value: 'RECEP_COMPLETE', label: 'Réception complète' },
-      { value: 'ANNULE', label: 'Annulé' }
-    ]},
-    { name: 'date_range', type: 'daterange', label: 'Période' }
-  ];
-  
-  console.log('[initBCFilterBar] About to call setupFilteredList');
-  setupFilteredList('filter-bar-bc', filters, async (params) => {
-    await loadBC(params);
-  });
-  console.log('[initBCFilterBar] DONE');
-}
-
-// BR Filter Bar
-function initBRFilterBar() {
-  console.log('[initBRFilterBar] START');
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 N° BR, BC lié...' },
-    { name: 'statut', type: 'select', label: 'Statut', options: [
-      { value: 'COMPLET', label: 'Complet' },
-      { value: 'PARTIEL', label: 'Partiel' },
-      { value: 'REFUSE', label: 'Refusé' }
-    ]},
-    { name: 'date_range', type: 'daterange', label: 'Période' }
-  ];
-  
-  console.log('[initBRFilterBar] About to call setupFilteredList');
-  setupFilteredList('filter-bar-br', filters, async (params) => {
-    await loadBR(params);
-  });
-  console.log('[initBRFilterBar] DONE');
-}
 
 // ── DataTable instances ───────────────────────────────────
 
@@ -753,7 +686,7 @@ function _initDaDT() {
         </div>`
       },
     ],
-    idKey:'id', selectable:false, exportable:true, searchable:false,
+    idKey:'id', selectable:false, exportable:true, searchable:true, columnFilters:true,
     exportFilename:'demandes_achat', storageKey:'da', emptyMsg:'Aucune demande d\'achat',
   });
 }
@@ -781,7 +714,7 @@ function _initBcDT() {
         </div>`
       },
     ],
-    idKey:'id', selectable:false, exportable:true, searchable:false,
+    idKey:'id', selectable:false, exportable:true, searchable:true, columnFilters:true,
     exportFilename:'bons_commande', storageKey:'bc', emptyMsg:'Aucun bon de commande',
   });
 }
@@ -815,7 +748,7 @@ function _initBrDT() {
         </div>`
       },
     ],
-    idKey:'id', selectable:false, exportable:true, searchable:false,
+    idKey:'id', selectable:false, exportable:true, searchable:true, columnFilters:true,
     exportFilename:'bons_reception', storageKey:'br', emptyMsg:'Aucun bon de réception',
   });
 }
@@ -915,98 +848,9 @@ function renderBRTable(brs) {
 // ── Page Loaders ───────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 
-window.pageLoaders['da'] = () => {
-  console.log('[pageLoader-da] ========== CALLED ==========');
-  
-  const daContainer = document.getElementById('filter-bar-da');
-  console.log('[pageLoader-da] Container found?', !!daContainer);
-  
-  // SIMPLE TEST: Directly inject basic filter bar HTML without using FilterBar class
-  if (daContainer) {
-    console.log('[pageLoader-da] Injecting SIMPLE HTML directly (bypass FilterBar class)');
-    daContainer.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 N° DA, matériau..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="CREATION">En création</option>
-            <option value="SOUMIS">Soumis</option>
-            <option value="APPROUVE">Approuvé</option>
-            <option value="REFUSE">Refusé</option>
-            <option value="ANNULE">Annulé</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-da] ✓ Simple HTML injected successfully');
-  }
-  
-  console.log('[pageLoader-da] Calling loadDA()');
-  loadDA();
-};
-window.pageLoaders['bc'] = () => {
-  console.log('[pageLoader-bc] ========== CALLED ==========');
-  
-  const bcContainer = document.getElementById('filter-bar-bc');
-  console.log('[pageLoader-bc] Container found?', !!bcContainer);
-  
-  // SIMPLE: Directly inject basic filter bar HTML
-  if (bcContainer) {
-    console.log('[pageLoader-bc] Injecting SIMPLE HTML directly');
-    bcContainer.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 N° BC, fournisseur..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="CREATION">En création</option>
-            <option value="SOUMIS">Soumis</option>
-            <option value="APPROUVE">Approuvé</option>
-            <option value="RECEP_PARTIELLE">Réception partielle</option>
-            <option value="RECEP_COMPLETE">Réception complète</option>
-            <option value="ANNULE">Annulé</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-bc] ✓ Simple HTML injected successfully');
-  }
-  
-  console.log('[pageLoader-bc] Calling loadBC()');
-  loadBC();
-};
-window.pageLoaders['br'] = () => {
-  console.log('[pageLoader-br] ========== CALLED ==========');
-  
-  const brContainer = document.getElementById('filter-bar-br');
-  console.log('[pageLoader-br] Container found?', !!brContainer);
-  
-  // SIMPLE: Directly inject basic filter bar HTML
-  if (brContainer) {
-    console.log('[pageLoader-br] Injecting SIMPLE HTML directly');
-    brContainer.innerHTML = `
-      <div class="filter-bar" style="background:#fff; padding:15px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 15px;">
-        <div class="filter-controls" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <input type="text" id="filter-search" placeholder="🔍 N° BR, BC lié..." style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px;">
-          <select id="filter-statut" style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
-            <option value="">— Tous —</option>
-            <option value="COMPLET">Complet</option>
-            <option value="PARTIEL">Partiel</option>
-            <option value="REFUSE">Refusé</option>
-          </select>
-          <button style="padding: 8px 12px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">✕ Réinitialiser</button>
-        </div>
-      </div>
-    `;
-    console.log('[pageLoader-br] ✓ Simple HTML injected successfully');
-  }
-  
-  console.log('[pageLoader-br] Calling loadBR()');
-  loadBR();
-};
+window.pageLoaders['da'] = () => { loadDA(); };
+window.pageLoaders['bc'] = () => { loadBC(); };
+window.pageLoaders['br'] = () => { loadBR(); };
 
 // ✓ DIAGNOSTIC: Check that pageLoaders are registered
 console.log('[achats.js] ✓ Page loaded. Checking pageLoaders...');

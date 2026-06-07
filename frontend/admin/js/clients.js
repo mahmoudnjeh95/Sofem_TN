@@ -345,19 +345,6 @@ async function deleteClient(id) {
   } catch(e) { toast(e.message, 'err'); }
 }
 
-// ── Filter Bar & Page Loader ───────────────────────────────
-
+// ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['clients'] = () => {
-  const container = document.getElementById('filter-bar-clients');
-  if (container && typeof setupFilteredList === 'function') {
-    setupFilteredList('filter-bar-clients', [
-      { name: 'search', type: 'text', placeholder: '🔍 Nom, code, contact...' },
-      { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'true',  label: 'Actifs' },
-        { value: 'false', label: 'Inactifs' }
-      ]}
-    ], async (params) => { await loadClients(params); });
-  }
-  loadClients();
-};
+window.pageLoaders['clients'] = () => { loadClients(); };

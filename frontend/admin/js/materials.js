@@ -134,6 +134,7 @@ function _initMatsTables() {
         : value;
       await api(`/api/materiaux/${id}`, 'PUT', body);
     },
+    columnFilters:  true,
     emptyMsg: 'Aucun matériau',
   });
 
@@ -143,6 +144,7 @@ function _initMatsTables() {
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'mouvements_stock',
     storageKey:     'mouvements',
     emptyMsg:       'Aucun mouvement',

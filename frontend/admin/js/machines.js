@@ -50,7 +50,8 @@ function _initMachinesDT() {
     idKey:          'id',
     selectable:     false,
     exportable:     true,
-    searchable:     false,  // filter bar handles search
+    searchable:     true,
+    columnFilters:  true,
     exportFilename: 'machines',
     storageKey:     'machines',
     emptyMsg:       'Aucune machine',
@@ -214,34 +215,9 @@ async function deleteMachine(id, nom) {
   } catch(e) { toast(e.message, 'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initMachinesFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
-    { name: 'statut', type: 'select', label: 'Statut', options: [
-      { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
-      { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
-      { value: 'EN_PANNE', label: 'En Panne' },
-      { value: 'ARRETEE', label: 'Arrêtée' }
-    ]}
-  ];
-  
-  setupFilteredList('filter-bar-machines', filters, async (params) => {
-    const q = new URLSearchParams(params).get('search') || '';
-    const statut = new URLSearchParams(params).get('statut') || '';
-    const machines = await api('/api/machines') || [];
-    let filtered = machines;
-    
-    if (q) {
-      filtered = filtered.filter(m =>
-        (m.code && m.code.toLowerCase().includes(q.toLowerCase())) ||
-        (m.nom && m.nom.toLowerCase().includes(q.toLowerCase()))
-      );
-    }
-    if (statut) {
-      filtered = filtered.filter(m => m.statut === statut);
-    }
-    
+function initMachinesFilterBar() { /* no-op — filter bar removed */ }
+
+/*
     $('machines-table').innerHTML = filtered.length === 0 ? empty(7) :
       `<table><thead><tr>
         <th>Code</th><th>Nom</th><th>Type</th><th>Atelier</th>
@@ -270,40 +246,8 @@ function initMachinesFilterBar() {
         </tr>`;
       }).join('')}
       </tbody></table>`;
-  });
-}
+*/
 
 // ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['machines'] = () => {
-  console.log('[pageLoader-machines] ========== CALLED ==========');
-  
-  const container = document.getElementById('filter-bar-machines');
-  console.log('[pageLoader-machines] Container found?', !!container);
-  console.log('[pageLoader-machines] setupFilteredList available?', typeof setupFilteredList);
-  
-  if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-machines] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Code, nom...' },
-      { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'OPERATIONNELLE', label: 'Opérationnelle' },
-        { value: 'EN_MAINTENANCE', label: 'En Maintenance' },
-        { value: 'EN_PANNE', label: 'En Panne' },
-        { value: 'ARRETEE', label: 'Arrêtée' }
-      ]}
-    ];
-    
-    console.log('[pageLoader-machines] Calling setupFilteredList');
-    setupFilteredList('filter-bar-machines', filters, async (params) => {
-      console.log('[pageLoader-machines] Filter callback triggered with params:', params);
-      await loadMachines(params);
-    });
-  } else {
-    console.log('[pageLoader-machines] ❌ Conditions not met');
-  }
-  
-  console.log('[pageLoader-machines] Calling loadMachines()');
-  loadMachines();
-};
+window.pageLoaders['machines'] = () => { loadMachines(); };

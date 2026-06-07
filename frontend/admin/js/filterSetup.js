@@ -186,42 +186,8 @@ async function initializeAllFilters() {
   await loadFilterData();
   console.log('[filterSetup] ✓ Dynamic filter data loaded:', filterDataCache);
 
-  // Now create configs with populated data
-  console.log('[filterSetup] ========== INITIALIZING FILTERS ==========');
-
-  // PROCUREMENT (Achats) Filters
-  setupModuleFilter('da', 'filter-bar-da', loadDA);
-  setupModuleFilter('bc', 'filter-bar-bc', loadBC);
-  setupModuleFilter('br', 'filter-bar-br', loadBR);
-  setupModuleFilter('fa', 'filter-bar-fa', loadFA);
-
-  // MANAGEMENT Filters  
-  setupModuleFilter('inventory', 'filter-bar-inventory', loadInventory);
-  setupModuleFilter('materials', 'filter-bar-materials', loadMaterials);
-  setupModuleFilter('products', 'filter-bar-products', loadProducts);
-  setupModuleFilter('clients', 'filter-bar-clients', loadClients);
-  setupModuleFilter('operators', 'filter-bar-operators', loadOperators);
-
-  // MANUFACTURING Filters
-  setupModuleFilter('bl', 'filter-bar-bl', loadBL);
-  setupModuleFilter('monitor', 'filter-bar-monitor', loadMonitor);
-
-  // QUALITY Filters
-  setupModuleFilter('qualite', 'filter-bar-qualite', loadQualite);
-  setupModuleFilter('nc', 'filter-bar-nc', loadNC);
-
-  // EQUIPMENT Filters
-  setupModuleFilter('machines', 'filter-bar-machines', loadMachines);
-  setupModuleFilter('maintenance', 'filter-bar-maintenance', loadMaintenance);
-  setupModuleFilter('planning', 'filter-bar-planning', loadPlanning);
-
-  // SUPPLIERS Filters
-  setupModuleFilter('fournisseurs', 'filter-bar-fournisseurs', loadFournisseurs);
-
-  // FINANCE Filters (Trésorerie)
-  setupModuleFilter('tresorerie', 'filter-bar-tresorerie', loadTresorerieList);
-
-  console.log('[filterSetup] ✓ All filters initialized');
+  // Filter bars removed — DataTable columnFilters handles per-column search.
+  console.log('[filterSetup] Filter bars disabled — using DataTable columnFilters');
 }
 
 /**

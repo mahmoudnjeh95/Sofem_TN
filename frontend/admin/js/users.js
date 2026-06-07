@@ -46,6 +46,7 @@ function _initUsersDT() {
     selectable:     false,
     exportable:     false,
     searchable:     true,
+    columnFilters:  true,
     storageKey:     'users',
     emptyMsg:       'Aucun utilisateur',
   });
