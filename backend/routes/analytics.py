@@ -95,9 +95,15 @@ def analytics_achats(db=Depends(get_db)):
                THEN stock_actuel/stock_minimum ELSE 99 END ASC
     """)
 
-    # Valeur totale du stock
-    val_totale = q(db, """
-        SELECT ROUND(SUM(stock_actuel * prix_unitaire),2) total
+    # Stock health distribution + total value
+    stock_health = q(db, """
+        SELECT
+            COUNT(*) FILTER (WHERE stock_minimum > 0 AND stock_actuel <= stock_minimum)   AS critique,
+            COUNT(*) FILTER (WHERE stock_minimum > 0 AND stock_actuel > stock_minimum
+                                   AND stock_actuel < stock_minimum * 1.5)                AS bas,
+            COUNT(*) FILTER (WHERE stock_minimum = 0 OR stock_actuel >= stock_minimum*1.5) AS ok,
+            COUNT(*)                                                                        AS total,
+            ROUND(COALESCE(SUM(stock_actuel * prix_unitaire), 0), 2)                        AS valeur_totale
         FROM materiaux
     """, fetch_one=True)
 
@@ -106,7 +112,75 @@ def analytics_achats(db=Depends(get_db)):
         SELECT statut, COUNT(*) n FROM demandes_achat GROUP BY statut
     """)
 
-    # Mouvements récents
+    # Open pipeline counts
+    pipeline = q(db, """
+        SELECT
+            COUNT(*) FILTER (WHERE type='DA' AND statut IN ('PENDING','SOUMIS','CREATION')) AS da_pending,
+            COUNT(*) FILTER (WHERE type='BC' AND statut='ENVOYE')                           AS bc_envoye,
+            COUNT(*) FILTER (WHERE type='BR' AND statut='EN_ATTENTE')                       AS br_attente
+        FROM (
+            SELECT 'DA' type, statut FROM demandes_achat
+            UNION ALL
+            SELECT 'BC', statut FROM bons_commande
+            UNION ALL
+            SELECT 'BR', statut FROM bons_reception
+        ) docs
+    """, fetch_one=True)
+
+    # Overdue BCs (past expected delivery date, not yet received)
+    try:
+        overdue = q(db, """
+            SELECT COUNT(*) n FROM bons_commande
+            WHERE date_livraison_prevue IS NOT NULL
+              AND date_livraison_prevue < CURRENT_DATE
+              AND statut NOT IN ('RECU','RECU_PARTIEL','ANNULE')
+        """, fetch_one=True)
+    except: overdue = {"n": 0}
+
+    # Monthly spend from confirmed BRs — last 12 months (FIXED: uses br_lignes prices, not bc_lignes)
+    depenses_mensuelles = q(db, """
+        SELECT TO_CHAR(br.date_reception, 'YYYY-MM')        AS mois,
+               TO_CHAR(MIN(br.date_reception), 'Mon YYYY')  AS mois_label,
+               COUNT(DISTINCT br.id)                         AS nb_brs,
+               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant
+        FROM bons_reception br
+        JOIN br_lignes brl ON brl.br_id = br.id
+        WHERE br.statut IN ('COMPLET','PARTIEL')
+          AND br.date_reception >= CURRENT_DATE - INTERVAL '12 MONTH'
+        GROUP BY TO_CHAR(br.date_reception, 'YYYY-MM')
+        ORDER BY mois
+    """)
+
+    # Top suppliers by actual spend (FIXED: uses br_lignes.prix_unitaire_snapshot)
+    top_fournisseurs = q(db, """
+        SELECT bc.fournisseur,
+               COUNT(DISTINCT bc.id)                                                        AS nb_bc,
+               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant_total
+        FROM bons_commande bc
+        JOIN bons_reception br  ON br.bc_id  = bc.id
+        JOIN br_lignes      brl ON brl.br_id = br.id
+        WHERE br.statut IN ('COMPLET','PARTIEL')
+        GROUP BY bc.fournisseur
+        ORDER BY montant_total DESC
+        LIMIT 8
+    """)
+
+    # Average delivery time (BC created_at → BR date_reception), last 90 days
+    try:
+        delai = q(db, """
+            SELECT ROUND(AVG(
+                       EXTRACT(EPOCH FROM (br.date_reception::timestamp - bc.created_at)) / 86400
+                   ), 1) AS delai_moyen_jours,
+                   COUNT(DISTINCT bc.id) AS nb_commandes
+            FROM bons_commande bc
+            JOIN bons_reception br ON br.bc_id = bc.id
+            WHERE br.statut IN ('COMPLET','PARTIEL')
+              AND br.date_reception IS NOT NULL
+              AND bc.created_at >= NOW() - INTERVAL '90 DAYS'
+        """, fetch_one=True)
+    except: delai = {"delai_moyen_jours": None, "nb_commandes": 0}
+
+    # Recent stock movements
     mouvements = q(db, """
         SELECT ms.type, ms.quantite, ms.stock_avant, ms.stock_apres,
                ms.motif, ms.created_at,
@@ -116,17 +190,6 @@ def analytics_achats(db=Depends(get_db)):
         JOIN materiaux m ON m.id = ms.materiau_id
         LEFT JOIN ordres_fabrication o ON o.id = ms.of_id
         ORDER BY ms.created_at DESC LIMIT 15
-    """)
-
-    # Top fournisseurs par volume commandes
-    fournisseurs = q(db, """
-        SELECT bc.fournisseur,
-               COUNT(*) nb_bc,
-               SUM(bcl.quantite * bcl.prix_unitaire) montant_total
-        FROM bons_commande bc
-        JOIN bc_lignes bcl ON bcl.bc_id = bc.id
-        GROUP BY bc.fournisseur
-        ORDER BY montant_total DESC LIMIT 5
     """)
 
     # BRs en attente
@@ -145,11 +208,16 @@ def analytics_achats(db=Depends(get_db)):
 
     return serialize({
         "stock": stock,
-        "valeur_totale_stock": val_totale["total"] if val_totale else 0,
+        "stock_health": stock_health,
+        "valeur_totale_stock": stock_health["valeur_totale"] if stock_health else 0,
         "da_statuts": da_statuts,
+        "pipeline": pipeline,
+        "overdue_bc": overdue["n"] if overdue else 0,
+        "depenses_mensuelles": depenses_mensuelles,
+        "top_fournisseurs": top_fournisseurs,
+        "delai_livraison": delai,
         "mouvements": mouvements,
-        "top_fournisseurs": fournisseurs,
-        "brs_attente": brs_attente
+        "brs_attente": brs_attente,
     })
 
 

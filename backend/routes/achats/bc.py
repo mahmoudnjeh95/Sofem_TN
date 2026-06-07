@@ -29,8 +29,12 @@ router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
 # This maintains consistency between production (OF) and procurement (DA/BC/BR) snapshots
 
 
+def _migrate_bc(db):
+    exe(db, "ALTER TABLE bons_commande ADD COLUMN IF NOT EXISTS date_livraison_prevue DATE")
+
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_bc(db=Depends(get_db)):
+    _migrate_bc(db)
     bcs = serialize(q(db, """
         SELECT bc.*, bc.numero AS bc_numero, da.numero da_numero
         FROM bons_commande bc
@@ -80,10 +84,10 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
     
     tmp = temp_numero("BC", db)
     bc_row = q(db, """
-        INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, notes)
-        VALUES (%s,%s,%s,%s,%s)
+        INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, notes, date_livraison_prevue)
+        VALUES (%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (tmp, fournisseur_id, data.fournisseur, data.da_id, data.notes), fetch_one=True)
+    """, (tmp, fournisseur_id, data.fournisseur, data.da_id, data.notes, data.date_livraison_prevue), fetch_one=True)
     bc_id = bc_row["id"] if bc_row else None
     if not bc_id:
         raise ValueError("Failed to create BC record")
@@ -219,7 +223,7 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
     if received_br:
         raise HTTPException(400, f"BC verrouillé: items ont été reçus. Impossible de modifier.")
     
-    allowed = {"fournisseur", "notes", "statut"}  # Allow statut but validate it
+    allowed = {"fournisseur", "notes", "statut", "date_livraison_prevue"}  # Allow statut but validate it
     fields, params = [], []
     
     # Handle status separately if provided

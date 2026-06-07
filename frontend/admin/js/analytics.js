@@ -270,20 +270,23 @@ async function loadAnalyticsAchats() {
     const inv = invResult.status === 'fulfilled' ? invResult.value : null;
     if (!d) return;
 
-    const alertes = (d.stock||[]).filter(m=>parseFloat(m.pct||0)<=100).length;
-    const bas     = (d.stock||[]).filter(m=>parseFloat(m.pct||0)>100&&parseFloat(m.pct||0)<150).length;
-    const valeur  = parseFloat(d.valeur_totale_stock||0);
-    const brs_att = d.brs_attente?.length||0;
-    const da_pend = (d.da_statuts||[]).find(s=>s.statut==='PENDING')?.n||0;
+    const stockH   = d.stock_health || {};
+    const pip      = d.pipeline || {};
+    const overdue  = d.overdue_bc || 0;
+    const delai    = d.delai_livraison || {};
+    const valeur   = parseFloat(stockH.valeur_totale || 0);
+    const fmtTND   = v => parseFloat(v||0).toLocaleString('fr-TN',{minimumFractionDigits:3,maximumFractionDigits:3});
+    const depMois  = (d.depenses_mensuelles||[]).slice(-1)[0]?.montant || 0;
 
     $('ana-kpis').innerHTML =
-      anKpiCard('Alertes stock',   alertes,           'Sous minimum',        alertes>0?'':'g') +
-      anKpiCard('Stock bas',       bas,               '< 150% du minimum',   bas>0?'a':'g') +
-      anKpiCard('Valeur stock',    Math.round(valeur)+' DT', 'Inventaire total', 'b') +
-      anKpiCard('DAs en attente',  da_pend,           'À approuver',         da_pend>0?'a':'g') +
-      anKpiCard('BRs en attente',  brs_att,           'Réceptions pending',  brs_att>0?'a':'g');
+      anKpiCard('Stock critique',    stockH.critique||0,            'Sous le minimum',           (stockH.critique||0)>0?'':'g') +
+      anKpiCard('Stock bas',         stockH.bas||0,                 '< 150% du minimum',         (stockH.bas||0)>0?'a':'g') +
+      anKpiCard('Valeur stock',      fmtTND(valeur)+' TND',         'Inventaire WAC total',      'b') +
+      anKpiCard('BC en retard',      overdue,                       'Livraison dépassée',         overdue>0?'':'g') +
+      anKpiCard('Délai livraison',   delai.avg_days ? parseFloat(delai.avg_days).toFixed(1)+'j' : '—', 'Moy. 90 jours', '') +
+      anKpiCard('Dép. ce mois',      depMois>0 ? fmtTND(depMois)+' TND' : '—', 'Achats réceptionnés', 'b');
 
-    if ($('ana-valeur')) $('ana-valeur').textContent = `Valeur totale: ${valeur.toFixed(2)} DT`;
+    if ($('ana-valeur')) $('ana-valeur').textContent = `Valeur totale: ${fmtTND(valeur)} TND`;
 
     // Inventory timeline by selected period
     if ($('inventory-period-label')) {
@@ -381,27 +384,50 @@ async function loadAnalyticsAchats() {
       }
     }
 
-    // DA statuts flux
+    // Pipeline achats
     if ($('ana-da-statuts')) {
-      const das = d.da_statuts||[];
-      const total = das.reduce((s,x)=>s+parseInt(x.n||0),0)||1;
-      const lbls  = {PENDING:'En attente',APPROVED:'Approuvée',REJECTED:'Rejetée',ORDERED:'Commandée',RECEIVED:'Reçue'};
-      const colors= {PENDING:'var(--accent)',APPROVED:'var(--green)',REJECTED:'var(--red)',ORDERED:'var(--blue)',RECEIVED:'var(--green)'};
-      $('ana-da-statuts').innerHTML = das.length
-        ? das.map(s=>anBarRow(lbls[s.statut]||s.statut, parseInt(s.n||0), total, colors[s.statut]||'var(--muted)')).join('')
-        : '<div class="empty">Aucune demande</div>';
+      const rows = [
+        { label:'DA en attente',  value: pip.da_pending||0,  color:'var(--accent)' },
+        { label:'DA commandées',  value: pip.da_ordered||0,  color:'var(--blue)' },
+        { label:'BC envoyés',     value: pip.bc_envoye||0,   color:'var(--yellow,#f59e0b)' },
+        { label:'BC en retard',   value: overdue,            color: overdue>0 ? 'var(--red)' : 'var(--muted)' },
+        { label:'BR en attente',  value: pip.br_attente||0,  color:'var(--accent)' },
+        { label:'Stock critique', value: stockH.critique||0, color: (stockH.critique||0)>0 ? 'var(--red)' : 'var(--green)' },
+        { label:'Stock bas',      value: stockH.bas||0,      color: (stockH.bas||0)>0 ? 'var(--yellow,#f59e0b)' : 'var(--muted)' },
+      ];
+      const maxV = Math.max(...rows.map(r=>r.value), 1);
+      $('ana-da-statuts').innerHTML = rows.map(r => anBarRow(r.label, r.value, maxV, r.color, '')).join('');
     }
 
-    // Fournisseurs
+    // Fournisseurs (corrected: uses BR reception prices)
     if ($('ana-fournisseurs')) {
       const fourns = d.top_fournisseurs||[];
       if (!fourns.length) {
-        $('ana-fournisseurs').innerHTML = '<div class="empty">Aucune donnée</div>';
+        $('ana-fournisseurs').innerHTML = '<div class="empty">Aucune donnée fournisseur</div>';
       } else {
         const maxF = Math.max(...fourns.map(f=>parseFloat(f.montant_total||0)),1);
         $('ana-fournisseurs').innerHTML = fourns.map(f=>
-          anBarRow(f.fournisseur||'—', Math.round(parseFloat(f.montant_total||0)), maxF, 'var(--blue)', ' DT')
+          anBarRow(f.fournisseur||'—', parseFloat(f.montant_total||0).toFixed(3), maxF, 'var(--blue)', ' TND')
         ).join('');
+      }
+    }
+
+    // Monthly spend trend
+    if ($('ana-depenses')) {
+      const deps = d.depenses_mensuelles||[];
+      if (!deps.length) {
+        $('ana-depenses').innerHTML = '<div class="empty">Aucune dépense enregistrée</div>';
+      } else {
+        const maxD = Math.max(...deps.map(r=>parseFloat(r.montant||0)), 1);
+        $('ana-depenses').innerHTML = deps.slice(-6).map(r => {
+          const val = parseFloat(r.montant||0);
+          const pct = Math.max(Math.round(val/maxD*100), 2);
+          return `<div style="display:grid;grid-template-columns:60px 1fr 100px;gap:.5rem;align-items:center;margin-bottom:.35rem">
+            <span style="font-size:10px;color:var(--muted)">${r.mois}</span>
+            <div class="bar-w"><div class="bar-f ok" style="width:${pct}%"></div></div>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent);text-align:right">${fmtTND(val)} TND</span>
+          </div>`;
+        }).join('');
       }
     }
 

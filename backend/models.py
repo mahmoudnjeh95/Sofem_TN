@@ -247,6 +247,7 @@ class BCLigne(BaseModel):
 
 class BCCreate(BaseModel):
     fournisseur: str; da_id: Optional[int]=None
+    date_livraison_prevue: Optional[date] = None
     notes: Optional[str]=None; lignes: List[BCLigne]=[]
 
 class BRLigne(BaseModel):

@@ -1,16 +1,16 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SOFEM MES v6.0 — Admin</title>
+<title>SOFEM MES v6.0 â€” Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=8">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=8">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=8">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=8">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=8">
+<link rel="stylesheet" href="/admin/css/app.css?v=9">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=9">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=9">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=9">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=9">
 
 </head>
 <body>
@@ -21,102 +21,102 @@
     <span class="role-badge" id="role-badge">ADMIN</span>
   </div>
   <div class="topbar-r">
-    <div class="user-info" id="user-info">—</div>
-    <div class="clock" id="clock">—</div>
+    <div class="user-info" id="user-info">â€”</div>
+    <div class="clock" id="clock">â€”</div>
     <button onclick="_gsOpen()" title="Recherche globale (Ctrl+K)"
       style="background:var(--bg3);border:1px solid var(--border);color:var(--muted);
         font-size:11px;height:30px;border-radius:6px;cursor:pointer;
         margin-right:.5rem;display:flex;align-items:center;gap:5px;padding:0 10px;
         font-family:'IBM Plex Mono',monospace;white-space:nowrap">
-      🔍 <span style="opacity:.55">Ctrl+K</span>
+      ðŸ” <span style="opacity:.55">Ctrl+K</span>
     </button>
-    <button onclick="quickThemeToggle()" title="Changer thème"
+    <button onclick="quickThemeToggle()" title="Changer thÃ¨me"
       style="background:transparent;border:1px solid var(--border);color:var(--muted);
         font-size:14px;width:30px;height:30px;border-radius:6px;cursor:pointer;
         margin-right:.5rem;display:flex;align-items:center;justify-content:center"
-      id="theme-toggle-btn">🌙</button>
-    <button id="density-toggle-btn" onclick="toggleDensity()" title="Basculer densité" 
-      style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:13px;width:auto;height:30px;border-radius:6px;cursor:pointer;margin-right:.5rem;padding:4px 8px">🗜️</button>
-    <button class="btn-logout" onclick="logout()">DÉCONNEXION</button>
+      id="theme-toggle-btn">ðŸŒ™</button>
+    <button id="density-toggle-btn" onclick="toggleDensity()" title="Basculer densitÃ©" 
+      style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:13px;width:auto;height:30px;border-radius:6px;cursor:pointer;margin-right:.5rem;padding:4px 8px">ðŸ—œï¸</button>
+    <button class="btn-logout" onclick="logout()">DÃ‰CONNEXION</button>
   </div>
 </header>
 
 <div class="layout">
 <nav class="sidebar">
   <div class="sidebar-top">
-    <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Afficher/Masquer menu">☰</button>
+    <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Afficher/Masquer menu">â˜°</button>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Principal</div>
-    <div class="nav-item active" data-p="dashboard">▣ Tableau de Bord</div>
-    <div class="nav-item" data-p="operator-dashboard">👤 Mon Espace</div>
-    <div class="nav-item" data-p="orders">📋 Ordres de Fab.</div>
-    <div class="nav-item" data-p="calendar">📅 Calendrier</div>
-    <div class="nav-item" data-p="monitor">📡 Monitoring</div>
-    <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
+    <div class="nav-item active" data-p="dashboard">â–£ Tableau de Bord</div>
+    <div class="nav-item" data-p="operator-dashboard">ðŸ‘¤ Mon Espace</div>
+    <div class="nav-item" data-p="orders">ðŸ“‹ Ordres de Fab.</div>
+    <div class="nav-item" data-p="calendar">ðŸ“… Calendrier</div>
+    <div class="nav-item" data-p="monitor">ðŸ“¡ Monitoring</div>
+    <div class="nav-item" data-p="bl">ðŸšš Bons de Livraison</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Gestion</div>
-    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
-    <div class="nav-item" data-p="materials">📦 Matériaux</div>
-    <div class="nav-item" data-p="products">⚙️ Produits</div>
-    <div class="nav-item" data-p="clients">🏢 Clients</div>
-    <div class="nav-item" data-p="operators">👷 Opérateurs</div>
+    <div class="nav-item" data-p="inventory">ðŸ“¦ Inventaire</div>
+    <div class="nav-item" data-p="materials">ðŸ“¦ MatÃ©riaux</div>
+    <div class="nav-item" data-p="products">âš™ï¸ Produits</div>
+    <div class="nav-item" data-p="clients">ðŸ¢ Clients</div>
+    <div class="nav-item" data-p="operators">ðŸ‘· OpÃ©rateurs</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Achats</div>
-    <div class="nav-item" data-p="da">📝 Demandes Achat</div>
-    <div class="nav-item" data-p="bc">🛒 Bons Commande</div>
-    <div class="nav-item" data-p="br">📥 Bons Réception</div>
-    <div class="nav-item" data-p="fa">💳 Factures Achat</div>
+    <div class="nav-item" data-p="da">ðŸ“ Demandes Achat</div>
+    <div class="nav-item" data-p="bc">ðŸ›’ Bons Commande</div>
+    <div class="nav-item" data-p="br">ðŸ“¥ Bons RÃ©ception</div>
+    <div class="nav-item" data-p="fa">ðŸ’³ Factures Achat</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Qualité</div>
-    <div class="nav-item" data-p="qualite">✅ Contrôle Qualité</div>
-    <div class="nav-item" data-p="nc">⚠️ Non-Conformités</div>
+    <div class="nav-lbl">QualitÃ©</div>
+    <div class="nav-item" data-p="qualite">âœ… ContrÃ´le QualitÃ©</div>
+    <div class="nav-item" data-p="nc">âš ï¸ Non-ConformitÃ©s</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Équipements</div>
-    <div class="nav-item" data-p="machines">🏭 Machines</div>
-    <div class="nav-item" data-p="maintenance">🔧 Maintenance</div>
-    <div class="nav-item" data-p="planning">📅 Planification</div>
+    <div class="nav-lbl">Ã‰quipements</div>
+    <div class="nav-item" data-p="machines">ðŸ­ Machines</div>
+    <div class="nav-item" data-p="maintenance">ðŸ”§ Maintenance</div>
+    <div class="nav-item" data-p="planning">ðŸ“… Planification</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Fournisseurs</div>
-    <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
+    <div class="nav-item" data-p="fournisseurs">ðŸ¤ Fournisseurs</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Finance</div>
-    <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
+    <div class="nav-item" data-p="tresorerie">ðŸ’¼ TrÃ©sorerie</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl" style="color:#D42B2B">Data</div>
-    <div class="nav-item" data-p="reports">📊 Rapports</div>
-    <div class="nav-item" data-p="activity">📜 Activité</div>
+    <div class="nav-item" data-p="reports">ðŸ“Š Rapports</div>
+    <div class="nav-item" data-p="activity">ðŸ“œ ActivitÃ©</div>
   </div>
 
   <div class="nav-group">
     <div class="nav-lbl" style="color:#D42B2B">Analytique</div>
-    <div class="nav-item" data-p="analytics-production">📊 Production</div>
-    <div class="nav-item" data-p="analytics-achats">💰 Achats &amp; Stock</div>
-    <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
-    <div class="nav-item" data-p="analytics-qualite">🎯 Qualité</div>
+    <div class="nav-item" data-p="analytics-production">ðŸ“Š Production</div>
+    <div class="nav-item" data-p="analytics-achats">ðŸ’° Achats &amp; Stock</div>
+    <div class="nav-item" data-p="analytics-operateurs">ðŸ‘¥ OpÃ©rateurs</div>
+    <div class="nav-item" data-p="analytics-qualite">ðŸŽ¯ QualitÃ©</div>
   </div>
   <div class="nav-group" id="admin-only-nav">
     <div class="nav-lbl">Admin</div>
 
-    <div class="nav-item" data-p="settings">⚙️ Paramètres</div>
-    <div class="nav-item" data-p="users">🔐 Utilisateurs</div>
-    <div class="nav-item" data-p="op-types">⚙️ Opérations</div>
+    <div class="nav-item" data-p="settings">âš™ï¸ ParamÃ¨tres</div>
+    <div class="nav-item" data-p="users">ðŸ” Utilisateurs</div>
+    <div class="nav-item" data-p="op-types">âš™ï¸ OpÃ©rations</div>
   </div>
-  <div class="sidebar-footer">SOFEM MES v6.0<br>SMARTMOVE · 2025</div>
+  <div class="sidebar-footer">SOFEM MES v6.0<br>SMARTMOVE Â· 2025</div>
 </nav>
 <main class="main">
 
 <!-- CLIENTS -->
 <div class="page" id="page-clients">
   <div class="sec-header">
-    <span class="sec-title">🏢 Clients</span>
+    <span class="sec-title">ðŸ¢ Clients</span>
     <button class="btn" onclick="newClient()">+ Nouveau Client</button>
   </div>
   <div id="clients-dt" class="mt"></div>
@@ -126,15 +126,15 @@
 <!-- DASHBOARD -->
 <div class="page active" id="page-dashboard">
   <div class="ph">
-    <div><div class="ph-title">TABLEAU DE <span>BORD</span></div><div class="ph-sub">// SOFEM · SFAX · ROUTE SIDI SALEM 2.5KM</div></div>
+    <div><div class="ph-title">TABLEAU DE <span>BORD</span></div><div class="ph-sub">// SOFEM Â· SFAX Â· ROUTE SIDI SALEM 2.5KM</div></div>
     <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
   </div>
   <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi a"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi g"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi b"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi o"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">â€”</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi a"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">â€”</div><div class="kpi-det">PrioritÃ© critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi g"><div class="kpi-lbl">Taux ComplÃ©tion</div><div class="kpi-val g" id="k-taux">â€”</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi b"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">â€”</div><div class="kpi-det">RÃ©appro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi o"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">â€”</div><div class="kpi-det">DÃ©lai dÃ©passÃ© <span id="k-retard-trend" class="kpi-trend"></span></div></div>
   </div>
   <div class="grid2" style="margin-top:.75rem;margin-bottom:1.25rem">
     <div class="sec" style="margin-bottom:0">
@@ -158,26 +158,26 @@
       <div class="sec-title">PIPELINE <span class="ac">PRODUCTION</span></div>
       <select id="pipeline-of-select" onchange="renderDashPipeline()"
         style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px">
-        <option value="">— Sélectionner un OF —</option>
+        <option value="">â€” SÃ©lectionner un OF â€”</option>
       </select>
     </div>
     <div class="pipeline" id="dash-pipeline" style="min-height:60px">
-      <div style="color:var(--muted);font-size:11px;font-family:'IBM Plex Mono',monospace">Sélectionnez un OF pour voir ses opérations</div>
+      <div style="color:var(--muted);font-size:11px;font-family:'IBM Plex Mono',monospace">SÃ©lectionnez un OF pour voir ses opÃ©rations</div>
     </div>
   </div>
   <div class="sec">
-    <div class="sec-h"><div class="sec-title">ORDRES <span class="ac">RÉCENTS</span></div></div>
+    <div class="sec-h"><div class="sec-title">ORDRES <span class="ac">RÃ‰CENTS</span></div></div>
     <div class="tw"><table>
-      <thead><tr><th>N° OF</th><th>Produit</th><th>Client</th><th>Qté</th><th>Priorité</th><th>Statut</th><th>Opérations</th><th>Échéance</th></tr></thead>
+      <thead><tr><th>NÂ° OF</th><th>Produit</th><th>Client</th><th>QtÃ©</th><th>PrioritÃ©</th><th>Statut</th><th>OpÃ©rations</th><th>Ã‰chÃ©ance</th></tr></thead>
       <tbody id="dash-ofs"><tr><td colspan="7"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></td></tr></tbody>
     </table></div>
   </div>
   <div style="margin-top:.75rem;padding:.75rem 1.25rem;background:var(--bg2);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:.75rem">
-    <span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">ANALYTIQUES DÉTAILLÉES →</span>
-    <button class="fbtn" onclick="navigate('analytics-production')">📊 Production</button>
-    <button class="fbtn" onclick="navigate('analytics-achats')">💰 Achats & Stock</button>
-    <button class="fbtn" onclick="navigate('analytics-operateurs')">👥 Opérateurs</button>
-    <button class="fbtn" onclick="navigate('analytics-qualite')">🎯 Qualité</button>
+    <span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">ANALYTIQUES DÃ‰TAILLÃ‰ES â†’</span>
+    <button class="fbtn" onclick="navigate('analytics-production')">ðŸ“Š Production</button>
+    <button class="fbtn" onclick="navigate('analytics-achats')">ðŸ’° Achats & Stock</button>
+    <button class="fbtn" onclick="navigate('analytics-operateurs')">ðŸ‘¥ OpÃ©rateurs</button>
+    <button class="fbtn" onclick="navigate('analytics-qualite')">ðŸŽ¯ QualitÃ©</button>
   </div>
 </div>
 
@@ -189,47 +189,47 @@
 <!-- ORDERS -->
 <div class="page" id="page-orders">
   <div class="ph">
-    <div><div class="ph-title">ORDRES DE <span>FABRICATION</span></div><div class="ph-sub">// GESTION COMPLÈTE</div></div>
+    <div><div class="ph-title">ORDRES DE <span>FABRICATION</span></div><div class="ph-sub">// GESTION COMPLÃˆTE</div></div>
     <div class="ph-actions">
-      <button class="btn btn-ghost" onclick="loadOrders()">↺</button>
+      <button class="btn btn-ghost" onclick="loadOrders()">â†º</button>
       <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
     </div>
   </div>
   <div class="sec">
     <div class="fbar">
-      <button class="fbtn active" onclick="filterOF(this,'')"><span class="fbtn-icon">📋</span>Tous<span class="fbtn-badge" data-status="all">0</span></button>
-      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')"><span class="fbtn-icon">▶</span>En cours<span class="fbtn-badge" data-status="IN_PROGRESS">0</span></button>
-      <button class="fbtn" onclick="filterOF(this,'DRAFT')"><span class="fbtn-icon">📝</span>Brouillon<span class="fbtn-badge" data-status="DRAFT">0</span></button>
-      <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">✓</span>Approuvé<span class="fbtn-badge" data-status="APPROVED">0</span></button>
-      <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">✓✓</span>Terminé<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
-      <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">🔴</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
+      <button class="fbtn active" onclick="filterOF(this,'')"><span class="fbtn-icon">ðŸ“‹</span>Tous<span class="fbtn-badge" data-status="all">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'IN_PROGRESS')"><span class="fbtn-icon">â–¶</span>En cours<span class="fbtn-badge" data-status="IN_PROGRESS">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'DRAFT')"><span class="fbtn-icon">ðŸ“</span>Brouillon<span class="fbtn-badge" data-status="DRAFT">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">âœ“</span>ApprouvÃ©<span class="fbtn-badge" data-status="APPROVED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">âœ“âœ“</span>TerminÃ©<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
+      <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">ðŸ”´</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
       <select id="filter-client" class="fbtn" style="font-size:11px;padding:.4rem .6rem;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;outline:none;transition:border-color .15s;cursor:pointer;max-width:180px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <option value="">— Client: Tous —</option>
+        <option value="">â€” Client: Tous â€”</option>
       </select>
       <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
-        <input id="search-of" class="filter-input" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
+        <input id="search-of" class="filter-input" type="text" placeholder="ðŸ” NÂ° OF, produit..." oninput="searchOF()"
           style="width:260px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <input id="search-date" type="date" oninput="searchOF()"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="clearSearch()">✕</button>
+        <button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="clearSearch()">âœ•</button>
       </div>
     </div>
     <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <span id="search-count">—</span>
+      <span id="search-count">â€”</span>
       <div style="display:flex;gap:.5rem;align-items:center">
-        <span style="color:var(--muted)">Sélectionner OFs terminés pour facture groupée :</span>
-        <button class="btn btn-ghost btn-sm" style="color:var(--blue)" onclick="selectAllCompleted()">✓ Sélectionner terminés</button>
-        <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">📄 Facture Groupée</button>
+        <span style="color:var(--muted)">SÃ©lectionner OFs terminÃ©s pour facture groupÃ©e :</span>
+        <button class="btn btn-ghost btn-sm" style="color:var(--blue)" onclick="selectAllCompleted()">âœ“ SÃ©lectionner terminÃ©s</button>
+        <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">ðŸ“„ Facture GroupÃ©e</button>
       </div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.35rem 1.25rem .25rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-        <span>✓ Sélection</span>
+        <span>âœ“ SÃ©lection</span>
         <span>OF</span>
         <span>Produit</span>
         <span>Client</span>
-        <span>Qté</span>
+        <span>QtÃ©</span>
         <span>Statut</span>
       </div>
       <div style="color:var(--accent)">Vue cartes lisible</div>
@@ -241,13 +241,13 @@
 <!-- MONITOR -->
 <div class="page" id="page-monitor">
   <div class="ph">
-    <div><div class="ph-title">MONITORING <span>PRODUCTION</span></div><div class="ph-sub">// CLIQUER SUR UNE ÉTAPE POUR AVANCER</div></div>
-    <button class="btn btn-ghost" onclick="loadMonitor()">↺ Actualiser</button>
+    <div><div class="ph-title">MONITORING <span>PRODUCTION</span></div><div class="ph-sub">// CLIQUER SUR UNE Ã‰TAPE POUR AVANCER</div></div>
+    <button class="btn btn-ghost" onclick="loadMonitor()">â†º Actualiser</button>
   </div>
   <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:.25rem 0" id="mon-stats"></div>
   <div class="sec">
     <div class="tw"><table>
-      <thead><tr><th>N° OF / Client</th><th>Produit</th><th>Opérations & Progression</th><th>En Cours</th></tr></thead>
+      <thead><tr><th>NÂ° OF / Client</th><th>Produit</th><th>OpÃ©rations & Progression</th><th>En Cours</th></tr></thead>
       <tbody id="monitor-tb"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
     </table></div>
   </div>
@@ -258,19 +258,19 @@
   <div class="ph">
     <div>
       <div class="ph-title">MODULE <span>INVENTAIRE</span></div>
-      <div class="ph-sub">// STOCK COURANT · MOUVEMENTS · RAPPORTS PÉRIODE</div>
+      <div class="ph-sub">// STOCK COURANT Â· MOUVEMENTS Â· RAPPORTS PÃ‰RIODE</div>
     </div>
     <div class="ph-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
       <select id="inventory-period" onchange="setInventoryPeriod(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
         <option value="week">Par semaine</option>
         <option value="month" selected>Par mois</option>
-        <option value="year">Par année</option>
+        <option value="year">Par annÃ©e</option>
       </select>
-      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence">
-      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence">
-      <input id="inventory-search" type="search" placeholder="Rechercher un matériau..." oninput="setInventorySearch(this.value)" style="min-width:220px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .7rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
-      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
-      <button class="btn btn-ghost btn-sm" onclick="loadInventory()">↺ Actualiser</button>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de rÃ©fÃ©rence">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="AnnÃ©e de rÃ©fÃ©rence">
+      <input id="inventory-search" type="search" placeholder="Rechercher un matÃ©riau..." oninput="setInventorySearch(this.value)" style="min-width:220px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .7rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">ðŸ–¨ï¸ Imprimer</button>
+      <button class="btn btn-ghost btn-sm" onclick="loadInventory()">â†º Actualiser</button>
       <button class="btn" onclick="openModal('m-mv')">+ Mouvement</button>
     </div>
   </div>
@@ -284,7 +284,7 @@
       <div id="inventory-summary" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">MATÉRIAUX <span class="ac">CRITIQUES</span></div></div>
+      <div class="sec-h"><div class="sec-title">MATÃ‰RIAUX <span class="ac">CRITIQUES</span></div></div>
       <div id="inventory-alerts"></div>
     </div>
     <div class="sec">
@@ -292,7 +292,7 @@
       <div id="inventory-top-movers"></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">RÉAPPRO <span class="ac">SUGGÉRÉE</span></div></div>
+      <div class="sec-h"><div class="sec-title">RÃ‰APPRO <span class="ac">SUGGÃ‰RÃ‰E</span></div></div>
       <div id="inventory-reorder-suggestions"></div>
     </div>
   </div>
@@ -302,7 +302,7 @@
       <div id="inventory-requisitions"></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">LOTS <span class="ac">ET SÉRIES</span></div></div>
+      <div class="sec-h"><div class="sec-title">LOTS <span class="ac">ET SÃ‰RIES</span></div></div>
       <div id="inventory-lots"></div>
     </div>
   </div>
@@ -312,27 +312,27 @@
       <div id="inventory-purchase-orders"></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">BONS <span class="ac">RÉCEPTION</span></div></div>
+      <div class="sec-h"><div class="sec-title">BONS <span class="ac">RÃ‰CEPTION</span></div></div>
       <div id="inventory-receipts"></div>
     </div>
   </div>
   <div class="grid2" style="margin-top:1.25rem">
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÉRIAUX</span></div></div>
+      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÃ‰RIAUX</span></div></div>
       <div class="tw"><table>
-        <thead><tr><th>Code</th><th>Matériau</th><th>Stock</th><th>Min.</th><th>Unité</th><th>Valeur</th><th>Fournisseur</th><th>Statut</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Code</th><th>MatÃ©riau</th><th>Stock</th><th>Min.</th><th>UnitÃ©</th><th>Valeur</th><th>Fournisseur</th><th>Statut</th><th>Actions</th></tr></thead>
         <tbody id="inventory-materials"><tr><td colspan="9"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
       </table></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:1.25rem">
       <div class="sec">
-        <div class="sec-h"><div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div><span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
+        <div class="sec-h"><div class="sec-title">INVENTAIRE <span class="ac">PAR PÃ‰RIODE</span></div><span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
         <div id="inventory-timeline" style="display:grid;gap:.75rem"></div>
       </div>
       <div class="sec">
-        <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">RÉCENTS</span></div></div>
+        <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">RÃ‰CENTS</span></div></div>
         <div class="tw"><table>
-          <thead><tr><th>Type</th><th>Matériau</th><th>Qté</th><th>Avant</th><th>Après</th><th>OF</th><th>Date</th></tr></thead>
+          <thead><tr><th>Type</th><th>MatÃ©riau</th><th>QtÃ©</th><th>Avant</th><th>AprÃ¨s</th><th>OF</th><th>Date</th></tr></thead>
           <tbody id="inventory-movements"><tr><td colspan="7"><div class="loading"><div class="spin"></div></div></td></tr></tbody>
         </table></div>
       </div>
@@ -346,13 +346,13 @@
   <div style="max-width:900px;margin:6vh auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,0.4);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <div style="display:flex;gap:12px;align-items:center">
-        <div style="font-weight:700">Détails & Historique</div>
+        <div style="font-weight:700">DÃ©tails & Historique</div>
         <div style="font-size:12px;color:var(--muted)" id="m-history-sub"></div>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
-        <button class="fbtn" onclick="exportHistoryText()">📋 Copy</button>
-        <button class="fbtn" onclick="exportHistoryCSV()">⬇ CSV</button>
-        <button class="fbtn" onclick="closeModal('m-history')">✕ Fermer</button>
+        <button class="fbtn" onclick="exportHistoryText()">ðŸ“‹ Copy</button>
+        <button class="fbtn" onclick="exportHistoryCSV()">â¬‡ CSV</button>
+        <button class="fbtn" onclick="closeModal('m-history')">âœ• Fermer</button>
       </div>
     </div>
     <div id="m-history-content" style="max-height:70vh;overflow:auto;padding-right:6px"></div>
@@ -362,12 +362,13 @@
 <!-- MATERIALS -->
 <div class="page" id="page-materials">
   <div class="ph">
-    <div><div class="ph-title">GESTION <span>MATÉRIAUX</span></div><div class="ph-sub">// STOCK ET MOUVEMENTS</div></div>
+    <div><div class="ph-title">GESTION <span>MATÃ‰RIAUX</span></div><div class="ph-sub">// STOCK ET MOUVEMENTS</div></div>
     <div class="ph-actions">
       <button class="btn btn-ghost" onclick="openModal('m-mv')">+ Mouvement</button>
-      <button class="btn" onclick="openModal('m-mat')">+ Matériau</button>
+      <button class="btn" onclick="openModal('m-mat')">+ MatÃ©riau</button>
     </div>
   </div>
+  <div id="mats-kpis" class="kpi-grid" style="padding:.75rem 1.25rem 0"></div>
   <div class="sec">
     <div id="mats-dt" class="mt"></div>
   </div>
@@ -380,8 +381,8 @@
 <!-- OPERATORS -->
 <div class="page" id="page-operators">
   <div class="ph">
-    <div><div class="ph-title">GESTION <span>OPÉRATEURS</span></div><div class="ph-sub">// ÉQUIPE DE PRODUCTION SOFEM</div></div>
-    <button class="btn" onclick="openModal('m-op')">+ Opérateur</button>
+    <div><div class="ph-title">GESTION <span>OPÃ‰RATEURS</span></div><div class="ph-sub">// Ã‰QUIPE DE PRODUCTION SOFEM</div></div>
+    <button class="btn" onclick="openModal('m-op')">+ OpÃ©rateur</button>
   </div>
   <div class="sec">
     <div id="ops-dt" class="mt"></div>
@@ -391,7 +392,7 @@
 <!-- PRODUCTS -->
 <div class="page" id="page-products">
   <div class="ph">
-    <div><div class="ph-title">GESTION <span>PRODUITS</span></div><div class="ph-sub">// CATALOGUE SOFEM · CODES AUTO-GÉNÉRÉS</div></div>
+    <div><div class="ph-title">GESTION <span>PRODUITS</span></div><div class="ph-sub">// CATALOGUE SOFEM Â· CODES AUTO-GÃ‰NÃ‰RÃ‰S</div></div>
     <button class="btn" onclick="openModal('m-prod')">+ Produit</button>
   </div>
   <div class="sec">
@@ -401,11 +402,11 @@
   <div id="bom-editor-panel" style="display:none" class="sec">
     <div class="sec-h">
       <div class="sec-title">NOMENCLATURE <span class="ac" id="bom-prod-title"></span></div>
-      <button class="btn btn-ghost btn-sm" onclick="closeBOMEditor()">✕ Fermer</button>
+      <button class="btn btn-ghost btn-sm" onclick="closeBOMEditor()">âœ• Fermer</button>
     </div>
     <div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:.75rem">
-      <div class="fg" style="min-width:200px"><label>Matériau</label><select id="bom-mat-sel"></select></div>
-      <div class="fg" style="width:120px"><label>Qté / unité produit</label><input type="number" id="bom-qty" step="0.001" min="0.001" value="1"></div>
+      <div class="fg" style="min-width:200px"><label>MatÃ©riau</label><select id="bom-mat-sel"></select></div>
+      <div class="fg" style="width:120px"><label>QtÃ© / unitÃ© produit</label><input type="number" id="bom-qty" step="0.001" min="0.001" value="1"></div>
       <button class="btn" onclick="addBOMLine()">+ Ajouter</button>
     </div>
     <div id="bom-lines-table"></div>
@@ -415,7 +416,7 @@
 <!-- USERS (Admin only) -->
 <div class="page" id="page-users">
   <div class="ph">
-    <div><div class="ph-title">GESTION <span>UTILISATEURS</span></div><div class="ph-sub">// ACCÈS ET RÔLES — PINS</div></div>
+    <div><div class="ph-title">GESTION <span>UTILISATEURS</span></div><div class="ph-sub">// ACCÃˆS ET RÃ”LES â€” PINS</div></div>
     <button class="btn" onclick="openModal('m-user')">+ Utilisateur</button>
   </div>
   <div class="sec">
@@ -437,7 +438,7 @@
     </div>
   </div>
   <div class="sec">
-    <div class="sec-h"><div class="sec-title">PERFORMANCE <span class="ac">OPÉRATEURS</span></div></div>
+    <div class="sec-h"><div class="sec-title">PERFORMANCE <span class="ac">OPÃ‰RATEURS</span></div></div>
     <div id="rep-ops"><div class="loading"><div class="spin"></div></div></div>
   </div>
 </div>
@@ -445,8 +446,8 @@
 <!-- BONS DE LIVRAISON -->
 <div class="page" id="page-bl">
   <div class="ph">
-    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// GÉNÉRÉS AUTOMATIQUEMENT À CHAQUE OF</div></div>
-    <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
+    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// GÃ‰NÃ‰RÃ‰S AUTOMATIQUEMENT Ã€ CHAQUE OF</div></div>
+    <button class="btn btn-ghost" onclick="loadBL()">â†º Actualiser</button>
   </div>
   <div class="sec">
     <div id="bl-dt" class="mt"></div>
@@ -456,9 +457,10 @@
 <!-- DEMANDES D'ACHAT -->
 <div class="page" id="page-da">
   <div class="ph">
-    <div><div class="ph-title">DEMANDES <span>D'ACHAT</span></div><div class="ph-sub">// CRÉÉES PAR LES OPÉRATEURS — VALIDÉES PAR MANAGER</div></div>
+    <div><div class="ph-title">DEMANDES <span>D'ACHAT</span></div><div class="ph-sub">// CRÃ‰Ã‰ES PAR LES OPÃ‰RATEURS â€” VALIDÃ‰ES PAR MANAGER</div></div>
     <button class="btn" onclick="openModal('m-da')">+ Demande</button>
   </div>
+  <div id="da-kpis" class="kpi-grid" style="padding:.75rem 1.25rem 0"></div>
   <div class="sec">
     <div id="da-dt" class="mt"></div>
   </div>
@@ -470,6 +472,7 @@
     <div><div class="ph-title">BONS DE <span>COMMANDE</span></div><div class="ph-sub">// COMMANDES FOURNISSEURS</div></div>
     <button class="btn" onclick="openModal('m-bc')">+ Bon Commande</button>
   </div>
+  <div id="bc-kpis" class="kpi-grid" style="padding:.75rem 1.25rem 0"></div>
   <div class="sec">
     <div id="bc-dt" class="mt"></div>
   </div>
@@ -478,9 +481,10 @@
 <!-- BONS DE RECEPTION -->
 <div class="page" id="page-br">
   <div class="ph">
-    <div><div class="ph-title">BONS DE <span>RÉCEPTION</span></div><div class="ph-sub">// RÉCEPTION MARCHANDISES — STOCK MIS À JOUR AUTOMATIQUEMENT</div></div>
-    <button class="btn" onclick="openModal('m-br')">+ Réception</button>
+    <div><div class="ph-title">BONS DE <span>RÃ‰CEPTION</span></div><div class="ph-sub">// RÃ‰CEPTION MARCHANDISES â€” STOCK MIS Ã€ JOUR AUTOMATIQUEMENT</div></div>
+    <button class="btn" onclick="openModal('m-br')">+ RÃ©ception</button>
   </div>
+  <div id="br-kpis" class="kpi-grid" style="padding:.75rem 1.25rem 0"></div>
   <div class="sec">
     <div id="br-dt" class="mt"></div>
   </div>
@@ -495,9 +499,9 @@
   <div class="sec">
     <div style="background:var(--bg-alt);border:2px dashed var(--border);border-radius:8px;padding:2rem;text-align:center;min-height:300px;display:flex;align-items:center;justify-content:center">
       <div>
-        <p style="font-size:24px;margin:0 0 1rem">🤖 AI Scan en cours de développement</p>
-        <p style="color:var(--muted);font-size:14px;margin:0">Cette section sera implémentée avec la reconnaissance IA des factures.</p>
-        <p style="color:var(--muted);font-size:14px;margin:0.5rem 0 0">Les données seront automatiquement insérées après un scan photo d'une facture.</p>
+        <p style="font-size:24px;margin:0 0 1rem">ðŸ¤– AI Scan en cours de dÃ©veloppement</p>
+        <p style="color:var(--muted);font-size:14px;margin:0">Cette section sera implÃ©mentÃ©e avec la reconnaissance IA des factures.</p>
+        <p style="color:var(--muted);font-size:14px;margin:0.5rem 0 0">Les donnÃ©es seront automatiquement insÃ©rÃ©es aprÃ¨s un scan photo d'une facture.</p>
       </div>
     </div>
   </div>
@@ -505,7 +509,7 @@
 
 <!-- MACHINES -->
 <div class="page" id="page-machines">
-  <div class="sec-header"><span class="sec-title">🏭 Machines & Équipements</span>
+  <div class="sec-header"><span class="sec-title">ðŸ­ Machines & Ã‰quipements</span>
     <button class="btn" onclick="openModal('modal-machine')">+ Nouvelle Machine</button>
   </div>
   <div class="kpi-grid" id="machines-kpis"></div>
@@ -514,9 +518,9 @@
 
 <!-- MAINTENANCE -->
 <div class="page" id="page-maintenance">
-  <div class="sec-header"><span class="sec-title">🔧 Ordres de Maintenance</span>
+  <div class="sec-header"><span class="sec-title">ðŸ”§ Ordres de Maintenance</span>
     <button class="btn" onclick="openMaintenanceModal()">+ Nouvel Ordre</button>
-    <button class="fbtn" onclick="toggleMaintenanceView()" title="Basculer vue">📅 / 📋</button>
+    <button class="fbtn" onclick="toggleMaintenanceView()" title="Basculer vue">ðŸ“… / ðŸ“‹</button>
   </div>
   <div class="kpi-grid" id="maintenance-kpis"></div>
   <div class="card mt" id="maintenance-view-container">
@@ -531,8 +535,8 @@
 
 <!-- PLANIFICATION -->
 <div class="page" id="page-planning">
-  <div class="sec-header"><span class="sec-title">📅 Planification Production</span>
-    <button class="btn" onclick="openPlanningModal()">+ Nouveau Créneau</button>
+  <div class="sec-header"><span class="sec-title">ðŸ“… Planification Production</span>
+    <button class="btn" onclick="openPlanningModal()">+ Nouveau CrÃ©neau</button>
   </div>
   <div class="card mt"><div id="planning-gantt"></div></div>
   <div class="card mt"><div id="planning-table"></div></div>
@@ -540,8 +544,8 @@
 
 <!-- QUALITE -->
 <div class="page" id="page-qualite">
-  <div class="sec-header"><span class="sec-title">✅ Contrôle Qualité</span>
-    <button class="btn" onclick="openModal('modal-qualite')">+ Nouveau Contrôle</button>
+  <div class="sec-header"><span class="sec-title">âœ… ContrÃ´le QualitÃ©</span>
+    <button class="btn" onclick="openModal('modal-qualite')">+ Nouveau ContrÃ´le</button>
   </div>
   <div class="kpi-grid" id="qualite-kpis"></div>
   <div class="card mt"><div id="qualite-table"></div></div>
@@ -550,8 +554,8 @@
 <!-- NON-CONFORMITES -->
 <div class="page" id="page-nc">
   <div class="ph">
-    <div><div class="ph-title">NON-<span>CONFORMITÉS</span></div>
-    <div class="ph-sub">// SUIVI ET TRAITEMENT DES DÉFAUTS</div></div>
+    <div><div class="ph-title">NON-<span>CONFORMITÃ‰S</span></div>
+    <div class="ph-sub">// SUIVI ET TRAITEMENT DES DÃ‰FAUTS</div></div>
     <button class="btn" onclick="openNCModal()">+ Nouvelle NC</button>
   </div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
@@ -560,17 +564,17 @@
 
 <!-- FOURNISSEURS -->
 <div class="page" id="page-fournisseurs">
-  <div class="sec-header"><span class="sec-title">🤝 Fournisseurs</span>
+  <div class="sec-header"><span class="sec-title">ðŸ¤ Fournisseurs</span>
     <button class="btn" onclick="openModal('modal-fournisseur')">+ Nouveau Fournisseur</button>
   </div>
   <div id="fournisseurs-dt" class="mt"></div>
 </div>
 
-<!-- TRÉSORERIE -->
+<!-- TRÃ‰SORERIE -->
 <div class="page" id="page-tresorerie">
   <div class="ph">
-    <div><div class="ph-title">💼 TRÉSORERIE</div>
-    <div class="ph-sub">// CHÈQUES · LETTRES DE CHANGE · SOUHAITS DE PAIEMENT</div></div>
+    <div><div class="ph-title">ðŸ’¼ TRÃ‰SORERIE</div>
+    <div class="ph-sub">// CHÃˆQUES Â· LETTRES DE CHANGE Â· SOUHAITS DE PAIEMENT</div></div>
   </div>
 
   <!-- Filter Bar -->
@@ -618,47 +622,47 @@
 
   <!-- Tabbed Navigation -->
   <div class="tres-tabs-container">
-    <button class="tres-tab-btn active" data-tab="tres-dashboard" onclick="switchTresorerieTab('dashboard')">📊 Tableau de Bord</button>
-    <button class="tres-tab-btn" data-tab="tres-list" onclick="switchTresorerieTab('list')">📋 Chèques & Lettres</button>
-    <button class="tres-tab-btn" data-tab="tres-batch" onclick="switchTresorerieTab('batch')">📅 Soumissions</button>
-    <button class="tres-tab-btn" data-tab="tres-settings" onclick="switchTresorerieTab('settings')">⚙️ Paramètres</button>
+    <button class="tres-tab-btn active" data-tab="tres-dashboard" onclick="switchTresorerieTab('dashboard')">ðŸ“Š Tableau de Bord</button>
+    <button class="tres-tab-btn" data-tab="tres-list" onclick="switchTresorerieTab('list')">ðŸ“‹ ChÃ¨ques & Lettres</button>
+    <button class="tres-tab-btn" data-tab="tres-batch" onclick="switchTresorerieTab('batch')">ðŸ“… Soumissions</button>
+    <button class="tres-tab-btn" data-tab="tres-settings" onclick="switchTresorerieTab('settings')">âš™ï¸ ParamÃ¨tres</button>
   </div>
 
   <!-- TAB 1: DASHBOARD -->
   <div id="tres-dashboard" class="tab-content active" style="display: block;">
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin-bottom: 20px;">
-      <!-- Card: À Soumettre -->
+      <!-- Card: Ã€ Soumettre -->
       <div class="card" style="background: linear-gradient(135deg, #FFA500 0%, #FF8C00 100%); color: white; padding: 20px; border-radius: 8px;">
-        <div style="font-size: 12px; opacity: 0.9;">À Soumettre</div>
+        <div style="font-size: 12px; opacity: 0.9;">Ã€ Soumettre</div>
         <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
           <span id="dashboard-a-soumettre">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-a-soumettre" style="font-size: 20px;">0 TND</span>
         </div>
-        <div style="font-size: 11px; opacity: 0.8;">Échéance dans <span id="dashboard-jours"></span> jours</div>
+        <div style="font-size: 11px; opacity: 0.8;">Ã‰chÃ©ance dans <span id="dashboard-jours"></span> jours</div>
       </div>
 
       <!-- Card: Soumis -->
       <div class="card" style="background: linear-gradient(135deg, #00BCD4 0%, #0097A7 100%); color: white; padding: 20px; border-radius: 8px;">
-        <div style="font-size: 12px; opacity: 0.9;">Soumis à la Banque</div>
+        <div style="font-size: 12px; opacity: 0.9;">Soumis Ã  la Banque</div>
         <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
           <span id="dashboard-soumis">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-soumis" style="font-size: 20px;">0 TND</span>
         </div>
         <div style="font-size: 11px; opacity: 0.8;">En cours de traitement</div>
       </div>
 
-      <!-- Card: Encaissés -->
+      <!-- Card: EncaissÃ©s -->
       <div class="card" style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); color: white; padding: 20px; border-radius: 8px;">
-        <div style="font-size: 12px; opacity: 0.9;">Encaissés</div>
+        <div style="font-size: 12px; opacity: 0.9;">EncaissÃ©s</div>
         <div style="font-size: 28px; font-weight: bold; margin: 10px 0;">
           <span id="dashboard-encaisse">0</span> <span style="font-size: 16px;">| </span><span id="dashboard-montant-encaisse" style="font-size: 20px;">0 TND</span>
         </div>
-        <div style="font-size: 11px; opacity: 0.8;">Confirmée par la banque</div>
+        <div style="font-size: 11px; opacity: 0.8;">ConfirmÃ©e par la banque</div>
       </div>
     </div>
 
     <div class="card mt">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-        <div style="font-weight: bold; font-size: 14px;">📌 Derniers Mouvements</div>
-        <button class="btn btn-ghost btn-sm" onclick="loadTresorerieDashboard()">↺ Actualiser</button>
+        <div style="font-weight: bold; font-size: 14px;">ðŸ“Œ Derniers Mouvements</div>
+        <button class="btn btn-ghost btn-sm" onclick="loadTresorerieDashboard()">â†º Actualiser</button>
       </div>
       <div id="dashboard-recent" style="font-size: 12px; color: var(--muted); max-height: 300px; overflow-y: auto;"></div>
     </div>
@@ -674,21 +678,21 @@
       <!-- Capture Form -->
       <div class="card">
         <div style="font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
-          <span>➕ Nouveau Chèque / Lettre de Change</span>
+          <span>âž• Nouveau ChÃ¨que / Lettre de Change</span>
         </div>
         <div style="display: flex; flex-direction: column; gap: 10px;">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
             <div>
               <label style="font-size: 11px; color: var(--muted);">Type</label>
               <select id="tres-type" onchange="updateTresorerieFormType()" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
-                <option value="CHEQUE">🏦 Chèque</option>
-                <option value="LETTRE">📜 Lettre de Change</option>
+                <option value="CHEQUE">ðŸ¦ ChÃ¨que</option>
+                <option value="LETTRE">ðŸ“œ Lettre de Change</option>
               </select>
             </div>
             <div>
-              <label style="font-size: 11px; color: var(--muted);">Client/Société reçu de</label>
+              <label style="font-size: 11px; color: var(--muted);">Client/SociÃ©tÃ© reÃ§u de</label>
               <select id="tres-client" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
-                <option value="">— Sélectionner —</option>
+                <option value="">â€” SÃ©lectionner â€”</option>
               </select>
             </div>
           </div>
@@ -697,17 +701,17 @@
             <div>
               <label style="font-size: 11px; color: var(--muted);">Destination de la lettre</label>
               <select id="tres-letter-destination-type" onchange="updateTresorerieFormType()" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
-                <option value="BANK">🏦 Banque</option>
-                <option value="SUPPLIER">📦 Fournisseur / expéditeur</option>
+                <option value="BANK">ðŸ¦ Banque</option>
+                <option value="SUPPLIER">ðŸ“¦ Fournisseur / expÃ©diteur</option>
               </select>
             </div>
             <div>
-              <label style="font-size: 11px; color: var(--muted);">Nom du fournisseur / expéditeur</label>
-              <input type="text" id="tres-letter-destination-name" placeholder="Nom du fournisseur / expéditeur" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+              <label style="font-size: 11px; color: var(--muted);">Nom du fournisseur / expÃ©diteur</label>
+              <input type="text" id="tres-letter-destination-name" placeholder="Nom du fournisseur / expÃ©diteur" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
             </div>
           </div>
           
-          <input type="text" id="tres-numero" placeholder="Numéro de chèque/référence" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
+          <input type="text" id="tres-numero" placeholder="NumÃ©ro de chÃ¨que/rÃ©fÃ©rence" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
           
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
             <input type="number" id="tres-montant" placeholder="Montant" step="0.001" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
@@ -718,7 +722,7 @@
           <input type="text" id="tres-notes" placeholder="Notes (optionnel)" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
           
           <button class="btn" onclick="saveTresorerieItem()" style="background: var(--accent); padding: 10px; border-radius: 6px; color: white; font-weight: 500; border: none; cursor: pointer; transition: all 0.2s;">
-            💾 Enregistrer
+            ðŸ’¾ Enregistrer
           </button>
         </div>
       </div>
@@ -726,12 +730,12 @@
       <!-- Photo Upload -->
       <div class="card">
         <div style="font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
-          <span>📱 Scan de Document</span>
+          <span>ðŸ“± Scan de Document</span>
         </div>
         <div style="border: 2px dashed var(--border); border-radius: 8px; padding: 30px; text-align: center; background: rgba(0,0,0,0.03);">
-          <div style="font-size: 48px; margin-bottom: 10px; opacity: 0.5;">📸</div>
-          <div style="font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px;">Cette fonctionnalité est encore en cours d'implémentation, nous l'activerons quand tout sera terminé.</div>
-          <div style="font-size: 11px; color: var(--muted);">Le scan est temporairement désactivé pour accélérer le déploiement.</div>
+          <div style="font-size: 48px; margin-bottom: 10px; opacity: 0.5;">ðŸ“¸</div>
+          <div style="font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px;">Cette fonctionnalitÃ© est encore en cours d'implÃ©mentation, nous l'activerons quand tout sera terminÃ©.</div>
+          <div style="font-size: 11px; color: var(--muted);">Le scan est temporairement dÃ©sactivÃ© pour accÃ©lÃ©rer le dÃ©ploiement.</div>
         </div>
       </div>
     </div>
@@ -739,13 +743,13 @@
     <!-- List of Items -->
     <div class="card mt">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-        <div style="font-weight: bold;">📋 Liste</div>
+        <div style="font-weight: bold;">ðŸ“‹ Liste</div>
         <select id="tres-filter-statut" onchange="loadTresorerieList()" style="padding: 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">
-          <option value="">— Tous —</option>
-          <option value="RECU">Reçu</option>
-          <option value="A_SOUMETTRE">À soumettre</option>
+          <option value="">â€” Tous â€”</option>
+          <option value="RECU">ReÃ§u</option>
+          <option value="A_SOUMETTRE">Ã€ soumettre</option>
           <option value="SOUMIS">Soumis</option>
-          <option value="ENCAISSE">Encaissé</option>
+          <option value="ENCAISSE">EncaissÃ©</option>
         </select>
       </div>
       <div style="overflow-x: auto;">
@@ -753,10 +757,10 @@
           <thead style="background: var(--bg-alt);">
             <tr>
               <th style="padding: 8px; text-align: left;">Type</th>
-              <th style="padding: 8px; text-align: left;">N° / Ref</th>
+              <th style="padding: 8px; text-align: left;">NÂ° / Ref</th>
               <th style="padding: 8px; text-align: left;">Montant</th>
-              <th style="padding: 8px; text-align: left;">Date d'Échéance</th>
-              <th style="padding: 8px; text-align: left;">Expéditeur/Fournisseur</th>
+              <th style="padding: 8px; text-align: left;">Date d'Ã‰chÃ©ance</th>
+              <th style="padding: 8px; text-align: left;">ExpÃ©diteur/Fournisseur</th>
               <th style="padding: 8px; text-align: left;">Banque</th>
               <th style="padding: 8px; text-align: left;">Statut</th>
               <th style="padding: 8px; text-align: center;">Actions</th>
@@ -773,16 +777,16 @@
   <!-- TAB 3: BATCH SUBMISSIONS -->
   <div id="tres-batch" class="tab-content" style="display: none;">
     <div class="card mt">
-      <div style="font-weight: bold; margin-bottom: 15px;">📅 Historique des Soumissions</div>
+      <div style="font-weight: bold; margin-bottom: 15px;">ðŸ“… Historique des Soumissions</div>
       <div style="overflow-x: auto;">
         <table style="width: 100%; font-size: 11px;">
           <thead style="background: var(--bg-alt);">
             <tr>
-              <th style="padding: 8px; text-align: left;">Numéro</th>
+              <th style="padding: 8px; text-align: left;">NumÃ©ro</th>
               <th style="padding: 8px; text-align: left;">Type</th>
               <th style="padding: 8px; text-align: left;">Montant</th>
               <th style="padding: 8px; text-align: left;">Date Soumis</th>
-              <th style="padding: 8px; text-align: left;">Référence Banque</th>
+              <th style="padding: 8px; text-align: left;">RÃ©fÃ©rence Banque</th>
               <th style="padding: 8px; text-align: left;">Statut</th>
               <th style="padding: 8px; text-align: center;">Actions</th>
             </tr>
@@ -802,22 +806,22 @@
       <!-- Notifications Section -->
       <div class="card">
         <div style="font-weight: bold; margin-bottom: 15px; color: var(--accent); display: flex; align-items: center; gap: 8px;">
-          <span>🔔 Notifications</span>
+          <span>ðŸ”” Notifications</span>
         </div>
         
         <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; cursor: pointer;">
           <input type="checkbox" id="config-email" onchange="updateTresorerieConfig()" style="width: 16px; height: 16px; cursor: pointer;">
-          <span style="font-size: 12px;">✉️ Email notifications</span>
+          <span style="font-size: 12px;">âœ‰ï¸ Email notifications</span>
         </label>
         
         <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px; cursor: pointer;">
           <input type="checkbox" id="config-app" onchange="updateTresorerieConfig()" style="width: 16px; height: 16px; cursor: pointer;">
-          <span style="font-size: 12px;">🔔 App notifications</span>
+          <span style="font-size: 12px;">ðŸ”” App notifications</span>
         </label>
 
         <!-- App Notifications Display -->
         <div style="border-top: 1px solid var(--border); padding-top: 15px; margin-bottom: 15px;">
-          <div style="font-size: 11px; color: var(--muted); font-weight: 500; margin-bottom: 10px;">📋 Notifications Récentes</div>
+          <div style="font-size: 11px; color: var(--muted); font-weight: 500; margin-bottom: 10px;">ðŸ“‹ Notifications RÃ©centes</div>
           <div id="tres-app-notifications" style="max-height: 300px; overflow-y: auto; background: var(--bg); border-radius: 4px; padding: 10px;"></div>
         </div>
 
@@ -835,17 +839,17 @@
       <!-- Email Configuration Section -->
       <div class="card">
         <div style="font-weight: bold; margin-bottom: 15px; color: var(--accent); display: flex; align-items: center; gap: 8px;">
-          <span>✉️ Adresses Email</span>
+          <span>âœ‰ï¸ Adresses Email</span>
         </div>
         
         <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">Email principale</label>
         <input type="email" id="config-email-primary" placeholder="admin@sofem.com" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px; margin-bottom: 12px;">
 
-        <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">Email additionnelles (séparées par ;)</label>
+        <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">Email additionnelles (sÃ©parÃ©es par ;)</label>
         <textarea id="config-email-additional" placeholder="finance@sofem.com; treso@sofem.com" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px; min-height: 80px; resize: vertical; font-family: monospace;"></textarea>
 
         <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
-          <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">Rôles à notifier</label>
+          <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">RÃ´les Ã  notifier</label>
           <input type="text" id="config-roles" placeholder="FINANCE,ADMIN" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;" onchange="updateTresorerieConfig()">
         </div>
       </div>
@@ -853,7 +857,7 @@
       <!-- Roles & Currency Section -->
       <div class="card">
         <div style="font-weight: bold; margin-bottom: 15px; color: var(--accent); display: flex; align-items: center; gap: 8px;">
-          <span>⚙️ Paramètres</span>
+          <span>âš™ï¸ ParamÃ¨tres</span>
         </div>
         
         <label style="font-size: 11px; color: var(--muted); display: block; margin-bottom: 6px; font-weight: 500;">Devise principale</label>
@@ -875,15 +879,15 @@
         </select>
 
         <button class="btn" onclick="saveTresorerieConfig()" style="background: var(--green); width: 100%; padding: 10px; border-radius: 6px; color: white; font-weight: 500; border: none; cursor: pointer; transition: all 0.2s;">
-          ✓ Enregistrer Configuration
+          âœ“ Enregistrer Configuration
         </button>
       </div>
 
       <!-- ISO 9001 Activity History -->
       <div class="card mt">
         <div style="font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; justify-content: space-between;">
-          <span>📜 Historique Activité ISO 9001</span>
-          <button class="btn btn-ghost btn-sm" onclick="loadTresorerieActivityHistory()">↺ Actualiser</button>
+          <span>ðŸ“œ Historique ActivitÃ© ISO 9001</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadTresorerieActivityHistory()">â†º Actualiser</button>
         </div>
         <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
           <table style="width: 100%; font-size: 10px; border-collapse: collapse;">
@@ -892,7 +896,7 @@
                 <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Date/Heure</th>
                 <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Action</th>
                 <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Utilisateur</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Détails</th>
+                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">DÃ©tails</th>
               </tr>
             </thead>
             <tbody id="tres-activity-history" style="background: var(--bg);">
@@ -908,9 +912,9 @@
 <!-- OPERATION TYPES -->
 <div class="page" id="page-op-types">
   <div class="ph">
-    <div><div class="ph-title">TYPES D'<span>OPÉRATIONS</span></div>
-    <div class="ph-sub">// CATALOGUE DES OPÉRATIONS DE PRODUCTION</div></div>
-    <button class="btn" onclick="openNewOpType()">+ Nouvelle Opération</button>
+    <div><div class="ph-title">TYPES D'<span>OPÃ‰RATIONS</span></div>
+    <div class="ph-sub">// CATALOGUE DES OPÃ‰RATIONS DE PRODUCTION</div></div>
+    <button class="btn" onclick="openNewOpType()">+ Nouvelle OpÃ©ration</button>
   </div>
   <div class="sec">
     <div class="tw"><table>
@@ -925,9 +929,9 @@
 <!-- OPERATION TYPES -->
 <div class="page" id="page-op-types">
   <div class="ph">
-    <div><div class="ph-title">TYPES D'<span>OPÉRATIONS</span></div>
-    <div class="ph-sub">// CATALOGUE DES OPÉRATIONS DE PRODUCTION</div></div>
-    <button class="btn" onclick="openNewOpType()">+ Nouvelle Opération</button>
+    <div><div class="ph-title">TYPES D'<span>OPÃ‰RATIONS</span></div>
+    <div class="ph-sub">// CATALOGUE DES OPÃ‰RATIONS DE PRODUCTION</div></div>
+    <button class="btn" onclick="openNewOpType()">+ Nouvelle OpÃ©ration</button>
   </div>
   <div class="sec">
     <div class="tw"><table>
@@ -945,10 +949,10 @@
 <div class="page" id="page-settings">
   <div class="ph">
     <div>
-      <div class="ph-title">PARA<span>MÈTRES</span></div>
-      <div class="ph-sub">// CONFIGURATION SYSTÈME SOFEM MES</div>
+      <div class="ph-title">PARA<span>MÃˆTRES</span></div>
+      <div class="ph-sub">// CONFIGURATION SYSTÃˆME SOFEM MES</div>
     </div>
-    <button class="btn" onclick="saveAllSettings()">💾 Tout Sauvegarder</button>
+    <button class="btn" onclick="saveAllSettings()">ðŸ’¾ Tout Sauvegarder</button>
   </div>
   <div id="settings-container">
     <div class="loading"><div class="spin"></div></div>
@@ -961,8 +965,8 @@
 <!-- OPERATOR DASHBOARD -->
 <div class="page" id="page-operator-dashboard">
   <div class="ph">
-    <div><div class="ph-title">MON <span>ESPACE</span></div><div class="ph-sub">// VUE PERSONNALISÉE OPÉRATEUR</div></div>
-    <button class="btn btn-ghost" onclick="loadOperatorDashboard()">↺ Actualiser</button>
+    <div><div class="ph-title">MON <span>ESPACE</span></div><div class="ph-sub">// VUE PERSONNALISÃ‰E OPÃ‰RATEUR</div></div>
+    <button class="btn btn-ghost" onclick="loadOperatorDashboard()">â†º Actualiser</button>
   </div>
   <div id="opd-container"><div class="loading"><div class="spin"></div></div></div>
 </div>
@@ -970,17 +974,17 @@
 <!-- CALENDAR -->
 <div class="page" id="page-calendar">
   <div class="ph">
-    <div><div class="ph-title">CALEN<span>DRIER</span></div><div class="ph-sub">// ORDRES DE FABRICATION PAR DATE D'ÉCHÉANCE</div></div>
-    <button class="btn btn-ghost" onclick="loadCalendar()">↺ Actualiser</button>
+    <div><div class="ph-title">CALEN<span>DRIER</span></div><div class="ph-sub">// ORDRES DE FABRICATION PAR DATE D'Ã‰CHÃ‰ANCE</div></div>
+    <button class="btn btn-ghost" onclick="loadCalendar()">â†º Actualiser</button>
   </div>
   <div class="sec"><div id="cal-container"><div class="loading"><div class="spin"></div></div></div></div>
 </div>
 
-<!-- ACTIVITY LOG — ENHANCED -->
+<!-- ACTIVITY LOG â€” ENHANCED -->
 <div class="page" id="page-activity">
   <div class="ph">
-    <div><div class="ph-title">HISTORIQUE <span>ACTIVITÉ</span></div><div class="ph-sub">// LOGS UTILISATEURS, ACTIONS SYSTÈME & AUDIT ISO 9001</div></div>
-    <button class="btn btn-primary" onclick="initActivity()">↺ Charger</button>
+    <div><div class="ph-title">HISTORIQUE <span>ACTIVITÃ‰</span></div><div class="ph-sub">// LOGS UTILISATEURS, ACTIONS SYSTÃˆME & AUDIT ISO 9001</div></div>
+    <button class="btn btn-primary" onclick="initActivity()">â†º Charger</button>
   </div>
 
   <!-- STATS CARDS -->
@@ -999,10 +1003,10 @@
     <!-- BOTTOM: LOGS TABLE & PAGINATION -->
     <div class="sec">
       <div class="sec-h">
-        <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÉ</span></div>
+        <div class="sec-title">JOURNAL <span class="ac">D'ACTIVITÃ‰</span></div>
       </div>
       <div class="tw" style="overflow-x:auto"><table>
-        <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>Numéro</th><th>Détails</th></tr></thead>
+        <thead><tr><th>Date/Heure</th><th>Action</th><th>Utilisateur</th><th>Type</th><th>NumÃ©ro</th><th>DÃ©tails</th></tr></thead>
         <tbody id="activity-tb"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
       </table></div>
     </div>
@@ -1014,11 +1018,11 @@
   </div>
 </div>
 
-<!-- ANALYTIQUE — PRODUCTION -->
+<!-- ANALYTIQUE â€” PRODUCTION -->
 <div class="page" id="page-analytics-production">
   <div class="ph">
-    <div><div class="ph-title">ANALYTIQUE <span>PRODUCTION</span></div><div class="ph-sub">// OFs · DÉLAIS · COÛTS · ATELIERS</div></div>
-    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsProduction()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsProduction()">↺ Actualiser</button></div>
+    <div><div class="ph-title">ANALYTIQUE <span>PRODUCTION</span></div><div class="ph-sub">// OFs Â· DÃ‰LAIS Â· COÃ›TS Â· ATELIERS</div></div>
+    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsProduction()">â¬‡ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsProduction()">â†º Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="anp-kpis"></div>
   <div class="grid2">
@@ -1035,7 +1039,7 @@
     <div class="sec">
       <div class="sec-h"><div class="sec-title">OFs <span class="ac">EN RETARD</span></div></div>
       <div class="tw"><table>
-        <thead><tr><th>N° OF</th><th>Produit</th><th>Client</th><th>Statut</th><th>Retard</th></tr></thead>
+        <thead><tr><th>NÂ° OF</th><th>Produit</th><th>Client</th><th>Statut</th><th>Retard</th></tr></thead>
         <tbody id="anp-retards"><tr><td colspan="5" class="loading"><div class="spin"></div></td></tr></tbody>
       </table></div>
     </div>
@@ -1046,43 +1050,47 @@
   </div>
 </div>
 
-<!-- ANALYTIQUE — ACHATS & STOCK -->
+<!-- ANALYTIQUE â€” ACHATS & STOCK -->
 <div class="page" id="page-analytics-achats">
   <div class="ph">
-    <div><div class="ph-title">ANALYTIQUE <span>ACHATS & STOCK</span></div><div class="ph-sub">// MATÉRIAUX · FOURNISSEURS · FLUX ACHATS</div></div>
+    <div><div class="ph-title">ANALYTIQUE <span>ACHATS & STOCK</span></div><div class="ph-sub">// MATÃ‰RIAUX Â· FOURNISSEURS Â· FLUX ACHATS</div></div>
     <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
       <select id="inventory-period" onchange="setInventoryPeriod(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.55rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace">
         <option value="week">Par semaine</option>
         <option value="month" selected>Par mois</option>
-        <option value="year">Par année</option>
+        <option value="year">Par annÃ©e</option>
       </select>
-      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de référence pour la vue hebdomadaire">
-      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Année de référence pour la vue mensuelle ou annuelle">
-      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">🖨️ Imprimer</button>
-      <button class="btn btn-ghost btn-sm" onclick="exportAnalyticsAchats()">⬇ CSV</button>
-      <button class="btn btn-ghost" onclick="loadAnalyticsAchats()">↺ Actualiser</button>
+      <input id="inventory-month" type="month" onchange="setInventoryMonth(this.value)" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="Mois de rÃ©fÃ©rence pour la vue hebdomadaire">
+      <input id="inventory-year" type="number" min="2000" max="2100" onchange="setInventoryYear(this.value)" style="width:110px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.5rem .65rem;font-size:11px;font-family:'IBM Plex Mono',monospace" title="AnnÃ©e de rÃ©fÃ©rence pour la vue mensuelle ou annuelle">
+      <button class="btn btn-ghost btn-sm" onclick="printInventoryReport()">ðŸ–¨ï¸ Imprimer</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportAnalyticsAchats()">â¬‡ CSV</button>
+      <button class="btn btn-ghost" onclick="loadAnalyticsAchats()">â†º Actualiser</button>
     </div>
   </div>
   <div class="kpi-grid" id="ana-kpis"></div>
   <div class="grid2">
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÉRIAUX</span></div><span id="ana-valeur" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
+      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÃ‰RIAUX</span></div><span id="ana-valeur" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
       <div id="ana-stock"><div class="loading"><div class="spin"></div></div></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:1.25rem">
       <div class="sec">
-        <div class="sec-h"><div class="sec-title">FLUX <span class="ac">DEMANDES ACHAT</span></div></div>
+        <div class="sec-h"><div class="sec-title">PIPELINE <span class="ac">ACHATS</span></div></div>
         <div id="ana-da-statuts"><div class="loading"><div class="spin"></div></div></div>
       </div>
       <div class="sec">
         <div class="sec-h"><div class="sec-title">TOP <span class="ac">FOURNISSEURS</span></div></div>
         <div id="ana-fournisseurs"><div class="loading"><div class="spin"></div></div></div>
       </div>
+      <div class="sec">
+        <div class="sec-h"><div class="sec-title">DÃ‰PENSES <span class="ac">MENSUELLES</span></div></div>
+        <div id="ana-depenses"><div class="loading"><div class="spin"></div></div></div>
+      </div>
     </div>
   </div>
   <div class="sec" id="inventory-report" style="margin-top:1.25rem">
     <div class="sec-h">
-      <div class="sec-title">INVENTAIRE <span class="ac">PAR PÉRIODE</span></div>
+      <div class="sec-title">INVENTAIRE <span class="ac">PAR PÃ‰RIODE</span></div>
       <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
         <span id="inventory-period-label" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span>
         <span id="inventory-range-note" style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace"></span>
@@ -1092,63 +1100,63 @@
     <div id="inventory-chart" style="display:grid;gap:.75rem;margin-bottom:1rem"></div>
   </div>
   <div class="sec" style="margin-top:1.25rem">
-    <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">STOCK RÉCENTS</span></div></div>
+    <div class="sec-h"><div class="sec-title">MOUVEMENTS <span class="ac">STOCK RÃ‰CENTS</span></div></div>
     <div class="tw"><table>
-      <thead><tr><th>Type</th><th>Matériau</th><th>Quantité</th><th>Stock avant</th><th>Stock après</th><th>Motif</th><th>Date</th></tr></thead>
+      <thead><tr><th>Type</th><th>MatÃ©riau</th><th>QuantitÃ©</th><th>Stock avant</th><th>Stock aprÃ¨s</th><th>Motif</th><th>Date</th></tr></thead>
       <tbody id="ana-mouvements"><tr><td colspan="7" class="loading"><div class="spin"></div></td></tr></tbody>
     </table></div>
   </div>
 </div>
 
-<!-- ANALYTIQUE — OPÉRATEURS -->
+<!-- ANALYTIQUE â€” OPÃ‰RATEURS -->
 <div class="page" id="page-analytics-operateurs">
   <div class="ph">
-    <div><div class="ph-title">ANALYTIQUE <span>OPÉRATEURS</span></div><div class="ph-sub">// PERFORMANCE · HEURES · COÛTS MO</div></div>
-    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsOperateurs()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsOperateurs()">↺ Actualiser</button></div>
+    <div><div class="ph-title">ANALYTIQUE <span>OPÃ‰RATEURS</span></div><div class="ph-sub">// PERFORMANCE Â· HEURES Â· COÃ›TS MO</div></div>
+    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsOperateurs()">â¬‡ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsOperateurs()">â†º Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="ano-kpis"></div>
   <div class="grid2">
     <div class="sec" style="grid-column:1/-1">
-      <div class="sec-h"><div class="sec-title">PERFORMANCE <span class="ac">PAR OPÉRATEUR</span></div></div>
+      <div class="sec-h"><div class="sec-title">PERFORMANCE <span class="ac">PAR OPÃ‰RATEUR</span></div></div>
       <div class="tw"><table>
-        <thead><tr><th>Opérateur</th><th>Rôle</th><th>Spécialité</th><th>Ops terminées</th><th>Durée totale</th><th>OFs impliqués</th><th>Taux</th></tr></thead>
+        <thead><tr><th>OpÃ©rateur</th><th>RÃ´le</th><th>SpÃ©cialitÃ©</th><th>Ops terminÃ©es</th><th>DurÃ©e totale</th><th>OFs impliquÃ©s</th><th>Taux</th></tr></thead>
         <tbody id="ano-perf"><tr><td colspan="7" class="loading"><div class="spin"></div></td></tr></tbody>
       </table></div>
     </div>
   </div>
   <div class="grid2" style="margin-top:1.25rem">
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">RÉPARTITION <span class="ac">SPÉCIALITÉS</span></div></div>
+      <div class="sec-h"><div class="sec-title">RÃ‰PARTITION <span class="ac">SPÃ‰CIALITÃ‰S</span></div></div>
       <div id="ano-specialites"><div class="loading"><div class="spin"></div></div></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">COÛT MO <span class="ac">PAR OPÉRATION</span></div></div>
+      <div class="sec-h"><div class="sec-title">COÃ›T MO <span class="ac">PAR OPÃ‰RATION</span></div></div>
       <div id="ano-cout-ops"><div class="loading"><div class="spin"></div></div></div>
     </div>
   </div>
 </div>
 
-<!-- ANALYTIQUE — QUALITÉ -->
+<!-- ANALYTIQUE â€” QUALITÃ‰ -->
 <div class="page" id="page-analytics-qualite">
   <div class="ph">
-    <div><div class="ph-title">ANALYTIQUE <span>QUALITÉ</span></div><div class="ph-sub">// CONFORMITÉ · NON-CONFORMITÉS · DÉFAUTS</div></div>
-    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsQualite()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsQualite()">↺ Actualiser</button></div>
+    <div><div class="ph-title">ANALYTIQUE <span>QUALITÃ‰</span></div><div class="ph-sub">// CONFORMITÃ‰ Â· NON-CONFORMITÃ‰S Â· DÃ‰FAUTS</div></div>
+    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsQualite()">â¬‡ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsQualite()">â†º Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="anq-kpis"></div>
   <div class="grid2">
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">TAUX CONFORMITÉ <span class="ac">/ MOIS</span></div></div>
+      <div class="sec-h"><div class="sec-title">TAUX CONFORMITÃ‰ <span class="ac">/ MOIS</span></div></div>
       <div class="chart" id="anq-chart" style="height:180px;position:relative"><div class="loading"><div class="spin"></div></div></div>
     </div>
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">TYPES <span class="ac">DE DÉFAUTS</span></div></div>
+      <div class="sec-h"><div class="sec-title">TYPES <span class="ac">DE DÃ‰FAUTS</span></div></div>
       <div id="anq-defauts"><div class="loading"><div class="spin"></div></div></div>
     </div>
   </div>
   <div class="sec" style="margin-top:1.25rem">
-    <div class="sec-h"><div class="sec-title">NON-CONFORMITÉS <span class="ac">OUVERTES</span></div></div>
+    <div class="sec-h"><div class="sec-title">NON-CONFORMITÃ‰S <span class="ac">OUVERTES</span></div></div>
     <div class="tw"><table>
-      <thead><tr><th>NC N°</th><th>OF</th><th>Produit</th><th>Type défaut</th><th>Gravité</th><th>Responsable</th><th>Âge</th><th>Action corrective</th></tr></thead>
+      <thead><tr><th>NC NÂ°</th><th>OF</th><th>Produit</th><th>Type dÃ©faut</th><th>GravitÃ©</th><th>Responsable</th><th>Ã‚ge</th><th>Action corrective</th></tr></thead>
       <tbody id="anq-nc"><tr><td colspan="8" class="loading"><div class="spin"></div></td></tr></tbody>
     </table></div>
   </div>
@@ -1163,13 +1171,13 @@
   <div class="modal" style="max-width:700px;width:97vw;max-height:90vh;overflow-y:auto">
     <div class="modal-h">
       <div class="modal-title">NOUVEL ORDRE DE FABRICATION</div>
-      <button class="x" onclick="closeModal('m-of')">✕</button>
+      <button class="x" onclick="closeModal('m-of')">âœ•</button>
     </div>
     <div class="modal-b">
       <div class="row2">
         <div class="fg"><label>Produit *</label>
           <select id="of-prod" onchange="onOFProductChange()"></select></div>
-        <div class="fg"><label>Quantité *</label>
+        <div class="fg"><label>QuantitÃ© *</label>
           <input type="number" id="of-qte" min="1" value="1" oninput="onOFQtyChange()"></div>
       </div>
       <div class="row2">
@@ -1177,7 +1185,7 @@
         <div class="fg"><label>Chef Atelier</label><select id="of-chef"></select></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Priorité</label>
+        <div class="fg"><label>PrioritÃ©</label>
           <select id="of-prio">
             <option value="LOW">Basse</option>
             <option value="NORMAL" selected>Normale</option>
@@ -1186,31 +1194,31 @@
           </select></div>
         <div class="fg"><label>Atelier</label>
           <input type="text" id="of-atelier" value="Atelier A"></div>
-        <div class="fg"><label>Date échéance *</label>
+        <div class="fg"><label>Date Ã©chÃ©ance *</label>
           <input type="date" id="of-date"></div>
       </div>
-      <div class="fg"><label>Plan N°</label>
-        <input type="text" id="of-plan" placeholder="Référence plan / dessin"></div>
+      <div class="fg"><label>Plan NÂ°</label>
+        <input type="text" id="of-plan" placeholder="RÃ©fÃ©rence plan / dessin"></div>
       <div style="margin-top:.75rem">
         <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem">
-          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Opérations de Production</span>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">OpÃ©rations de Production</span>
           <button class="btn" style="font-size:9px;padding:2px 8px" onclick="addOFOperation()">+ Ajouter</button>
         </div>
         <div id="of-ops-list"></div>
       </div>
       <div style="margin-top:.75rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">
-          Matériaux BOM
+          MatÃ©riaux BOM
           <span id="bom-stock-warn" style="margin-left:.5rem;font-size:9px"></span>
         </div>
-        <div id="of-bom-preview"><span style="color:var(--muted);font-size:11px">— Sélectionnez un produit —</span></div>
+        <div id="of-bom-preview"><span style="color:var(--muted);font-size:11px">â€” SÃ©lectionnez un produit â€”</span></div>
       </div>
       <div style="margin-top:.6rem;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">Sous-Traitance (optionnel)</div>
         <div class="row2">
           <div class="fg"><label>Sous-traitant</label><input type="text" id="of-st-nom"></div>
-          <div class="fg"><label>Opération</label><input type="text" id="of-st-op"></div>
-          <div class="fg"><label>Coût (TND)</label><input type="number" id="of-st-cout" value="0" step="0.001"></div>
+          <div class="fg"><label>OpÃ©ration</label><input type="text" id="of-st-op"></div>
+          <div class="fg"><label>CoÃ»t (TND)</label><input type="number" id="of-st-cout" value="0" step="0.001"></div>
         </div>
       </div>
       <div class="fg" style="margin-top:.5rem"><label>Notes</label>
@@ -1218,7 +1226,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-of')">Annuler</button>
-      <button class="btn" onclick="createOF()">Créer OF + BL</button>
+      <button class="btn" onclick="createOF()">CrÃ©er OF + BL</button>
     </div>
   </div>
 </div>
@@ -1228,21 +1236,21 @@
   <div class="modal" style="max-width:600px;width:97vw;max-height:92vh;overflow-y:auto">
     <div class="modal-h">
       <div class="modal-title" id="client-modal-title">NOUVEAU CLIENT</div>
-      <button class="x" onclick="closeModal('m-client')">✕</button>
+      <button class="x" onclick="closeModal('m-client')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="client-edit-id">
 
       <!-- Code preview -->
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-GÃ©nÃ©rÃ©</span>
         <div id="client-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">CLT-XXX</div>
       </div>
 
       <!-- Nom + MF -->
       <div class="row2">
         <div class="fg"><label>Nom / Raison Sociale *</label>
-          <input type="text" id="client-nom" placeholder="Ex: Chantiers Méditerranée SARL"></div>
+          <input type="text" id="client-nom" placeholder="Ex: Chantiers MÃ©diterranÃ©e SARL"></div>
         <div class="fg"><label>Matricule Fiscal</label>
           <input type="text" id="client-mf" placeholder="XXXXXXXX/X/X/XXX"></div>
       </div>
@@ -1251,19 +1259,19 @@
       <div class="row2">
         <div class="fg"><label>Personne de Contact</label>
           <input type="text" id="client-contact" placeholder="Nom du responsable"></div>
-        <div class="fg"><label>Téléphone</label>
+        <div class="fg"><label>TÃ©lÃ©phone</label>
           <input type="text" id="client-tel" placeholder="+216 7X XXX XXX"></div>
       </div>
 
-      <!-- Email + Mode règlement -->
+      <!-- Email + Mode rÃ¨glement -->
       <div class="row2">
         <div class="fg"><label>Email</label>
           <input type="email" id="client-email" placeholder="contact@client.tn"></div>
-        <div class="fg"><label>Mode de Règlement</label>
+        <div class="fg"><label>Mode de RÃ¨glement</label>
           <select id="client-reglement" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
-            <option value="">— Sélectionner —</option>
-            <option value="Espèces">Espèces</option>
-            <option value="Chèque">Chèque</option>
+            <option value="">â€” SÃ©lectionner â€”</option>
+            <option value="EspÃ¨ces">EspÃ¨ces</option>
+            <option value="ChÃ¨que">ChÃ¨que</option>
             <option value="Lettre de change">Lettre de change</option>
             <option value="Virement">Virement</option>
             <option value="Autre">Autre</option>
@@ -1289,26 +1297,26 @@
           <textarea id="client-notes" rows="2"></textarea></div>
       </div>
 
-      <!-- Paramètres personnalisés -->
+      <!-- ParamÃ¨tres personnalisÃ©s -->
       <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
              onclick="toggleClientParams()">
-          <span id="client-params-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Paramètres Personnalisés</span>
-          <span id="client-params-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+          <span id="client-params-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">ParamÃ¨tres PersonnalisÃ©s</span>
+          <span id="client-params-toggle-icon" style="color:var(--muted);font-size:12px">â–¶</span>
         </div>
         <div id="client-params-body" style="display:none;padding:.5rem .75rem">
           <div id="client-params-list"></div>
           <button type="button" class="btn btn-ghost" style="margin-top:.5rem;font-size:11px"
-                  onclick="addClientParam()">+ Ajouter paramètre</button>
+                  onclick="addClientParam()">+ Ajouter paramÃ¨tre</button>
         </div>
       </div>
 
-      <!-- Pièces jointes -->
+      <!-- PiÃ¨ces jointes -->
       <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
              onclick="toggleClientFiles()">
-          <span id="client-files-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Pièces Jointes</span>
-          <span id="client-files-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+          <span id="client-files-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">PiÃ¨ces Jointes</span>
+          <span id="client-files-toggle-icon" style="color:var(--muted);font-size:12px">â–¶</span>
         </div>
         <div id="client-files-body" style="display:none;padding:.5rem .75rem">
           <div id="client-files-list" style="margin-bottom:.5rem"></div>
@@ -1319,8 +1327,8 @@
             ondragover="event.preventDefault();this.style.borderColor='var(--accent)'"
             ondragleave="this.style.borderColor='var(--border)'"
             ondrop="handleClientFileDrop(event)">
-            <span style="font-size:20px">📎</span>
-            <span>Glisser-déposer ou cliquer pour ajouter<br><span style="font-size:9px">PDF, JPG, PNG, TIFF — max 5 Mo</span></span>
+            <span style="font-size:20px">ðŸ“Ž</span>
+            <span>Glisser-dÃ©poser ou cliquer pour ajouter<br><span style="font-size:9px">PDF, JPG, PNG, TIFF â€” max 5 Mo</span></span>
             <input type="file" id="client-file-input" style="display:none" multiple
                    accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.tiff,.tif"
                    onchange="handleClientFileSelect(this)">
@@ -1338,20 +1346,20 @@
 
 <div class="overlay" id="m-op">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">OPÉRATEUR</div>
-      <button class="x" onclick="closeModal('m-op')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">OPÃ‰RATEUR</div>
+      <button class="x" onclick="closeModal('m-op')">âœ•</button></div>
     <div class="modal-b">
       <input type="hidden" id="op-edit-id">
       <div class="row2">
-        <div class="fg"><label>Prénom *</label><input type="text" id="op-prenom"></div>
+        <div class="fg"><label>PrÃ©nom *</label><input type="text" id="op-prenom"></div>
         <div class="fg"><label>Nom *</label><input type="text" id="op-nom"></div>
       </div>
-      <div class="fg"><label>Spécialité</label>
-        <input type="text" id="op-spec" placeholder="Ex: Ponçage, Fraisage, AutoCAD..."></div>
+      <div class="fg"><label>SpÃ©cialitÃ©</label>
+        <input type="text" id="op-spec" placeholder="Ex: PonÃ§age, Fraisage, AutoCAD..."></div>
       <div class="row2">
-        <div class="fg"><label>Rôle</label>
+        <div class="fg"><label>RÃ´le</label>
           <select id="op-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
-            <option value="OPERATEUR">Opérateur</option>
+            <option value="OPERATEUR">OpÃ©rateur</option>
             <option value="CHEF_ATELIER">Chef d'Atelier</option>
             <option value="TECHNICIEN">Technicien</option>
             <option value="RESPONSABLE">Responsable</option>
@@ -1360,23 +1368,23 @@
           <select id="op-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
             <option value="ACTIF">Actif</option>
             <option value="INACTIF">Inactif</option>
-            <option value="CONGE">Congé</option>
-            <option value="RETRAITE">Retraité</option>
+            <option value="CONGE">CongÃ©</option>
+            <option value="RETRAITE">RetraitÃ©</option>
           </select></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Téléphone</label><input type="text" id="op-tel"></div>
+        <div class="fg"><label>TÃ©lÃ©phone</label><input type="text" id="op-tel"></div>
         <div class="fg"><label>Email</label><input type="email" id="op-email"></div>
       </div>
       <div class="fg"><label>Type Taux</label>
         <select id="op-taux-type" onchange="onTauxTypeChange()">
           <option value="HORAIRE">Taux Horaire</option>
-          <option value="PIECE">Taux à la Pièce</option>
+          <option value="PIECE">Taux Ã  la PiÃ¨ce</option>
           <option value="BOTH">Les Deux</option>
         </select></div>
       <div id="taux-h-row" class="fg"><label>Taux Horaire (TND/h)</label>
         <input type="number" id="op-taux-h" value="0" min="0" step="0.001"></div>
-      <div id="taux-p-row" class="fg" style="display:none"><label>Taux Pièce (TND/pcs)</label>
+      <div id="taux-p-row" class="fg" style="display:none"><label>Taux PiÃ¨ce (TND/pcs)</label>
         <input type="number" id="op-taux-p" value="0" min="0" step="0.001"></div>
     </div>
     <div class="modal-f">
@@ -1389,12 +1397,12 @@
 
 <div class="overlay" id="m-op-edit">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">MODIFIER OPÉRATEUR</div><button class="x" onclick="closeModal('m-op-edit')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">MODIFIER OPÃ‰RATEUR</div><button class="x" onclick="closeModal('m-op-edit')">âœ•</button></div>
     <div class="modal-b">
       <input type="hidden" id="op-edit-id">
-      <div class="row2"><div class="fg"><label>Prénom *</label><input type="text" id="op-edit-prenom"></div><div class="fg"><label>Nom *</label><input type="text" id="op-edit-nom"></div></div>
-      <div class="fg"><label>Spécialité *</label><select id="op-edit-spec"><option>AutoCAD</option><option>Découpage</option><option>Pliage</option><option>Soudage</option><option>Ponçage</option></select></div>
-      <div class="row2"><div class="fg"><label>Téléphone</label><input type="text" id="op-edit-tel"></div><div class="fg"><label>Email</label><input type="email" id="op-edit-email"></div></div>
+      <div class="row2"><div class="fg"><label>PrÃ©nom *</label><input type="text" id="op-edit-prenom"></div><div class="fg"><label>Nom *</label><input type="text" id="op-edit-nom"></div></div>
+      <div class="fg"><label>SpÃ©cialitÃ© *</label><select id="op-edit-spec"><option>AutoCAD</option><option>DÃ©coupage</option><option>Pliage</option><option>Soudage</option><option>PonÃ§age</option></select></div>
+      <div class="row2"><div class="fg"><label>TÃ©lÃ©phone</label><input type="text" id="op-edit-tel"></div><div class="fg"><label>Email</label><input type="email" id="op-edit-email"></div></div>
       <div class="fg"><label>Statut</label><select id="op-edit-actif"><option value="1">Actif</option><option value="0">Inactif</option></select></div>
     </div>
     <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-op-edit')">Annuler</button><button class="btn" onclick="updateOperateur()">Enregistrer</button></div>
@@ -1404,43 +1412,46 @@
 
 <div class="overlay" id="m-da">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">NOUVELLE DEMANDE D'ACHAT</div><button class="x" onclick="closeModal('m-da')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVELLE DEMANDE D'ACHAT</div><button class="x" onclick="closeModal('m-da')">âœ•</button></div>
     <div class="modal-b">
       <div class="fg"><label>Description *</label>
         <input type="text" id="da-desc" placeholder="Ex: Acier Rond 40 10m"></div>
       <div class="row2">
-        <div class="fg"><label>Matériau lié</label>
-          <select id="da-mat"><option value="">— Aucun —</option></select></div>
-        <div class="fg"><label>OF lié</label>
-          <select id="da-of"><option value="">— Aucun —</option></select></div>
+        <div class="fg"><label>MatÃ©riau liÃ©</label>
+          <select id="da-mat"><option value="">â€” Aucun â€”</option></select></div>
+        <div class="fg"><label>OF liÃ©</label>
+          <select id="da-of"><option value="">â€” Aucun â€”</option></select></div>
       </div>
       <div class="fg"><label>Objet (pour BA PDF)</label>
-        <textarea id="da-objet" rows="2" placeholder="Détail de la demande — apparaît sur le BA PDF"></textarea></div>
+        <textarea id="da-objet" rows="2" placeholder="DÃ©tail de la demande â€” apparaÃ®t sur le BA PDF"></textarea></div>
       <div class="row2">
-        <div class="fg"><label>Quantité *</label>
+        <div class="fg"><label>QuantitÃ© *</label>
           <input type="number" id="da-qte" min="0.01" step="0.01" value="1"></div>
-        <div class="fg"><label>Unité</label>
+        <div class="fg"><label>UnitÃ©</label>
           <input type="text" id="da-unite" value="pcs"></div>
       </div>
       <div class="row2">
         <div class="fg"><label>Urgence</label>
           <select id="da-urgence"><option value="NORMAL">Normal</option><option value="URGENT">URGENT</option></select></div>
         <div class="fg"><label>Demandeur</label>
-          <select id="da-demandeur"><option value="">— Aucun —</option></select></div>
+          <select id="da-demandeur"><option value="">â€” Aucun â€”</option></select></div>
       </div>
       <div class="fg"><label>Notes</label><textarea id="da-notes" rows="2"></textarea></div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-da')">Annuler</button><button class="btn" onclick="saveDA()">Créer</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-da')">Annuler</button><button class="btn" onclick="saveDA()">CrÃ©er</button></div>
   </div>
 </div>
 </div>
 
 <div class="overlay" id="m-bc">
   <div class="modal" style="width:560px">
-    <div class="modal-h"><div class="modal-title">NOUVEAU BON DE COMMANDE</div><button class="x" onclick="closeModal('m-bc')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVEAU BON DE COMMANDE</div><button class="x" onclick="closeModal('m-bc')">âœ•</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Fournisseur *</label><select id="bc-four"><option value="">— Sélectionner fournisseur —</option></select></div>
-      <div class="fg"><label>DA lié (optionnel)</label><select id="bc-da"><option value="">— Aucun —</option></select></div>
+      <div class="fg"><label>Fournisseur *</label><select id="bc-four"><option value="">â€” SÃ©lectionner fournisseur â€”</option></select></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+        <div class="fg"><label>DA liÃ© (optionnel)</label><select id="bc-da"><option value="">â€” Aucun â€”</option></select></div>
+        <div class="fg"><label>Livraison prÃ©vue</label><input type="date" id="bc-livraison"></div>
+      </div>
       <div class="fg"><label>Notes</label><textarea id="bc-notes" rows="1"></textarea></div>
       <div style="border-top:1px solid var(--border);padding-top:.75rem">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
@@ -1450,48 +1461,48 @@
         <div id="bc-lines"></div>
       </div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-bc')">Annuler</button><button class="btn" onclick="saveBC()">Créer BC</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-bc')">Annuler</button><button class="btn" onclick="saveBC()">CrÃ©er BC</button></div>
   </div>
 </div>
 </div>
 
 <div class="overlay" id="m-br">
   <div class="modal" style="width:540px">
-    <div class="modal-h"><div class="modal-title">NOUVEAU BON DE RÉCEPTION</div><button class="x" onclick="closeModal('m-br')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVEAU BON DE RÃ‰CEPTION</div><button class="x" onclick="closeModal('m-br')">âœ•</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Bon de Commande *</label><select id="br-bc" onchange="loadBCLines()"><option value="">— Sélectionner BC —</option></select></div>
-      <div class="fg"><label>Date de Réception *</label><input type="date" id="br-date"></div>
+      <div class="fg"><label>Bon de Commande *</label><select id="br-bc" onchange="loadBCLines()"><option value="">â€” SÃ©lectionner BC â€”</option></select></div>
+      <div class="fg"><label>Date de RÃ©ception *</label><input type="date" id="br-date"></div>
       <div class="fg"><label>Statut</label><select id="br-statut"><option value="COMPLET">Complet</option><option value="PARTIEL">Partiel</option></select></div>
       <div id="br-lines" style="border-top:1px solid var(--border);padding-top:.75rem;margin-top:.5rem"></div>
       <div class="fg"><label>Notes</label><textarea id="br-notes" rows="1"></textarea></div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-br')">Annuler</button><button class="btn btn-green" onclick="saveBR()">Créer BR + Mettre à jour stock</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-br')">Annuler</button><button class="btn btn-green" onclick="saveBR()">CrÃ©er BR + Mettre Ã  jour stock</button></div>
   </div>
 </div>
 </div>
 
 <div class="overlay" id="m-fa">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">NOUVELLE FACTURE D'ACHAT</div><button class="x" onclick="closeModal('m-fa')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVELLE FACTURE D'ACHAT</div><button class="x" onclick="closeModal('m-fa')">âœ•</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc"><option value="">— Sélectionner BC —</option></select></div>
+      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc"><option value="">â€” SÃ©lectionner BC â€”</option></select></div>
       <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four"></div>
       <div class="fg"><label>Date Facture *</label><input type="date" id="fa-date"></div>
       <div class="fg"><label>Notes</label><textarea id="fa-notes" rows="1"></textarea></div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-fa')">Annuler</button><button class="btn" onclick="saveFA()">Créer</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-fa')">Annuler</button><button class="btn" onclick="saveFA()">CrÃ©er</button></div>
   </div>
 </div>
 </div>
 
 <div class="overlay" id="m-mv">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">MOUVEMENT DE STOCK</div><button class="x" onclick="closeModal('m-mv')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">MOUVEMENT DE STOCK</div><button class="x" onclick="closeModal('m-mv')">âœ•</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Matériau *</label><select id="mv-mat"></select></div>
+      <div class="fg"><label>MatÃ©riau *</label><select id="mv-mat"></select></div>
       <div class="row2">
-        <div class="fg"><label>Type *</label><select id="mv-type"><option value="ENTREE">Entrée</option><option value="SORTIE">Sortie</option><option value="AJUSTEMENT">Ajustement</option></select></div>
-        <div class="fg"><label>Quantité *</label><input type="number" id="mv-qte" step="0.01" min="0.01" value="1"></div>
+        <div class="fg"><label>Type *</label><select id="mv-type"><option value="ENTREE">EntrÃ©e</option><option value="SORTIE">Sortie</option><option value="AJUSTEMENT">Ajustement</option></select></div>
+        <div class="fg"><label>QuantitÃ© *</label><input type="number" id="mv-qte" step="0.01" min="0.01" value="1"></div>
       </div>
       <div class="fg"><label>Motif</label><input type="text" id="mv-motif"></div>
     </div>
@@ -1502,15 +1513,15 @@
 
 <div class="overlay" id="m-mat">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">NOUVEAU MATÉRIAU</div><button class="x" onclick="closeModal('m-mat')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVEAU MATÃ‰RIAU</div><button class="x" onclick="closeModal('m-mat')">âœ•</button></div>
     <div class="modal-b">
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-GÃ©nÃ©rÃ©</span>
         <div id="mat-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">MAT-XXX</div>
       </div>
       <div class="fg"><label>Nom *</label><input type="text" id="mat-nom" placeholder="Ex: Tole Acier S235 3mm"></div>
       <div class="row2">
-        <div class="fg"><label>Unité *</label><input type="text" id="mat-unite" value="pcs"></div>
+        <div class="fg"><label>UnitÃ© *</label><input type="text" id="mat-unite" value="pcs"></div>
         <div class="fg"><label>Prix Unitaire (DT)</label><input type="number" id="mat-prix" step="0.001" value="0"></div>
       </div>
       <div class="row2">
@@ -1519,11 +1530,11 @@
       </div>
       <div class="fg"><label>Fournisseur</label>
         <select id="mat-fourn-sel" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-size:12px;width:100%">
-          <option value="">— Aucun —</option>
+          <option value="">â€” Aucun â€”</option>
         </select>
       </div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-mat')">Annuler</button><button class="btn" onclick="saveMateriau()">Créer</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-mat')">Annuler</button><button class="btn" onclick="saveMateriau()">CrÃ©er</button></div>
   </div>
 </div>
 </div>
@@ -1531,11 +1542,11 @@
 <div class="overlay" id="m-prod">
   <div class="modal">
     <div class="modal-h"><div class="modal-title">NOUVEAU PRODUIT</div>
-      <button class="x" onclick="closeModal('m-prod')">✕</button></div>
+      <button class="x" onclick="closeModal('m-prod')">âœ•</button></div>
     <div class="modal-b">
       <!-- Code: auto preview OR manual input depending on setting -->
       <div id="prod-code-auto-row" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-GÃ©nÃ©rÃ©</span>
         <div id="prod-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">SOFEM-XXX</div>
       </div>
       <div id="prod-code-manual-row" style="display:none" class="fg">
@@ -1543,20 +1554,20 @@
         <input type="text" id="prod-code-manuel" placeholder="Ex: CUSTOM-001"
                style="font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--red)">
       </div>
-      <div class="fg"><label>Libellé *</label><input type="text" id="prod-nom"></div>
+      <div class="fg"><label>LibellÃ© *</label><input type="text" id="prod-nom"></div>
       <div class="row2">
         <div class="fg"><label>Famille</label>
           <input type="text" id="prod-famille" placeholder="Ex: Tuyauterie, Charpente..."></div>
-        <div class="fg"><label>Unité</label><input type="text" id="prod-unite" value="pcs"></div>
+        <div class="fg"><label>UnitÃ©</label><input type="text" id="prod-unite" value="pcs"></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
+        <div class="fg"><label>Prix Vente HT (DT/unitÃ©)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
         <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
       </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod')">Annuler</button>
-      <button class="btn" onclick="saveProduit()">Créer</button>
+      <button class="btn" onclick="saveProduit()">CrÃ©er</button>
     </div>
   </div>
 </div>
@@ -1564,24 +1575,24 @@
 
 <div class="overlay" id="m-bl-livrer">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">📦 MARQUER COMME LIVRÉ</div><button class="x" onclick="closeModal('m-bl-livrer')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">ðŸ“¦ MARQUER COMME LIVRÃ‰</div><button class="x" onclick="closeModal('m-bl-livrer')">âœ•</button></div>
     <div class="modal-b">
       <input type="hidden" id="bl-livrer-id">
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;margin-bottom:.75rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Bon de Livraison</div>
-        <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">—</div>
+        <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">â€”</div>
       </div>
       <div class="fg"><label>Destinataire *</label><input type="text" id="bl-dest" placeholder="Nom du client / destinataire"></div>
-      <div class="fg"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" placeholder="Adresse complète"></textarea></div>
+      <div class="fg"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" placeholder="Adresse complÃ¨te"></textarea></div>
       <div class="fg"><label>Date de livraison *</label><input type="date" id="bl-date-liv"></div>
       <div class="fg"><label>Notes</label><textarea id="bl-liv-notes" rows="2"></textarea></div>
       <div style="background:rgba(212,43,43,0.08);border:1px solid rgba(212,43,43,0.25);border-radius:6px;padding:.6rem .75rem;font-size:11px;color:var(--muted)">
-        ⚠️ Cette action va <strong style="color:var(--text)">clôturer l'OF associé</strong> et générer le PDF de livraison.
+        âš ï¸ Cette action va <strong style="color:var(--text)">clÃ´turer l'OF associÃ©</strong> et gÃ©nÃ©rer le PDF de livraison.
       </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-bl-livrer')">Annuler</button>
-      <button class="btn" style="background:var(--green)" onclick="confirmLivraison()">✓ Confirmer Livraison + PDF</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmLivraison()">âœ“ Confirmer Livraison + PDF</button>
     </div>
   </div>
 </div>
@@ -1589,16 +1600,16 @@
 
 <div class="overlay" id="m-user">
   <div class="modal">
-    <div class="modal-h"><div class="modal-title">NOUVEL UTILISATEUR</div><button class="x" onclick="closeModal('m-user')">✕</button></div>
+    <div class="modal-h"><div class="modal-title">NOUVEL UTILISATEUR</div><button class="x" onclick="closeModal('m-user')">âœ•</button></div>
     <div class="modal-b">
-      <div class="row2"><div class="fg"><label>Prénom *</label><input type="text" id="usr-prenom"></div><div class="fg"><label>Nom *</label><input type="text" id="usr-nom"></div></div>
+      <div class="row2"><div class="fg"><label>PrÃ©nom *</label><input type="text" id="usr-prenom"></div><div class="fg"><label>Nom *</label><input type="text" id="usr-nom"></div></div>
       <div class="row2">
-        <div class="fg"><label>Rôle *</label><select id="usr-role"></select></div>
-        <div class="fg"><label>PIN * (4 chiffres)</label><input type="password" id="usr-pin" maxlength="4" placeholder="••••"></div>
+        <div class="fg"><label>RÃ´le *</label><select id="usr-role"></select></div>
+        <div class="fg"><label>PIN * (4 chiffres)</label><input type="password" id="usr-pin" maxlength="4" placeholder="â€¢â€¢â€¢â€¢"></div>
       </div>
-      <div class="fg"><label>Opérateur lié (si rôle Opérateur)</label><select id="usr-op"><option value="">— Aucun —</option></select></div>
+      <div class="fg"><label>OpÃ©rateur liÃ© (si rÃ´le OpÃ©rateur)</label><select id="usr-op"><option value="">â€” Aucun â€”</option></select></div>
     </div>
-    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-user')">Annuler</button><button class="btn" onclick="saveUser()">Créer</button></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-user')">Annuler</button><button class="btn" onclick="saveUser()">CrÃ©er</button></div>
   </div>
 </div>
 </div>
@@ -1606,12 +1617,12 @@
 <div class="overlay" id="m-bom">
   <div class="modal" style="max-width:540px;width:96vw">
     <div class="modal-h">
-      <div class="modal-title">BOM — <span id="bom-prod-title" style="color:var(--red)"></span></div>
-      <button class="x" onclick="closeModal('m-bom')">✕</button>
+      <div class="modal-title">BOM â€” <span id="bom-prod-title" style="color:var(--red)"></span></div>
+      <button class="x" onclick="closeModal('m-bom')">âœ•</button>
     </div>
     <div class="modal-b">
       <table style="width:100%">
-        <thead><tr><th>Matériau</th><th>Qté/unité produit</th><th>Unité</th><th></th></tr></thead>
+        <thead><tr><th>MatÃ©riau</th><th>QtÃ©/unitÃ© produit</th><th>UnitÃ©</th><th></th></tr></thead>
         <tbody id="bom-lines-body"></tbody>
       </table>
       <div style="display:flex;gap:.5rem;margin-top:.75rem;align-items:center">
@@ -1619,12 +1630,12 @@
         <button class="btn" style="white-space:nowrap" onclick="bomAddLine()">+ Ajouter</button>
       </div>
       <div style="margin-top:.4rem;font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">
-        Quantités <strong style="color:var(--text)">par unité produite</strong> — multipliées par la qté OF.
+        QuantitÃ©s <strong style="color:var(--text)">par unitÃ© produite</strong> â€” multipliÃ©es par la qtÃ© OF.
       </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-bom')">Annuler</button>
-      <button class="btn" onclick="saveBOM()">💾 Sauvegarder BOM</button>
+      <button class="btn" onclick="saveBOM()">ðŸ’¾ Sauvegarder BOM</button>
     </div>
   </div>
 </div>
@@ -1634,20 +1645,20 @@
 <div class="overlay" id="m-stock-warning">
   <div class="modal" style="max-width:520px">
     <div class="modal-h">
-      <div class="modal-title" style="color:var(--red)">⚠️ STOCK INSUFFISANT</div>
-      <button class="x" onclick="closeModal('m-stock-warning')">✕</button>
+      <div class="modal-title" style="color:var(--red)">âš ï¸ STOCK INSUFFISANT</div>
+      <button class="x" onclick="closeModal('m-stock-warning')">âœ•</button>
     </div>
     <div class="modal-b">
       <div style="font-size:12px;color:var(--muted);margin-bottom:.75rem">
-        La production est <strong style="color:var(--red)">bloquée</strong> — matériaux manquants :
+        La production est <strong style="color:var(--red)">bloquÃ©e</strong> â€” matÃ©riaux manquants :
       </div>
       <div id="stock-warning-list"></div>
       <div id="stock-das-created" style="margin-top:.75rem;display:none">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">✓ Demandes Achat auto-créées</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">âœ“ Demandes Achat auto-crÃ©Ã©es</div>
         <div id="stock-das-list"></div>
       </div>
       <div style="margin-top:.75rem;background:rgba(212,43,43,0.08);border:1px solid rgba(212,43,43,0.2);border-radius:6px;padding:.6rem;font-size:11px;color:var(--muted)">
-        Les DAs ont été créées. Une fois les matériaux réceptionnés et le stock mis à jour, vous pourrez démarrer la production.
+        Les DAs ont Ã©tÃ© crÃ©Ã©es. Une fois les matÃ©riaux rÃ©ceptionnÃ©s et le stock mis Ã  jour, vous pourrez dÃ©marrer la production.
       </div>
     </div>
     <div class="modal-f">
@@ -1661,8 +1672,8 @@
 <div class="overlay" id="m-bl-edit">
   <div class="modal" style="max-width:500px">
     <div class="modal-h">
-      <div class="modal-title">MODIFIER BL — <span id="bl-edit-num" style="color:var(--red)"></span></div>
-      <button class="x" onclick="closeModal('m-bl-edit')">✕</button>
+      <div class="modal-title">MODIFIER BL â€” <span id="bl-edit-num" style="color:var(--red)"></span></div>
+      <button class="x" onclick="closeModal('m-bl-edit')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="bl-edit-id">
@@ -1676,7 +1687,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-bl-edit')">Annuler</button>
-      <button class="btn" onclick="saveBLEdit()">💾 Enregistrer</button>
+      <button class="btn" onclick="saveBLEdit()">ðŸ’¾ Enregistrer</button>
     </div>
   </div>
 </div>
@@ -1686,12 +1697,12 @@
 <div class="overlay" id="m-bl-notready">
   <div class="modal" style="max-width:420px">
     <div class="modal-h">
-      <div class="modal-title" style="color:var(--accent)">⚠️ OF NON TERMINÉ</div>
-      <button class="x" onclick="closeModal('m-bl-notready')">✕</button>
+      <div class="modal-title" style="color:var(--accent)">âš ï¸ OF NON TERMINÃ‰</div>
+      <button class="x" onclick="closeModal('m-bl-notready')">âœ•</button>
     </div>
     <div class="modal-b">
-      <div style="font-size:12px;margin-bottom:.5rem">Impossible de marquer ce BL comme livré.</div>
-      <div style="font-size:11px;color:var(--muted)">L'ordre de fabrication associé doit être <strong style="color:var(--green)">TERMINÉ</strong> avant de pouvoir effectuer la livraison.</div>
+      <div style="font-size:12px;margin-bottom:.5rem">Impossible de marquer ce BL comme livrÃ©.</div>
+      <div style="font-size:11px;color:var(--muted)">L'ordre de fabrication associÃ© doit Ãªtre <strong style="color:var(--green)">TERMINÃ‰</strong> avant de pouvoir effectuer la livraison.</div>
       <div id="bl-notready-statut" style="margin-top:.75rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)"></div>
     </div>
     <div class="modal-f">
@@ -1705,8 +1716,8 @@
 <div class="overlay" id="m-op-type">
   <div class="modal" style="max-width:420px">
     <div class="modal-h">
-      <div class="modal-title">NOUVELLE OPÉRATION</div>
-      <button class="x" onclick="closeModal('m-op-type')">✕</button>
+      <div class="modal-title">NOUVELLE OPÃ‰RATION</div>
+      <button class="x" onclick="closeModal('m-op-type')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="opt-edit-id">
@@ -1730,20 +1741,20 @@
   <div class="modal" style="max-width:420px">
     <div class="modal-h">
       <div class="modal-title">MODIFIER PRODUIT</div>
-      <button class="x" onclick="closeModal('m-prod-edit')">✕</button>
+      <button class="x" onclick="closeModal('m-prod-edit')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="prod-edit-id">
-      <div class="fg"><label>Libellé *</label>
+      <div class="fg"><label>LibellÃ© *</label>
         <input type="text" id="prod-edit-nom"></div>
       <div class="row2">
         <div class="fg"><label>Famille</label>
           <input type="text" id="prod-edit-famille" placeholder="Ex: Tuyauterie..."></div>
-        <div class="fg"><label>Unité</label>
+        <div class="fg"><label>UnitÃ©</label>
           <input type="text" id="prod-edit-unite" value="pcs"></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Prix Vente HT (DT/unité)</label>
+        <div class="fg"><label>Prix Vente HT (DT/unitÃ©)</label>
           <input type="number" id="prod-edit-prix" step="0.001" value="0"></div>
         <div class="fg"><label>Description</label>
           <textarea id="prod-edit-desc" rows="2"></textarea></div>
@@ -1751,7 +1762,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod-edit')">Annuler</button>
-      <button class="btn" onclick="saveEditProduit()">💾 Enregistrer</button>
+      <button class="btn" onclick="saveEditProduit()">ðŸ’¾ Enregistrer</button>
     </div>
   </div>
 </div>
@@ -1761,15 +1772,15 @@
 <div class="overlay" id="m-mat-edit">
   <div class="modal" style="max-width:420px">
     <div class="modal-h">
-      <div class="modal-title">MODIFIER MATÉRIAU</div>
-      <button class="x" onclick="closeModal('m-mat-edit')">✕</button>
+      <div class="modal-title">MODIFIER MATÃ‰RIAU</div>
+      <button class="x" onclick="closeModal('m-mat-edit')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="mat-edit-id">
       <div class="fg"><label>Nom *</label>
         <input type="text" id="mat-edit-nom"></div>
       <div class="row2">
-        <div class="fg"><label>Unité</label>
+        <div class="fg"><label>UnitÃ©</label>
           <input type="text" id="mat-edit-unite"></div>
         <div class="fg"><label>Stock Minimum</label>
           <input type="number" id="mat-edit-min" step="0.001" value="0"></div>
@@ -1778,13 +1789,13 @@
         <input type="number" id="mat-edit-prix" step="0.001" value="0"></div>
       <div class="fg"><label>Fournisseur</label>
         <select id="mat-edit-four-sel" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-size:12px;width:100%">
-          <option value="">— Aucun —</option>
+          <option value="">â€” Aucun â€”</option>
         </select>
       </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-mat-edit')">Annuler</button>
-      <button class="btn" onclick="saveEditMateriau()">💾 Enregistrer</button>
+      <button class="btn" onclick="saveEditMateriau()">ðŸ’¾ Enregistrer</button>
     </div>
   </div>
 </div>
@@ -1793,8 +1804,8 @@
 <div class="overlay" id="m-of-dup">
   <div class="modal" style="max-width:520px">
     <div class="modal-h">
-      <div class="modal-title">DUPLIQUER OF — <span id="dup-src-num" style="color:var(--red)"></span></div>
-      <button class="x" onclick="closeModal('m-of-dup')">✕</button>
+      <div class="modal-title">DUPLIQUER OF â€” <span id="dup-src-num" style="color:var(--red)"></span></div>
+      <button class="x" onclick="closeModal('m-of-dup')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="dup-src-id">
@@ -1802,9 +1813,9 @@
       <div id="dup-summary" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;margin-bottom:1rem;font-size:11px;color:var(--muted)"></div>
 
       <div class="row2">
-        <div class="fg"><label>Quantité *</label>
+        <div class="fg"><label>QuantitÃ© *</label>
           <input type="number" id="dup-qte" min="1" value="1"></div>
-        <div class="fg"><label>Priorité</label>
+        <div class="fg"><label>PrioritÃ©</label>
           <select id="dup-prio">
             <option value="NORMAL">Normal</option>
             <option value="HIGH">Haute</option>
@@ -1813,7 +1824,7 @@
           </select></div>
       </div>
 
-      <div class="fg"><label>Date Échéance *</label>
+      <div class="fg"><label>Date Ã‰chÃ©ance *</label>
         <input type="date" id="dup-date"></div>
 
       <div class="fg"><label>Client</label>
@@ -1822,15 +1833,15 @@
       <div class="fg"><label>Chef Atelier</label>
         <select id="dup-chef"></select></div>
 
-      <div class="fg"><label>Plan N°</label>
-        <input type="text" id="dup-plan" placeholder="Numéro de plan (optionnel)"></div>
+      <div class="fg"><label>Plan NÂ°</label>
+        <input type="text" id="dup-plan" placeholder="NumÃ©ro de plan (optionnel)"></div>
 
       <div class="fg"><label>Notes</label>
-        <textarea id="dup-notes" rows="2" placeholder="Notes spécifiques à ce nouvel OF..."></textarea></div>
+        <textarea id="dup-notes" rows="2" placeholder="Notes spÃ©cifiques Ã  ce nouvel OF..."></textarea></div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-of-dup')">Annuler</button>
-      <button class="btn" onclick="confirmDuplicateOF()">⎘ Créer la copie</button>
+      <button class="btn" onclick="confirmDuplicateOF()">âŽ˜ CrÃ©er la copie</button>
     </div>
   </div>
 </div>
@@ -1839,8 +1850,8 @@
 <div class="overlay" id="m-br-confirm">
   <div class="modal" style="max-width:500px">
     <div class="modal-h">
-      <div class="modal-title">CONFIRMER RÉCEPTION — <span id="br-confirm-num" style="color:var(--red)"></span></div>
-      <button class="x" onclick="closeModal('m-br-confirm')">✕</button>
+      <div class="modal-title">CONFIRMER RÃ‰CEPTION â€” <span id="br-confirm-num" style="color:var(--red)"></span></div>
+      <button class="x" onclick="closeModal('m-br-confirm')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="br-confirm-id">
@@ -1850,12 +1861,12 @@
 
       <div class="row2">
         <div class="fg">
-          <label>Quantité commandée</label>
+          <label>QuantitÃ© commandÃ©e</label>
           <input type="number" id="br-confirm-qte-cmd" disabled
             style="opacity:.5;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace">
         </div>
         <div class="fg">
-          <label>Quantité reçue *</label>
+          <label>QuantitÃ© reÃ§ue *</label>
           <input type="number" id="br-confirm-qte-recue" min="0.001" step="0.001"
             style="background:var(--bg3);border:1px solid var(--green);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-weight:600">
         </div>
@@ -1879,8 +1890,8 @@
       </div>
 
       <div class="fg">
-        <label>Notes réception</label>
-        <textarea id="br-confirm-notes" rows="2" placeholder="Observations, état de la marchandise..."></textarea>
+        <label>Notes rÃ©ception</label>
+        <textarea id="br-confirm-notes" rows="2" placeholder="Observations, Ã©tat de la marchandise..."></textarea>
       </div>
 
       <!-- Reception status indicator -->
@@ -1888,7 +1899,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-br-confirm')">Annuler</button>
-      <button class="btn" style="background:var(--green)" onclick="submitConfirmerReception()">✓ Confirmer Réception</button>
+      <button class="btn" style="background:var(--green)" onclick="submitConfirmerReception()">âœ“ Confirmer RÃ©ception</button>
     </div>
   </div>
 </div>
@@ -1899,10 +1910,10 @@
   <div class="modal" style="max-width:860px;width:96vw">
     <div class="modal-h">
       <div>
-        <div class="modal-title">DÉTAIL OF — <span id="ofd-numero" style="color:var(--red)"></span></div>
+        <div class="modal-title">DÃ‰TAIL OF â€” <span id="ofd-numero" style="color:var(--red)"></span></div>
         <div id="ofd-subtitle" style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px"></div>
       </div>
-      <button class="x" onclick="closeOFDetail()">✕</button>
+      <button class="x" onclick="closeOFDetail()">âœ•</button>
     </div>
     <div class="modal-b" style="padding:0;max-height:78vh;overflow-y:auto">
 
@@ -1912,9 +1923,9 @@
 
       <!-- TABS -->
       <div style="display:flex;border-bottom:1px solid var(--border);background:var(--bg2)">
-        <button id="ofd-tab-ops" class="ofd-tab active" onclick="ofdTab('ops')">⚙️ Opérations</button>
-        <button id="ofd-tab-bom" class="ofd-tab" onclick="ofdTab('bom')">📦 Matériaux</button>
-        <button id="ofd-tab-cost" class="ofd-tab" onclick="ofdTab('cost')">💰 Coûts</button>
+        <button id="ofd-tab-ops" class="ofd-tab active" onclick="ofdTab('ops')">âš™ï¸ OpÃ©rations</button>
+        <button id="ofd-tab-bom" class="ofd-tab" onclick="ofdTab('bom')">ðŸ“¦ MatÃ©riaux</button>
+        <button id="ofd-tab-cost" class="ofd-tab" onclick="ofdTab('cost')">ðŸ’° CoÃ»ts</button>
       </div>
 
       <!-- OPERATIONS TAB -->
@@ -1922,12 +1933,12 @@
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead>
             <tr style="border-bottom:2px solid var(--border)">
-              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">OPÉRATION</th>
-              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">OPÉRATEUR(S)</th>
+              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">OPÃ‰RATION</th>
+              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">OPÃ‰RATEUR(S)</th>
               <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MACHINE</th>
               <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">STATUT</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DURÉE (min)</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DÉBUT</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DURÃ‰E (min)</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DÃ‰BUT</th>
               <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">FIN</th>
             </tr>
           </thead>
@@ -1940,19 +1951,19 @@
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead>
             <tr style="border-bottom:2px solid var(--border)">
-              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MATÉRIAU</th>
+              <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MATÃ‰RIAU</th>
               <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">CODE</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">QTÉ REQUISE</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">UNITÉ</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">QTÃ‰ REQUISE</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">UNITÃ‰</th>
               <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">PRIX UNIT.</th>
               <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">TOTAL</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MODIFIER QTÉ</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MODIFIER QTÃ‰</th>
             </tr>
           </thead>
           <tbody id="ofd-bom-tb"></tbody>
         </table>
         <div style="margin-top:.75rem;display:flex;justify-content:flex-end">
-          <button class="btn btn-ghost btn-sm" onclick="saveBOMChanges()" style="color:var(--green)">💾 Enregistrer matériaux</button>
+          <button class="btn btn-ghost btn-sm" onclick="saveBOMChanges()" style="color:var(--green)">ðŸ’¾ Enregistrer matÃ©riaux</button>
         </div>
       </div>
 
@@ -1964,7 +1975,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeOFDetail()">Fermer</button>
-      <button class="btn" onclick="saveOFDetailOps()" id="ofd-save-btn">💾 Enregistrer opérations</button>
+      <button class="btn" onclick="saveOFDetailOps()" id="ofd-save-btn">ðŸ’¾ Enregistrer opÃ©rations</button>
     </div>
   </div>
 </div>
@@ -1975,19 +1986,19 @@
   <div class="modal" style="max-width:640px;width:95vw">
     <div class="modal-h">
       <div>
-        <div class="modal-title">⏱ TEMPS OPÉRATIONS — <span id="qt-numero" style="color:var(--red)"></span></div>
+        <div class="modal-title">â± TEMPS OPÃ‰RATIONS â€” <span id="qt-numero" style="color:var(--red)"></span></div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px">
-          Modifiable avant et après impression PDF
+          Modifiable avant et aprÃ¨s impression PDF
         </div>
       </div>
-      <button class="x" onclick="closeModal('m-quick-time')">✕</button>
+      <button class="x" onclick="closeModal('m-quick-time')">âœ•</button>
     </div>
     <div class="modal-b" style="max-height:65vh;overflow-y:auto;padding:0 1rem">
       <div id="qt-ops-list"></div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-quick-time')">Annuler</button>
-      <button class="btn" style="background:#f59e0b;border-color:#f59e0b" onclick="saveQuickTime()">⏱ Enregistrer temps</button>
+      <button class="btn" style="background:#f59e0b;border-color:#f59e0b" onclick="saveQuickTime()">â± Enregistrer temps</button>
     </div>
   </div>
 </div>
@@ -1999,12 +2010,12 @@
   <div class="modal" style="max-width:600px;width:97vw">
     <div class="modal-h">
       <div class="modal-title">NOUVELLE MACHINE</div>
-      <button class="x" onclick="closeModal('modal-machine')">✕</button>
+      <button class="x" onclick="closeModal('modal-machine')">âœ•</button>
     </div>
     <div class="modal-b">
       <input type="hidden" id="m-edit-id">
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-GÃ©nÃ©rÃ©</span>
         <div id="m-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">MCH-XXX</div>
       </div>
       <div class="fg"><label>Nom *</label><input id="m-nom" placeholder="Ex: Tour CNC HAAS"></div>
@@ -2020,10 +2031,10 @@
       </div>
       <div class="row2">
         <div class="fg"><label>Marque</label><input id="m-marque" placeholder="Ex: HAAS, DMG..."></div>
-        <div class="fg"><label>Modèle</label><input id="m-modele"></div>
+        <div class="fg"><label>ModÃ¨le</label><input id="m-modele"></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>N° Série</label><input id="m-serie"></div>
+        <div class="fg"><label>NÂ° SÃ©rie</label><input id="m-serie"></div>
         <div class="fg"><label>Date Acquisition</label><input type="date" id="m-date"></div>
       </div>
       <div class="fg"><label>Notes</label><textarea id="m-notes" rows="2"></textarea></div>
@@ -2039,42 +2050,42 @@
   <div class="modal" style="max-width:580px;width:97vw;max-height:90vh;overflow-y:auto">
     <div class="modal-h">
       <div class="modal-title">NOUVEL ORDRE DE MAINTENANCE</div>
-      <button class="x" onclick="closeModal('modal-maintenance')">✕</button>
+      <button class="x" onclick="closeModal('modal-maintenance')">âœ•</button>
     </div>
     <div class="modal-b">
       <div class="fg"><label>Titre *</label>
         <input id="om-titre" placeholder="Ex: Remplacement roulement Tour CNC"></div>
       <div class="row2">
         <div class="fg"><label>Machine *</label>
-          <select id="om-machine"><option value="">— Sélectionner —</option></select></div>
+          <select id="om-machine"><option value="">â€” SÃ©lectionner â€”</option></select></div>
         <div class="fg"><label>Type</label>
           <select id="om-type">
-            <option value="CORRECTIVE">🔨 Corrective</option>
-            <option value="PREVENTIVE">🛡️ Préventive</option>
-            <option value="URGENCE">🚨 Urgence</option>
+            <option value="CORRECTIVE">ðŸ”¨ Corrective</option>
+            <option value="PREVENTIVE">ðŸ›¡ï¸ PrÃ©ventive</option>
+            <option value="URGENCE">ðŸš¨ Urgence</option>
           </select>
         </div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Priorité</label>
+        <div class="fg"><label>PrioritÃ©</label>
           <select id="om-priorite">
             <option value="BASSE">Basse</option>
             <option value="NORMAL" selected>Normal</option>
             <option value="HAUTE">Haute</option>
-            <option value="URGENT">🔴 URGENT</option>
+            <option value="URGENT">ðŸ”´ URGENT</option>
           </select>
         </div>
-        <div class="fg"><label>Technicien assigné</label>
-          <select id="om-tech"><option value="">— Aucun —</option></select></div>
+        <div class="fg"><label>Technicien assignÃ©</label>
+          <select id="om-tech"><option value="">â€” Aucun â€”</option></select></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Date Planifiée</label>
+        <div class="fg"><label>Date PlanifiÃ©e</label>
           <input type="date" id="om-date"></div>
-        <div class="fg"><label>Durée estimée (min)</label>
+        <div class="fg"><label>DurÃ©e estimÃ©e (min)</label>
           <input type="number" id="om-duree" value="60" min="0"></div>
       </div>
-      <div class="fg"><label>Description / Symptômes</label>
-        <textarea id="om-desc" rows="3" placeholder="Décrire le problème ou l'intervention..."></textarea></div>
+      <div class="fg"><label>Description / SymptÃ´mes</label>
+        <textarea id="om-desc" rows="3" placeholder="DÃ©crire le problÃ¨me ou l'intervention..."></textarea></div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('modal-maintenance')">Annuler</button>
@@ -2086,8 +2097,8 @@
 <div class="overlay" id="modal-planning">
   <div class="modal" style="max-width:700px;width:97vw;max-height:90vh;overflow-y:auto">
     <div class="modal-h">
-      <div class="modal-title">NOUVEAU CRÉNEAU PLANNING</div>
-      <button class="x" onclick="closeModal('modal-planning')">✕</button>
+      <div class="modal-title">NOUVEAU CRÃ‰NEAU PLANNING</div>
+      <button class="x" onclick="closeModal('modal-planning')">âœ•</button>
     </div>
     <div class="modal-b">
 
@@ -2098,38 +2109,38 @@
         <div id="pl-of-display" onclick="openOFPicker()"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:.5rem .7rem;cursor:pointer;display:flex;align-items:center;justify-content:space-between;transition:border-color .15s;width:100%;min-height:36px"
           onmouseenter="this.style.borderColor='var(--red)'" onmouseleave="this.style.borderColor='var(--border)'">
-          <span id="pl-of-label" style="color:var(--muted);font-size:12px;font-family:'IBM Plex Sans',sans-serif">— Cliquer pour sélectionner un OF —</span>
-          <span style="font-size:10px;color:var(--muted)">▼</span>
+          <span id="pl-of-label" style="color:var(--muted);font-size:12px;font-family:'IBM Plex Sans',sans-serif">â€” Cliquer pour sÃ©lectionner un OF â€”</span>
+          <span style="font-size:10px;color:var(--muted)">â–¼</span>
         </div>
       </div>
 
-      <!-- OF info preview — appears after selection, matches the BOM info block style -->
+      <!-- OF info preview â€” appears after selection, matches the BOM info block style -->
       <div id="pl-of-info" style="display:none;margin-top:-.2rem;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem">
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:.5rem 1rem">
           <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Produit</div>
-            <div id="pl-info-produit" style="font-size:12px;font-weight:600;color:var(--text);margin-top:2px">—</div></div>
+            <div id="pl-info-produit" style="font-size:12px;font-weight:600;color:var(--text);margin-top:2px">â€”</div></div>
           <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Client</div>
-            <div id="pl-info-client" style="font-size:12px;color:var(--text);margin-top:2px">—</div></div>
-          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Quantité</div>
-            <div id="pl-info-qte" style="font-size:12px;color:var(--text);margin-top:2px">—</div></div>
-          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Échéance</div>
-            <div id="pl-info-deadline" style="font-size:12px;color:var(--red);margin-top:2px;font-family:'IBM Plex Mono',monospace">—</div></div>
-          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Priorité</div>
-            <div id="pl-info-prio" style="font-size:12px;color:var(--text);margin-top:2px">—</div></div>
+            <div id="pl-info-client" style="font-size:12px;color:var(--text);margin-top:2px">â€”</div></div>
+          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">QuantitÃ©</div>
+            <div id="pl-info-qte" style="font-size:12px;color:var(--text);margin-top:2px">â€”</div></div>
+          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">Ã‰chÃ©ance</div>
+            <div id="pl-info-deadline" style="font-size:12px;color:var(--red);margin-top:2px;font-family:'IBM Plex Mono',monospace">â€”</div></div>
+          <div><div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;text-transform:uppercase">PrioritÃ©</div>
+            <div id="pl-info-prio" style="font-size:12px;color:var(--text);margin-top:2px">â€”</div></div>
         </div>
       </div>
 
-      <!-- Row 2: Machine + Opérateur -->
+      <!-- Row 2: Machine + OpÃ©rateur -->
       <div class="row2">
         <div class="fg"><label>Machine</label>
-          <select id="pl-machine"><option value="">— Aucune —</option></select></div>
-        <div class="fg"><label>Opérateur</label>
-          <select id="pl-op"><option value="">— Aucun —</option></select></div>
+          <select id="pl-machine"><option value="">â€” Aucune â€”</option></select></div>
+        <div class="fg"><label>OpÃ©rateur</label>
+          <select id="pl-op"><option value="">â€” Aucun â€”</option></select></div>
       </div>
 
-      <!-- Row 3: Date début + Date fin -->
+      <!-- Row 3: Date dÃ©but + Date fin -->
       <div class="row2">
-        <div class="fg"><label>Date de début *</label>
+        <div class="fg"><label>Date de dÃ©but *</label>
           <input type="datetime-local" id="pl-debut" oninput="updatePlDuration()"></div>
         <div class="fg"><label>Date de fin *</label>
           <input type="datetime-local" id="pl-fin" oninput="updatePlDuration()"></div>
@@ -2137,7 +2148,7 @@
 
       <!-- Duration indicator -->
       <div id="pl-duration" style="display:none;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-top:-.3rem">
-        ⏱ <span id="pl-duration-txt"></span>
+        â± <span id="pl-duration-txt"></span>
       </div>
 
       <!-- Notes -->
@@ -2147,7 +2158,7 @@
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('modal-planning')">Annuler</button>
-      <button class="btn" onclick="savePlanning()">Enregistrer le créneau</button>
+      <button class="btn" onclick="savePlanning()">Enregistrer le crÃ©neau</button>
     </div>
   </div>
 </div>
@@ -2156,12 +2167,12 @@
 <div class="overlay" id="modal-of-picker" style="z-index:1100">
   <div class="modal" style="max-width:780px;width:97vw;max-height:88vh;display:flex;flex-direction:column">
     <div class="modal-h">
-      <div class="modal-title">SÉLECTIONNER UN OF</div>
-      <button class="x" onclick="closeOFPicker()">✕</button>
+      <div class="modal-title">SÃ‰LECTIONNER UN OF</div>
+      <button class="x" onclick="closeOFPicker()">âœ•</button>
     </div>
     <!-- Search bar -->
     <div style="padding:.75rem 1.25rem;border-bottom:1px solid var(--border)">
-      <input id="of-picker-search" type="text" placeholder="🔍  Rechercher par numéro, produit, client, statut…"
+      <input id="of-picker-search" type="text" placeholder="ðŸ”  Rechercher par numÃ©ro, produit, client, statutâ€¦"
         oninput="filterOFPicker(this.value)"
         style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;color:var(--text);font-size:12px;font-family:'IBM Plex Sans',sans-serif;outline:none">
     </div>
@@ -2174,58 +2185,58 @@
 <div class="overlay" id="modal-qualite">
   <div class="modal" style="max-width:620px;width:97vw">
     <div class="modal-h">
-      <div class="modal-title">NOUVEAU CONTRÔLE QUALITÉ</div>
-      <button class="x" onclick="closeModal('modal-qualite')">✕</button>
+      <div class="modal-title">NOUVEAU CONTRÃ”LE QUALITÃ‰</div>
+      <button class="x" onclick="closeModal('modal-qualite')">âœ•</button>
     </div>
     <div class="modal-b">
       <div class="row2">
-        <div class="fg"><label>OF lié</label>
+        <div class="fg"><label>OF liÃ©</label>
           <select id="cq-of" onchange="onCQOFChange()">
-            <option value="">— Aucun —</option>
+            <option value="">â€” Aucun â€”</option>
           </select>
         </div>
-        <div class="fg"><label>Type Contrôle</label>
+        <div class="fg"><label>Type ContrÃ´le</label>
           <select id="cq-type">
             <option value="EN_COURS">En Cours Production</option>
-            <option value="FINAL">Final (réception)</option>
-            <option value="RECEPTION">Réception matières</option>
+            <option value="FINAL">Final (rÃ©ception)</option>
+            <option value="RECEPTION">RÃ©ception matiÃ¨res</option>
           </select>
         </div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Opérateur / Contrôleur</label>
-          <select id="cq-op"><option value="">— Aucun —</option></select>
+        <div class="fg"><label>OpÃ©rateur / ContrÃ´leur</label>
+          <select id="cq-op"><option value="">â€” Aucun â€”</option></select>
         </div>
-        <div class="fg"><label>Date Contrôle *</label>
+        <div class="fg"><label>Date ContrÃ´le *</label>
           <input type="date" id="cq-date">
         </div>
       </div>
-      <div class="fg"><label>Critères Contrôlés</label>
+      <div class="fg"><label>CritÃ¨res ContrÃ´lÃ©s</label>
         <input type="text" id="cq-criteres" placeholder="Ex: Dimensions, Aspect visuel, Fonctionnel...">
       </div>
       <div class="row2" style="margin-top:.5rem">
-        <div class="fg"><label>Qté Contrôlée</label>
+        <div class="fg"><label>QtÃ© ContrÃ´lÃ©e</label>
           <input type="number" id="cq-total" value="0" min="0" oninput="updateCQResultat()">
         </div>
-        <div class="fg"><label>Qté Conforme</label>
+        <div class="fg"><label>QtÃ© Conforme</label>
           <input type="number" id="cq-ok" value="0" min="0" oninput="updateCQResultat()">
         </div>
-        <div class="fg"><label>Qté Rebut</label>
+        <div class="fg"><label>QtÃ© Rebut</label>
           <input type="number" id="cq-rebut" value="0" min="0" oninput="updateCQResultat()">
         </div>
       </div>
       <!-- Live result badge -->
       <div id="cq-resultat" style="margin-top:.5rem;padding:.5rem .75rem;border-radius:6px;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Résultat</span>
-        <span id="cq-resultat-badge" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">— Saisir les quantités —</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">RÃ©sultat</span>
+        <span id="cq-resultat-badge" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">â€” Saisir les quantitÃ©s â€”</span>
       </div>
       <div class="fg" style="margin-top:.5rem"><label>Notes</label>
-        <textarea id="cq-notes" rows="2" placeholder="Observations, défauts constatés..."></textarea>
+        <textarea id="cq-notes" rows="2" placeholder="Observations, dÃ©fauts constatÃ©s..."></textarea>
       </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('modal-qualite')">Annuler</button>
-      <button class="btn" onclick="saveControle()">✓ Enregistrer</button>
+      <button class="btn" onclick="saveControle()">âœ“ Enregistrer</button>
     </div>
   </div>
 </div>
@@ -2233,34 +2244,34 @@
 <div class="overlay" id="modal-nc">
   <div class="modal" style="max-width:560px;width:97vw;max-height:90vh;overflow-y:auto">
     <div class="modal-h">
-      <div class="modal-title">NOUVELLE NON-CONFORMITÉ</div>
-      <button class="x" onclick="closeModal('modal-nc')">✕</button>
+      <div class="modal-title">NOUVELLE NON-CONFORMITÃ‰</div>
+      <button class="x" onclick="closeModal('modal-nc')">âœ•</button>
     </div>
     <div class="modal-b">
-      <div class="fg"><label>Type de Défaut *</label>
-        <input id="nc-defaut" placeholder="Ex: Dimension hors tolérance, Aspect visuel..."></div>
+      <div class="fg"><label>Type de DÃ©faut *</label>
+        <input id="nc-defaut" placeholder="Ex: Dimension hors tolÃ©rance, Aspect visuel..."></div>
       <div class="row2">
-        <div class="fg"><label>Gravité</label>
+        <div class="fg"><label>GravitÃ©</label>
           <select id="nc-gravite">
-            <option value="MINEURE">🟡 Mineure</option>
-            <option value="MAJEURE">🟠 Majeure</option>
-            <option value="CRITIQUE">🔴 Critique</option>
+            <option value="MINEURE">ðŸŸ¡ Mineure</option>
+            <option value="MAJEURE">ðŸŸ  Majeure</option>
+            <option value="CRITIQUE">ðŸ”´ Critique</option>
           </select>
         </div>
-        <div class="fg"><label>OF lié</label>
+        <div class="fg"><label>OF liÃ©</label>
           <div style="position:relative">
-            <input id="nc-of-search" type="text" placeholder="Taper n° OF ou produit..." oninput="filterOFSuggestions(this.value)" style="width:100%;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:13px">
-            <select id="nc-of" style="display:none"><option value="">— Aucun —</option></select>
+            <input id="nc-of-search" type="text" placeholder="Taper nÂ° OF ou produit..." oninput="filterOFSuggestions(this.value)" style="width:100%;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:13px">
+            <select id="nc-of" style="display:none"><option value="">â€” Aucun â€”</option></select>
             <div id="nc-of-suggestions" style="position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-top:none;border-radius:0 0 4px 4px;max-height:200px;overflow-y:auto;z-index:1000;display:none"></div>
           </div>
         </div>
       </div>
-      <div class="fg"><label>Description détaillée</label>
-        <textarea id="nc-desc" rows="2" placeholder="Décrire le défaut constaté..."></textarea></div>
+      <div class="fg"><label>Description dÃ©taillÃ©e</label>
+        <textarea id="nc-desc" rows="2" placeholder="DÃ©crire le dÃ©faut constatÃ©..."></textarea></div>
       <div class="fg"><label>Action Corrective</label>
-        <textarea id="nc-action" rows="2" placeholder="Action à mener pour corriger..."></textarea></div>
+        <textarea id="nc-action" rows="2" placeholder="Action Ã  mener pour corriger..."></textarea></div>
       <div class="fg"><label>Responsable</label>
-        <select id="nc-resp"><option value="">— Aucun —</option></select></div>
+        <select id="nc-resp"><option value="">â€” Aucun â€”</option></select></div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('modal-nc')">Annuler</button>
@@ -2273,11 +2284,11 @@
   <div class="modal" style="max-width:560px;width:97vw;max-height:90vh;overflow-y:auto">
     <div class="modal-h">
       <div class="modal-title">NOUVEAU FOURNISSEUR</div>
-      <button class="x" onclick="closeModal('modal-fournisseur')">✕</button>
+      <button class="x" onclick="closeModal('modal-fournisseur')">âœ•</button>
     </div>
     <div class="modal-b">
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-GÃ©nÃ©rÃ©</span>
         <div id="fourn-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">FOURN-XXX</div>
       </div>
       <div class="fg"><label>Raison Sociale *</label>
@@ -2285,7 +2296,7 @@
       <div class="row2">
         <div class="fg"><label>Contact</label>
           <input id="f-contact" placeholder="Nom du responsable"></div>
-        <div class="fg"><label>Téléphone</label>
+        <div class="fg"><label>TÃ©lÃ©phone</label>
           <input id="f-tel" placeholder="+216 7X XXX XXX"></div>
       </div>
       <div class="row2">
@@ -2315,13 +2326,13 @@
     <div class="modal-h">
       <div>
         <div class="modal-title" style="color:var(--accent)">
-          ⚠️ ANNULER — <span id="cancel-doc-num" style="color:var(--red)"></span>
+          âš ï¸ ANNULER â€” <span id="cancel-doc-num" style="color:var(--red)"></span>
         </div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px">
-          ISO 9001 · Cette action est irréversible · Le document sera conservé
+          ISO 9001 Â· Cette action est irrÃ©versible Â· Le document sera conservÃ©
         </div>
       </div>
-      <button class="x" onclick="closeModal('m-cancel')">✕</button>
+      <button class="x" onclick="closeModal('m-cancel')">âœ•</button>
     </div>
     <div class="modal-b">
       <!-- Hidden fields -->
@@ -2336,32 +2347,32 @@
                font-size:11px;color:var(--muted)">
       </div>
 
-      <!-- Reason input — MANDATORY -->
+      <!-- Reason input â€” MANDATORY -->
       <div class="fg">
         <label>
           Raison de l'annulation *
           <span style="color:var(--red);font-size:9px;margin-left:.5rem">OBLIGATOIRE</span>
         </label>
         <textarea id="cancel-reason" rows="3"
-          placeholder="Expliquer pourquoi ce document est annulé...
-Ex: Commande client annulée, erreur de saisie, doublon..."
+          placeholder="Expliquer pourquoi ce document est annulÃ©...
+Ex: Commande client annulÃ©e, erreur de saisie, doublon..."
           style="resize:vertical;border-color:var(--border)"
           oninput="validateCancelReason()"></textarea>
         <div id="cancel-reason-error"
           style="display:none;color:var(--red);font-size:10px;
                  font-family:'IBM Plex Mono',monospace;margin-top:3px">
-          ⚠ La raison doit contenir au moins 5 caractères
+          âš  La raison doit contenir au moins 5 caractÃ¨res
         </div>
       </div>
 
       <!-- Warning -->
       <div style="background:rgba(212,43,43,0.08);border:1px solid rgba(212,43,43,0.25);
                   border-radius:6px;padding:.6rem .75rem;font-size:11px;color:var(--muted)">
-        ⚠️ Le document passera au statut
-        <strong style="color:var(--red)">ANNULÉ</strong>.
-        Il restera visible dans les archives pour la traçabilité ISO 9001.
-        Le numéro de document ne sera
-        <strong style="color:var(--text)">jamais réutilisé</strong>.
+        âš ï¸ Le document passera au statut
+        <strong style="color:var(--red)">ANNULÃ‰</strong>.
+        Il restera visible dans les archives pour la traÃ§abilitÃ© ISO 9001.
+        Le numÃ©ro de document ne sera
+        <strong style="color:var(--text)">jamais rÃ©utilisÃ©</strong>.
       </div>
     </div>
 
@@ -2373,7 +2384,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
       <button class="btn" id="cancel-confirm-btn"
         style="background:var(--accent);border-color:var(--accent);opacity:.5;cursor:not-allowed"
         onclick="confirmCancel()" disabled>
-        ✕ Confirmer l'annulation
+        âœ• Confirmer l'annulation
       </button>
     </div>
   </div>
@@ -2381,44 +2392,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=8"></script>
-<script src="/admin/js/global-search.js?v=8"></script>
-<script src="/admin/js/datatable.js?v=8"></script>
-<script src="/admin/js/phase1-enhancements.js?v=8"></script>
-<script src="/admin/js/filterBar.js?v=8"></script>
-<script src="/admin/js/filterConfigs.js?v=8"></script>
-<script src="/admin/js/cancel.js?v=8"></script>
-<script src="/admin/js/dashboard.js?v=8"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=8"></script>
-<script src="/admin/js/of.js?v=8"></script>
-<script src="/admin/js/materials.js?v=8"></script>
-<script src="/admin/js/inventory.js?v=8"></script>
-<script src="/admin/js/operators.js?v=8"></script>
-<script src="/admin/js/products.js?v=8"></script>
-<script src="/admin/js/clients.js?v=8"></script>
-<script src="/admin/js/bl.js?v=8"></script>
-<script src="/admin/js/achats.js?v=8"></script>
-<script src="/admin/js/dossier.js?v=8"></script>
-<script src="/admin/js/qualite.js?v=8"></script>
-<script src="/admin/js/nc.js?v=8"></script>
-<script src="/admin/js/machines.js?v=8"></script>
-<script src="/admin/js/maintenance.js?v=8"></script>
-<script src="/admin/js/planning.js?v=8"></script>
-<script src="/admin/js/fournisseurs.js?v=8"></script>
-<script src="/admin/js/tresorerie.js?v=8"></script>
-<script src="/admin/js/users.js?v=8"></script>
-<script src="/admin/js/operation_types.js?v=8"></script>
-<script src="/admin/js/settings.js?v=8"></script>
-<script src="/admin/js/reports.js?v=8"></script>
-<script src="/admin/js/activity-logs.js?v=8"></script>
-<script src="/admin/js/monitor.js?v=8"></script>
-<script src="/admin/js/notifications.js?v=8"></script>
-<script src="/admin/js/export.js?v=8"></script>
-<script src="/admin/js/calendar.js?v=8"></script>
-<script src="/admin/js/activity_enhanced.js?v=8"></script>
-<script src="/admin/js/operator_dashboard.js?v=8"></script>
-<script src="/admin/js/analytics.js?v=8"></script>
-<script src="/admin/js/filterSetup.js?v=8"></script>
+<script src="/admin/js/core.js?v=9"></script>
+<script src="/admin/js/global-search.js?v=9"></script>
+<script src="/admin/js/datatable.js?v=9"></script>
+<script src="/admin/js/phase1-enhancements.js?v=9"></script>
+<script src="/admin/js/filterBar.js?v=9"></script>
+<script src="/admin/js/filterConfigs.js?v=9"></script>
+<script src="/admin/js/cancel.js?v=9"></script>
+<script src="/admin/js/dashboard.js?v=9"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=9"></script>
+<script src="/admin/js/of.js?v=9"></script>
+<script src="/admin/js/materials.js?v=9"></script>
+<script src="/admin/js/inventory.js?v=9"></script>
+<script src="/admin/js/operators.js?v=9"></script>
+<script src="/admin/js/products.js?v=9"></script>
+<script src="/admin/js/clients.js?v=9"></script>
+<script src="/admin/js/bl.js?v=9"></script>
+<script src="/admin/js/achats.js?v=9"></script>
+<script src="/admin/js/dossier.js?v=9"></script>
+<script src="/admin/js/qualite.js?v=9"></script>
+<script src="/admin/js/nc.js?v=9"></script>
+<script src="/admin/js/machines.js?v=9"></script>
+<script src="/admin/js/maintenance.js?v=9"></script>
+<script src="/admin/js/planning.js?v=9"></script>
+<script src="/admin/js/fournisseurs.js?v=9"></script>
+<script src="/admin/js/tresorerie.js?v=9"></script>
+<script src="/admin/js/users.js?v=9"></script>
+<script src="/admin/js/operation_types.js?v=9"></script>
+<script src="/admin/js/settings.js?v=9"></script>
+<script src="/admin/js/reports.js?v=9"></script>
+<script src="/admin/js/activity-logs.js?v=9"></script>
+<script src="/admin/js/monitor.js?v=9"></script>
+<script src="/admin/js/notifications.js?v=9"></script>
+<script src="/admin/js/export.js?v=9"></script>
+<script src="/admin/js/calendar.js?v=9"></script>
+<script src="/admin/js/activity_enhanced.js?v=9"></script>
+<script src="/admin/js/operator_dashboard.js?v=9"></script>
+<script src="/admin/js/analytics.js?v=9"></script>
+<script src="/admin/js/filterSetup.js?v=9"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,
@@ -2452,11 +2463,11 @@ window.pageLoaders = {
   'operator-dashboard':    loadOperatorDashboard,
 };
 
-// ── Auth guard — runs once on page load ───────────────────
+// â”€â”€ Auth guard â€” runs once on page load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 (function authGuard() {
   const token = localStorage.getItem('token');
 
-  // No token at all → go to login
+  // No token at all â†’ go to login
   if (!token) {
     window.location.href = '/';
     return;
@@ -2470,7 +2481,7 @@ window.pageLoaders = {
       payload = JSON.parse(atob(parts[1]));
     }
   } catch(e) {
-    // Malformed token — clear and redirect
+    // Malformed token â€” clear and redirect
     localStorage.removeItem('token');
     window.location.href = '/';
     return;

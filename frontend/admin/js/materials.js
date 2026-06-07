@@ -163,6 +163,27 @@ async function _bulkDeleteMats(rows) {
   } catch(e) { toast(e.message, 'err'); }
 }
 
+function _renderMaterialsKPIs(mats) {
+  const el = $('mats-kpis');
+  if (!el) return;
+  const total = mats.length;
+  const critique = mats.filter(m => parseFloat(m.stock_actuel) <= parseFloat(m.stock_minimum) && parseFloat(m.stock_minimum) > 0).length;
+  const atRisk   = mats.filter(m => parseFloat(m.stock_actuel) < parseFloat(m.stock_minimum) * 1.5 && parseFloat(m.stock_actuel) > parseFloat(m.stock_minimum)).length;
+  const valeur   = mats.reduce((s, m) => s + parseFloat(m.stock_actuel||0) * parseFloat(m.wac||m.prix_unitaire||0), 0);
+  const fmtTND   = v => parseFloat(v).toLocaleString('fr-TN',{minimumFractionDigits:3,maximumFractionDigits:3});
+  const kpis = [
+    { label:'Valeur stock total', value: fmtTND(valeur)+' TND', icon:'💰', color:'var(--accent)' },
+    { label:'Matériaux actifs', value: total, icon:'📦', color:'var(--text)' },
+    { label:'Stock critique', value: critique, icon:'🔴', color: critique > 0 ? 'var(--red)' : 'var(--green)' },
+    { label:'Stock à risque', value: atRisk, icon:'⚠', color: atRisk > 0 ? 'var(--yellow,#f59e0b)' : 'var(--green)' },
+  ];
+  el.innerHTML = kpis.map(k => `<div class="kpi-card" style="min-width:130px">
+    <div class="kpi-icon">${k.icon}</div>
+    <div class="kpi-value" style="color:${k.color}">${k.value}</div>
+    <div class="kpi-label">${k.label}</div>
+  </div>`).join('');
+}
+
 // ── Load ──────────────────────────────────────────────────
 
 async function loadMaterials(filterParams = '') {
@@ -184,6 +205,7 @@ async function loadMaterials(filterParams = '') {
     _initMatsTables();
     _matsDT.render(mats);
     _mvtsDT.render(mvts || []);
+    _renderMaterialsKPIs(mats);
 
     // Populate form selects
     const fourOpts = '<option value="">— Aucun —</option>' +
