@@ -1,4 +1,6 @@
 // ── analytics.js — SOFEM MES v6.0 ────────────────────────
+let _anpChart = null, _anqChart = null;
+function _anCssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 
 // ══════════════════════════════════════════════════════════
 // HELPERS — use existing design system classes
@@ -166,17 +168,44 @@ async function loadAnalyticsProduction() {
       anKpiCard('En retard',       retards,  'Délai dépassé', retards>0?'':'g') +
       anKpiCard('Taux complétion', taux+'%', 'Cumulé 12 mois', taux>=75?'g':taux>=50?'a':'');
 
-    // Chart par mois
+    // Chart par mois — Chart.js grouped bar (total vs terminés)
     if ($('anp-chart')) {
       const data = d.par_mois||[];
       if (!data.length) {
         $('anp-chart').innerHTML = '<div class="empty">Aucune donnée</div>';
+      } else if (typeof Chart !== 'undefined') {
+        $('anp-chart').innerHTML = '';
+        const canvas = document.createElement('canvas');
+        $('anp-chart').appendChild(canvas);
+        if (_anpChart) { _anpChart.destroy(); _anpChart = null; }
+        const text = _anCssVar('--text')||'#e5e7eb', muted = _anCssVar('--muted')||'#6b7280';
+        const bdr = _anCssVar('--border')||'#1f2937', red = _anCssVar('--red')||'#d42b2b', grn = _anCssVar('--green')||'#22c55e';
+        _anpChart = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: data.map(m=>(m.mois_label||'').slice(0,7)),
+            datasets: [
+              { label:'Total', data: data.map(m=>parseInt(m.total||0)), backgroundColor: red+'70', borderRadius:3, borderSkipped:false },
+              { label:'Terminés', data: data.map(m=>parseInt(m.completes||0)), backgroundColor: grn, borderRadius:3, borderSkipped:false }
+            ]
+          },
+          options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins: {
+              legend: { labels:{ color:text, font:{family:"'IBM Plex Mono',monospace",size:9}, boxWidth:10 } },
+              tooltip: { callbacks:{ label: ctx=>` ${ctx.dataset.label}: ${ctx.raw} OFs` } }
+            },
+            scales: {
+              x: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8}} },
+              y: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8},stepSize:1}, beginAtZero:true }
+            }
+          }
+        });
       } else {
         const maxV = Math.max(...data.map(m=>parseInt(m.total||0)),1);
         $('anp-chart').innerHTML = data.map((m,i,arr)=>{
           const isCur = i===arr.length-1;
-          const tooltip = `${m.mois_label}: ${m.total} OFs, ${m.completes} terminés`;
-          return anChartBar((m.mois_label||'').slice(0,4), parseInt(m.total||0), maxV, isCur, 'var(--red)', tooltip);
+          return anChartBar((m.mois_label||'').slice(0,4), parseInt(m.total||0), maxV, isCur, 'var(--red)', `${m.mois_label}: ${m.total} OFs, ${m.completes} terminés`);
         }).join('');
       }
     }
@@ -494,11 +523,43 @@ async function loadAnalyticsQualite() {
       anKpiCard('NCs critiques',    nc_kpis.critiques||0,  'Priorité urgente', (nc_kpis.critiques||0)>0?'':'g') +
       anKpiCard('Pièces rebutées',  kpis.total_rebut||0,   'Total cumulé',     (kpis.total_rebut||0)>0?'a':'g');
 
-    // Chart taux conformité par mois
+    // Chart taux conformité par mois — Chart.js line chart
     if ($('anq-chart')) {
       const data = d.par_mois||[];
       if (!data.length) {
         $('anq-chart').innerHTML = '<div class="empty">Aucun contrôle enregistré</div>';
+      } else if (typeof Chart !== 'undefined') {
+        $('anq-chart').innerHTML = '';
+        const canvas = document.createElement('canvas');
+        $('anq-chart').appendChild(canvas);
+        if (_anqChart) { _anqChart.destroy(); _anqChart = null; }
+        const muted = _anCssVar('--muted')||'#6b7280', bdr = _anCssVar('--border')||'#1f2937';
+        const grn = _anCssVar('--green')||'#22c55e', acc = _anCssVar('--accent')||'#f59e0b', red = _anCssVar('--red')||'#d42b2b';
+        const vals = data.map(m=>parseFloat(m.taux||0));
+        const ptColors = vals.map(v=>v>=95?grn:v>=85?acc:red);
+        _anqChart = new Chart(canvas, {
+          type: 'line',
+          data: {
+            labels: data.map(m=>(m.mois_label||'').slice(0,7)),
+            datasets: [{
+              label:'Conformité %', data:vals,
+              borderColor:grn, backgroundColor:grn+'18', borderWidth:2,
+              pointBackgroundColor:ptColors, pointBorderColor:ptColors, pointRadius:4,
+              fill:true, tension:0.3
+            }]
+          },
+          options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins: {
+              legend:{display:false},
+              tooltip:{ callbacks:{ label: ctx=>` ${ctx.raw}% conformité` } }
+            },
+            scales: {
+              x: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8}} },
+              y: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8},callback:v=>v+'%'}, min:0, max:100 }
+            }
+          }
+        });
       } else {
         $('anq-chart').innerHTML = data.map((m,i,arr)=>{
           const isCur = i===arr.length-1;
