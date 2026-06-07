@@ -15,7 +15,10 @@ function _initClientsDT() {
         key: 'nom', label: 'Nom', sortable: true,
         render: c => {
           const pCount = Object.keys(c.parametres_custom || {}).length;
-          return `<strong>${c.nom}</strong>${pCount > 0
+          const alerteBadge = c.alerte_paiement
+            ? `<span title="${(c.alerte_paiement_motif||'Paiement restreint').replace(/"/g,'&quot;')}" style="margin-left:5px;font-size:9px;background:var(--red);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle;cursor:default">ESPECES</span>`
+            : '';
+          return `<strong>${c.nom}</strong>${alerteBadge}${pCount > 0
             ? `<span title="${pCount} paramètre(s)" style="margin-left:5px;font-size:9px;background:var(--accent);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle">${pCount}p</span>`
             : ''}`;
         }
@@ -71,10 +74,18 @@ function _initClientsDT() {
               c.telephone ? `<div style="font-size:11px;margin-bottom:4px">📞 ${c.telephone}</div>` : '',
               c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${c.adresse}</div>` : '',
               (c.ville||c.pays) ? `<div style="font-size:11px;margin-bottom:4px;color:var(--muted)">${[c.ville,c.pays].filter(Boolean).join(', ')}</div>` : '',
-              c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">💳 ${c.mode_reglement}</div>` : '',
+              c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">&#x1F4B3; ${c.mode_reglement}</div>` : '',
               c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${c.notes}</div>` : '',
             ].join('') || '<span style="font-size:11px;color:var(--muted)">—</span>'}
           </div>
+          ${c.alerte_paiement ? `
+          <div style="grid-column:1/-1;background:rgba(220,50,50,.08);border:1px solid var(--red);border-radius:6px;padding:.6rem .8rem;display:flex;align-items:flex-start;gap:.6rem">
+            <span style="font-size:16px;line-height:1">&#9888;</span>
+            <div>
+              <div style="font-size:11px;font-weight:700;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">Especes uniquement</div>
+              ${c.alerte_paiement_motif ? `<div style="font-size:10px;color:var(--red);margin-top:2px;opacity:.85">${c.alerte_paiement_motif}</div>` : ''}
+            </div>
+          </div>` : ''}
           ${paramEntries.length > 0 ? `
           <div>
             <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${paramEntries.length})</div>
@@ -166,6 +177,25 @@ async function loadClients(queryString = '') {
   } finally {
     _clientsLoadingInProgress = false;
   }
+}
+
+// ── Restriction paiement UI ────────────────────────────────
+
+function toggleClientAlerte() {
+  const body = document.getElementById('client-alerte-body');
+  const icon = document.getElementById('client-alerte-toggle-icon');
+  if (!body) return;
+  const open = body.style.display === 'none';
+  body.style.display = open ? 'block' : 'none';
+  icon.innerHTML = open ? '&#9662;' : '&#9656;';
+}
+
+function onClientAlerteChange() {
+  const checked = document.getElementById('client-alerte-check')?.checked;
+  const motifWrap = document.getElementById('client-alerte-motif-wrap');
+  const badge = document.getElementById('client-alerte-badge');
+  if (motifWrap) motifWrap.style.display = checked ? 'block' : 'none';
+  if (badge) badge.style.display = checked ? 'inline-block' : 'none';
 }
 
 // ── Custom params UI ───────────────────────────────────────
@@ -311,6 +341,8 @@ async function saveClient() {
     mode_reglement:   $('client-reglement').value        || null,
     actif:            $('client-status')?.value === 'true',
     parametres_custom: params,
+    alerte_paiement:       !!document.getElementById('client-alerte-check')?.checked,
+    alerte_paiement_motif: document.getElementById('client-alerte-motif')?.value.trim() || null,
   };
 
   try {
@@ -363,6 +395,21 @@ async function editClient(id) {
     if (paramsBody) { paramsBody.style.display = hasParams ? 'block' : 'none'; }
     if (paramsIcon) { paramsIcon.textContent    = hasParams ? '▼' : '▶'; }
 
+    // Alerte paiement
+    const alerteCheck = document.getElementById('client-alerte-check');
+    const alerteMotif = document.getElementById('client-alerte-motif');
+    const alerteBody  = document.getElementById('client-alerte-body');
+    const alerteIcon  = document.getElementById('client-alerte-toggle-icon');
+    const alerteBadge = document.getElementById('client-alerte-badge');
+    if (alerteCheck) alerteCheck.checked = !!c.alerte_paiement;
+    if (alerteMotif) alerteMotif.value   = c.alerte_paiement_motif || '';
+    const alerteOpen = !!c.alerte_paiement;
+    if (alerteBody)  alerteBody.style.display = alerteOpen ? 'block' : 'none';
+    if (alerteIcon)  alerteIcon.innerHTML     = alerteOpen ? '&#9662;' : '&#9656;';
+    if (alerteBadge) alerteBadge.style.display = alerteOpen ? 'inline-block' : 'none';
+    const alerteMotifWrap = document.getElementById('client-alerte-motif-wrap');
+    if (alerteMotifWrap) alerteMotifWrap.style.display = alerteOpen ? 'block' : 'none';
+
     // Files — always open section when editing so the list is immediately visible
     const filesBody = document.getElementById('client-files-body');
     const filesIcon = document.getElementById('client-files-toggle-icon');
@@ -397,6 +444,20 @@ async function newClient() {
   const fileList = document.getElementById('client-files-list');
   if (fileList) fileList.innerHTML = '<div style="font-size:10px;color:var(--muted)">Enregistrez d\'abord le client pour pouvoir joindre des fichiers.</div>';
 
+  // Reset alerte paiement section
+  const alerteCheck2 = document.getElementById('client-alerte-check');
+  const alerteMotif2 = document.getElementById('client-alerte-motif');
+  if (alerteCheck2) alerteCheck2.checked = false;
+  if (alerteMotif2) alerteMotif2.value   = '';
+  const alerteBody2 = document.getElementById('client-alerte-body');
+  const alerteIcon2 = document.getElementById('client-alerte-toggle-icon');
+  const alerteBadge2 = document.getElementById('client-alerte-badge');
+  const alerteMotifWrap2 = document.getElementById('client-alerte-motif-wrap');
+  if (alerteBody2)     alerteBody2.style.display     = 'none';
+  if (alerteIcon2)     alerteIcon2.innerHTML          = '&#9656;';
+  if (alerteBadge2)    alerteBadge2.style.display     = 'none';
+  if (alerteMotifWrap2) alerteMotifWrap2.style.display = 'none';
+
   // Close sections
   ['client-params-body','client-files-body'].forEach(id => {
     const el = document.getElementById(id);
@@ -404,8 +465,8 @@ async function newClient() {
   });
   const pi = document.getElementById('client-params-toggle-icon');
   const fi = document.getElementById('client-files-toggle-icon');
-  if (pi) pi.textContent = '▶';
-  if (fi) fi.textContent = '▶';
+  if (pi) pi.innerHTML = '&#9656;';
+  if (fi) fi.innerHTML = '&#9656;';
 
   openModal('m-client');
 }

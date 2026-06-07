@@ -25,6 +25,8 @@ def _migrate(db):
     exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS pays VARCHAR(50) DEFAULT 'Tunisie'")
     exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS mode_reglement VARCHAR(50)")
     exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS parametres_custom JSONB DEFAULT '{}'")
+    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS alerte_paiement BOOLEAN DEFAULT FALSE")
+    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS alerte_paiement_motif TEXT")
     exe(db, """
         CREATE TABLE IF NOT EXISTS client_files (
             id            SERIAL PRIMARY KEY,

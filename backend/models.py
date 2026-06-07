@@ -90,6 +90,8 @@ class ClientUpdate(BaseModel):
     notes: Optional[str] = None
     parametres_custom: Optional[Dict] = None
     actif: Optional[bool] = None
+    alerte_paiement: Optional[bool] = None
+    alerte_paiement_motif: Optional[str] = None
 
 class ClientFileCreate(BaseModel):
     filename: str

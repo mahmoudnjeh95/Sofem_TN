@@ -372,8 +372,18 @@ async function openOFModal() {
   $('of-prod').innerHTML = (prods||[]).map(p =>
     `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}'>${p.code} — ${p.nom}</option>`
   ).join('');
+  window._clientsAlertCache = {};
+  (clients||[]).forEach(c => {
+    if (c.alerte_paiement) window._clientsAlertCache[c.id] = c.alerte_paiement_motif || '';
+  });
   $('of-client').innerHTML = '<option value="">— Aucun client —</option>' +
-    (clients||[]).map(c => `<option value="${c.id}">${c.nom} (${c.code})</option>`).join('');
+    (clients||[]).map(c => {
+      const alerte = c.alerte_paiement ? ` data-alerte="1" data-motif="${(c.alerte_paiement_motif||'').replace(/"/g,'&quot;')}"` : '';
+      return `<option value="${c.id}"${alerte}>${c.nom} (${c.code})</option>`;
+    }).join('');
+  // Reset any previous alert banner
+  const alertDiv = document.getElementById('of-client-alert');
+  if (alertDiv) { alertDiv.style.display = 'none'; alertDiv.innerHTML = ''; }
   $('of-chef').innerHTML = '<option value="">— Non assigné —</option>' +
     (chefs?.length
       ? chefs.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('')
@@ -390,6 +400,25 @@ async function openOFModal() {
   renderOFOpsBuilder();
   onOFProductChange();
   openModal('m-of');
+}
+
+function checkClientPaymentAlert(clientId) {
+  const alertDiv = document.getElementById('of-client-alert');
+  if (!alertDiv) return;
+  if (!clientId) { alertDiv.style.display = 'none'; alertDiv.innerHTML = ''; return; }
+  const sel = document.getElementById('of-client');
+  const opt = sel?.querySelector(`option[value="${clientId}"]`);
+  if (!opt || !opt.dataset.alerte) { alertDiv.style.display = 'none'; alertDiv.innerHTML = ''; return; }
+  const motif = opt.dataset.motif || '';
+  alertDiv.style.display = 'block';
+  alertDiv.innerHTML = `
+    <div style="display:flex;align-items:flex-start;gap:.6rem;background:rgba(220,50,50,.10);border:1.5px solid var(--red);border-radius:6px;padding:.6rem .8rem">
+      <span style="font-size:18px;line-height:1.2">&#9888;</span>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">Ce client doit payer en especes</div>
+        ${motif ? `<div style="font-size:11px;color:var(--red);margin-top:3px;opacity:.85">${motif}</div>` : ''}
+      </div>
+    </div>`;
 }
 
 function onOFProductChange() {
