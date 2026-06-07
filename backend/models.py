@@ -342,6 +342,8 @@ class FournisseurCreate(BaseModel):
     ville: Optional[str]=None; pays: str="Tunisie"
     matricule_fiscal: Optional[str]=None; statut: str="ACTIF"
     notes: Optional[str]=None
+    mode_reglement: Optional[str]=None
+    parametres_custom: Optional[Dict]={}
 
 class FournisseurUpdate(BaseModel):
     nom: Optional[str]=None; contact: Optional[str]=None
@@ -349,6 +351,13 @@ class FournisseurUpdate(BaseModel):
     adresse: Optional[str]=None; ville: Optional[str]=None
     pays: Optional[str]=None; matricule_fiscal: Optional[str]=None
     statut: Optional[str]=None; notes: Optional[str]=None
+    mode_reglement: Optional[str]=None
+    parametres_custom: Optional[Dict]=None
+
+class FournisseurFileCreate(BaseModel):
+    filename: str
+    content_type: str
+    file_data: str  # base64-encoded
 
 # ── QUALITÉ ───────────────────────────────────────────────
 class CQCreate(BaseModel):

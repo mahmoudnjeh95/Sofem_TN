@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=10">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=10">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=10">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=10">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=10">
+<link rel="stylesheet" href="/admin/css/app.css?v=11">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=11">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=11">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=11">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=11">
 
 </head>
 <body>
@@ -2274,42 +2274,118 @@
 </div>
 
 <div class="overlay" id="modal-fournisseur">
-  <div class="modal" style="max-width:560px;width:97vw;max-height:90vh;overflow-y:auto">
+  <div class="modal" style="max-width:600px;width:97vw;max-height:92vh;overflow-y:auto">
     <div class="modal-h">
-      <div class="modal-title">NOUVEAU FOURNISSEUR</div>
-      <button class="x" onclick="closeModal('modal-fournisseur')">✕</button>
+      <div class="modal-title" id="fourn-modal-title">NOUVEAU FOURNISSEUR</div>
+      <button class="x" onclick="closeFournisseurModal()">✕</button>
     </div>
     <div class="modal-b">
-      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
+      <input type="hidden" id="f-edit-id">
+
+      <!-- Code preview -->
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem">
         <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
         <div id="fourn-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">FOURN-XXX</div>
       </div>
-      <div class="fg"><label>Raison Sociale *</label>
-        <input id="f-nom" placeholder="Ex: Aciers du Nord SARL"></div>
+
+      <!-- Nom + MF -->
       <div class="row2">
-        <div class="fg"><label>Contact</label>
+        <div class="fg"><label>Raison Sociale *</label>
+          <input id="f-nom" placeholder="Ex: Aciers du Nord SARL"></div>
+        <div class="fg"><label>Matricule Fiscal</label>
+          <input id="f-mf" placeholder="XXXXXXXX/X/X/XXX"></div>
+      </div>
+
+      <!-- Contact + Téléphone -->
+      <div class="row2">
+        <div class="fg"><label>Personne de Contact</label>
           <input id="f-contact" placeholder="Nom du responsable"></div>
         <div class="fg"><label>Téléphone</label>
           <input id="f-tel" placeholder="+216 7X XXX XXX"></div>
       </div>
+
+      <!-- Email + Mode règlement -->
       <div class="row2">
         <div class="fg"><label>Email</label>
           <input id="f-email" type="email" placeholder="contact@fournisseur.tn"></div>
-        <div class="fg"><label>Matricule Fiscal</label>
-          <input id="f-mf" placeholder="XXXXXXXX/X/X/XXX"></div>
+        <div class="fg"><label>Mode de Règlement</label>
+          <select id="f-reglement" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="">— Sélectionner —</option>
+            <option value="Espèces">Espèces</option>
+            <option value="Chèque">Chèque</option>
+            <option value="Lettre de change">Lettre de change</option>
+            <option value="Virement">Virement</option>
+            <option value="Traite">Traite</option>
+            <option value="Autre">Autre</option>
+          </select></div>
       </div>
+
+      <!-- Ville + Pays -->
       <div class="row2">
         <div class="fg"><label>Ville</label>
           <input id="f-ville" value="Sfax"></div>
         <div class="fg"><label>Pays</label>
           <input id="f-pays" value="Tunisie"></div>
       </div>
-      <div class="fg"><label>Adresse</label>
-        <textarea id="f-adresse" rows="2"></textarea></div>
+
+      <!-- Adresse + Statut/Notes -->
+      <div class="row2">
+        <div class="fg"><label>Adresse</label>
+          <textarea id="f-adresse" rows="2"></textarea></div>
+        <div class="fg">
+          <label>Statut</label>
+          <select id="f-statut" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="ACTIF">Actif</option>
+            <option value="INACTIF">Inactif</option>
+            <option value="BLACKLISTE">Blacklisté</option>
+          </select>
+          <label style="margin-top:.5rem">Notes</label>
+          <textarea id="f-notes" rows="2"></textarea>
+        </div>
+      </div>
+
+      <!-- Paramètres personnalisés -->
+      <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
+             onclick="toggleFournisseurParams()">
+          <span id="fourn-params-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Paramètres Personnalisés</span>
+          <span id="fourn-params-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+        </div>
+        <div id="fourn-params-body" style="display:none;padding:.5rem .75rem">
+          <div id="fourn-params-list"></div>
+          <button type="button" class="btn btn-ghost" style="margin-top:.5rem;font-size:11px"
+                  onclick="addFournisseurParam()">+ Ajouter paramètre</button>
+        </div>
+      </div>
+
+      <!-- Pièces jointes -->
+      <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
+             onclick="toggleFournisseurFiles()">
+          <span id="fourn-files-label" style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Pièces Jointes</span>
+          <span id="fourn-files-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+        </div>
+        <div id="fourn-files-body" style="display:none;padding:.5rem .75rem">
+          <div id="fourn-files-list" style="margin-bottom:.5rem"></div>
+          <label id="fourn-drop-zone"
+            style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;
+                   border:2px dashed var(--border);border-radius:6px;padding:1rem;cursor:pointer;
+                   transition:border-color .15s;font-size:11px;color:var(--muted);text-align:center"
+            ondragover="event.preventDefault();this.style.borderColor='var(--accent)'"
+            ondragleave="this.style.borderColor='var(--border)'"
+            ondrop="handleFournisseurFileDrop(event)">
+            <span style="font-size:20px">📎</span>
+            <span>Glisser-déposer ou cliquer pour ajouter<br><span style="font-size:9px">PDF, JPG, PNG, TIFF — max 5 Mo</span></span>
+            <input type="file" id="fourn-file-input" style="display:none" multiple
+                   accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.tiff,.tif"
+                   onchange="handleFournisseurFileSelect(this)">
+          </label>
+        </div>
+      </div>
     </div>
     <div class="modal-f">
-      <button class="btn btn-ghost" onclick="closeModal('modal-fournisseur')">Annuler</button>
-      <button class="btn" onclick="saveFournisseur()">Enregistrer</button>
+      <button class="btn btn-ghost" onclick="closeFournisseurModal()">Annuler</button>
+      <button class="btn" id="fourn-save-btn" onclick="saveFournisseur()">Enregistrer</button>
     </div>
   </div>
 </div>
@@ -2385,44 +2461,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=10"></script>
-<script src="/admin/js/global-search.js?v=10"></script>
-<script src="/admin/js/datatable.js?v=10"></script>
-<script src="/admin/js/phase1-enhancements.js?v=10"></script>
-<script src="/admin/js/filterBar.js?v=10"></script>
-<script src="/admin/js/filterConfigs.js?v=10"></script>
-<script src="/admin/js/cancel.js?v=10"></script>
-<script src="/admin/js/dashboard.js?v=10"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=10"></script>
-<script src="/admin/js/of.js?v=10"></script>
-<script src="/admin/js/materials.js?v=10"></script>
-<script src="/admin/js/inventory.js?v=10"></script>
-<script src="/admin/js/operators.js?v=10"></script>
-<script src="/admin/js/products.js?v=10"></script>
-<script src="/admin/js/clients.js?v=10"></script>
-<script src="/admin/js/bl.js?v=10"></script>
-<script src="/admin/js/achats.js?v=10"></script>
-<script src="/admin/js/dossier.js?v=10"></script>
-<script src="/admin/js/qualite.js?v=10"></script>
-<script src="/admin/js/nc.js?v=10"></script>
-<script src="/admin/js/machines.js?v=10"></script>
-<script src="/admin/js/maintenance.js?v=10"></script>
-<script src="/admin/js/planning.js?v=10"></script>
-<script src="/admin/js/fournisseurs.js?v=10"></script>
-<script src="/admin/js/tresorerie.js?v=10"></script>
-<script src="/admin/js/users.js?v=10"></script>
-<script src="/admin/js/operation_types.js?v=10"></script>
-<script src="/admin/js/settings.js?v=10"></script>
-<script src="/admin/js/reports.js?v=10"></script>
-<script src="/admin/js/activity-logs.js?v=10"></script>
-<script src="/admin/js/monitor.js?v=10"></script>
-<script src="/admin/js/notifications.js?v=10"></script>
-<script src="/admin/js/export.js?v=10"></script>
-<script src="/admin/js/calendar.js?v=10"></script>
-<script src="/admin/js/activity_enhanced.js?v=10"></script>
-<script src="/admin/js/operator_dashboard.js?v=10"></script>
-<script src="/admin/js/analytics.js?v=10"></script>
-<script src="/admin/js/filterSetup.js?v=10"></script>
+<script src="/admin/js/core.js?v=11"></script>
+<script src="/admin/js/global-search.js?v=11"></script>
+<script src="/admin/js/datatable.js?v=11"></script>
+<script src="/admin/js/phase1-enhancements.js?v=11"></script>
+<script src="/admin/js/filterBar.js?v=11"></script>
+<script src="/admin/js/filterConfigs.js?v=11"></script>
+<script src="/admin/js/cancel.js?v=11"></script>
+<script src="/admin/js/dashboard.js?v=11"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=11"></script>
+<script src="/admin/js/of.js?v=11"></script>
+<script src="/admin/js/materials.js?v=11"></script>
+<script src="/admin/js/inventory.js?v=11"></script>
+<script src="/admin/js/operators.js?v=11"></script>
+<script src="/admin/js/products.js?v=11"></script>
+<script src="/admin/js/clients.js?v=11"></script>
+<script src="/admin/js/bl.js?v=11"></script>
+<script src="/admin/js/achats.js?v=11"></script>
+<script src="/admin/js/dossier.js?v=11"></script>
+<script src="/admin/js/qualite.js?v=11"></script>
+<script src="/admin/js/nc.js?v=11"></script>
+<script src="/admin/js/machines.js?v=11"></script>
+<script src="/admin/js/maintenance.js?v=11"></script>
+<script src="/admin/js/planning.js?v=11"></script>
+<script src="/admin/js/fournisseurs.js?v=11"></script>
+<script src="/admin/js/tresorerie.js?v=11"></script>
+<script src="/admin/js/users.js?v=11"></script>
+<script src="/admin/js/operation_types.js?v=11"></script>
+<script src="/admin/js/settings.js?v=11"></script>
+<script src="/admin/js/reports.js?v=11"></script>
+<script src="/admin/js/activity-logs.js?v=11"></script>
+<script src="/admin/js/monitor.js?v=11"></script>
+<script src="/admin/js/notifications.js?v=11"></script>
+<script src="/admin/js/export.js?v=11"></script>
+<script src="/admin/js/calendar.js?v=11"></script>
+<script src="/admin/js/activity_enhanced.js?v=11"></script>
+<script src="/admin/js/operator_dashboard.js?v=11"></script>
+<script src="/admin/js/analytics.js?v=11"></script>
+<script src="/admin/js/filterSetup.js?v=11"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,
