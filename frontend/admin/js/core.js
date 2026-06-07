@@ -34,14 +34,25 @@ async function api(path, method = 'GET', body = null) {
   return res.json();
 }
 
-// Toast
-function toast(msg, type = 'ok') {
+// Toast — stacking container-based
+function _getToastContainer() {
+  let c = document.getElementById('toast-container');
+  if (!c) {
+    c = document.createElement('div');
+    c.id = 'toast-container';
+    c.className = 'toast-container';
+    document.body.appendChild(c);
+  }
+  return c;
+}
+
+function toast(msg, type = 'ok', duration = 3500) {
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
-  t.textContent = msg;
-  document.body.appendChild(t);
+  t.innerHTML = `<span class="toast-msg">${msg}</span><span class="toast-x" onclick="this.closest('.toast').remove()">✕</span>`;
+  _getToastContainer().appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, duration);
 }
 
 // Modal
@@ -367,3 +378,59 @@ window.addEventListener('DOMContentLoaded', () => {
     setDensity(density);
   } catch(e) { setDensity('comfortable'); }
 });
+// ── Keyboard shortcuts help (press ?) ─────────────────
+(function() {
+  const SHORTCUTS = [
+    { keys: 'Ctrl+K',  desc: 'Recherche globale' },
+    { keys: 'Ctrl+N',  desc: 'Nouvel OF' },
+    { keys: '?',       desc: 'Aide raccourcis' },
+    { keys: 'ESC',     desc: 'Fermer modal / overlay' },
+    { keys: 'Alt+D',   desc: 'Tableau de bord' },
+  ];
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <div id="shortcuts-overlay" class="gs-overlay" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+        <div class="gs-box" style="max-width:400px">
+          <div class="gs-input-row" style="justify-content:space-between">
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:1px">RACCOURCIS CLAVIER</span>
+            <span class="gs-kbd" style="cursor:pointer" onclick="document.getElementById('shortcuts-overlay').style.display='none'">ESC</span>
+          </div>
+          <div style="padding:.5rem 0">
+            ${SHORTCUTS.map(s => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:.55rem 1.1rem;border-bottom:1px solid var(--border)">
+                <span style="font-size:11px;color:var(--text)">${s.desc}</span>
+                <kbd style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 7px">${s.keys}</kbd>
+              </div>`).join('')}
+          </div>
+          <div class="gs-footer">Appuyez sur <strong>?</strong> pour ouvrir/fermer</div>
+        </div>
+      </div>`;
+    document.body.appendChild(div.firstElementChild);
+  });
+
+  document.addEventListener('keydown', e => {
+    // Shift+/ = ? on most keyboards
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return;
+      const ov = document.getElementById('shortcuts-overlay');
+      if (!ov) return;
+      ov.style.display = ov.style.display === 'none' ? 'flex' : 'none';
+      return;
+    }
+    // Alt+D = dashboard
+    if (e.altKey && e.key === 'd') {
+      e.preventDefault();
+      if (typeof navigate === 'function') navigate('dashboard');
+    }
+    // Ctrl+N = new OF
+    if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+      if (typeof openOFModal === 'function') openOFModal();
+    }
+  });
+})();

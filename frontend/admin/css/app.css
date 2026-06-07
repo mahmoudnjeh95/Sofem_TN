@@ -148,10 +148,17 @@ td{padding:.75rem 1rem;vertical-align:middle}
 .spin{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--red);border-radius:50%;animation:spin .7s linear infinite;margin-right:.75rem}
 @keyframes spin{to{transform:rotate(360deg)}}
 .empty{text-align:center;padding:2rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px}
-.toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:.6rem 1rem;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;z-index:9999;transform:translateY(16px);opacity:0;transition:all .25s;max-width:280px}
-.toast.show{transform:translateY(0);opacity:1}
-.toast.ok{border-color:var(--green);color:var(--green)}
-.toast.err{border-color:var(--red);color:#F87171}
+.toast-container{position:fixed;bottom:1.5rem;right:1.5rem;z-index:9999;display:flex;flex-direction:column-reverse;gap:.4rem;pointer-events:none}
+.toast{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.55rem .9rem;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.5px;transform:translateX(20px);opacity:0;transition:transform .25s ease,opacity .25s ease;max-width:310px;pointer-events:all;display:flex;align-items:center;gap:.5rem;position:relative;overflow:hidden}
+.toast.show{transform:translateX(0);opacity:1}
+.toast::after{content:'';position:absolute;bottom:0;left:0;height:2px;width:100%;transform-origin:left;animation:toast-bar 3.5s linear forwards}
+.toast.ok{border-color:var(--green);color:var(--green)}.toast.ok::after{background:var(--green)}
+.toast.err{border-color:var(--red);color:#F87171}.toast.err::after{background:var(--red)}
+.toast.warn{border-color:var(--accent);color:var(--accent)}.toast.warn::after{background:var(--accent)}
+.toast.info{border-color:var(--blue);color:var(--blue)}.toast.info::after{background:var(--blue)}
+.toast-msg{flex:1}
+.toast-x{cursor:pointer;opacity:.5;font-size:13px;padding:0 2px;line-height:1}.toast-x:hover{opacity:1}
+@keyframes toast-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .footer{background:var(--bg2);border-top:1px solid var(--border);padding:.5rem 2rem;display:flex;align-items:center;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)}
 @media(max-width:1100px){.kpi-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}.sidebar:not(.collapsed){width:160px}table{font-size:12px}tbody tr td{padding:.6rem .8rem}}
