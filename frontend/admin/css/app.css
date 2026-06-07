@@ -58,6 +58,7 @@ body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-ser
 .kpi-val{font-family:'Bebas Neue',sans-serif;font-size:40px;line-height:1;color:#fff}
 .kpi-val.r{color:var(--red)}.kpi-val.g{color:var(--green)}.kpi-val.a{color:var(--accent)}.kpi-val.b{color:var(--blue)}.kpi-val.o{color:#F97316}
 .kpi-det{font-size:9px;color:var(--muted);margin-top:2px}
+.kpi-trend{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:8px;font-weight:700;margin-left:4px;vertical-align:middle}
 .sec{background:var(--bg2);border:1px solid var(--border);border-radius:8px;margin-bottom:1.25rem}
 .sec-h{padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
 .sec-title{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase}

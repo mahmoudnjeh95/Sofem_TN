@@ -124,11 +124,28 @@
     <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
   </div>
   <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production</div></div>
-    <div class="kpi a"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique</div></div>
-    <div class="kpi g"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois</div></div>
-    <div class="kpi b"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis</div></div>
-    <div class="kpi o"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé</div></div>
+    <div class="kpi"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi a"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi g"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi b"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi o"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
+  </div>
+  <div class="grid2" style="margin-top:.75rem;margin-bottom:1.25rem">
+    <div class="sec" style="margin-bottom:0">
+      <div class="sec-h"><div class="sec-title">STATUTS <span class="ac">PRODUCTION</span></div><span id="dash-status-total" style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace"></span></div>
+      <div style="display:flex;justify-content:center;align-items:center;height:180px;padding:.5rem;position:relative">
+        <canvas id="dash-status-chart"></canvas>
+      </div>
+    </div>
+    <div class="sec" style="margin-bottom:0">
+      <div class="sec-h">
+        <div class="sec-title">OF <span class="ac">PAR MOIS</span></div>
+        <span id="chart-taux" style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace"></span>
+      </div>
+      <div style="height:180px;padding:.5rem;position:relative">
+        <canvas id="dash-monthly-chart"></canvas>
+      </div>
+    </div>
   </div>
   <div class="sec">
     <div class="sec-h">
@@ -2280,6 +2297,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 </div>
 
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/core.js"></script>
 <script src="/admin/js/datatable.js"></script>
 <script src="/admin/js/phase1-enhancements.js"></script>

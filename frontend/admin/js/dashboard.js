@@ -1,6 +1,28 @@
-//  ── dashboard.js v6 ──────────────────────────────────────
+//  ── dashboard.js v7 ──────────────────────────────────────
 let _dashOfs = [];
+let _dashStatusChart = null, _dashMonthlyChart = null;
 
+// ── helpers ───────────────────────────────────────────────
+function _cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function _setKpiTrend(id, cur, prev, higherIsBetter) {
+  const el = $(id);
+  if (!el) return;
+  cur = parseFloat(cur) || 0;
+  prev = parseFloat(prev) || 0;
+  if (prev === 0) { el.innerHTML = ''; return; }
+  const diff = cur - prev;
+  if (diff === 0) { el.innerHTML = '<span style="color:var(--muted)">—</span>'; return; }
+  const pct = Math.abs(Math.round(diff / prev * 100));
+  const up = diff > 0;
+  const good = higherIsBetter ? up : !up;
+  const color = good ? 'var(--green)' : 'var(--red)';
+  el.innerHTML = `<span style="color:${color}">${up ? '▲' : '▼'} ${pct}%</span>`;
+}
+
+// ── main load ─────────────────────────────────────────────
 async function loadDashboard() {
   try {
     console.log('[Dashboard] Loading dashboard data...');
@@ -9,15 +31,14 @@ async function loadDashboard() {
       api('/api/of?limit=100').catch(e => { console.error('[OF API] Error:', e); return []; }),
       api('/api/materiaux').catch(e => { console.error('[Materials API] Error:', e); return []; })
     ]);
-    
+
     if (!dash) {
       console.warn('[Dashboard] Dashboard API returned null/empty');
       if ($('dash-ofs')) $('dash-ofs').innerHTML = empty(8);
       if ($('dash-mats')) $('dash-mats').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem">API error loading dashboard</div>';
-      if ($('dash-chart')) $('dash-chart').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem">No dashboard data</div>';
       return;
     }
-    
+
     console.log('[Dashboard] Data loaded successfully', { dash, ofsCount: ofs?.length || 0, matsCount: mats?.length || 0 });
     _dashOfs = ofs || [];
 
@@ -28,7 +49,10 @@ async function loadDashboard() {
     if ($('k-stock'))   $('k-stock').textContent   = dash.alertes_stock  ?? 0;
     if ($('k-retard'))  $('k-retard').textContent  = dash.en_retard      ?? 0;
 
-    // Populate OF selector - show active OFs first
+    // KPI trends — compare vs 8-hour-old snapshot stored in localStorage
+    _applyKpiTrends(dash);
+
+    // Populate OF selector
     const sel = $('pipeline-of-select');
     if (sel && ofs) {
       const sorted = [...ofs].sort((a,b) => {
@@ -39,7 +63,6 @@ async function loadDashboard() {
         sorted.map(o =>
           `<option value="${o.id}">${o.numero} · ${o.produit_nom} · ${sBadgeText(o.statut)}</option>`
         ).join('');
-      // Auto-select first IN_PROGRESS
       const first = sorted.find(o => o.statut === 'IN_PROGRESS');
       if (first) { sel.value = first.id; renderDashPipeline(); }
     }
@@ -59,20 +82,17 @@ async function loadDashboard() {
         </tr>`).join('');
     }
 
-    // Stock — render to dash-mats (correct ID)
+    // Stock material bars
     if (mats && $('dash-mats')) {
       const alerts = mats.filter(m => parseFloat(m.stock_actuel) <= parseFloat(m.stock_minimum));
-      const low    = mats.filter(m => {
-        const pct = m.stock_minimum > 0 ? m.stock_actuel / m.stock_minimum : 1;
-        return pct > 1 && pct < 1.5;
-      });
-      if ($('stock-ct')) $('stock-ct').textContent = alerts.length || '✓';
-      if ($('stock-ct')) $('stock-ct').className = alerts.length ? 'badge b-urgent' : 'badge b-completed';
+      if ($('stock-ct')) {
+        $('stock-ct').textContent = alerts.length || '✓';
+        $('stock-ct').className = alerts.length ? 'badge b-urgent' : 'badge b-completed';
+      }
 
       if (!mats.length) {
         $('dash-mats').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem">Aucun matériau</div>';
       } else {
-        // Show all materials with stock bar, alerts first
         const sorted = [...mats].sort((a,b) => {
           const pa = a.stock_minimum > 0 ? a.stock_actuel/a.stock_minimum : 999;
           const pb = b.stock_minimum > 0 ? b.stock_actuel/b.stock_minimum : 999;
@@ -104,43 +124,162 @@ async function loadDashboard() {
       }
     }
 
-    // OF par mois — improved chart with total count + taux completion
-    if ($('dash-chart')) {
-      const data = dash.graphique || [];
-      if (!data.length) {
-        $('dash-chart').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem;text-align:center">Aucune donnée</div>';
-      } else {
-        const max = Math.max(...data.map(d => d.total), 1);
-        if ($('chart-taux')) $('chart-taux').textContent = `Taux: ${dash.taux_completion ?? 0}%`;
-        $('dash-chart').innerHTML = `
-          <div style="display:flex;align-items:flex-end;gap:6px;height:100%;padding:0 8px">
-            ${data.map((d, i, arr) => {
-              const isCurrent = i === arr.length - 1;
-              const h = Math.max(Math.round(d.total / max * 80), 4);
-              return `<div class="bc" style="position:relative" title="${d.mois}: ${d.total} OF">
-                <div style="position:relative;width:100%;display:flex;flex-direction:column;
-                  align-items:center;justify-content:flex-end;flex:1">
-                  <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;
-                    color:${isCurrent?'var(--text)':'var(--muted)'};margin-bottom:3px;font-weight:${isCurrent?700:400}">${d.total}</span>
-                  <div class="bf${isCurrent?' cur':''}"
-                    style="width:100%;height:${h}%;border-radius:3px 3px 0 0;
-                      background:${isCurrent?'var(--red)':'rgba(212,43,43,0.45)'};
-                      transition:height .6s ease"></div>
-                </div>
-                <div class="bl" style="font-size:8px;color:${isCurrent?'var(--red)':'var(--muted)'};
-                  font-weight:${isCurrent?700:400};margin-top:4px;white-space:nowrap">
-                  ${(d.mois||'').slice(0,6)}
-                </div>
-              </div>`;
-            }).join('')}
-          </div>`;
-      }
-    }
+    // Charts
+    _renderDashCharts(ofs, dash);
 
   } catch(e) { toast('Erreur dashboard: ' + e.message, 'err'); }
 }
 
-// Render pipeline for the selected OF
+// ── KPI trend logic ───────────────────────────────────────
+function _applyKpiTrends(dash) {
+  const SNAPSHOT_KEY = '_dash_kpi_v1';
+  const SNAPSHOT_AGE = 8 * 3600_000; // refresh snapshot every 8 hours
+  let prev = null;
+  try { prev = JSON.parse(localStorage.getItem(SNAPSHOT_KEY)); } catch(_) {}
+
+  const age = prev ? Date.now() - (prev.ts || 0) : Infinity;
+
+  if (prev && age < SNAPSHOT_AGE) {
+    _setKpiTrend('k-actifs-trend',  dash.ordres_actifs,   prev.actifs,   true);
+    _setKpiTrend('k-urgents-trend', dash.urgents,         prev.urgents,  false);
+    _setKpiTrend('k-taux-trend',    dash.taux_completion, prev.taux,     true);
+    _setKpiTrend('k-stock-trend',   dash.alertes_stock,   prev.stock,    false);
+    _setKpiTrend('k-retard-trend',  dash.en_retard,       prev.retard,   false);
+  } else {
+    ['k-actifs-trend','k-urgents-trend','k-taux-trend','k-stock-trend','k-retard-trend']
+      .forEach(id => { const el = $(id); if (el) el.innerHTML = ''; });
+  }
+
+  // Update snapshot only when it's expired (so trends remain stable within the window)
+  if (!prev || age > SNAPSHOT_AGE) {
+    try {
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({
+        actifs: dash.ordres_actifs, urgents: dash.urgents,
+        taux: dash.taux_completion, stock: dash.alertes_stock,
+        retard: dash.en_retard, ts: Date.now()
+      }));
+    } catch(_) {}
+  }
+}
+
+// ── Chart.js charts ───────────────────────────────────────
+function _renderDashCharts(ofs, dash) {
+  if (typeof Chart === 'undefined') return;
+
+  const text    = _cssVar('--text')   || '#e5e7eb';
+  const muted   = _cssVar('--muted')  || '#6b7280';
+  const border  = _cssVar('--border') || '#1f2937';
+  const bg2     = _cssVar('--bg2')    || '#111827';
+  const red     = _cssVar('--red')    || '#d42b2b';
+  const green   = _cssVar('--green')  || '#22c55e';
+  const blue    = _cssVar('--blue')   || '#3b82f6';
+
+  // ── Status doughnut ───────────────────────────────────────
+  const counts = { DRAFT:0, APPROVED:0, IN_PROGRESS:0, COMPLETED:0, CANCELLED:0 };
+  (ofs || []).forEach(o => {
+    const s = o.statut || 'DRAFT';
+    if (s in counts) counts[s]++;
+  });
+
+  const statusLabels = ['Brouillon', 'Approuvé', 'En cours', 'Terminé', 'Annulé'];
+  const statusData   = [counts.DRAFT, counts.APPROVED, counts.IN_PROGRESS, counts.COMPLETED, counts.CANCELLED];
+  const statusColors = ['#6b7280', blue, red, green, '#374151'];
+  const totalOFs     = statusData.reduce((s,v) => s+v, 0);
+
+  if ($('dash-status-total')) $('dash-status-total').textContent = `${totalOFs} OFs`;
+
+  const statusCanvas = $('dash-status-chart');
+  if (statusCanvas) {
+    if (_dashStatusChart) { _dashStatusChart.destroy(); _dashStatusChart = null; }
+    _dashStatusChart = new Chart(statusCanvas, {
+      type: 'doughnut',
+      data: {
+        labels: statusLabels,
+        datasets: [{
+          data: statusData,
+          backgroundColor: statusColors,
+          borderColor: bg2,
+          borderWidth: 2,
+          hoverOffset: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        cutout: '62%',
+        plugins: {
+          legend: {
+            position: 'right',
+            labels: {
+              color: text,
+              font: { family: "'IBM Plex Mono', monospace", size: 9 },
+              boxWidth: 10,
+              padding: 8,
+              filter: item => statusData[item.index] > 0
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: ctx => ` ${ctx.label}: ${ctx.raw} OF${ctx.raw !== 1 ? 's' : ''}`
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // ── Monthly bar chart ─────────────────────────────────────
+  const gData = dash.graphique || [];
+  const monthlyCanvas = $('dash-monthly-chart');
+  if (monthlyCanvas && gData.length) {
+    if (_dashMonthlyChart) { _dashMonthlyChart.destroy(); _dashMonthlyChart = null; }
+
+    const labels = gData.map(d => (d.mois || '').slice(0, 7));
+    const values = gData.map(d => parseInt(d.total || 0));
+    const bgColors = values.map((_, i) =>
+      i === values.length - 1 ? red : red + '70'
+    );
+
+    _dashMonthlyChart = new Chart(monthlyCanvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'OFs',
+          data: values,
+          backgroundColor: bgColors,
+          borderRadius: 4,
+          borderSkipped: false
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: { label: ctx => ` ${ctx.raw} OFs` }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: border + '40', drawBorder: false },
+            ticks: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 8 } }
+          },
+          y: {
+            grid: { color: border + '40', drawBorder: false },
+            ticks: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 8 }, stepSize: 1 },
+            beginAtZero: true
+          }
+        }
+      }
+    });
+
+    if ($('chart-taux')) $('chart-taux').textContent = `Taux: ${dash.taux_completion ?? 0}%`;
+  }
+}
+
+// ── Pipeline ──────────────────────────────────────────────
 function renderDashPipeline() {
   const sel = $('pipeline-of-select');
   const pipeEl = $('dash-pipeline');
