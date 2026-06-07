@@ -13,7 +13,12 @@ function _initClientsDT() {
       },
       {
         key: 'nom', label: 'Nom', sortable: true,
-        render: c => `<strong>${c.nom}</strong>`
+        render: c => {
+          const pCount = Object.keys(c.parametres_custom || {}).length;
+          return `<strong>${c.nom}</strong>${pCount > 0
+            ? `<span title="${pCount} paramètre(s)" style="margin-left:5px;font-size:9px;background:var(--accent);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle">${pCount}p</span>`
+            : ''}`;
+        }
       },
       {
         key: 'contact', label: 'Contact', width: '120px',
@@ -38,7 +43,7 @@ function _initClientsDT() {
         render: c => `<span style="font-size:11px">${c.ville || '—'}</span>`
       },
       {
-        key: '_actions', label: 'Actions', width: '70px',
+        key: '_actions', label: '', width: '56px',
         render: c => `<div style="display:flex;gap:3px">
           <button class="fbtn" onclick="editClient(${c.id})" title="Modifier">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">✕</button>
@@ -53,7 +58,63 @@ function _initClientsDT() {
     exportFilename: 'clients',
     storageKey:     'clients',
     emptyMsg:       'Aucun client',
+    expandRender:   c => {
+      const params = c.parametres_custom || {};
+      const paramEntries = Object.entries(params);
+      setTimeout(() => _loadClientExpandFiles(c.id), 0);
+      return `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1.25rem">
+          <div>
+            <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">COORDONNÉES</div>
+            ${[
+              c.email     ? `<div style="font-size:11px;margin-bottom:4px">📧 <a href="mailto:${c.email}" style="color:var(--accent);text-decoration:none">${c.email}</a></div>` : '',
+              c.telephone ? `<div style="font-size:11px;margin-bottom:4px">📞 ${c.telephone}</div>` : '',
+              c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${c.adresse}</div>` : '',
+              (c.ville||c.pays) ? `<div style="font-size:11px;margin-bottom:4px;color:var(--muted)">${[c.ville,c.pays].filter(Boolean).join(', ')}</div>` : '',
+              c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">💳 ${c.mode_reglement}</div>` : '',
+              c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${c.notes}</div>` : '',
+            ].join('') || '<span style="font-size:11px;color:var(--muted)">—</span>'}
+          </div>
+          ${paramEntries.length > 0 ? `
+          <div>
+            <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${paramEntries.length})</div>
+            ${paramEntries.map(([k,v]) => `
+              <div style="display:flex;gap:.4rem;font-size:11px;margin-bottom:4px;font-family:'IBM Plex Mono',monospace">
+                <span style="color:var(--muted);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0">${k}</span>
+                <span style="color:var(--muted)">→</span>
+                <span style="color:var(--text)">${v}</span>
+              </div>`).join('')}
+          </div>` : ''}
+          <div>
+            <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">FICHIERS</div>
+            <div id="clt-expand-files-${c.id}" style="font-size:11px;color:var(--muted);font-style:italic">Chargement…</div>
+          </div>
+          <div style="display:flex;align-items:flex-start;justify-content:flex-end">
+            <button class="btn" onclick="editClient(${c.id})" style="font-size:11px;padding:.3rem .7rem">✎ Modifier</button>
+          </div>
+        </div>`;
+    },
   });
+}
+
+async function _loadClientExpandFiles(cid) {
+  const el = document.getElementById(`clt-expand-files-${cid}`);
+  if (!el) return;
+  try {
+    const files = await api(`/api/clients/${cid}/files`) || [];
+    if (!files.length) { el.innerHTML = '<span style="color:var(--muted)">Aucun fichier</span>'; el.style.fontStyle = 'normal'; return; }
+    el.style.fontStyle = 'normal';
+    el.innerHTML = files.map(f => {
+      const isImg = (f.content_type || '').startsWith('image/');
+      const sizeKb = Math.round((f.file_size || 0) / 1024);
+      return `<div style="margin-bottom:4px">
+        <span>${isImg ? '🖼️' : '📄'}</span>
+        <a href="/api/clients/${cid}/files/${f.id}/download" target="_blank"
+           style="color:var(--accent);text-decoration:none">${f.filename}</a>
+        <span style="color:var(--muted);font-size:10px"> ${sizeKb}Ko</span>
+      </div>`;
+    }).join('');
+  } catch { el.innerHTML = '<span style="color:var(--red)">Erreur</span>'; el.style.fontStyle = 'normal'; }
 }
 
 async function loadClients(queryString = '') {
@@ -140,16 +201,19 @@ function removeClientParam(idx) {
 function renderClientParams() {
   const list = document.getElementById('client-params-list');
   if (!list) return;
-  if (_clientCustomParams.length === 0) {
+  const n = _clientCustomParams.length;
+  const label = document.getElementById('client-params-label');
+  if (label) label.textContent = n > 0 ? `Paramètres Personnalisés (${n})` : 'Paramètres Personnalisés';
+  if (n === 0) {
     list.innerHTML = '<div style="font-size:10px;color:var(--muted);padding:.25rem 0">Aucun paramètre. Cliquez « + Ajouter » pour en créer.</div>';
     return;
   }
   list.innerHTML = _clientCustomParams.map((p, i) => `
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">
-      <input type="text" placeholder="Clé" value="${(p.key||'').replace(/"/g,'&quot;')}"
+      <input type="text" placeholder="Clé" value="${(p.key||'').replaceAll('"','&quot;')}"
         style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 7px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px"
         oninput="_clientCustomParams[${i}].key=this.value">
-      <input type="text" placeholder="Valeur" value="${(p.value||'').replace(/"/g,'&quot;')}"
+      <input type="text" placeholder="Valeur" value="${(p.value||'').replaceAll('"','&quot;')}"
         style="flex:2;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 7px;color:var(--text);font-size:11px"
         oninput="_clientCustomParams[${i}].value=this.value">
       <button class="fbtn" style="color:var(--red)" onclick="removeClientParam(${i})">✕</button>
@@ -287,14 +351,23 @@ async function editClient(id) {
     // Code preview (existing code)
     if ($('client-code-preview')) $('client-code-preview').textContent = c.code || '—';
 
-    // Custom params
+    // Custom params — auto-expand section if there is data
     const raw = c.parametres_custom;
     if (raw && typeof raw === 'object') {
       Object.entries(raw).forEach(([k,v]) => _clientCustomParams.push({ key: k, value: String(v) }));
     }
     renderClientParams();
+    const paramsBody = document.getElementById('client-params-body');
+    const paramsIcon = document.getElementById('client-params-toggle-icon');
+    const hasParams  = _clientCustomParams.length > 0;
+    if (paramsBody) { paramsBody.style.display = hasParams ? 'block' : 'none'; }
+    if (paramsIcon) { paramsIcon.textContent    = hasParams ? '▼' : '▶'; }
 
-    // Files
+    // Files — always open section when editing so the list is immediately visible
+    const filesBody = document.getElementById('client-files-body');
+    const filesIcon = document.getElementById('client-files-toggle-icon');
+    if (filesBody) { filesBody.style.display = 'block'; }
+    if (filesIcon) { filesIcon.textContent   = '▼'; }
     renderClientFileList(id);
 
     openModal('m-client');
@@ -346,5 +419,5 @@ async function deleteClient(id) {
 }
 
 // ── Page Loader ────────────────────────────────────────────
-window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['clients'] = () => { loadClients(); };
+globalThis.pageLoaders = globalThis.pageLoaders || {};
+globalThis.pageLoaders['clients'] = () => { loadClients(); };
