@@ -797,3 +797,72 @@ tbody tr:hover {
     border: 1px solid #000;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   DARK MODE OVERRIDES — Restores CSS-variable-based dark theme
+   (professional-theme.css defaults to light; these rules undo hardcoded whites)
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* Cards / containers */
+[data-theme="dark"] .kpi{background:var(--bg2);border-color:var(--border);box-shadow:none}
+[data-theme="dark"] .kpi:hover{border-color:var(--red);box-shadow:0 0 0 1px var(--red);transform:none}
+[data-theme="dark"] .sec{background:var(--bg2);border-color:var(--border);box-shadow:none}
+[data-theme="dark"] .sec:hover{border-color:var(--border);box-shadow:none}
+[data-theme="dark"] .sec-h{background:var(--bg2);border-color:var(--border)}
+[data-theme="dark"] .fbar{background:var(--bg3);border-color:var(--border);box-shadow:none}
+[data-theme="dark"] .fbar:focus-within{border-color:var(--blue)}
+
+/* Typography */
+[data-theme="dark"] .ph-title{background:none;-webkit-text-fill-color:var(--text);color:var(--text)}
+[data-theme="dark"] .ph-title span{background:none;-webkit-text-fill-color:var(--red);color:var(--red)}
+[data-theme="dark"] .ph-sub{color:var(--muted)}
+[data-theme="dark"] .sec-title{color:var(--text)}
+[data-theme="dark"] .kpi-lbl{color:var(--muted)}
+[data-theme="dark"] .kpi-det{color:var(--muted)}
+[data-theme="dark"] .kpi:hover .kpi-det{color:var(--muted);font-weight:400}
+
+/* KPI values — restore white with colored variants */
+[data-theme="dark"] .kpi-val{color:#E8E9EB}
+[data-theme="dark"] .kpi-val.r{color:var(--red)}
+[data-theme="dark"] .kpi-val.g{color:var(--green)}
+[data-theme="dark"] .kpi-val.a{color:var(--accent)}
+[data-theme="dark"] .kpi-val.b{color:var(--blue)}
+[data-theme="dark"] .kpi-val.o{color:#F97316}
+
+/* Buttons */
+[data-theme="dark"] .btn{background:var(--red);box-shadow:none}
+[data-theme="dark"] .btn:hover{background:var(--red-d);box-shadow:none;transform:none}
+[data-theme="dark"] .btn-ghost{background:transparent;border-color:var(--border);color:var(--muted)}
+[data-theme="dark"] .btn-ghost:hover{background:var(--red-g);border-color:var(--red);color:var(--red)}
+[data-theme="dark"] .btn-green{background:#15803d}
+[data-theme="dark"] .btn-green:hover{background:#166534;box-shadow:none;transform:none}
+
+/* Filter buttons */
+[data-theme="dark"] .fbtn{background:transparent;border-color:var(--border);color:var(--muted)}
+[data-theme="dark"] .fbtn:hover{background:rgba(255,255,255,.04);border-color:var(--text);color:var(--text);box-shadow:none;transform:none}
+[data-theme="dark"] .fbtn.active{background:var(--red-g);border-color:var(--red);color:var(--red);box-shadow:none}
+[data-theme="dark"] .fbtn.active:hover{box-shadow:none;transform:none}
+
+/* Tables */
+[data-theme="dark"] tbody tr{border-color:var(--border)}
+[data-theme="dark"] tbody tr:hover{background:rgba(255,255,255,.03);box-shadow:none}
+
+/* Badges — restore dark-mode translucent colors */
+[data-theme="dark"] .b-urgent{background:rgba(212,43,43,.2);color:#F87171;border:none}
+[data-theme="dark"] .b-high{background:rgba(245,166,35,.2);color:var(--accent);border:none}
+[data-theme="dark"] .b-normal{background:rgba(59,130,246,.2);color:#60A5FA;border:none}
+[data-theme="dark"] .b-low{background:rgba(107,114,128,.2);color:var(--muted);border:none}
+[data-theme="dark"] .b-completed{background:rgba(34,197,94,.15);color:var(--green);border:none}
+[data-theme="dark"] .b-inprogress{background:var(--red-g);color:#F87171;border:none;animation:none}
+[data-theme="dark"] .b-draft{background:rgba(107,114,128,.15);color:var(--muted);border:none}
+[data-theme="dark"] .b-approved{background:rgba(59,130,246,.15);color:#93C5FD;border:none}
+[data-theme="dark"] .b-cancelled{background:rgba(107,114,128,.2);color:#9CA3AF;border:none}
+
+/* Pipeline stage circles */
+[data-theme="dark"] .sb.done{background:rgba(34,197,94,.15);border-color:var(--green);color:var(--green);box-shadow:none}
+[data-theme="dark"] .sb.done:hover{transform:none;box-shadow:none}
+[data-theme="dark"] .sb.active{background:var(--red-g);border-color:var(--red);color:var(--red)}
+[data-theme="dark"] .sb.pending{background:var(--bg3);border-color:var(--border);color:var(--muted)}
+
+/* Form inputs */
+[data-theme="dark"] .fg input:focus,[data-theme="dark"] .fg select:focus,[data-theme="dark"] .fg textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
