@@ -42,7 +42,8 @@ def list_br(db=Depends(get_db)):
     
     for br in brs:
         lignes = serialize(q(db, """
-            SELECT brl.*, bcl.description, bcl.unite, m.nom materiau_nom
+            SELECT brl.*, bcl.description, bcl.unite, bcl.materiau_id,
+                   m.nom materiau_nom, m.prix_unitaire prix_wac
             FROM br_lignes brl
             JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id

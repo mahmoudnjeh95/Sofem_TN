@@ -120,6 +120,16 @@ const SYSTEM_GROUPS = {
       { cle:'of_delete_role',      label:'Rôle requis pour supprimer OF',      type:'select',  full:false,
         options:['MANAGER','ADMIN'] },
     ]
+  },
+  produits: {
+    icon: '📦', label: 'Produits',
+    desc: 'Codification et gestion des produits finis',
+    color: 'var(--green)',
+    fields: [
+      { cle:'produit_code_mode', label:'Mode de codification produit', type:'select', full:true,
+        options:['AUTO','MANUAL'],
+        description:'AUTO génère SOFEM-XXX automatiquement. MANUAL permet de saisir un code libre.' },
+    ]
   }
 };
 

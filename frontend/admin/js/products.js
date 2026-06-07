@@ -12,7 +12,13 @@ function _initProdsDT() {
         key: 'code', label: 'Code', sortable: true, width: '100px',
         render: p => `<span class="of-num">${p.code}</span>`
       },
-      { key: 'nom', label: 'Produit', sortable: true, render: p => `<strong>${p.nom}</strong>` },
+      { key: 'nom', label: 'Libellé', sortable: true, render: p => `<strong>${p.nom}</strong>` },
+      {
+        key: 'famille', label: 'Famille', sortable: true, width: '110px',
+        render: p => p.famille
+          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${p.famille}</span>`
+          : `<span style="color:var(--muted)">—</span>`
+      },
       {
         key: 'description', label: 'Description',
         render: p => `<span style="color:var(--muted);font-size:10px">${p.description || '—'}</span>`
@@ -44,13 +50,15 @@ function _initProdsDT() {
       {
         key: '_actions', label: '', width: '60px',
         render: p => {
-          const nomEsc = p.nom.replace(/"/g, '&quot;');
+          const nomEsc  = p.nom.replace(/"/g, '&quot;');
           const codeSafe = p.code.replace(/'/g, "\\'");
           const nomSafe  = p.nom.replace(/'/g, "\\'");
+          const famSafe  = (p.famille||'').replace(/"/g,'&quot;');
           return `<div style="display:flex;gap:3px">
             <button class="fbtn"
               data-id="${p.id}" data-nom="${nomEsc}" data-unite="${p.unite}"
               data-prix="${parseFloat(p.prix_vente_ht||0)}" data-desc="${(p.description||'').replace(/"/g,'&quot;')}"
+              data-famille="${famSafe}"
               onclick="openEditProduitBtn(this)">✎</button>
             <button class="fbtn" style="color:var(--red)"
               onclick="deleteProduit(${p.id},'${codeSafe}','${nomSafe}')" title="Supprimer">🗑</button>
@@ -68,41 +76,66 @@ function _initProdsDT() {
   });
 }
 
+let _prodCodeMode = 'AUTO';
+
+async function _loadCodeMode() {
+  try {
+    const s = await api('/api/settings/flat');
+    _prodCodeMode = (s && s.produit_code_mode) ? String(s.produit_code_mode).toUpperCase() : 'AUTO';
+  } catch { _prodCodeMode = 'AUTO'; }
+  _applyCodeModeUI();
+}
+
+function _applyCodeModeUI() {
+  const autoRow    = document.getElementById('prod-code-auto-row');
+  const manualRow  = document.getElementById('prod-code-manual-row');
+  if (!autoRow || !manualRow) return;
+  if (_prodCodeMode === 'MANUAL') {
+    autoRow.style.display   = 'none';
+    manualRow.style.display = 'block';
+  } else {
+    autoRow.style.display   = 'block';
+    manualRow.style.display = 'none';
+  }
+}
+
 async function loadProducts(queryString = '') {
   try {
-    // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    
-    const [prods, mats] = await Promise.all([api('/api/produits'), api('/api/materiaux')]);
+
+    const [prods, mats] = await Promise.all([
+      api('/api/produits'),
+      api('/api/materiaux'),
+    ]);
     _allMats = mats || [];
     let list = prods || [];
-    
-    // Apply search filter
+
     if (search) {
       list = list.filter(p =>
         (p.code && p.code.toLowerCase().includes(search.toLowerCase())) ||
-        (p.nom && p.nom.toLowerCase().includes(search.toLowerCase())) ||
-        (p.description && p.description.toLowerCase().includes(search.toLowerCase()))
+        (p.nom  && p.nom.toLowerCase().includes(search.toLowerCase()))  ||
+        (p.description && p.description.toLowerCase().includes(search.toLowerCase())) ||
+        (p.famille && p.famille.toLowerCase().includes(search.toLowerCase()))
       );
     }
 
-    // Apply price range filter
     const priceMin = params.get('prix_range_min');
     const priceMax = params.get('prix_range_max');
     if (priceMin || priceMax) {
-      const min = priceMin ? parseFloat(priceMin) : 0;
-      const max = priceMax ? parseFloat(priceMax) : Infinity;
-      list = list.filter(p => {
-        const prix = parseFloat(p.prix_vente_ht || 0);
-        return prix >= min && prix <= max;
-      });
+      const mn = priceMin ? parseFloat(priceMin) : 0;
+      const mx = priceMax ? parseFloat(priceMax) : Infinity;
+      list = list.filter(p => { const x = parseFloat(p.prix_vente_ht||0); return x >= mn && x <= mx; });
     }
 
-    // Next code preview
-    const sofem = list.filter(p=>p.code.startsWith('SOFEM-')).sort((a,b)=>b.code.localeCompare(a.code));
+    // Auto code preview
+    const sofem = list.filter(p => p.code && p.code.startsWith('SOFEM-'))
+                      .sort((a,b) => b.code.localeCompare(a.code));
     const nextNum = sofem.length ? parseInt(sofem[0].code.split('-')[1]||0)+1 : 1;
     if ($('prod-code-preview')) $('prod-code-preview').textContent = `SOFEM-${String(nextNum).padStart(3,'0')}`;
+
+    // Apply code mode UI
+    await _loadCodeMode();
 
     _initProdsDT();
     _prodsDT.render(list);
@@ -111,14 +144,20 @@ async function loadProducts(queryString = '') {
 
 // ── CREATE ────────────────────────────────────────────────
 async function saveProduit() {
-  if (!$('prod-nom').value) { toast('Nom requis','err'); return; }
+  if (!$('prod-nom').value) { toast('Libellé requis','err'); return; }
+  if (_prodCodeMode === 'MANUAL' && !$('prod-code-manuel')?.value.trim()) {
+    toast('Code produit requis en mode Manuel','err'); return;
+  }
   try {
-    const res = await api('/api/produits','POST',{
-      nom:          $('prod-nom').value,
-      description:  $('prod-desc').value  || null,
-      unite:        $('prod-unite').value  || 'pcs',
-      prix_vente_ht: parseFloat($('prod-prix')?.value) || 0
-    });
+    const body = {
+      nom:           $('prod-nom').value,
+      description:   $('prod-desc').value   || null,
+      unite:         $('prod-unite').value  || 'pcs',
+      famille:       $('prod-famille').value.trim() || null,
+      prix_vente_ht: parseFloat($('prod-prix')?.value) || 0,
+    };
+    if (_prodCodeMode === 'MANUAL') body.code_manuel = $('prod-code-manuel').value.trim();
+    const res = await api('/api/produits','POST', body);
     toast(`${res.code} créé ✓`); closeModal('m-prod'); loadProducts();
   } catch(e) { toast(e.message,'err'); }
 }
@@ -149,11 +188,12 @@ function openEditProduit(id, nom, unite, prix, desc) {
 }
 
 function openEditProduitBtn(btn) {
-  $('prod-edit-id').value   = btn.dataset.id;
-  $('prod-edit-nom').value  = btn.dataset.nom;
-  $('prod-edit-unite').value = btn.dataset.unite;
-  $('prod-edit-prix').value  = btn.dataset.prix || 0;
-  $('prod-edit-desc').value  = btn.dataset.desc || '';
+  $('prod-edit-id').value      = btn.dataset.id;
+  $('prod-edit-nom').value     = btn.dataset.nom;
+  $('prod-edit-unite').value   = btn.dataset.unite;
+  $('prod-edit-prix').value    = btn.dataset.prix || 0;
+  $('prod-edit-desc').value    = btn.dataset.desc || '';
+  if ($('prod-edit-famille')) $('prod-edit-famille').value = btn.dataset.famille || '';
   openModal('m-prod-edit');
 }
 
@@ -165,7 +205,8 @@ async function saveEditProduit() {
       nom:           $('prod-edit-nom').value,
       unite:         $('prod-edit-unite').value   || 'pcs',
       prix_vente_ht: parseFloat($('prod-edit-prix').value) || 0,
-      description:   $('prod-edit-desc').value    || null
+      description:   $('prod-edit-desc').value    || null,
+      famille:       $('prod-edit-famille')?.value.trim() || null,
     });
     toast('Produit mis à jour ✓'); closeModal('m-prod-edit'); loadProducts();
   } catch(e) { toast(e.message,'err'); }

@@ -66,22 +66,35 @@ class ActivityLogEntry(BaseModel):
 # ── CLIENTS ───────────────────────────────────────────────
 class ClientCreate(BaseModel):
     nom: str
+    contact: Optional[str] = None
     matricule_fiscal: Optional[str] = None
     adresse: Optional[str] = None
     ville: Optional[str] = None
+    pays: Optional[str] = "Tunisie"
     telephone: Optional[str] = None
     email: Optional[str] = None
+    mode_reglement: Optional[str] = None
     notes: Optional[str] = None
+    parametres_custom: Optional[Dict] = {}
 
 class ClientUpdate(BaseModel):
     nom: Optional[str] = None
+    contact: Optional[str] = None
     matricule_fiscal: Optional[str] = None
     adresse: Optional[str] = None
     ville: Optional[str] = None
+    pays: Optional[str] = None
     telephone: Optional[str] = None
     email: Optional[str] = None
+    mode_reglement: Optional[str] = None
     notes: Optional[str] = None
+    parametres_custom: Optional[Dict] = None
     actif: Optional[bool] = None
+
+class ClientFileCreate(BaseModel):
+    filename: str
+    content_type: str
+    file_data: str  # base64-encoded
 
 # ── OPERATEURS ────────────────────────────────────────────
 class OperateurCreate(BaseModel):
@@ -161,11 +174,14 @@ class ProduitCreate(BaseModel):
     nom: str
     description: Optional[str] = None
     prix_vente_ht: float = 0.0
+    famille: Optional[str] = None
+    code_manuel: Optional[str] = None  # used when code mode = MANUAL
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
     description: Optional[str] = None
     prix_vente_ht: Optional[float] = None
+    famille: Optional[str] = None
 
 class BOMLine(BaseModel):
     materiau_id: int

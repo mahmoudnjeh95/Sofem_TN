@@ -177,14 +177,37 @@ async function confirmerReception(brId, brNumero) {
     const qteDejaRecue = parseFloat(brLigne?.quantite_recue || 0);  // Check if partially received already
     
     $('br-confirm-qte-cmd').value   = qteCmd;
-    $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;  // Show received qty if partial, else 0
+    $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;
     $('br-confirm-prix').value      = parseFloat(brLigne?.prix_unitaire || bcLigne?.prix_unitaire || 0);
     $('br-confirm-notes').value     = '';
     $('br-confirm-status').style.display = 'none';
+
+    // Show WAC last price hint
+    const hintEl = document.getElementById('br-prix-hint');
+    if (hintEl) {
+      const wac = parseFloat(brLigne?.prix_wac || 0);
+      if (wac > 0) {
+        hintEl.textContent = `Dernier prix WAC: ${wac.toFixed(3)} DT ↙`;
+        hintEl.dataset.wac = wac;
+        hintEl.style.display = 'inline';
+      } else {
+        hintEl.style.display = 'none';
+      }
+    }
+
     updateBRTotal();
 
     openModal('m-br-confirm');
   } catch (e) { toast(e.message, 'err'); }
+}
+
+function useBRLastPrice() {
+  const hintEl = document.getElementById('br-prix-hint');
+  const wac = hintEl ? parseFloat(hintEl.dataset.wac || 0) : 0;
+  if (wac > 0) {
+    $('br-confirm-prix').value = wac;
+    updateBRTotal();
+  }
 }
 
 function updateBRTotal() {

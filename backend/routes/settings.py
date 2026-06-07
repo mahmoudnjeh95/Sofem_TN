@@ -32,9 +32,24 @@ def get_all_settings(db) -> dict:
     return result
 
 
+def _seed_defaults(db):
+    """Ensure new settings exist (idempotent)."""
+    defaults = [
+        ("produit_code_mode", "AUTO", "select", "Produits",
+         "Codification produit: AUTO (SOFEM-XXX) ou MANUAL (saisie libre)"),
+    ]
+    for cle, valeur, typ, groupe, description in defaults:
+        exe(db, """
+            INSERT INTO settings (cle, valeur, type, groupe, description)
+            VALUES (%s,%s,%s,%s,%s)
+            ON CONFLICT (cle) DO NOTHING
+        """, (cle, valeur, typ, groupe, description))
+
+
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_settings(db=Depends(get_db)):
     """Get all settings grouped."""
+    _seed_defaults(db)
     rows = q(db, "SELECT * FROM settings ORDER BY groupe, id")
     rows = serialize(rows)
     

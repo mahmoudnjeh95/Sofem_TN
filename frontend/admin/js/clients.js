@@ -1,5 +1,7 @@
 let _clientsLoadingInProgress = false;
 let _clientsDT = null;
+let _clientCustomParams = [];  // [{key:'', value:''}]
+let _clientEditId = null;
 
 function _initClientsDT() {
   if (_clientsDT) return;
@@ -14,7 +16,11 @@ function _initClientsDT() {
         render: c => `<strong>${c.nom}</strong>`
       },
       {
-        key: 'matricule_fiscal', label: 'MF', width: '120px',
+        key: 'contact', label: 'Contact', width: '120px',
+        render: c => `<span style="font-size:11px">${c.contact || '—'}</span>`
+      },
+      {
+        key: 'matricule_fiscal', label: 'MF', width: '110px',
         render: c => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${c.matricule_fiscal || '—'}</span>`
       },
       {
@@ -22,30 +28,28 @@ function _initClientsDT() {
         render: c => `<span style="font-size:11px">${c.telephone || '—'}</span>`
       },
       {
-        key: 'email', label: 'Email', sortable: true,
-        render: c => `<span style="font-size:11px">${c.email || '—'}</span>`
+        key: 'mode_reglement', label: 'Règlement', width: '110px',
+        render: c => c.mode_reglement
+          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${c.mode_reglement}</span>`
+          : `<span style="color:var(--muted)">—</span>`
       },
       {
         key: 'ville', label: 'Ville', sortable: true,
-        render: c => `<span style="font-size:11px">${[c.ville, c.adresse].filter(Boolean).join(' — ') || '—'}</span>`
+        render: c => `<span style="font-size:11px">${c.ville || '—'}</span>`
       },
       {
         key: '_actions', label: 'Actions', width: '70px',
-        render: c => {
-          const nomSafe = c.nom.replace(/'/g, "\\'");
-          return `<div style="display:flex;gap:3px">
-            <button class="fbtn"
-              onclick="editClient(${c.id},'${nomSafe}','${c.matricule_fiscal||''}','${c.telephone||''}','${c.email||''}','${c.ville||''}',${c.actif})"
-              title="Modifier">✎</button>
-            <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">✕</button>
-          </div>`;
-        }
+        render: c => `<div style="display:flex;gap:3px">
+          <button class="fbtn" onclick="editClient(${c.id})" title="Modifier">✎</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">✕</button>
+        </div>`
       },
     ],
     idKey:          'id',
     selectable:     false,
     exportable:     true,
     searchable:     true,
+    columnFilters:  true,
     exportFilename: 'clients',
     storageKey:     'clients',
     emptyMsg:       'Aucun client',
@@ -56,41 +60,38 @@ async function loadClients(queryString = '') {
   if (_clientsLoadingInProgress) return;
   _clientsLoadingInProgress = true;
   try {
-    const params   = new URLSearchParams(queryString);
-    const search   = params.get('search') || '';
+    const params    = new URLSearchParams(queryString);
+    const search    = params.get('search') || '';
     const statusRaw = params.get('status') || params.get('statut') || '';
 
     let clients = await api('/api/clients?show_inactive=true') || [];
 
-    const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
     if (search) {
       const q = search.toLowerCase();
       clients = clients.filter(c =>
-        (c.nom && c.nom.toLowerCase().includes(q)) ||
-        (c.code && c.code.toLowerCase().includes(q))
+        (c.nom  && c.nom.toLowerCase().includes(q))  ||
+        (c.code && c.code.toLowerCase().includes(q)) ||
+        (c.contact && c.contact.toLowerCase().includes(q))
       );
     }
     if (statusRaw) {
-      const s = normalize(statusRaw);
-      if (s === 'true' || s === 'actifs' || s === 'actif' || s === 'active') {
+      const s = (statusRaw || '').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+      if (s === 'true' || s === 'actifs' || s === 'actif') {
         clients = clients.filter(c => c.actif);
-      } else if (s === 'false' || s === 'inactifs' || s === 'inactif' || s === 'inactive') {
+      } else if (s === 'false' || s === 'inactifs' || s === 'inactif') {
         clients = clients.filter(c => !c.actif);
       }
     } else {
       clients = clients.filter(c => c.actif);
     }
 
-    // Dedup
     const seen = new Set();
     clients = clients.filter(c => {
       const key = (c.code || '').trim() || `id:${c.id}`;
       if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
+      seen.add(key); return true;
     });
 
-    // Sort by numeric code
     clients.sort((a, b) => {
       const na = parseInt((a.code || '').replace(/\D/g,'')) || 0;
       const nb = parseInt((b.code || '').replace(/\D/g,'')) || 0;
@@ -106,101 +107,257 @@ async function loadClients(queryString = '') {
   }
 }
 
-async function saveClient() {
-  const id   = $('client-edit-id').value;
-  const data = {
-    nom:              $('client-nom').value.trim(),
-    matricule_fiscal: $('client-mf').value.trim()  || null,
-    telephone:        $('client-tel').value.trim()  || null,
-    email:            $('client-email').value.trim()|| null,
-    ville:            $('client-ville').value.trim()|| null,
-    adresse:          $('client-adresse').value.trim()|| null,
-    notes:            $('client-notes').value.trim()|| null,
-    actif:            $('client-status')?.value === 'true' ? true : false,
+// ── Custom params UI ───────────────────────────────────────
+
+function toggleClientParams() {
+  const body = document.getElementById('client-params-body');
+  const icon = document.getElementById('client-params-toggle-icon');
+  if (!body) return;
+  const open = body.style.display === 'none';
+  body.style.display = open ? 'block' : 'none';
+  icon.textContent   = open ? '▼' : '▶';
+}
+
+function toggleClientFiles() {
+  const body = document.getElementById('client-files-body');
+  const icon = document.getElementById('client-files-toggle-icon');
+  if (!body) return;
+  const open = body.style.display === 'none';
+  body.style.display = open ? 'block' : 'none';
+  icon.textContent   = open ? '▼' : '▶';
+}
+
+function addClientParam(key = '', value = '') {
+  _clientCustomParams.push({ key, value });
+  renderClientParams();
+}
+
+function removeClientParam(idx) {
+  _clientCustomParams.splice(idx, 1);
+  renderClientParams();
+}
+
+function renderClientParams() {
+  const list = document.getElementById('client-params-list');
+  if (!list) return;
+  if (_clientCustomParams.length === 0) {
+    list.innerHTML = '<div style="font-size:10px;color:var(--muted);padding:.25rem 0">Aucun paramètre. Cliquez « + Ajouter » pour en créer.</div>';
+    return;
+  }
+  list.innerHTML = _clientCustomParams.map((p, i) => `
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">
+      <input type="text" placeholder="Clé" value="${(p.key||'').replace(/"/g,'&quot;')}"
+        style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 7px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px"
+        oninput="_clientCustomParams[${i}].key=this.value">
+      <input type="text" placeholder="Valeur" value="${(p.value||'').replace(/"/g,'&quot;')}"
+        style="flex:2;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 7px;color:var(--text);font-size:11px"
+        oninput="_clientCustomParams[${i}].value=this.value">
+      <button class="fbtn" style="color:var(--red)" onclick="removeClientParam(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+// ── File handling ──────────────────────────────────────────
+
+function handleClientFileDrop(event) {
+  event.preventDefault();
+  const zone = document.getElementById('client-drop-zone');
+  if (zone) zone.style.borderColor = 'var(--border)';
+  Array.from(event.dataTransfer.files).forEach(uploadClientFile);
+}
+
+function handleClientFileSelect(input) {
+  Array.from(input.files).forEach(uploadClientFile);
+  input.value = '';
+}
+
+function uploadClientFile(file) {
+  const id = _clientEditId;
+  if (!id) { toast('Enregistrez le client d\'abord', 'err'); return; }
+  const allowed = ['image/jpeg','image/png','image/gif','image/webp','application/pdf','image/tiff'];
+  if (!allowed.includes(file.type)) { toast(`Type non autorisé: ${file.type}`, 'err'); return; }
+  if (file.size > 5 * 1024 * 1024) { toast('Fichier > 5 Mo', 'err'); return; }
+
+  const reader = new FileReader();
+  reader.onload = async e => {
+    const b64 = e.target.result.split(',')[1];
+    try {
+      await api(`/api/clients/${id}/files`, 'POST', {
+        filename:     file.name,
+        content_type: file.type,
+        file_data:    b64,
+      });
+      toast(`${file.name} ajouté ✓`);
+      renderClientFileList(id);
+    } catch(err) { toast(err.message, 'err'); }
   };
-  if (!data.nom) { toast('Nom obligatoire', 'err'); return; }
+  reader.readAsDataURL(file);
+}
+
+async function renderClientFileList(cid) {
+  const list = document.getElementById('client-files-list');
+  if (!list) return;
+  if (!cid) { list.innerHTML = ''; return; }
+  try {
+    const files = await api(`/api/clients/${cid}/files`) || [];
+    if (!files.length) { list.innerHTML = '<div style="font-size:10px;color:var(--muted)">Aucun fichier</div>'; return; }
+    list.innerHTML = files.map(f => {
+      const sizeKb = Math.round((f.file_size || 0) / 1024);
+      const isImg  = (f.content_type || '').startsWith('image/');
+      return `<div style="display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--border)">
+        <span style="font-size:14px">${isImg ? '🖼️' : '📄'}</span>
+        <a href="/api/clients/${cid}/files/${f.id}/download" target="_blank"
+           style="flex:1;font-size:11px;color:var(--accent);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+           title="${f.filename}">${f.filename}</a>
+        <span style="font-size:10px;color:var(--muted);white-space:nowrap">${sizeKb} Ko</span>
+        <button class="fbtn" style="color:var(--red)" onclick="deleteClientFile(${cid},${f.id})">✕</button>
+      </div>`;
+    }).join('');
+  } catch(e) { list.innerHTML = `<div style="color:var(--red);font-size:11px">${e.message}</div>`; }
+}
+
+async function deleteClientFile(cid, fid) {
+  try {
+    await api(`/api/clients/${cid}/files/${fid}`, 'DELETE');
+    toast('Fichier supprimé');
+    renderClientFileList(cid);
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+// ── Save / Edit / New ──────────────────────────────────────
+
+async function saveClient() {
+  const id  = $('client-edit-id').value;
+  const nom = $('client-nom').value.trim();
+  if (!nom) { toast('Nom obligatoire', 'err'); return; }
+
+  const params = {};
+  _clientCustomParams.filter(p => p.key.trim()).forEach(p => { params[p.key.trim()] = p.value; });
+
+  const data = {
+    nom,
+    contact:          $('client-contact').value.trim()   || null,
+    matricule_fiscal: $('client-mf').value.trim()        || null,
+    telephone:        $('client-tel').value.trim()       || null,
+    email:            $('client-email').value.trim()     || null,
+    ville:            $('client-ville').value.trim()     || null,
+    pays:             $('client-pays').value.trim()      || 'Tunisie',
+    adresse:          $('client-adresse').value.trim()   || null,
+    notes:            $('client-notes').value.trim()     || null,
+    mode_reglement:   $('client-reglement').value        || null,
+    actif:            $('client-status')?.value === 'true',
+    parametres_custom: params,
+  };
+
   try {
     if (id) {
       await api(`/api/clients/${id}`, 'PUT', data);
       toast('Client mis à jour ✓');
     } else {
       const res = await api('/api/clients', 'POST', data);
+      _clientEditId = res.id;
       toast(`${res.code} créé ✓`);
     }
-    closeModal('m-client'); loadClients();
-  } catch(e) { toast(e.message,'err'); }
+    closeModal('m-client');
+    loadClients();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
-function editClient(id, nom, mf, tel, email, ville, actif) {
-  $('client-edit-id').value = id;
-  $('client-nom').value   = nom;
-  $('client-mf').value    = mf;
-  $('client-tel').value   = tel;
-  $('client-email').value = email;
-  $('client-ville').value = ville;
-  const isActive = actif !== undefined ? !!actif : true;
-  if ($('client-status')) $('client-status').value = isActive ? 'true' : 'false';
-  openModal('m-client');
+async function editClient(id) {
+  try {
+    const c = await api(`/api/clients/${id}`);
+    _clientEditId = id;
+    _clientCustomParams = [];
+
+    // Populate form
+    $('client-edit-id').value          = id;
+    $('client-modal-title').textContent = 'MODIFIER CLIENT';
+    $('client-nom').value              = c.nom || '';
+    $('client-contact').value          = c.contact || '';
+    $('client-mf').value               = c.matricule_fiscal || '';
+    $('client-tel').value              = c.telephone || '';
+    $('client-email').value            = c.email || '';
+    $('client-ville').value            = c.ville || 'Sfax';
+    $('client-pays').value             = c.pays || 'Tunisie';
+    $('client-adresse').value          = c.adresse || '';
+    $('client-notes').value            = c.notes || '';
+    $('client-reglement').value        = c.mode_reglement || '';
+    if ($('client-status')) $('client-status').value = c.actif ? 'true' : 'false';
+
+    // Code preview (existing code)
+    if ($('client-code-preview')) $('client-code-preview').textContent = c.code || '—';
+
+    // Custom params
+    const raw = c.parametres_custom;
+    if (raw && typeof raw === 'object') {
+      Object.entries(raw).forEach(([k,v]) => _clientCustomParams.push({ key: k, value: String(v) }));
+    }
+    renderClientParams();
+
+    // Files
+    renderClientFileList(id);
+
+    openModal('m-client');
+  } catch(e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
-function newClient() {
+async function newClient() {
+  _clientEditId = null;
+  _clientCustomParams = [];
+
   $('client-edit-id').value = '';
-  ['client-nom','client-mf','client-tel','client-email','client-ville','client-adresse','client-notes']
-    .forEach(id => $(id).value = '');
+  $('client-modal-title').textContent = 'NOUVEAU CLIENT';
+  ['client-nom','client-contact','client-mf','client-tel','client-email','client-adresse','client-notes']
+    .forEach(id => { const el = $(id); if (el) el.value = ''; });
+  $('client-ville').value    = 'Sfax';
+  $('client-pays').value     = 'Tunisie';
+  $('client-reglement').value = '';
   if ($('client-status')) $('client-status').value = 'true';
+
+  // Load next code preview
+  try {
+    const res = await api('/api/clients/next-code');
+    if ($('client-code-preview')) $('client-code-preview').textContent = res.code || 'CLT-XXX';
+  } catch { if ($('client-code-preview')) $('client-code-preview').textContent = 'CLT-XXX'; }
+
+  renderClientParams();
+  const fileList = document.getElementById('client-files-list');
+  if (fileList) fileList.innerHTML = '<div style="font-size:10px;color:var(--muted)">Enregistrez d\'abord le client pour pouvoir joindre des fichiers.</div>';
+
+  // Close sections
+  ['client-params-body','client-files-body'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  const pi = document.getElementById('client-params-toggle-icon');
+  const fi = document.getElementById('client-files-toggle-icon');
+  if (pi) pi.textContent = '▶';
+  if (fi) fi.textContent = '▶';
+
   openModal('m-client');
 }
 
 async function deleteClient(id) {
   if (!confirm('Supprimer ce client ?')) return;
-  try { await api(`/api/clients/${id}`, 'DELETE'); toast('Client supprimé'); loadClients(); }
-  catch(e) { toast(e.message,'err'); }
+  try {
+    await api(`/api/clients/${id}`, 'DELETE', { reason: 'Suppression manuelle' });
+    toast('Client supprimé'); loadClients();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
-// ── Filter Bar Initialization ──────────────────────────────
-function initClientsFilterBar() {
-  const filters = [
-    { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
-    { name: 'status', type: 'select', label: 'Statut', options: [
-      { value: 'true', label: 'Actifs' },
-      { value: 'false', label: 'Inactifs' }
-    ]}
-  ];
-  
-  setupFilteredList('filter-bar-clients', filters, async (params) => {
-    await loadClients(params);
-  });
-}
+// ── Filter Bar & Page Loader ───────────────────────────────
 
-// ── Page Loader ────────────────────────────────────────────
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['clients'] = () => {
-  console.log('[pageLoader-clients] ========== CALLED ==========');
-  
   const container = document.getElementById('filter-bar-clients');
-  console.log('[pageLoader-clients] Container found?', !!container);
-  console.log('[pageLoader-clients] setupFilteredList available?', typeof setupFilteredList);
-  
   if (container && typeof setupFilteredList === 'function') {
-    console.log('[pageLoader-clients] ✓ Both checks passed, calling setupFilteredList');
-    
-    const filters = [
-      { name: 'search', type: 'text', placeholder: '🔍 Nom, code...' },
+    setupFilteredList('filter-bar-clients', [
+      { name: 'search', type: 'text', placeholder: '🔍 Nom, code, contact...' },
       { name: 'status', type: 'select', label: 'Statut', options: [
-        { value: 'true', label: 'Actifs' },
+        { value: 'true',  label: 'Actifs' },
         { value: 'false', label: 'Inactifs' }
       ]}
-    ];
-    
-    console.log('[pageLoader-clients] Calling setupFilteredList');
-    setupFilteredList('filter-bar-clients', filters, async (params) => {
-      console.log('[pageLoader-clients] Filter callback triggered with params:', params);
-      await loadClients(params);
-    });
-  } else {
-    console.log('[pageLoader-clients] ❌ Conditions not met');
+    ], async (params) => { await loadClients(params); });
   }
-  
-  console.log('[pageLoader-clients] Calling loadClients()');
   loadClients();
 };

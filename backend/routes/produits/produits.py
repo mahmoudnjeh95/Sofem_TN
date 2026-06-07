@@ -13,6 +13,11 @@ logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/produits", tags=["produits"])
 
 
+def _migrate(db):
+    """Idempotent: add famille + code columns if missing."""
+    exe(db, "ALTER TABLE produits ADD COLUMN IF NOT EXISTS famille VARCHAR(100)")
+
+
 def next_code(db) -> str:
     rows = q(db, "SELECT code FROM produits WHERE code LIKE 'SOFEM-%' ORDER BY id DESC LIMIT 1")
     last = 0
@@ -24,8 +29,15 @@ def next_code(db) -> str:
     return f"SOFEM-{str(last+1).zfill(3)}"
 
 
+def _code_mode(db) -> str:
+    """Return 'AUTO' or 'MANUAL' from settings table."""
+    row = q(db, "SELECT valeur FROM settings WHERE cle='produit_code_mode'", fetch_one=True)
+    return (row.get("valeur") or "AUTO").upper() if row else "AUTO"
+
+
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_produits(db=Depends(get_db)):
+    _migrate(db)
     prods = q(db, "SELECT * FROM produits ORDER BY nom")
     for p in prods:
         p["bom"] = q(db, """
@@ -51,15 +63,26 @@ def get_produit(pid: int, db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_produit(data: ProduitCreate, db=Depends(get_db)):
-    code = next_code(db)
+    _migrate(db)
+    mode = _code_mode(db)
+    if mode == "MANUAL":
+        code = (data.code_manuel or "").strip()
+        if not code:
+            raise HTTPException(400, "Code produit requis en mode Manuel")
+        existing = q(db, "SELECT id FROM produits WHERE code=%s", (code,), fetch_one=True)
+        if existing:
+            raise HTTPException(400, f"Code {code} déjà utilisé")
+    else:
+        code = next_code(db)
     pid = exe(db,
-        "INSERT INTO produits (code,nom,description,prix_vente_ht) VALUES (%s,%s,%s,%s)",
-        (code, data.nom, data.description, data.prix_vente_ht))
+        "INSERT INTO produits (code,nom,description,prix_vente_ht,famille) VALUES (%s,%s,%s,%s,%s)",
+        (code, data.nom, data.description, data.prix_vente_ht, data.famille))
     return {"id": pid, "code": code, "message": f"Produit créé — {code}"}
 
 
 @router.put("/{pid}", dependencies=[Depends(require_manager_or_admin)])
 def update_produit(pid: int, data: ProduitUpdate, db=Depends(get_db)):
+    _migrate(db)
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s"); vals.append(v)

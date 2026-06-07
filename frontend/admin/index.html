@@ -1245,29 +1245,108 @@
 </div>
 
 <div class="overlay" id="m-client">
-  <div class="modal">
-    <div class="modal-h"><div class="modal-title">CLIENT</div>
-      <button class="x" onclick="closeModal('m-client')">✕</button></div>
+  <div class="modal" style="max-width:600px;width:97vw;max-height:92vh;overflow-y:auto">
+    <div class="modal-h">
+      <div class="modal-title" id="client-modal-title">NOUVEAU CLIENT</div>
+      <button class="x" onclick="closeModal('m-client')">✕</button>
+    </div>
     <div class="modal-b">
       <input type="hidden" id="client-edit-id">
+
+      <!-- Code preview -->
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
+        <div id="client-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">CLT-XXX</div>
+      </div>
+
+      <!-- Nom + MF -->
       <div class="row2">
-        <div class="fg"><label>Nom *</label><input type="text" id="client-nom"></div>
-        <div class="fg"><label>Matricule Fiscal</label><input type="text" id="client-mf" placeholder="MF..."></div>
+        <div class="fg"><label>Nom / Raison Sociale *</label>
+          <input type="text" id="client-nom" placeholder="Ex: Chantiers Méditerranée SARL"></div>
+        <div class="fg"><label>Matricule Fiscal</label>
+          <input type="text" id="client-mf" placeholder="XXXXXXXX/X/X/XXX"></div>
+      </div>
+
+      <!-- Contact + Tel -->
+      <div class="row2">
+        <div class="fg"><label>Personne de Contact</label>
+          <input type="text" id="client-contact" placeholder="Nom du responsable"></div>
+        <div class="fg"><label>Téléphone</label>
+          <input type="text" id="client-tel" placeholder="+216 7X XXX XXX"></div>
+      </div>
+
+      <!-- Email + Mode règlement -->
+      <div class="row2">
+        <div class="fg"><label>Email</label>
+          <input type="email" id="client-email" placeholder="contact@client.tn"></div>
+        <div class="fg"><label>Mode de Règlement</label>
+          <select id="client-reglement" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+            <option value="">— Sélectionner —</option>
+            <option value="Espèces">Espèces</option>
+            <option value="Chèque">Chèque</option>
+            <option value="Lettre de change">Lettre de change</option>
+            <option value="Virement">Virement</option>
+            <option value="Autre">Autre</option>
+          </select></div>
+      </div>
+
+      <!-- Ville + Pays + Statut -->
+      <div class="row2">
+        <div class="fg"><label>Ville</label>
+          <input type="text" id="client-ville" value="Sfax"></div>
+        <div class="fg"><label>Pays</label>
+          <input type="text" id="client-pays" value="Tunisie"></div>
       </div>
       <div class="row2">
-        <div class="fg"><label>Téléphone</label><input type="text" id="client-tel"></div>
-        <div class="fg"><label>Email</label><input type="email" id="client-email"></div>
-      </div>
-      <div class="row2">
-        <div class="fg"><label>Ville</label><input type="text" id="client-ville" value="Sfax"></div>
+        <div class="fg"><label>Adresse</label>
+          <textarea id="client-adresse" rows="2"></textarea></div>
         <div class="fg"><label>Statut</label>
           <select id="client-status" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
             <option value="true">Actif</option>
             <option value="false">Inactif</option>
-          </select></div>
+          </select>
+          <label style="margin-top:.5rem">Notes</label>
+          <textarea id="client-notes" rows="2"></textarea></div>
       </div>
-      <div class="fg"><label>Adresse</label><textarea id="client-adresse" rows="2"></textarea></div>
-      <div class="fg"><label>Notes</label><textarea id="client-notes" rows="2"></textarea></div>
+
+      <!-- Paramètres personnalisés -->
+      <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
+             onclick="toggleClientParams()">
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Paramètres Personnalisés</span>
+          <span id="client-params-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+        </div>
+        <div id="client-params-body" style="display:none;padding:.5rem .75rem">
+          <div id="client-params-list"></div>
+          <button type="button" class="btn btn-ghost" style="margin-top:.5rem;font-size:11px"
+                  onclick="addClientParam()">+ Ajouter paramètre</button>
+        </div>
+      </div>
+
+      <!-- Pièces jointes -->
+      <div style="border:1px solid var(--border);border-radius:6px;margin-top:.5rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;cursor:pointer;background:var(--bg3);border-radius:6px 6px 0 0"
+             onclick="toggleClientFiles()">
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Pièces Jointes</span>
+          <span id="client-files-toggle-icon" style="color:var(--muted);font-size:12px">▶</span>
+        </div>
+        <div id="client-files-body" style="display:none;padding:.5rem .75rem">
+          <div id="client-files-list" style="margin-bottom:.5rem"></div>
+          <label id="client-drop-zone"
+            style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;
+                   border:2px dashed var(--border);border-radius:6px;padding:1rem;cursor:pointer;
+                   transition:border-color .15s;font-size:11px;color:var(--muted);text-align:center"
+            ondragover="event.preventDefault();this.style.borderColor='var(--accent)'"
+            ondragleave="this.style.borderColor='var(--border)'"
+            ondrop="handleClientFileDrop(event)">
+            <span style="font-size:20px">📎</span>
+            <span>Glisser-déposer ou cliquer pour ajouter<br><span style="font-size:9px">PDF, JPG, PNG, TIFF — max 5 Mo</span></span>
+            <input type="file" id="client-file-input" style="display:none" multiple
+                   accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.tiff,.tif"
+                   onchange="handleClientFileSelect(this)">
+          </label>
+        </div>
+      </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-client')">Annuler</button>
@@ -1474,16 +1553,26 @@
     <div class="modal-h"><div class="modal-title">NOUVEAU PRODUIT</div>
       <button class="x" onclick="closeModal('m-prod')">✕</button></div>
     <div class="modal-b">
-      <div class="fg" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
+      <!-- Code: auto preview OR manual input depending on setting -->
+      <div id="prod-code-auto-row" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.5rem">
         <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Code Auto-Généré</span>
         <div id="prod-code-preview" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">SOFEM-XXX</div>
       </div>
-      <div class="fg"><label>Nom *</label><input type="text" id="prod-nom"></div>
-      <div class="row2">
-        <div class="fg"><label>Unité</label><input type="text" id="prod-unite" value="pcs"></div>
-        <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
+      <div id="prod-code-manual-row" style="display:none" class="fg">
+        <label>Code Produit *</label>
+        <input type="text" id="prod-code-manuel" placeholder="Ex: CUSTOM-001"
+               style="font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--red)">
       </div>
-      <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
+      <div class="fg"><label>Libellé *</label><input type="text" id="prod-nom"></div>
+      <div class="row2">
+        <div class="fg"><label>Famille</label>
+          <input type="text" id="prod-famille" placeholder="Ex: Tuyauterie, Charpente..."></div>
+        <div class="fg"><label>Unité</label><input type="text" id="prod-unite" value="pcs"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
+        <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
+      </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod')">Annuler</button>
@@ -1665,16 +1754,20 @@
     </div>
     <div class="modal-b">
       <input type="hidden" id="prod-edit-id">
-      <div class="fg"><label>Nom *</label>
+      <div class="fg"><label>Libellé *</label>
         <input type="text" id="prod-edit-nom"></div>
       <div class="row2">
+        <div class="fg"><label>Famille</label>
+          <input type="text" id="prod-edit-famille" placeholder="Ex: Tuyauterie..."></div>
         <div class="fg"><label>Unité</label>
           <input type="text" id="prod-edit-unite" value="pcs"></div>
+      </div>
+      <div class="row2">
         <div class="fg"><label>Prix Vente HT (DT/unité)</label>
           <input type="number" id="prod-edit-prix" step="0.001" value="0"></div>
+        <div class="fg"><label>Description</label>
+          <textarea id="prod-edit-desc" rows="2"></textarea></div>
       </div>
-      <div class="fg"><label>Description</label>
-        <textarea id="prod-edit-desc" rows="2"></textarea></div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod-edit')">Annuler</button>
@@ -1790,7 +1883,10 @@
 
       <div class="row2">
         <div class="fg">
-          <label>Prix unitaire HT (DT)</label>
+          <label>Prix unitaire HT (DT)
+            <span id="br-prix-hint" style="display:none;margin-left:.5rem;font-family:'IBM Plex Mono',monospace;font-size:10px;background:var(--bg3);border:1px solid var(--accent);border-radius:3px;padding:2px 6px;color:var(--accent);cursor:pointer"
+                  onclick="useBRLastPrice()" title="Cliquer pour utiliser ce prix"></span>
+          </label>
           <input type="number" id="br-confirm-prix" min="0" step="0.001" value="0"
             oninput="updateBRTotal()"
             style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace">

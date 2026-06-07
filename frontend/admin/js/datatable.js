@@ -13,6 +13,7 @@ class DataTable {
       selectable:     false,    // checkbox column
       exportable:     true,     // export dropdown
       searchable:     true,     // search bar
+      columnFilters:  false,    // show per-column filter inputs under header
       exportFilename: 'export',
       storageKey:     null,     // localStorage key for column visibility prefs
       bulkActions:    [],       // [{ key, label, cls }]  cls: 'dt-bulk-btn-danger' | 'dt-bulk-btn-default'
@@ -23,13 +24,14 @@ class DataTable {
       emptyMsg:       'Aucune donnée',
     }, options);
 
-    this._data     = [];
-    this._filtered = [];
-    this._sortCols = [];          // [{ key, dir: 'asc'|'desc' }]
-    this._selected = new Set();
-    this._expanded = new Set();
-    this._search   = '';
-    this._vis      = {};          // { colKey: bool }
+    this._data       = [];
+    this._filtered   = [];
+    this._sortCols   = [];          // [{ key, dir: 'asc'|'desc' }]
+    this._selected   = new Set();
+    this._expanded   = new Set();
+    this._search     = '';
+    this._vis        = {};          // { colKey: bool }
+    this._colFilters = {};          // { colKey: string } — per-column filter values
 
     this.el = document.getElementById(containerId);
     if (!this.el) { console.warn(`[DataTable] Container #${containerId} not found`); return; }
@@ -156,7 +158,10 @@ class DataTable {
       </div>
       <div class="dt-table-wrap">
         <table class="dt-table">
-          <thead><tr id="${id}-head"></tr></thead>
+          <thead>
+            <tr id="${id}-head"></tr>
+            ${this.o.columnFilters ? `<tr id="${id}-filter-row" class="dt-filter-row"></tr>` : ''}
+          </thead>
           <tbody id="${id}-body"></tbody>
         </table>
       </div>
@@ -248,12 +253,23 @@ class DataTable {
 
   _applyFilters() {
     let rows = this._data;
+    // Global search bar
     if (this._search) {
       const q = this._search;
       rows = rows.filter(row =>
         this.o.columns.some(col => {
           const v = row[col.key];
           return v != null && String(v).toLowerCase().includes(q);
+        })
+      );
+    }
+    // Per-column filters (AND logic)
+    const cfKeys = Object.keys(this._colFilters);
+    if (cfKeys.length) {
+      rows = rows.filter(row =>
+        cfKeys.every(key => {
+          const v = row[key];
+          return v != null && String(v).toLowerCase().includes(this._colFilters[key]);
         })
       );
     }
@@ -345,6 +361,44 @@ class DataTable {
         this._updateBulkBar();
       });
     }
+
+    // Column filter row
+    if (this.o.columnFilters) this._renderFilterRow(cols);
+  }
+
+  _renderFilterRow(cols) {
+    const filterTr = document.getElementById(`${this.cid}-filter-row`);
+    if (!filterTr) return;
+    const cells = [
+      this.o.selectable ? '<td class="dt-td-check"></td>' : '',
+      ...cols.map(col => {
+        if (col.key === '_actions') return '<td></td>';
+        const val = this._colFilters[col.key] || '';
+        return `<td style="padding:2px 4px">
+          <input type="text" class="dt-col-filter-input"
+            data-col="${col.key}"
+            value="${val.replace(/"/g,'&quot;')}"
+            placeholder="▾ ${col.label || ''}..."
+            style="width:100%;font-size:10px;padding:3px 5px;background:var(--bg3);
+                   border:1px solid var(--border);border-radius:3px;color:var(--text);
+                   font-family:'IBM Plex Mono',monospace;outline:none">
+        </td>`;
+      }),
+      this.o.expandRender ? '<td></td>' : '',
+    ].join('');
+    filterTr.innerHTML = cells;
+
+    filterTr.querySelectorAll('.dt-col-filter-input').forEach(inp => {
+      inp.addEventListener('input', e => {
+        const key = e.target.dataset.col;
+        const val = e.target.value.trim().toLowerCase();
+        if (val) this._colFilters[key] = val;
+        else delete this._colFilters[key];
+        this._applyFilters();
+        this._renderBody();
+        this._updateFooter();
+      });
+    });
   }
 
   _renderBody() {
