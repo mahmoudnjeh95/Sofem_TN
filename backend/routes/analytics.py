@@ -397,6 +397,136 @@ def analytics_operateurs(db=Depends(get_db)):
     })
 
 
+@router.get("/business", dependencies=[Depends(require_any_role)])
+def analytics_business(db=Depends(get_db)):
+    """Business intelligence dashboard — revenue, costs, margins, projections."""
+    try:
+        # Revenue by month (completed OFs, grouped by planned delivery date)
+        revenue_mensuel = q(db, """
+            SELECT TO_CHAR(DATE_TRUNC('month', o.date_echeance), 'YYYY-MM') AS mois,
+                   TO_CHAR(MIN(o.date_echeance), 'Mon YY') AS mois_label,
+                   ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2) AS montant,
+                   COUNT(*) AS nb_ofs
+            FROM ordres_fabrication o
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut = 'COMPLETED'
+              AND o.date_echeance >= NOW() - INTERVAL '12 months'
+            GROUP BY 1 ORDER BY 1
+        """)
+
+        # Material costs by month (BR receptions)
+        depenses_mensuel = q(db, """
+            SELECT TO_CHAR(DATE_TRUNC('month', br.date_reception), 'YYYY-MM') AS mois,
+                   TO_CHAR(MIN(br.date_reception), 'Mon YY') AS mois_label,
+                   ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant
+            FROM bons_reception br
+            JOIN br_lignes brl ON brl.br_id = br.id
+            WHERE br.statut IN ('COMPLET','PARTIEL')
+              AND br.date_reception >= NOW() - INTERVAL '12 months'
+              AND brl.prix_unitaire_snapshot > 0
+            GROUP BY 1 ORDER BY 1
+        """)
+
+        # YTD revenue + margin from invoice snapshots
+        ytd = q(db, """
+            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2)   AS revenue_ytd,
+                   ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS marge_ytd,
+                   ROUND(COALESCE(AVG(ois.marge_pourcentage), 0), 1)  AS marge_pct_ytd,
+                   ROUND(COALESCE(SUM(ois.cost_total_estime), 0), 2)  AS cout_ytd,
+                   COUNT(*) AS nb_ofs_ytd
+            FROM ordres_fabrication o
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut = 'COMPLETED'
+              AND EXTRACT(YEAR FROM o.date_echeance) = EXTRACT(YEAR FROM NOW())
+        """, fetch_one=True)
+
+        # YTD material purchases
+        achats_ytd = q(db, """
+            SELECT ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS depenses_ytd
+            FROM bons_reception br
+            JOIN br_lignes brl ON brl.br_id = br.id
+            WHERE br.statut IN ('COMPLET','PARTIEL')
+              AND EXTRACT(YEAR FROM br.date_reception) = EXTRACT(YEAR FROM NOW())
+              AND brl.prix_unitaire_snapshot > 0
+        """, fetch_one=True)
+
+        # Current month revenue
+        mois_courant = q(db, """
+            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2) AS revenue,
+                   COUNT(*) AS nb_ofs
+            FROM ordres_fabrication o
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut = 'COMPLETED'
+              AND DATE_TRUNC('month', o.date_echeance) = DATE_TRUNC('month', NOW())
+        """, fetch_one=True)
+
+        # Pipeline backlog (OFs in progress/approved)
+        pipeline = q(db, """
+            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2)   AS backlog_value,
+                   ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS backlog_marge,
+                   COUNT(*) AS of_count
+            FROM ordres_fabrication o
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut IN ('IN_PROGRESS','APPROVED','DRAFT')
+        """, fetch_one=True)
+
+        # Top products by revenue (last 12 months)
+        top_produits = q(db, """
+            SELECT p.nom,
+                   COUNT(*) AS nb_ofs,
+                   SUM(o.quantite) AS qte_totale,
+                   ROUND(SUM(ois.montant_vente_ht), 2) AS ca_total,
+                   ROUND(AVG(ois.marge_pourcentage), 1) AS marge_moy_pct
+            FROM ordres_fabrication o
+            JOIN produits p ON p.id = o.produit_id
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut = 'COMPLETED'
+              AND o.date_echeance >= NOW() - INTERVAL '12 months'
+            GROUP BY p.nom
+            ORDER BY ca_total DESC
+            LIMIT 6
+        """)
+
+        # Projections: avg of last 3 completed months
+        recent3 = sorted([r for r in revenue_mensuel if r.get("mois")], key=lambda x: x["mois"])[-3:]
+        avg_mensuel = sum(float(r.get("montant") or 0) for r in recent3) / max(len(recent3), 1)
+
+        revenue_ytd    = float((ytd or {}).get("revenue_ytd") or 0)
+        depenses_ytd   = float((achats_ytd or {}).get("depenses_ytd") or 0)
+        marge_ytd      = float((ytd or {}).get("marge_ytd") or 0)
+        marge_pct      = float((ytd or {}).get("marge_pct_ytd") or 0)
+        cout_ytd       = float((ytd or {}).get("cout_ytd") or 0)
+
+        return serialize({
+            "revenue_mensuel":     revenue_mensuel,
+            "depenses_mensuel":    depenses_mensuel,
+            "revenue_ytd":         revenue_ytd,
+            "depenses_ytd":        depenses_ytd,
+            "marge_ytd":           marge_ytd,
+            "marge_pct_ytd":       marge_pct,
+            "cout_ytd":            cout_ytd,
+            "nb_ofs_ytd":          int((ytd or {}).get("nb_ofs_ytd") or 0),
+            "revenue_mois":        float((mois_courant or {}).get("revenue") or 0),
+            "nb_ofs_mois":         int((mois_courant or {}).get("nb_ofs") or 0),
+            "pipeline_value":      float((pipeline or {}).get("backlog_value") or 0),
+            "pipeline_marge":      float((pipeline or {}).get("backlog_marge") or 0),
+            "pipeline_count":      int((pipeline or {}).get("of_count") or 0),
+            "top_produits":        top_produits,
+            "projection_hebdo":    round(avg_mensuel / 4.33, 2),
+            "projection_mensuelle": round(avg_mensuel, 2),
+            "projection_annuelle": round(avg_mensuel * 12, 2),
+        })
+    except Exception as e:
+        return serialize({
+            "revenue_mensuel":[], "depenses_mensuel":[], "revenue_ytd":0,
+            "depenses_ytd":0, "marge_ytd":0, "marge_pct_ytd":0, "cout_ytd":0,
+            "nb_ofs_ytd":0, "revenue_mois":0, "nb_ofs_mois":0,
+            "pipeline_value":0, "pipeline_marge":0, "pipeline_count":0,
+            "top_produits":[], "projection_hebdo":0,
+            "projection_mensuelle":0, "projection_annuelle":0,
+        })
+
+
 @router.get("/qualite", dependencies=[Depends(require_any_role)])
 def analytics_qualite(db=Depends(get_db)):
     try:
