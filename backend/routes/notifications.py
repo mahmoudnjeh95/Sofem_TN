@@ -18,80 +18,161 @@ def get_notifications(db=Depends(get_db)):
     """Return all active alerts grouped by type"""
     notifs = []
 
-    # Stock alerts
-    stock = q(db, """
-        SELECT nom, stock_actuel, stock_minimum, unite
-        FROM materiaux
-        WHERE stock_actuel < stock_minimum
-        AND (actif = TRUE OR actif IS NULL)
-        ORDER BY stock_actuel/NULLIF(stock_minimum,1) ASC
-    """)
-    for s in stock:
-        notifs.append({
-            "type": "stock", "level": "danger", "icon": "📦",
-            "title": f"Stock critique — {s['nom']}",
-            "detail": f"{s['stock_actuel']} / {s['stock_minimum']} {s['unite']}",
-        })
-
-    # OFs en retard
-    retards = q(db, """
-        SELECT o.numero, p.nom produit_nom, CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours
-        FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
-        WHERE o.date_echeance < CURRENT_DATE
-          AND o.statut NOT IN ('COMPLETED','CANCELLED')
-        ORDER BY jours DESC LIMIT 5
-    """)
-    for r in retards:
-        notifs.append({
-            "type": "retard", "level": "warning", "icon": "⏰",
-            "title": f"OF en retard — {r['numero']}",
-            "detail": f"{r['produit_nom']} · +{r['jours']} jours",
-        })
-
-    # OFs urgents actifs
-    urgents = q(db, """
-        SELECT o.numero, p.nom produit_nom, o.date_echeance
-        FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
-        WHERE o.priorite='URGENT' AND o.statut NOT IN ('COMPLETED','CANCELLED')
-        ORDER BY o.date_echeance ASC LIMIT 3
-    """)
-    for u in urgents:
-        notifs.append({
-            "type": "urgent", "level": "danger", "icon": "🚨",
-            "title": f"OF urgent — {u['numero']}",
-            "detail": f"{u['produit_nom']} · Échéance {str(u['date_echeance'] or '—')[:10]}",
-        })
-
-    # DAs en attente d'approbation
+    # Stock critique
     try:
-        das = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE statut='PENDING'", fetch_one=True)
-        if das and das['n'] > 0:
+        stock = q(db, """
+            SELECT nom, stock_actuel, stock_minimum, unite
+            FROM materiaux
+            WHERE stock_actuel <= stock_minimum AND stock_minimum > 0
+              AND (actif = TRUE OR actif IS NULL)
+            ORDER BY (stock_actuel::float / NULLIF(stock_minimum, 0)) ASC
+            LIMIT 8
+        """)
+        for s in stock:
             notifs.append({
-                "type": "da", "level": "info", "icon": "📝",
-                "title": f"{das['n']} demande(s) achat en attente",
-                "detail": "À approuver dans Achats → DAs",
+                "type": "stock", "level": "danger", "icon": "stock",
+                "title": f"Stock critique — {s['nom']}",
+                "detail": f"Stock: {s['stock_actuel']} {s['unite']} / Min: {s['stock_minimum']} {s['unite']}",
             })
     except Exception as e:
-        logger.error(f"Error checking DAs: {e}")
+        logger.error(f"stock notifs: {e}")
 
-    # BRs en attente de réception
+    # OFs en retard
+    try:
+        retards = q(db, """
+            SELECT o.numero, p.nom produit_nom,
+                   CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours
+            FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
+            WHERE o.date_echeance::date < CURRENT_DATE
+              AND o.statut NOT IN ('COMPLETED','CANCELLED')
+            ORDER BY jours DESC LIMIT 6
+        """)
+        for r in retards:
+            notifs.append({
+                "type": "retard", "level": "danger", "icon": "retard",
+                "title": f"OF en retard — {r['numero']}",
+                "detail": f"{r['produit_nom']} · +{r['jours']} jour(s) de retard",
+            })
+    except Exception as e:
+        logger.error(f"retard notifs: {e}")
+
+    # OFs echeance dans les 3 prochains jours
+    try:
+        soon = q(db, """
+            SELECT o.numero, p.nom produit_nom,
+                   CAST(o.date_echeance::date - CURRENT_DATE AS INTEGER) jours
+            FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
+            WHERE o.date_echeance::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '3 days'
+              AND o.statut NOT IN ('COMPLETED','CANCELLED')
+            ORDER BY jours ASC LIMIT 4
+        """)
+        for s in soon:
+            notifs.append({
+                "type": "soon", "level": "warning", "icon": "soon",
+                "title": f"OF echeance proche — {s['numero']}",
+                "detail": f"{s['produit_nom']} · Dans {s['jours']} jour(s)",
+            })
+    except Exception as e:
+        logger.error(f"soon notifs: {e}")
+
+    # OFs urgents actifs
+    try:
+        urgents = q(db, """
+            SELECT o.numero, p.nom produit_nom, o.date_echeance
+            FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
+            WHERE o.priorite='URGENT' AND o.statut NOT IN ('COMPLETED','CANCELLED')
+            ORDER BY o.date_echeance ASC LIMIT 3
+        """)
+        for u in urgents:
+            notifs.append({
+                "type": "urgent", "level": "danger", "icon": "urgent",
+                "title": f"OF URGENT — {u['numero']}",
+                "detail": f"{u['produit_nom']} · Echeance {str(u['date_echeance'] or '')[:10]}",
+            })
+    except Exception as e:
+        logger.error(f"urgent notifs: {e}")
+
+    # DAs en attente d'approbation (correct status: EN_ATTENTE)
+    try:
+        das = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE statut='EN_ATTENTE'", fetch_one=True)
+        if das and das['n'] > 0:
+            notifs.append({
+                "type": "da", "level": "info", "icon": "da",
+                "title": f"{das['n']} demande(s) d'achat a approuver",
+                "detail": "En attente dans Achats > Demandes",
+            })
+    except Exception as e:
+        logger.error(f"da notifs: {e}")
+
+    # BCs en retard de livraison
+    try:
+        bc_late = q(db, """
+            SELECT COUNT(*) n FROM bons_commande
+            WHERE date_livraison_prevue IS NOT NULL
+              AND date_livraison_prevue < CURRENT_DATE
+              AND statut NOT IN ('RECU','ANNULE','CANCELLED')
+        """, fetch_one=True)
+        if bc_late and bc_late['n'] > 0:
+            notifs.append({
+                "type": "bc", "level": "warning", "icon": "bc",
+                "title": f"{bc_late['n']} bon(s) de commande en retard",
+                "detail": "Livraison depassee — verifier Achats > BCs",
+            })
+    except Exception as e:
+        logger.error(f"bc notifs: {e}")
+
+    # BRs en attente de confirmation
     try:
         brs = q(db, "SELECT COUNT(*) n FROM bons_reception WHERE statut='EN_ATTENTE'", fetch_one=True)
         if brs and brs['n'] > 0:
             notifs.append({
-                "type": "br", "level": "info", "icon": "📬",
-                "title": f"{brs['n']} bon(s) de réception en attente",
-                "detail": "Confirmer la réception dans Achats → BRs",
+                "type": "br", "level": "info", "icon": "br",
+                "title": f"{brs['n']} reception(s) a confirmer",
+                "detail": "En attente dans Achats > Receptions",
             })
     except Exception as e:
-        logger.error(f"Error checking BRs: {e}")
+        logger.error(f"br notifs: {e}")
+
+    # Non-conformites ouvertes
+    try:
+        ncs = q(db, """
+            SELECT COUNT(*) n,
+                   COUNT(*) FILTER (WHERE gravite='CRITIQUE') nc
+            FROM non_conformites WHERE statut='OUVERTE'
+        """, fetch_one=True)
+        if ncs and ncs['n'] > 0:
+            level = "danger" if (ncs.get('nc') or 0) > 0 else "warning"
+            notifs.append({
+                "type": "nc", "level": level, "icon": "nc",
+                "title": f"{ncs['n']} non-conformite(s) ouverte(s)",
+                "detail": f"{ncs.get('nc',0)} critique(s) — Qualite > Non-Conformites",
+            })
+    except Exception as e:
+        logger.error(f"nc notifs: {e}")
+
+    # Maintenances planifiees cette semaine
+    try:
+        maint = q(db, """
+            SELECT COUNT(*) n FROM maintenances
+            WHERE statut IN ('PLANIFIE','EN_COURS')
+              AND date_planifiee <= CURRENT_DATE + INTERVAL '7 days'
+        """, fetch_one=True)
+        if maint and maint['n'] > 0:
+            notifs.append({
+                "type": "maintenance", "level": "info", "icon": "maint",
+                "title": f"{maint['n']} maintenance(s) cette semaine",
+                "detail": "Planifiees dans Maintenance",
+            })
+    except Exception as e:
+        logger.error(f"maint notifs: {e}")
 
     return {
-        "total":   len(notifs),
-        "danger":  sum(1 for n in notifs if n['level'] == 'danger'),
-        "warning": sum(1 for n in notifs if n['level'] == 'warning'),
-        "info":    sum(1 for n in notifs if n['level'] == 'info'),
-        "items":   notifs
+        "total":        len(notifs),
+        "danger":       sum(1 for n in notifs if n['level'] == 'danger'),
+        "warning":      sum(1 for n in notifs if n['level'] == 'warning'),
+        "info":         sum(1 for n in notifs if n['level'] == 'info'),
+        "items":        notifs,
+        "refreshed_at": datetime.utcnow().strftime("%H:%M"),
     }
 
 

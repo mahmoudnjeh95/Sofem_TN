@@ -56,6 +56,21 @@ async function api(path, method = 'GET', body = null) {
   return data;
 }
 
+// Silent API — for background polling; never redirects on 401, never throws
+async function apiSilent(path) {
+  try {
+    const token = localStorage.getItem('token');
+    const res = await fetch(API + path, {
+      headers: { 'Content-Type': 'application/json',
+                 ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 // Toast — stacking container-based
 function _getToastContainer() {
   let c = document.getElementById('toast-container');

@@ -107,42 +107,55 @@ function renderNotifPanel() {
 
   const parts = [];
   if (_notifData.danger)  parts.push(`${_notifData.danger} critique${_notifData.danger>1?'s':''}`);
-  if (_notifData.warning) parts.push(`${_notifData.warning} retard${_notifData.warning>1?'s':''}`);
+  if (_notifData.warning) parts.push(`${_notifData.warning} avertissement${_notifData.warning>1?'s':''}`);
   if (_notifData.info)    parts.push(`${_notifData.info} info`);
   if (summ) summ.textContent = parts.join(' · ') || 'Tout va bien';
 
   const levelColors = {
-    danger:  { bg:'rgba(212,43,43,.12)',  border:'rgba(212,43,43,.3)',  text:'#F87171' },
-    warning: { bg:'rgba(245,166,35,.12)', border:'rgba(245,166,35,.3)', text:'var(--accent)' },
-    info:    { bg:'rgba(59,130,246,.1)',  border:'rgba(59,130,246,.25)',text:'#93C5FD' },
+    danger:  { bg:'rgba(212,43,43,.12)',  border:'rgba(212,43,43,.35)', text:'#F87171' },
+    warning: { bg:'rgba(245,166,35,.12)', border:'rgba(245,166,35,.35)',text:'#FBBF24' },
+    info:    { bg:'rgba(59,130,246,.1)',  border:'rgba(59,130,246,.3)', text:'#93C5FD' },
   };
+  const iconMap = {
+    stock:'[STK]', retard:'[RET]', soon:'[ECH]', urgent:'[URG]',
+    da:'[DA]', bc:'[BC]', br:'[BR]', nc:'[NC]', maint:'[MNT]',
+  };
+  const navMap = {
+    stock:'materials', retard:'orders', soon:'orders', urgent:'orders',
+    da:'da', bc:'bc', br:'br', nc:'qualite', maint:'maintenance', maintenance:'maintenance',
+  };
+
+  // Refreshed timestamp
+  if (_notifData.refreshed_at && summ) {
+    summ.textContent = (parts.join(' · ') || 'Tout va bien') + ` · ${_notifData.refreshed_at}`;
+  }
 
   if (!_notifData.items?.length) {
     list.innerHTML = `<div style="padding:2rem;text-align:center">
-      <div style="font-size:28px;margin-bottom:.5rem">✅</div>
-      <div style="font-size:12px;color:var(--green);font-family:'IBM Plex Mono',monospace">
-        Tout est OK — Aucune alerte
+      <div style="font-size:11px;color:var(--green);font-family:'IBM Plex Mono',monospace;letter-spacing:1px">
+        OK — AUCUNE ALERTE ACTIVE
       </div>
+      ${_notifData.refreshed_at ? `<div style="font-size:9px;color:var(--muted);margin-top:.4rem">${_notifData.refreshed_at} UTC</div>` : ''}
     </div>`;
     return;
   }
 
-  const navMap = { stock:'materials', retard:'orders', urgent:'orders', da:'da', br:'br' };
-
   list.innerHTML = _notifData.items.map(n => {
-    const c   = levelColors[n.level] || levelColors.info;
-    const nav = navMap[n.type] || 'dashboard';
+    const c    = levelColors[n.level] || levelColors.info;
+    const nav  = navMap[n.type] || 'dashboard';
+    const icon = iconMap[n.icon] || '[?]';
     return `<div onclick="navigate('${nav}');closeNotifPanel()" style="display:flex;align-items:flex-start;
-      gap:.75rem;padding:.75rem 1rem;border-bottom:1px solid var(--border);cursor:pointer;
+      gap:.75rem;padding:.65rem 1rem;border-bottom:1px solid var(--border);cursor:pointer;
       background:${c.bg};border-left:3px solid ${c.border};transition:filter .15s"
-      onmouseover="this.style.filter='brightness(1.2)'" onmouseout="this.style.filter='none'">
-      <span style="font-size:18px;flex-shrink:0;margin-top:1px">${n.icon}</span>
+      onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter='none'">
+      <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;font-weight:700;
+        color:${c.text};flex-shrink:0;margin-top:2px;min-width:32px">${icon}</span>
       <div style="flex:1;min-width:0">
         <div style="font-size:11px;font-weight:600;color:${c.text};margin-bottom:2px">${n.title}</div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;
           white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.detail}</div>
       </div>
-      <span style="font-size:9px;color:var(--muted);flex-shrink:0;margin-top:2px">→</span>
+      <span style="font-size:10px;color:var(--muted);flex-shrink:0;margin-top:2px">&#8594;</span>
     </div>`;
   }).join('');
 }
