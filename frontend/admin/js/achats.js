@@ -58,7 +58,9 @@ async function _oldLoadDA_DEPRECATED() {
           <div style="display:flex;align-items:center;gap:3px">
             <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent)">${bc.bc_numero}</span>
             <button class="btn btn-ghost btn-sm" style="font-size:8px;padding:1px 5px"
-              onclick="const token = localStorage.getItem('token'); window.open('/api/achats/bc/${bc.id}/pdf?token=' + encodeURIComponent(token), '_blank')" title="Imprimer BC">🖨️</button>
+              onclick="const token = localStorage.getItem('token'); window.open('/api/achats/bc/${bc.id}/pdf?token=' + encodeURIComponent(token), '_blank')" title="PDF">[PDF]</button>
+            <button class="btn btn-ghost btn-sm" style="font-size:8px;padding:1px 5px;color:var(--accent)"
+              onclick="openEmailModal('bc',${bc.id},'',' BC ${bc.bc_numero}')" title="Email">[EMAIL]</button>
           </div>
           <div style="display:flex;align-items:center;gap:3px">
             <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${bc.br_numero || '—'}</span>

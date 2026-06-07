@@ -34,30 +34,86 @@ async function loadPlanning(queryString = ''){
   if (ops && $('pl-op')) $('pl-op').innerHTML = '<option value="">— Aucun —</option>' +
     ops.map(o=>`<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' ('+o.specialite+')':''}</option>`).join('');
 
-  // Gantt
-  const ganttHTML = rows.length === 0
-    ? '<div style="color:var(--muted);font-size:12px;padding:1rem">Aucun créneau planifié.</div>'
-    : (() => {
-        const dates = rows.flatMap(r=>[new Date(r.date_debut),new Date(r.date_fin)]);
-        const minD = new Date(Math.min(...dates)), maxD = new Date(Math.max(...dates));
-        const totalMs = maxD - minD || 1;
-        const colors = ['#D42B2B','#3B82F6','#22C55E','#F59E0B','#8B5CF6','#EC4899'];
-        return `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:.75rem">Gantt — Planning Production</div>
-        <div style="position:relative;min-height:${rows.length*36+20}px">
-          ${rows.map((r,i)=>{
-            const left  = ((new Date(r.date_debut)-minD)/totalMs*100).toFixed(1);
-            const width = Math.max(((new Date(r.date_fin)-new Date(r.date_debut))/totalMs*100).toFixed(1),1);
-            const color = colors[i%colors.length];
-            return `<div style="position:absolute;top:${i*36}px;left:0;right:0;height:28px">
-              <div style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${color}22;border:1px solid ${color};border-radius:4px;display:flex;align-items:center;padding:0 6px;overflow:hidden;cursor:default"
-                title="${r.of_numero} | ${r.machine_nom||''} | ${r.date_debut} → ${r.date_fin}">
-                <span style="font-size:10px;color:${color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.of_numero}${r.machine_nom?' · '+r.machine_nom:''}</span>
+  // ── OF Timeline Gantt (by deadline) ─────────────────────
+  const ofGanttEl = $('planning-gantt');
+  if (ofGanttEl) {
+    const activeOFs = (ofs||[]).filter(o => !['COMPLETED','CANCELLED'].includes(o.statut))
+      .sort((a,b) => new Date(a.date_echeance||0) - new Date(b.date_echeance||0));
+    const ST_COL = { DRAFT:'#6B7280', APPROVED:'#3B82F6', IN_PROGRESS:'#F59E0B',
+                     COMPLETED:'#22C55E', CANCELLED:'#EF4444' };
+    const today = new Date(); today.setHours(0,0,0,0);
+    let ofGanttHTML = '';
+    if (!activeOFs.length) {
+      ofGanttHTML = '<div style="color:var(--muted);font-size:12px;padding:.5rem 0">Aucun OF actif.</div>';
+    } else {
+      const allDates = activeOFs.flatMap(o => [
+        new Date(o.created_at || today), new Date(o.date_echeance || today)
+      ]);
+      const minD = new Date(Math.min(...allDates.map(d=>d.getTime())));
+      const maxD = new Date(Math.max(...allDates.map(d=>d.getTime()), today.getTime() + 86400000));
+      const span = maxD - minD || 1;
+      const todayPct = ((today - minD) / span * 100).toFixed(1);
+      ofGanttHTML = `
+        <div style="position:relative;min-height:${activeOFs.length*34+24}px;margin-top:.5rem">
+          <div style="position:absolute;left:${todayPct}%;top:0;bottom:0;width:1px;background:rgba(212,43,43,.5);z-index:2"></div>
+          <div style="position:absolute;left:${todayPct}%;top:-14px;font-size:8px;color:#D42B2B;font-family:'IBM Plex Mono',monospace;transform:translateX(-50%)">AUJ</div>
+          ${activeOFs.map((o, i) => {
+            const start = new Date(o.created_at || today);
+            const end   = new Date(o.date_echeance || today);
+            const left  = ((start - minD) / span * 100).toFixed(1);
+            const width = Math.max(((end - start) / span * 100).toFixed(1), 1.5);
+            const color = ST_COL[o.statut] || '#6B7280';
+            const overdue = end < today && o.statut !== 'COMPLETED';
+            const bcolor  = overdue ? '#ef4444' : color;
+            return `<div style="position:absolute;top:${i*34+18}px;left:0;right:0;height:26px;display:flex;align-items:center">
+              <div style="width:80px;flex-shrink:0;font-family:'IBM Plex Mono',monospace;font-size:9px;color:${bcolor};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px"
+                title="${o.numero}">${o.numero}</div>
+              <div style="position:relative;flex:1;height:22px">
+                <div style="position:absolute;left:${left}%;width:${width}%;height:100%;
+                  background:${bcolor}28;border:1px solid ${bcolor};border-radius:3px;
+                  display:flex;align-items:center;padding:0 4px;overflow:hidden;cursor:pointer"
+                  onclick="navigate('orders')"
+                  title="${o.numero} · ${o.produit_nom||''} · ${String(o.date_echeance||'').slice(0,10)}${overdue?' (EN RETARD)':''}">
+                  <span style="font-size:9px;color:${bcolor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    ${o.produit_nom||'—'}${overdue?' &#9888;':''}</span>
+                </div>
               </div>
             </div>`;
           }).join('')}
         </div>`;
-      })();
-  $('planning-gantt').innerHTML = `<div style="padding:1rem">${ganttHTML}</div>`;
+    }
+    ofGanttEl.innerHTML = `<div style="padding:1rem">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:1rem">
+        Timeline OFs Actifs (${activeOFs.length}) — de creation a echeance</div>
+      ${ofGanttHTML}
+      <div style="margin-top:1.25rem;border-top:1px solid var(--border);padding-top:1rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:.75rem">
+          Creneaux Machine</div>
+        ${rows.length === 0
+          ? '<div style="color:var(--muted);font-size:12px">Aucun creneau planifie.</div>'
+          : (() => {
+              const dates2 = rows.flatMap(r=>[new Date(r.date_debut),new Date(r.date_fin)]);
+              const minD2 = new Date(Math.min(...dates2)), maxD2 = new Date(Math.max(...dates2));
+              const span2 = maxD2 - minD2 || 1;
+              const slotColors = ['#D42B2B','#3B82F6','#22C55E','#F59E0B','#8B5CF6','#EC4899'];
+              return `<div style="position:relative;min-height:${rows.length*34+4}px">
+                ${rows.map((r,i)=>{
+                  const l2 = ((new Date(r.date_debut)-minD2)/span2*100).toFixed(1);
+                  const w2 = Math.max(((new Date(r.date_fin)-new Date(r.date_debut))/span2*100).toFixed(1),1);
+                  const sc = slotColors[i%slotColors.length];
+                  return `<div style="position:absolute;top:${i*34}px;left:0;right:0;height:26px">
+                    <div style="position:absolute;left:${l2}%;width:${w2}%;height:100%;background:${sc}22;border:1px solid ${sc};border-radius:3px;display:flex;align-items:center;padding:0 6px;overflow:hidden"
+                      title="${r.of_numero} | ${r.machine_nom||''} | ${r.date_debut} to ${r.date_fin}">
+                      <span style="font-size:10px;color:${sc};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.of_numero}${r.machine_nom?' · '+r.machine_nom:''}</span>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>`;
+            })()
+        }
+      </div>
+    </div>`;
+  }
 
   const sMap = {PLANIFIE:'b-draft',EN_COURS:'b-inprogress',TERMINE:'b-completed',ANNULE:'b-cancelled'};
   $('planning-table').innerHTML = `

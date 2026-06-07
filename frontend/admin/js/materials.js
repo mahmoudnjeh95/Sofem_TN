@@ -57,16 +57,21 @@ function _matsColumns() {
         const nomSafe  = m.nom.replace(/'/g, "\\'");
         const fourEsc  = (m.fournisseur || '').replace(/"/g, '&quot;');
         const prix     = parseFloat(m.prix_unitaire || 0);
+        const needsReorder = parseFloat(m.stock_actuel || 0) <= parseFloat(m.reorder_point || m.stock_minimum || 0)
+                          && parseFloat(m.reorder_point || m.stock_minimum || 0) > 0;
         return `<div style="display:flex;gap:3px">
+          ${needsReorder ? `<button class="fbtn" style="color:#f59e0b;font-size:9px;padding:2px 5px;font-family:'IBM Plex Mono',monospace"
+            onclick="reorderMateriau(${m.id},'${nomSafe}',${m.reorder_qty || m.stock_minimum || 1})"
+            title="Creer une DA de reapprovisionnement">DA+</button>` : ''}
           <button class="fbtn"
             data-id="${m.id}" data-nom="${nomEsc}" data-unite="${m.unite}"
             data-min="${m.stock_minimum}" data-prix="${prix}" data-four="${fourEsc}"
             data-lot="${m.lot_enabled ? 1 : 0}" data-serial="${m.serial_enabled ? 1 : 0}"
             data-valuation="${m.valuation_method || 'WAC'}"
             data-reorder-point="${m.reorder_point || 0}" data-reorder-qty="${m.reorder_qty || 0}"
-            onclick="openEditMateriauBtn(this)" title="Modifier">✎</button>
+            onclick="openEditMateriauBtn(this)" title="Modifier">&#9998;</button>
           <button class="fbtn" style="color:var(--red)"
-            onclick="deleteMateriau(${m.id},'${nomSafe}')" title="Supprimer">🗑</button>
+            onclick="deleteMateriau(${m.id},'${nomSafe}')" title="Supprimer">&#128465;</button>
         </div>`;
       }
     },
@@ -286,6 +291,21 @@ async function saveEditMateriau() {
 }
 
 // ── DELETE ────────────────────────────────────────────────
+async function reorderMateriau(matId, nom, qty) {
+  if (!confirm(`Creer une DA de reapprovisionnement pour "${nom}" (qte: ${qty}) ?`)) return;
+  try {
+    const res = await api('/api/achats/da', 'POST', {
+      materiau_id: matId,
+      description: `Reapprovisionnement — ${nom}`,
+      quantite:    parseFloat(qty) || 1,
+      unite:       'pcs',
+      urgence:     'NORMAL',
+    });
+    toast(`DA ${res.da_numero || ''} creee pour ${nom}`);
+    apiInvalidate('/api/achats/da');
+  } catch(e) { toast(e.message, 'err'); }
+}
+
 async function deleteMateriau(id, nom) {
   if (!confirm(`Supprimer "${nom}" ?`)) return;
   try {

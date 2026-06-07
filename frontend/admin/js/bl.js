@@ -49,11 +49,14 @@ function _initBlDT() {
           const ofSt  = bl.of_statut || '';
           const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
           const isAnnule = bl.statut === 'ANNULE' || bl.statut === 'ANNULÉ';
+          const clientEmail = bl.client_email || '';
           return `<div style="display:flex;gap:4px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm"
-              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')">🖨️ PDF</button>
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="Telecharger PDF">[PDF]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">✎</button>
+              onclick="openEmailModal('bl',${bl.id},'${clientEmail}','BL ${bl.bl_numero}')" title="Envoyer par email">[EMAIL]</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
+              onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
             ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
               onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}')">✓ Livrer</button>` : ''}
             ${!isLivre && !isAnnule ? `<button class="fbtn" style="color:var(--red)"

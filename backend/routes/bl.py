@@ -18,8 +18,17 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
 from routes.of.of_completed import get_of_completed
+from utils.email_utils import send_document_email
+from pydantic import BaseModel
+from typing import Optional
 
 logger = logging.getLogger("sofem-bl")
+
+
+class EmailRequest(BaseModel):
+    to: str
+    subject: Optional[str] = None
+    message: Optional[str] = None
 
 router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
@@ -55,7 +64,7 @@ def list_bl(db=Depends(get_db)):
                COALESCE(o.statut, 'ERROR') of_statut,
                COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
                o.quantite,
-               c.nom client_nom, c.matricule_fiscal client_mf
+               c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
@@ -124,44 +133,7 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
     return {"message": "BL marqué livré"}
 
 
-@router.get("/{bl_id}/pdf")
-def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
-    bl = q(db, """
-        SELECT bl.*, 
-               bl.numero AS bl_numero,
-               COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
-               o.quantite, o.atelier, o.date_echeance, o.id of_id,
-               COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
-               COALESCE(p.code, '') produit_code,
-               (cp.prenom||' '||cp.nom) operateur_nom,
-               c.nom client_nom, c.matricule_fiscal client_mf,
-               c.adresse client_adresse, c.ville client_ville
-        FROM bons_livraison bl
-        LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
-        LEFT JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
-        LEFT JOIN clients c ON c.id = o.client_id
-        WHERE bl.id = %s
-    """, (bl_id,), fetch_one=True)
-    if not bl:
-        raise HTTPException(404, "BL non trouvé")
-    
-    # ── SAFETY CHECK: Ensure bl_numero is present and properly formatted ──
-    if not bl.get("bl_numero"):
-        raise HTTPException(500, f"BL #{bl_id}: Missing or invalid numero. Database may be corrupted. Try recreating BL.")
-    
-    bl = serialize(bl)
-    
-    # SNAPSHOT POLICY: Use OF completion snapshot if available (frozen product data)
-    if bl.get("of_id"):
-        snapshot = get_of_completed(db, bl["of_id"])
-        if snapshot:
-            bl["produit_nom"] = snapshot.get("produit_nom", bl.get("produit_nom"))
-            bl["produit_code"] = snapshot.get("produit_code", bl.get("produit_code"))
-            bl["_from_snapshot"] = True
-
-
-    cfg = get_all_settings(db)
+def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
     S_NOM  = cfg.get("societe_nom",       "SOFEM")
     S_TAG  = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
@@ -268,12 +240,78 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
     c.save()
     buf.seek(0)
-    bl_filename = bl.get('bl_numero', f'BL-{bl_id}')
+    return buf.read()
+
+
+def _get_bl_for_pdf(bl_id: int, db):
+    bl = q(db, """
+        SELECT bl.*,
+               bl.numero AS bl_numero,
+               COALESCE(o.numero, 'OF INCONNU') of_numero,
+               o.quantite, o.atelier, o.date_echeance, o.id of_id,
+               COALESCE(p.nom, 'PRODUIT INCONNU') produit_nom,
+               COALESCE(p.code, '') produit_code,
+               (cp.prenom||' '||cp.nom) operateur_nom,
+               c.nom client_nom, c.email client_email,
+               c.adresse client_adresse, c.ville client_ville
+        FROM bons_livraison bl
+        LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
+        LEFT JOIN produits p ON o.produit_id = p.id
+        LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
+        LEFT JOIN clients c ON c.id = o.client_id
+        WHERE bl.id = %s
+    """, (bl_id,), fetch_one=True)
+    if not bl:
+        raise HTTPException(404, "BL non trouve")
+    bl = serialize(bl)
+    if bl.get("of_id"):
+        snapshot = get_of_completed(db, bl["of_id"])
+        if snapshot:
+            bl["produit_nom"]  = snapshot.get("produit_nom",  bl.get("produit_nom"))
+            bl["produit_code"] = snapshot.get("produit_code", bl.get("produit_code"))
+    return bl
+
+
+@router.get("/{bl_id}/pdf")
+def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    bl = _get_bl_for_pdf(bl_id, db)
+    if not bl.get("bl_numero"):
+        raise HTTPException(500, "Numero BL manquant")
+    cfg = get_all_settings(db)
+    pdf_bytes = _build_bl_pdf(bl, cfg)
+    fname = bl.get("bl_numero", f"BL-{bl_id}")
     return StreamingResponse(
-        io.BytesIO(buf.read()),
+        io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="BL_{bl_filename}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="BL_{fname}.pdf"'},
     )
+
+
+@router.post("/{bl_id}/email", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
+def email_bl(bl_id: int, data: EmailRequest, db=Depends(get_db)):
+    bl  = _get_bl_for_pdf(bl_id, db)
+    cfg = get_all_settings(db)
+    pdf_bytes = _build_bl_pdf(bl, cfg)
+    fname     = bl.get("bl_numero", f"BL-{bl_id}")
+    subject   = data.subject or f"Bon de Livraison {fname} — {cfg.get('societe_nom','SOFEM')}"
+    body      = data.message or (
+        f"Veuillez trouver ci-joint le Bon de Livraison {fname}.\n\n"
+        f"OF: {bl.get('of_numero','—')}  |  Produit: {bl.get('produit_nom','—')}\n"
+        f"Quantite: {bl.get('quantite','—')}\n\n"
+        f"Cordialement,\n{cfg.get('societe_nom','SOFEM')}"
+    )
+    try:
+        send_document_email(
+            to=data.to, subject=subject, body=body,
+            pdf_bytes=pdf_bytes, filename=f"BL_{fname}.pdf",
+            from_name=cfg.get("societe_nom", "SOFEM"),
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.error(f"Email BL {bl_id}: {e}")
+        raise HTTPException(500, f"Echec envoi email: {e}")
+    return {"ok": True, "to": data.to, "subject": subject}
 
 
 @router.put("/{bl_id}/cancel")

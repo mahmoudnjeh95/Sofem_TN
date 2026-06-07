@@ -48,8 +48,10 @@ function _initClientsDT() {
       {
         key: '_actions', label: '', width: '56px',
         render: c => `<div style="display:flex;gap:3px">
-          <button class="fbtn" onclick="editClient(${c.id})" title="Modifier">✎</button>
-          <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">✕</button>
+          <button class="fbtn" onclick="showClientStatement(${c.id})" title="Releve de compte"
+            style="font-size:9px;font-family:'IBM Plex Mono',monospace;padding:2px 5px">RLV</button>
+          <button class="fbtn" onclick="editClient(${c.id})" title="Modifier">&#9998;</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteClient(${c.id})" title="Supprimer">&#10005;</button>
         </div>`
       },
     ],
@@ -477,6 +479,82 @@ async function deleteClient(id) {
     await api(`/api/clients/${id}`, 'DELETE', { reason: 'Suppression manuelle' });
     toast('Client supprimé'); loadClients();
   } catch(e) { toast(e.message, 'err'); }
+}
+
+// ── Client Statement (Relevé de compte) ───────────────────
+
+async function showClientStatement(cid) {
+  try {
+    const s = await api(`/api/clients/${cid}/statement`);
+    const fmtD = d => d ? String(d).slice(0,10) : '—';
+    const fmtM = v => {
+      const n = parseFloat(v || 0);
+      return n > 0 ? n.toLocaleString('fr-TN', {minimumFractionDigits:3, maximumFractionDigits:3}) + ' TND' : '—';
+    };
+    const statusBadge = s2 => {
+      const m = {COMPLETED:'#22c55e',IN_PROGRESS:'#f59e0b',DRAFT:'#6b7280',CANCELLED:'#ef4444'};
+      return `<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:${(m[s2]||'#6b7280')}22;color:${m[s2]||'#6b7280'};font-family:'IBM Plex Mono',monospace">${s2||'—'}</span>`;
+    };
+    const rows = (s.ofs || []).map(o => `
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px">${o.numero||'—'}</td>
+        <td style="font-size:11px;padding:5px 8px">${o.produit_nom||'—'}</td>
+        <td style="text-align:center;padding:5px 8px">${o.quantite||'—'}</td>
+        <td style="padding:5px 8px">${statusBadge(o.statut)}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px;color:${o.montant_ht>0?'var(--green)':'var(--muted)'}">
+          ${fmtM(o.montant_ht)}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px">${fmtD(o.date_echeance)}</td>
+        <td style="font-size:10px;padding:5px 8px">${o.bl_numero ? `<span style="color:var(--accent)">${o.bl_numero}</span>` : '—'}</td>
+      </tr>`).join('');
+
+    const html = `<div style="padding:1rem">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1rem">
+        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">Total OFs</div>
+          <div style="font-size:22px;font-weight:700;color:var(--text)">${s.total_ofs}</div>
+        </div>
+        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">Livres</div>
+          <div style="font-size:22px;font-weight:700;color:#22c55e">${s.total_livres}</div>
+        </div>
+        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">CA Total HT</div>
+          <div style="font-size:16px;font-weight:700;color:var(--accent)">${fmtM(s.total_ht)}</div>
+        </div>
+      </div>
+      ${rows ? `<div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="background:var(--bg3)">
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">OF</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">PRODUIT</th>
+            <th style="text-align:center;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">QTE</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">STATUT</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">MONTANT HT</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">ECHEANCE</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">BL</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>` : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:2rem">Aucun OF pour ce client</div>'}
+    </div>`;
+
+    // Show in a simple overlay-style alert using the expand area
+    const nom = s.client?.nom || 'Client';
+    const w = window.open('', '_blank', 'width=820,height=600,scrollbars=yes');
+    if (w) {
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
+        <title>Releve — ${nom}</title>
+        <style>body{font-family:system-ui,sans-serif;background:#0f0f0f;color:#e5e5e5;margin:0;padding:1rem}
+        table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #2a2a2a}
+        </style></head><body>
+        <h2 style="font-family:monospace;font-size:14px;letter-spacing:2px;color:#d42b2b">RELEVE DE COMPTE — ${nom}</h2>
+        <p style="font-size:11px;color:#6b7280">Code: ${s.client?.code||'—'} | MF: ${s.client?.matricule_fiscal||'—'} | ${s.client?.telephone||''}</p>
+        ${html}</body></html>`);
+      w.document.close();
+    } else {
+      toast('Autorisez les popups pour voir le releve', 'err');
+    }
+  } catch(e) { toast('Erreur releve: ' + e.message, 'err'); }
 }
 
 // ── Page Loader ────────────────────────────────────────────

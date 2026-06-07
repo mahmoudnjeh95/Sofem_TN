@@ -20,8 +20,17 @@ from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings
 from routes.of.of_completed import get_of_completed
+from utils.email_utils import send_document_email
+from pydantic import BaseModel
+from typing import Optional
 
 logger = logging.getLogger("sofem-bc")
+
+
+class EmailRequest(BaseModel):
+    to: str
+    subject: Optional[str] = None
+    message: Optional[str] = None
 
 router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
 
@@ -260,42 +269,7 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
     return {"message": "BC mis à jour"}
 
 
-@router.get("/{bc_id}/pdf")
-def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
-    bc = q(db, """
-        SELECT bc.*, bc.numero AS bc_numero, da.numero da_numero, da.of_id
-        FROM bons_commande bc
-        LEFT JOIN demandes_achat da ON bc.da_id = da.id
-        WHERE bc.id = %s
-    """, (bc_id,), fetch_one=True)
-    if not bc:
-        raise HTTPException(404, "BC non trouvé")
-    bc = serialize(bc)
-    
-    # SNAPSHOT POLICY: If BC is linked to DA+OF, use OF completion snapshot for context
-    of_snapshot = None
-    if bc.get("of_id"):
-        of_snapshot = get_of_completed(db, bc["of_id"])
-        if of_snapshot:
-            bc["_from_snapshot"] = True
-    
-    lignes_result = serialize(q(db, """
-        SELECT bcl.*, m.nom materiau_nom, m.code materiau_code
-        FROM bc_lignes bcl LEFT JOIN materiaux m ON bcl.materiau_id = m.id
-        WHERE bcl.bc_id = %s ORDER BY bcl.id
-    """, (bc_id,)))
-    # Ensure lignes is always a list (even if 0 or 1 results)
-    bc["lignes"] = lignes_result if isinstance(lignes_result, list) else ([lignes_result] if lignes_result else [])
-    
-    # If snapshot exists, update ligne descriptions to reflect OF context
-    if of_snapshot and bc.get("lignes"):
-        for ligne in bc["lignes"]:
-            # Use snapshot product name if ligne material is not explicitly defined
-            if not ligne.get("materiau_nom") or ligne.get("materiau_nom") == "—":
-                ligne["materiau_nom"] = of_snapshot.get("produit_nom", ligne.get("materiau_nom"))
-                ligne["materiau_code"] = of_snapshot.get("produit_code", ligne.get("materiau_code", ""))
-
-    cfg = get_all_settings(db)
+def _build_bc_pdf(bc: dict, cfg: dict) -> bytes:
     S_NOM   = cfg.get("societe_nom",       "SOFEM")
     S_TAG   = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
@@ -390,11 +364,73 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawRightString(W-15*2.835, 5*2.835, PDF_PIED)
 
     c.save(); buf.seek(0)
+    return buf.read()
+
+
+def _get_bc_for_pdf(bc_id: int, db):
+    bc = q(db, """
+        SELECT bc.*, bc.numero AS bc_numero, da.numero da_numero, da.of_id,
+               f.email fournisseur_email
+        FROM bons_commande bc
+        LEFT JOIN demandes_achat da ON bc.da_id = da.id
+        LEFT JOIN fournisseurs f ON f.id = bc.fournisseur_id
+        WHERE bc.id = %s
+    """, (bc_id,), fetch_one=True)
+    if not bc:
+        raise HTTPException(404, "BC non trouve")
+    bc = serialize(bc)
+    of_snapshot = None
+    if bc.get("of_id"):
+        of_snapshot = get_of_completed(db, bc["of_id"])
+    lignes = serialize(q(db, """
+        SELECT bcl.*, m.nom materiau_nom, m.code materiau_code
+        FROM bc_lignes bcl LEFT JOIN materiaux m ON bcl.materiau_id = m.id
+        WHERE bcl.bc_id = %s ORDER BY bcl.id
+    """, (bc_id,)))
+    bc["lignes"] = lignes if isinstance(lignes, list) else ([lignes] if lignes else [])
+    if of_snapshot and bc.get("lignes"):
+        for ligne in bc["lignes"]:
+            if not ligne.get("materiau_nom") or ligne.get("materiau_nom") == "—":
+                ligne["materiau_nom"] = of_snapshot.get("produit_nom", ligne.get("materiau_nom"))
+    return bc
+
+
+@router.get("/{bc_id}/pdf")
+def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    bc  = _get_bc_for_pdf(bc_id, db)
+    cfg = get_all_settings(db)
+    pdf = _build_bc_pdf(bc, cfg)
     return StreamingResponse(
-        io.BytesIO(buf.read()),
-        media_type="application/pdf",
+        io.BytesIO(pdf), media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="BC_{bc["bc_numero"]}.pdf"'},
     )
+
+
+@router.post("/{bc_id}/email", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
+def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
+    bc  = _get_bc_for_pdf(bc_id, db)
+    cfg = get_all_settings(db)
+    pdf = _build_bc_pdf(bc, cfg)
+    fname   = bc.get("bc_numero", f"BC-{bc_id}")
+    subject = data.subject or f"Bon de Commande {fname} — {cfg.get('societe_nom','SOFEM')}"
+    body    = data.message or (
+        f"Veuillez trouver ci-joint le Bon de Commande {fname}.\n\n"
+        f"Fournisseur: {bc.get('fournisseur','—')}\n"
+        f"Reference DA: {bc.get('da_numero','—')}\n\n"
+        f"Cordialement,\n{cfg.get('societe_nom','SOFEM')}"
+    )
+    try:
+        send_document_email(
+            to=data.to, subject=subject, body=body,
+            pdf_bytes=pdf, filename=f"BC_{fname}.pdf",
+            from_name=cfg.get("societe_nom", "SOFEM"),
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.error(f"Email BC {bc_id}: {e}")
+        raise HTTPException(500, f"Echec envoi email: {e}")
+    return {"ok": True, "to": data.to}
 
 
 @router.put("/{bc_id}/cancel")
