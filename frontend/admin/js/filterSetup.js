@@ -180,14 +180,8 @@ function wrapPageLoader(originalLoader, moduleName, filterContainerId) {
 /**
  * Initialize all module filters
  */
-async function initializeAllFilters() {
-  // First load dynamic data for filter options (WAIT for completion)
-  console.log('[filterSetup] Loading dynamic filter data...');
-  await loadFilterData();
-  console.log('[filterSetup] ✓ Dynamic filter data loaded:', filterDataCache);
-
+function initializeAllFilters() {
   // Filter bars removed — DataTable columnFilters handles per-column search.
-  console.log('[filterSetup] Filter bars disabled — using DataTable columnFilters');
 }
 
 /**

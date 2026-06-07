@@ -259,6 +259,20 @@
   border-bottom-color: var(--border, #374151);
 }
 
+/* ─── Column Filter Row ────────────────────────────────────────────────────── */
+.dt-filter-row td {
+  padding: 3px 4px;
+  background: var(--bg, #fff);
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+[data-theme="dark"] .dt-filter-row td {
+  background: var(--bg, #0f172a);
+}
+.dt-col-filter-input:focus {
+  border-color: var(--primary, #2E7CB8) !important;
+  box-shadow: 0 0 0 2px rgba(46,124,184,.15);
+}
+
 /* Sortable headers */
 .dt-sortable {
   cursor: pointer;

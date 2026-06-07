@@ -852,13 +852,6 @@ window.pageLoaders['da'] = () => { loadDA(); };
 window.pageLoaders['bc'] = () => { loadBC(); };
 window.pageLoaders['br'] = () => { loadBR(); };
 
-// ✓ DIAGNOSTIC: Check that pageLoaders are registered
-console.log('[achats.js] ✓ Page loaded. Checking pageLoaders...');
-console.log('[achats.js] pageLoaders["da"]:', typeof window.pageLoaders?.da);
-console.log('[achats.js] pageLoaders["bc"]:', typeof window.pageLoaders?.bc);
-console.log('[achats.js] pageLoaders["br"]:', typeof window.pageLoaders?.br);
-console.log('[achats.js] setupFilteredList available:', typeof setupFilteredList);
-console.log('[achats.js] FilterBar class available:', typeof FilterBar);
 
 async function loadFA() {
   try {
