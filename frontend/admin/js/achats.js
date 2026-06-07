@@ -700,6 +700,103 @@ function initBRFilterBar() {
   console.log('[initBRFilterBar] DONE');
 }
 
+// ── DataTable instances ───────────────────────────────────
+
+let _daDT = null, _bcDT = null, _brDT = null;
+
+const DA_BADGE = { PENDING:'b-draft', CREATION:'b-draft', SOUMIS:'b-draft', APPROVED:'b-approved', APPROUVE:'b-approved', REJECTED:'b-cancelled', REFUSE:'b-cancelled', ORDERED:'b-inprogress', RECEIVED:'b-completed', ANNULE:'b-urgent' };
+const BC_BADGE = { CREATION:'b-draft', SOUMIS:'b-draft', PENDING:'b-draft', APPROUVE:'b-inprogress', ENVOYE:'b-inprogress', RECEP_PARTIELLE:'b-inprogress', RECEP_COMPLETE:'b-completed', CANCELLED:'b-urgent', ANNULE:'b-urgent' };
+const BR_BADGE = { EN_ATTENTE:'b-draft', PARTIEL:'b-inprogress', COMPLET:'b-completed', CANCELLED:'b-urgent', REFUSE:'b-cancelled' };
+
+function _initDaDT() {
+  if (_daDT) return;
+  _daDT = new DataTable('da-dt', {
+    columns: [
+      { key: 'numero', label: 'N° DA', sortable: true, width: '100px', render: d => `<span class="of-num">${d.numero}</span>` },
+      { key: 'description', label: 'Description', sortable: true },
+      { key: 'materiau_nom', label: 'Matériau', sortable: true, render: d => d.materiau_nom || '—' },
+      { key: 'quantite', label: 'Qté', sortable: true, type: 'number', width: '60px', render: d => `<span style="text-align:right;display:block">${d.quantite}</span>` },
+      { key: 'urgence', label: 'Urgence', sortable: true, width: '90px', render: d => `<span class="badge b-urgent">${d.urgence || '—'}</span>` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '100px', render: d => `<span class="badge ${DA_BADGE[d.statut] || 'b-draft'}">${d.statut}</span>` },
+      { key: 'demandeur_name', label: 'Demandeur', sortable: true, render: d => d.demandeur_name || '—' },
+      { key: 'date_demande', label: 'Date', sortable: true, type: 'date', width: '90px', render: d => `<span style="font-size:10px">${d.date_demande ? new Date(d.date_demande).toLocaleDateString('fr-FR') : '—'}</span>` },
+      {
+        key: '_actions', label: 'Actions', width: '120px',
+        render: d => `<div style="display:flex;gap:3px;flex-wrap:wrap">
+          ${['DRAFT','PENDING','CREATION','SOUMIS'].includes(d.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${d.id},'APPROVED')" title="Approuver">✓</button><button class="fbtn" style="color:var(--red)" onclick="updateDA(${d.id},'REJECTED')" title="Rejeter">✕</button>` : ''}
+          ${!['CANCELLED','RECEIVED','ORDERED','APPROVED','APPROUVE','REJECTED','REFUSE','ANNULE'].includes(d.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${d.numero}','${(d.description||'').replace(/'/g,"\\'")}','${d.statut}')" title="Annuler">◌</button>` : ''}
+          <button class="fbtn" onclick="editDA(${d.id})" title="Éditer">✎</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})" title="Supprimer">🗑</button>
+        </div>`
+      },
+    ],
+    idKey:'id', selectable:false, exportable:true, searchable:false,
+    exportFilename:'demandes_achat', storageKey:'da', emptyMsg:'Aucune demande d\'achat',
+  });
+}
+
+function _initBcDT() {
+  if (_bcDT) return;
+  _bcDT = new DataTable('bc-dt', {
+    columns: [
+      { key: 'numero', label: 'N° BC', sortable: true, width: '100px', render: b => `<span class="of-num">${b.numero}</span>` },
+      { key: 'fournisseur', label: 'Fournisseur', sortable: true },
+      { key: 'montant_ht', label: 'Montant HT', sortable: true, type: 'number', width: '100px', render: b => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${parseFloat(b.montant_ht||0).toFixed(3)}</span>` },
+      { key: 'tva', label: 'TVA 19%', sortable: true, type: 'number', width: '80px', render: b => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${parseFloat(b.tva||0).toFixed(3)}</span>` },
+      { key: 'total_ttc', label: 'Total TTC', sortable: true, type: 'number', width: '100px', render: b => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${parseFloat(b.total_ttc||0).toFixed(3)}</span>` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: b => `<span class="badge ${BC_BADGE[b.statut] || 'b-draft'}">${b.statut}</span>` },
+      { key: 'da_numero', label: 'DA lié', width: '80px', render: b => b.da_numero || '—' },
+      { key: 'date_commande', label: 'Date', sortable: true, type: 'date', width: '90px', render: b => `<span style="font-size:10px">${b.date_commande ? new Date(b.date_commande).toLocaleDateString('fr-FR') : '—'}</span>` },
+      {
+        key: '_actions', label: 'Actions', width: '130px',
+        render: b => `<div style="display:flex;gap:3px;flex-wrap:wrap">
+          ${['DRAFT','PENDING','CREATION','SOUMIS'].includes(b.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateBC(${b.id},'ENVOYE')" title="Envoyer">✓ Envoyer</button>` : ''}
+          ${!['CANCELLED','RECEIVED','RECEP_COMPLETE','ANNULE'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${(b.fournisseur||'').replace(/'/g,"\\'")}','${b.statut}')" title="Annuler">◌</button>` : ''}
+          <button class="fbtn" onclick="printBC(${b.id},'${b.numero}')" title="Imprimer">🖨</button>
+          <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
+        </div>`
+      },
+    ],
+    idKey:'id', selectable:false, exportable:true, searchable:false,
+    exportFilename:'bons_commande', storageKey:'bc', emptyMsg:'Aucun bon de commande',
+  });
+}
+
+function _initBrDT() {
+  if (_brDT) return;
+  _brDT = new DataTable('br-dt', {
+    columns: [
+      { key: 'numero', label: 'N° BR', sortable: true, width: '100px', render: r => `<span class="of-num">${r.numero}</span>` },
+      { key: 'bc_numero', label: 'BC lié', sortable: true, width: '90px', render: r => r.bc_numero || '—' },
+      { key: 'fournisseur', label: 'Fournisseur', sortable: true },
+      {
+        key: '_qte', label: 'Qté reçue / cmd', width: '120px',
+        render: r => {
+          const qteCmd   = (r.lignes || []).reduce((s, l) => s + parseFloat(l.quantite_commandee || 0), 0);
+          const qteRecue = (r.lignes || []).reduce((s, l) => s + parseFloat(l.quantite_recue || 0), 0);
+          const unite    = r.lignes?.[0]?.unite || '';
+          return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</span>`;
+        }
+      },
+      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>` },
+      { key: 'date_reception', label: 'Date Réception', sortable: true, type: 'date', width: '110px', render: r => `<span style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>` },
+      {
+        key: '_actions', label: 'Actions', width: '130px',
+        render: r => `<div style="display:flex;gap:3px;flex-wrap:wrap">
+          ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+          ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}
+          ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌</button>` : ''}
+          <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
+          <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
+        </div>`
+      },
+    ],
+    idKey:'id', selectable:false, exportable:true, searchable:false,
+    exportFilename:'bons_reception', storageKey:'br', emptyMsg:'Aucun bon de réception',
+  });
+}
+
 // Enhanced loadDA with filtering
 async function loadDA(queryString = '') {
   try {
@@ -726,27 +823,8 @@ async function loadDA(queryString = '') {
 }
 
 function renderDATable(das) {
-  $('da-tb').innerHTML = das.length === 0 ? empty(9) : das.map(d => `<tr>
-    <td><span class="of-num">${d.numero}</span></td>
-    <td>${d.description}</td>
-    <td>${d.materiau_nom||'—'}</td>
-    <td style="text-align:right">${d.quantite}</td>
-    <td><span class="badge b-urgent">${d.urgence||'—'}</span></td>
-    <td><span class="badge b-draft">${d.statut}</span></td>
-    <td>${d.demandeur_name||'—'}</td>
-    <td style="font-size:10px">${new Date(d.date_demande).toLocaleDateString('fr-FR')}</td>
-    <td style="display:flex;gap:3px;flex-wrap:wrap">
-      ${['DRAFT', 'PENDING'].includes(d.statut)
-        ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${d.id},'APPROVED')" title="Approuver">✓</button>
-           <button class="fbtn" style="color:var(--red)" onclick="updateDA(${d.id},'REJECTED')" title="Rejeter">✕</button>`
-        : ''}
-      ${!['CANCELLED', 'RECEIVED', 'ORDERED', 'APPROVED', 'REJECTED'].includes(d.statut)
-        ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${d.numero}','${(d.description || '').replace(/'/g, "\\'")}','${d.statut}')" title="Annuler">◌ Annuler</button>`
-        : ''}
-      <button class="fbtn" onclick="editDA(${d.id})" title="Éditer">✎</button>
-      <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})" title="Supprimer">🗑</button>
-    </td>
-  </tr>`).join('');
+  _initDaDT();
+  _daDT.render(das);
 }
 
 // Enhanced loadBC with filtering
@@ -778,23 +856,8 @@ async function loadBC(queryString = '') {
 }
 
 function renderBCTable(bcs) {
-  $('bc-tb').innerHTML = bcs.length === 0 ? empty(9) : bcs.map(b => `<tr>
-    <td><span class="of-num">${b.numero}</span></td>
-    <td>${b.fournisseur}</td>
-    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${(b.montant_ht||0).toFixed(3)}</td>
-    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px">${(b.tva||0).toFixed(3)}</td>
-    <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${(b.total_ttc||0).toFixed(3)}</td>
-    <td><span class="badge b-draft">${b.statut}</span></td>
-    <td>${b.da_numero||'—'}</td>
-    <td style="font-size:10px">${new Date(b.date_commande).toLocaleDateString('fr-FR')}</td>
-    <td style="display:flex;gap:3px;flex-wrap:wrap">
-      ${['DRAFT', 'PENDING'].includes(b.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateBC(${b.id},'ENVOYE')" title="Envoyer">✓ Envoyer</button>` : ''}
-      ${!['CANCELLED', 'RECEIVED'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${b.fournisseur}','${b.statut}')" title="Annuler">◌ Annuler</button>` : ''}
-      <button class="fbtn" onclick="printBC(${b.id},'${b.numero}')" title="Imprimer">🖨</button>
-      <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
-      <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
-    </td>
-  </tr>`).join('');
+  _initBcDT();
+  _bcDT.render(bcs);
 }
 
 // Enhanced loadBR with filtering
@@ -822,28 +885,8 @@ async function loadBR(queryString = '') {
 }
 
 function renderBRTable(brs) {
-  $('br-tb').innerHTML = brs.length === 0 ? empty(6) : brs.map(r => {
-    // Calculate aggregated quantities from lignes
-    const qteCmd = r.lignes?.reduce((sum, l) => sum + parseFloat(l.quantite_commandee || 0), 0) || 0;
-    const qteRecue = r.lignes?.reduce((sum, l) => sum + parseFloat(l.quantite_recue || 0), 0) || 0;
-    const unite = r.lignes?.[0]?.unite || '';
-    
-    return `<tr>
-    <td><span class="of-num">${r.numero}</span></td>
-    <td>${r.bc_numero||'—'}</td>
-    <td>${r.fournisseur||'—'}</td>
-    <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</td>
-    <td><span class="badge ${r.statut === 'EN_ATTENTE' ? 'b-draft' : r.statut === 'PARTIEL' ? 'b-inprogress' : r.statut === 'COMPLET' ? 'b-completed' : 'b-cancelled'}">${r.statut}</span></td>
-    <td style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</td>
-    <td style="display:flex;gap:3px;flex-wrap:wrap">
-      ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
-      ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR: complétez le précédent">⏸ Partiel</button>` : ''}
-      ${!['CANCELLED', 'COMPLET'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌ Annuler</button>` : ''}
-      <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
-      <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
-    </td>
-  </tr>`;
-  }).join('');
+  _initBrDT();
+  _brDT.render(brs);
 }
 
 // ── Page Loaders ───────────────────────────────────────────

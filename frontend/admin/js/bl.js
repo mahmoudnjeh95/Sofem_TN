@@ -1,15 +1,75 @@
 // ── bl.js v6 ─────────────────────────────────────────────
-// Helper function to get status badge class with color
-function getBLStatusBadge(statut) {
-  const statusMap = {
-    'DRAFT':     'b-draft',         // Gray - Draft
-    'BROUILLON': 'b-draft',         // Gray - Draft (French)
-    'LIVRE':     'b-completed',     // Green - Delivered
-    'LIVRÉ':     'b-completed',     // Green - Delivered (alternative spelling)
-    'ANNULE':    'b-urgent',        // Red - Cancelled
-    'ANNULÉ':    'b-urgent',        // Red - Cancelled (accented)
-  };
-  return statusMap[statut] || 'b-draft';
+const BL_STATUS = {
+  DRAFT:     'b-draft',
+  BROUILLON: 'b-draft',
+  LIVRE:     'b-completed',
+  'LIVRÉ':   'b-completed',
+  ANNULE:    'b-urgent',
+  'ANNULÉ':  'b-urgent',
+};
+function getBLStatusBadge(statut) { return BL_STATUS[statut] || 'b-draft'; }
+
+let _blDT = null;
+
+function _initBlDT() {
+  if (_blDT) return;
+  _blDT = new DataTable('bl-dt', {
+    columns: [
+      {
+        key: 'bl_numero', label: 'N° BL', sortable: true, width: '100px',
+        render: bl => `<span class="of-num">${bl.bl_numero}</span>`
+      },
+      {
+        key: 'of_numero', label: 'N° OF', sortable: true, width: '90px',
+        render: bl => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
+      },
+      { key: 'produit_nom', label: 'Produit', sortable: true },
+      {
+        key: 'quantite', label: 'Qté', sortable: true, type: 'number', width: '60px',
+        render: bl => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${bl.quantite || '—'}</span>`
+      },
+      { key: 'destinataire', label: 'Destinataire', sortable: true },
+      {
+        key: 'statut', label: 'Statut', sortable: true, width: '100px',
+        render: bl => `<span class="badge ${getBLStatusBadge(bl.statut)}">${bl.statut}</span>`
+      },
+      {
+        key: 'date_livraison', label: 'Date Livraison', sortable: true, type: 'date', width: '120px',
+        render: bl => {
+          const d = bl.date_livraison_reelle || bl.date_livraison || '—';
+          return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${d}</span>`;
+        }
+      },
+      {
+        key: '_actions', label: 'Actions', width: '160px',
+        render: bl => {
+          const dest  = (bl.destinataire || '').replace(/'/g, "\\'");
+          const addr  = (bl.adresse || '').replace(/'/g, "\\'");
+          const notes = (bl.notes || '').replace(/'/g, "\\'");
+          const ofSt  = bl.of_statut || '';
+          const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
+          const isAnnule = bl.statut === 'ANNULE' || bl.statut === 'ANNULÉ';
+          return `<div style="display:flex;gap:4px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm"
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')">🖨️ PDF</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
+              onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">✎</button>
+            ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
+              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}')">✓ Livrer</button>` : ''}
+            ${!isLivre && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
+              onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+          </div>`;
+        }
+      },
+    ],
+    idKey:          'id',
+    selectable:     false,
+    exportable:     true,
+    searchable:     true,
+    exportFilename: 'bons_livraison',
+    storageKey:     'bl',
+    emptyMsg:       'Aucun bon de livraison',
+  });
 }
 
 async function loadBL(filters = '') {
@@ -67,34 +127,8 @@ async function loadBL(filters = '') {
         console.warn('[loadBL] Filter parsing failed, continuing without client-side filter:', err);
       }
     }
-    $('bl-tb').innerHTML = bls.length === 0 ? empty(8) : bls.map(bl => {
-      const isLivre = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
-      const badge = getBLStatusBadge(bl.statut);
-      const dest = (bl.destinataire || '').replace(/'/g, "\\'");
-      const addr = (bl.adresse || '').replace(/'/g, "\\'");
-      const notes = (bl.notes || '').replace(/'/g, "\\'");
-      const ofStatut = bl.of_statut || '';
-
-      return `
-        <tr>
-          <td><span class="of-num">${bl.bl_numero}</span></td>
-          <td><span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero}</span></td>
-          <td>${bl.produit_nom || '—'}</td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${bl.quantite || '—'}</td>
-          <td>${bl.destinataire || '—'}</td>
-          <td><span class="badge ${badge}">${bl.statut}</span></td>
-          <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${bl.date_livraison_reelle || bl.date_livraison || '—'}</td>
-          <td style="display:flex;gap:4px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm"
-              onclick="const token = localStorage.getItem('token'); window.open('/api/bl/${bl.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
-            <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">✎</button>
-            ${bl.statut !== 'LIVRE' && bl.statut !== 'ANNULE' ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofStatut}')">✓ Livrer</button>` : ''}
-            ${bl.statut !== 'LIVRE' && bl.statut !== 'ANNULE' ? `<button class="fbtn" style="color:var(--red)" onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
-          </td>
-        </tr>
-      `;
-    }).join('');
+    _initBlDT();
+    _blDT.render(bls);
   } catch (e) { toast('Erreur BL: ' + e.message, 'err'); }
 }
 
