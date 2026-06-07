@@ -23,6 +23,13 @@
   <div class="topbar-r">
     <div class="user-info" id="user-info">—</div>
     <div class="clock" id="clock">—</div>
+    <button onclick="_gsOpen()" title="Recherche globale (Ctrl+K)"
+      style="background:var(--bg3);border:1px solid var(--border);color:var(--muted);
+        font-size:11px;height:30px;border-radius:6px;cursor:pointer;
+        margin-right:.5rem;display:flex;align-items:center;gap:5px;padding:0 10px;
+        font-family:'IBM Plex Mono',monospace;white-space:nowrap">
+      🔍 <span style="opacity:.55">Ctrl+K</span>
+    </button>
     <button onclick="quickThemeToggle()" title="Changer thème"
       style="background:transparent;border:1px solid var(--border);color:var(--muted);
         font-size:14px;width:30px;height:30px;border-radius:6px;cursor:pointer;
@@ -2299,6 +2306,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/core.js"></script>
+<script src="/admin/js/global-search.js"></script>
 <script src="/admin/js/datatable.js"></script>
 <script src="/admin/js/phase1-enhancements.js"></script>
 <script src="/admin/js/filterBar.js"></script>
