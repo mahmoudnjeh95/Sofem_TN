@@ -6,8 +6,28 @@ const API = window.location.origin;
 // DOM helper
 const $ = id => document.getElementById(id);
 
+// API response cache — avoids redundant GETs within the cache window
+const _apiCache = {};
+const _API_CACHE_TTL = 15_000; // 15-second default TTL for GET requests
+
+// Invalidate cache entries matching a URL prefix (call after mutations)
+function apiInvalidate(prefix) {
+  const keys = Object.keys(_apiCache);
+  const toRemove = prefix ? keys.filter(k => k.startsWith(prefix)) : keys;
+  toRemove.forEach(k => delete _apiCache[k]);
+}
+
 // API helper
 async function api(path, method = 'GET', body = null) {
+  // Cache GET responses to avoid redundant calls when navigating between pages
+  if (method === 'GET') {
+    const hit = _apiCache[path];
+    if (hit && Date.now() - hit.ts < _API_CACHE_TTL) return hit.data;
+  } else {
+    // Any mutation invalidates related cache entries
+    apiInvalidate(path.split('?')[0].replace(/\/\d+$/, ''));
+  }
+
   const token = localStorage.getItem('token');
   const opts = {
     method,
@@ -31,7 +51,9 @@ async function api(path, method = 'GET', body = null) {
     throw new Error(err.detail || 'Erreur serveur');
   }
   if (res.status === 204) return {};
-  return res.json();
+  const data = await res.json();
+  if (method === 'GET') _apiCache[path] = { data, ts: Date.now() };
+  return data;
 }
 
 // Toast — stacking container-based

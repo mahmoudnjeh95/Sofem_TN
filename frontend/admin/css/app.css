@@ -254,3 +254,6 @@ td{padding:.75rem 1rem;vertical-align:middle}
 .gs-item-badge{font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--accent);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 5px;flex-shrink:0;white-space:nowrap}
 .gs-footer{padding:.4rem 1.1rem;display:flex;align-items:center;gap:.4rem;border-top:1px solid var(--border);font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;background:var(--bg3)}
 .gs-sep{opacity:.4}
+
+/* DataTable skeleton loader */
+@keyframes dtSkel{0%,100%{opacity:.35}50%{opacity:.7}}

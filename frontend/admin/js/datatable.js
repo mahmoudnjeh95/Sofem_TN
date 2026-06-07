@@ -53,6 +53,24 @@ class DataTable {
     this._updateBulkBar();
   }
 
+  /** Show or hide loading skeleton in the table body */
+  setLoading(loading) {
+    if (!this.el) return;
+    const tbody = this.el.querySelector('tbody');
+    if (!tbody) return;
+    if (loading) {
+      const cols = this.o.columns.filter(c => {
+        const vis = this._vis[c.key];
+        return vis !== false;
+      }).length || 3;
+      tbody.innerHTML = Array(4).fill(0).map(() =>
+        `<tr>${Array(cols).fill(0).map(() =>
+          `<td><div style="height:12px;background:var(--bg3);border-radius:3px;animation:dtSkel 1.2s ease infinite;opacity:.6"></div></td>`
+        ).join('')}</tr>`
+      ).join('');
+    }
+  }
+
   /** Re-render with current data (after external filter) */
   refresh() {
     if (!this.el) return;
