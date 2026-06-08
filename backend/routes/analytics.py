@@ -1,11 +1,13 @@
 """SOFEM MES v6.0 — Analytics Routes"""
 
+import logging
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
 from auth import require_roles_decorator, require_any_role
 
+logger = logging.getLogger("sofem-analytics")
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
