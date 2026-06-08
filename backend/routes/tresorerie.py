@@ -636,20 +636,24 @@ def get_tresorerie_activity(
     db=Depends(get_db)
 ):
     """Return audit_log entries for tresorerie operations."""
-    params = ['%TRESORERIE%']
-    where = "WHERE (entity_type ILIKE %s OR action ILIKE %s)"
-    params.append('%TRESORERIE%')
+    params = ['%TRESORERIE%', '%TRESORERIE%']
+    where = "WHERE (entity_type ILIKE %s OR action_type ILIKE %s)"
 
     if action:
-        where += " AND action=%s"
+        where += " AND action_type=%s"
         params.append(action)
 
     rows = q(db, f"""
-        SELECT id, created_at, user_nom, user_email, user_role,
-               action, entity_type, entity_id, entity_numero, detail, ip_address
+        SELECT id,
+               timestamp_utc   AS created_at,
+               user_nom, user_email, user_role,
+               action_type     AS action,
+               entity_type, entity_id, entity_numero,
+               changes_summary AS detail,
+               ip_address
         FROM audit_log
         {where}
-        ORDER BY created_at DESC
+        ORDER BY timestamp_utc DESC
         LIMIT %s
     """, params + [limit])
     rows = serialize(rows)
