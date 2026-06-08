@@ -839,11 +839,32 @@ def analytics_fournisseurs(db=Depends(get_db)):
     except Exception:
         pass
 
-    return {
-        "delivery":   delivery,
-        "price_var":  price_var,
-        "nc_rate":    nc_rate,
-    }
+    # Merge into flat list keyed by fournisseur
+    pv_map = {r["fournisseur"]: r for r in price_var}
+    nc_map = {r["fournisseur"]: r for r in nc_rate}
+    merged = []
+    for d in delivery:
+        fname = d.get("fournisseur") or ""
+        pv = pv_map.get(fname, {})
+        nc = nc_map.get(fname, {})
+        nb_cmds = int(d.get("nb_commandes") or 0)
+        taux = float(d.get("taux_reception_pct") or 0)
+        nb_nc = int(nc.get("nb_nc") or 0)
+        taux_nc = round(nb_nc / nb_cmds * 100, 1) if nb_cmds else 0
+        var_prix = float(pv.get("variance_pct") or 0)
+        # Simple score: 50% delivery rate + 30% price stability + 20% NC rate
+        score = round(taux * 0.5 + max(0, 100 - abs(var_prix)) * 0.3 + max(0, 100 - taux_nc * 5) * 0.2, 1)
+        merged.append({
+            "fournisseur":        fname,
+            "nb_commandes":       nb_cmds,
+            "taux_livraison_pct": taux,
+            "delai_moyen_jours":  float(d.get("delai_moyen_jours") or 0),
+            "variance_prix_pct":  var_prix,
+            "taux_nc_pct":        taux_nc,
+            "score":              score,
+        })
+    merged.sort(key=lambda x: x["score"], reverse=True)
+    return merged
 
 
 # ── Cash Flow Projection ───────────────────────────────────
@@ -910,7 +931,44 @@ def analytics_cashflow(db=Depends(get_db)):
     except Exception:
         pass
 
-    return {"outflows": outflows, "inflows": inflows, "summary": summary}
+    total_sorties = sum(float(r.get("montant") or 0) for r in outflows)
+    total_entrees = sum(float(r.get("montant") or 0) for r in inflows)
+    en_attente    = float(summary.get("total_du") or 0)
+
+    flux = []
+    for r in outflows:
+        flux.append({
+            "date":    str(r.get("due_date") or ""),
+            "type":    "SORTIE",
+            "numero":  r.get("type") or "BC",
+            "tiers":   "",
+            "montant": float(r.get("montant") or 0),
+            "statut":  "À régler",
+            "semaine": str(r.get("due_date") or "")[:7],
+            "mois":    str(r.get("due_date") or "")[:7],
+        })
+    for r in inflows:
+        flux.append({
+            "date":    str(r.get("paid_date") or ""),
+            "type":    "ENTREE",
+            "numero":  "FA",
+            "tiers":   "",
+            "montant": float(r.get("montant") or 0),
+            "statut":  "Payée",
+            "semaine": str(r.get("paid_date") or "")[:7],
+            "mois":    str(r.get("paid_date") or "")[:7],
+        })
+    flux.sort(key=lambda x: x["date"])
+
+    return {
+        "summary": {
+            "total_sorties": round(total_sorties, 3),
+            "total_entrees": round(total_entrees, 3),
+            "solde_net":     round(total_entrees - total_sorties, 3),
+            "en_attente":    round(en_attente, 3),
+        },
+        "flux": flux,
+    }
 
 
 # ── OEE (Overall Equipment Effectiveness) ─────────────────
@@ -949,6 +1007,10 @@ def analytics_oee(db=Depends(get_db)):
             ORDER BY m.atelier, m.nom
         """)
         machines = rows if rows else []
+        # Alias disponibilite_pct as oee_pct so the frontend KPI card works
+        for m in machines:
+            if m and "oee_pct" not in m:
+                m["oee_pct"] = m.get("disponibilite_pct") or 0
     except Exception:
         pass
 
