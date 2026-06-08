@@ -57,7 +57,7 @@ def list_planning(conn=Depends(get_db)):
         LEFT JOIN produits           p    ON p.id    = of_.produit_id
         LEFT JOIN machines           m    ON m.id    = pp.machine_id
         LEFT JOIN operateurs         op   ON op.id   = pp.operateur_id
-        LEFT JOIN maintenances       mn   ON mn.id   = pp.maintenance_id
+        LEFT JOIN ordres_maintenance mn   ON mn.id   = pp.maintenance_id
         LEFT JOIN bons_livraison     bl   ON bl.id   = pp.bl_id
         LEFT JOIN bons_commande      bc   ON bc.id   = pp.bc_id
         ORDER BY pp.date_debut ASC

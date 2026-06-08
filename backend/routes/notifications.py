@@ -141,7 +141,7 @@ def get_notifications(db=Depends(get_db)):
     try:
         ncs = q(db, """
             SELECT COUNT(*) n,
-                   COUNT(*) FILTER (WHERE gravite='CRITIQUE') nc
+                   COUNT(*) FILTER (WHERE severite='CRITIQUE') nc
             FROM non_conformites WHERE statut='OUVERTE'
         """, fetch_one=True)
         if ncs and ncs['n'] > 0:
@@ -157,7 +157,7 @@ def get_notifications(db=Depends(get_db)):
     # Maintenances planifiees cette semaine
     try:
         maint = q(db, """
-            SELECT COUNT(*) n FROM maintenances
+            SELECT COUNT(*) n FROM ordres_maintenance
             WHERE statut IN ('PLANIFIE','EN_COURS')
               AND date_planifiee <= CURRENT_DATE + INTERVAL '7 days'
         """, fetch_one=True)
