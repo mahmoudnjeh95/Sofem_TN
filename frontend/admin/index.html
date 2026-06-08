@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=18">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=18">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=18">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=18">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=18">
+<link rel="stylesheet" href="/admin/css/app.css?v=19">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=19">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=19">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=19">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=19">
 
 </head>
 <body>
@@ -101,6 +101,7 @@
     <div class="nav-item" data-p="analytics-achats">💰 Achats &amp; Stock</div>
     <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
     <div class="nav-item" data-p="analytics-qualite">🎯 Qualité</div>
+    <div class="nav-item" data-p="analytics-materiaux">📦 Matériaux</div>
   </div>
   <div class="nav-group" id="admin-only-nav">
     <div class="nav-lbl">Admin</div>
@@ -1143,26 +1144,84 @@
 <!-- ANALYTIQUE — QUALITÉ -->
 <div class="page" id="page-analytics-qualite">
   <div class="ph">
-    <div><div class="ph-title">ANALYTIQUE <span>QUALITÉ</span></div><div class="ph-sub">// CONFORMITÉ · NON-CONFORMITÉS · DÉFAUTS</div></div>
-    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsQualite()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsQualite()">↺ Actualiser</button></div>
+    <div><div class="ph-title">ANALYTIQUE <span>QUALITÉ</span></div><div class="ph-sub">// CONFORMITÉ · NCs · SLA · DÉFAUTS · REBUTS</div></div>
+    <div style="display:flex;gap:.5rem"><button class="btn btn-ghost" onclick="loadAnalyticsQualite()">↺ Actualiser</button></div>
   </div>
-  <div class="kpi-grid" id="anq-kpis"></div>
-  <div class="grid2">
+  <div class="kpi-grid" id="anq-kpis"><div class="loading"><div class="spin"></div></div></div>
+
+  <!-- Row 1: Conformité chart + NC par sévérité donut -->
+  <div class="grid2" style="margin-top:1rem">
     <div class="sec">
-      <div class="sec-h"><div class="sec-title">TAUX CONFORMITÉ <span class="ac">/ MOIS</span></div></div>
-      <div class="chart" id="anq-chart" style="height:180px;position:relative"><div class="loading"><div class="spin"></div></div></div>
+      <div class="sec-h">
+        <div class="sec-title">CONFORMITÉ <span class="ac">/ MOIS</span></div>
+        <div style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">6 derniers mois · contrôles + rebuts + % conformité</div>
+      </div>
+      <div id="anq-chart" style="height:200px;position:relative"><div class="loading"><div class="spin"></div></div></div>
     </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">NCs <span class="ac">PAR SÉVÉRITÉ</span></div></div>
+      <div id="anq-chart-sev" style="height:200px;position:relative"><div class="loading"><div class="spin"></div></div></div>
+    </div>
+  </div>
+
+  <!-- Row 2: Types défauts + Rebuts par produit -->
+  <div class="grid2" style="margin-top:1.25rem">
     <div class="sec">
       <div class="sec-h"><div class="sec-title">TYPES <span class="ac">DE DÉFAUTS</span></div></div>
       <div id="anq-defauts"><div class="loading"><div class="spin"></div></div></div>
     </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">REBUTS <span class="ac">PAR PRODUIT</span></div></div>
+      <div id="anq-rebuts"><div class="loading"><div class="spin"></div></div></div>
+    </div>
   </div>
+
+  <!-- Row 3: NC ouvertes table -->
   <div class="sec" style="margin-top:1.25rem">
-    <div class="sec-h"><div class="sec-title">NON-CONFORMITÉS <span class="ac">OUVERTES</span></div></div>
+    <div class="sec-h">
+      <div class="sec-title">NON-CONFORMITÉS <span class="ac">OUVERTES</span></div>
+      <div style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">🔴 SLA dépassé · 🟡 SLA proche · 🟢 Dans les délais</div>
+    </div>
     <div class="tw"><table>
-      <thead><tr><th>NC N°</th><th>OF</th><th>Produit</th><th>Type défaut</th><th>Gravité</th><th>Responsable</th><th>Âge</th><th>Action corrective</th></tr></thead>
+      <thead><tr>
+        <th>NC N°</th><th>OF</th><th>Produit</th><th>Type défaut</th>
+        <th>Sévérité</th><th>Responsable</th><th>SLA</th><th>Action corrective</th>
+      </tr></thead>
       <tbody id="anq-nc"><tr><td colspan="8" class="loading"><div class="spin"></div></td></tr></tbody>
     </table></div>
+  </div>
+</div>
+
+
+<div class="page" id="page-analytics-materiaux">
+  <div class="ph">
+    <div>
+      <div class="ph-title">ANALYTIQUE <span>MATÉRIAUX</span></div>
+      <div class="ph-sub">// PRIX WAC · PMP · HISTORIQUE · MOUVEMENTS DE STOCK</div>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+      <select id="amat-select" onchange="selectMateriau(this.value)"
+        style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;
+               padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;
+               font-size:10px;min-width:240px">
+        <option value="">— Sélectionner un matériau —</option>
+      </select>
+      <button class="btn btn-ghost" onclick="loadAnalyticsMateriaux()">↺ Actualiser</button>
+    </div>
+  </div>
+  <div class="kpi-grid" id="amat-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="sec" style="margin-top:1rem">
+    <div class="sec-h">
+      <div class="sec-title">PRIX UNITAIRE &amp; WAC <span class="ac">/ MOUVEMENT</span></div>
+      <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
+        Sélectionner un matériau pour afficher le graphique
+      </div>
+    </div>
+    <div style="height:230px;position:relative"><canvas id="amat-chart"></canvas></div>
+  </div>
+  <div class="sec" style="margin-top:1.25rem">
+    <div class="sec-h"><div class="sec-title">HISTORIQUE <span class="ac">DES MOUVEMENTS</span></div></div>
+    <div class="tw" id="amat-table"><div class="loading"><div class="spin"></div></div></div>
   </div>
 </div>
 
@@ -1911,6 +1970,11 @@
           <input type="number" id="br-confirm-prix" min="0" step="0.001" value="0"
             oninput="updateBRTotal()"
             style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace">
+          <div id="br-prix-warning"
+            style="display:none;font-family:'IBM Plex Mono',monospace;font-size:9px;
+                   margin-top:3px;padding:2px 6px;border-radius:3px;
+                   background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3)">
+          </div>
         </div>
         <div class="fg">
           <label>Total HT (DT)</label>
@@ -2542,44 +2606,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=18"></script>
-<script src="/admin/js/global-search.js?v=18"></script>
-<script src="/admin/js/datatable.js?v=18"></script>
-<script src="/admin/js/phase1-enhancements.js?v=18"></script>
-<script src="/admin/js/filterBar.js?v=18"></script>
-<script src="/admin/js/filterConfigs.js?v=18"></script>
-<script src="/admin/js/cancel.js?v=18"></script>
-<script src="/admin/js/dashboard.js?v=18"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=18"></script>
-<script src="/admin/js/of.js?v=18"></script>
-<script src="/admin/js/materials.js?v=18"></script>
-<script src="/admin/js/inventory.js?v=18"></script>
-<script src="/admin/js/operators.js?v=18"></script>
-<script src="/admin/js/products.js?v=18"></script>
-<script src="/admin/js/clients.js?v=18"></script>
-<script src="/admin/js/bl.js?v=18"></script>
-<script src="/admin/js/achats.js?v=18"></script>
-<script src="/admin/js/dossier.js?v=18"></script>
-<script src="/admin/js/qualite.js?v=18"></script>
-<script src="/admin/js/nc.js?v=18"></script>
-<script src="/admin/js/machines.js?v=18"></script>
-<script src="/admin/js/maintenance.js?v=18"></script>
-<script src="/admin/js/planning.js?v=18"></script>
-<script src="/admin/js/fournisseurs.js?v=18"></script>
-<script src="/admin/js/tresorerie.js?v=18"></script>
-<script src="/admin/js/users.js?v=18"></script>
-<script src="/admin/js/operation_types.js?v=18"></script>
-<script src="/admin/js/settings.js?v=18"></script>
-<script src="/admin/js/reports.js?v=18"></script>
-<script src="/admin/js/activity-logs.js?v=18"></script>
-<script src="/admin/js/monitor.js?v=18"></script>
-<script src="/admin/js/notifications.js?v=18"></script>
-<script src="/admin/js/export.js?v=18"></script>
-<script src="/admin/js/calendar.js?v=18"></script>
-<script src="/admin/js/activity_enhanced.js?v=18"></script>
-<script src="/admin/js/operator_dashboard.js?v=18"></script>
-<script src="/admin/js/analytics.js?v=18"></script>
-<script src="/admin/js/filterSetup.js?v=18"></script>
+<script src="/admin/js/core.js?v=19"></script>
+<script src="/admin/js/global-search.js?v=19"></script>
+<script src="/admin/js/datatable.js?v=19"></script>
+<script src="/admin/js/phase1-enhancements.js?v=19"></script>
+<script src="/admin/js/filterBar.js?v=19"></script>
+<script src="/admin/js/filterConfigs.js?v=19"></script>
+<script src="/admin/js/cancel.js?v=19"></script>
+<script src="/admin/js/dashboard.js?v=19"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=19"></script>
+<script src="/admin/js/of.js?v=19"></script>
+<script src="/admin/js/materials.js?v=19"></script>
+<script src="/admin/js/inventory.js?v=19"></script>
+<script src="/admin/js/operators.js?v=19"></script>
+<script src="/admin/js/products.js?v=19"></script>
+<script src="/admin/js/clients.js?v=19"></script>
+<script src="/admin/js/bl.js?v=19"></script>
+<script src="/admin/js/achats.js?v=19"></script>
+<script src="/admin/js/dossier.js?v=19"></script>
+<script src="/admin/js/qualite.js?v=19"></script>
+<script src="/admin/js/nc.js?v=19"></script>
+<script src="/admin/js/machines.js?v=19"></script>
+<script src="/admin/js/maintenance.js?v=19"></script>
+<script src="/admin/js/planning.js?v=19"></script>
+<script src="/admin/js/fournisseurs.js?v=19"></script>
+<script src="/admin/js/tresorerie.js?v=19"></script>
+<script src="/admin/js/users.js?v=19"></script>
+<script src="/admin/js/operation_types.js?v=19"></script>
+<script src="/admin/js/settings.js?v=19"></script>
+<script src="/admin/js/reports.js?v=19"></script>
+<script src="/admin/js/activity-logs.js?v=19"></script>
+<script src="/admin/js/monitor.js?v=19"></script>
+<script src="/admin/js/notifications.js?v=19"></script>
+<script src="/admin/js/export.js?v=19"></script>
+<script src="/admin/js/calendar.js?v=19"></script>
+<script src="/admin/js/activity_enhanced.js?v=19"></script>
+<script src="/admin/js/operator_dashboard.js?v=19"></script>
+<script src="/admin/js/analytics.js?v=19"></script>
+<script src="/admin/js/filterSetup.js?v=19"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,
@@ -2608,6 +2672,7 @@ window.pageLoaders = {
   'analytics-achats':      loadAnalyticsAchats,
   'analytics-operateurs':  loadAnalyticsOperateurs,
   'analytics-qualite':     loadAnalyticsQualite,
+  'analytics-materiaux':   loadAnalyticsMateriaux,
   'calendar':              loadCalendar,
   'activity':              initActivity,
   'operator-dashboard':    loadOperatorDashboard,

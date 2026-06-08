@@ -532,107 +532,383 @@ async function loadAnalyticsOperateurs() {
 // ══════════════════════════════════════════════════════════
 // D — ANALYTIQUE QUALITÉ
 // ══════════════════════════════════════════════════════════
-async function loadAnalyticsQualite() {
+let _anqChartConf = null, _anqChartSev = null;
 
+async function loadAnalyticsQualite() {
   try {
     const d = await api('/api/analytics/qualite');
     if (!d) return;
 
-    const kpis    = d.kpis   ||{};
-    const nc_kpis = d.nc_kpis||{};
-    const taux    = parseFloat(kpis.taux_global||0);
+    const kpis    = d.kpis    || {};
+    const nc_kpis = d.nc_kpis || {};
+    const taux    = parseFloat(kpis.taux_global || 0);
+    const rebut   = parseInt(kpis.total_rebut   || 0);
+    const ouv     = parseInt(nc_kpis.ouvertes   || 0);
+    const crit    = parseInt(nc_kpis.critiques  || 0);
+    const delai   = parseFloat(nc_kpis.delai_moy_jours || 0);
 
+    // ── KPI strip ────────────────────────────────────────────
     $('anq-kpis').innerHTML =
-      anKpiCard('Taux conformité',  taux+'%',              'Global cumulé',    taux>=95?'g':taux>=85?'a':'') +
-      anKpiCard('Total contrôles',  kpis.total_cq||0,      'CQs réalisés',     'b') +
-      anKpiCard('NCs ouvertes',     nc_kpis.ouvertes||0,   'À traiter',        (nc_kpis.ouvertes||0)>0?'':'g') +
-      anKpiCard('NCs critiques',    nc_kpis.critiques||0,  'Priorité urgente', (nc_kpis.critiques||0)>0?'':'g') +
-      anKpiCard('Pièces rebutées',  kpis.total_rebut||0,   'Total cumulé',     (kpis.total_rebut||0)>0?'a':'g');
+      anKpiCard('Taux conformité',   taux + '%',              'Cumulé global',       taux >= 95 ? 'g' : taux >= 80 ? 'a' : '') +
+      anKpiCard('Total contrôles',   kpis.total_cq || 0,      'CQs enregistrés',     'b') +
+      anKpiCard('NCs ouvertes',      ouv,                     'À traiter',           ouv > 0 ? '' : 'g') +
+      anKpiCard('NCs critiques',     crit,                    'Priorité urgente',    crit > 0 ? '' : 'g') +
+      anKpiCard('Délai moy. résol.', delai > 0 ? delai + 'j' : '—', 'Résolution NCs', delai > 7 ? '' : delai > 0 ? 'g' : '') +
+      anKpiCard('Pièces rebutées',   rebut,                   'Total cumulé',        rebut > 0 ? 'a' : 'g');
 
-    // Chart taux conformité par mois — Chart.js line chart
-    if ($('anq-chart')) {
-      const data = d.par_mois||[];
+    // ── Chart 1: Conformité % par mois ───────────────────────
+    const chartEl = $('anq-chart');
+    if (chartEl) {
+      const data = d.par_mois || [];
       if (!data.length) {
-        $('anq-chart').innerHTML = '<div class="empty">Aucun contrôle enregistré</div>';
-      } else if (typeof Chart !== 'undefined') {
-        $('anq-chart').innerHTML = '';
+        chartEl.innerHTML = '<div class="empty" style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:10px">Aucun contrôle enregistré</div>';
+      } else {
+        chartEl.innerHTML = '';
         const canvas = document.createElement('canvas');
-        $('anq-chart').appendChild(canvas);
-        if (_anqChart) { _anqChart.destroy(); _anqChart = null; }
-        const muted = _anCssVar('--muted')||'#6b7280', bdr = _anCssVar('--border')||'#1f2937';
-        const grn = _anCssVar('--green')||'#22c55e', acc = _anCssVar('--accent')||'#f59e0b', red = _anCssVar('--red')||'#d42b2b';
-        const vals = data.map(m=>parseFloat(m.taux||0));
-        const ptColors = vals.map(v=>v>=95?grn:v>=85?acc:red);
-        _anqChart = new Chart(canvas, {
-          type: 'line',
+        canvas.style.width = '100%'; canvas.style.height = '100%';
+        chartEl.appendChild(canvas);
+        if (_anqChartConf) { _anqChartConf.destroy(); _anqChartConf = null; }
+        const muted = _anCssVar('--muted') || '#6b7280';
+        const bdr   = _anCssVar('--border') || '#1f2937';
+        const grn   = '#22c55e', acc = '#f59e0b', red = '#EF4444';
+        const labels    = data.map(m => (m.mois_label || '').slice(0, 7));
+        const tauxVals  = data.map(m => parseFloat(m.taux || 0));
+        const rebutVals = data.map(m => parseInt(m.total_rebut || 0));
+        const totVals   = data.map(m => parseInt(m.total || 0));
+        const ptColors  = tauxVals.map(v => v >= 95 ? grn : v >= 80 ? acc : red);
+        _anqChartConf = new Chart(canvas, {
           data: {
-            labels: data.map(m=>(m.mois_label||'').slice(0,7)),
-            datasets: [{
-              label:'Conformité %', data:vals,
-              borderColor:grn, backgroundColor:grn+'18', borderWidth:2,
-              pointBackgroundColor:ptColors, pointBorderColor:ptColors, pointRadius:4,
-              fill:true, tension:0.3
-            }]
+            labels,
+            datasets: [
+              {
+                type: 'bar', label: 'Contrôles', data: totVals,
+                backgroundColor: 'rgba(59,130,246,.2)', borderColor: 'rgba(59,130,246,.5)',
+                borderWidth: 1, yAxisID: 'yCQ',
+              },
+              {
+                type: 'bar', label: 'Rebuts', data: rebutVals,
+                backgroundColor: 'rgba(239,68,68,.3)', borderColor: red,
+                borderWidth: 1, yAxisID: 'yCQ',
+              },
+              {
+                type: 'line', label: 'Conformité %', data: tauxVals,
+                borderColor: grn, backgroundColor: grn + '18', borderWidth: 2,
+                pointBackgroundColor: ptColors, pointBorderColor: ptColors,
+                pointRadius: 4, fill: true, tension: 0.3, yAxisID: 'yTaux',
+              },
+            ]
           },
           options: {
-            responsive:true, maintainAspectRatio:false,
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
             plugins: {
-              legend:{display:false},
-              tooltip:{ callbacks:{ label: ctx=>` ${ctx.raw}% conformité` } }
+              legend: { labels: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 9 } } },
+              tooltip: { backgroundColor: 'rgba(0,0,0,.85)' }
             },
             scales: {
-              x: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8}} },
-              y: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8},callback:v=>v+'%'}, min:0, max:100 }
+              x:     { grid: { color: bdr }, ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 8 } } },
+              yCQ:   { type: 'linear', position: 'right', grid: { drawOnChartArea: false },
+                       ticks: { color: muted, font: { size: 8 } } },
+              yTaux: { type: 'linear', position: 'left', min: 0, max: 100,
+                       ticks: { color: muted, font: { size: 8 }, callback: v => v + '%' },
+                       grid: { color: bdr } }
             }
           }
         });
-      } else {
-        $('anq-chart').innerHTML = data.map((m,i,arr)=>{
-          const isCur = i===arr.length-1;
-          const t = parseFloat(m.taux||0);
-          const color = t>=95?'var(--green)':t>=85?'var(--accent)':'var(--red)';
-          return anChartBar((m.mois_label||'').slice(0,4), t, 100, isCur, color, `${m.mois_label}: ${t}% conformité`);
-        }).join('');
       }
     }
 
-    // Types défauts
-    if ($('anq-defauts')) {
-      const defauts = d.defauts||[];
-      if (!defauts.length) {
-        $('anq-defauts').innerHTML = '<div class="empty">Aucune non-conformité</div>';
+    // ── Chart 2: NC par sévérité (donut) ────────────────────
+    const sevEl = $('anq-chart-sev');
+    if (sevEl) {
+      const sevData = d.nc_par_severite || [];
+      if (!sevData.length) {
+        sevEl.innerHTML = '<div class="empty" style="color:var(--green);font-size:10px;font-family:\'IBM Plex Mono\',monospace;text-align:center;padding:1.5rem">✓ Aucune non-conformité</div>';
       } else {
-        const maxD = Math.max(...defauts.map(x=>parseInt(x.n||0)),1);
-        $('anq-defauts').innerHTML = defauts.map(x=>
-          anBarRow(x.type_defaut||'—', parseInt(x.n||0), maxD, 'var(--red)', ' cas')
+        sevEl.innerHTML = '';
+        const canvas = document.createElement('canvas');
+        sevEl.appendChild(canvas);
+        if (_anqChartSev) { _anqChartSev.destroy(); _anqChartSev = null; }
+        const sevColors = { CRITIQUE: '#EF4444', MAJEURE: '#F59E0B', MINEURE: '#6B7280' };
+        _anqChartSev = new Chart(canvas, {
+          type: 'doughnut',
+          data: {
+            labels: sevData.map(s => s.severite || 'N/A'),
+            datasets: [{
+              data: sevData.map(s => parseInt(s.n || 0)),
+              backgroundColor: sevData.map(s => (sevColors[s.severite] || '#6B7280') + 'CC'),
+              borderColor: sevData.map(s => sevColors[s.severite] || '#6B7280'),
+              borderWidth: 2,
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, cutout: '65%',
+            plugins: {
+              legend: { position: 'bottom', labels: { color: _anCssVar('--text'), font: { size: 9, family: "'IBM Plex Mono'" }, padding: 8 } },
+              tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} NC` } }
+            }
+          }
+        });
+      }
+    }
+
+    // ── Types de défauts ─────────────────────────────────────
+    const defEl = $('anq-defauts');
+    if (defEl) {
+      const defauts = d.defauts || [];
+      if (!defauts.length) {
+        defEl.innerHTML = '<div class="empty" style="color:var(--muted);font-size:10px;padding:1rem">Aucune non-conformité enregistrée</div>';
+      } else {
+        const maxD = Math.max(...defauts.map(x => parseInt(x.n || 0)), 1);
+        defEl.innerHTML = defauts.map(x =>
+          anBarRow(x.type_defaut || '—', parseInt(x.n || 0), maxD, 'var(--red)', ' cas')
         ).join('');
       }
     }
 
-    // NCs ouvertes
-    if ($('anq-nc')) {
-      $('anq-nc').innerHTML = !d.nc_ouvertes?.length
-        ? `<tr><td colspan="8" class="empty" style="color:var(--green)">✓ Aucune non-conformité ouverte</td></tr>`
-        : d.nc_ouvertes.map(nc=>`<tr>
-            <td><span class="of-num">${nc.nc_numero}</span></td>
-            <td style="color:var(--muted)">${nc.of_numero||'—'}</td>
-            <td>${nc.produit_nom||'—'}</td>
-            <td>${nc.type_defaut||'—'}</td>
-            <td>${gravBadge(nc.gravite)}</td>
-            <td style="color:var(--muted)">${nc.resp_prenom?nc.resp_prenom+' '+nc.resp_nom:'—'}</td>
-            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:18px;color:${parseInt(nc.age_jours||0)>7?'var(--red)':'var(--muted)'}">${nc.age_jours}j</span></td>
-            <td style="color:var(--muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.action_corrective||'—'}</td>
-          </tr>`).join('');
+    // ── Rebuts par produit ────────────────────────────────────
+    const rEl = $('anq-rebuts');
+    if (rEl) {
+      const rebuts = d.rebuts_produit || [];
+      if (!rebuts.length) {
+        rEl.innerHTML = '<div class="empty" style="color:var(--muted);font-size:10px;padding:1rem">Aucun rebut enregistré</div>';
+      } else {
+        const maxR = Math.max(...rebuts.map(x => parseInt(x.total_rebut || 0)), 1);
+        rEl.innerHTML = rebuts.map(x =>
+          anBarRow(x.produit_nom || '—', parseInt(x.total_rebut || 0), maxR, '#F59E0B', ' pcs')
+        ).join('');
+      }
     }
 
-  } catch(e) { toast('Erreur analytics qualité: '+e.message,'err'); }
+    // ── Table NCs ouvertes ───────────────────────────────────
+    const ncEl = $('anq-nc');
+    if (ncEl) {
+      if (!d.nc_ouvertes?.length) {
+        ncEl.innerHTML = `<tr><td colspan="8" style="padding:1.5rem;text-align:center;color:var(--green);font-family:'IBM Plex Mono',monospace;font-size:10px">✓ Aucune non-conformité ouverte</td></tr>`;
+      } else {
+        ncEl.innerHTML = d.nc_ouvertes.map(nc => {
+          const age     = parseInt(nc.age_jours || 0);
+          const sla     = parseInt(nc.sla_target || 14);
+          const overdue = nc.sla_overdue;
+          const ageColor = overdue ? 'var(--red)' : age > sla * 0.7 ? '#F59E0B' : 'var(--muted)';
+          const slaIcon  = overdue ? '🔴' : age > sla * 0.7 ? '🟡' : '🟢';
+          return `<tr>
+            <td><span class="of-num">${nc.nc_numero || '—'}</span></td>
+            <td style="color:var(--muted)">${nc.of_numero || '—'}</td>
+            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.produit_nom || '—'}</td>
+            <td style="font-size:10px">${nc.type_defaut || '—'}</td>
+            <td>${gravBadge(nc.gravite)}</td>
+            <td style="color:var(--muted);font-size:10px">${nc.resp_prenom ? nc.resp_prenom + ' ' + nc.resp_nom : '—'}</td>
+            <td>
+              ${slaIcon}
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${ageColor};font-weight:600">${age}j</span>
+              <span style="font-size:8px;color:var(--muted)">/ ${sla}j</span>
+            </td>
+            <td style="color:var(--muted);font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.action_corrective || '—'}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
+  } catch(e) { toast('Erreur analytics qualité: ' + e.message, 'err'); }
+}
+
+// ══════════════════════════════════════════════════════════
+// MATÉRIAUX — Prix WAC & Historique
+// ══════════════════════════════════════════════════════════
+let _anMatChart = null, _anMatId = null, _anMats = [];
+
+async function loadAnalyticsMateriaux() {
+  _anMats = await api('/api/analytics/materiaux') || [];
+  const sel = $('amat-select');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— Sélectionner un matériau —</option>' +
+      _anMats.map(m => `<option value="${m.id}">${m.code ? m.code + ' — ' : ''}${m.nom} (${m.unite})</option>`).join('');
+    if (cur) sel.value = cur;
+  }
+  const kpisEl = $('amat-kpis');
+  if (kpisEl && !_anMatId) {
+    kpisEl.innerHTML =
+      anKpiCard('Matériaux actifs', _anMats.length, 'En catalogue', 'b') +
+      anKpiCard('Valeur stock totale',
+        fmtTND(_anMats.reduce((s,m) => s + parseFloat(m.stock_value || 0), 0)) + ' TND',
+        'Valorisé au WAC', '') +
+      anKpiCard('Avec WAC calculé',
+        _anMats.filter(m => parseFloat(m.prix_wac) > 0).length,
+        'Matériaux réceptionnés', 'g') +
+      anKpiCard('Stock critique',
+        _anMats.filter(m => parseFloat(m.stock_actuel) <= parseFloat(m.stock_minimum || 0) && parseFloat(m.stock_minimum || 0) > 0).length,
+        'Sous le minimum', '');
+  }
+  if (_anMatId) await _loadMatData(_anMatId);
+}
+
+async function selectMateriau(id) {
+  _anMatId = parseInt(id) || null;
+  if (_anMatId) {
+    await _loadMatData(_anMatId);
+  } else {
+    if ($('amat-kpis')) $('amat-kpis').innerHTML = '';
+    if ($('amat-table')) $('amat-table').innerHTML = '';
+    if (_anMatChart) { _anMatChart.destroy(); _anMatChart = null; }
+    await loadAnalyticsMateriaux();
+  }
+}
+
+async function _loadMatData(id) {
+  const kpisEl  = $('amat-kpis');
+  const tableEl = $('amat-table');
+  if (kpisEl)  kpisEl.innerHTML  = '<div style="color:var(--muted);font-size:11px;padding:.5rem">Chargement...</div>';
+  if (tableEl) tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+
+  const data = await api(`/api/analytics/materiaux/${id}`);
+  if (!data || data.error) {
+    if (kpisEl) kpisEl.innerHTML = `<div style="color:var(--red);padding:.5rem">${data?.error || 'Erreur'}</div>`;
+    return;
+  }
+  const { materiau, mouvements, stats } = data;
+
+  // KPIs
+  if (kpisEl) {
+    const range = stats.prix_min > 0 ? `${stats.prix_min.toFixed(3)} – ${stats.prix_max.toFixed(3)} DT` : '—';
+    const pctVar = stats.prix_min > 0
+      ? ((stats.prix_max - stats.prix_min) / stats.prix_min * 100).toFixed(0) + '% variation'
+      : 'Aucune variation';
+    kpisEl.innerHTML =
+      anKpiCard('Prix WAC actuel', stats.wac_actuel > 0 ? stats.wac_actuel.toFixed(4) + ' DT' : '—', 'Coût moyen pondéré', 'b') +
+      anKpiCard('Dernier prix achat', stats.prix_last > 0 ? stats.prix_last.toFixed(3) + ' DT' : '—', 'Dernière réception') +
+      anKpiCard('Fourchette prix', range, pctVar) +
+      anKpiCard('Valeur stock', fmtTND(stats.stock_value) + ' DT',
+        `Stock: ${materiau.stock_actuel} ${materiau.unite}`, '') +
+      anKpiCard('Réceptions', stats.nb_entrees, `${stats.nb_sorties} sorties`, stats.nb_entrees > 0 ? 'g' : '');
+  }
+
+  // Chart
+  _renderMatChart(mouvements);
+
+  // Table
+  if (tableEl) {
+    if (!mouvements.length) {
+      tableEl.innerHTML = '<div style="padding:1.5rem;text-align:center;color:var(--muted);font-size:11px">Aucun mouvement enregistré</div>';
+      return;
+    }
+    const rows = [...mouvements].reverse().slice(0, 100);
+    tableEl.innerHTML = `<table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:var(--bg3)">
+        ${['DATE','TYPE','QTÉ','PRIX UNIT.','WAC','STOCK','VAL. STOCK','DOCUMENT'].map(h =>
+          `<th style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:1px;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">${h}</th>`
+        ).join('')}
+      </tr></thead>
+      <tbody>
+        ${rows.map(mv => {
+          const isE = mv.type === 'ENTREE';
+          const col = isE ? 'var(--green)' : mv.type === 'SORTIE' ? 'var(--red)' : 'var(--muted)';
+          return `<tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${mv.date}</td>
+            <td style="padding:.3rem .6rem">
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:${col};background:${col}18;border:1px solid ${col}44;padding:1px 6px;border-radius:10px">${mv.type}</span>
+            </td>
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:${col};font-weight:600">${isE ? '+' : ''}${mv.quantite}</td>
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text)">${mv.prix_unitaire > 0 ? mv.prix_unitaire.toFixed(3) + ' DT' : '—'}</td>
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${mv.wac > 0 ? mv.wac.toFixed(4) + ' DT' : '—'}</td>
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text)">${mv.stock}</td>
+            <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${mv.stock_value.toFixed(2)} DT</td>
+            <td style="padding:.3rem .6rem;font-size:10px;color:var(--muted)">${mv.reference || mv.motif || '—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+  }
+}
+
+function _renderMatChart(mouvements) {
+  const canvas = $('amat-chart');
+  if (!canvas) return;
+  if (_anMatChart) { _anMatChart.destroy(); _anMatChart = null; }
+  if (!mouvements.length) return;
+
+  const labels    = mouvements.map(m => m.date);
+  const stockData = mouvements.map(m => m.stock);
+  const wacData   = mouvements.map(m => m.wac > 0 ? m.wac : null);
+  const priceData = mouvements.map(m => m.prix_unitaire > 0 ? m.prix_unitaire : null);
+
+  const text  = _anCssVar('--text')   || '#e5e7eb';
+  const muted = _anCssVar('--muted')  || '#6b7280';
+  const bdr   = _anCssVar('--border') || '#1f2937';
+
+  _anMatChart = new Chart(canvas, {
+    data: {
+      labels,
+      datasets: [
+        {
+          type: 'bar', label: 'Stock',
+          data: stockData,
+          backgroundColor: 'rgba(59,130,246,.2)',
+          borderColor: 'rgba(59,130,246,.5)',
+          borderWidth: 1,
+          yAxisID: 'yStock',
+        },
+        {
+          type: 'line', label: 'Prix réception',
+          data: priceData,
+          borderColor: '#22C55E', backgroundColor: 'rgba(34,197,94,.1)',
+          pointRadius: 5, pointBackgroundColor: '#22C55E',
+          borderWidth: 2, spanGaps: false, yAxisID: 'yPrix',
+        },
+        {
+          type: 'line', label: 'WAC (PMP)',
+          data: wacData,
+          borderColor: '#D42B2B', backgroundColor: 'transparent',
+          borderWidth: 2, borderDash: [5, 3],
+          pointRadius: 2, tension: 0.35, yAxisID: 'yPrix',
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 10 } } },
+        tooltip: {
+          backgroundColor: 'rgba(0,0,0,.85)',
+          callbacks: {
+            label: ctx => {
+              if (ctx.raw === null) return null;
+              if (ctx.datasetIndex === 0) return ` Stock: ${ctx.raw}`;
+              return ` ${ctx.dataset.label}: ${Number(ctx.raw).toFixed(4)} DT`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 9 }, maxRotation: 45 },
+          grid: { color: bdr }
+        },
+        yPrix: {
+          type: 'linear', position: 'left',
+          ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 9 }, callback: v => v.toFixed(3) + ' DT' },
+          grid: { color: bdr },
+          title: { display: true, text: 'Prix (DT)', color: muted, font: { size: 9 } }
+        },
+        yStock: {
+          type: 'linear', position: 'right',
+          ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 9 } },
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: 'Stock', color: muted, font: { size: 9 } }
+        }
+      }
+    }
+  });
 }
 
 // ══════════════════════════════════════════════════════════
 // PAGE LOADERS
 // ══════════════════════════════════════════════════════════
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['analytics-production'] = loadAnalyticsProduction;
-window.pageLoaders['analytics-achats']     = loadAnalyticsAchats;
-window.pageLoaders['analytics-operateurs'] = loadAnalyticsOperateurs;
-window.pageLoaders['analytics-qualite']    = loadAnalyticsQualite;
+window.pageLoaders['analytics-production']  = loadAnalyticsProduction;
+window.pageLoaders['analytics-achats']      = loadAnalyticsAchats;
+window.pageLoaders['analytics-operateurs']  = loadAnalyticsOperateurs;
+window.pageLoaders['analytics-qualite']     = loadAnalyticsQualite;
+window.pageLoaders['analytics-materiaux']   = loadAnalyticsMateriaux;

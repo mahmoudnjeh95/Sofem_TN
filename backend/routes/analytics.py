@@ -529,78 +529,235 @@ def analytics_business(db=Depends(get_db)):
 
 @router.get("/qualite", dependencies=[Depends(require_any_role)])
 def analytics_qualite(db=Depends(get_db)):
+    # ── Contrôles qualité (par_mois) ─────────────────────────
+    par_mois = []
     try:
-        # Taux conformité par mois
-        par_mois = q(db, """
-            SELECT TO_CHAR(date_controle, 'YYYY-MM') mois,
-                   TO_CHAR(MIN(date_controle), 'Mon YYYY') mois_label,
+        rows = q(db, """
+            SELECT TO_CHAR(date_control, 'YYYY-MM') mois,
+                   TO_CHAR(MIN(date_control), 'Mon YYYY') mois_label,
                    COUNT(*) total,
                    SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END) conformes,
-                   SUM(quantite_rebut) total_rebut,
-                   SUM(quantite_controlée) total_controlees,
-                   ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC/COUNT(*)*100,1) taux
+                   SUM(COALESCE(quantite_rebut, 0)) total_rebut,
+                   SUM(COALESCE(quantite_controlée, 0)) total_controlees,
+                   ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC
+                         / NULLIF(COUNT(*), 0) * 100, 1) taux
             FROM controles_qualite
-            WHERE date_controle >= CURRENT_DATE - INTERVAL '6 MONTH'
-            GROUP BY TO_CHAR(date_controle, 'YYYY-MM')
+            WHERE date_control >= CURRENT_DATE - INTERVAL '6 MONTH'
+            GROUP BY TO_CHAR(date_control, 'YYYY-MM')
             ORDER BY mois
         """)
+        if rows is None:           par_mois = []
+        elif isinstance(rows, dict): par_mois = [rows]
+        else:                        par_mois = rows
+    except Exception as e:
+        par_mois = []
 
-        # NCs par statut et gravité
-        nc_stats = q(db, """
-            SELECT gravite, statut, COUNT(*) n
-            FROM non_conformites GROUP BY gravite, statut
-        """)
-
-        # NCs ouvertes détaillées
-        nc_ouvertes = q(db, """
-            SELECT nc.*, of2.numero of_numero, p.nom produit_nom,
-                   o.nom resp_nom, o.prenom resp_prenom,
-                   CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) age_jours
-            FROM non_conformites nc
-            LEFT JOIN ordres_fabrication of2 ON of2.id = nc.of_id
-            LEFT JOIN produits p ON p.id = of2.produit_id
-            LEFT JOIN operateurs o ON o.id = nc.responsable_id
-            WHERE nc.statut = 'OUVERTE'
-            ORDER BY
-              CASE nc.gravite WHEN 'CRITIQUE' THEN 1
-                WHEN 'MAJEURE' THEN 2 ELSE 3 END,
-              nc.created_at
-        """)
-
-        # Types de défauts
-        defauts = q(db, """
-            SELECT type_defaut, COUNT(*) n
-            FROM non_conformites GROUP BY type_defaut ORDER BY n DESC LIMIT 8
-        """)
-
-        # KPIs
+    # ── KPIs contrôles ───────────────────────────────────────
+    kpis = {}
+    try:
         kpis = q(db, """
             SELECT
               COUNT(*) total_cq,
               SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END) conformes,
-              ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC/NULLIF(COUNT(*),0)*100,1) taux_global,
-              SUM(quantite_rebut) total_rebut,
-              SUM(quantite_controlée) total_controlees
+              SUM(CASE WHEN statut='NON_CONFORME' THEN 1 ELSE 0 END) non_conformes,
+              ROUND(SUM(CASE WHEN statut='CONFORME' THEN 1 ELSE 0 END)::NUMERIC
+                    / NULLIF(COUNT(*), 0) * 100, 1) taux_global,
+              SUM(COALESCE(quantite_rebut, 0)) total_rebut,
+              SUM(COALESCE(quantite_controlée, 0)) total_controlees
             FROM controles_qualite
-        """, fetch_one=True)
+        """, fetch_one=True) or {}
+    except Exception:
+        kpis = {}
 
+    # ── NC KPIs ──────────────────────────────────────────────
+    nc_kpis = {}
+    try:
         nc_kpis = q(db, """
             SELECT
               COUNT(*) total_nc,
-              SUM(CASE WHEN statut='OUVERTE' THEN 1 ELSE 0 END) ouvertes,
-              SUM(CASE WHEN gravite='CRITIQUE' AND statut!='CLOTUREE' THEN 1 ELSE 0 END) critiques
+              SUM(CASE WHEN resultat IS NULL THEN 1 ELSE 0 END) ouvertes,
+              SUM(CASE WHEN severite='CRITIQUE' AND date_resolution IS NULL THEN 1 ELSE 0 END) critiques,
+              SUM(CASE WHEN severite='MAJEURE'  AND resultat IS NULL THEN 1 ELSE 0 END) majeures,
+              SUM(CASE WHEN severite='MINEURE'  AND resultat IS NULL THEN 1 ELSE 0 END) mineures,
+              ROUND(AVG(CASE WHEN date_resolution IS NOT NULL
+                THEN EXTRACT(EPOCH FROM (date_resolution - created_at)) / 86400 END), 1) delai_moy_jours
             FROM non_conformites
-        """, fetch_one=True)
+        """, fetch_one=True) or {}
+    except Exception:
+        nc_kpis = {}
 
+    # ── NC par sévérité ──────────────────────────────────────
+    nc_par_severite = []
+    try:
+        rows = q(db, """
+            SELECT severite, COUNT(*) n,
+                   SUM(CASE WHEN resultat IS NULL THEN 1 ELSE 0 END) ouvertes
+            FROM non_conformites
+            GROUP BY severite ORDER BY
+              CASE severite WHEN 'CRITIQUE' THEN 1 WHEN 'MAJEURE' THEN 2 ELSE 3 END
+        """)
+        if rows is None:           nc_par_severite = []
+        elif isinstance(rows, dict): nc_par_severite = [rows]
+        else:                        nc_par_severite = rows
+    except Exception:
+        nc_par_severite = []
+
+    # ── Types de défauts ─────────────────────────────────────
+    defauts = []
+    try:
+        rows = q(db, """
+            SELECT COALESCE(type_defaut,'Non précisé') type_defaut, COUNT(*) n
+            FROM non_conformites
+            GROUP BY type_defaut ORDER BY n DESC LIMIT 10
+        """)
+        if rows is None:           defauts = []
+        elif isinstance(rows, dict): defauts = [rows]
+        else:                        defauts = rows
+    except Exception:
+        defauts = []
+
+    # ── NCs ouvertes détaillées ──────────────────────────────
+    nc_ouvertes = []
+    try:
+        rows = q(db, """
+            SELECT nc.id, nc.nc_numero, nc.type_defaut, nc.description,
+                   nc.severite AS gravite,
+                   nc.action_corrective, nc.created_at,
+                   of2.numero of_numero, p.nom produit_nom,
+                   o.nom resp_nom, o.prenom resp_prenom,
+                   CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) age_jours,
+                   CASE nc.severite WHEN 'CRITIQUE' THEN 3 WHEN 'MAJEURE' THEN 7 ELSE 14 END sla_target,
+                   CASE WHEN CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) >
+                        CASE nc.severite WHEN 'CRITIQUE' THEN 3 WHEN 'MAJEURE' THEN 7 ELSE 14 END
+                   THEN TRUE ELSE FALSE END sla_overdue
+            FROM non_conformites nc
+            LEFT JOIN ordres_fabrication of2 ON of2.id = nc.of_id
+            LEFT JOIN produits p ON p.id = of2.produit_id
+            LEFT JOIN operateurs o ON o.id = nc.responsable_id
+            WHERE nc.resultat IS NULL
+            ORDER BY
+              CASE nc.severite WHEN 'CRITIQUE' THEN 1 WHEN 'MAJEURE' THEN 2 ELSE 3 END,
+              nc.created_at
+        """)
+        if rows is None:           nc_ouvertes = []
+        elif isinstance(rows, dict): nc_ouvertes = [rows]
+        else:                        nc_ouvertes = rows
+    except Exception:
+        nc_ouvertes = []
+
+    # ── Rebuts par produit (top 8) ───────────────────────────
+    rebuts_produit = []
+    try:
+        rows = q(db, """
+            SELECT p.nom produit_nom, SUM(cq.quantite_rebut) total_rebut, COUNT(cq.id) nb_cq
+            FROM controles_qualite cq
+            JOIN ordres_fabrication of_ ON of_.id = cq.of_id
+            JOIN produits p ON p.id = of_.produit_id
+            WHERE cq.quantite_rebut > 0
+            GROUP BY p.nom ORDER BY total_rebut DESC LIMIT 8
+        """)
+        if rows is None:             rebuts_produit = []
+        elif isinstance(rows, dict): rebuts_produit = [rows]
+        else:                        rebuts_produit = rows
+    except Exception:
+        rebuts_produit = []
+
+    return {
+        "par_mois":        par_mois,
+        "defauts":         defauts,
+        "nc_ouvertes":     nc_ouvertes,
+        "nc_par_severite": nc_par_severite,
+        "rebuts_produit":  rebuts_produit,
+        "kpis":            dict(kpis)   if kpis   else {},
+        "nc_kpis":         dict(nc_kpis) if nc_kpis else {},
+    }
+
+
+# ── Matériaux — prix WAC & historique ─────────────────────────────────────────
+
+@router.get("/materiaux", dependencies=[Depends(require_any_role)])
+def analytics_materiaux_list(db=Depends(get_db)):
+    mats = q(db, """
+        SELECT id, code, nom, unite, stock_actuel, stock_minimum,
+               prix_unitaire,
+               COALESCE(prix_wac, prix_unitaire, 0) AS prix_wac,
+               stock_actuel * COALESCE(prix_wac, prix_unitaire, 0) AS stock_value
+        FROM materiaux
+        WHERE actif = TRUE OR actif IS NULL
+        ORDER BY nom
+    """)
+    if mats is None:           return []
+    if isinstance(mats, dict): return [mats]
+    return mats
+
+
+@router.get("/materiaux/{mat_id}", dependencies=[Depends(require_any_role)])
+def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
+    try:
+        mat = q(db, """
+            SELECT id, code, nom, unite, stock_actuel, stock_minimum,
+                   prix_unitaire,
+                   COALESCE(prix_wac, prix_unitaire, 0) AS prix_wac
+            FROM materiaux WHERE id=%s
+        """, (mat_id,), fetch_one=True)
+        if not mat:
+            return {"error": "Matériau non trouvé", "materiau": None, "mouvements": [], "stats": {}}
+
+        rows = q(db, """
+            SELECT type, quantite, stock_avant, stock_apres,
+                   unit_cost, motif, document_type, reference,
+                   created_at::date AS date, created_at
+            FROM mouvements_stock
+            WHERE materiau_id = %s
+            ORDER BY created_at ASC
+        """, (mat_id,))
+        if rows is None:           rows = []
+        elif isinstance(rows, dict): rows = [rows]
+
+        wac = 0.0
+        mouvements = []
+        for mv in rows:
+            qty     = float(mv.get('quantite') or 0)
+            prix    = float(mv.get('unit_cost') or 0)
+            s_avant = float(mv.get('stock_avant') or 0)
+            s_apres = float(mv.get('stock_apres') or 0)
+
+            if mv.get('type') == 'ENTREE' and prix > 0:
+                new_stock = s_avant + qty
+                wac = round((s_avant * wac + qty * prix) / new_stock, 4) if new_stock > 0 else prix
+
+            mouvements.append({
+                "date":          str(mv.get('date') or '')[:10],
+                "created_at":    str(mv.get('created_at') or '')[:16],
+                "type":          mv.get('type'),
+                "quantite":      qty,
+                "prix_unitaire": prix,
+                "wac":           wac,
+                "stock":         s_apres,
+                "stock_value":   round(s_apres * wac, 2),
+                "document_type": mv.get('document_type'),
+                "reference":     mv.get('reference'),
+                "motif":         mv.get('motif'),
+            })
+
+        entrees   = [m for m in mouvements if m['type'] == 'ENTREE' and m['prix_unitaire'] > 0]
+        prix_min  = min((m['prix_unitaire'] for m in entrees), default=0)
+        prix_max  = max((m['prix_unitaire'] for m in entrees), default=0)
+        prix_last = entrees[-1]['prix_unitaire'] if entrees else 0
+        stock_val = round(float(mat.get('stock_actuel') or 0) * wac, 2)
+
+        return {
+            "materiau":  dict(mat),
+            "mouvements": mouvements,
+            "stats": {
+                "prix_min":    prix_min,
+                "prix_max":    prix_max,
+                "prix_last":   prix_last,
+                "wac_actuel":  wac,
+                "stock_value": stock_val,
+                "nb_entrees":  len(entrees),
+                "nb_sorties":  len([m for m in mouvements if m['type'] == 'SORTIE']),
+            }
+        }
     except Exception as e:
-        return {"error": str(e), "par_mois": [], "nc_stats": [],
-                "nc_ouvertes": [], "defauts": [], "kpis": {}, "nc_kpis": {}}
-
-    return serialize({
-        "par_mois": par_mois,
-        "nc_stats": nc_stats,
-        "nc_ouvertes": nc_ouvertes,
-        "defauts": defauts,
-        "kpis": kpis,
-        "nc_kpis": nc_kpis
-    })
+        return {"error": str(e), "materiau": None, "mouvements": [], "stats": {}}

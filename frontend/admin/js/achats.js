@@ -219,6 +219,25 @@ function updateBRTotal() {
   const totalEl = $('br-confirm-total');
   if (totalEl) totalEl.value = total;
 
+  const warnEl  = document.getElementById('br-prix-warning');
+  const hintEl  = document.getElementById('br-prix-hint');
+  const wac     = hintEl ? parseFloat(hintEl.dataset.wac || 0) : 0;
+  if (warnEl) {
+    if (wac > 0 && prix > 0) {
+      const pct = (prix - wac) / wac * 100;
+      if (Math.abs(pct) >= 10) {
+        const arrow = pct > 0 ? '▲' : '▼';
+        warnEl.style.display = 'block';
+        warnEl.style.color   = Math.abs(pct) >= 25 ? 'var(--red)' : '#F59E0B';
+        warnEl.textContent   = `${arrow} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% vs WAC actuel (${wac.toFixed(3)} DT) — écart significatif`;
+      } else {
+        warnEl.style.display = 'none';
+      }
+    } else {
+      warnEl.style.display = 'none';
+    }
+  }
+
   const qteCmd  = parseFloat($('br-confirm-qte-cmd')?.value || 0);
   const statusEl = $('br-confirm-status');
   if (statusEl && qteCmd > 0) {

@@ -19,13 +19,25 @@ logger = logging.getLogger("sofem-br")
 
 router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 
-# SNAPSHOT POLICY: BR uses frozen pricing from br_lignes.prix_unitaire_snapshot 
+# SNAPSHOT POLICY: BR uses frozen pricing from br_lignes.prix_unitaire_snapshot
 # (reception-time frozen prices, separate from OF completion snapshots)
 # FA (Facture d'Achat) recalculates from these frozen br_lignes prices for invoicing
+
+_BR_MIGRATED = False
+
+def _run_br_migrations(conn):
+    global _BR_MIGRATED
+    if _BR_MIGRATED: return
+    try:
+        exe(conn, "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS prix_wac NUMERIC(12,4)")
+    except Exception:
+        pass
+    _BR_MIGRATED = True
 
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_br(db=Depends(get_db)):
+    _run_br_migrations(db)
     brs = serialize(q(db, """
         SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero, bc.fournisseur
         FROM bons_reception br
@@ -43,7 +55,8 @@ def list_br(db=Depends(get_db)):
     for br in brs:
         lignes = serialize(q(db, """
             SELECT brl.*, bcl.description, bcl.unite, bcl.materiau_id,
-                   m.nom materiau_nom, m.prix_unitaire prix_wac
+                   m.nom materiau_nom,
+                   COALESCE(m.prix_wac, m.prix_unitaire, 0) AS prix_wac
             FROM br_lignes brl
             JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id
@@ -158,11 +171,13 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
 
+    _run_br_migrations(db)
     # Get BR lines with BC info
     lignes = q(db, """
         SELECT brl.id, brl.bc_ligne_id, brl.quantite_recue, brl.prix_unitaire,
                brl.quantite_commandee, bcl.materiau_id,
-               bcl.unite, m.nom materiau_nom, m.stock_actuel
+               bcl.unite, m.nom materiau_nom, m.stock_actuel,
+               COALESCE(m.prix_wac, m.prix_unitaire, 0) AS mat_prix_wac
         FROM br_lignes brl
         JOIN bc_lignes bcl ON bcl.id = brl.bc_ligne_id
         LEFT JOIN materiaux m ON m.id = bcl.materiau_id
@@ -239,8 +254,10 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             try:
                 avant = float(l.get("stock_actuel") or 0)
                 apres = avant + qte_recue
-                exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                    (apres, l.get("materiau_id")))
+                old_wac = float(l.get("mat_prix_wac") or 0)
+                new_wac = round((avant * old_wac + qte_recue * prix_unitaire) / apres, 4) if apres > 0 else round(prix_unitaire, 4)
+                exe(db, "UPDATE materiaux SET stock_actuel=%s, prix_wac=%s WHERE id=%s",
+                    (apres, new_wac, l.get("materiau_id")))
                 existing_move = q(db, """
                     SELECT id FROM mouvements_stock
                     WHERE document_type='BR' AND document_id=%s AND materiau_id=%s
