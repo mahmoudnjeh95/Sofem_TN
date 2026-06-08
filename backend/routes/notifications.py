@@ -200,7 +200,7 @@ def get_activity(
         params = []
 
         if entity_type:
-            where_clauses.append("action_type = %s")
+            where_clauses.append("entity_type = %s")
             params.append(entity_type.upper())
         if entity_id:
             where_clauses.append("entity_id = %s")
@@ -243,6 +243,119 @@ def get_activity(
             return serialize(logs)
         except:
             return []
+
+
+@router.get("/activity/stats", dependencies=[Depends(require_any_role)])
+def get_activity_stats(days: int = 7, db=Depends(get_db)):
+    """Activity statistics: daily breakdown, action types, top users, anomaly count."""
+    try:
+        # Daily activity by action type (last N days)
+        daily = []
+        try:
+            rows = q(db, """
+                SELECT DATE(timestamp_utc) AS date,
+                       action_type,
+                       COUNT(*) n
+                FROM audit_log
+                WHERE timestamp_utc >= NOW() - (%s * INTERVAL '1 day')
+                GROUP BY DATE(timestamp_utc), action_type
+                ORDER BY date, action_type
+            """, (days,))
+            if rows is None:             daily = []
+            elif isinstance(rows, dict): daily = [rows]
+            else:                        daily = rows
+        except Exception:
+            pass
+
+        # Action breakdown (last 24h)
+        by_action = []
+        try:
+            rows = q(db, """
+                SELECT action_type, COUNT(*) n
+                FROM audit_log
+                WHERE timestamp_utc >= NOW() - INTERVAL '24 hours'
+                GROUP BY action_type ORDER BY n DESC
+            """)
+            if rows is None:             by_action = []
+            elif isinstance(rows, dict): by_action = [rows]
+            else:                        by_action = rows
+        except Exception:
+            pass
+
+        # Top users (last 24h)
+        top_users = []
+        try:
+            rows = q(db, """
+                SELECT user_nom, COUNT(*) n
+                FROM audit_log
+                WHERE timestamp_utc >= NOW() - INTERVAL '24 hours'
+                  AND user_nom IS NOT NULL
+                GROUP BY user_nom ORDER BY n DESC LIMIT 6
+            """)
+            if rows is None:             top_users = []
+            elif isinstance(rows, dict): top_users = [rows]
+            else:                        top_users = rows
+        except Exception:
+            pass
+
+        # Today's KPI totals
+        today = {}
+        try:
+            row = q(db, """
+                SELECT
+                  COUNT(*) total,
+                  COUNT(*) FILTER (WHERE action_type='CREATE') creates,
+                  COUNT(*) FILTER (WHERE action_type IN ('UPDATE','MODIFY')) updates,
+                  COUNT(*) FILTER (WHERE action_type='DELETE') deletes,
+                  COUNT(*) FILTER (WHERE action_type='LOGIN') logins
+                FROM audit_log
+                WHERE DATE(timestamp_utc) = CURRENT_DATE
+            """, fetch_one=True)
+            today = dict(row) if row else {}
+        except Exception:
+            pass
+
+        # Anomalies: off-hours activity (outside 06:00–22:00) in last 7 days
+        offhours = 0
+        try:
+            row = q(db, """
+                SELECT COUNT(*) n FROM audit_log
+                WHERE timestamp_utc >= NOW() - INTERVAL '7 days'
+                  AND EXTRACT(HOUR FROM timestamp_utc) NOT BETWEEN 6 AND 21
+                  AND action_type NOT IN ('LOGIN','LOGOUT')
+            """, fetch_one=True)
+            offhours = int((row or {}).get('n', 0))
+        except Exception:
+            pass
+
+        # Anomalies: bulk deletes (>3 DELETEs by same user in one hour)
+        bulk_deletes = 0
+        try:
+            row = q(db, """
+                SELECT COUNT(*) n FROM (
+                    SELECT user_id
+                    FROM audit_log
+                    WHERE action_type = 'DELETE'
+                      AND timestamp_utc >= NOW() - INTERVAL '7 days'
+                    GROUP BY user_id, DATE_TRUNC('hour', timestamp_utc)
+                    HAVING COUNT(*) > 3
+                ) x
+            """, fetch_one=True)
+            bulk_deletes = int((row or {}).get('n', 0))
+        except Exception:
+            pass
+
+        return {
+            "daily":         daily,
+            "by_action":     by_action,
+            "top_users":     top_users,
+            "today":         today,
+            "anomaly_count": offhours + bulk_deletes,
+            "anomaly_detail": {"off_hours": offhours, "bulk_deletes": bulk_deletes},
+        }
+    except Exception as e:
+        logger.warning(f"Error fetching activity stats: {e}")
+        return {"daily": [], "by_action": [], "top_users": [], "today": {}, "anomaly_count": 0}
 
 
 @router.get("/activity/entity/{entity_type}/{entity_id}",

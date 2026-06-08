@@ -1,602 +1,596 @@
-// ── activity_enhanced.js — SOFEM MES v6.0 — Activity Log with Advanced Filtering ─
+// ── activity_enhanced.js — SOFEM MES v6.0 ─────────────────
 
-let _activityCache = [];
-let _activityPage = 1;
-let _activityPerPage = 50;
+let _activityCache   = [];
+let _activityPage    = 1;
+const _activityPPG   = 50;
+let _activityStats   = null;
+let _activityChart   = null;
+let _activityUsers   = [];
 let _activityFilters = {
-  dateFrom: null,
-  dateTo: null,
-  entityType: null,
-  action: null,
-  userId: null,
-  searchTerm: '',
-  groupBy: 'date' // date, entity_type, action, user
+  dateFrom: null, dateTo: null,
+  entityType: null, action: null,
+  userId: null, searchTerm: ''
 };
-let _activityUsers = [];
-let _activityAutoRefresh = false;
 
-// Action color and icon mapping
+// ── Action / entity style maps ────────────────────────────
 const ACTION_STYLES = {
-  CREATE:       { icon: '✚', color: '#22C55E', label: 'Créer' },
-  UPDATE:       { icon: '✎', color: '#3B82F6', label: 'Modifier' },
-  DELETE:       { icon: '✕', color: '#EF4444', label: 'Supprimer' },
-  LOGIN:        { icon: '🔑', color: '#8B5CF6', label: 'Connexion' },
-  LOGOUT:       { icon: '🚪', color: '#6B7280', label: 'Déconnexion' },
-  APPROVE:      { icon: '✓', color: '#10B981', label: 'Approuver' },
-  APPROVED:     { icon: '✓', color: '#10B981', label: 'Approuvé' },
-  REJECT:       { icon: '✗', color: '#EF4444', label: 'Rejeter' },
-  REJECTED:     { icon: '✗', color: '#EF4444', label: 'Rejeté' },
-  PRINT:        { icon: '🖨', color: '#6B7280', label: 'Imprimer' },
-  EXPORT:       { icon: '📤', color: '#3B82F6', label: 'Exporter' },
-  CONFIRM:      { icon: '✅', color: '#10B981', label: 'Confirmer' },
-  STATUS_CHANGED: { icon: '↔', color: '#F59E0B', label: 'Changement statut' },
-  STOCK_MOVEMENT: { icon: '📦', color: '#3B82F6', label: 'Mouvement stock' },
-  CANCEL:       { icon: '🚫', color: '#F97316', label: 'Annuler' },
-  CANCELLED:    { icon: '🚫', color: '#F97316', label: 'Annulé' }
+  CREATE:         { icon: '+',  color: '#22C55E', label: 'Créer'          },
+  UPDATE:         { icon: '✎',  color: '#3B82F6', label: 'Modifier'       },
+  MODIFY:         { icon: '✎',  color: '#3B82F6', label: 'Modifier'       },
+  DELETE:         { icon: '✕',  color: '#EF4444', label: 'Supprimer'      },
+  LOGIN:          { icon: '→',  color: '#8B5CF6', label: 'Connexion'      },
+  LOGOUT:         { icon: '←',  color: '#6B7280', label: 'Déconnexion'    },
+  APPROVE:        { icon: '✓',  color: '#10B981', label: 'Approuver'      },
+  APPROVED:       { icon: '✓',  color: '#10B981', label: 'Approuvé'       },
+  REJECT:         { icon: '✗',  color: '#EF4444', label: 'Rejeter'        },
+  REJECTED:       { icon: '✗',  color: '#EF4444', label: 'Rejeté'         },
+  CANCEL:         { icon: '⊘',  color: '#F97316', label: 'Annuler'        },
+  CANCELLED:      { icon: '⊘',  color: '#F97316', label: 'Annulé'         },
+  CONFIRM:        { icon: '✅', color: '#10B981', label: 'Confirmer'      },
+  STATUS_CHANGED: { icon: '↔',  color: '#F59E0B', label: 'Statut changé'  },
+  STOCK_MOVEMENT: { icon: '⬡',  color: '#3B82F6', label: 'Stock'          },
+  PRINT:          { icon: '🖨', color: '#6B7280', label: 'Imprimer'       },
+  EXPORT:         { icon: '📤', color: '#3B82F6', label: 'Exporter'       },
 };
 
 const ENTITY_STYLES = {
-  OF:    { color: '#D42B2B', icon: '🏭' },
-  DA:    { color: '#F5A623', icon: '📦' },
-  BC:    { color: '#3B82F6', icon: '🛒' },
-  BR:    { color: '#22C55E', icon: '📥' },
-  BL:    { color: '#8B5CF6', icon: '📄' },
-  USER:  { color: '#EC4899', icon: '👤' },
-  NC:    { color: '#F97316', icon: '⚠' },
-  QC:    { color: '#8B5CF6', icon: '✓✓' }
+  OF:             { icon: '🏭', color: '#D42B2B' },
+  DA:             { icon: '📋', color: '#F5A623' },
+  BC:             { icon: '🛒', color: '#3B82F6' },
+  BR:             { icon: '📥', color: '#22C55E' },
+  BL:             { icon: '📄', color: '#8B5CF6' },
+  USER:           { icon: '👤', color: '#EC4899' },
+  NC:             { icon: '⚠',  color: '#F97316' },
+  NON_CONFORMITE: { icon: '⚠',  color: '#F97316' },
+  QC:             { icon: '🔍', color: '#8B5CF6' },
+  CONTROLE_QC:    { icon: '🔍', color: '#8B5CF6' },
+  MATERIAU:       { icon: '🧱', color: '#78716C' },
+  PLANNING:       { icon: '📅', color: '#06B6D4' },
+  FA:             { icon: '🧾', color: '#F59E0B' },
 };
 
-// Format detail message
-function formatActivityDetail(log) {
-  const { action, entity_type, detail, reason, entity_numero } = log;
-  let msg = '';
-  if (entity_numero) msg += `${entity_numero} · `;
-  
-  switch(action) {
-    case 'CREATE':
-      msg += `${entity_type} créé${entity_numero ? '' : ' (ID: ' + log.entity_id + ')'}`;
-      break;
-    case 'UPDATE':
-      msg += `${entity_type} modifié`;
-      break;
-    case 'DELETE':
-      msg += `${entity_type} supprimé`;
-      break;
-    case 'APPROVED':
-      msg += `${entity_type} approuvé`;
-      break;
-    case 'REJECTED':
-      msg += `${entity_type} rejeté`;
-      break;
-    case 'STATUS_CHANGED':
-      msg += `Statut changé`;
-      break;
-    case 'STOCK_MOVEMENT':
-      msg += `Mouvement de stock`;
-      break;
-    case 'CANCEL':
-      msg += `${entity_type} annulé`;
-      break;
-    default:
-      msg += detail || action;
-  }
-  
-  if (reason) {
-    msg += ` - ${reason}`;
-  }
-  
-  return msg;
+// ── Helpers ───────────────────────────────────────────────
+function _css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function isAnomalous(log) {
+  const h = new Date(log.created_at).getHours();
+  if ((h < 6 || h >= 22) && !['LOGIN','LOGOUT'].includes(log.action)) return 'off-hours';
+  if (log.action === 'DELETE') return 'delete';
+  return null;
 }
 
-// Get label for action
-function getActionLabel(action) {
-  return (ACTION_STYLES[action] || {}).label || action;
+function _actionBadge(action) {
+  const s = ACTION_STYLES[action] || { icon: '·', color: '#6B7280', label: action };
+  return `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;
+    background:${s.color}20;color:${s.color};border:1px solid ${s.color}40;
+    border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:8px;font-weight:700;white-space:nowrap">
+    ${s.icon} ${s.label || action}</span>`;
 }
 
-// Show detailed popover next to clicked row
+function _entityBadge(type) {
+  const s = ENTITY_STYLES[type] || { icon: '·', color: '#6B7280' };
+  return `<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;
+    background:${s.color}20;color:${s.color};border-radius:3px;font-size:8px;font-weight:600">
+    ${s.icon} ${type || '—'}</span>`;
+}
+
+function _fmtTs(iso, short) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('fr-FR', short
+    ? { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }
+  );
+}
+
+// ── Field-level diff renderer ─────────────────────────────
+function _renderDiff(oldRaw, newRaw) {
+  if (!oldRaw && !newRaw) return '';
+  let o = {}, n = {};
+  try { o = typeof oldRaw === 'string' ? JSON.parse(oldRaw) : (oldRaw || {}); } catch(e) {}
+  try { n = typeof newRaw === 'string' ? JSON.parse(newRaw) : (newRaw || {}); } catch(e) {}
+
+  const keys    = [...new Set([...Object.keys(o), ...Object.keys(n)])];
+  const changed = keys.filter(k => JSON.stringify(o[k]) !== JSON.stringify(n[k]));
+  if (!changed.length) return '';
+
+  return `<table style="width:100%;border-collapse:collapse;font-size:9px;font-family:'IBM Plex Mono',monospace">
+    <thead><tr style="background:var(--bg3)">
+      <th style="padding:3px 8px;text-align:left;color:var(--muted);font-size:8px;letter-spacing:.5px">CHAMP</th>
+      <th style="padding:3px 8px;text-align:left;color:#EF4444;font-size:8px">AVANT</th>
+      <th style="padding:3px 8px;text-align:left;color:#22C55E;font-size:8px">APRÈS</th>
+    </tr></thead>
+    <tbody>${changed.map(k => {
+      const ov = o[k] !== undefined ? String(o[k]) : '—';
+      const nv = n[k] !== undefined ? String(n[k]) : '—';
+      return `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:3px 8px;color:var(--muted)">${k}</td>
+        <td style="padding:3px 8px;color:#EF4444;background:rgba(239,68,68,.06);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${ov}">${ov}</td>
+        <td style="padding:3px 8px;color:#22C55E;background:rgba(34,197,94,.06);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${nv}">${nv}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table>`;
+}
+
+// ── Detail popover (click row) ────────────────────────────
 function showActivityDetails(log, event) {
-  const style = ACTION_STYLES[log.action] || {};
-  const entityStyle = ENTITY_STYLES[log.entity_type] || {};
-  const timestamp = new Date(log.created_at).toLocaleString('fr-FR');
-
-  const popover = `
-    <div style="position:fixed;z-index:10000;background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.3);max-width:600px;width:90%;max-height:600px;overflow-y:auto">
-      <div style="padding:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg, ${style.color || '#666'}20, transparent)">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:18px">${style.icon || '·'}</span>
-          <div>
-            <div style="font-weight:600;font-size:12px">${getActionLabel(log.action)}</div>
-            <span class="badge" style="margin-top:2px;background:${entityStyle.color || '#ccc'}30;color:${entityStyle.color || '#666'};font-size:9px">${log.entity_type}</span>
-          </div>
-        </div>
-        <button onclick="this.closest('[data-popover]').remove()" 
-          style="background:transparent;border:1px solid var(--border);font-size:20px;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:4px;transition:all .2s;color:var(--text)"
-          onmouseover="this.style.background='var(--bg-alt)';this.style.borderColor='var(--accent)'"
-          onmouseout="this.style.background='transparent';this.style.borderColor='var(--border)'"
-          title="Fermer">✕</button>
-      </div>
-      <div style="padding:12px">
-        <table style="width:100%;font-size:10px;border-collapse:collapse">
-          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted);width:120px">📅 Date/Heure</td>
-            <td style="padding:6px">${timestamp}</td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">👤 Utilisateur</td>
-            <td style="padding:6px">${log.user_nom || '—'}</td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🎯 Action</td>
-            <td style="padding:6px"><span style="display:inline-block;padding:2px 6px;background:${style.color}30;color:${style.color};border-radius:3px;font-weight:600;font-size:9px">${getActionLabel(log.action)}</span></td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">📋 Entité</td>
-            <td style="padding:6px"><span style="display:inline-block;padding:2px 6px;background:${entityStyle.color}30;color:${entityStyle.color};border-radius:3px;font-size:9px">🏷 ${log.entity_type}</span></td>
-          </tr>
-          ${log.entity_numero ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🔢 Numéro</td>
-            <td style="padding:6px;font-family:monospace;font-weight:600;font-size:9px">${log.entity_numero}</td>
-          </tr>` : ''}
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🆔 ID</td>
-            <td style="padding:6px;font-family:monospace;color:var(--muted);font-size:9px">${log.entity_id || '—'}</td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🏢 Module</td>
-            <td style="padding:6px;font-size:9px">${log.application_module || '—'}</td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🔒 Rôle</td>
-            <td style="padding:6px;font-size:9px">${log.user_role || '—'}</td>
-          </tr>
-          ${log.detail ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">📝 Détail</td>
-            <td style="padding:6px;font-size:9px">${log.detail}</td>
-          </tr>` : ''}
-          ${log.reason ? `<tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">💬 Raison</td>
-            <td style="padding:6px;font-size:9px">${log.reason}</td>
-          </tr>` : ''}
-          ${log.old_value ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">❌ Avant</td>
-            <td style="padding:6px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(239,68,68,.1);padding:4px;border-radius:3px;border-left:2px solid #EF4444">${typeof log.old_value === 'string' ? log.old_value : JSON.stringify(log.old_value, null, 2)}</pre></td>
-          </tr>` : ''}
-          ${log.new_value ? `<tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">✅ Après</td>
-            <td style="padding:6px"><pre style="margin:0;font-size:8px;overflow-x:auto;background:rgba(34,197,94,.1);padding:4px;border-radius:3px;border-left:2px solid #22C55E">${typeof log.new_value === 'string' ? log.new_value : JSON.stringify(log.new_value, null, 2)}</pre></td>
-          </tr>` : ''}
-          ${log.ip_address ? `<tr style="border-bottom:1px solid var(--border);background:var(--bg-alt)">
-            <td style="padding:6px;font-weight:600;color:var(--muted)">🌐 IP</td>
-            <td style="padding:6px;font-family:monospace;font-size:8px">${log.ip_address}</td>
-          </tr>` : ''}
-        </table>
-      </div>
-    </div>
-  `;
-
-  // Remove existing popovers
   document.querySelectorAll('[data-popover="activity"]').forEach(el => el.remove());
 
-  // Create new popover
-  const container = document.createElement('div');
-  container.setAttribute('data-popover', 'activity');
-  container.innerHTML = popover;
-  document.body.appendChild(container);
+  const s    = ACTION_STYLES[log.action]      || { icon: '·', color: '#6B7280', label: log.action };
+  const anom = isAnomalous(log);
+  const diff = _renderDiff(log.old_value, log.new_value);
 
-  // Position popover next to mouse cursor or row
-  const rect = event ? event.target.closest('tr').getBoundingClientRect() : null;
-  const popoverEl = container.firstElementChild;
-  
-  if (rect) {
-    let left = rect.right + 10;
-    let top = rect.top;
-    
-    // Adjust if goes off-screen
-    if (left + popoverEl.offsetWidth > window.innerWidth) {
-      left = rect.left - popoverEl.offsetWidth - 10;
-    }
-    if (top + popoverEl.offsetHeight > window.innerHeight) {
-      top = window.innerHeight - popoverEl.offsetHeight - 10;
-    }
-    
-    popoverEl.style.left = Math.max(10, left) + 'px';
-    popoverEl.style.top = Math.max(10, top) + 'px';
+  const html = `
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;
+      box-shadow:0 12px 48px rgba(0,0,0,.5);width:500px;max-height:82vh;overflow-y:auto">
+      <div style="padding:10px 14px;border-bottom:1px solid var(--border);
+        display:flex;justify-content:space-between;align-items:center;
+        background:linear-gradient(135deg,${s.color}18,transparent)">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:20px;line-height:1">${s.icon}</span>
+          <div>
+            <div style="font-weight:700;font-size:11px;color:var(--text)">${s.label || log.action}</div>
+            <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${_fmtTs(log.created_at)}</div>
+          </div>
+          ${anom === 'off-hours' ? `<span style="font-size:8px;padding:2px 6px;background:rgba(245,158,11,.15);color:#F59E0B;border:1px solid rgba(245,158,11,.3);border-radius:10px;font-family:'IBM Plex Mono',monospace">⚠ HORS HORAIRES</span>` : ''}
+          ${anom === 'delete'    ? `<span style="font-size:8px;padding:2px 6px;background:rgba(239,68,68,.15);color:#EF4444;border:1px solid rgba(239,68,68,.3);border-radius:10px;font-family:'IBM Plex Mono',monospace">⚠ SUPPRESSION</span>` : ''}
+        </div>
+        <button onclick="this.closest('[data-popover]').remove()"
+          style="background:transparent;border:1px solid var(--border);color:var(--text);
+            font-size:16px;cursor:pointer;width:28px;height:28px;display:flex;
+            align-items:center;justify-content:center;border-radius:4px">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px">
+        <div style="background:var(--bg3);border-radius:6px;padding:8px">
+          <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">UTILISATEUR</div>
+          <div style="font-size:11px;font-weight:700">${log.user_nom || '—'}</div>
+          <div style="font-size:9px;color:var(--muted)">${log.user_role || ''} ${log.user_email ? '· ' + log.user_email : ''}</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:6px;padding:8px">
+          <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">DOCUMENT</div>
+          <div style="font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)">${log.entity_numero || ('ID: ' + (log.entity_id || '—'))}</div>
+          <div style="font-size:9px;color:var(--muted)">${_entityBadge(log.entity_type)} · ${log.application_module || '—'}</div>
+        </div>
+      </div>
+      ${log.detail || log.reason || log.ip_address ? `<div style="padding:0 14px 10px;display:flex;flex-direction:column;gap:4px">
+        ${log.detail     ? `<div style="font-size:10px;color:var(--text)">${log.detail}</div>` : ''}
+        ${log.reason     ? `<div style="font-size:10px;color:#F59E0B;display:flex;gap:5px"><span>💬</span><em>${log.reason}</em></div>` : ''}
+        ${log.ip_address ? `<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">🌐 ${log.ip_address}</div>` : ''}
+      </div>` : ''}
+      ${diff ? `<div style="padding:0 14px 12px">
+        <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px;margin-bottom:6px">CHANGEMENTS</div>
+        <div style="border:1px solid var(--border);border-radius:6px;overflow:hidden">${diff}</div>
+      </div>` : ''}
+      <div style="padding:8px 14px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
+        <button onclick="openEntityTrail('${(log.entity_type||'').replace(/'/g,"\\'")}',${log.entity_id||0},'${(log.entity_numero||'').replace(/'/g,"\\'")}');this.closest('[data-popover]').remove()"
+          style="background:var(--accent);color:var(--bg);border:none;padding:5px 14px;border-radius:4px;
+            font-size:9px;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-weight:700;letter-spacing:.5px">
+          TRAIL COMPLET →</button>
+      </div>
+    </div>`;
+
+  const wrap  = document.createElement('div');
+  wrap.setAttribute('data-popover', 'activity');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9000;pointer-events:none';
+  const inner = document.createElement('div');
+  inner.style.cssText = 'pointer-events:all;position:absolute';
+  inner.innerHTML = html;
+  wrap.appendChild(inner);
+  document.body.appendChild(wrap);
+
+  if (event) {
+    const x = Math.min(event.clientX - 10, window.innerWidth  - 520);
+    const y = Math.min(event.clientY + 12, window.innerHeight - 520);
+    inner.style.left = Math.max(8, x) + 'px';
+    inner.style.top  = Math.max(8, y) + 'px';
   } else {
-    popoverEl.style.left = '50%';
-    popoverEl.style.top = '50%';
-    popoverEl.style.transform = 'translate(-50%, -50%)';
+    inner.style.left = '50%'; inner.style.top = '50%';
+    inner.style.transform = 'translate(-50%,-50%)';
   }
-
-  // Close on click outside
-  const closeHandler = (e) => {
-    if (!container.contains(e.target)) {
-      container.remove();
-      document.removeEventListener('click', closeHandler);
-      document.removeEventListener('keydown', keypressHandler);
-    }
-  };
-
-  // Close on ESC key
-  const keypressHandler = (e) => {
-    if (e.key === 'Escape') {
-      container.remove();
-      document.removeEventListener('click', closeHandler);
-      document.removeEventListener('keydown', keypressHandler);
-    }
-  };
 
   setTimeout(() => {
-    document.addEventListener('click', closeHandler);
-    document.addEventListener('keydown', keypressHandler);
-  }, 0);
+    const close = e => { if (!wrap.contains(e.target)) { wrap.remove(); document.removeEventListener('click', close); } };
+    document.addEventListener('click', close);
+  }, 50);
 }
 
-// Apply filters and search
-function getFilteredActivity() {
-  let filtered = [..._activityCache];
+// ── Entity trail panel ────────────────────────────────────
+async function openEntityTrail(entityType, entityId, entityNumero) {
+  const panel = $('act-trail-panel');
+  if (!panel || !entityType || !entityId) return;
 
-  // Date range filter
-  if (_activityFilters.dateFrom) {
-    const from = new Date(_activityFilters.dateFrom).getTime();
-    filtered = filtered.filter(l => new Date(l.created_at).getTime() >= from);
-  }
-  if (_activityFilters.dateTo) {
-    const to = new Date(_activityFilters.dateTo);
-    to.setHours(23, 59, 59, 999);
-    filtered = filtered.filter(l => new Date(l.created_at).getTime() <= to.getTime());
-  }
+  $('act-trail-title').textContent = entityNumero || `${entityType} #${entityId}`;
+  $('act-trail-body').innerHTML = '<div class="loading" style="padding:2rem;justify-content:center"><div class="spin"></div></div>';
+  panel.style.display = 'flex';
 
-  // Entity type filter
-  if (_activityFilters.entityType) {
-    filtered = filtered.filter(l => l.entity_type === _activityFilters.entityType);
-  }
+  try {
+    const raw  = await api(`/api/notifications/activity/entity/${entityType}/${entityId}`);
+    const logs = Array.isArray(raw) ? raw : (raw ? [raw] : []);
 
-  // Action filter
-  if (_activityFilters.action) {
-    filtered = filtered.filter(l => l.action === _activityFilters.action);
-  }
-
-  // User filter
-  if (_activityFilters.userId) {
-    filtered = filtered.filter(l => l.user_id === _activityFilters.userId);
-  }
-
-  // Search term (search in numero, user name, detail)
-  if (_activityFilters.searchTerm) {
-    const term = _activityFilters.searchTerm.toLowerCase();
-    filtered = filtered.filter(l => {
-      const num = (l.entity_numero || '').toLowerCase();
-      const user = (l.user_nom || '').toLowerCase();
-      const detail = (l.detail || '').toLowerCase();
-      return num.includes(term) || user.includes(term) || detail.includes(term);
-    });
-  }
-
-  return filtered;
-}
-
-// Group activity logs
-function groupActivity(logs) {
-  const groupBy = _activityFilters.groupBy;
-  const groups = {};
-
-  logs.forEach(log => {
-    let key;
-    switch(groupBy) {
-      case 'date':
-        key = new Date(log.created_at).toLocaleDateString('fr-FR');
-        break;
-      case 'entity_type':
-        key = log.entity_type || 'UNKNOWN';
-        break;
-      case 'action':
-        key = getActionLabel(log.action);
-        break;
-      case 'user':
-        key = log.user_nom || 'Unknown';
-        break;
-      default:
-        key = 'All';
+    if (!logs.length) {
+      $('act-trail-body').innerHTML = `<div style="padding:1.5rem;text-align:center;color:var(--muted);font-size:10px;font-family:'IBM Plex Mono',monospace">Aucun historique disponible</div>`;
+      return;
     }
 
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(log);
-  });
-
-  return groups;
+    $('act-trail-body').innerHTML = logs.map((log, idx) => {
+      const s    = ACTION_STYLES[log.action] || { icon: '·', color: '#6B7280', label: log.action };
+      const diff = _renderDiff(log.old_value, log.new_value);
+      const last = idx === logs.length - 1;
+      return `
+        <div style="display:flex;gap:10px;padding:0 12px ${last ? '14px' : '0'} 12px">
+          <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0">
+            <div style="width:26px;height:26px;border-radius:50%;background:${s.color}20;border:2px solid ${s.color};
+              display:flex;align-items:center;justify-content:center;font-size:11px;color:${s.color};font-weight:700">${s.icon}</div>
+            ${!last ? `<div style="width:2px;flex:1;min-height:12px;background:var(--border);margin:3px 0"></div>` : ''}
+          </div>
+          <div style="flex:1;padding-bottom:${last ? '0' : '12px'}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <span style="font-size:10px;font-weight:700;color:${s.color}">${s.label || log.action}</span>
+              <span style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${_fmtTs(log.created_at, true)}</span>
+            </div>
+            <div style="font-size:9px;color:var(--muted);margin-bottom:3px">👤 ${log.user_nom || '—'} · ${log.user_role || '—'}</div>
+            ${log.detail ? `<div style="font-size:9px;color:var(--text);margin-bottom:3px">${log.detail}</div>` : ''}
+            ${log.reason ? `<div style="font-size:9px;color:#F59E0B;font-style:italic;margin-bottom:3px">💬 ${log.reason}</div>` : ''}
+            ${diff ? `<div style="margin-top:5px;border:1px solid var(--border);border-radius:4px;overflow:hidden">${diff}</div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  } catch(e) {
+    $('act-trail-body').innerHTML = `<div style="padding:1.5rem;color:var(--red);font-size:10px">Erreur: ${e.message}</div>`;
+  }
 }
 
-// Render activity with grouping
-function renderActivityLogs(logs) {
+function closeEntityTrail() {
+  const p = $('act-trail-panel');
+  if (p) p.style.display = 'none';
+}
+
+// ── KPI strip ─────────────────────────────────────────────
+function _renderActivityKPIs(stats) {
+  const el = $('act-kpis');
+  if (!el) return;
+  const t    = stats.today || {};
+  const anom = stats.anomaly_count || 0;
+  el.innerHTML = `
+    <div class="kpi b">
+      <div class="kpi-lbl">Aujourd'hui</div>
+      <div class="kpi-val">${t.total || 0}</div>
+      <div class="kpi-det">Actions totales</div>
+    </div>
+    <div class="kpi g">
+      <div class="kpi-lbl">Créations</div>
+      <div class="kpi-val">${t.creates || 0}</div>
+      <div class="kpi-det">Documents créés</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Modifications</div>
+      <div class="kpi-val">${t.updates || 0}</div>
+      <div class="kpi-det">Mises à jour</div>
+    </div>
+    <div class="kpi${(t.deletes || 0) > 3 ? '' : ' g'}">
+      <div class="kpi-lbl">Suppressions</div>
+      <div class="kpi-val" style="${(t.deletes || 0) > 3 ? 'color:var(--red)' : ''}">${t.deletes || 0}</div>
+      <div class="kpi-det">Aujourd'hui</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Connexions</div>
+      <div class="kpi-val">${t.logins || 0}</div>
+      <div class="kpi-det">Sessions aujourd'hui</div>
+    </div>
+    <div class="kpi${anom > 0 ? '' : ' g'}">
+      <div class="kpi-lbl">Anomalies</div>
+      <div class="kpi-val" style="${anom > 0 ? 'color:var(--red)' : ''}">${anom}</div>
+      <div class="kpi-det">7 derniers jours</div>
+    </div>`;
+}
+
+// ── Activity chart (stacked bar, 7 days) ──────────────────
+function _renderActivityChart(daily) {
+  const canvas = $('act-chart');
+  if (!canvas) return;
+  if (_activityChart) { _activityChart.destroy(); _activityChart = null; }
+
+  const parent = canvas.parentElement;
+  if (!daily || !daily.length) {
+    parent.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:10px;font-family:'IBM Plex Mono',monospace">Aucune donnée de chart disponible</div>`;
+    return;
+  }
+
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push(d.toISOString().slice(0, 10));
+  }
+
+  const buckets = { CREATE: '#22C55E', UPDATE: '#3B82F6', DELETE: '#EF4444', LOGIN: '#8B5CF6', AUTRE: '#6B7280' };
+  const dayMap  = {};
+  (daily || []).forEach(r => {
+    const d = String(r.date || '').slice(0, 10);
+    let a = r.action_type;
+    if (a === 'MODIFY')                                  a = 'UPDATE';
+    else if (!Object.keys(buckets).includes(a))          a = 'AUTRE';
+    if (!dayMap[d]) dayMap[d] = {};
+    dayMap[d][a] = (dayMap[d][a] || 0) + parseInt(r.n || 0);
+  });
+
+  const muted  = _css('--muted')  || '#6b7280';
+  const bdr    = _css('--border') || '#1f2937';
+  const labels = days.map(d => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }));
+
+  _activityChart = new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: Object.entries(buckets).map(([type, color]) => ({
+        label: type,
+        data:  days.map(d => dayMap[d]?.[type] || 0),
+        backgroundColor: color + 'CC',
+        borderColor:     color,
+        borderWidth: 1,
+        borderRadius: 2,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: muted, font: { size: 9, family: "'IBM Plex Mono',monospace" }, padding: 10, boxWidth: 10 }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(0,0,0,.9)',
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.raw}` }
+        }
+      },
+      scales: {
+        x: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } } },
+        y: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ── Side summary (actions 24h + top users) ────────────────
+function _renderActivitySide(stats) {
+  const el = $('act-side-summary');
+  if (!el) return;
+  const byAction = stats.by_action || [];
+  const topUsers = stats.top_users || [];
+  const maxN     = Math.max(...byAction.map(r => parseInt(r.n || 0)), 1);
+
+  el.innerHTML = `
+    <div style="padding:6px 0 12px">
+      <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px;margin-bottom:8px">ACTIONS · 24H</div>
+      ${byAction.slice(0, 7).map(r => {
+        const s = ACTION_STYLES[r.action_type] || { color: '#6B7280' };
+        const n = parseInt(r.n || 0);
+        return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+          <span style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:${s.color};width:90px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.action_type}</span>
+          <div style="flex:1;height:4px;background:var(--bg3);border-radius:2px;overflow:hidden">
+            <div style="width:${Math.round(n/maxN*100)}%;height:100%;background:${s.color};border-radius:2px"></div>
+          </div>
+          <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);width:24px;text-align:right;flex-shrink:0">${n}</span>
+        </div>`;
+      }).join('')}
+    </div>
+    ${topUsers.length ? `
+    <div style="border-top:1px solid var(--border);padding-top:12px">
+      <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px;margin-bottom:8px">TOP UTILISATEURS · 24H</div>
+      ${topUsers.map((u, i) => `
+        <div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)">
+          <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;width:14px;flex-shrink:0">${i+1}.</span>
+          <span style="font-size:10px;font-weight:600;flex:1">${u.user_nom || '—'}</span>
+          <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--accent);font-weight:700">${u.n}</span>
+        </div>`).join('')}
+    </div>` : ''}`;
+}
+
+// ── Table rendering ───────────────────────────────────────
+function _renderActivityTable(logs) {
   const el = $('activity-tb');
   if (!el) return;
 
   if (!logs.length) {
-    el.innerHTML = `<tr><td colspan="6" class="empty">Aucune activité trouvée</td></tr>`;
+    el.innerHTML = `<tr><td colspan="6" style="padding:2.5rem;text-align:center;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px">Aucune activité trouvée pour ces filtres</td></tr>`;
     return;
   }
 
-  const grouped = groupActivity(logs);
-  let html = '';
+  el.innerHTML = logs.map(log => {
+    const anom   = isAnomalous(log);
+    const rowBg  = anom === 'off-hours' ? 'rgba(245,158,11,.04)' : anom === 'delete' ? 'rgba(239,68,68,.04)' : '';
+    const detail = log.detail || _shortDetail(log);
 
-  Object.entries(grouped).forEach(([groupKey, groupLogs]) => {
-    // Group header
-    html += `
-      <tr style="background:var(--bg-alt);font-weight:600;text-transform:uppercase;font-size:10px;color:var(--muted);border-top:2px solid var(--border)">
-        <td colspan="6" style="padding:8px">
-          📊 ${groupKey} <span style="color:var(--muted);font-size:9px;margin-left:8px">(${groupLogs.length} enregistrement${groupLogs.length > 1 ? 's' : ''})</span>
-        </td>
-      </tr>
-    `;
-
-    // Logs in group
-    groupLogs.forEach(log => {
-      const actionStyle = ACTION_STYLES[log.action] || {};
-      const entityStyle = ENTITY_STYLES[log.entity_type] || {};
-      const ts = new Date(log.created_at).toLocaleString('fr-FR', { 
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      });
-
-      html += `
-        <tr style="cursor:pointer;transition:background .2s;border-bottom:1px solid var(--border)" 
-            onclick="showActivityDetails(${JSON.stringify(log).replace(/"/g, '&quot;')}, event)" 
-            onmouseover="this.style.background='var(--bg-alt)'" 
-            onmouseout="this.style.background=''">
-          <td style="padding:8px;font-size:11px;color:var(--muted);font-family:monospace">${ts}</td>
-          <td style="padding:8px;min-width:80px">
-            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:${actionStyle.color}20;color:${actionStyle.color};border-radius:4px;font-size:11px;font-weight:600">
-              <span style="font-size:14px">${actionStyle.icon || '·'}</span>
-              <span>${log.action}</span>
-            </span>
-          </td>
-          <td style="padding:8px;font-size:11px;font-weight:500">${log.user_nom || '—'}</td>
-          <td style="padding:8px;min-width:70px">
-            <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;background:${entityStyle.color}30;color:${entityStyle.color};border-radius:3px;font-size:10px;font-weight:600">
-              <span>${entityStyle.icon || '·'}</span>
-              <span>${log.entity_type || '—'}</span>
-            </span>
-          </td>
-          <td style="padding:8px;font-family:monospace;font-size:10px;color:var(--muted);font-weight:500">${log.entity_numero || '—'}</td>
-          <td style="padding:8px;font-size:10px;color:var(--text);flex:1">${formatActivityDetail(log)}</td>
-        </tr>
-      `;
-    });
-  });
-
-  el.innerHTML = html;
+    return `<tr style="cursor:pointer;border-bottom:1px solid var(--border);background:${rowBg};transition:background .12s"
+      onclick="showActivityDetails(${JSON.stringify(log).replace(/"/g,'&quot;')}, event)"
+      onmouseover="this.style.background='var(--bg3)'"
+      onmouseout="this.style.background='${rowBg}'">
+      <td style="padding:6px 10px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);white-space:nowrap">${_fmtTs(log.created_at, true)}</td>
+      <td style="padding:6px 10px">${_actionBadge(log.action)}</td>
+      <td style="padding:6px 10px;font-size:10px;font-weight:600">${log.user_nom || '<span style="color:var(--muted)">—</span>'}</td>
+      <td style="padding:6px 10px">${_entityBadge(log.entity_type)}</td>
+      <td style="padding:6px 10px">
+        ${log.entity_numero
+          ? `<button onclick="event.stopPropagation();openEntityTrail('${(log.entity_type||'').replace(/'/g,"\\'")}',${log.entity_id},'${(log.entity_numero||'').replace(/'/g,"\\'")}');"
+              style="background:transparent;border:1px solid var(--border);color:var(--accent);padding:1px 6px;
+                border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:9px;cursor:pointer;font-weight:700">${log.entity_numero}</button>`
+          : '<span style="color:var(--muted);font-size:9px">—</span>'}
+        ${anom ? `<span style="margin-left:4px;font-size:8px;padding:1px 4px;background:rgba(239,68,68,.15);color:#EF4444;border-radius:3px;font-family:'IBM Plex Mono',monospace" title="${anom === 'off-hours' ? 'Action hors horaires (22h-6h)' : 'Suppression'}">⚠</span>` : ''}
+      </td>
+      <td style="padding:6px 10px;font-size:9px;color:var(--text);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${detail}">${detail}</td>
+    </tr>`;
+  }).join('');
 }
 
-// Load activity with filters
-async function loadActivity() {
-  try {
-    // Build query parameters
-    let url = '/api/notifications/activity?limit=500';
-    if (_activityFilters.entityType) url += `&entity_type=${_activityFilters.entityType}`;
-    if (_activityFilters.action) url += `&action=${_activityFilters.action}`;
-    if (_activityFilters.userId) url += `&user_id=${_activityFilters.userId}`;
-
-    const logs = await api(url) || [];
-    _activityCache = logs;
-
-    const filtered = getFilteredActivity();
-    const paginated = filtered.slice(0, _activityPage * _activityPerPage);
-
-    renderActivityLogs(paginated);
-    updateActivityStats(logs, filtered);
-    updatePagination(filtered.length);
-
-  } catch(e) {
-    toast('Erreur activité: ' + e.message, 'err');
-  }
+function _shortDetail(log) {
+  const labels = { CREATE:'créé', UPDATE:'modifié', MODIFY:'modifié', DELETE:'supprimé', APPROVED:'approuvé', CANCELLED:'annulé', CONFIRM:'confirmé', STATUS_CHANGED:'statut changé' };
+  let s = log.entity_numero ? log.entity_numero + ' — ' : '';
+  s += (log.entity_type || '') + (labels[log.action] ? ' ' + labels[log.action] : ': ' + log.action);
+  if (log.reason) s += ' · ' + log.reason;
+  return s;
 }
 
-// Update stats display
-function updateActivityStats(total, filtered) {
-  const statsEl = $('activity-stats');
-  if (!statsEl) return;
-
-  const uniqueUsers = new Set(_activityCache.map(l => l.user_id)).size;
-  const uniqueEntities = new Set(_activityCache.map(l => l.entity_type)).size;
-  
-  statsEl.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px">
-      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;border-left:3px solid #3B82F6">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">📊 Total</div>
-        <div style="font-size:18px;font-weight:600">${total.length}</div>
-      </div>
-      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;border-left:3px solid #22C55E">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">🔍 Filtrés</div>
-        <div style="font-size:18px;font-weight:600">${filtered.length}</div>
-      </div>
-      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;border-left:3px solid #8B5CF6">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">👥 Utilisateurs</div>
-        <div style="font-size:18px;font-weight:600">${uniqueUsers}</div>
-      </div>
-      <div style="background:var(--bg-alt);padding:12px;border-radius:6px;border-left:3px solid #F59E0B">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">📋 Types</div>
-        <div style="font-size:18px;font-weight:600">${uniqueEntities}</div>
-      </div>
-    </div>
-  `;
-}
-
-// Update pagination
-function updatePagination(totalFiltered) {
-  const paginationEl = $('activity-pagination');
-  if (!paginationEl) return;
-
-  const totalPages = Math.ceil(totalFiltered / _activityPerPage);
-  const hasMore = _activityPage < totalPages;
-
-  paginationEl.innerHTML = `
-    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;padding:8px;background:var(--bg-alt);border-radius:6px">
-      <span style="font-size:11px;color:var(--muted)">
-        Page ${_activityPage} / ${totalPages} · ${Math.min(_activityPage * _activityPerPage, totalFiltered)} / ${totalFiltered} enregistrements
-      </span>
-      <div style="display:flex;gap:4px">
-        <button class="btn btn-sm" style="${_activityPage <= 1 ? 'opacity:0.5;cursor:not-allowed' : ''}" 
-          onclick="if(_activityPage > 1) { _activityPage--; loadActivity(); }" 
-          ${_activityPage <= 1 ? 'disabled' : ''}>← Précédent</button>
-        <button class="btn btn-sm" style="${!hasMore ? 'opacity:0.5;cursor:not-allowed' : ''}" 
-          onclick="if(_activityPage < ${totalPages}) { _activityPage++; loadActivity(); }" 
-          ${!hasMore ? 'disabled' : ''}>Suivant →</button>
-        ${hasMore ? `<button class="btn btn-sm btn-primary" onclick="_activityPage = 999; loadActivity()">Charger tout</button>` : ''}
-      </div>
-    </div>
-  `;
-}
-
-// Export to CSV
-function exportActivityToCSV() {
-  const filtered = getFilteredActivity();
-  if (filtered.length === 0) {
-    toast('Aucun enregistrement à exporter', 'err');
-    return;
-  }
-
-  const headers = ['Date/Heure', 'Action', 'Utilisateur', 'Rôle', 'Type Entité', 'Numéro', 'Détail', 'Raison', 'Module', 'IP'];
-  const csv = [headers.map(h => `"${h}"`).join(',')];
-
-  filtered.forEach(log => {
-    const row = [
-      new Date(log.created_at).toLocaleString('fr-FR'),
-      log.action,
-      log.user_nom || '',
-      log.user_role || '',
-      log.entity_type || '',
-      log.entity_numero || '',
-      formatActivityDetail(log),
-      log.reason || '',
-      log.application_module || '',
-      log.ip_address || ''
-    ];
-    csv.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
-  });
-
-  const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  const url = URL.createObjectURL(blob);
-  link.setAttribute('href', url);
-  link.setAttribute('download', `activity_${new Date().toISOString().split('T')[0]}.csv`);
-  link.style.visibility = 'hidden';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  toast(`✓ ${filtered.length} enregistrements exportés`);
-}
-
-// Build filter sidebar
-function buildActivityFilters() {
-  const filterEl = $('activity-filters');
-  if (!filterEl) return;
-
+// ── Filter bar ────────────────────────────────────────────
+function _renderActivityFilters() {
+  const el = $('act-filters');
+  if (!el) return;
+  const f           = _activityFilters;
   const entityTypes = [...new Set(_activityCache.map(l => l.entity_type).filter(Boolean))].sort();
-  const actions = [...new Set(_activityCache.map(l => l.action).filter(Boolean))].sort();
-  _activityUsers = [...new Map(_activityCache.map(l => [l.user_id, { id: l.user_id, name: l.user_nom }])).values()];
+  const actions     = [...new Set(_activityCache.map(l => l.action).filter(Boolean))].sort();
+  _activityUsers    = [...new Map(
+    _activityCache.filter(l => l.user_id).map(l => [l.user_id, { id: l.user_id, name: l.user_nom }])
+  ).values()];
 
-  filterEl.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:12px;background:var(--bg-alt);border-radius:6px">
-      
-      <!-- Date Range -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📅 De</label>
-        <input type="date" id="activityDateFrom" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.dateFrom = this.value; _activityPage = 1; loadActivity(); }">
-      </div>
-
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📅 À</label>
-        <input type="date" id="activityDateTo" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.dateTo = this.value; _activityPage = 1; loadActivity(); }">
-      </div>
-
-      <!-- Entity Type Filter -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">📋 Type d'entité</label>
-        <select id="activityEntityType" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.entityType = this.value || null; _activityPage = 1; loadActivity(); }">
-          <option value="">— Tous —</option>
-          ${entityTypes.map(t => `<option value="${t}">${t}</option>`).join('')}
-        </select>
-      </div>
-
-      <!-- Action Filter -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">🎯 Action</label>
-        <select id="activityAction" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.action = this.value || null; _activityPage = 1; loadActivity(); }">
-          <option value="">— Tous —</option>
-          ${actions.map(a => `<option value="${a}">${getActionLabel(a)}</option>`).join('')}
-        </select>
-      </div>
-
-      <!-- User Filter -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">👤 Utilisateur</label>
-        <select id="activityUser" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.userId = this.value ? parseInt(this.value) : null; _activityPage = 1; loadActivity(); }">
-          <option value="">— Tous —</option>
-          ${_activityUsers.map(u => `<option value="${u.id}">${u.name}</option>`).join('')}
-        </select>
-      </div>
-
-      <!-- Grouping Option -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">🗂️ Grouper par</label>
-        <select id="activityGroupBy" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onchange="{ _activityFilters.groupBy = this.value; loadActivity(); }">
-          <option value="date">Date</option>
-          <option value="entity_type">Type d'entité</option>
-          <option value="action">Action</option>
-          <option value="user">Utilisateur</option>
-        </select>
-      </div>
-
-      <!-- Search -->
-      <div>
-        <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">🔍 Recherche</label>
-        <input type="text" id="activitySearch" placeholder="Numéro, utilisateur, détail..." 
-          style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px"
-          onkeyup="{ _activityFilters.searchTerm = this.value; _activityPage = 1; loadActivity(); }">
-      </div>
-
-      <!-- Action Buttons -->
-      <div style="display:flex;gap:4px;align-items:flex-end">
-        <button class="btn btn-ghost" style="flex:1" onclick="{ 
-          _activityFilters = { dateFrom: null, dateTo: null, entityType: null, action: null, userId: null, searchTerm: '', groupBy: 'date' };
-          _activityPage = 1;
-          document.querySelectorAll('#activityDateFrom, #activityDateTo, #activityEntityType, #activityAction, #activityUser, #activitySearch').forEach(el => el.value = '');
-          loadActivity();
-        }">🔄 Réinitialiser</button>
-      </div>
-
-      <!-- Auto-refresh toggle -->
-      <div style="display:flex;align-items:flex-end;padding-top:0">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px;white-space:nowrap">
-          <input type="checkbox" id="activityAutoRefresh" onchange="{ _activityAutoRefresh = this.checked; if(this.checked) setInterval(loadActivity, 30000); }" style="cursor:pointer">
-          <span>🔄 Auto 30s</span>
-        </label>
-      </div>
-
-      <!-- Export -->
-      <div style="display:flex;align-items:flex-end">
-        <button class="btn btn-primary" style="width:100%" onclick="exportActivityToCSV()">💾 Export CSV</button>
-      </div>
-    </div>
-  `;
+  el.innerHTML = `
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <input type="date" value="${f.dateFrom || ''}" title="Depuis"
+        style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
+        onchange="_activityFilters.dateFrom=this.value||null;_activityPage=1;_refreshActivity()">
+      <span style="color:var(--muted);font-size:10px">→</span>
+      <input type="date" value="${f.dateTo || ''}" title="Jusqu'au"
+        style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
+        onchange="_activityFilters.dateTo=this.value||null;_activityPage=1;_refreshActivity()">
+      <select title="Type document"
+        style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
+        onchange="_activityFilters.entityType=this.value||null;_activityPage=1;_refreshActivity()">
+        <option value="">Type</option>
+        ${entityTypes.map(t => `<option value="${t}"${f.entityType===t?' selected':''}>${t}</option>`).join('')}
+      </select>
+      <select title="Action"
+        style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
+        onchange="_activityFilters.action=this.value||null;_activityPage=1;_refreshActivity()">
+        <option value="">Action</option>
+        ${actions.map(a => { const s = ACTION_STYLES[a]||{}; return `<option value="${a}"${f.action===a?' selected':''}>${s.label||a}</option>`; }).join('')}
+      </select>
+      <select title="Utilisateur"
+        style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
+        onchange="_activityFilters.userId=this.value?parseInt(this.value):null;_activityPage=1;_refreshActivity()">
+        <option value="">Utilisateur</option>
+        ${_activityUsers.map(u => `<option value="${u.id}"${f.userId===u.id?' selected':''}>${u.name}</option>`).join('')}
+      </select>
+      <input type="search" placeholder="🔍 Numéro, utilisateur, détail..." value="${f.searchTerm||''}"
+        style="padding:5px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace;flex:1;min-width:160px"
+        oninput="_activityFilters.searchTerm=this.value;_activityPage=1;_refreshActivity()">
+      <button class="btn btn-ghost btn-sm" onclick="_clearActivityFilters()" title="Réinitialiser" style="font-size:10px">✕</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportActivityCSV()" style="font-size:10px">⬇ CSV</button>
+      <button class="btn btn-ghost btn-sm" onclick="initActivity()" style="font-size:10px">↺</button>
+    </div>`;
 }
 
-// Initialize activity page
+// ── Filter chips ──────────────────────────────────────────
+function _renderChips() {
+  const el = $('act-chips');
+  if (!el) return;
+  const f     = _activityFilters;
+  const chips = [];
+  if (f.dateFrom)   chips.push({ lbl: `Depuis ${f.dateFrom}`,    key: 'dateFrom',   val: null });
+  if (f.dateTo)     chips.push({ lbl: `Jusqu'au ${f.dateTo}`,     key: 'dateTo',     val: null });
+  if (f.entityType) chips.push({ lbl: `Type: ${f.entityType}`,    key: 'entityType', val: null });
+  if (f.action)     chips.push({ lbl: `Action: ${f.action}`,      key: 'action',     val: null });
+  if (f.userId) {
+    const u = _activityUsers.find(u => u.id === f.userId);
+    chips.push({ lbl: `User: ${u ? u.name : f.userId}`, key: 'userId', val: null });
+  }
+  if (f.searchTerm) chips.push({ lbl: `"${f.searchTerm}"`, key: 'searchTerm', val: '' });
+
+  el.innerHTML = chips.map(c => `
+    <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;
+      background:var(--bg3);border:1px solid var(--accent)50;border-radius:12px;
+      font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace">
+      ${c.lbl}
+      <button onclick="_activityFilters['${c.key}']=${JSON.stringify(c.val)};_activityPage=1;_refreshActivity()"
+        style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:12px;line-height:1;padding:0 0 0 2px">×</button>
+    </span>`).join('') +
+    (chips.length > 1 ? `<button onclick="_clearActivityFilters()"
+      style="padding:2px 8px;background:transparent;border:1px solid var(--border);border-radius:12px;
+        font-size:9px;color:var(--muted);cursor:pointer;font-family:'IBM Plex Mono',monospace">✕ tout effacer</button>` : '');
+}
+
+function _clearActivityFilters() {
+  _activityFilters = { dateFrom: null, dateTo: null, entityType: null, action: null, userId: null, searchTerm: '' };
+  _activityPage    = 1;
+  _refreshActivity();
+}
+
+// ── Filter + paginate + render ────────────────────────────
+function _getFiltered() {
+  const f = _activityFilters;
+  return _activityCache.filter(l => {
+    if (f.dateFrom && new Date(l.created_at) < new Date(f.dateFrom))             return false;
+    if (f.dateTo   && new Date(l.created_at) > new Date(f.dateTo + 'T23:59:59')) return false;
+    if (f.entityType && l.entity_type !== f.entityType)                           return false;
+    if (f.action     && l.action      !== f.action)                               return false;
+    if (f.userId     && l.user_id     !== f.userId)                               return false;
+    if (f.searchTerm) {
+      const t = f.searchTerm.toLowerCase();
+      if (!(l.entity_numero||'').toLowerCase().includes(t) &&
+          !(l.user_nom||'').toLowerCase().includes(t) &&
+          !(l.detail||'').toLowerCase().includes(t)) return false;
+    }
+    return true;
+  });
+}
+
+function _refreshActivity() {
+  const filtered  = _getFiltered();
+  const paginated = filtered.slice(0, _activityPage * _activityPPG);
+  _renderActivityTable(paginated);
+  _renderPagination(filtered.length);
+  _renderChips();
+  _renderActivityFilters();
+}
+
+function _renderPagination(total) {
+  const el       = $('act-pagination');
+  if (!el) return;
+  const totalPgs = Math.ceil(total / _activityPPG);
+  const shown    = Math.min(_activityPage * _activityPPG, total);
+  el.innerHTML = `
+    <span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${shown} / ${total} entrées</span>
+    <div style="display:flex;gap:4px;align-items:center">
+      <button class="btn btn-ghost btn-sm" ${_activityPage<=1?'disabled style="opacity:.4"':''} onclick="_activityPage--;_refreshActivity()">← Préc.</button>
+      <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);padding:0 4px">${_activityPage} / ${totalPgs||1}</span>
+      <button class="btn btn-ghost btn-sm" ${_activityPage>=totalPgs?'disabled style="opacity:.4"':''} onclick="_activityPage++;_refreshActivity()">Suiv. →</button>
+      ${_activityPage < totalPgs ? `<button class="btn btn-ghost btn-sm" onclick="_activityPage=9999;_refreshActivity()">Tout</button>` : ''}
+    </div>`;
+}
+
+// ── CSV export ────────────────────────────────────────────
+function exportActivityCSV() {
+  const rows = _getFiltered();
+  if (!rows.length) { toast('Aucun enregistrement à exporter', 'err'); return; }
+  const hdrs = ['Date/Heure','Action','Utilisateur','Rôle','Type','Numéro','Détail','Raison','Module','IP'];
+  const csv  = [hdrs.map(h => `"${h}"`).join(',')];
+  rows.forEach(l => csv.push([
+    _fmtTs(l.created_at), l.action, l.user_nom||'', l.user_role||'',
+    l.entity_type||'', l.entity_numero||'', l.detail||'',
+    l.reason||'', l.application_module||'', l.ip_address||''
+  ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')));
+  const a = document.createElement('a');
+  a.href     = URL.createObjectURL(new Blob(['﻿' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+  a.download = `activite_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  toast(`✓ ${rows.length} lignes exportées`);
+}
+
+// ── Main init ─────────────────────────────────────────────
 async function initActivity() {
   try {
-    // Load initial data
-    await loadActivity();
-    // Build filters
-    buildActivityFilters();
+    const [logs, stats] = await Promise.all([
+      api('/api/notifications/activity?limit=1000'),
+      api('/api/notifications/activity/stats?days=7'),
+    ]);
+
+    _activityCache = Array.isArray(logs) ? logs : (logs ? [logs] : []);
+    _activityStats = stats || {};
+    _activityPage  = 1;
+
+    _renderActivityKPIs(_activityStats);
+    _renderActivityChart(_activityStats.daily || []);
+    _renderActivitySide(_activityStats);
+    _renderActivityFilters();
+    _refreshActivity();
+
   } catch(e) {
-    toast('Erreur: ' + e.message, 'err');
+    toast('Erreur chargement activité: ' + e.message, 'err');
   }
 }
 
