@@ -142,7 +142,7 @@ def get_notifications(db=Depends(get_db)):
         ncs = q(db, """
             SELECT COUNT(*) n,
                    COUNT(*) FILTER (WHERE severite='CRITIQUE') nc
-            FROM non_conformites WHERE statut='OUVERTE'
+            FROM non_conformites WHERE COALESCE(resultat,'OUVERTE') = 'OUVERTE'
         """, fetch_one=True)
         if ncs and ncs['n'] > 0:
             level = "danger" if (ncs.get('nc') or 0) > 0 else "warning"

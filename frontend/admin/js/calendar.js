@@ -49,7 +49,7 @@ async function loadCalendar() {
     _calDAs   = das   || [];
     _calBCs   = bcs   || [];
     _calBRs   = brs   || [];
-    _calSlots = slots || [];
+    _calSlots = Array.isArray(slots) ? slots : (slots ? [slots] : []);
     try { _calQCs   = await api('/api/qualite/controles') || []; } catch { _calQCs   = []; }
     try { _calMaint = await api('/api/maintenance')        || []; } catch { _calMaint = []; }
     renderCalendar();

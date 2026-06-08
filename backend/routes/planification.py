@@ -62,7 +62,10 @@ def list_planning(conn=Depends(get_db)):
         LEFT JOIN bons_commande      bc   ON bc.id   = pp.bc_id
         ORDER BY pp.date_debut ASC
     """)
-    return serialize(rows)
+    data = serialize(rows)
+    if data is None:           return []
+    if isinstance(data, dict): return [data]   # serialize() flattens single-row results
+    return data
 
 
 @router.post("", status_code=201, dependencies=_DEPS)
