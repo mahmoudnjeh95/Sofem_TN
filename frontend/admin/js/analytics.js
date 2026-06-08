@@ -1,6 +1,7 @@
 // ── analytics.js — SOFEM MES v6.0 ────────────────────────
 let _anpChart = null, _anqChart = null;
 function _anCssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+const fmtTND = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
 // ══════════════════════════════════════════════════════════
 // HELPERS — use existing design system classes
@@ -275,7 +276,6 @@ async function loadAnalyticsAchats() {
     const overdue  = d.overdue_bc || 0;
     const delai    = d.delai_livraison || {};
     const valeur   = parseFloat(stockH.valeur_totale || 0);
-    const fmtTND   = v => parseFloat(v||0).toLocaleString('fr-TN',{minimumFractionDigits:3,maximumFractionDigits:3});
     const depMois  = (d.depenses_mensuelles||[]).slice(-1)[0]?.montant || 0;
 
     $('ana-kpis').innerHTML =
