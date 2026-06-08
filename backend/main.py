@@ -148,7 +148,27 @@ async def generic_exception_handler(request: FARequest, exc: Exception):
 @app.on_event("startup")
 def startup():
     init_db()
+    _run_column_migrations()
     logger.info(f"✅ Frontend: {FRONTEND_DIR}")
+
+
+def _run_column_migrations():
+    """Idempotent ALTER TABLE migrations that must exist before any SELECT runs."""
+    from database import get_db
+    db = next(get_db())
+    from database import exe
+    migrations = [
+        "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS prix_wac NUMERIC(12,4)",
+        "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
+        "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS date_expiration DATE",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
+    ]
+    for sql in migrations:
+        try:
+            exe(db, sql)
+        except Exception as e:
+            logger.warning(f"Migration skipped: {e}")
+    logger.info("✅ Column migrations done")
 
 # ── Register all routers ──────────────────────────────────
 app.include_router(auth_router)
