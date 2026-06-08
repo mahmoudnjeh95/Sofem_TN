@@ -1130,19 +1130,28 @@ async function sendTresorerieTestEmail() {
   if (resultEl) resultEl.textContent = '';
   try {
     const res = await api('/api/tresorerie/test-email', 'POST', {});
-    toast(res.message || 'Email de test envoyé ✓');
-    if (resultEl) {
-      resultEl.style.color = 'var(--green)';
-      resultEl.textContent = '✓ ' + (res.message || 'Email envoyé');
+    if (res.ok) {
+      toast(res.message || 'Email de test envoyé ✓');
+      if (resultEl) {
+        resultEl.style.color = 'var(--green)';
+        resultEl.textContent = '✓ ' + (res.message || 'Email envoyé');
+      }
+    } else {
+      const msg = res.message || 'Erreur';
+      toast('Email: ' + msg, 'err');
+      if (resultEl) {
+        resultEl.style.color = 'var(--red)';
+        resultEl.textContent = '✕ ' + (res.code === 'SMTP_NOT_CONFIGURED'
+          ? 'SMTP non configuré — ajoutez SMTP_USER et SMTP_PASS dans Render'
+          : msg);
+      }
     }
   } catch (e) {
     const msg = e.message || 'Erreur inconnue';
     toast('Email: ' + msg, 'err');
     if (resultEl) {
       resultEl.style.color = 'var(--red)';
-      resultEl.textContent = '✕ ' + (msg.includes('SMTP_NOT_CONFIGURED')
-        ? 'SMTP non configuré — ajoutez SMTP_USER et SMTP_PASS dans Render'
-        : msg);
+      resultEl.textContent = '✕ ' + msg;
     }
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '✉️ Envoyer email de test'; }

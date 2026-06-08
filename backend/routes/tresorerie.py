@@ -668,22 +668,22 @@ def get_tresorerie_activity(
 
 @router.post("/test-email", dependencies=[Depends(require_manager_or_admin)])
 def test_email(user=Depends(get_current_user), db=Depends(get_db)):
-    """Send a test email using the configured SMTP settings and tresorerie config."""
+    """Send a test email. Always returns 200 so the frontend can read ok/error without catching."""
     import os
     smtp_user = os.getenv("SMTP_USER", "")
     smtp_pass = os.getenv("SMTP_PASS", "")
 
     if not smtp_user or not smtp_pass:
-        raise HTTPException(503, {
+        return {
             "ok": False,
             "code": "SMTP_NOT_CONFIGURED",
-            "error": "Email non configuré. Définissez SMTP_USER et SMTP_PASS dans les variables d'environnement Render."
-        })
+            "message": "SMTP non configuré — ajoutez SMTP_USER et SMTP_PASS dans les variables d'environnement Render."
+        }
 
     config = q(db, "SELECT email_principal FROM tresorerie_config WHERE id=1", fetch_one=True)
     recipient = (config or {}).get("email_principal") or user.get("email") or smtp_user
     if not recipient:
-        raise HTTPException(400, "Aucune adresse email destinataire configurée")
+        return {"ok": False, "code": "NO_RECIPIENT", "message": "Aucune adresse email destinataire configurée"}
 
     try:
         from utils.email_utils import send_document_email
@@ -694,7 +694,7 @@ def test_email(user=Depends(get_current_user), db=Depends(get_db)):
                 f"Bonjour,\n\n"
                 f"Ceci est un email de test envoyé depuis le module Trésorerie de SOFEM MES.\n"
                 f"Les notifications email sont correctement configurées.\n\n"
-                f"Utilisateur: {user.get('nom','')}\n"
+                f"Utilisateur: {user.get('nom', '')}\n"
                 f"Date: {datetime.now().strftime('%d/%m/%Y %H:%M')}\n\n"
                 f"— SOFEM MES"
             ),
@@ -704,7 +704,7 @@ def test_email(user=Depends(get_current_user), db=Depends(get_db)):
         return {"ok": True, "message": f"Email de test envoyé à {recipient}"}
     except Exception as e:
         logger.error(f"Test email failed: {e}")
-        raise HTTPException(500, {"ok": False, "error": str(e), "code": "SMTP_ERROR"})
+        return {"ok": False, "code": "SMTP_ERROR", "message": str(e)}
 
 
 # ── NOTIFICATIONS ──────────────────────────────────────────────
