@@ -911,9 +911,10 @@ async function loadAnalyticsFournisseurs() {
   const tableEl = $('afour-table');
   if (!kpisEl) return;
   kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
-  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  if (tableEl) tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  const periode = $('afour-periode')?.value || '365';
   try {
-    const data = await api('/api/analytics/fournisseurs') || [];
+    const data = await api(`/api/analytics/fournisseurs?periode=${periode}`) || [];
     const rows = Array.isArray(data) ? data : (data.fournisseurs || []);
 
     const totalFourns = rows.length;
@@ -963,9 +964,10 @@ async function loadAnalyticsCashflow() {
   const chartEl = document.getElementById('acf-chart');
   if (!kpisEl) return;
   kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
-  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  if (tableEl) tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  const periode = $('acf-periode')?.value || '90';
   try {
-    const data = await api('/api/analytics/cashflow') || {};
+    const data = await api(`/api/analytics/cashflow?periode=${periode}`) || {};
     const summary = data.summary || {};
     const flux    = data.flux    || [];
 
@@ -1033,9 +1035,10 @@ async function loadAnalyticsOEE() {
   const tableEl = $('aoee-table');
   if (!kpisEl) return;
   kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
-  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  if (tableEl) tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  const periode = $('aoee-periode')?.value || '30';
   try {
-    const data = await api('/api/analytics/oee') || {};
+    const data = await api(`/api/analytics/oee?periode=${periode}`) || {};
     const rows    = Array.isArray(data) ? data : (data.machines || []);
     const summary = data.summary || {};
 

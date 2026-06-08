@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=28">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=28">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=28">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=28">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=28">
+<link rel="stylesheet" href="/admin/css/app.css?v=29">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=29">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=29">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=29">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=29">
 
 </head>
 <body>
@@ -1321,12 +1321,21 @@
       <div class="ph-title">ANALYTIQUE <span>FOURNISSEURS</span></div>
       <div class="ph-sub">// TAUX LIVRAISON · DÉLAI · VARIANCE PRIX · TAUX NC</div>
     </div>
-    <button class="btn btn-ghost" onclick="loadAnalyticsFournisseurs()">↺ Actualiser</button>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <select id="afour-periode" onchange="loadAnalyticsFournisseurs()"
+        style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+        <option value="7">7 jours</option>
+        <option value="30">30 jours</option>
+        <option value="90">90 jours</option>
+        <option value="365" selected>1 an</option>
+      </select>
+      <button class="btn btn-ghost" onclick="loadAnalyticsFournisseurs()">↺</button>
+    </div>
   </div>
-  <div class="kpi-grid" id="afour-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="kpi-grid" id="afour-kpis"></div>
   <div class="sec" style="margin-top:1rem">
     <div class="sec-h"><div class="sec-title">SCORECARD <span class="ac">FOURNISSEURS</span></div></div>
-    <div id="afour-table"><div class="loading"><div class="spin"></div></div></div>
+    <div id="afour-table"></div>
   </div>
 </div>
 
@@ -1335,18 +1344,27 @@
   <div class="ph">
     <div>
       <div class="ph-title">ANALYTIQUE <span>TRÉSORERIE</span></div>
-      <div class="ph-sub">// FLUX SORTANTS · FLUX ENTRANTS · SOLDE 90J</div>
+      <div class="ph-sub">// FLUX SORTANTS · FLUX ENTRANTS · SOLDE</div>
     </div>
-    <button class="btn btn-ghost" onclick="loadAnalyticsCashflow()">↺ Actualiser</button>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <select id="acf-periode" onchange="loadAnalyticsCashflow()"
+        style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+        <option value="7">7 jours</option>
+        <option value="30">30 jours</option>
+        <option value="90" selected>90 jours</option>
+        <option value="365">1 an</option>
+      </select>
+      <button class="btn btn-ghost" onclick="loadAnalyticsCashflow()">↺</button>
+    </div>
   </div>
-  <div class="kpi-grid" id="acf-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="kpi-grid" id="acf-kpis"></div>
   <div class="sec" style="margin-top:1rem">
-    <div class="sec-h"><div class="sec-title">FLUX DE TRÉSORERIE <span class="ac">90 JOURS</span></div></div>
+    <div class="sec-h"><div class="sec-title">FLUX DE TRÉSORERIE</div></div>
     <div style="height:240px;position:relative"><canvas id="acf-chart"></canvas></div>
   </div>
   <div class="sec" style="margin-top:1.25rem">
     <div class="sec-h"><div class="sec-title">DÉTAIL <span class="ac">MOUVEMENTS</span></div></div>
-    <div id="acf-table"><div class="loading"><div class="spin"></div></div></div>
+    <div id="acf-table"></div>
   </div>
 </div>
 
@@ -1357,12 +1375,21 @@
       <div class="ph-title">ANALYTIQUE <span>OEE</span></div>
       <div class="ph-sub">// DISPONIBILITÉ · PERFORMANCE · QUALITÉ · PAR MACHINE</div>
     </div>
-    <button class="btn btn-ghost" onclick="loadAnalyticsOEE()">↺ Actualiser</button>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <select id="aoee-periode" onchange="loadAnalyticsOEE()"
+        style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+        <option value="7">7 jours</option>
+        <option value="30" selected>30 jours</option>
+        <option value="90">90 jours</option>
+        <option value="365">1 an</option>
+      </select>
+      <button class="btn btn-ghost" onclick="loadAnalyticsOEE()">↺</button>
+    </div>
   </div>
-  <div class="kpi-grid" id="aoee-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="kpi-grid" id="aoee-kpis"></div>
   <div class="sec" style="margin-top:1rem">
     <div class="sec-h"><div class="sec-title">OEE <span class="ac">PAR MACHINE</span></div></div>
-    <div id="aoee-table"><div class="loading"><div class="spin"></div></div></div>
+    <div id="aoee-table"></div>
   </div>
 </div>
 
@@ -2760,44 +2787,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=28"></script>
-<script src="/admin/js/global-search.js?v=28"></script>
-<script src="/admin/js/datatable.js?v=28"></script>
-<script src="/admin/js/phase1-enhancements.js?v=28"></script>
-<script src="/admin/js/filterBar.js?v=28"></script>
-<script src="/admin/js/filterConfigs.js?v=28"></script>
-<script src="/admin/js/cancel.js?v=28"></script>
-<script src="/admin/js/dashboard.js?v=28"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=28"></script>
-<script src="/admin/js/of.js?v=28"></script>
-<script src="/admin/js/materials.js?v=28"></script>
-<script src="/admin/js/inventory.js?v=28"></script>
-<script src="/admin/js/operators.js?v=28"></script>
-<script src="/admin/js/products.js?v=28"></script>
-<script src="/admin/js/clients.js?v=28"></script>
-<script src="/admin/js/bl.js?v=28"></script>
-<script src="/admin/js/achats.js?v=28"></script>
-<script src="/admin/js/dossier.js?v=28"></script>
-<script src="/admin/js/qualite.js?v=28"></script>
-<script src="/admin/js/nc.js?v=28"></script>
-<script src="/admin/js/machines.js?v=28"></script>
-<script src="/admin/js/maintenance.js?v=28"></script>
-<script src="/admin/js/planning.js?v=28"></script>
-<script src="/admin/js/fournisseurs.js?v=28"></script>
-<script src="/admin/js/tresorerie.js?v=28"></script>
-<script src="/admin/js/users.js?v=28"></script>
-<script src="/admin/js/operation_types.js?v=28"></script>
-<script src="/admin/js/settings.js?v=28"></script>
-<script src="/admin/js/reports.js?v=28"></script>
-<script src="/admin/js/activity-logs.js?v=28"></script>
-<script src="/admin/js/monitor.js?v=28"></script>
-<script src="/admin/js/notifications.js?v=28"></script>
-<script src="/admin/js/export.js?v=28"></script>
-<script src="/admin/js/calendar.js?v=28"></script>
-<script src="/admin/js/activity_enhanced.js?v=28"></script>
-<script src="/admin/js/operator_dashboard.js?v=28"></script>
-<script src="/admin/js/analytics.js?v=28"></script>
-<script src="/admin/js/filterSetup.js?v=28"></script>
+<script src="/admin/js/core.js?v=29"></script>
+<script src="/admin/js/global-search.js?v=29"></script>
+<script src="/admin/js/datatable.js?v=29"></script>
+<script src="/admin/js/phase1-enhancements.js?v=29"></script>
+<script src="/admin/js/filterBar.js?v=29"></script>
+<script src="/admin/js/filterConfigs.js?v=29"></script>
+<script src="/admin/js/cancel.js?v=29"></script>
+<script src="/admin/js/dashboard.js?v=29"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=29"></script>
+<script src="/admin/js/of.js?v=29"></script>
+<script src="/admin/js/materials.js?v=29"></script>
+<script src="/admin/js/inventory.js?v=29"></script>
+<script src="/admin/js/operators.js?v=29"></script>
+<script src="/admin/js/products.js?v=29"></script>
+<script src="/admin/js/clients.js?v=29"></script>
+<script src="/admin/js/bl.js?v=29"></script>
+<script src="/admin/js/achats.js?v=29"></script>
+<script src="/admin/js/dossier.js?v=29"></script>
+<script src="/admin/js/qualite.js?v=29"></script>
+<script src="/admin/js/nc.js?v=29"></script>
+<script src="/admin/js/machines.js?v=29"></script>
+<script src="/admin/js/maintenance.js?v=29"></script>
+<script src="/admin/js/planning.js?v=29"></script>
+<script src="/admin/js/fournisseurs.js?v=29"></script>
+<script src="/admin/js/tresorerie.js?v=29"></script>
+<script src="/admin/js/users.js?v=29"></script>
+<script src="/admin/js/operation_types.js?v=29"></script>
+<script src="/admin/js/settings.js?v=29"></script>
+<script src="/admin/js/reports.js?v=29"></script>
+<script src="/admin/js/activity-logs.js?v=29"></script>
+<script src="/admin/js/monitor.js?v=29"></script>
+<script src="/admin/js/notifications.js?v=29"></script>
+<script src="/admin/js/export.js?v=29"></script>
+<script src="/admin/js/calendar.js?v=29"></script>
+<script src="/admin/js/activity_enhanced.js?v=29"></script>
+<script src="/admin/js/operator_dashboard.js?v=29"></script>
+<script src="/admin/js/analytics.js?v=29"></script>
+<script src="/admin/js/filterSetup.js?v=29"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,

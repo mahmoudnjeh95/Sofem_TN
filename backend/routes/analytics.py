@@ -765,81 +765,80 @@ def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
 
 # ── Supplier Scorecard ─────────────────────────────────────
 @router.get("/fournisseurs", dependencies=[Depends(require_any_role)])
-def analytics_fournisseurs(db=Depends(get_db)):
-    """Supplier performance: delivery rate, lead time, price variance, NC rate."""
-    # Delivery performance per supplier
+def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
+    """Supplier performance. periode = days (7/30/90/365)."""
+    try:
+        days = int(periode)
+    except Exception:
+        days = 365
+
     delivery = []
     try:
-        rows = q(db, """
+        rows = q(db, f"""
             SELECT
                 bc.fournisseur,
-                COUNT(DISTINCT bc.id)                                               AS nb_commandes,
-                COUNT(DISTINCT br.id)                                               AS nb_receptions,
-                ROUND(AVG(EXTRACT(EPOCH FROM (br.date_reception - bc.created_at::date)) / 86400)::NUMERIC, 1)
-                                                                                    AS delai_moyen_jours,
+                COUNT(DISTINCT bc.id) AS nb_commandes,
+                COUNT(DISTINCT br.id) AS nb_receptions,
+                ROUND(COALESCE(AVG(
+                    CASE WHEN br.date_reception IS NOT NULL
+                    THEN EXTRACT(EPOCH FROM (br.date_reception::timestamp - bc.created_at)) / 86400.0
+                    END
+                ), 0)::NUMERIC, 1) AS delai_moyen_jours,
                 ROUND(100.0 * COUNT(DISTINCT CASE WHEN br.statut = 'COMPLET' THEN br.id END)
-                    / NULLIF(COUNT(DISTINCT br.id), 0), 1)                         AS taux_reception_pct,
+                    / NULLIF(COUNT(DISTINCT br.id), 0), 1) AS taux_reception_pct,
                 SUM(CASE WHEN bc.date_livraison_prevue IS NOT NULL
+                          AND br.date_reception IS NOT NULL
                           AND br.date_reception > bc.date_livraison_prevue THEN 1 ELSE 0 END) AS livraisons_en_retard
             FROM bons_commande bc
             LEFT JOIN bons_reception br ON br.bc_id = bc.id
             WHERE bc.statut NOT IN ('ANNULE','CANCELLED')
-              AND bc.created_at >= NOW() - INTERVAL '12 months'
+              AND bc.created_at >= NOW() - INTERVAL '{days} days'
             GROUP BY bc.fournisseur
+            HAVING COUNT(DISTINCT bc.id) > 0
             ORDER BY nb_commandes DESC
-            LIMIT 20
+            LIMIT 30
         """)
         delivery = rows if rows else []
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_fournisseurs delivery error: {e}")
 
-    # Price variance per supplier (BR price vs WAC at reception)
     price_var = []
     try:
-        rows = q(db, """
+        rows = q(db, f"""
             SELECT
                 bc.fournisseur,
-                ROUND(AVG(brl.prix_unitaire)::NUMERIC, 3)                   AS prix_moyen_br,
-                ROUND(AVG(COALESCE(m.prix_wac, m.prix_unitaire))::NUMERIC, 3) AS wac_moyen,
-                ROUND(100.0 * (AVG(brl.prix_unitaire) - AVG(COALESCE(m.prix_wac, m.prix_unitaire)))
-                    / NULLIF(AVG(COALESCE(m.prix_wac, m.prix_unitaire)), 0), 1) AS variance_pct
+                ROUND(AVG(brl.prix_unitaire)::NUMERIC, 3) AS prix_moyen_br,
+                ROUND(100.0 * (AVG(brl.prix_unitaire) - AVG(COALESCE(m.prix_wac, m.prix_unitaire, 0)))
+                    / NULLIF(AVG(COALESCE(m.prix_wac, m.prix_unitaire, 0)), 0), 1) AS variance_pct
             FROM bons_reception br
             JOIN bons_commande bc ON br.bc_id = bc.id
             JOIN br_lignes brl ON brl.br_id = br.id
             JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
             JOIN materiaux m ON bcl.materiau_id = m.id
-            WHERE br.statut = 'COMPLET'
-              AND br.date_reception >= NOW() - INTERVAL '12 months'
+            WHERE br.date_reception >= NOW() - INTERVAL '{days} days'
               AND brl.prix_unitaire > 0
             GROUP BY bc.fournisseur
-            ORDER BY ABS(100.0 * (AVG(brl.prix_unitaire) - AVG(COALESCE(m.prix_wac, m.prix_unitaire)))
-                / NULLIF(AVG(COALESCE(m.prix_wac, m.prix_unitaire)), 0)) DESC
-            LIMIT 20
         """)
         price_var = rows if rows else []
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_fournisseurs price_var error: {e}")
 
-    # Quality: NCs per supplier (linked via OF → material → supplier)
     nc_rate = []
     try:
-        rows = q(db, """
-            SELECT
-                COALESCE(nc.fournisseur, bc.fournisseur, 'Non identifié') AS fournisseur,
-                COUNT(*) AS nb_nc,
-                SUM(CASE WHEN nc.severite = 'CRITIQUE' THEN 1 ELSE 0 END) AS nc_critiques
+        rows = q(db, f"""
+            SELECT bc.fournisseur, COUNT(*) AS nb_nc
             FROM non_conformites nc
-            LEFT JOIN bons_reception br ON nc.br_id = br.id
-            LEFT JOIN bons_commande bc ON br.bc_id = bc.id
-            WHERE nc.created_at >= NOW() - INTERVAL '12 months'
-            GROUP BY COALESCE(nc.fournisseur, bc.fournisseur, 'Non identifié')
-            ORDER BY nb_nc DESC LIMIT 15
+            JOIN ordres_fabrication of2 ON nc.of_id = of2.id
+            JOIN bons_commande bc ON bc.fournisseur IS NOT NULL
+            WHERE nc.created_at >= NOW() - INTERVAL '{days} days'
+              AND bc.created_at >= NOW() - INTERVAL '{days} days'
+            GROUP BY bc.fournisseur
+            LIMIT 15
         """)
         nc_rate = rows if rows else []
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_fournisseurs nc_rate error: {e}")
 
-    # Merge into flat list keyed by fournisseur
     pv_map = {r["fournisseur"]: r for r in price_var}
     nc_map = {r["fournisseur"]: r for r in nc_rate}
     merged = []
@@ -852,8 +851,7 @@ def analytics_fournisseurs(db=Depends(get_db)):
         nb_nc = int(nc.get("nb_nc") or 0)
         taux_nc = round(nb_nc / nb_cmds * 100, 1) if nb_cmds else 0
         var_prix = float(pv.get("variance_pct") or 0)
-        # Simple score: 50% delivery rate + 30% price stability + 20% NC rate
-        score = round(taux * 0.5 + max(0, 100 - abs(var_prix)) * 0.3 + max(0, 100 - taux_nc * 5) * 0.2, 1)
+        score = round(taux * 0.6 + max(0, 100 - abs(var_prix)) * 0.25 + max(0, 100 - taux_nc * 5) * 0.15, 1)
         merged.append({
             "fournisseur":        fname,
             "nb_commandes":       nb_cmds,
@@ -869,82 +867,86 @@ def analytics_fournisseurs(db=Depends(get_db)):
 
 # ── Cash Flow Projection ───────────────────────────────────
 @router.get("/cashflow", dependencies=[Depends(require_any_role)])
-def analytics_cashflow(db=Depends(get_db)):
-    """Cash flow: outflows (BCs/FAs due) vs inflows (FA paid) over 90 days."""
-    outflows = []
+def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
+    """Cash flow. periode = days (7/30/90/365)."""
     try:
-        rows = q(db, """
+        days = int(periode)
+    except Exception:
+        days = 90
+
+    # BCs not yet received = future outflows
+    bc_outflows = []
+    try:
+        rows = q(db, f"""
             SELECT
-                COALESCE(date_livraison_prevue, created_at::date + INTERVAL '30 days')::date AS due_date,
-                SUM(montant_ttc) AS montant,
+                COALESCE(date_livraison_prevue, (created_at + INTERVAL '{days} days')::date)::date AS due_date,
+                SUM(COALESCE(montant_ttc, 0)) AS montant,
                 COUNT(*) AS nb_docs,
-                'BC' AS type
+                fournisseur,
+                'BC' AS doc_type
             FROM bons_commande
-            WHERE statut NOT IN ('RECU','ANNULE','CANCELLED')
-              AND montant_ttc > 0
-            GROUP BY 1
-            UNION ALL
-            SELECT
-                COALESCE(date_echeance, created_at::date + INTERVAL '30 days')::date,
-                SUM(montant_ttc),
-                COUNT(*),
-                'FA_IMPAYEE'
-            FROM factures_achat
-            WHERE statut IN ('EMISE','EN_ATTENTE','PENDING')
-              AND montant_ttc > 0
-            GROUP BY 1
+            WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')
+            GROUP BY 1, fournisseur
             ORDER BY due_date ASC
             LIMIT 90
         """)
-        outflows = rows if rows else []
-    except Exception:
-        pass
+        bc_outflows = rows if rows else []
+    except Exception as e:
+        logger.error(f"analytics_cashflow bc_outflows: {e}")
 
+    # FAs not yet paid = pending outflows
+    fa_outflows = []
+    try:
+        rows = q(db, f"""
+            SELECT
+                (created_at + INTERVAL '30 days')::date AS due_date,
+                SUM(COALESCE(montant_ttc, 0)) AS montant,
+                COUNT(*) AS nb_docs,
+                fournisseur,
+                'FA' AS doc_type
+            FROM factures_achat
+            WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')
+              AND created_at >= NOW() - INTERVAL '{days} days'
+            GROUP BY 1, fournisseur
+            ORDER BY due_date ASC
+        """)
+        fa_outflows = rows if rows else []
+    except Exception as e:
+        logger.error(f"analytics_cashflow fa_outflows: {e}")
+
+    # FAs paid = inflows
     inflows = []
     try:
-        rows = q(db, """
+        rows = q(db, f"""
             SELECT
                 DATE(updated_at) AS paid_date,
-                SUM(montant_ttc) AS montant,
-                COUNT(*) AS nb_docs
+                SUM(COALESCE(montant_ttc, 0)) AS montant,
+                COUNT(*) AS nb_docs,
+                fournisseur
             FROM factures_achat
             WHERE statut = 'PAYEE'
-              AND updated_at >= NOW() - INTERVAL '90 days'
-            GROUP BY DATE(updated_at)
+              AND updated_at >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(updated_at), fournisseur
             ORDER BY paid_date ASC
         """)
         inflows = rows if rows else []
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_cashflow inflows: {e}")
 
-    # Running balance
-    summary = {}
-    try:
-        row = q(db, """
-            SELECT
-                SUM(CASE WHEN statut NOT IN ('PAYEE','ANNULE') THEN montant_ttc ELSE 0 END) AS total_du,
-                SUM(CASE WHEN statut = 'PAYEE'
-                          AND updated_at >= NOW() - INTERVAL '30 days' THEN montant_ttc ELSE 0 END) AS paye_30j
-            FROM factures_achat
-        """, fetch_one=True)
-        summary = dict(row) if row else {}
-    except Exception:
-        pass
-
-    total_sorties = sum(float(r.get("montant") or 0) for r in outflows)
+    all_outflows = bc_outflows + fa_outflows
+    total_sorties = sum(float(r.get("montant") or 0) for r in all_outflows)
     total_entrees = sum(float(r.get("montant") or 0) for r in inflows)
-    en_attente    = float(summary.get("total_du") or 0)
+    en_attente    = sum(float(r.get("montant") or 0) for r in fa_outflows)
 
     flux = []
-    for r in outflows:
+    for r in all_outflows:
         flux.append({
             "date":    str(r.get("due_date") or ""),
             "type":    "SORTIE",
-            "numero":  r.get("type") or "BC",
-            "tiers":   "",
+            "numero":  r.get("doc_type") or "BC",
+            "tiers":   r.get("fournisseur") or "",
             "montant": float(r.get("montant") or 0),
             "statut":  "À régler",
-            "semaine": str(r.get("due_date") or "")[:7],
             "mois":    str(r.get("due_date") or "")[:7],
         })
     for r in inflows:
@@ -952,10 +954,9 @@ def analytics_cashflow(db=Depends(get_db)):
             "date":    str(r.get("paid_date") or ""),
             "type":    "ENTREE",
             "numero":  "FA",
-            "tiers":   "",
+            "tiers":   r.get("fournisseur") or "",
             "montant": float(r.get("montant") or 0),
             "statut":  "Payée",
-            "semaine": str(r.get("paid_date") or "")[:7],
             "mois":    str(r.get("paid_date") or "")[:7],
         })
     flux.sort(key=lambda x: x["date"])
@@ -973,63 +974,63 @@ def analytics_cashflow(db=Depends(get_db)):
 
 # ── OEE (Overall Equipment Effectiveness) ─────────────────
 @router.get("/oee", dependencies=[Depends(require_any_role)])
-def analytics_oee(db=Depends(get_db)):
-    """OEE per machine: availability, performance, quality."""
+def analytics_oee(db=Depends(get_db), periode: str = "30"):
+    """OEE per machine. periode = days (7/30/90/365)."""
+    try:
+        days = int(periode)
+    except Exception:
+        days = 30
+
     machines = []
     try:
-        rows = q(db, """
+        rows = q(db, f"""
             SELECT
                 m.id, m.code, m.nom, m.atelier,
-                -- Availability: ratio of planned uptime vs total time (maintenance downtime)
                 ROUND(100.0 - COALESCE(
                     (SELECT SUM(COALESCE(om.duree_estimee, 8))
                      FROM ordres_maintenance om
                      WHERE om.machine_id = m.id
                        AND om.statut IN ('EN_COURS','PLANIFIE','TERMINE')
-                       AND om.date_planifiee >= NOW() - INTERVAL '30 days') / NULLIF(30.0 * 8, 0) * 100,
+                       AND om.date_planifiee >= NOW() - INTERVAL '{days} days')
+                     / NULLIF({days}.0 * 8, 0) * 100,
                 0), 1) AS disponibilite_pct,
-                -- Number of maintenance orders last 30 days
                 (SELECT COUNT(*) FROM ordres_maintenance om
                  WHERE om.machine_id = m.id
-                   AND om.date_planifiee >= NOW() - INTERVAL '30 days') AS nb_maintenances,
-                -- Operations completed on this machine last 30 days
+                   AND om.date_planifiee >= NOW() - INTERVAL '{days} days') AS nb_maintenances,
                 (SELECT COUNT(*) FROM of_operations oo
                  WHERE oo.machine_id = m.id
                    AND oo.statut = 'COMPLETED'
-                   AND oo.updated_at >= NOW() - INTERVAL '30 days') AS ops_completes,
-                -- Unplanned (breakdown) maintenance
+                   AND oo.updated_at >= NOW() - INTERVAL '{days} days') AS ops_completes,
                 (SELECT COUNT(*) FROM ordres_maintenance om
                  WHERE om.machine_id = m.id
-                   AND om.type_maintenance = 'CORRECTIVE'
-                   AND om.date_planifiee >= NOW() - INTERVAL '30 days') AS pannes
+                   AND om.type_maintenance IN ('CORRECTIVE','URGENCE')
+                   AND om.date_planifiee >= NOW() - INTERVAL '{days} days') AS pannes
             FROM machines m
             WHERE m.actif = TRUE OR m.actif IS NULL
             ORDER BY m.atelier, m.nom
         """)
         machines = rows if rows else []
-        # Alias disponibilite_pct as oee_pct so the frontend KPI card works
         for m in machines:
-            if m and "oee_pct" not in m:
+            if m:
                 m["oee_pct"] = m.get("disponibilite_pct") or 0
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_oee machines error: {e}")
 
-    # Maintenance trend last 12 months
     trend = []
     try:
-        rows = q(db, """
+        rows = q(db, f"""
             SELECT
                 TO_CHAR(date_planifiee, 'YYYY-MM') AS mois,
                 type_maintenance,
                 COUNT(*) AS n,
                 SUM(COALESCE(duree_estimee, 0)) AS heures
             FROM ordres_maintenance
-            WHERE date_planifiee >= NOW() - INTERVAL '12 months'
+            WHERE date_planifiee >= NOW() - INTERVAL '{max(days, 90)} days'
             GROUP BY 1, 2 ORDER BY 1, 2
         """)
         trend = rows if rows else []
-    except Exception:
-        pass
+    except Exception as e:
+        logger.error(f"analytics_oee trend error: {e}")
 
     return {"machines": machines, "trend": trend}
 
