@@ -9,7 +9,8 @@ let _calMaint      = [];
 let _calSlots      = [];   // planning_production slots (with real datetimes)
 let _calView       = 'month'; // 'month' | 'week' | 'day' | 'list'
 let _calFilters    = { of: true, da: true, bc: true, br: true, qc: false, maint: false, slot: true };
-let _calSelectedDay = null;
+let _calSelectedDay  = null;
+let _calOverdueMode  = false;  // show overdue OFs panel in list view
 
 const MONTH_FR = ['Janvier','Février','Mars','Avril','Mai','Juin',
                   'Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -169,10 +170,10 @@ function renderCalendar() {
 
   el.innerHTML = `
     <div style="display:flex;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap">
-      ${_kpiChip(kpis.overdue,   'En retard',      '#EF4444', kpis.overdue > 0)}
-      ${_kpiChip(kpis.thisWeek,  'Cette semaine',  '#F59E0B')}
-      ${_kpiChip(kpis.todayAll,  "Aujourd'hui",    '#3B82F6', kpis.todayAll > 0)}
-      ${_kpiChip(kpis.pendingBC, 'BC en attente',  '#8B5CF6')}
+      ${_kpiChip(kpis.overdue,   'En retard',     '#EF4444', kpis.overdue > 0,  "calKPIClick('overdue')")}
+      ${_kpiChip(kpis.thisWeek,  'Cette semaine', '#F59E0B', false,             "calKPIClick('week')")}
+      ${_kpiChip(kpis.todayAll,  "Aujourd'hui",   '#3B82F6', kpis.todayAll > 0, "calKPIClick('today')")}
+      ${_kpiChip(kpis.pendingBC, 'BC en attente', '#8B5CF6', false,             "navigate('achats')")}
     </div>
 
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;margin-bottom:.75rem">
@@ -223,11 +224,14 @@ function renderCalendar() {
   if (_calSelectedDay) _renderSidebar(_calSelectedDay);
 }
 
-function _kpiChip(count, label, color, urgent = false) {
-  return `<div style="display:flex;align-items:center;gap:.5rem;
+function _kpiChip(count, label, color, urgent = false, onclick = '') {
+  return `<div onclick="${onclick}" style="display:flex;align-items:center;gap:.5rem;
     background:${urgent ? color+'20' : 'var(--bg2)'};
     border:1px solid ${urgent ? color+'55' : 'var(--border)'};
-    border-radius:8px;padding:.45rem .85rem;cursor:default">
+    border-radius:8px;padding:.45rem .85rem;
+    cursor:${onclick ? 'pointer' : 'default'};
+    transition:filter .15s"
+    ${onclick ? `onmouseover="this.style.filter='brightness(1.2)'" onmouseout="this.style.filter=''"` : ''}>
     <span style="font-family:'Bebas Neue',sans-serif;font-size:22px;
       color:${urgent ? color : 'var(--text)'};line-height:1">${count}</span>
     <span style="font-size:9px;color:${urgent ? color : 'var(--muted)'};
@@ -383,8 +387,9 @@ function _renderWeek() {
         return sh === h || (sh < h && eh > h);
       });
 
-      html += `<div style="border-top:1px solid var(--border);border-left:1px solid var(--border);
-        min-height:36px;position:relative;background:${isToday?'rgba(212,43,43,.03)':'transparent'};padding:1px">
+      html += `<div onclick="calQuickCreate(event,'${_ds(d)}',${h})"
+        style="border-top:1px solid var(--border);border-left:1px solid var(--border);
+        min-height:36px;position:relative;background:${isToday?'rgba(212,43,43,.03)':'transparent'};padding:1px;cursor:crosshair">
         ${daySlots.map(s => {
           const sh = new Date(s.date_debut).getHours() + new Date(s.date_debut).getMinutes() / 60;
           const eh = s.date_fin ? new Date(s.date_fin).getHours() + new Date(s.date_fin).getMinutes() / 60 : sh + 1;
@@ -464,7 +469,8 @@ function _renderDay() {
     html += `
       <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);
         text-align:right;padding:.35rem .5rem 0;border-top:1px solid var(--border)">${String(h).padStart(2,'0')}:00</div>
-      <div style="border-top:1px solid var(--border);min-height:48px;padding:3px 8px;position:relative">
+      <div onclick="calQuickCreate(event,'${ds}',${h})"
+        style="border-top:1px solid var(--border);min-height:48px;padding:3px 8px;position:relative;cursor:crosshair">
         ${hSlots.map(s => `
           <div style="background:${DOC_TYPES.slot.color}20;border-left:3px solid ${DOC_TYPES.slot.color};
             border-radius:3px;padding:3px 8px;margin-bottom:3px">
@@ -491,6 +497,47 @@ function _renderList() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const start = new Date(today); start.setDate(today.getDate() - 7);
   const end   = new Date(today); end.setDate(today.getDate() + 60);
+
+  // ── Overdue panel (KPI chip click) ──────────────────────
+  let overdueHtml = '';
+  if (_calOverdueMode) {
+    const overdueOFs = _calOFs
+      .filter(o => o.date_echeance && new Date(o.date_echeance) < today && !['COMPLETED','CANCELLED'].includes(o.statut))
+      .sort((a, b) => new Date(a.date_echeance) - new Date(b.date_echeance));
+
+    overdueHtml = `
+      <div style="margin-bottom:1rem;border:1px solid rgba(239,68,68,.3);border-radius:8px;overflow:hidden">
+        <div style="display:flex;align-items:center;padding:.55rem 1rem;
+          background:rgba(239,68,68,.12);border-bottom:1px solid rgba(239,68,68,.2)">
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:#EF4444;letter-spacing:1.5px;font-weight:700">
+            RETARDS — ${overdueOFs.length} ORDRE(S) EN RETARD
+          </span>
+          <button onclick="_calOverdueMode=false;renderCalendar()"
+            style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 4px;line-height:1">✕</button>
+        </div>
+        <div style="padding:.5rem .75rem;background:rgba(239,68,68,.04)">
+          ${overdueOFs.length === 0
+            ? '<div style="font-size:11px;color:var(--green);font-family:\'IBM Plex Mono\',monospace;padding:.5rem 0">Aucun OF en retard.</div>'
+            : overdueOFs.map(o => {
+                const color = _ofColor(o);
+                const days  = Math.floor((today - new Date(o.date_echeance)) / 86400000);
+                return `
+                  <div onclick="openCalDoc('of',${o.id})"
+                    style="display:flex;align-items:center;gap:.6rem;padding:.4rem .6rem;
+                      background:var(--bg2);border:1px solid var(--border);border-left:3px solid ${color};
+                      border-radius:4px;margin-bottom:3px;cursor:pointer;transition:background .1s"
+                    onmouseover="this.style.background='var(--bg3)'"
+                    onmouseout="this.style.background='var(--bg2)'">
+                    <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${color};font-weight:700;min-width:20px">OF</span>
+                    <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${color};min-width:90px">${o.numero}</span>
+                    <span style="font-size:11px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.produit_nom || '—'}</span>
+                    <span style="font-size:9px;color:var(--muted);margin-right:.25rem">${String(o.date_echeance || '').slice(0, 10)}</span>
+                    <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:#EF4444;background:rgba(239,68,68,.12);padding:1px 6px;border-radius:8px;white-space:nowrap">+${days}j</span>
+                  </div>`;
+              }).join('')}
+        </div>
+      </div>`;
+  }
 
   let html = '', hasAny = false;
   const cur = new Date(start);
@@ -538,7 +585,8 @@ function _renderList() {
   }
 
   grid.innerHTML = `<div style="max-height:72vh;overflow-y:auto;padding-right:4px">
-    ${hasAny ? html : '<div style="text-align:center;padding:3rem;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:11px">Aucun événement dans les 60 prochains jours.</div>'}
+    ${overdueHtml}
+    ${hasAny ? html : (!_calOverdueMode ? '<div style="text-align:center;padding:3rem;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:11px">Aucun événement dans les 60 prochains jours.</div>' : '')}
   </div>`;
 }
 
@@ -662,8 +710,146 @@ function calNav(dir) {
   renderCalendar();
 }
 
-function calToday()      { _calDate = new Date(); _calSelectedDay = null; renderCalendar(); }
-function calSetView(v)   { _calView = v; _calSelectedDay = null; renderCalendar(); }
+function calToday()      { _calDate = new Date(); _calSelectedDay = null; _calOverdueMode = false; renderCalendar(); }
+function calSetView(v)   { _calView = v; _calSelectedDay = null; _calOverdueMode = false; renderCalendar(); }
+
+function calKPIClick(type) {
+  _calSelectedDay = null;
+  switch (type) {
+    case 'overdue':
+      _calView = 'list';
+      _calOverdueMode = true;
+      break;
+    case 'week':
+      _calDate = new Date();
+      _calView = 'week';
+      _calOverdueMode = false;
+      break;
+    case 'today':
+      _calDate = new Date();
+      _calView = 'day';
+      _calOverdueMode = false;
+      break;
+  }
+  renderCalendar();
+}
+
+// ── Quick Planner popup (time-slot click) ─────────────────
+
+function calQuickCreate(evt, dateStr, hour) {
+  evt.stopPropagation();
+  document.getElementById('cal-qc-popup')?.remove();
+
+  const d      = new Date(dateStr + 'T12:00:00');
+  const dayIdx = (d.getDay() + 6) % 7;
+  const hStr   = String(hour).padStart(2, '0') + ':00';
+  const hEnd   = String(hour + 1).padStart(2, '0') + ':00';
+
+  const popup  = document.createElement('div');
+  popup.id     = 'cal-qc-popup';
+  popup.style.cssText = [
+    'position:fixed',
+    `left:${Math.min(evt.clientX + 4, window.innerWidth - 232)}px`,
+    `top:${Math.min(evt.clientY + 4, window.innerHeight - 220)}px`,
+    'width:224px',
+    'background:var(--bg2)',
+    'border:1px solid var(--border)',
+    'border-radius:10px',
+    'box-shadow:0 8px 32px rgba(0,0,0,.45)',
+    'z-index:9999',
+    'overflow:hidden',
+    'animation:fadeIn .12s ease',
+  ].join(';');
+
+  popup.innerHTML = `
+    <div style="padding:.55rem .9rem;background:var(--bg3);border-bottom:1px solid var(--border)">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:2px">
+        PLANIFIER — ${DAY_FR[dayIdx]} ${d.getDate()} ${MONTH_FR[d.getMonth()].slice(0,3).toUpperCase()}
+      </div>
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--accent);line-height:1">
+        ${hStr} <span style="font-size:14px;color:var(--muted)">→ ${hEnd}</span>
+      </div>
+    </div>
+    ${[
+      { type:'slot', label:'Créneau Production', color:'#06B6D4' },
+      { type:'da',   label:"Demande d'Achat",    color:'#F5A623' },
+      { type:'bc',   label:'Bon de Commande',    color:'#3B82F6' },
+      { type:'bl',   label:'Livraison / BL',     color:'#22C55E' },
+    ].map(opt => `
+      <div onclick="calQuickAction('${opt.type}','${dateStr}',${hour})"
+        style="display:flex;align-items:center;gap:.65rem;padding:.45rem .9rem;
+          cursor:pointer;border-bottom:1px solid var(--border);transition:background .1s"
+        onmouseover="this.style.background='var(--bg3)'"
+        onmouseout="this.style.background='transparent'">
+        <span style="width:8px;height:8px;border-radius:50%;background:${opt.color};flex-shrink:0"></span>
+        <span style="font-size:11px;color:var(--text)">${opt.label}</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--muted)">+</span>
+      </div>`).join('')}
+  `;
+
+  document.body.appendChild(popup);
+
+  // Close on outside click (deferred so current click doesn't immediately close it)
+  setTimeout(() => {
+    function _closeQC(e) {
+      if (!document.getElementById('cal-qc-popup')?.contains(e.target)) {
+        document.getElementById('cal-qc-popup')?.remove();
+        document.removeEventListener('click', _closeQC);
+      }
+    }
+    document.addEventListener('click', _closeQC);
+  }, 10);
+}
+
+async function calQuickAction(type, dateStr, hour) {
+  document.getElementById('cal-qc-popup')?.remove();
+  const startDT = `${dateStr}T${String(hour).padStart(2,'0')}:00`;
+  const endDT   = `${dateStr}T${String(hour + 1).padStart(2,'0')}:00`;
+
+  switch (type) {
+    case 'slot':
+      // Load machines/operators first if planning modal selects are empty
+      if (typeof openPlanningModal === 'function') {
+        if (!$('pl-machine')?.options.length || $('pl-machine').options.length <= 1) {
+          try {
+            const [machines, ops] = await Promise.all([api('/api/machines'), api('/api/operateurs')]);
+            if (machines && $('pl-machine'))
+              $('pl-machine').innerHTML = '<option value="">— Aucune —</option>' +
+                machines.filter(m => m.statut === 'OPERATIONNELLE')
+                  .map(m => `<option value="${m.id}">${m.nom} · ${m.atelier}</option>`).join('');
+            if (ops && $('pl-op'))
+              $('pl-op').innerHTML = '<option value="">— Aucun —</option>' +
+                ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite ? ' (' + o.specialite + ')' : ''}</option>`).join('');
+          } catch {}
+        }
+        openPlanningModal();
+        setTimeout(() => {
+          if ($('pl-debut')) $('pl-debut').value = startDT.slice(0, 16);
+          if ($('pl-fin'))   $('pl-fin').value   = endDT.slice(0, 16);
+          if (typeof updatePlDuration === 'function') updatePlDuration();
+        }, 80);
+      }
+      break;
+
+    case 'da':
+      if (typeof openModal === 'function') {
+        openModal('m-da');
+        setTimeout(() => { if ($('da-besoin')) $('da-besoin').value = dateStr; }, 80);
+      }
+      break;
+
+    case 'bc':
+      if (typeof openModal === 'function') {
+        openModal('m-bc');
+        setTimeout(() => { if ($('bc-date-liv')) $('bc-date-liv').value = dateStr; }, 80);
+      }
+      break;
+
+    case 'bl':
+      navigate('bl');
+      break;
+  }
+}
 
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['calendar'] = loadCalendar;

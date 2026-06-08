@@ -21,7 +21,7 @@ def get_notifications(db=Depends(get_db)):
     # Stock critique
     try:
         stock = q(db, """
-            SELECT nom, stock_actuel, stock_minimum, unite
+            SELECT id, nom, stock_actuel, stock_minimum, unite
             FROM materiaux
             WHERE stock_actuel <= stock_minimum AND stock_minimum > 0
               AND (actif = TRUE OR actif IS NULL)
@@ -31,6 +31,7 @@ def get_notifications(db=Depends(get_db)):
         for s in stock:
             notifs.append({
                 "type": "stock", "level": "danger", "icon": "stock",
+                "doc_id": s['id'],
                 "title": f"Stock critique — {s['nom']}",
                 "detail": f"Stock: {s['stock_actuel']} {s['unite']} / Min: {s['stock_minimum']} {s['unite']}",
             })
@@ -40,7 +41,7 @@ def get_notifications(db=Depends(get_db)):
     # OFs en retard
     try:
         retards = q(db, """
-            SELECT o.numero, p.nom produit_nom,
+            SELECT o.id, o.numero, p.nom produit_nom,
                    CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.date_echeance::date < CURRENT_DATE
@@ -50,6 +51,7 @@ def get_notifications(db=Depends(get_db)):
         for r in retards:
             notifs.append({
                 "type": "retard", "level": "danger", "icon": "retard",
+                "doc_id": r['id'],
                 "title": f"OF en retard — {r['numero']}",
                 "detail": f"{r['produit_nom']} · +{r['jours']} jour(s) de retard",
             })
@@ -59,7 +61,7 @@ def get_notifications(db=Depends(get_db)):
     # OFs echeance dans les 3 prochains jours
     try:
         soon = q(db, """
-            SELECT o.numero, p.nom produit_nom,
+            SELECT o.id, o.numero, p.nom produit_nom,
                    CAST(o.date_echeance::date - CURRENT_DATE AS INTEGER) jours
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.date_echeance::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '3 days'
@@ -69,6 +71,7 @@ def get_notifications(db=Depends(get_db)):
         for s in soon:
             notifs.append({
                 "type": "soon", "level": "warning", "icon": "soon",
+                "doc_id": s['id'],
                 "title": f"OF echeance proche — {s['numero']}",
                 "detail": f"{s['produit_nom']} · Dans {s['jours']} jour(s)",
             })
@@ -78,7 +81,7 @@ def get_notifications(db=Depends(get_db)):
     # OFs urgents actifs
     try:
         urgents = q(db, """
-            SELECT o.numero, p.nom produit_nom, o.date_echeance
+            SELECT o.id, o.numero, p.nom produit_nom, o.date_echeance
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.priorite='URGENT' AND o.statut NOT IN ('COMPLETED','CANCELLED')
             ORDER BY o.date_echeance ASC LIMIT 3
@@ -86,6 +89,7 @@ def get_notifications(db=Depends(get_db)):
         for u in urgents:
             notifs.append({
                 "type": "urgent", "level": "danger", "icon": "urgent",
+                "doc_id": u['id'],
                 "title": f"OF URGENT — {u['numero']}",
                 "detail": f"{u['produit_nom']} · Echeance {str(u['date_echeance'] or '')[:10]}",
             })

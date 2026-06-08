@@ -136,6 +136,12 @@ async function loadOrders() {
     allOFs = await api(url) || [];
     renderOrders(allOFs);
     updateFilterBadges();
+    // Deep-link from notification panel
+    const dl = window._deepLink;
+    if (dl && ['retard','urgent','soon'].includes(dl.type) && dl.docId) {
+      window._deepLink = null;
+      setTimeout(() => openOFDetail(dl.docId), 250);
+    }
   } catch(e) { toast('Erreur OFs: ' + e.message, 'err'); }
 }
 

@@ -211,6 +211,15 @@ async function loadMaterials(filterParams = '') {
     _matsDT.render(mats);
     _mvtsDT.render(mvts || []);
     _renderMaterialsKPIs(mats);
+    // Deep-link from notification panel: highlight specific material row
+    const dl = window._deepLink;
+    if (dl && dl.type === 'stock' && dl.docId) {
+      window._deepLink = null;
+      setTimeout(() => {
+        const tr = document.querySelector(`#mats-dt tr[data-id="${dl.docId}"]`);
+        _flashElement(tr);
+      }, 250);
+    }
 
     // Populate form selects
     const fourOpts = '<option value="">— Aucun —</option>' +

@@ -142,9 +142,9 @@ function renderNotifPanel() {
 
   list.innerHTML = _notifData.items.map(n => {
     const c    = levelColors[n.level] || levelColors.info;
-    const nav  = navMap[n.type] || 'dashboard';
     const icon = iconMap[n.icon] || '[?]';
-    return `<div onclick="navigate('${nav}');closeNotifPanel()" style="display:flex;align-items:flex-start;
+    const docId = n.doc_id || 0;
+    return `<div onclick="openNotif('${n.type}',${docId})" style="display:flex;align-items:flex-start;
       gap:.75rem;padding:.65rem 1rem;border-bottom:1px solid var(--border);cursor:pointer;
       background:${c.bg};border-left:3px solid ${c.border};transition:filter .15s"
       onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter='none'">

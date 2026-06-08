@@ -111,6 +111,30 @@ document.addEventListener('click', e => {
   if (e.target.classList.contains('overlay')) e.target.classList.remove('open');
 });
 
+// ── Notification deep-link ────────────────────────────────
+window._deepLink = null;
+
+function openNotif(type, docId) {
+  if (typeof closeNotifPanel === 'function') closeNotifPanel();
+  const pageMap = {
+    retard: 'orders', urgent: 'orders', soon: 'orders',
+    stock: 'materials',
+    da: 'achats', bc: 'achats', br: 'achats',
+    nc: 'qualite', maint: 'maintenance', maintenance: 'maintenance',
+  };
+  if (docId) window._deepLink = { type, docId };
+  navigate(pageMap[type] || 'dashboard');
+}
+
+function _flashElement(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.style.transition = 'outline .25s, outline-offset .25s';
+  el.style.outline = '2px solid var(--red)';
+  el.style.outlineOffset = '2px';
+  setTimeout(() => { el.style.outline = ''; el.style.outlineOffset = ''; }, 2500);
+}
+
 // ── Partager (mailto) ──────────────────────────────────────
 function partagerDocument(docType, docId, defaultEmail, numero) {
   const token = localStorage.getItem('token');
