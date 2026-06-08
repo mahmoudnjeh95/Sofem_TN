@@ -189,9 +189,9 @@ async function confirmerReception(brId, brNumero) {
     if (hintEl) {
       const wac = parseFloat(brLigne?.prix_wac || 0);
       if (wac > 0) {
-        hintEl.textContent = `Dernier prix WAC: ${wac.toFixed(3)} DT ↙`;
+        hintEl.textContent = `PRIX WAC: ${wac.toFixed(3)} DT ✓`;
         hintEl.dataset.wac = wac;
-        hintEl.style.display = 'inline';
+        hintEl.style.display = 'inline-flex';
       } else {
         hintEl.style.display = 'none';
       }

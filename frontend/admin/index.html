@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=17">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=17">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=17">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=17">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=17">
+<link rel="stylesheet" href="/admin/css/app.css?v=18">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=18">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=18">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=18">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=18">
 
 </head>
 <body>
@@ -1901,10 +1901,13 @@
 
       <div class="row2">
         <div class="fg">
-          <label>Prix unitaire HT (DT)
-            <span id="br-prix-hint" style="display:none;margin-left:.5rem;font-family:'IBM Plex Mono',monospace;font-size:10px;background:var(--bg3);border:1px solid var(--accent);border-radius:3px;padding:2px 6px;color:var(--accent);cursor:pointer"
-                  onclick="useBRLastPrice()" title="Cliquer pour utiliser ce prix"></span>
-          </label>
+          <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:4px">
+            <label style="margin:0;flex:1">Prix unitaire HT (DT)</label>
+            <span id="br-prix-hint" style="display:none;font-family:'IBM Plex Mono',monospace;font-size:9px;
+              background:var(--bg3);border:1px solid var(--accent);border-radius:3px;
+              padding:2px 8px;color:var(--accent);cursor:pointer;white-space:nowrap;flex-shrink:0"
+              onclick="useBRLastPrice()" title="Cliquer pour utiliser ce prix"></span>
+          </div>
           <input type="number" id="br-confirm-prix" min="0" step="0.001" value="0"
             oninput="updateBRTotal()"
             style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace">
@@ -2539,44 +2542,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=17"></script>
-<script src="/admin/js/global-search.js?v=17"></script>
-<script src="/admin/js/datatable.js?v=17"></script>
-<script src="/admin/js/phase1-enhancements.js?v=17"></script>
-<script src="/admin/js/filterBar.js?v=17"></script>
-<script src="/admin/js/filterConfigs.js?v=17"></script>
-<script src="/admin/js/cancel.js?v=17"></script>
-<script src="/admin/js/dashboard.js?v=17"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=17"></script>
-<script src="/admin/js/of.js?v=17"></script>
-<script src="/admin/js/materials.js?v=17"></script>
-<script src="/admin/js/inventory.js?v=17"></script>
-<script src="/admin/js/operators.js?v=17"></script>
-<script src="/admin/js/products.js?v=17"></script>
-<script src="/admin/js/clients.js?v=17"></script>
-<script src="/admin/js/bl.js?v=17"></script>
-<script src="/admin/js/achats.js?v=17"></script>
-<script src="/admin/js/dossier.js?v=17"></script>
-<script src="/admin/js/qualite.js?v=17"></script>
-<script src="/admin/js/nc.js?v=17"></script>
-<script src="/admin/js/machines.js?v=17"></script>
-<script src="/admin/js/maintenance.js?v=17"></script>
-<script src="/admin/js/planning.js?v=17"></script>
-<script src="/admin/js/fournisseurs.js?v=17"></script>
-<script src="/admin/js/tresorerie.js?v=17"></script>
-<script src="/admin/js/users.js?v=17"></script>
-<script src="/admin/js/operation_types.js?v=17"></script>
-<script src="/admin/js/settings.js?v=17"></script>
-<script src="/admin/js/reports.js?v=17"></script>
-<script src="/admin/js/activity-logs.js?v=17"></script>
-<script src="/admin/js/monitor.js?v=17"></script>
-<script src="/admin/js/notifications.js?v=17"></script>
-<script src="/admin/js/export.js?v=17"></script>
-<script src="/admin/js/calendar.js?v=17"></script>
-<script src="/admin/js/activity_enhanced.js?v=17"></script>
-<script src="/admin/js/operator_dashboard.js?v=17"></script>
-<script src="/admin/js/analytics.js?v=17"></script>
-<script src="/admin/js/filterSetup.js?v=17"></script>
+<script src="/admin/js/core.js?v=18"></script>
+<script src="/admin/js/global-search.js?v=18"></script>
+<script src="/admin/js/datatable.js?v=18"></script>
+<script src="/admin/js/phase1-enhancements.js?v=18"></script>
+<script src="/admin/js/filterBar.js?v=18"></script>
+<script src="/admin/js/filterConfigs.js?v=18"></script>
+<script src="/admin/js/cancel.js?v=18"></script>
+<script src="/admin/js/dashboard.js?v=18"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=18"></script>
+<script src="/admin/js/of.js?v=18"></script>
+<script src="/admin/js/materials.js?v=18"></script>
+<script src="/admin/js/inventory.js?v=18"></script>
+<script src="/admin/js/operators.js?v=18"></script>
+<script src="/admin/js/products.js?v=18"></script>
+<script src="/admin/js/clients.js?v=18"></script>
+<script src="/admin/js/bl.js?v=18"></script>
+<script src="/admin/js/achats.js?v=18"></script>
+<script src="/admin/js/dossier.js?v=18"></script>
+<script src="/admin/js/qualite.js?v=18"></script>
+<script src="/admin/js/nc.js?v=18"></script>
+<script src="/admin/js/machines.js?v=18"></script>
+<script src="/admin/js/maintenance.js?v=18"></script>
+<script src="/admin/js/planning.js?v=18"></script>
+<script src="/admin/js/fournisseurs.js?v=18"></script>
+<script src="/admin/js/tresorerie.js?v=18"></script>
+<script src="/admin/js/users.js?v=18"></script>
+<script src="/admin/js/operation_types.js?v=18"></script>
+<script src="/admin/js/settings.js?v=18"></script>
+<script src="/admin/js/reports.js?v=18"></script>
+<script src="/admin/js/activity-logs.js?v=18"></script>
+<script src="/admin/js/monitor.js?v=18"></script>
+<script src="/admin/js/notifications.js?v=18"></script>
+<script src="/admin/js/export.js?v=18"></script>
+<script src="/admin/js/calendar.js?v=18"></script>
+<script src="/admin/js/activity_enhanced.js?v=18"></script>
+<script src="/admin/js/operator_dashboard.js?v=18"></script>
+<script src="/admin/js/analytics.js?v=18"></script>
+<script src="/admin/js/filterSetup.js?v=18"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,
