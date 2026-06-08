@@ -990,14 +990,11 @@ async function loadTresorerieSettings() {
     const config = await api('/api/tresorerie/config');
     tresorerieState.config = config;
 
-    $('config-app').checked               = config.app_notification ?? true;
-    $('config-jours-soumission').value    = config.jours_avant_soumission ?? 3;
-    $('config-jours-encaissement').value  = config.jours_avant_encaissement ?? 7;
-    $('config-email-primary').value       = config.email_principal ?? '';
-    $('config-email-additional').value    = config.notification_emails ? config.notification_emails.join('; ') : '';
-    $('config-roles').value               = config.notification_roles ?? 'FINANCE,ADMIN';
-    $('config-devise').value              = config.devise_principale ?? 'TND';
-    $('config-rappel-jour').value         = config.date_rappel_jour ?? 5;
+    $('config-app').checked              = config.app_notification ?? true;
+    $('config-jours-soumission').value   = config.jours_avant_soumission ?? 3;
+    $('config-jours-encaissement').value = config.jours_avant_encaissement ?? 7;
+    $('config-devise').value             = config.devise_principale ?? 'TND';
+    $('config-rappel-jour').value        = config.date_rappel_jour ?? 5;
 
     try { loadTresorerieClients(); } catch(_) {}
     tresorerieNotifications.render();
@@ -1176,32 +1173,18 @@ async function loadTresorerieClients() {
 
 async function saveTresorerieConfig() {
   try {
-    // Parse additional emails
-    const additionalEmailsText = $('config-email-additional').value || '';
-    let additionalEmails = [];
-    if (additionalEmailsText.trim()) {
-      additionalEmails = additionalEmailsText
-        .split(';')
-        .map(e => e.trim())
-        .filter(e => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-    }
-    
     const config = {
       email_notification: false,
       app_notification: $('config-app').checked,
       jours_avant_soumission: parseInt($('config-jours-soumission').value),
       jours_avant_encaissement: parseInt($('config-jours-encaissement').value),
-      email_principal: $('config-email-primary').value,
-      notification_emails: additionalEmails,
-      notification_roles: $('config-roles').value,
       devise_principale: $('config-devise').value,
       rappel_jour: parseInt($('config-rappel-jour').value)
     };
-    
     const res = await api('/api/tresorerie/config', 'PUT', config);
     toast('Configuration enregistrée ✓');
     tresorerieState.config = res;
-    logTresorerieActivity('TRESORERIE_CONFIG', 'CONFIG', 1, 'Config', `Email: ${config.email_principal} | Jours soumission: ${config.jours_avant_soumission}`);
+    logTresorerieActivity('TRESORERIE_CONFIG', 'CONFIG', 1, 'Config', `Jours soumission: ${config.jours_avant_soumission}`);
   } catch (e) {
     toast('Erreur: ' + e.message, 'err');
   }
