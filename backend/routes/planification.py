@@ -48,9 +48,9 @@ def list_planning(conn=Depends(get_db)):
                op.nom      AS operateur_nom,
                op.prenom   AS operateur_prenom,
                mn.titre    AS maintenance_titre,
-               bl.bl_numero,
+               bl.numero       AS bl_numero,
                bl.destinataire AS bl_destinataire,
-               bc.bc_numero,
+               bc.numero       AS bc_numero,
                bc.fournisseur  AS bc_fournisseur
         FROM planning_production pp
         LEFT JOIN ordres_fabrication of_  ON of_.id  = pp.of_id
