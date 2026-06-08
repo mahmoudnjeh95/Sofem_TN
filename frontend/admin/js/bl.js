@@ -54,7 +54,7 @@ function _initBlDT() {
             <button class="btn btn-ghost btn-sm"
               onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="Telecharger PDF">[PDF]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="openEmailModal('bl',${bl.id},'${clientEmail}','BL ${bl.bl_numero}')" title="Envoyer par email">[EMAIL]</button>
+              onclick="partagerDocument('bl',${bl.id},'${clientEmail}','${bl.bl_numero}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
             ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"

@@ -111,52 +111,33 @@ document.addEventListener('click', e => {
   if (e.target.classList.contains('overlay')) e.target.classList.remove('open');
 });
 
-// ── Email modal ────────────────────────────────────────────
-function openEmailModal(docType, docId, defaultEmail = '', defaultSubject = '') {
-  const status = $('email-status');
-  if (status) { status.style.display = 'none'; status.textContent = ''; }
-  if ($('email-doc-type'))  $('email-doc-type').value  = docType;
-  if ($('email-doc-id'))    $('email-doc-id').value    = docId;
-  if ($('email-to'))        $('email-to').value        = defaultEmail;
-  if ($('email-subject'))   $('email-subject').value   = defaultSubject;
-  if ($('email-message'))   $('email-message').value   = '';
-  if ($('email-send-btn'))  $('email-send-btn').disabled = false;
-  const titleMap = { bl: 'BON DE LIVRAISON', bc: 'BON DE COMMANDE', facture: 'FACTURE', da: 'DEMANDE ACHAT' };
-  const t = $('email-modal-title');
-  if (t) t.textContent = 'ENVOYER — ' + (titleMap[docType] || docType.toUpperCase());
-  openModal('m-send-email');
-}
+// ── Partager (mailto) ──────────────────────────────────────
+function partagerDocument(docType, docId, defaultEmail, numero) {
+  const token = localStorage.getItem('token');
+  const pdfMap = {
+    bl: `/api/bl/${docId}/pdf`,
+    bc: `/api/achats/bc/${docId}/pdf`,
+    da: `/api/achats/da/${docId}/pdf`,
+  };
+  const labelMap = { bl: 'Bon de Livraison', bc: 'Bon de Commande', da: "Demande d'Achat", facture: 'Facture' };
 
-async function sendDocumentEmail() {
-  const docType = $('email-doc-type')?.value;
-  const docId   = $('email-doc-id')?.value;
-  const to      = $('email-to')?.value?.trim();
-  const subject = $('email-subject')?.value?.trim() || null;
-  const message = $('email-message')?.value?.trim() || null;
-  const status  = $('email-status');
-  const btn     = $('email-send-btn');
-
-  if (!to || !to.includes('@')) { toast('Email destinataire invalide', 'err'); return; }
-
-  const endpointMap = { bl: `/api/bl/${docId}/email`, bc: `/api/achats/bc/${docId}/email` };
-  const endpoint = endpointMap[docType];
-  if (!endpoint) { toast('Type de document non supporte', 'err'); return; }
-
-  if (btn) btn.disabled = true;
-  if (status) { status.style.display = 'block'; status.style.background = 'rgba(59,130,246,.1)';
-    status.style.color = '#93C5FD'; status.textContent = 'Envoi en cours...'; }
-
-  try {
-    await api(endpoint, 'POST', { to, subject, message });
-    if (status) { status.style.background = 'rgba(34,197,94,.1)'; status.style.color = '#4ade80';
-      status.textContent = `Email envoye a ${to}`; }
-    toast(`Email envoye a ${to}`);
-    setTimeout(() => closeModal('m-send-email'), 1500);
-  } catch(e) {
-    if (status) { status.style.background = 'rgba(220,50,50,.1)'; status.style.color = '#f87171';
-      status.textContent = e.message; }
-    if (btn) btn.disabled = false;
+  // Open PDF in new tab so user can save/print it
+  const pdfPath = pdfMap[docType];
+  if (pdfPath) {
+    window.open(`${API}${pdfPath}?token=${encodeURIComponent(token)}`, '_blank');
   }
+
+  // Open email client via mailto
+  const label   = labelMap[docType] || docType.toUpperCase();
+  const subject = encodeURIComponent(`${label} N° ${numero} — SOFEM`);
+  const body    = encodeURIComponent(
+    `Bonjour,\n\nVeuillez trouver ci-joint le ${label} N° ${numero}.\n\nCordialement,\nSOFEM`
+  );
+  const a = document.createElement('a');
+  a.href = `mailto:${defaultEmail || ''}?subject=${subject}&body=${body}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 // Empty / loading table placeholders
