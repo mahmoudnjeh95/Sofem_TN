@@ -122,7 +122,7 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.put("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_cheque(cheque_id: int, data: dict, db=Depends(get_db)):
+def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Update cheque details"""
     try:
         statut = data.get('statut')
@@ -130,19 +130,34 @@ def update_cheque(cheque_id: int, data: dict, db=Depends(get_db)):
         date_encaisse = data.get('date_encaisse')
         reference_banque = data.get('reference_banque')
         notes = data.get('notes')
-        
+
         exe(db, """
-            UPDATE cheques 
+            UPDATE cheques
             SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
             WHERE id=%s
         """, (statut, date_soumis, date_encaisse, reference_banque, notes, cheque_id))
-        
+
         cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
-        logger.info(f"Cheque {cheque_id} updated")
+        logger.info(f"Cheque {cheque_id} updated to {statut}")
+
+        # Send email notification on key status transitions
+        if statut in ('SOUMIS', 'ENCAISSE'):
+            _send_tresorerie_notif(db, 'CHEQUE', cheque, statut, user)
+
         return serialize(cheque)
     except Exception as e:
         logger.error(f"Error updating cheque: {e}")
         raise HTTPException(400, str(e))
+
+
+@router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
+def delete_cheque(cheque_id: int, db=Depends(get_db)):
+    cheque = q(db, "SELECT numero FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
+    if not cheque:
+        raise HTTPException(404, "Chèque introuvable")
+    exe(db, "DELETE FROM cheques WHERE id=%s", (cheque_id,))
+    logger.info(f"Cheque {cheque_id} deleted")
+    return {"ok": True, "message": "Chèque supprimé"}
 
 
 # ── LETTRES DE CHANGE ──────────────────────────────────────────
@@ -248,7 +263,7 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.put("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
-def update_lettre(lettre_id: int, data: dict, db=Depends(get_db)):
+def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Update bill of exchange"""
     try:
         statut = data.get('statut')
@@ -293,11 +308,81 @@ def update_lettre(lettre_id: int, data: dict, db=Depends(get_db)):
         """, tuple(update_values))
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
-        logger.info(f"Lettre de change {lettre_id} updated")
+        logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
+
+        if data.get('statut') in ('SOUMIS', 'ENCAISSE'):
+            _send_tresorerie_notif(db, 'LETTRE', lettre, data.get('statut'), user)
+
         return serialize(lettre)
     except Exception as e:
         logger.error(f"Error updating lettre de change: {e}")
         raise HTTPException(400, str(e))
+
+
+@router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
+def delete_lettre(lettre_id: int, db=Depends(get_db)):
+    lettre = q(db, "SELECT numero FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
+    if not lettre:
+        raise HTTPException(404, "Lettre de change introuvable")
+    exe(db, "DELETE FROM lettres_change WHERE id=%s", (lettre_id,))
+    logger.info(f"Lettre {lettre_id} deleted")
+    return {"ok": True, "message": "Lettre supprimée"}
+
+
+# ── EMAIL NOTIFICATION HELPER ─────────────────────────────────
+
+def _send_tresorerie_notif(db, doc_type: str, doc: dict, new_statut: str, user: dict):
+    """Send email notification when a cheque/lettre changes to SOUMIS or ENCAISSE."""
+    try:
+        cfg = q(db, "SELECT * FROM tresorerie_config WHERE id=1", fetch_one=True) or {}
+        if not cfg.get('email_notification'):
+            return
+
+        import json, os
+        smtp_user = os.getenv("SMTP_USER", "")
+        smtp_pass = os.getenv("SMTP_PASS", "")
+        if not smtp_user or not smtp_pass:
+            return
+
+        # Build recipient list
+        recipients = []
+        if cfg.get('email_principal'):
+            recipients.append(cfg['email_principal'])
+        try:
+            extras = cfg.get('notification_emails')
+            if isinstance(extras, str):
+                extras = json.loads(extras)
+            if isinstance(extras, list):
+                recipients.extend(extras)
+        except Exception:
+            pass
+        if not recipients:
+            return
+
+        statut_labels = {'SOUMIS': 'soumis à la banque', 'ENCAISSE': 'encaissé'}
+        label = statut_labels.get(new_statut, new_statut)
+        doc_label = 'Chèque' if doc_type == 'CHEQUE' else 'Lettre de change'
+        numero = doc.get('numero', '?') if doc else '?'
+        montant = doc.get('montant', 0) if doc else 0
+
+        subject = f"[SOFEM Trésorerie] {doc_label} {numero} — {label}"
+        body = (
+            f"Bonjour,\n\n"
+            f"Le {doc_label} N° {numero} d'un montant de {montant} TND\n"
+            f"vient d'être {label}.\n\n"
+            f"Par: {user.get('nom', user.get('email', '?'))}\n"
+            f"Date: {datetime.now().strftime('%d/%m/%Y %H:%M')}\n\n"
+            f"— SOFEM MES Trésorerie"
+        )
+
+        from utils.email_utils import send_document_email
+        for to in recipients:
+            try:
+                send_document_email(to=to, subject=subject, body=body, from_name="SOFEM Trésorerie")
+            except Exception as e:
+                logger.warning(f"Could not send notif to {to}: {e}")
+    except Exception as e:
+        logger.warning(f"_send_tresorerie_notif failed: {e}")
 
 
 # ── DASHBOARD ──────────────────────────────────────────────────
@@ -540,6 +625,82 @@ def update_config(data: dict, db=Depends(get_db)):
     except Exception as e:
         logger.error(f"Error updating config: {e}")
         raise HTTPException(400, str(e))
+
+
+# ── ACTIVITY LOG ──────────────────────────────────────────────
+
+@router.get("/activity", dependencies=[Depends(require_manager_or_admin)])
+def get_tresorerie_activity(
+    limit: int = 100,
+    action: Optional[str] = None,
+    db=Depends(get_db)
+):
+    """Return audit_log entries for tresorerie operations."""
+    params = ['%TRESORERIE%']
+    where = "WHERE (entity_type ILIKE %s OR action ILIKE %s)"
+    params.append('%TRESORERIE%')
+
+    if action:
+        where += " AND action=%s"
+        params.append(action)
+
+    rows = q(db, f"""
+        SELECT id, created_at, user_nom, user_email, user_role,
+               action, entity_type, entity_id, entity_numero, detail, ip_address
+        FROM audit_log
+        {where}
+        ORDER BY created_at DESC
+        LIMIT %s
+    """, params + [limit])
+    rows = serialize(rows)
+    if rows is None:
+        return []
+    if isinstance(rows, dict):
+        return [rows]
+    return rows
+
+
+# ── TEST EMAIL ─────────────────────────────────────────────────
+
+@router.post("/test-email", dependencies=[Depends(require_manager_or_admin)])
+def test_email(user=Depends(get_current_user), db=Depends(get_db)):
+    """Send a test email using the configured SMTP settings and tresorerie config."""
+    import os
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_pass = os.getenv("SMTP_PASS", "")
+
+    if not smtp_user or not smtp_pass:
+        raise HTTPException(503, {
+            "ok": False,
+            "code": "SMTP_NOT_CONFIGURED",
+            "error": "Email non configuré. Définissez SMTP_USER et SMTP_PASS dans les variables d'environnement Render."
+        })
+
+    config = q(db, "SELECT email_principal FROM tresorerie_config WHERE id=1", fetch_one=True)
+    recipient = (config or {}).get("email_principal") or user.get("email") or smtp_user
+    if not recipient:
+        raise HTTPException(400, "Aucune adresse email destinataire configurée")
+
+    try:
+        from utils.email_utils import send_document_email
+        send_document_email(
+            to=recipient,
+            subject="[SOFEM Trésorerie] Test de notification email",
+            body=(
+                f"Bonjour,\n\n"
+                f"Ceci est un email de test envoyé depuis le module Trésorerie de SOFEM MES.\n"
+                f"Les notifications email sont correctement configurées.\n\n"
+                f"Utilisateur: {user.get('nom','')}\n"
+                f"Date: {datetime.now().strftime('%d/%m/%Y %H:%M')}\n\n"
+                f"— SOFEM MES"
+            ),
+            from_name="SOFEM Trésorerie"
+        )
+        logger.info(f"Test email sent to {recipient} by {user.get('email')}")
+        return {"ok": True, "message": f"Email de test envoyé à {recipient}"}
+    except Exception as e:
+        logger.error(f"Test email failed: {e}")
+        raise HTTPException(500, {"ok": False, "error": str(e), "code": "SMTP_ERROR"})
 
 
 # ── NOTIFICATIONS ──────────────────────────────────────────────

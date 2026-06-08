@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=21">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=21">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=21">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=21">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=21">
+<link rel="stylesheet" href="/admin/css/app.css?v=22">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=22">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=22">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=22">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=22">
 
 </head>
 <body>
@@ -633,6 +633,7 @@
     <button class="tres-tab-btn active" data-tab="tres-dashboard" onclick="switchTresorerieTab('dashboard')">📊 Tableau de Bord</button>
     <button class="tres-tab-btn" data-tab="tres-list" onclick="switchTresorerieTab('list')">📋 Chèques & Lettres</button>
     <button class="tres-tab-btn" data-tab="tres-batch" onclick="switchTresorerieTab('batch')">📅 Soumissions</button>
+    <button class="tres-tab-btn" data-tab="tres-history" onclick="switchTresorerieTab('history')">📋 Historique</button>
     <button class="tres-tab-btn" data-tab="tres-settings" onclick="switchTresorerieTab('settings')">⚙️ Paramètres</button>
   </div>
 
@@ -807,7 +808,57 @@
     </div>
   </div>
 
-  <!-- TAB 4: SETTINGS -->
+  <!-- TAB 4: HISTORIQUE ISO 9001 -->
+  <div id="tres-history" class="tab-content" style="display: none;">
+    <div class="ph" style="margin-bottom:1rem">
+      <div>
+        <div class="ph-title">HISTORIQUE <span>TRÉSORERIE</span></div>
+        <div class="ph-sub">// AUDIT ISO 9001 · TOUTES LES OPÉRATIONS</div>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <select id="tres-hist-action" onchange="loadTresorerieHistory()"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-size:11px">
+          <option value="">Toutes les actions</option>
+          <option value="TRESORERIE_CREATE">Création</option>
+          <option value="TRESORERIE_SUBMIT">Soumission</option>
+          <option value="TRESORERIE_CONFIRM">Encaissement</option>
+          <option value="TRESORERIE_REVERT">Annulation</option>
+          <option value="TRESORERIE_DELETE">Suppression</option>
+          <option value="TRESORERIE_UPDATE">Modification</option>
+          <option value="TRESORERIE_CONFIG">Config</option>
+        </select>
+        <button class="btn btn-ghost" onclick="loadTresorerieHistory()">↺ Actualiser</button>
+        <button class="btn btn-ghost" onclick="exportTresorerieHistory()">⬇ CSV</button>
+      </div>
+    </div>
+
+    <!-- KPI strip -->
+    <div class="kpi-grid" id="tres-hist-kpis" style="margin-bottom:1rem"></div>
+
+    <div class="sec">
+      <div style="overflow-x:auto">
+        <table class="tw">
+          <thead>
+            <tr>
+              <th style="min-width:130px">Date / Heure</th>
+              <th>Action</th>
+              <th>Type</th>
+              <th>N° Document</th>
+              <th>Utilisateur</th>
+              <th>Rôle</th>
+              <th style="min-width:200px">Détails</th>
+              <th>IP</th>
+            </tr>
+          </thead>
+          <tbody id="tres-hist-tbody">
+            <tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: SETTINGS -->
   <div id="tres-settings" class="tab-content" style="display: none;">
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
       
@@ -891,27 +942,25 @@
         </button>
       </div>
 
-      <!-- ISO 9001 Activity History -->
-      <div class="card mt">
-        <div style="font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; justify-content: space-between;">
-          <span>📜 Historique Activité ISO 9001</span>
-          <button class="btn btn-ghost btn-sm" onclick="loadTresorerieActivityHistory()">↺ Actualiser</button>
-        </div>
-        <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
-          <table style="width: 100%; font-size: 10px; border-collapse: collapse;">
-            <thead style="position: sticky; top: 0; background: var(--bg-alt);">
-              <tr>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Date/Heure</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Action</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Utilisateur</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">Détails</th>
-              </tr>
-            </thead>
-            <tbody id="tres-activity-history" style="background: var(--bg);">
-              <tr><td colspan="4" style="padding: 20px; text-align: center; color: var(--muted);">Chargement...</td></tr>
-            </tbody>
-          </table>
-        </div>
+    </div>
+
+    <!-- Email test panel -->
+    <div class="card" style="margin-top:1.25rem;border:1px solid var(--border);border-radius:8px;padding:1rem">
+      <div style="font-weight:bold;margin-bottom:12px;color:var(--accent);display:flex;align-items:center;gap:8px">
+        <span>✉️ Test Notifications Email</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px">
+        Envoie un email de test à l'adresse principale configurée ci-dessus pour vérifier que les notifications fonctionnent.
+      </div>
+      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+        <button class="btn" onclick="sendTresorerieTestEmail()"
+          style="background:var(--accent);padding:.4rem 1rem;font-size:11px">
+          ✉️ Envoyer email de test
+        </button>
+        <div id="tres-email-test-result" style="font-size:11px;font-family:'IBM Plex Mono',monospace"></div>
+      </div>
+      <div style="margin-top:.75rem;font-size:10px;color:var(--muted)">
+        SMS: non configuré — intégrez un provider SMS (Twilio, OVH SMS) via les variables d'environnement <code>SMS_PROVIDER</code>.
       </div>
     </div>
   </div>
@@ -2711,44 +2760,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=21"></script>
-<script src="/admin/js/global-search.js?v=21"></script>
-<script src="/admin/js/datatable.js?v=21"></script>
-<script src="/admin/js/phase1-enhancements.js?v=21"></script>
-<script src="/admin/js/filterBar.js?v=21"></script>
-<script src="/admin/js/filterConfigs.js?v=21"></script>
-<script src="/admin/js/cancel.js?v=21"></script>
-<script src="/admin/js/dashboard.js?v=21"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=21"></script>
-<script src="/admin/js/of.js?v=21"></script>
-<script src="/admin/js/materials.js?v=21"></script>
-<script src="/admin/js/inventory.js?v=21"></script>
-<script src="/admin/js/operators.js?v=21"></script>
-<script src="/admin/js/products.js?v=21"></script>
-<script src="/admin/js/clients.js?v=21"></script>
-<script src="/admin/js/bl.js?v=21"></script>
-<script src="/admin/js/achats.js?v=21"></script>
-<script src="/admin/js/dossier.js?v=21"></script>
-<script src="/admin/js/qualite.js?v=21"></script>
-<script src="/admin/js/nc.js?v=21"></script>
-<script src="/admin/js/machines.js?v=21"></script>
-<script src="/admin/js/maintenance.js?v=21"></script>
-<script src="/admin/js/planning.js?v=21"></script>
-<script src="/admin/js/fournisseurs.js?v=21"></script>
-<script src="/admin/js/tresorerie.js?v=21"></script>
-<script src="/admin/js/users.js?v=21"></script>
-<script src="/admin/js/operation_types.js?v=21"></script>
-<script src="/admin/js/settings.js?v=21"></script>
-<script src="/admin/js/reports.js?v=21"></script>
-<script src="/admin/js/activity-logs.js?v=21"></script>
-<script src="/admin/js/monitor.js?v=21"></script>
-<script src="/admin/js/notifications.js?v=21"></script>
-<script src="/admin/js/export.js?v=21"></script>
-<script src="/admin/js/calendar.js?v=21"></script>
-<script src="/admin/js/activity_enhanced.js?v=21"></script>
-<script src="/admin/js/operator_dashboard.js?v=21"></script>
-<script src="/admin/js/analytics.js?v=21"></script>
-<script src="/admin/js/filterSetup.js?v=21"></script>
+<script src="/admin/js/core.js?v=22"></script>
+<script src="/admin/js/global-search.js?v=22"></script>
+<script src="/admin/js/datatable.js?v=22"></script>
+<script src="/admin/js/phase1-enhancements.js?v=22"></script>
+<script src="/admin/js/filterBar.js?v=22"></script>
+<script src="/admin/js/filterConfigs.js?v=22"></script>
+<script src="/admin/js/cancel.js?v=22"></script>
+<script src="/admin/js/dashboard.js?v=22"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=22"></script>
+<script src="/admin/js/of.js?v=22"></script>
+<script src="/admin/js/materials.js?v=22"></script>
+<script src="/admin/js/inventory.js?v=22"></script>
+<script src="/admin/js/operators.js?v=22"></script>
+<script src="/admin/js/products.js?v=22"></script>
+<script src="/admin/js/clients.js?v=22"></script>
+<script src="/admin/js/bl.js?v=22"></script>
+<script src="/admin/js/achats.js?v=22"></script>
+<script src="/admin/js/dossier.js?v=22"></script>
+<script src="/admin/js/qualite.js?v=22"></script>
+<script src="/admin/js/nc.js?v=22"></script>
+<script src="/admin/js/machines.js?v=22"></script>
+<script src="/admin/js/maintenance.js?v=22"></script>
+<script src="/admin/js/planning.js?v=22"></script>
+<script src="/admin/js/fournisseurs.js?v=22"></script>
+<script src="/admin/js/tresorerie.js?v=22"></script>
+<script src="/admin/js/users.js?v=22"></script>
+<script src="/admin/js/operation_types.js?v=22"></script>
+<script src="/admin/js/settings.js?v=22"></script>
+<script src="/admin/js/reports.js?v=22"></script>
+<script src="/admin/js/activity-logs.js?v=22"></script>
+<script src="/admin/js/monitor.js?v=22"></script>
+<script src="/admin/js/notifications.js?v=22"></script>
+<script src="/admin/js/export.js?v=22"></script>
+<script src="/admin/js/calendar.js?v=22"></script>
+<script src="/admin/js/activity_enhanced.js?v=22"></script>
+<script src="/admin/js/operator_dashboard.js?v=22"></script>
+<script src="/admin/js/analytics.js?v=22"></script>
+<script src="/admin/js/filterSetup.js?v=22"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,
