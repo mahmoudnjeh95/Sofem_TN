@@ -9,7 +9,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
-from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user
+from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin
 from models import DACreate, DAUpdate, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
