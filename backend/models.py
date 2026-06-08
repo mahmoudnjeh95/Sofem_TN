@@ -408,12 +408,32 @@ class MaintenanceUpdate(BaseModel):
 
 # ── PLANIFICATION ─────────────────────────────────────────
 class PlanningCreate(BaseModel):
-    of_id: int; machine_id: Optional[int]=None
-    operateur_id: Optional[int]=None
-    date_debut: str; date_fin: str
-    statut: str="PLANIFIE"; notes: Optional[str]=None
+    type: str = "PRODUCTION"
+    titre: Optional[str] = None
+    priorite: str = "NORMALE"
+    of_id: Optional[int] = None
+    machine_id: Optional[int] = None
+    operateur_id: Optional[int] = None
+    maintenance_id: Optional[int] = None
+    bl_id: Optional[int] = None
+    bc_id: Optional[int] = None
+    date_debut: str
+    date_fin: str
+    statut: str = "PLANIFIE"
+    notes: Optional[str] = None
 
 class PlanningUpdate(BaseModel):
-    machine_id: Optional[int]=None; operateur_id: Optional[int]=None
-    date_debut: Optional[str]=None; date_fin: Optional[str]=None
-    statut: Optional[str]=None; notes: Optional[str]=None
+    type: Optional[str] = None
+    titre: Optional[str] = None
+    priorite: Optional[str] = None
+    of_id: Optional[int] = None
+    machine_id: Optional[int] = None
+    operateur_id: Optional[int] = None
+    maintenance_id: Optional[int] = None
+    bl_id: Optional[int] = None
+    bc_id: Optional[int] = None
+    date_debut: Optional[str] = None
+    date_fin: Optional[str] = None
+    statut: Optional[str] = None
+    progression: Optional[int] = None
+    notes: Optional[str] = None
