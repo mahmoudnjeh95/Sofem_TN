@@ -173,8 +173,45 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
-        bc = q(db, "SELECT id FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
+        bc = q(db, "SELECT id, montant_ttc, statut FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
         if not bc: raise HTTPException(404, "BC non trouvé")
+
+        # ── 3-way match validation ────────────────────────
+        # 1) Check BR exists and has received qty
+        br_check = q(db, """
+            SELECT br.id, br.statut,
+                   SUM(brl.quantite_recue) AS total_recu
+            FROM bons_reception br
+            JOIN br_lignes brl ON brl.br_id = br.id
+            WHERE br.bc_id = %s AND br.statut = 'COMPLET'
+            GROUP BY br.id, br.statut
+        """, (data.bc_id,))
+        if not br_check:
+            raise HTTPException(409, {
+                "ok": False, "code": "NO_BR",
+                "error": "Aucun BR confirmé pour ce BC — réception requise avant facturation"
+            })
+
+        # 2) FA amount must not exceed BC amount by more than 5%
+        bc_amount = float(bc.get("montant_ttc") or 0)
+        if bc_amount > 0 and data.montant_ttc:
+            fa_amount = float(data.montant_ttc)
+            variance = abs(fa_amount - bc_amount) / bc_amount * 100
+            if variance > 5:
+                raise HTTPException(409, {
+                    "ok": False, "code": "AMOUNT_MISMATCH",
+                    "error": f"Montant FA ({fa_amount:.2f} TND) dépasse BC ({bc_amount:.2f} TND) de {variance:.1f}% — vérifier avant de continuer",
+                    "bc_amount": bc_amount, "fa_amount": fa_amount, "variance_pct": round(variance, 1)
+                })
+
+        # 3) Block duplicate FA for same BC
+        existing_fa = q(db, "SELECT id, numero FROM factures_achat WHERE bc_id=%s AND statut != 'ANNULEE' LIMIT 1",
+                        (data.bc_id,), fetch_one=True)
+        if existing_fa:
+            raise HTTPException(409, {
+                "ok": False, "code": "DUPLICATE_FA",
+                "error": f"FA déjà existante pour ce BC: {existing_fa['numero']}"
+            })
         
         # Read prices from BR lignes (actual frozen prices at reception)
         lignes = q(db, """

@@ -318,3 +318,25 @@ function renderDashPipeline() {
 function sBadgeText(s) {
   return {IN_PROGRESS:'En Cours', COMPLETED:'Terminé', DRAFT:'Brouillon', APPROVED:'Approuvé', CANCELLED:'Annulé'}[s] || s;
 }
+
+// ── KPI drilldown navigation ──────────────────────────────
+function navTo(page, filter) {
+  // navigate to page and optionally pre-set a filter
+  const nav = document.querySelector(`[data-p="${page}"]`);
+  if (nav) nav.click();
+  if (filter === 'URGENT' && window._ofFilters !== undefined) {
+    setTimeout(() => {
+      // pre-filter OFs by URGENT priority
+      window._ofFilters = window._ofFilters || {};
+      window._ofFilters.priorite = 'URGENT';
+      if (typeof loadOrders === 'function') loadOrders();
+    }, 200);
+  }
+  if (filter === 'LATE' && window._ofFilters !== undefined) {
+    setTimeout(() => {
+      window._ofFilters = window._ofFilters || {};
+      window._ofFilters.retard = true;
+      if (typeof loadOrders === 'function') loadOrders();
+    }, 200);
+  }
+}

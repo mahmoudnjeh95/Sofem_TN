@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=20">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=20">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=20">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=20">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=20">
+<link rel="stylesheet" href="/admin/css/app.css?v=21">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=21">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=21">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=21">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=21">
 
 </head>
 <body>
@@ -102,6 +102,9 @@
     <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
     <div class="nav-item" data-p="analytics-qualite">🎯 Qualité</div>
     <div class="nav-item" data-p="analytics-materiaux">📦 Matériaux</div>
+    <div class="nav-item" data-p="analytics-fournisseurs">🏭 Fournisseurs</div>
+    <div class="nav-item" data-p="analytics-cashflow">💵 Trésorerie</div>
+    <div class="nav-item" data-p="analytics-oee">⚙️ OEE</div>
   </div>
   <div class="nav-group" id="admin-only-nav">
     <div class="nav-lbl">Admin</div>
@@ -131,11 +134,11 @@
     <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
   </div>
   <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi a"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi g"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi b"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi o"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi" onclick="navTo('orders')" title="Voir OFs actifs" style="cursor:pointer"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi a" onclick="navTo('orders','URGENT')" title="Voir OFs urgents" style="cursor:pointer"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi g" onclick="navTo('analytics-production')" title="Analytique production" style="cursor:pointer"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi b" onclick="navTo('materials')" title="Matériaux en alerte stock" style="cursor:pointer"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
+    <div class="kpi o" onclick="navTo('orders','LATE')" title="Voir OFs en retard" style="cursor:pointer"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
   </div>
   <div class="grid2" style="margin-top:.75rem;margin-bottom:1.25rem">
     <div class="sec" style="margin-bottom:0">
@@ -1042,6 +1045,23 @@
   <div id="act-trail-body" style="flex:1;overflow-y:auto;padding-top:12px"></div>
 </div>
 
+<!-- DOCUMENT TRACEABILITY PANEL (global slide-in) -->
+<div id="trace-panel" style="display:none;position:fixed;top:0;right:0;width:460px;height:100vh;
+  background:var(--bg);border-left:1px solid var(--border);z-index:8100;flex-direction:column;
+  box-shadow:-8px 0 32px rgba(0,0,0,.5)">
+  <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+    <div>
+      <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px">TRAÇABILITÉ DOCUMENT</div>
+      <div id="trace-panel-title" style="font-size:13px;font-weight:700;color:var(--accent);font-family:'IBM Plex Mono',monospace"></div>
+    </div>
+    <button onclick="closeTracePanel()"
+      style="background:transparent;border:1px solid var(--border);color:var(--text);
+        font-size:16px;cursor:pointer;width:28px;height:28px;display:flex;
+        align-items:center;justify-content:center;border-radius:4px">&#x2715;</button>
+  </div>
+  <div id="trace-panel-body" style="flex:1;overflow-y:auto;padding:1rem"></div>
+</div>
+
 <!-- ANALYTIQUE — PRODUCTION -->
 <div class="page" id="page-analytics-production">
   <div class="ph">
@@ -1241,6 +1261,59 @@
   <div class="sec" style="margin-top:1.25rem">
     <div class="sec-h"><div class="sec-title">HISTORIQUE <span class="ac">DES MOUVEMENTS</span></div></div>
     <div class="tw" id="amat-table"><div class="loading"><div class="spin"></div></div></div>
+  </div>
+</div>
+
+
+<!-- ── ANALYTICS: FOURNISSEURS SCORECARD ── -->
+<div class="page" id="page-analytics-fournisseurs">
+  <div class="ph">
+    <div>
+      <div class="ph-title">ANALYTIQUE <span>FOURNISSEURS</span></div>
+      <div class="ph-sub">// TAUX LIVRAISON · DÉLAI · VARIANCE PRIX · TAUX NC</div>
+    </div>
+    <button class="btn btn-ghost" onclick="loadAnalyticsFournisseurs()">↺ Actualiser</button>
+  </div>
+  <div class="kpi-grid" id="afour-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="sec" style="margin-top:1rem">
+    <div class="sec-h"><div class="sec-title">SCORECARD <span class="ac">FOURNISSEURS</span></div></div>
+    <div id="afour-table"><div class="loading"><div class="spin"></div></div></div>
+  </div>
+</div>
+
+<!-- ── ANALYTICS: CASH FLOW ── -->
+<div class="page" id="page-analytics-cashflow">
+  <div class="ph">
+    <div>
+      <div class="ph-title">ANALYTIQUE <span>TRÉSORERIE</span></div>
+      <div class="ph-sub">// FLUX SORTANTS · FLUX ENTRANTS · SOLDE 90J</div>
+    </div>
+    <button class="btn btn-ghost" onclick="loadAnalyticsCashflow()">↺ Actualiser</button>
+  </div>
+  <div class="kpi-grid" id="acf-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="sec" style="margin-top:1rem">
+    <div class="sec-h"><div class="sec-title">FLUX DE TRÉSORERIE <span class="ac">90 JOURS</span></div></div>
+    <div style="height:240px;position:relative"><canvas id="acf-chart"></canvas></div>
+  </div>
+  <div class="sec" style="margin-top:1.25rem">
+    <div class="sec-h"><div class="sec-title">DÉTAIL <span class="ac">MOUVEMENTS</span></div></div>
+    <div id="acf-table"><div class="loading"><div class="spin"></div></div></div>
+  </div>
+</div>
+
+<!-- ── ANALYTICS: OEE ── -->
+<div class="page" id="page-analytics-oee">
+  <div class="ph">
+    <div>
+      <div class="ph-title">ANALYTIQUE <span>OEE</span></div>
+      <div class="ph-sub">// DISPONIBILITÉ · PERFORMANCE · QUALITÉ · PAR MACHINE</div>
+    </div>
+    <button class="btn btn-ghost" onclick="loadAnalyticsOEE()">↺ Actualiser</button>
+  </div>
+  <div class="kpi-grid" id="aoee-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div class="sec" style="margin-top:1rem">
+    <div class="sec-h"><div class="sec-title">OEE <span class="ac">PAR MACHINE</span></div></div>
+    <div id="aoee-table"><div class="loading"><div class="spin"></div></div></div>
   </div>
 </div>
 
@@ -2002,6 +2075,19 @@
         </div>
       </div>
 
+      <div class="row2">
+        <div class="fg">
+          <label>N° Lot / Batch</label>
+          <input type="text" id="br-confirm-lot" placeholder="LOT-2026-001 (optionnel)"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);font-family:'IBM Plex Mono',monospace">
+        </div>
+        <div class="fg">
+          <label>Date d'expiration</label>
+          <input type="date" id="br-confirm-exp"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text)">
+        </div>
+      </div>
+
       <div class="fg">
         <label>Notes réception</label>
         <textarea id="br-confirm-notes" rows="2" placeholder="Observations, état de la marchandise..."></textarea>
@@ -2625,44 +2711,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=20"></script>
-<script src="/admin/js/global-search.js?v=20"></script>
-<script src="/admin/js/datatable.js?v=20"></script>
-<script src="/admin/js/phase1-enhancements.js?v=20"></script>
-<script src="/admin/js/filterBar.js?v=20"></script>
-<script src="/admin/js/filterConfigs.js?v=20"></script>
-<script src="/admin/js/cancel.js?v=20"></script>
-<script src="/admin/js/dashboard.js?v=20"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=20"></script>
-<script src="/admin/js/of.js?v=20"></script>
-<script src="/admin/js/materials.js?v=20"></script>
-<script src="/admin/js/inventory.js?v=20"></script>
-<script src="/admin/js/operators.js?v=20"></script>
-<script src="/admin/js/products.js?v=20"></script>
-<script src="/admin/js/clients.js?v=20"></script>
-<script src="/admin/js/bl.js?v=20"></script>
-<script src="/admin/js/achats.js?v=20"></script>
-<script src="/admin/js/dossier.js?v=20"></script>
-<script src="/admin/js/qualite.js?v=20"></script>
-<script src="/admin/js/nc.js?v=20"></script>
-<script src="/admin/js/machines.js?v=20"></script>
-<script src="/admin/js/maintenance.js?v=20"></script>
-<script src="/admin/js/planning.js?v=20"></script>
-<script src="/admin/js/fournisseurs.js?v=20"></script>
-<script src="/admin/js/tresorerie.js?v=20"></script>
-<script src="/admin/js/users.js?v=20"></script>
-<script src="/admin/js/operation_types.js?v=20"></script>
-<script src="/admin/js/settings.js?v=20"></script>
-<script src="/admin/js/reports.js?v=20"></script>
-<script src="/admin/js/activity-logs.js?v=20"></script>
-<script src="/admin/js/monitor.js?v=20"></script>
-<script src="/admin/js/notifications.js?v=20"></script>
-<script src="/admin/js/export.js?v=20"></script>
-<script src="/admin/js/calendar.js?v=20"></script>
-<script src="/admin/js/activity_enhanced.js?v=20"></script>
-<script src="/admin/js/operator_dashboard.js?v=20"></script>
-<script src="/admin/js/analytics.js?v=20"></script>
-<script src="/admin/js/filterSetup.js?v=20"></script>
+<script src="/admin/js/core.js?v=21"></script>
+<script src="/admin/js/global-search.js?v=21"></script>
+<script src="/admin/js/datatable.js?v=21"></script>
+<script src="/admin/js/phase1-enhancements.js?v=21"></script>
+<script src="/admin/js/filterBar.js?v=21"></script>
+<script src="/admin/js/filterConfigs.js?v=21"></script>
+<script src="/admin/js/cancel.js?v=21"></script>
+<script src="/admin/js/dashboard.js?v=21"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=21"></script>
+<script src="/admin/js/of.js?v=21"></script>
+<script src="/admin/js/materials.js?v=21"></script>
+<script src="/admin/js/inventory.js?v=21"></script>
+<script src="/admin/js/operators.js?v=21"></script>
+<script src="/admin/js/products.js?v=21"></script>
+<script src="/admin/js/clients.js?v=21"></script>
+<script src="/admin/js/bl.js?v=21"></script>
+<script src="/admin/js/achats.js?v=21"></script>
+<script src="/admin/js/dossier.js?v=21"></script>
+<script src="/admin/js/qualite.js?v=21"></script>
+<script src="/admin/js/nc.js?v=21"></script>
+<script src="/admin/js/machines.js?v=21"></script>
+<script src="/admin/js/maintenance.js?v=21"></script>
+<script src="/admin/js/planning.js?v=21"></script>
+<script src="/admin/js/fournisseurs.js?v=21"></script>
+<script src="/admin/js/tresorerie.js?v=21"></script>
+<script src="/admin/js/users.js?v=21"></script>
+<script src="/admin/js/operation_types.js?v=21"></script>
+<script src="/admin/js/settings.js?v=21"></script>
+<script src="/admin/js/reports.js?v=21"></script>
+<script src="/admin/js/activity-logs.js?v=21"></script>
+<script src="/admin/js/monitor.js?v=21"></script>
+<script src="/admin/js/notifications.js?v=21"></script>
+<script src="/admin/js/export.js?v=21"></script>
+<script src="/admin/js/calendar.js?v=21"></script>
+<script src="/admin/js/activity_enhanced.js?v=21"></script>
+<script src="/admin/js/operator_dashboard.js?v=21"></script>
+<script src="/admin/js/analytics.js?v=21"></script>
+<script src="/admin/js/filterSetup.js?v=21"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,

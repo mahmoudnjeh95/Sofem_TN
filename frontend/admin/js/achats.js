@@ -182,6 +182,8 @@ async function confirmerReception(brId, brNumero) {
     $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;
     $('br-confirm-prix').value      = parseFloat(brLigne?.prix_unitaire || bcLigne?.prix_unitaire || 0);
     $('br-confirm-notes').value     = '';
+    if ($('br-confirm-lot')) $('br-confirm-lot').value = '';
+    if ($('br-confirm-exp'))  $('br-confirm-exp').value  = '';
     $('br-confirm-status').style.display = 'none';
 
     // Show WAC last price hint
@@ -268,6 +270,8 @@ async function submitConfirmerReception() {
   const qteRecue = parseFloat($('br-confirm-qte-recue').value);
   const prix     = parseFloat($('br-confirm-prix').value || 0);
   const notes    = $('br-confirm-notes').value || null;
+  const lotNum   = $('br-confirm-lot')?.value?.trim() || null;
+  const dateExp  = $('br-confirm-exp')?.value || null;
 
   console.log('[submitConfirmerReception] START');
   console.log('[submitConfirmerReception] brId:', brId);
@@ -290,7 +294,9 @@ async function submitConfirmerReception() {
     const confirmData = {
       quantite_recue: qteRecue,
       prix_unitaire: prix,
-      notes: notes
+      notes: notes,
+      lot_numero: lotNum,
+      date_expiration: dateExp
     };
     
     console.log('[submitConfirmerReception] Sending confirmData:', confirmData);
@@ -690,6 +696,33 @@ const _DA_STATUT_LABEL = { PENDING:'En attente', CREATION:'En attente', SOUMIS:'
 const _BC_STATUT_LABEL = { DRAFT:'Brouillon', CREATION:'Brouillon', ENVOYE:'Envoyé', RECU:'Reçu', RECU_PARTIEL:'Partiel', ANNULE:'Annulé' };
 const _BR_STATUT_LABEL = { EN_ATTENTE:'En attente', PARTIEL:'Partiel', COMPLET:'Complet', ANNULE:'Annulé' };
 
+async function _daBulkAction(action, rows) {
+  const ids = rows.map(r => r.id);
+  const count = ids.length;
+  const labels = { approve: 'Approuver', reject: 'Rejeter', cancel: 'Annuler' };
+
+  if (!confirm(`${labels[action]} ${count} demande${count > 1 ? 's' : ''} sélectionnée${count > 1 ? 's' : ''} ?`)) return;
+
+  if (action === 'approve') {
+    try {
+      const res = await api('/api/achats/da/bulk-approve', 'POST', { ids });
+      const ok  = (res.results || []).filter(r => r.ok).length;
+      const ko  = count - ok;
+      toast(`${ok} DA approuvées${ko ? ` — ${ko} échecs` : ''} ✓`);
+    } catch(e) { toast(e.message, 'err'); }
+  } else {
+    const statut = action === 'reject' ? 'REJECTED' : 'CANCELLED';
+    let ok = 0;
+    for (const id of ids) {
+      try { await api(`/api/achats/da/${id}`, 'PUT', { statut }); ok++; }
+      catch(_) {}
+    }
+    toast(`${ok} DA ${action === 'reject' ? 'rejetées' : 'annulées'} ✓`);
+  }
+  _daDT = null;
+  loadDA();
+}
+
 function _initDaDT() {
   if (_daDT) return;
   _daDT = new DataTable('da-dt', {
@@ -712,8 +745,14 @@ function _initDaDT() {
         </div>`
       },
     ],
-    idKey:'id', selectable:false, exportable:true, searchable:true, columnFilters:true,
+    idKey:'id', selectable:true, exportable:true, searchable:true, columnFilters:true,
     exportFilename:'demandes_achat', storageKey:'da', emptyMsg:'Aucune demande d\'achat',
+    bulkActions: [
+      { key: 'approve', label: '✓ Approuver', cls: 'dt-bulk-btn-default' },
+      { key: 'reject',  label: '✕ Rejeter',   cls: 'dt-bulk-btn-danger'  },
+      { key: 'cancel',  label: '◌ Annuler',   cls: 'dt-bulk-btn-danger'  },
+    ],
+    onBulkAction: _daBulkAction,
     expandRender: d => {
       const bc = d.bc || {};
       const hasBc = !!bc.bc_numero;
@@ -785,6 +824,7 @@ function _initBcDT() {
           ${!['CANCELLED','RECEIVED','RECEP_COMPLETE','ANNULE'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${(b.fournisseur||'').replaceAll("'","\\'")}','${b.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="printBC(${b.id},'${b.numero}')" title="Imprimer">🖨</button>
           <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BC',${b.id},'${b.numero}')" title="Traçabilité">🔗</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
         </div>`
       },
@@ -865,6 +905,7 @@ function _initBrDT() {
           ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}
           ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BR',${r.id},'${r.numero}')" title="Traçabilité">🔗</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
         </div>`
       },
@@ -1045,8 +1086,9 @@ async function loadFA() {
         <td style="font-size:10px;color:var(--accent)">${fa.bc_numero}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${fa.montant_ht} TND HT</td>
         <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
-        <td>
+        <td style="display:flex;gap:4px;flex-wrap:wrap">
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/fa/${fa.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${fa.fa_numero}')" title="Traçabilité">🔗</button>
         </td>
       </tr>`;
     }).join('');

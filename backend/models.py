@@ -265,6 +265,8 @@ class BRConfirm(BaseModel):
     quantite_recue: float
     prix_unitaire: float = 0  # Manually entered price at reception time
     notes: Optional[str] = None
+    lot_numero: Optional[str] = None
+    date_expiration: Optional[date] = None
 
 class InventoryRequisitionCreate(BaseModel):
     materiau_id: Optional[int] = None

@@ -32,6 +32,12 @@ def _run_br_migrations(conn):
         exe(conn, "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS prix_wac NUMERIC(12,4)")
     except Exception:
         pass
+    try:
+        exe(conn, "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)")
+        exe(conn, "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS date_expiration DATE")
+        exe(conn, "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)")
+    except Exception:
+        pass
     _BR_MIGRATED = True
 
 
@@ -237,10 +243,12 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
         if not isinstance(l, dict):
             continue
         
-        # Update br_lignes with manually entered price and quantity
+        # Update br_lignes with manually entered price, quantity, and lot
+        lot_numero = getattr(confirm_data, 'lot_numero', None)
+        date_exp   = getattr(confirm_data, 'date_expiration', None)
         logger.info(f"[BR Confirm] BEFORE UPDATE br_lignes id={l['id']}: quantite_recue was {l.get('quantite_recue')}, will set to {qte_recue}")
-        exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s WHERE id=%s",
-            (qte_recue, prix_unitaire, l["id"]))
+        exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s, lot_numero=%s, date_expiration=%s WHERE id=%s",
+            (qte_recue, prix_unitaire, lot_numero, date_exp, l["id"]))
         
         # Verify what was stored
         stored = q(db, "SELECT id, quantite_recue, prix_unitaire FROM br_lignes WHERE id=%s", (l["id"],), fetch_one=True)
@@ -267,11 +275,11 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                     exe(db, """
                         INSERT INTO mouvements_stock
                           (materiau_id, type, quantite, stock_avant, stock_apres, motif,
-                           document_type, document_id, reference, unit_cost)
-                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s)
+                           document_type, document_id, reference, unit_cost, lot_numero)
+                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """, (l.get("materiau_id"), qte_recue, avant, apres,
                           f"Reception {br.get('numero', '—')}",
-                          'BR', br_id, br.get('numero', '—'), prix_unitaire))
+                          'BR', br_id, br.get('numero', '—'), prix_unitaire, lot_numero))
                 stock_updates.append({
                     "materiau": l.get("materiau_nom", "—"),
                     "quantite": qte_recue,

@@ -248,8 +248,7 @@ def serialize(row_list: List[Dict]) -> List[Dict]:
         return _normalize(row_list)
 
     if isinstance(row_list, (list, tuple, set)):
-        result = [_normalize(row) for row in row_list]
-        return result if len(result) > 1 else (result[0] if result else None)
+        return [_normalize(row) for row in row_list]
 
     return _normalize(row_list)
 

@@ -213,6 +213,31 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         raise HTTPException(404, "DA introuvable")
         
     if data.statut == "APPROVED":
+        # ── Purchase approval threshold check ──────────────
+        try:
+            from routes.settings import get_all_settings
+            settings = get_all_settings(db)
+            threshold = float(settings.get("da_approval_threshold", 0) or 0)
+            if threshold > 0:
+                mat = q(db, """
+                    SELECT COALESCE(da.montant_estime, m.prix_unitaire * da.quantite, 0) AS montant
+                    FROM demandes_achat da
+                    LEFT JOIN materiaux m ON m.id = da.materiau_id
+                    WHERE da.id = %s
+                """, (da_id,), fetch_one=True)
+                montant = float((mat or {}).get("montant") or 0)
+                user_role_val = user.get("role", "")
+                if montant > threshold and user_role_val not in ("ADMIN", "DIRECTION"):
+                    raise HTTPException(403, {
+                        "ok": False, "code": "THRESHOLD_EXCEEDED",
+                        "error": f"Montant ({montant:.0f} TND) dépasse le seuil d'approbation ({threshold:.0f} TND) — validation DIRECTION requise",
+                        "montant": montant, "threshold": threshold
+                    })
+        except HTTPException:
+            raise
+        except Exception:
+            pass  # Threshold check is advisory; don't block on config errors
+
         existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
         if existing:
             exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
@@ -433,6 +458,40 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="BA_{da["numero"]}.pdf"'},
     )
+
+
+@router.post("/bulk-approve", dependencies=[Depends(require_manager_or_admin)])
+def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Approve multiple DAs in one request. body: {ids: [1,2,3]}"""
+    ids = data.get("ids", [])
+    if not ids:
+        raise HTTPException(400, "Aucun ID fourni")
+
+    results = []
+    for da_id in ids:
+        try:
+            da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
+            if not da or da["statut"] not in ("EN_ATTENTE", "PENDING", "DRAFT"):
+                results.append({"id": da_id, "ok": False, "error": "Statut invalide"})
+                continue
+            existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
+            if existing:
+                exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
+                results.append({"id": da_id, "ok": True, "message": "Déjà commandé"})
+                continue
+            result = _make_bc_br(db, da_id)
+            if result:
+                log_activity(db, "APPROVED", "DA", da_id, da["numero"],
+                             user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                             changes_summary=f"DA {da['numero']} approuvée en masse")
+                results.append({"id": da_id, "ok": True, **result})
+            else:
+                results.append({"id": da_id, "ok": False, "error": "Échec création BC/BR"})
+        except Exception as e:
+            results.append({"id": da_id, "ok": False, "error": str(e)})
+
+    ok_count = sum(1 for r in results if r.get("ok"))
+    return {"message": f"{ok_count}/{len(ids)} DAs approuvées", "results": results}
 
 
 @router.put("/{da_id}/cancel")

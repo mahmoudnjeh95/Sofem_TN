@@ -54,6 +54,10 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
       <button class="btn btn-ghost btn-sm" style="color:var(--red)"
         onclick="cancelOF(${of.id},'${ofNumeroSafe}','${prodNomSafe}','${ofStatutSafe}')"
         title="Annuler cet OF">✕</button>` : ''}
+
+    <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:8px"
+      onclick="openTracePanel('OF',${of.id},'${ofNumeroSafe}')"
+      title="Traçabilité documents liés">🔗</button>
   `;
 }
 

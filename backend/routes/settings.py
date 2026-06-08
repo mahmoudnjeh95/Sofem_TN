@@ -37,6 +37,8 @@ def _seed_defaults(db):
     defaults = [
         ("produit_code_mode", "AUTO", "select", "Produits",
          "Codification produit: AUTO (SOFEM-XXX) ou MANUAL (saisie libre)"),
+        ("da_approval_threshold", "0", "number", "Achats",
+         "Seuil montant DA (DT) — au-dessus, seul ADMIN/DIRECTION peut approuver. 0 = désactivé."),
     ]
     for cle, valeur, typ, groupe, description in defaults:
         exe(db, """

@@ -904,11 +904,248 @@ function _renderMatChart(mouvements) {
 }
 
 // ══════════════════════════════════════════════════════════
+// FOURNISSEURS SCORECARD
+// ══════════════════════════════════════════════════════════
+async function loadAnalyticsFournisseurs() {
+  const kpisEl  = $('afour-kpis');
+  const tableEl = $('afour-table');
+  if (!kpisEl) return;
+  kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
+  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  try {
+    const data = await api('/api/analytics/fournisseurs') || [];
+    const rows = Array.isArray(data) ? data : (data.fournisseurs || []);
+
+    const totalFourns = rows.length;
+    const avgDel  = rows.length ? (rows.reduce((s,r) => s + parseFloat(r.taux_livraison_pct||0), 0) / rows.length).toFixed(1) : 0;
+    const avgLead = rows.length ? (rows.reduce((s,r) => s + parseFloat(r.delai_moyen_jours||0), 0) / rows.length).toFixed(1) : 0;
+    kpisEl.innerHTML =
+      anKpiCard('Fournisseurs actifs', totalFourns, 'avec commandes', '') +
+      anKpiCard('Taux livraison moy.', avgDel + '%', 'dans les délais', 'g') +
+      anKpiCard('Délai moyen', avgLead + 'j', 'lead time', 'b');
+
+    if (!rows.length) { tableEl.innerHTML = '<div class="empty">Aucune donnée fournisseur</div>'; return; }
+
+    const SCORE_COLOR = s => s >= 80 ? 'var(--green)' : s >= 60 ? '#F59E0B' : 'var(--red)';
+    tableEl.innerHTML = `<table class="tw"><thead><tr>
+      <th>Fournisseur</th><th>Score</th><th>Livraison</th><th>Délai moy.</th><th>Var. prix</th><th>Taux NC</th><th>Cmdes</th>
+    </tr></thead><tbody>${rows.map(r => {
+      const score = parseFloat(r.score || r.taux_livraison_pct || 0).toFixed(0);
+      const color = SCORE_COLOR(parseFloat(score));
+      const varPrix = parseFloat(r.variance_prix_pct || 0);
+      return `<tr>
+        <td><strong>${r.fournisseur || '—'}</strong></td>
+        <td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;color:${color}">${score}%</span></td>
+        <td><span style="color:${SCORE_COLOR(parseFloat(r.taux_livraison_pct||0))}">${parseFloat(r.taux_livraison_pct||0).toFixed(1)}%</span></td>
+        <td style="font-family:'IBM Plex Mono',monospace">${parseFloat(r.delai_moyen_jours||0).toFixed(1)} j</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${varPrix > 5 ? 'var(--red)' : varPrix > 2 ? '#F59E0B' : 'var(--muted)'}">
+          ${varPrix > 0 ? '+' : ''}${varPrix.toFixed(1)}%
+        </td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${parseFloat(r.taux_nc_pct||0) > 5 ? 'var(--red)' : 'var(--muted)'}">
+          ${parseFloat(r.taux_nc_pct||0).toFixed(1)}%
+        </td>
+        <td style="font-family:'IBM Plex Mono',monospace">${r.nb_commandes || 0}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+  } catch(e) {
+    kpisEl.innerHTML  = `<div class="empty">Erreur: ${e.message}</div>`;
+    tableEl.innerHTML = '';
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// CASH FLOW
+// ══════════════════════════════════════════════════════════
+let _acfChart = null;
+async function loadAnalyticsCashflow() {
+  const kpisEl  = $('acf-kpis');
+  const tableEl = $('acf-table');
+  const chartEl = document.getElementById('acf-chart');
+  if (!kpisEl) return;
+  kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
+  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  try {
+    const data = await api('/api/analytics/cashflow') || {};
+    const summary = data.summary || {};
+    const flux    = data.flux    || [];
+
+    kpisEl.innerHTML =
+      anKpiCard('Total sorties', parseFloat(summary.total_sorties||0).toFixed(3) + ' DT', '90 jours (BCs/FAs)', 'r') +
+      anKpiCard('Total entrées', parseFloat(summary.total_entrees||0).toFixed(3) + ' DT', '90 jours (FAs payées)', 'g') +
+      anKpiCard('Solde net', parseFloat(summary.solde_net||0).toFixed(3) + ' DT', 'solde trésorerie', 'b') +
+      anKpiCard('En attente', parseFloat(summary.en_attente||0).toFixed(3) + ' DT', 'FAs à régler', 'o');
+
+    // Chart.js cashflow bar chart
+    if (chartEl && typeof Chart !== 'undefined') {
+      if (_acfChart) { _acfChart.destroy(); _acfChart = null; }
+      const text = _anCssVar('--text'), muted = _anCssVar('--muted'), bdr = _anCssVar('--border');
+      const weeks   = [...new Set(flux.map(f => f.semaine || f.date || f.mois))].slice(-12);
+      const sorties = weeks.map(w => { const r = flux.find(f => (f.semaine||f.date||f.mois) === w && f.type === 'SORTIE'); return parseFloat(r?.montant || 0); });
+      const entrees = weeks.map(w => { const r = flux.find(f => (f.semaine||f.date||f.mois) === w && f.type === 'ENTREE'); return parseFloat(r?.montant || 0); });
+      _acfChart = new Chart(chartEl.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: weeks,
+          datasets: [
+            { label: 'Sorties', data: sorties, backgroundColor: 'rgba(212,43,43,.7)', borderRadius: 3 },
+            { label: 'Entrées', data: entrees, backgroundColor: 'rgba(22,163,74,.7)',  borderRadius: 3 },
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 10 } } },
+            tooltip: { backgroundColor: 'rgba(0,0,0,.85)', callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toFixed(3)} DT` } }
+          },
+          scales: {
+            x: { ticks: { color: muted, font: { size: 9 }, maxRotation: 45 }, grid: { color: bdr } },
+            y: { ticks: { color: muted, font: { size: 9 }, callback: v => v.toFixed(0) + ' DT' }, grid: { color: bdr } }
+          }
+        }
+      });
+    }
+
+    if (!flux.length) { tableEl.innerHTML = '<div class="empty">Aucun flux sur 90 jours</div>'; return; }
+    tableEl.innerHTML = `<table class="tw"><thead><tr>
+      <th>Date</th><th>Type</th><th>Document</th><th>Fournisseur/Client</th><th>Montant DT</th><th>Statut</th>
+    </tr></thead><tbody>${flux.map(f => `<tr>
+      <td style="font-size:10px">${f.date ? new Date(f.date).toLocaleDateString('fr-FR') : '—'}</td>
+      <td>${f.type === 'SORTIE' ? '<span class="badge b-urgent">↓ SORTIE</span>' : '<span class="badge b-completed">↑ ENTRÉE</span>'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${f.numero || '—'}</td>
+      <td style="font-size:11px">${f.tiers || '—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-weight:600;color:${f.type==='SORTIE'?'var(--red)':'var(--green)'}">
+        ${f.type==='SORTIE'?'−':'+'}${parseFloat(f.montant||0).toFixed(3)}
+      </td>
+      <td><span class="badge b-draft" style="font-size:9px">${f.statut||'—'}</span></td>
+    </tr>`).join('')}</tbody></table>`;
+  } catch(e) {
+    kpisEl.innerHTML  = `<div class="empty">Erreur: ${e.message}</div>`;
+    tableEl.innerHTML = '';
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// OEE — Overall Equipment Effectiveness
+// ══════════════════════════════════════════════════════════
+async function loadAnalyticsOEE() {
+  const kpisEl  = $('aoee-kpis');
+  const tableEl = $('aoee-table');
+  if (!kpisEl) return;
+  kpisEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
+  tableEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  try {
+    const data = await api('/api/analytics/oee') || {};
+    const rows    = Array.isArray(data) ? data : (data.machines || []);
+    const summary = data.summary || {};
+
+    const avgOEE  = rows.length ? (rows.reduce((s,r) => s + parseFloat(r.oee_pct||0), 0) / rows.length).toFixed(1) : 0;
+    const avgDispo = rows.length ? (rows.reduce((s,r) => s + parseFloat(r.disponibilite_pct||0), 0) / rows.length).toFixed(1) : 0;
+    const pannes  = rows.reduce((s,r) => s + parseInt(r.pannes||0), 0);
+    kpisEl.innerHTML =
+      anKpiCard('OEE moyen', avgOEE + '%', 'parc machines', avgOEE >= 85 ? 'g' : avgOEE >= 65 ? 'b' : 'r') +
+      anKpiCard('Disponibilité', avgDispo + '%', 'moyenne', avgDispo >= 90 ? 'g' : 'o') +
+      anKpiCard('Pannes (12m)', pannes, 'total enregistrées', pannes > 20 ? 'r' : '') +
+      anKpiCard('Machines', rows.length, 'avec données OEE', '');
+
+    if (!rows.length) { tableEl.innerHTML = '<div class="empty">Aucune donnée OEE disponible</div>'; return; }
+    const OEE_COLOR = v => v >= 85 ? 'var(--green)' : v >= 65 ? '#F59E0B' : 'var(--red)';
+    tableEl.innerHTML = `<table class="tw"><thead><tr>
+      <th>Machine</th><th>OEE</th><th>Disponibilité</th><th>Pannes</th><th>Maintenances</th><th>Ops complètes</th>
+    </tr></thead><tbody>${rows.map(r => {
+      const oee   = parseFloat(r.oee_pct || r.disponibilite_pct || 0);
+      const dispo = parseFloat(r.disponibilite_pct || 0);
+      return `<tr>
+        <td><strong>${r.machine_nom || r.nom || '—'}</strong></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:.5rem">
+            <div style="flex:1;height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;min-width:60px">
+              <div style="width:${Math.min(oee,100)}%;height:100%;background:${OEE_COLOR(oee)};border-radius:3px"></div>
+            </div>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:${OEE_COLOR(oee)}">${oee.toFixed(1)}%</span>
+          </div>
+        </td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${OEE_COLOR(dispo)}">${dispo.toFixed(1)}%</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${parseInt(r.pannes||0)>5?'var(--red)':'var(--muted)'}">${r.pannes || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace">${r.nb_maintenances || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace">${r.ops_completes || 0}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+  } catch(e) {
+    kpisEl.innerHTML  = `<div class="empty">Erreur: ${e.message}</div>`;
+    tableEl.innerHTML = '';
+  }
+}
+
+// ══════════════════════════════════════════════════════════
 // PAGE LOADERS
 // ══════════════════════════════════════════════════════════
 window.pageLoaders = window.pageLoaders || {};
-window.pageLoaders['analytics-production']  = loadAnalyticsProduction;
-window.pageLoaders['analytics-achats']      = loadAnalyticsAchats;
-window.pageLoaders['analytics-operateurs']  = loadAnalyticsOperateurs;
-window.pageLoaders['analytics-qualite']     = loadAnalyticsQualite;
-window.pageLoaders['analytics-materiaux']   = loadAnalyticsMateriaux;
+window.pageLoaders['analytics-production']    = loadAnalyticsProduction;
+window.pageLoaders['analytics-achats']        = loadAnalyticsAchats;
+window.pageLoaders['analytics-operateurs']    = loadAnalyticsOperateurs;
+window.pageLoaders['analytics-qualite']       = loadAnalyticsQualite;
+window.pageLoaders['analytics-materiaux']     = loadAnalyticsMateriaux;
+window.pageLoaders['analytics-fournisseurs']  = loadAnalyticsFournisseurs;
+window.pageLoaders['analytics-cashflow']      = loadAnalyticsCashflow;
+window.pageLoaders['analytics-oee']           = loadAnalyticsOEE;
+
+// ══════════════════════════════════════════════════════════
+// DOCUMENT TRACEABILITY PANEL
+// ══════════════════════════════════════════════════════════
+function closeTracePanel() {
+  const p = document.getElementById('trace-panel');
+  if (p) { p.style.display = 'none'; }
+}
+
+async function openTracePanel(entityType, entityId, entityNumero) {
+  const panel    = document.getElementById('trace-panel');
+  const titleEl  = document.getElementById('trace-panel-title');
+  const bodyEl   = document.getElementById('trace-panel-body');
+  if (!panel) return;
+
+  panel.style.display = 'flex';
+  titleEl.textContent = `${entityType} — ${entityNumero || entityId}`;
+  bodyEl.innerHTML    = '<div class="loading"><div class="spin"></div></div>';
+
+  try {
+    const data = await api(`/api/analytics/traceabilite/${entityType.toLowerCase()}/${entityId}`);
+    const links = data.links || data || [];
+    if (!links.length) {
+      bodyEl.innerHTML = '<div class="empty" style="margin:2rem auto">Aucun document lié trouvé</div>';
+      return;
+    }
+
+    const TYPE_ICON = { OF:'🏭', DA:'📝', BC:'📄', BR:'📦', FA:'💰', BL:'🚚', NC:'⚠️', QC:'🎯' };
+    const TYPE_COLOR = { OF:'var(--accent)', DA:'var(--blue)', BC:'var(--green)', BR:'#F59E0B', FA:'var(--red)', BL:'var(--muted)', NC:'#F59E0B', QC:'var(--green)' };
+
+    bodyEl.innerHTML = `
+      <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.8px;margin-bottom:1rem;text-transform:uppercase">
+        ${links.length} document${links.length>1?'s':''} lié${links.length>1?'s':''}
+      </div>
+      ${links.map(l => {
+        const icon  = TYPE_ICON[l.type?.toUpperCase()] || '📄';
+        const color = TYPE_COLOR[l.type?.toUpperCase()] || 'var(--text)';
+        return `<div style="border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem;margin-bottom:.6rem;
+            background:var(--bg2);cursor:pointer;transition:border-color .15s"
+            onmouseenter="this.style.borderColor=color" onmouseleave="this.style.borderColor='var(--border)'">
+          <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.3rem">
+            <span style="font-size:16px">${icon}</span>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:${color}">${l.numero || l.id}</span>
+            <span style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-left:auto;
+              background:var(--bg3);border:1px solid var(--border);padding:1px 6px;border-radius:3px">${(l.type||'').toUpperCase()}</span>
+          </div>
+          <div style="display:flex;gap:1rem;font-size:10px;color:var(--muted);flex-wrap:wrap">
+            ${l.statut ? `<span>Statut: <strong style="color:var(--text)">${l.statut}</strong></span>` : ''}
+            ${l.date   ? `<span>${new Date(l.date).toLocaleDateString('fr-FR')}</span>` : ''}
+            ${l.montant ? `<span style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${parseFloat(l.montant).toFixed(3)} DT</span>` : ''}
+            ${l.tiers  ? `<span>${l.tiers}</span>` : ''}
+          </div>
+          ${l.description ? `<div style="font-size:10px;color:var(--muted);margin-top:.3rem;font-style:italic">${l.description}</div>` : ''}
+        </div>`;
+      }).join('')}
+    `;
+  } catch(e) {
+    bodyEl.innerHTML = `<div class="empty" style="color:var(--red)">Erreur: ${e.message}</div>`;
+  }
+}

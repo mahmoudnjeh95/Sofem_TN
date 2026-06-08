@@ -115,6 +115,36 @@ class TimeoutMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(TimeoutMiddleware)
 
+
+# ── Global error handler — consistent JSON responses ───────
+from fastapi import Request as FARequest
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: FARequest, exc: StarletteHTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"ok": False, "error": exc.detail, "code": f"HTTP_{exc.status_code}"}
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: FARequest, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"ok": False, "error": "Données invalides", "code": "VALIDATION_ERROR",
+                 "details": exc.errors()}
+    )
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: FARequest, exc: Exception):
+    logger.error(f"Unhandled exception on {request.url.path}: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"ok": False, "error": "Erreur interne du serveur", "code": "INTERNAL_ERROR"}
+    )
+
+
 @app.on_event("startup")
 def startup():
     init_db()

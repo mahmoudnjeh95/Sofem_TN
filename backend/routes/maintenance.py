@@ -193,7 +193,31 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
             import traceback
             traceback.print_exc()
         
-        return {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
+        # ── OF conflict detection ───────────────────────────
+        of_conflicts = []
+        if data.machine_id and data.date_planifiee:
+            try:
+                conflicts = q(conn, """
+                    SELECT DISTINCT o.id, o.numero, o.statut, p.nom produit_nom
+                    FROM ordres_fabrication o
+                    JOIN produits p ON p.id = o.produit_id
+                    JOIN of_operations oo ON oo.of_id = o.id
+                    WHERE oo.machine_id = %s
+                      AND o.statut IN ('APPROVED','IN_PROGRESS')
+                      AND (oo.debut IS NULL OR oo.debut::date <= %s)
+                      AND (oo.fin IS NULL OR oo.fin::date >= %s)
+                """, (data.machine_id, data.date_planifiee, data.date_planifiee))
+                if conflicts:
+                    of_conflicts = [{"of_numero": c["numero"], "statut": c["statut"],
+                                     "produit": c["produit_nom"]} for c in conflicts]
+            except Exception:
+                pass
+
+        result = {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
+        if of_conflicts:
+            result["warning"] = f"⚠ {len(of_conflicts)} OF actif(s) sur cette machine à cette date"
+            result["of_conflicts"] = of_conflicts
+        return result
     except Exception as e:
         print(f"❌ Create maintenance error: {e}")
         import traceback
