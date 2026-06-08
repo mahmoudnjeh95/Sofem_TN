@@ -1035,6 +1035,58 @@ def analytics_oee(db=Depends(get_db), periode: str = "30"):
     return {"machines": machines, "trend": trend}
 
 
+# ── Fournisseur Drill-Down ────────────────────────────────
+@router.get("/fournisseurs/{fournisseur}/bcs", dependencies=[Depends(require_any_role)])
+def fournisseur_bcs(fournisseur: str, db=Depends(get_db)):
+    """All BCs + BRs for a given supplier, newest first."""
+    bcs = q(db, """
+        SELECT
+            bc.id, bc.numero AS bc_numero, bc.statut AS bc_statut,
+            bc.created_at, bc.date_livraison_prevue,
+            bc.notes,
+            COALESCE(
+                (SELECT SUM(brl.prix_unitaire * brl.quantite_recue)
+                 FROM br_lignes brl
+                 JOIN bons_reception br ON br.id = brl.br_id
+                 WHERE br.bc_id = bc.id), 0
+            ) AS montant_recu,
+            (SELECT COUNT(*) FROM bons_reception WHERE bc_id = bc.id) AS nb_br,
+            (SELECT COUNT(*) FROM bons_reception WHERE bc_id = bc.id AND statut = 'COMPLET') AS nb_br_complet,
+            (SELECT json_agg(json_build_object(
+                'id', br.id, 'numero', br.numero, 'statut', br.statut,
+                'date_reception', br.date_reception
+            ) ORDER BY br.date_reception DESC)
+             FROM bons_reception br WHERE br.bc_id = bc.id) AS receptions
+        FROM bons_commande bc
+        WHERE bc.fournisseur = %s
+        ORDER BY bc.created_at DESC
+        LIMIT 50
+    """, (fournisseur,)) or []
+
+    lignes = q(db, """
+        SELECT bcl.bc_id, bcl.description, bcl.unite, bcl.quantite,
+               m.nom AS materiau_nom
+        FROM bc_lignes bcl
+        LEFT JOIN materiaux m ON m.id = bcl.materiau_id
+        WHERE bcl.bc_id IN (
+            SELECT id FROM bons_commande WHERE fournisseur = %s LIMIT 50
+        )
+        ORDER BY bcl.bc_id, bcl.id
+    """, (fournisseur,)) or []
+
+    lignes_by_bc = {}
+    for l in lignes:
+        lignes_by_bc.setdefault(l["bc_id"], []).append(l)
+
+    result = []
+    for bc in bcs:
+        bc = dict(bc)
+        bc["lignes"] = lignes_by_bc.get(bc["id"], [])
+        result.append(bc)
+
+    return result
+
+
 # ── Document Traceability ─────────────────────────────────
 @router.get("/traceabilite/{entity_type}/{entity_id}", dependencies=[Depends(require_any_role)])
 def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):

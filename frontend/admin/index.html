@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=29">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=29">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=29">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=29">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=29">
+<link rel="stylesheet" href="/admin/css/app.css?v=30">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=30">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=30">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=30">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=30">
 
 </head>
 <body>
@@ -1110,6 +1110,25 @@
   </div>
   <div id="trace-panel-body" style="flex:1;overflow-y:auto;padding:1rem"></div>
 </div>
+
+<!-- FOURNISSEUR DRILL-DOWN PANEL -->
+<div id="four-panel" style="display:none;position:fixed;top:0;right:0;width:560px;height:100vh;
+  background:var(--bg);border-left:1px solid var(--border);z-index:8200;flex-direction:column;
+  box-shadow:-8px 0 32px rgba(0,0,0,.55)">
+  <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+    <div>
+      <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px">DRILL-DOWN FOURNISSEUR</div>
+      <div id="four-panel-title" style="font-size:13px;font-weight:700;color:var(--accent);font-family:'IBM Plex Mono',monospace"></div>
+    </div>
+    <button onclick="closeFourPanel()"
+      style="background:transparent;border:1px solid var(--border);color:var(--text);
+        font-size:16px;cursor:pointer;width:28px;height:28px;display:flex;
+        align-items:center;justify-content:center;border-radius:4px">&#x2715;</button>
+  </div>
+  <div id="four-panel-kpis" style="display:flex;gap:.5rem;padding:.75rem 1rem;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap"></div>
+  <div id="four-panel-body" style="flex:1;overflow-y:auto;padding:1rem"></div>
+</div>
+<div id="four-panel-overlay" onclick="closeFourPanel()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:8199"></div>
 
 <!-- ANALYTIQUE — PRODUCTION -->
 <div class="page" id="page-analytics-production">
@@ -2787,44 +2806,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=29"></script>
-<script src="/admin/js/global-search.js?v=29"></script>
-<script src="/admin/js/datatable.js?v=29"></script>
-<script src="/admin/js/phase1-enhancements.js?v=29"></script>
-<script src="/admin/js/filterBar.js?v=29"></script>
-<script src="/admin/js/filterConfigs.js?v=29"></script>
-<script src="/admin/js/cancel.js?v=29"></script>
-<script src="/admin/js/dashboard.js?v=29"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=29"></script>
-<script src="/admin/js/of.js?v=29"></script>
-<script src="/admin/js/materials.js?v=29"></script>
-<script src="/admin/js/inventory.js?v=29"></script>
-<script src="/admin/js/operators.js?v=29"></script>
-<script src="/admin/js/products.js?v=29"></script>
-<script src="/admin/js/clients.js?v=29"></script>
-<script src="/admin/js/bl.js?v=29"></script>
-<script src="/admin/js/achats.js?v=29"></script>
-<script src="/admin/js/dossier.js?v=29"></script>
-<script src="/admin/js/qualite.js?v=29"></script>
-<script src="/admin/js/nc.js?v=29"></script>
-<script src="/admin/js/machines.js?v=29"></script>
-<script src="/admin/js/maintenance.js?v=29"></script>
-<script src="/admin/js/planning.js?v=29"></script>
-<script src="/admin/js/fournisseurs.js?v=29"></script>
-<script src="/admin/js/tresorerie.js?v=29"></script>
-<script src="/admin/js/users.js?v=29"></script>
-<script src="/admin/js/operation_types.js?v=29"></script>
-<script src="/admin/js/settings.js?v=29"></script>
-<script src="/admin/js/reports.js?v=29"></script>
-<script src="/admin/js/activity-logs.js?v=29"></script>
-<script src="/admin/js/monitor.js?v=29"></script>
-<script src="/admin/js/notifications.js?v=29"></script>
-<script src="/admin/js/export.js?v=29"></script>
-<script src="/admin/js/calendar.js?v=29"></script>
-<script src="/admin/js/activity_enhanced.js?v=29"></script>
-<script src="/admin/js/operator_dashboard.js?v=29"></script>
-<script src="/admin/js/analytics.js?v=29"></script>
-<script src="/admin/js/filterSetup.js?v=29"></script>
+<script src="/admin/js/core.js?v=30"></script>
+<script src="/admin/js/global-search.js?v=30"></script>
+<script src="/admin/js/datatable.js?v=30"></script>
+<script src="/admin/js/phase1-enhancements.js?v=30"></script>
+<script src="/admin/js/filterBar.js?v=30"></script>
+<script src="/admin/js/filterConfigs.js?v=30"></script>
+<script src="/admin/js/cancel.js?v=30"></script>
+<script src="/admin/js/dashboard.js?v=30"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=30"></script>
+<script src="/admin/js/of.js?v=30"></script>
+<script src="/admin/js/materials.js?v=30"></script>
+<script src="/admin/js/inventory.js?v=30"></script>
+<script src="/admin/js/operators.js?v=30"></script>
+<script src="/admin/js/products.js?v=30"></script>
+<script src="/admin/js/clients.js?v=30"></script>
+<script src="/admin/js/bl.js?v=30"></script>
+<script src="/admin/js/achats.js?v=30"></script>
+<script src="/admin/js/dossier.js?v=30"></script>
+<script src="/admin/js/qualite.js?v=30"></script>
+<script src="/admin/js/nc.js?v=30"></script>
+<script src="/admin/js/machines.js?v=30"></script>
+<script src="/admin/js/maintenance.js?v=30"></script>
+<script src="/admin/js/planning.js?v=30"></script>
+<script src="/admin/js/fournisseurs.js?v=30"></script>
+<script src="/admin/js/tresorerie.js?v=30"></script>
+<script src="/admin/js/users.js?v=30"></script>
+<script src="/admin/js/operation_types.js?v=30"></script>
+<script src="/admin/js/settings.js?v=30"></script>
+<script src="/admin/js/reports.js?v=30"></script>
+<script src="/admin/js/activity-logs.js?v=30"></script>
+<script src="/admin/js/monitor.js?v=30"></script>
+<script src="/admin/js/notifications.js?v=30"></script>
+<script src="/admin/js/export.js?v=30"></script>
+<script src="/admin/js/calendar.js?v=30"></script>
+<script src="/admin/js/activity_enhanced.js?v=30"></script>
+<script src="/admin/js/operator_dashboard.js?v=30"></script>
+<script src="/admin/js/analytics.js?v=30"></script>
+<script src="/admin/js/filterSetup.js?v=30"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,

@@ -934,8 +934,9 @@ async function loadAnalyticsFournisseurs() {
       const score = parseFloat(r.score || r.taux_livraison_pct || 0).toFixed(0);
       const color = SCORE_COLOR(parseFloat(score));
       const varPrix = parseFloat(r.variance_prix_pct || 0);
-      return `<tr>
-        <td><strong>${r.fournisseur || '—'}</strong></td>
+      const fname = (r.fournisseur || '').replace(/'/g, "\\'");
+      return `<tr style="cursor:pointer" onclick="openFourPanel('${fname}')" title="Voir les BCs de ce fournisseur">
+        <td><strong style="color:var(--accent)">${r.fournisseur || '—'}</strong> <span style="font-size:9px;color:var(--muted)">↗</span></td>
         <td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;color:${color}">${score}%</span></td>
         <td><span style="color:${SCORE_COLOR(parseFloat(r.taux_livraison_pct||0))}">${parseFloat(r.taux_livraison_pct||0).toFixed(1)}%</span></td>
         <td style="font-family:'IBM Plex Mono',monospace">${parseFloat(r.delai_moyen_jours||0).toFixed(1)} j</td>
@@ -952,6 +953,104 @@ async function loadAnalyticsFournisseurs() {
     kpisEl.innerHTML  = `<div class="empty">Erreur: ${e.message}</div>`;
     tableEl.innerHTML = '';
   }
+}
+
+// ══════════════════════════════════════════════════════════
+// FOURNISSEUR DRILL-DOWN PANEL
+// ══════════════════════════════════════════════════════════
+
+async function openFourPanel(fournisseur) {
+  const panel   = $('four-panel');
+  const overlay = $('four-panel-overlay');
+  const title   = $('four-panel-title');
+  const kpisEl  = $('four-panel-kpis');
+  const body    = $('four-panel-body');
+  if (!panel) return;
+
+  title.textContent = fournisseur;
+  kpisEl.innerHTML  = '<div style="font-size:10px;color:var(--muted)">Chargement…</div>';
+  body.innerHTML    = '<div class="loading"><div class="spin"></div></div>';
+  panel.style.display   = 'flex';
+  overlay.style.display = 'block';
+
+  try {
+    const bcs = await api(`/api/analytics/fournisseurs/${encodeURIComponent(fournisseur)}/bcs`) || [];
+
+    // KPI strip
+    const total     = bcs.length;
+    const complets  = bcs.filter(b => b.bc_statut === 'RECU' || b.bc_statut === 'RECU_PARTIEL').length;
+    const enCours   = bcs.filter(b => !['RECU','RECU_PARTIEL','ANNULE','CANCELLED'].includes(b.bc_statut)).length;
+    const montant   = bcs.reduce((s, b) => s + parseFloat(b.montant_recu || 0), 0);
+
+    kpisEl.innerHTML = [
+      ['BCs total',      total,                        ''],
+      ['Reçus',          complets,                     'var(--green)'],
+      ['En cours',       enCours,                      enCours ? 'var(--accent)' : ''],
+      ['Montant reçu',   fmtTND(montant) + ' DT',      'var(--accent)'],
+    ].map(([lbl, val, color]) => `
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:.4rem .75rem;min-width:90px">
+        <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${lbl}</div>
+        <div style="font-size:13px;font-weight:700;color:${color || 'var(--text)'};font-family:'IBM Plex Mono',monospace">${val}</div>
+      </div>`).join('');
+
+    if (!bcs.length) {
+      body.innerHTML = '<div class="empty">Aucun BC trouvé pour ce fournisseur</div>';
+      return;
+    }
+
+    const STATUT_BADGE = {
+      DRAFT:        'b-draft', CREATION: 'b-draft',
+      ENVOYE:       'b-inprogress',
+      RECU_PARTIEL: 'b-inprogress',
+      RECU:         'b-completed',
+      ANNULE:       'b-cancelled', CANCELLED: 'b-cancelled',
+    };
+
+    body.innerHTML = bcs.map(bc => {
+      const lignesHtml = (bc.lignes || []).map(l =>
+        `<div style="font-size:10px;padding:2px 0;color:var(--muted)">
+           • ${l.materiau_nom || l.description || '—'} — ${l.quantite} ${l.unite || ''}
+         </div>`
+      ).join('') || '<div style="font-size:10px;color:var(--muted)">Aucune ligne</div>';
+
+      const receptions = (() => {
+        try { return JSON.parse(bc.receptions || 'null') || []; } catch { return []; }
+      })();
+      const recsHtml = receptions.map(r =>
+        `<div style="font-size:10px;color:var(--muted);display:flex;gap:.5rem">
+           <span class="badge ${STATUT_BADGE[r.statut] || 'b-draft'}" style="font-size:8px">${r.statut}</span>
+           <span>${r.numero}</span>
+           <span>${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>
+         </div>`
+      ).join('');
+
+      return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.75rem;margin-bottom:.75rem">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem">
+          <div>
+            <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12px">${bc.bc_numero}</span>
+            <span class="badge ${STATUT_BADGE[bc.bc_statut] || 'b-draft'}" style="margin-left:.5rem;font-size:9px">${bc.bc_statut}</span>
+          </div>
+          <span style="font-size:10px;color:var(--muted)">${bc.created_at ? new Date(bc.created_at).toLocaleDateString('fr-FR') : '—'}</span>
+        </div>
+        <div style="margin-bottom:.4rem">${lignesHtml}</div>
+        ${receptions.length ? `<div style="margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--border)">${recsHtml}</div>` : ''}
+        ${parseFloat(bc.montant_recu) > 0
+          ? `<div style="margin-top:.4rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">
+               Reçu: ${fmtTND(bc.montant_recu)} DT
+             </div>` : ''}
+      </div>`;
+    }).join('');
+
+  } catch(e) {
+    body.innerHTML = `<div class="empty">Erreur: ${e.message}</div>`;
+  }
+}
+
+function closeFourPanel() {
+  const panel   = $('four-panel');
+  const overlay = $('four-panel-overlay');
+  if (panel)   panel.style.display   = 'none';
+  if (overlay) overlay.style.display = 'none';
 }
 
 // ══════════════════════════════════════════════════════════
