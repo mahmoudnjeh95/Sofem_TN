@@ -1,5 +1,23 @@
 // ── qualite.js v6 ────────────────────────────────────────
 
+function applyQualiteFilters() {
+  const search = ($('cq-f-search')?.value || '').trim();
+  const statut = $('cq-f-statut')?.value || '';
+  const type   = $('cq-f-type')?.value   || '';
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (statut) params.set('statut', statut);
+  if (type)   params.set('type_produit', type);
+  loadQualite(params.toString());
+}
+
+function clearQualiteFilters() {
+  if ($('cq-f-search')) $('cq-f-search').value = '';
+  if ($('cq-f-statut')) $('cq-f-statut').value = '';
+  if ($('cq-f-type'))   $('cq-f-type').value   = '';
+  loadQualite();
+}
+
 async function loadQualite(queryString = '') {
   try {
     const [cqs, ofs, ops] = await Promise.all([

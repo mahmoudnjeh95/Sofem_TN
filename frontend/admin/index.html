@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=25">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=25">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=25">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=25">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=25">
+<link rel="stylesheet" href="/admin/css/app.css?v=26">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=26">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=26">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=26">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=26">
 
 </head>
 <body>
@@ -555,6 +555,27 @@
   <div class="sec-header"><span class="sec-title">✅ Contrôle Qualité</span>
     <button class="btn" onclick="openModal('modal-qualite')">+ Nouveau Contrôle</button>
   </div>
+  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem">
+    <input id="cq-f-search" type="text" placeholder="🔍 N° CQ, OF, produit…"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;min-width:200px"
+      oninput="applyQualiteFilters()">
+    <select id="cq-f-statut" onchange="applyQualiteFilters()"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+      <option value="">Tous les statuts</option>
+      <option value="CONFORME">✓ Conforme</option>
+      <option value="NON_CONFORME">✗ Non Conforme</option>
+      <option value="EN_ATTENTE">⏳ En Attente</option>
+      <option value="EN_COURS">▶ En Cours</option>
+    </select>
+    <select id="cq-f-type" onchange="applyQualiteFilters()"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+      <option value="">Tous les types</option>
+      <option value="FINAL">Final</option>
+      <option value="EN_COURS">En cours</option>
+      <option value="RECEPTION">Réception</option>
+    </select>
+    <button class="btn btn-ghost" onclick="clearQualiteFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
+  </div>
   <div class="kpi-grid" id="qualite-kpis"></div>
   <div class="card mt"><div id="qualite-table"></div></div>
 </div>
@@ -565,6 +586,26 @@
     <div><div class="ph-title">NON-<span>CONFORMITÉS</span></div>
     <div class="ph-sub">// SUIVI ET TRAITEMENT DES DÉFAUTS</div></div>
     <button class="btn" onclick="openNCModal()">+ Nouvelle NC</button>
+  </div>
+  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem">
+    <input id="nc-f-search" type="text" placeholder="🔍 N° NC, OF, description…"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;min-width:200px"
+      oninput="applyNCFilters()">
+    <select id="nc-f-gravite" onchange="applyNCFilters()"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+      <option value="">Toutes les gravités</option>
+      <option value="CRITIQUE">🔴 Critique</option>
+      <option value="MAJEURE">🟠 Majeure</option>
+      <option value="MINEURE">🟡 Mineure</option>
+    </select>
+    <select id="nc-f-statut" onchange="applyNCFilters()"
+      style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:5px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px">
+      <option value="">Tous les statuts</option>
+      <option value="OUVERTE">Ouverte</option>
+      <option value="EN_COURS">En Cours</option>
+      <option value="CLOTUREE">Clôturée</option>
+    </select>
+    <button class="btn btn-ghost" onclick="clearNCFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
   </div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
   <div class="sec"><div id="nc-table"></div></div>
@@ -2719,44 +2760,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=25"></script>
-<script src="/admin/js/global-search.js?v=25"></script>
-<script src="/admin/js/datatable.js?v=25"></script>
-<script src="/admin/js/phase1-enhancements.js?v=25"></script>
-<script src="/admin/js/filterBar.js?v=25"></script>
-<script src="/admin/js/filterConfigs.js?v=25"></script>
-<script src="/admin/js/cancel.js?v=25"></script>
-<script src="/admin/js/dashboard.js?v=25"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=25"></script>
-<script src="/admin/js/of.js?v=25"></script>
-<script src="/admin/js/materials.js?v=25"></script>
-<script src="/admin/js/inventory.js?v=25"></script>
-<script src="/admin/js/operators.js?v=25"></script>
-<script src="/admin/js/products.js?v=25"></script>
-<script src="/admin/js/clients.js?v=25"></script>
-<script src="/admin/js/bl.js?v=25"></script>
-<script src="/admin/js/achats.js?v=25"></script>
-<script src="/admin/js/dossier.js?v=25"></script>
-<script src="/admin/js/qualite.js?v=25"></script>
-<script src="/admin/js/nc.js?v=25"></script>
-<script src="/admin/js/machines.js?v=25"></script>
-<script src="/admin/js/maintenance.js?v=25"></script>
-<script src="/admin/js/planning.js?v=25"></script>
-<script src="/admin/js/fournisseurs.js?v=25"></script>
-<script src="/admin/js/tresorerie.js?v=25"></script>
-<script src="/admin/js/users.js?v=25"></script>
-<script src="/admin/js/operation_types.js?v=25"></script>
-<script src="/admin/js/settings.js?v=25"></script>
-<script src="/admin/js/reports.js?v=25"></script>
-<script src="/admin/js/activity-logs.js?v=25"></script>
-<script src="/admin/js/monitor.js?v=25"></script>
-<script src="/admin/js/notifications.js?v=25"></script>
-<script src="/admin/js/export.js?v=25"></script>
-<script src="/admin/js/calendar.js?v=25"></script>
-<script src="/admin/js/activity_enhanced.js?v=25"></script>
-<script src="/admin/js/operator_dashboard.js?v=25"></script>
-<script src="/admin/js/analytics.js?v=25"></script>
-<script src="/admin/js/filterSetup.js?v=25"></script>
+<script src="/admin/js/core.js?v=26"></script>
+<script src="/admin/js/global-search.js?v=26"></script>
+<script src="/admin/js/datatable.js?v=26"></script>
+<script src="/admin/js/phase1-enhancements.js?v=26"></script>
+<script src="/admin/js/filterBar.js?v=26"></script>
+<script src="/admin/js/filterConfigs.js?v=26"></script>
+<script src="/admin/js/cancel.js?v=26"></script>
+<script src="/admin/js/dashboard.js?v=26"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=26"></script>
+<script src="/admin/js/of.js?v=26"></script>
+<script src="/admin/js/materials.js?v=26"></script>
+<script src="/admin/js/inventory.js?v=26"></script>
+<script src="/admin/js/operators.js?v=26"></script>
+<script src="/admin/js/products.js?v=26"></script>
+<script src="/admin/js/clients.js?v=26"></script>
+<script src="/admin/js/bl.js?v=26"></script>
+<script src="/admin/js/achats.js?v=26"></script>
+<script src="/admin/js/dossier.js?v=26"></script>
+<script src="/admin/js/qualite.js?v=26"></script>
+<script src="/admin/js/nc.js?v=26"></script>
+<script src="/admin/js/machines.js?v=26"></script>
+<script src="/admin/js/maintenance.js?v=26"></script>
+<script src="/admin/js/planning.js?v=26"></script>
+<script src="/admin/js/fournisseurs.js?v=26"></script>
+<script src="/admin/js/tresorerie.js?v=26"></script>
+<script src="/admin/js/users.js?v=26"></script>
+<script src="/admin/js/operation_types.js?v=26"></script>
+<script src="/admin/js/settings.js?v=26"></script>
+<script src="/admin/js/reports.js?v=26"></script>
+<script src="/admin/js/activity-logs.js?v=26"></script>
+<script src="/admin/js/monitor.js?v=26"></script>
+<script src="/admin/js/notifications.js?v=26"></script>
+<script src="/admin/js/export.js?v=26"></script>
+<script src="/admin/js/calendar.js?v=26"></script>
+<script src="/admin/js/activity_enhanced.js?v=26"></script>
+<script src="/admin/js/operator_dashboard.js?v=26"></script>
+<script src="/admin/js/analytics.js?v=26"></script>
+<script src="/admin/js/filterSetup.js?v=26"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,

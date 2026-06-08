@@ -57,6 +57,24 @@ async function viewNCTimeline(nid, ncNumero) {
   }
 }
 
+function applyNCFilters() {
+  const search  = ($('nc-f-search')?.value  || '').trim();
+  const gravite = $('nc-f-gravite')?.value || '';
+  const statut  = $('nc-f-statut')?.value  || '';
+  const params  = new URLSearchParams();
+  if (search)  params.set('search',  search);
+  if (gravite) params.set('gravite', gravite);
+  if (statut)  params.set('statut',  statut);
+  loadNC(params.toString());
+}
+
+function clearNCFilters() {
+  if ($('nc-f-search'))  $('nc-f-search').value  = '';
+  if ($('nc-f-gravite')) $('nc-f-gravite').value = '';
+  if ($('nc-f-statut'))  $('nc-f-statut').value  = '';
+  loadNC();
+}
+
 async function loadNC(queryString = '') {
   try {
     const [ncsRaw, ofsRaw, opsRaw] = await Promise.all([
