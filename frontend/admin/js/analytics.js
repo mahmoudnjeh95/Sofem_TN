@@ -1083,12 +1083,6 @@ async function loadAnalyticsOEE() {
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['analytics-production']    = loadAnalyticsProduction;
 window.pageLoaders['analytics-achats']        = loadAnalyticsAchats;
-window.pageLoaders['analytics-operateurs']    = loadAnalyticsOperateurs;
-window.pageLoaders['analytics-qualite']       = loadAnalyticsQualite;
-window.pageLoaders['analytics-materiaux']     = loadAnalyticsMateriaux;
-window.pageLoaders['analytics-fournisseurs']  = loadAnalyticsFournisseurs;
-window.pageLoaders['analytics-cashflow']      = loadAnalyticsCashflow;
-window.pageLoaders['analytics-oee']           = loadAnalyticsOEE;
 
 // ══════════════════════════════════════════════════════════
 // DOCUMENT TRACEABILITY PANEL
