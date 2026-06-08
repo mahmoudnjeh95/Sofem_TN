@@ -6,11 +6,11 @@
 <title>SOFEM MES v6.0 — Admin</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=23">
-<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=23">
-<link rel="stylesheet" href="/admin/css/professional-theme.css?v=23">
-<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=23">
-<link rel="stylesheet" href="/admin/css/datatable.css?v=23">
+<link rel="stylesheet" href="/admin/css/app.css?v=24">
+<link rel="stylesheet" href="/admin/css/qualite-cards.css?v=24">
+<link rel="stylesheet" href="/admin/css/professional-theme.css?v=24">
+<link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=24">
+<link rel="stylesheet" href="/admin/css/datatable.css?v=24">
 
 </head>
 <body>
@@ -868,11 +868,6 @@
           <span>🔔 Notifications</span>
         </div>
         
-        <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; cursor: pointer;">
-          <input type="checkbox" id="config-email" onchange="updateTresorerieConfig()" style="width: 16px; height: 16px; cursor: pointer;">
-          <span style="font-size: 12px;">✉️ Email notifications</span>
-        </label>
-        
         <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px; cursor: pointer;">
           <input type="checkbox" id="config-app" onchange="updateTresorerieConfig()" style="width: 16px; height: 16px; cursor: pointer;">
           <span style="font-size: 12px;">🔔 App notifications</span>
@@ -944,25 +939,6 @@
 
     </div>
 
-    <!-- Email test panel -->
-    <div class="card" style="margin-top:1.25rem;border:1px solid var(--border);border-radius:8px;padding:1rem">
-      <div style="font-weight:bold;margin-bottom:12px;color:var(--accent);display:flex;align-items:center;gap:8px">
-        <span>✉️ Test Notifications Email</span>
-      </div>
-      <div style="font-size:11px;color:var(--muted);margin-bottom:10px">
-        Envoie un email de test à l'adresse principale configurée ci-dessus pour vérifier que les notifications fonctionnent.
-      </div>
-      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-        <button class="btn" onclick="sendTresorerieTestEmail()"
-          style="background:var(--accent);padding:.4rem 1rem;font-size:11px">
-          ✉️ Envoyer email de test
-        </button>
-        <div id="tres-email-test-result" style="font-size:11px;font-family:'IBM Plex Mono',monospace"></div>
-      </div>
-      <div style="margin-top:.75rem;font-size:10px;color:var(--muted)">
-        SMS: non configuré — intégrez un provider SMS (Twilio, OVH SMS) via les variables d'environnement <code>SMS_PROVIDER</code>.
-      </div>
-    </div>
   </div>
 </div>
 
@@ -2760,44 +2736,44 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/admin/js/core.js?v=23"></script>
-<script src="/admin/js/global-search.js?v=23"></script>
-<script src="/admin/js/datatable.js?v=23"></script>
-<script src="/admin/js/phase1-enhancements.js?v=23"></script>
-<script src="/admin/js/filterBar.js?v=23"></script>
-<script src="/admin/js/filterConfigs.js?v=23"></script>
-<script src="/admin/js/cancel.js?v=23"></script>
-<script src="/admin/js/dashboard.js?v=23"></script>
-<script src="/admin/js/operator_dashboard_enhanced.js?v=23"></script>
-<script src="/admin/js/of.js?v=23"></script>
-<script src="/admin/js/materials.js?v=23"></script>
-<script src="/admin/js/inventory.js?v=23"></script>
-<script src="/admin/js/operators.js?v=23"></script>
-<script src="/admin/js/products.js?v=23"></script>
-<script src="/admin/js/clients.js?v=23"></script>
-<script src="/admin/js/bl.js?v=23"></script>
-<script src="/admin/js/achats.js?v=23"></script>
-<script src="/admin/js/dossier.js?v=23"></script>
-<script src="/admin/js/qualite.js?v=23"></script>
-<script src="/admin/js/nc.js?v=23"></script>
-<script src="/admin/js/machines.js?v=23"></script>
-<script src="/admin/js/maintenance.js?v=23"></script>
-<script src="/admin/js/planning.js?v=23"></script>
-<script src="/admin/js/fournisseurs.js?v=23"></script>
-<script src="/admin/js/tresorerie.js?v=23"></script>
-<script src="/admin/js/users.js?v=23"></script>
-<script src="/admin/js/operation_types.js?v=23"></script>
-<script src="/admin/js/settings.js?v=23"></script>
-<script src="/admin/js/reports.js?v=23"></script>
-<script src="/admin/js/activity-logs.js?v=23"></script>
-<script src="/admin/js/monitor.js?v=23"></script>
-<script src="/admin/js/notifications.js?v=23"></script>
-<script src="/admin/js/export.js?v=23"></script>
-<script src="/admin/js/calendar.js?v=23"></script>
-<script src="/admin/js/activity_enhanced.js?v=23"></script>
-<script src="/admin/js/operator_dashboard.js?v=23"></script>
-<script src="/admin/js/analytics.js?v=23"></script>
-<script src="/admin/js/filterSetup.js?v=23"></script>
+<script src="/admin/js/core.js?v=24"></script>
+<script src="/admin/js/global-search.js?v=24"></script>
+<script src="/admin/js/datatable.js?v=24"></script>
+<script src="/admin/js/phase1-enhancements.js?v=24"></script>
+<script src="/admin/js/filterBar.js?v=24"></script>
+<script src="/admin/js/filterConfigs.js?v=24"></script>
+<script src="/admin/js/cancel.js?v=24"></script>
+<script src="/admin/js/dashboard.js?v=24"></script>
+<script src="/admin/js/operator_dashboard_enhanced.js?v=24"></script>
+<script src="/admin/js/of.js?v=24"></script>
+<script src="/admin/js/materials.js?v=24"></script>
+<script src="/admin/js/inventory.js?v=24"></script>
+<script src="/admin/js/operators.js?v=24"></script>
+<script src="/admin/js/products.js?v=24"></script>
+<script src="/admin/js/clients.js?v=24"></script>
+<script src="/admin/js/bl.js?v=24"></script>
+<script src="/admin/js/achats.js?v=24"></script>
+<script src="/admin/js/dossier.js?v=24"></script>
+<script src="/admin/js/qualite.js?v=24"></script>
+<script src="/admin/js/nc.js?v=24"></script>
+<script src="/admin/js/machines.js?v=24"></script>
+<script src="/admin/js/maintenance.js?v=24"></script>
+<script src="/admin/js/planning.js?v=24"></script>
+<script src="/admin/js/fournisseurs.js?v=24"></script>
+<script src="/admin/js/tresorerie.js?v=24"></script>
+<script src="/admin/js/users.js?v=24"></script>
+<script src="/admin/js/operation_types.js?v=24"></script>
+<script src="/admin/js/settings.js?v=24"></script>
+<script src="/admin/js/reports.js?v=24"></script>
+<script src="/admin/js/activity-logs.js?v=24"></script>
+<script src="/admin/js/monitor.js?v=24"></script>
+<script src="/admin/js/notifications.js?v=24"></script>
+<script src="/admin/js/export.js?v=24"></script>
+<script src="/admin/js/calendar.js?v=24"></script>
+<script src="/admin/js/activity_enhanced.js?v=24"></script>
+<script src="/admin/js/operator_dashboard.js?v=24"></script>
+<script src="/admin/js/analytics.js?v=24"></script>
+<script src="/admin/js/filterSetup.js?v=24"></script>
 <script>
 window.pageLoaders = {
   dashboard:               loadDashboard,

@@ -990,7 +990,6 @@ async function loadTresorerieSettings() {
     const config = await api('/api/tresorerie/config');
     tresorerieState.config = config;
 
-    $('config-email').checked             = config.email_notification ?? true;
     $('config-app').checked               = config.app_notification ?? true;
     $('config-jours-soumission').value    = config.jours_avant_soumission ?? 3;
     $('config-jours-encaissement').value  = config.jours_avant_encaissement ?? 7;
@@ -1003,9 +1002,6 @@ async function loadTresorerieSettings() {
     try { loadTresorerieClients(); } catch(_) {}
     tresorerieNotifications.render();
 
-    // Reset test result
-    const r = $('tres-email-test-result');
-    if (r) r.textContent = '';
   } catch (e) {
     toast('Erreur config: ' + e.message, 'err');
   }
@@ -1191,7 +1187,7 @@ async function saveTresorerieConfig() {
     }
     
     const config = {
-      email_notification: $('config-email').checked,
+      email_notification: false,
       app_notification: $('config-app').checked,
       jours_avant_soumission: parseInt($('config-jours-soumission').value),
       jours_avant_encaissement: parseInt($('config-jours-encaissement').value),
