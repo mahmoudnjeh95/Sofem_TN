@@ -605,6 +605,10 @@
       <option value="RECEPTION">Réception</option>
     </select>
     <button class="btn btn-ghost" onclick="clearQualiteFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
+    <div style="margin-left:auto;display:flex;gap:2px">
+      <button id="cq-view-btn-cards"   onclick="setCQView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:4px 9px;cursor:pointer;color:#fff;font-size:13px">⊞</button>
+      <button id="cq-view-btn-compact" onclick="setCQView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:4px 9px;cursor:pointer;color:var(--muted);font-size:13px">☰</button>
+    </div>
   </div>
   <div class="kpi-grid" id="qualite-kpis"></div>
   <div class="card mt"><div id="qualite-table"></div></div>
@@ -636,6 +640,10 @@
       <option value="CLOTUREE">Clôturée</option>
     </select>
     <button class="btn btn-ghost" onclick="clearNCFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
+    <div style="margin-left:auto;display:flex;gap:2px">
+      <button id="nc-view-btn-cards"   onclick="setNCView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:4px 9px;cursor:pointer;color:#fff;font-size:13px">⊞</button>
+      <button id="nc-view-btn-compact" onclick="setNCView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:4px 9px;cursor:pointer;color:var(--muted);font-size:13px">☰</button>
+    </div>
   </div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
   <div class="sec"><div id="nc-table"></div></div>
@@ -2854,8 +2862,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/bl.js?v=32"></script>
 <script src="/admin/js/achats.js?v=32"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
-<script src="/admin/js/qualite.js?v=32"></script>
-<script src="/admin/js/nc.js?v=32"></script>
+<script src="/admin/js/qualite.js?v=33"></script>
+<script src="/admin/js/nc.js?v=33"></script>
 <script src="/admin/js/machines.js?v=32"></script>
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>

@@ -1,6 +1,51 @@
 // ── nc.js v6 ─────────────────────────────────────────────
-let _ncOFs = [];  // Store OFs for autocomplete
-let _ncOps = [];  // Store operators for dropdown
+let _ncOFs  = [];  // Store OFs for autocomplete
+let _ncOps  = [];  // Store operators for dropdown
+let _ncView = 'cards';
+
+function setNCView(view) {
+  _ncView = view;
+  const btnCards   = $('nc-view-btn-cards');
+  const btnCompact = $('nc-view-btn-compact');
+  if (btnCards) {
+    btnCards.style.background   = view === 'cards'   ? 'var(--red)' : 'var(--bg3)';
+    btnCards.style.color        = view === 'cards'   ? '#fff'       : 'var(--muted)';
+    btnCards.style.borderColor  = view === 'cards'   ? 'var(--red)' : 'var(--border)';
+  }
+  if (btnCompact) {
+    btnCompact.style.background  = view === 'compact' ? 'var(--red)' : 'var(--bg3)';
+    btnCompact.style.color       = view === 'compact' ? '#fff'       : 'var(--muted)';
+    btnCompact.style.borderColor = view === 'compact' ? 'var(--red)' : 'var(--border)';
+  }
+  applyNCFilters();
+}
+
+function ncCompactRow(n) {
+  const sMap  = { OUVERTE:'b-urgent', EN_COURS:'b-inprogress', CLOTUREE:'b-completed' };
+  const gIcon = { MINEURE:'🟡', MAJEURE:'🟠', CRITIQUE:'🔴' };
+  const desc  = (n.description||'').slice(0, 100) + ((n.description||'').length > 100 ? '…' : '');
+  return `<div style="display:flex;align-items:center;gap:.6rem;padding:.45rem .75rem;
+    background:var(--bg2);border:1px solid var(--border);border-radius:6px;
+    font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
+    <span class="cq-num" style="min-width:100px;font-size:11px;cursor:pointer"
+      onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">${n.nc_numero}</span>
+    <span style="min-width:90px;color:var(--muted)">OF: ${n.of_numero||'—'}</span>
+    <span style="min-width:100px;color:var(--text)">${n.type_defaut||'—'}</span>
+    <span style="min-width:80px">${gIcon[n.gravite]||''} ${n.gravite||'—'}</span>
+    <span style="flex:1;min-width:140px;color:var(--muted);font-size:10px" title="${(n.description||'').replace(/"/g,"'")}">${desc||'—'}</span>
+    <span style="min-width:100px;color:var(--muted);font-size:10px">${n.responsable_prenom ? n.responsable_prenom+' '+n.responsable_nom : '—'}</span>
+    <span class="badge ${sMap[n.statut]||'b-draft'}" style="font-size:8px">${(n.statut||'').replace('_',' ')}</span>
+    <div style="margin-left:auto;display:flex;gap:3px;align-items:center">
+      <select class="fbtn" style="padding:2px 5px;font-size:9px"
+        onchange="updateNCStatus(${n.id},this.value);this.value=''">
+        <option value="">▾</option>
+        <option value="OUVERTE">Ouverte</option>
+        <option value="EN_COURS">En Cours</option>
+        <option value="CLOTUREE">✓ Clôturée</option>
+      </select>
+    </div>
+  </div>`;
+}
 
 function _slaBadge(n) {
   if (!n) return '';
@@ -137,6 +182,10 @@ async function loadNC(queryString = '') {
     if ($('nc-table')) {
       if (!(ncs||[]).length) {
         $('nc-table').innerHTML = empty(6, 'Aucune non-conformité');
+      } else if (_ncView === 'compact') {
+        $('nc-table').innerHTML = `<div style="display:flex;flex-direction:column;gap:.4rem;padding:.5rem 0">
+          ${ncs.map(n => ncCompactRow(n)).join('')}
+        </div>`;
       } else {
         $('nc-table').innerHTML = `
           <div class="cq-cards">

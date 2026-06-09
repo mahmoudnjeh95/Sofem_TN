@@ -1,4 +1,60 @@
 // ── qualite.js v6 ────────────────────────────────────────
+let _cqView = 'cards';
+
+function setCQView(view) {
+  _cqView = view;
+  const btnCards   = $('cq-view-btn-cards');
+  const btnCompact = $('cq-view-btn-compact');
+  if (btnCards) {
+    btnCards.style.background   = view === 'cards'   ? 'var(--red)' : 'var(--bg3)';
+    btnCards.style.color        = view === 'cards'   ? '#fff'       : 'var(--muted)';
+    btnCards.style.borderColor  = view === 'cards'   ? 'var(--red)' : 'var(--border)';
+  }
+  if (btnCompact) {
+    btnCompact.style.background  = view === 'compact' ? 'var(--red)' : 'var(--bg3)';
+    btnCompact.style.color       = view === 'compact' ? '#fff'       : 'var(--muted)';
+    btnCompact.style.borderColor = view === 'compact' ? 'var(--red)' : 'var(--border)';
+  }
+  applyQualiteFilters();
+}
+
+function cqCompactRow(c) {
+  const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
+  const taux = c.quantite_controlée > 0 ? Math.round(c.quantite_conforme / c.quantite_controlée * 100) : 0;
+  const tauxClr = taux >= 90 ? 'var(--green)' : taux >= 70 ? '#f59e0b' : 'var(--red)';
+  return `<div style="display:flex;align-items:center;gap:.6rem;padding:.45rem .75rem;
+    background:var(--bg2);border:1px solid var(--border);border-radius:6px;
+    font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
+    <span class="cq-num" style="min-width:100px;font-size:11px;cursor:pointer"
+      onclick="viewCQHistory(${c.id},'${c.cq_numero}')">${c.cq_numero}</span>
+    <span style="min-width:90px;color:var(--muted)">OF: ${c.of_numero||'—'}</span>
+    <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${c.produit_nom||'—'}</span>
+    <span style="min-width:60px;color:var(--muted);font-size:10px">${(c.date_controle||'').slice(0,10)||'—'}</span>
+    <span style="min-width:55px;text-align:center">
+      <span style="font-size:10px;color:var(--muted)">Ctrl </span><strong>${c.quantite_controlée||0}</strong>
+    </span>
+    <span style="min-width:55px;text-align:center;color:var(--green)">
+      <span style="font-size:10px">OK </span><strong>${c.quantite_conforme||0}</strong>
+    </span>
+    <span style="min-width:55px;text-align:center;color:var(--red)">
+      <span style="font-size:10px">Rebut </span><strong>${c.quantite_rebut||0}</strong>
+    </span>
+    <span style="min-width:40px;text-align:center;color:${tauxClr};font-weight:700">${taux}%</span>
+    <span class="badge ${sMap[c.statut]||'b-draft'}" style="font-size:8px">${(c.statut||'').replace('_',' ')}</span>
+    <div style="margin-left:auto;display:flex;gap:3px;align-items:center">
+      <select class="fbtn" style="padding:2px 5px;font-size:9px"
+        onchange="updateCQStatus(${c.id},this.value);this.value=''">
+        <option value="">▾</option>
+        <option value="CONFORME">✓ Conforme</option>
+        <option value="NON_CONFORME">✗ Non Conforme</option>
+        <option value="EN_ATTENTE">⏳ En Attente</option>
+      </select>
+      ${c.statut === 'NON_CONFORME'
+        ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:var(--red)"
+             onclick="createNCFromCQ(${c.id},'${c.of_numero||''}','${c.cq_numero}')">+NC</button>` : ''}
+    </div>
+  </div>`;
+}
 
 function applyQualiteFilters() {
   const search = ($('cq-f-search')?.value || '').trim();
@@ -91,11 +147,15 @@ async function loadQualite(queryString = '') {
       $('cq-date').value = new Date().toISOString().split('T')[0];
     }
 
-    // Card grid view (more readable)
+    // Render based on current view mode
     const sMap = { CONFORME:'b-completed', NON_CONFORME:'b-urgent', EN_ATTENTE:'b-draft', EN_COURS:'b-inprogress' };
     const cards = filtered;
     if (!cards || cards.length === 0) {
       $('qualite-table').innerHTML = empty(6);
+    } else if (_cqView === 'compact') {
+      $('qualite-table').innerHTML = `<div style="display:flex;flex-direction:column;gap:.4rem;padding:.5rem 0">
+        ${cards.map(c => cqCompactRow(c)).join('')}
+      </div>`;
     } else {
       $('qualite-table').innerHTML = `
         <div class="cq-cards">
