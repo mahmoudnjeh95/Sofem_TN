@@ -388,7 +388,6 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
 
 
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])
-@log_delete(entity_type="USER")
 def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     old_user = q(db, "SELECT nom, prenom, role FROM users WHERE id=%s", (uid,), fetch_one=True)
     exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
