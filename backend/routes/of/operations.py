@@ -64,19 +64,35 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      user=Depends(require_any_role), db=Depends(get_db)):
     op = _get_op(db, of_id, op_id)
 
-    if user and user.get("role") == "OPERATOR":
+    role = user.get("role") if user else None
+
+    if role == "OPERATOR":
         operateur_id = user.get("operateur_id")
         if not operateur_id:
             raise HTTPException(403, "Opérateur non associé au compte")
         linked = q(db, "SELECT 1 FROM op_operateurs WHERE of_operation_id=%s AND operateur_id=%s LIMIT 1",
                    (op_id, operateur_id), fetch_one=True)
         if not linked:
-            raise HTTPException(403, "Accès refusé pour cette opération")
+            raise HTTPException(403, "Accès refusé — cette opération ne vous est pas assignée")
+
+        # Time-only edits (duree_reelle without statut change) are always allowed for own op
+        # For statut changes, enforce sequential rule
+        if data.statut == "IN_PROGRESS":
+            prev = q(db, """
+                SELECT id, statut FROM of_operations
+                WHERE of_id=%s AND ordre < %s
+                ORDER BY ordre DESC LIMIT 1
+            """, (of_id, op.get("ordre", 0)), fetch_one=True)
+            if prev and prev["statut"] not in ("IN_PROGRESS", "COMPLETED"):
+                raise HTTPException(409,
+                    "L'opération précédente doit être démarrée avant de démarrer celle-ci")
 
     fields, params = [], []
 
-    if data.operation_nom is not None: fields.append("nom=%s"); params.append(data.operation_nom)
-    if data.machine_id    is not None: fields.append("machine_id=%s");    params.append(data.machine_id)
+    if data.operation_nom is not None and role != "OPERATOR":
+        fields.append("nom=%s"); params.append(data.operation_nom)
+    if data.machine_id    is not None and role != "OPERATOR":
+        fields.append("machine_id=%s"); params.append(data.machine_id)
     if data.notes         is not None: fields.append("notes=%s");         params.append(data.notes)
     if data.duree_reelle  is not None: fields.append("duree_reelle=%s");  params.append(data.duree_reelle)
 

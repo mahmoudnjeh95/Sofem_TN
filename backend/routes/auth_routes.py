@@ -99,6 +99,23 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         operateur_id=matched.get("operateur_id"),
         mfa_verified=bool(matched.get("mfa_enabled")),
     )
+
+    # Auto-start shift on first login of the day
+    shift_started = False
+    try:
+        from routes.shifts import _ensure_table
+        from datetime import date
+        _ensure_table(db)
+        existing_shift = q(db,
+            "SELECT id FROM shifts WHERE user_id=%s AND date=%s",
+            (matched["id"], date.today()), fetch_one=True)
+        if not existing_shift:
+            exe(db, "INSERT INTO shifts (user_id, date) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (matched["id"], date.today()))
+            shift_started = True
+    except Exception as e:
+        logger.warning(f"Could not auto-start shift: {e}")
+
     return {
         "token": token,
         "role": matched["role"],
@@ -106,6 +123,7 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         "prenom": matched["prenom"],
         "operateur_id": matched.get("operateur_id"),
         "mfa_enabled": bool(matched.get("mfa_enabled")),
+        "shift_started": shift_started,
     }
 
 

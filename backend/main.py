@@ -47,6 +47,7 @@ from routes.fournisseurs import router as fournisseurs_router
 from routes.inventory   import router as inventory_router
 from routes.inventory_procurement import router as inventory_procurement_router
 from routes.analytics    import router as analytics_router
+from routes.shifts       import router as shifts_router
 from routes.notifications import router as notifications_router
 from routes.dossier      import router as dossier_router
 from routes.tresorerie   import router as tresorerie_router
@@ -210,6 +211,7 @@ app.include_router(fournisseurs_router)
 app.include_router(inventory_router)
 app.include_router(inventory_procurement_router)
 app.include_router(analytics_router)
+app.include_router(shifts_router)
 app.include_router(notifications_router)
 app.include_router(dossier_router)
 app.include_router(tresorerie_router)
