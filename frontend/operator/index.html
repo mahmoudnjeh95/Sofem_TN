@@ -545,6 +545,9 @@ let _shiftStart = null;
 let _shiftTimer = null;
 let _opTimers   = {};   // { opId: intervalId }
 let _opStartTs  = {};   // { opId: Date }
+let _pausedOps  = {};   // { opId: true } — client-side pause state
+let _pauseStartTs = {}; // { opId: timestamp ms }
+let _totalPausedMs = {}; // { opId: number ms }
 let _allMyOFs   = [];
 let _pingInterval = null;
 
@@ -637,6 +640,43 @@ function hidePinPad() {
   if (el) { el.style.opacity='0'; el.style.transition='opacity .3s'; setTimeout(()=>el.style.display='none',300); }
 }
 
+// ── AUTO-DETECT operateur_id by name if not set ──────────
+async function detectOperateurId() {
+  if (_operId || ['ADMIN','MANAGER'].includes(_role)) return;
+  try {
+    const opers = await api('/api/operateurs') || [];
+    const fn = (_prenom || '').toLowerCase().trim();
+    const ln = (_nom    || '').toLowerCase().trim();
+    const match = opers.find(o =>
+      (o.prenom||'').toLowerCase().trim() === fn &&
+      (o.nom   ||'').toLowerCase().trim() === ln
+    );
+    if (match) {
+      _operId = String(match.id);
+      localStorage.setItem('operateur_id', _operId);
+    }
+  } catch(e) { console.warn('detectOperateurId:', e.message); }
+}
+
+// ── PAUSE / RESUME ────────────────────────────────────────
+function pauseOp(opId) {
+  if (_pausedOps[opId]) return;
+  stopOpTimer(opId);
+  _pausedOps[opId]    = true;
+  _pauseStartTs[opId] = Date.now();
+  refreshAll();
+}
+
+function resumeOp(opId) {
+  if (!_pausedOps[opId]) return;
+  const paused = Date.now() - (_pauseStartTs[opId] || Date.now());
+  _totalPausedMs[opId] = (_totalPausedMs[opId] || 0) + paused;
+  delete _pausedOps[opId];
+  delete _pauseStartTs[opId];
+  if (_opStartTs[opId]) startOpTimer(opId, _opStartTs[opId]);
+  refreshAll();
+}
+
 // ── APP INIT ──────────────────────────────────────────────
 async function initApp() {
   hidePinPad();
@@ -659,6 +699,9 @@ async function initApp() {
 
   // Clock
   setInterval(updateClock, 1000); updateClock();
+
+  // Auto-detect operateur_id if not linked in users table
+  await detectOperateurId();
 
   // Start shift & heartbeat
   await initShift();
@@ -813,6 +856,14 @@ async function loadActiveTasks() {
     }
 
     el.innerHTML = html || '<div class="empty-state">Aucune tâche assignée</div>';
+
+    // Start live timers for active operations
+    active.forEach(op => {
+      if (op.debut && !_pausedOps[op.id]) {
+        if (!_opStartTs[op.id]) _opStartTs[op.id] = new Date(op.debut);
+        startOpTimer(op.id, _opStartTs[op.id]);
+      }
+    });
   } catch(e) { el.innerHTML = `<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
 }
 
@@ -870,8 +921,10 @@ function opTaskCard(op, state, ofs) {
         </div>
         <div style="display:flex;gap:.4rem;flex-wrap:wrap">
           ${state === 'pending' && !isBlocked && canAct ? `<button class="btn btn-warning btn-sm" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
-          ${state === 'active'  && canAct ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
-          ${state === 'active'  && canAct ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
+          ${state === 'active' && canAct && !_pausedOps[op.id] ? `<button class="btn btn-ghost btn-sm" onclick="pauseOp(${op.id})" style="border-color:rgba(245,158,11,0.4);color:var(--amber)">⏸ Pause</button>` : ''}
+          ${state === 'active' && canAct &&  _pausedOps[op.id] ? `<button class="btn btn-warning btn-sm" onclick="resumeOp(${op.id})">▶ Reprendre</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
           ${isBlocked && canAct ? `<button class="btn btn-ghost btn-sm" disabled>🔒 Bloqué</button>` : ''}
         </div>
       </div>
@@ -1041,8 +1094,9 @@ async function startOp(ofId, opId) {
 }
 
 async function completeOp(ofId, opId) {
+  const totalPaused = _totalPausedMs[opId] || 0;
   const elapsed = _opStartTs[opId]
-    ? Math.max(1, Math.round((Date.now()-_opStartTs[opId])/60000))
+    ? Math.max(1, Math.round((Date.now() - _opStartTs[opId] - totalPaused) / 60000))
     : null;
   try {
     await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', {
@@ -1051,6 +1105,9 @@ async function completeOp(ofId, opId) {
     });
     stopOpTimer(opId);
     delete _opStartTs[opId];
+    delete _pausedOps[opId];
+    delete _pauseStartTs[opId];
+    delete _totalPausedMs[opId];
     toast('✅ Opération terminée');
     refreshAll();
   } catch(e) { toast(e.message, 'err'); }
@@ -1091,11 +1148,12 @@ function startOpTimer(opId, startDate) {
 function updateOpTimer(opId) {
   const start = _opStartTs[opId];
   if (!start) return;
-  const secs = Math.floor((Date.now() - start) / 1000);
+  const totalPaused = _totalPausedMs[opId] || 0;
+  const secs = Math.max(0, Math.floor((Date.now() - start - totalPaused) / 1000));
   const h = String(Math.floor(secs/3600)).padStart(2,'0');
   const m = String(Math.floor((secs%3600)/60)).padStart(2,'0');
   const s = String(secs%60).padStart(2,'0');
-  const label = `⏱ ${h}:${m}:${s}`;
+  const label = _pausedOps[opId] ? `⏸ ${h}:${m}:${s} (pause)` : `⏱ ${h}:${m}:${s}`;
   document.querySelectorAll(`#op-timer-${opId}`).forEach(el => el.textContent = label);
 }
 
