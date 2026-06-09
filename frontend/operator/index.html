@@ -558,14 +558,26 @@ function toast(msg, type='ok') {
   setTimeout(() => el.classList.remove('show'), 4000);
 }
 
+function showPinPad() {
+  const el = $('pin-overlay');
+  if (el) { el.style.display = 'flex'; el.style.opacity = '1'; }
+}
+
 async function api(path, method='GET', body=null) {
   const opts = { method, headers:{ 'Content-Type':'application/json' } };
   if (_token) opts.headers['Authorization'] = `Bearer ${_token}`;
   if (body)   opts.body = JSON.stringify(body);
   const r = await fetch(API + path, opts);
+  if (r.status === 401) {
+    _token = null; _role = null;
+    localStorage.removeItem('token'); localStorage.removeItem('role');
+    showPinPad();
+    throw new Error('Session expirée — veuillez vous reconnecter');
+  }
   if (!r.ok) {
     const e = await r.json().catch(()=>({detail:r.statusText}));
-    throw new Error(e.detail || e.error || 'Erreur serveur');
+    const detail = e.detail;
+    throw new Error(typeof detail === 'string' ? detail : (detail?.message || e.error || 'Erreur serveur'));
   }
   return r.json();
 }
@@ -627,8 +639,7 @@ function hidePinPad() {
 
 // ── APP INIT ──────────────────────────────────────────────
 async function initApp() {
-  // If already logged in, skip PIN pad
-  if (_token && _role) hidePinPad();
+  hidePinPad();
 
   // Set user info
   const init = (_prenom?.[0]||'') + (_nom?.[0]||'');
@@ -808,10 +819,12 @@ async function loadActiveTasks() {
 }
 
 function isMyOp(op) {
-  if (!_operId) return false;
+  if (['ADMIN','MANAGER'].includes(_role)) return true;
+  if (!_operId) return true; // no operateur_id linked — trust server-side OF filter
   const myId = parseInt(_operId);
-  if (op.operateurs) return op.operateurs.some(o => o.id === myId);
-  return false;
+  if (isNaN(myId)) return true;
+  if (!op.operateurs || op.operateurs.length === 0) return true; // no assignment data → allow
+  return op.operateurs.some(o => o.id === myId);
 }
 
 function opTaskCard(op, state, ofs) {
@@ -861,25 +874,27 @@ function opTaskCard(op, state, ofs) {
 }
 
 async function loadMyOFsRaw() {
-  const isChef = ['ADMIN','MANAGER'].includes(_role);
-  const url    = isChef ? '/api/of?limit=200&statut=IN_PROGRESS' : '/api/of?limit=200';
-  const ofs    = await api(url) || [];
-  const myOFs  = isChef ? ofs : ofs.filter(of => {
-    if (of.statut === 'COMPLETED' || of.statut === 'CANCELLED') return false;
-    return true; // server-side filter by operations_ids not yet implemented
+  const ofs = await api('/api/of?limit=200') || [];
+
+  // Normalize batched operations to a consistent schema:
+  //   list endpoint returns: operation_nom, operateur_ids (CSV string), operateurs_noms (CSV string)
+  //   individual endpoint returns: nom, operateurs (array of objects)
+  // We normalise here so all downstream code uses .nom and .operateurs[]
+  ofs.forEach(of => {
+    (of.operations || []).forEach(op => {
+      if (!op.nom && op.operation_nom) op.nom = op.operation_nom;
+      if (!op.operateurs) {
+        const ids   = (op.operateur_ids   || '').split(',').filter(Boolean).map(Number);
+        const names = (op.operateurs_noms || '').split(', ').filter(Boolean);
+        op.operateurs = ids.map((id, i) => {
+          const parts = (names[i] || '').split(' ');
+          return { id, prenom: parts[0] || '', nom: parts.slice(1).join(' ') || '' };
+        });
+      }
+    });
   });
-  // Fetch operations for each OF
-  await Promise.all(myOFs.slice(0,30).map(async of => {
-    try { of.operations = await api(`/api/of/${of.id}/operations`); }
-    catch { of.operations = []; }
-  }));
-  // For operators, filter to OFs that have their ops
-  if (!isChef && _operId) {
-    return myOFs.filter(of =>
-      (of.operations||[]).some(op => (op.operateurs||[]).some(o=>o.id===parseInt(_operId)))
-    );
-  }
-  return myOFs;
+
+  return ofs.filter(of => of.statut !== 'COMPLETED' && of.statut !== 'CANCELLED');
 }
 
 // ── PIPELINE (Kanban) ─────────────────────────────────────
@@ -1315,9 +1330,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const dateEl = $('attendance-date');
   if (dateEl) dateEl.value = today;
 
-  if (_token && _role) {
-    // Already logged in — skip PIN pad
-    hidePinPad();
+  const validToken = _token && _token !== 'undefined' && _token !== 'null' && _role && _role !== 'undefined';
+  if (validToken) {
     initApp();
   }
   // else: PIN pad is shown by default
