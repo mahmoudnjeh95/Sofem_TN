@@ -1231,16 +1231,18 @@ async function loadStock() {
         <thead><tr><th>Matériau</th><th>Référence</th><th>Stock Actuel</th><th>Stock Min</th><th>État</th></tr></thead>
         <tbody>
           ${mats.map(m => {
-            const low  = m.quantite_stock <= (m.seuil_alerte||0);
-            const zero = m.quantite_stock <= 0;
+            const stock = m.stock_actuel ?? 0;
+            const min   = m.stock_minimum ?? 0;
+            const zero  = stock <= 0;
+            const low   = !zero && stock <= min;
             const stateBadge = zero ? '<span class="badge b-urgent">RUPTURE</span>'
                              : low  ? '<span class="badge b-active">FAIBLE</span>'
                              : '<span class="badge b-done">OK</span>';
             return `<tr>
               <td style="font-weight:500">${m.nom||'—'}</td>
-              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${m.reference||'—'}</td>
-              <td style="font-family:'IBM Plex Mono',monospace;${zero?'color:var(--red)':low?'color:var(--amber)':'color:var(--green)'}">${m.quantite_stock||0} ${m.unite||''}</td>
-              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${m.seuil_alerte||0} ${m.unite||''}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${m.reference||m.code||'—'}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;${zero?'color:var(--red)':low?'color:var(--amber)':'color:var(--green)'}">${stock} ${m.unite||''}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${min} ${m.unite||''}</td>
               <td>${stateBadge}</td>
             </tr>`;
           }).join('')}
