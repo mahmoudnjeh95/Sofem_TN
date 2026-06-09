@@ -26,7 +26,7 @@ def _ensure_table(db):
 def start_shift(user=Depends(require_any_role), db=Depends(get_db)):
     """Record first login of the day — idempotent."""
     _ensure_table(db)
-    uid  = user["id"]
+    uid  = int(user["sub"])
     today = date.today()
     existing = q(db,
         "SELECT id, start_time FROM shifts WHERE user_id=%s AND date=%s",
@@ -44,7 +44,7 @@ def start_shift(user=Depends(require_any_role), db=Depends(get_db)):
 def ping_shift(user=Depends(require_any_role), db=Depends(get_db)):
     """Heartbeat — update last_ping so we know the operator is still active."""
     _ensure_table(db)
-    uid   = user["id"]
+    uid   = int(user["sub"])
     today = date.today()
     exe(db, """
         UPDATE shifts SET last_ping = NOW()
@@ -57,7 +57,7 @@ def ping_shift(user=Depends(require_any_role), db=Depends(get_db)):
 def end_shift(user=Depends(require_any_role), db=Depends(get_db)):
     """Operator explicitly clocks out."""
     _ensure_table(db)
-    uid   = user["id"]
+    uid   = int(user["sub"])
     today = date.today()
     row = q(db,
         "UPDATE shifts SET end_time=NOW(), last_ping=NOW() WHERE user_id=%s AND date=%s AND end_time IS NULL RETURNING *",
@@ -71,7 +71,7 @@ def end_shift(user=Depends(require_any_role), db=Depends(get_db)):
 def get_today_shift(user=Depends(require_any_role), db=Depends(get_db)):
     """Get current user's shift for today."""
     _ensure_table(db)
-    uid   = user["id"]
+    uid   = int(user["sub"])
     today = date.today()
     row = q(db,
         "SELECT * FROM shifts WHERE user_id=%s AND date=%s",
@@ -138,7 +138,7 @@ def get_shift_history(
 ):
     """Current user's shift history for the last N days."""
     _ensure_table(db)
-    uid = user["id"]
+    uid = int(user["sub"])
     since = date.today() - timedelta(days=days)
     rows = q(db, """
         SELECT
