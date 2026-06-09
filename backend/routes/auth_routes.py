@@ -91,12 +91,28 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         if not mfa_ok:
             raise HTTPException(401, "Code MFA invalide")
 
+    # If OPERATOR but operateur_id not linked, resolve by name from operateurs table
+    operateur_id = matched.get("operateur_id")
+    if matched["role"] == "OPERATOR" and not operateur_id:
+        try:
+            oper = q(db,
+                "SELECT id FROM operateurs WHERE LOWER(prenom)=%s AND LOWER(nom)=%s AND actif=TRUE LIMIT 1",
+                (matched["prenom"].lower().strip(), matched["nom"].lower().strip()),
+                fetch_one=True)
+            if oper:
+                operateur_id = oper["id"]
+                exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s",
+                    (operateur_id, matched["id"]))
+                logger.info(f"Auto-linked operateur_id={operateur_id} to user {matched['id']}")
+        except Exception as e:
+            logger.warning(f"Could not auto-resolve operateur_id: {e}")
+
     token = create_token(
         user_id=matched["id"],
         role=matched["role"],
         nom=matched["nom"],
         prenom=matched["prenom"],
-        operateur_id=matched.get("operateur_id"),
+        operateur_id=operateur_id,
         mfa_verified=bool(matched.get("mfa_enabled")),
     )
 
@@ -121,7 +137,7 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         "role": matched["role"],
         "nom": matched["nom"],
         "prenom": matched["prenom"],
-        "operateur_id": matched.get("operateur_id"),
+        "operateur_id": operateur_id,
         "mfa_enabled": bool(matched.get("mfa_enabled")),
         "shift_started": shift_started,
     }
