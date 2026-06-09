@@ -35,10 +35,24 @@ def get_all_settings(db) -> dict:
 def _seed_defaults(db):
     """Ensure new settings exist (idempotent)."""
     defaults = [
-        ("produit_code_mode", "AUTO", "select", "Produits",
-         "Codification produit: AUTO (SOFEM-XXX) ou MANUAL (saisie libre)"),
-        ("da_approval_threshold", "0", "number", "Achats",
-         "Seuil montant DA (DT) — au-dessus, seul ADMIN/DIRECTION peut approuver. 0 = désactivé."),
+        # Produits
+        ("produit_code_mode",      "AUTO",        "select", "Produits",       "Codification produit: AUTO (SOFEM-XXX) ou MANUAL"),
+        # Accès
+        ("da_approval_threshold",  "0",           "number", "Acces",          "Seuil approbation DA — legacy key"),
+        ("da_auto_approve_seuil",  "0",           "number", "Acces",          "Auto-approuver DA sous X TND (0=désactivé)"),
+        # Numérotation
+        ("bc_numero_format",       "BC-{YYYY}-{NNN}", "text", "Numerotation", "Format numéro BC"),
+        ("fa_numero_format",       "FA-{YYYY}-{NNN}", "text", "Numerotation", "Format numéro Facture"),
+        ("bl_numero_format",       "BL-{YYYY}-{NNN}", "text", "Numerotation", "Format numéro BL"),
+        ("of_numero_format",       "OF-{YYYY}-{NNN}", "text", "Numerotation", "Format numéro OF"),
+        ("da_numero_format",       "DA-{YYYY}-{NNN}", "text", "Numerotation", "Format numéro DA"),
+        # Planification usine
+        ("usine_heure_debut",      "08:00",       "text",   "Planification",  "Heure début usine"),
+        ("usine_heure_fin",        "17:00",       "text",   "Planification",  "Heure fin usine"),
+        ("usine_nb_shifts",        "1",           "number", "Planification",  "Nombre de shifts par jour"),
+        ("usine_duree_pause_min",  "60",          "number", "Planification",  "Durée pauses totales (minutes/jour)"),
+        ("capacite_journaliere_h", "8",           "number", "Planification",  "Capacité journalière (heures)"),
+        ("usine_jours_travail",    "1,2,3,4,5",   "text",   "Planification",  "Jours ouvrés (1=Lun … 7=Dim)"),
     ]
     for cle, valeur, typ, groupe, description in defaults:
         exe(db, """
@@ -99,6 +113,37 @@ def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db)):
             ON CONFLICT (cle) DO UPDATE SET valeur = %s, updated_at = CURRENT_TIMESTAMP
         """, (cle, str_val, str_val))
     return {"message": f"{len(data.settings)} paramètre(s) mis à jour"}
+
+
+@router.get("/info", dependencies=[Depends(require_admin)])
+def system_info(db=Depends(get_db)):
+    """System information: DB size, table counts, last activity."""
+    import logging as _log
+    _lg = _log.getLogger("sofem-settings")
+
+    size = "N/A"
+    try:
+        row = q(db, "SELECT pg_size_pretty(pg_database_size(current_database())) AS s", fetch_one=True)
+        if row: size = row["s"]
+    except Exception as e:
+        _lg.warning(f"DB size query: {e}")
+
+    counts: Dict[str, Any] = {}
+    for tbl, key in [("users","users"), ("ofs","ofs"), ("bons_commande","bcs"),
+                     ("materiaux","materiaux"), ("activity_log","logs")]:
+        try:
+            row = q(db, f"SELECT COUNT(*) AS c FROM {tbl}", fetch_one=True)
+            counts[key] = int(row["c"]) if row else 0
+        except:
+            counts[key] = 0
+
+    last_activity = None
+    try:
+        row = q(db, "SELECT created_at FROM activity_log ORDER BY created_at DESC LIMIT 1", fetch_one=True)
+        if row: last_activity = str(row["created_at"])
+    except: pass
+
+    return {"version": "6.0.0", "db_size": size, "counts": counts, "last_activity": last_activity}
 
 
 @router.put("/{cle}", dependencies=[Depends(require_admin)])
