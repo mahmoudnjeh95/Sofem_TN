@@ -207,26 +207,52 @@
       <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">✓</span>Approuvé<span class="fbtn-badge" data-status="APPROVED">0</span></button>
       <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">✓✓</span>Terminé<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
       <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">🔴</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
+      <!-- Priorité quick-filter -->
+      <div style="display:flex;gap:2px;padding-left:8px;margin-left:2px;border-left:1px solid var(--border)">
+        <button class="fbtn" id="prio-btn-HAUTE"    onclick="filterOFPrio(this,'HAUTE')"   title="Priorité Haute">🔶 Haute</button>
+        <button class="fbtn" id="prio-btn-URGENTE"  onclick="filterOFPrio(this,'URGENTE')" title="Priorité Urgente">🚨 Urgente</button>
+      </div>
       <select id="filter-client" class="fbtn" style="font-size:11px;padding:.4rem .6rem;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;outline:none;transition:border-color .15s;cursor:pointer;max-width:180px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <option value="">— Client: Tous —</option>
       </select>
       <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
         <input id="search-of" class="filter-input" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
-          style="width:260px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <input id="search-date" type="date" oninput="searchOF()"
+          style="width:240px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+        <input id="search-date" type="date" oninput="searchOF()" title="Filtrer par date d'échéance"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="clearSearch()">✕</button>
+        <!-- Sort dropdown -->
+        <select id="of-sort" onchange="sortAndRender()"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;cursor:pointer;transition:border-color .15s"
+          onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+          <option value="">— Trier —</option>
+          <option value="created_desc">Créé (récent)</option>
+          <option value="created_asc">Créé (ancien)</option>
+          <option value="echeance_asc">Échéance (proche)</option>
+          <option value="echeance_desc">Échéance (lointain)</option>
+          <option value="client_asc">Client A→Z</option>
+          <option value="priorite">Priorité</option>
+        </select>
+        <button class="fbtn" style="padding:2px 6px;font-size:9px" title="Effacer recherche" onclick="clearSearch()">✕</button>
       </div>
     </div>
-    <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <span id="search-count">—</span>
-      <div style="display:flex;gap:.5rem;align-items:center">
+    <!-- Sub-bar: count + batch actions + export -->
+    <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:.6rem">
+        <span id="search-count">—</span>
+        <!-- Active-filter reset chip -->
+        <span id="of-filter-chip" style="display:none;background:rgba(212,43,43,.15);border:1px solid rgba(212,43,43,.4);border-radius:20px;padding:2px 10px;font-size:9px;color:var(--red);cursor:pointer" onclick="resetAllOFFilters()" title="Réinitialiser tous les filtres">
+          Filtres actifs — ✕ Réinitialiser
+        </span>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
         <span style="color:var(--muted)">Sélectionner OFs terminés pour facture groupée :</span>
         <button class="btn btn-ghost btn-sm" style="color:var(--blue)" onclick="selectAllCompleted()">✓ Sélectionner terminés</button>
         <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">📄 Facture Groupée</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="exportOFsCSV()" title="Exporter la liste filtrée en CSV">⬇️ CSV</button>
       </div>
     </div>
+    <!-- Column header bar + view toggle -->
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.35rem 1.25rem .25rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
         <span>✓ Sélection</span>
@@ -236,7 +262,11 @@
         <span>Qté</span>
         <span>Statut</span>
       </div>
-      <div style="color:var(--accent)">Vue cartes lisible</div>
+      <!-- View toggle: cards / compact -->
+      <div style="display:flex;gap:2px">
+        <button id="of-view-btn-cards"   onclick="setOFView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:3px 8px;cursor:pointer;color:#fff;font-size:12px">⊞</button>
+        <button id="of-view-btn-compact" onclick="setOFView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:3px 8px;cursor:pointer;color:var(--muted);font-size:12px">☰</button>
+      </div>
     </div>
     <div id="orders-tb" style="display:grid;gap:1.15rem;padding:1.15rem 1.25rem 1.35rem 1.25rem"></div>
   </div>
@@ -2815,7 +2845,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/cancel.js?v=32"></script>
 <script src="/admin/js/dashboard.js?v=32"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js?v=32"></script>
-<script src="/admin/js/of.js?v=33"></script>
+<script src="/admin/js/of.js?v=34"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=32"></script>
 <script src="/admin/js/operators.js?v=32"></script>
