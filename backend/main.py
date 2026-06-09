@@ -1,14 +1,44 @@
 """SOFEM MES v6.0 — Main Entry Point"""
 
-import os, logging
+import os, sys, logging
 from pathlib import Path
 from fastapi import FastAPI
+
+# Desktop: --init-db flag → bootstrap local database then exit
+if "--init-db" in sys.argv:
+    import psycopg2
+    from psycopg2 import sql as pgsql
+    db_url  = os.environ.get("DATABASE_URL", "postgresql://postgres:sofem123@localhost:5432/sofem_mes")
+    # Parse the DB name from the URL to create it via the postgres superDB
+    try:
+        import urllib.parse as _up
+        _parsed   = _up.urlparse(db_url)
+        _db_name  = _parsed.path.lstrip("/") or "sofem_mes"
+        _pg_url   = db_url.replace(_parsed.path, "/postgres")
+        conn = psycopg2.connect(_pg_url, connect_timeout=5)
+        conn.autocommit = True
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (_db_name,))
+        if not cur.fetchone():
+            cur.execute(pgsql.SQL("CREATE DATABASE {}").format(pgsql.Identifier(_db_name)))
+            print(f"✅ Database '{_db_name}' created.")
+        else:
+            print(f"ℹ️  Database '{_db_name}' already exists.")
+        cur.close()
+        conn.close()
+        print("✅ Database initialisation complete.")
+    except Exception as _e:
+        print(f"⚠️  DB init warning (may be fine if DB already exists): {_e}")
+    sys.exit(0)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
-# PostgreSQL 14 driver (Neon compatible)
-from database_postgres import init_postgres as init_db
+# Use local driver when running as desktop app (SOFEM_LOCAL=1)
+if os.environ.get("SOFEM_LOCAL") == "1":
+    from database_local import init_postgres as init_db
+else:
+    from database_postgres import init_postgres as init_db
 # ── OF module
 from routes.of.of         import router as of_router
 from routes.of.operations import router as of_ops_router
@@ -67,8 +97,9 @@ app = FastAPI(title="SOFEM MES API v6.0", version="6.0.0",
               description="Manufacturing Execution System — SOFEM Sfax · SMARTMOVE")
 
 # ── Security Middleware ────────────────────────────────────
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("ALLOWED_HOSTS", 
-    "localhost,127.0.0.1,sofem-tn.onrender.com").split(","))
+_trusted_hosts = ["localhost", "127.0.0.1"] if os.environ.get("SOFEM_LOCAL") == "1" else \
+    os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,sofem-tn.onrender.com").split(",")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts)
 
 app.add_middleware(CORSMiddleware, 
                    allow_origins=ALLOWED_ORIGINS,
