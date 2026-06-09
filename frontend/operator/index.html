@@ -814,23 +814,24 @@ async function loadActiveTasks() {
     const ofs = await loadMyOFsRaw();
     _allMyOFs = ofs;
 
-    const allOps   = ofs.flatMap(of => (of.operations||[]).map(op=>({...op, of_numero:of.numero, of_id:of.id, produit_nom:of.produit_nom})));
-    const active   = allOps.filter(o => o.statut === 'IN_PROGRESS');
-    const pending  = allOps.filter(o => o.statut === 'PENDING');
-    const done     = allOps.filter(o => o.statut === 'COMPLETED');
-    const isChef   = ['ADMIN','MANAGER'].includes(_role);
+    const allOps  = ofs.flatMap(of => (of.operations||[]).map(op=>({...op, of_numero:of.numero, of_id:of.id, produit_nom:of.produit_nom})));
+    const isChef  = ['ADMIN','MANAGER'].includes(_role);
+
+    // For KPIs and display: only count / show own operations
+    const myOps   = isChef ? allOps : allOps.filter(o => isMyOp(o));
+    const active  = myOps.filter(o => o.statut === 'IN_PROGRESS');
+    const pending = myOps.filter(o => o.statut === 'PENDING');
+    const done    = myOps.filter(o => o.statut === 'COMPLETED');
 
     $('k-active').textContent  = active.length;
     $('k-done').textContent    = done.length;
     $('k-pending').textContent = pending.length;
-    const total = allOps.length;
-    $('k-perf').textContent = total > 0 ? Math.round(done.length/total*100)+'%' : '—';
+    $('k-perf').textContent    = myOps.length > 0 ? Math.round(done.length/myOps.length*100)+'%' : '—';
 
     const todoBadge = $('nav-badge-tasks');
     if (todoBadge) {
-      const myActive = isChef ? active.length : active.filter(o=>isMyOp(o)).length;
-      todoBadge.textContent = myActive;
-      todoBadge.style.display = myActive > 0 ? 'flex' : 'none';
+      todoBadge.textContent = active.length;
+      todoBadge.style.display = active.length > 0 ? 'flex' : 'none';
     }
 
     const greeting = $('tasks-greeting');
@@ -845,19 +846,17 @@ async function loadActiveTasks() {
 
     if (active.length) {
       html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--amber);margin-bottom:.5rem">⚡ En cours (${active.length})</div>`;
-      // Show all active ops — buttons gated inside opTaskCard by isMyOp()
       active.forEach(op => { html += opTaskCard(op, 'active', ofs); });
     }
 
     if (pending.length) {
       html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:.75rem 0 .5rem">⏳ À démarrer (${pending.length})</div>`;
-      // Show all pending ops so the operator can see what is blocking their own ops
       pending.forEach(op => { html += opTaskCard(op, 'pending', ofs); });
     }
 
     el.innerHTML = html || '<div class="empty-state">Aucune tâche assignée</div>';
 
-    // Start live timers for active operations
+    // Start live timers for own active operations
     active.forEach(op => {
       if (op.debut && !_pausedOps[op.id]) {
         if (!_opStartTs[op.id]) _opStartTs[op.id] = new Date(op.debut);
@@ -1070,12 +1069,14 @@ function renderOFCard(of) {
           const sc = s==='COMPLETED'?'b-done':s==='IN_PROGRESS'?'b-active':'b-todo';
           const isChef = ['ADMIN','MANAGER'].includes(_role);
           const isMine = isMyOp(op) || isChef;
+          const opNm = (op.nom||'').replace(/'/g,"\\'");
           return `<div style="display:flex;align-items:center;gap:.5rem;padding:4px 6px;background:var(--bg3);border-radius:5px">
             <span class="badge ${sc}" style="min-width:65px;justify-content:center">${s==='COMPLETED'?'✓ FAIT':s==='IN_PROGRESS'?'EN COURS':'ATTENTE'}</span>
             <span style="font-size:12px;flex:1">${op.nom||'—'}</span>
             ${op.duree_reelle ? `<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${op.duree_reelle}mn</span>` : ''}
-            ${s==='PENDING' && isMine ? `<button class="btn btn-warning btn-xs" onclick="startOp(${of.id},${op.id})">▶</button>` : ''}
+            ${s==='PENDING'     && isMine ? `<button class="btn btn-warning btn-xs" onclick="startOp(${of.id},${op.id})">▶</button>` : ''}
             ${s==='IN_PROGRESS' && isMine ? `<button class="btn btn-success btn-xs" onclick="completeOp(${of.id},${op.id})">✓</button>` : ''}
+            ${s==='COMPLETED'   && isMine ? `<button class="btn btn-ghost btn-xs" onclick="openOpTimeModal(${of.id},${op.id},'${opNm}')" style="border-color:rgba(76,139,245,0.4);color:var(--blue)">✏ Modifier</button>` : ''}
           </div>`;
         }).join('')}
       </div>
