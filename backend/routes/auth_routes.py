@@ -417,36 +417,41 @@ def list_activity_logs(
     - /activity-logs?entity_type=USER&action=UPDATE
     """
     limit = min(limit, 500)  # Cap at 500
-    
+
+    # Return empty result if activity_log table doesn't exist yet
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    if not tbl or tbl.get("t") is None:
+        return {"total": 0, "offset": offset, "limit": limit, "rows": [], "has_more": False}
+
     # Build WHERE clause dynamically
     where_clauses = []
     params = []
-    
+
     # Time filter
     where_clauses.append("a.created_at > NOW() - INTERVAL '%s hours'")
     params.append(hours)
-    
+
     if entity_type:
         where_clauses.append("a.entity_type = %s")
         params.append(entity_type)
-    
+
     if action:
         where_clauses.append("a.action = %s")
         params.append(action)
-    
+
     if user_id:
         where_clauses.append("a.user_id = %s")
         params.append(user_id)
-    
+
     where_clause = " AND ".join(where_clauses)
-    
+
     # Get total count
     count_query = f"SELECT COUNT(*) as cnt FROM activity_log a WHERE {where_clause}"
     total = q(db, count_query, params, fetch_one=True)["cnt"]
-    
+
     # Get paginated results
     rows = q(db, f"""
-        SELECT 
+        SELECT
             a.id, a.action, a.entity_type, a.entity_id, a.document_numero,
             a.user_id, a.user_nom, a.old_value, a.new_value, a.changes_summary,
             a.created_at,
@@ -457,7 +462,7 @@ def list_activity_logs(
         ORDER BY a.created_at DESC
         LIMIT %s OFFSET %s
     """, params + [limit, offset])
-    
+
     return serialize({
         "total": total,
         "offset": offset,
@@ -470,8 +475,12 @@ def list_activity_logs(
 @router.get("/activity-logs/stats", dependencies=[Depends(require_admin)])
 def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
     """Get activity statistics for the last N hours"""
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    if not tbl or tbl.get("t") is None:
+        return {"by_action_type": [], "top_active_users": []}
+
     stats = q(db, """
-        SELECT 
+        SELECT
             action, entity_type,
             COUNT(*) as count
         FROM activity_log
@@ -479,10 +488,9 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         GROUP BY action, entity_type
         ORDER BY action, entity_type
     """ % hours)
-    
-    # Also get top users by activity
+
     top_users = q(db, """
-        SELECT 
+        SELECT
             user_nom, COUNT(*) as activity_count
         FROM activity_log
         WHERE created_at > NOW() - INTERVAL '%s hours' AND user_id IS NOT NULL
@@ -490,7 +498,7 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         ORDER BY activity_count DESC
         LIMIT 10
     """ % hours)
-    
+
     return serialize({
         "by_action_type": stats,
         "top_active_users": top_users
