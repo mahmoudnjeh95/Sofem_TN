@@ -69,6 +69,20 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
     if role == "OPERATOR":
         operateur_id = user.get("operateur_id")
         if not operateur_id:
+            # JWT pre-dates the auto-link fix — resolve from DB in real time
+            user_id = int(user["sub"])
+            user_row = q(db, "SELECT operateur_id, prenom, nom FROM users WHERE id=%s",
+                         (user_id,), fetch_one=True)
+            operateur_id = user_row.get("operateur_id") if user_row else None
+            if not operateur_id and user_row:
+                oper = q(db,
+                    "SELECT id FROM operateurs WHERE LOWER(prenom)=%s AND LOWER(nom)=%s AND actif=TRUE LIMIT 1",
+                    (user_row["prenom"].lower().strip(), user_row["nom"].lower().strip()),
+                    fetch_one=True)
+                if oper:
+                    operateur_id = oper["id"]
+                    exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s", (operateur_id, user_id))
+        if not operateur_id:
             raise HTTPException(403, "Opérateur non associé au compte")
         linked = q(db, "SELECT 1 FROM op_operateurs WHERE of_operation_id=%s AND operateur_id=%s LIMIT 1",
                    (op_id, operateur_id), fetch_one=True)
