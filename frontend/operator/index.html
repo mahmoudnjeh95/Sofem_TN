@@ -802,16 +802,14 @@ async function loadActiveTasks() {
 
     if (active.length) {
       html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--amber);margin-bottom:.5rem">⚡ En cours (${active.length})</div>`;
-      active.forEach(op => {
-        if (!isChef && !isMyOp(op)) return;
-        html += opTaskCard(op, 'active', ofs);
-      });
+      // Show all active ops — buttons gated inside opTaskCard by isMyOp()
+      active.forEach(op => { html += opTaskCard(op, 'active', ofs); });
     }
 
-    const myPending = isChef ? pending : pending.filter(o=>isMyOp(o));
-    if (myPending.length) {
-      html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:.75rem 0 .5rem">⏳ À démarrer (${myPending.length})</div>`;
-      myPending.forEach(op => { html += opTaskCard(op, 'pending', ofs) });
+    if (pending.length) {
+      html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:.75rem 0 .5rem">⏳ À démarrer (${pending.length})</div>`;
+      // Show all pending ops so the operator can see what is blocking their own ops
+      pending.forEach(op => { html += opTaskCard(op, 'pending', ofs); });
     }
 
     el.innerHTML = html || '<div class="empty-state">Aucune tâche assignée</div>';
@@ -820,10 +818,10 @@ async function loadActiveTasks() {
 
 function isMyOp(op) {
   if (['ADMIN','MANAGER'].includes(_role)) return true;
-  if (!_operId) return true; // no operateur_id linked — trust server-side OF filter
+  if (!_operId) return false;
   const myId = parseInt(_operId);
-  if (isNaN(myId)) return true;
-  if (!op.operateurs || op.operateurs.length === 0) return true; // no assignment data → allow
+  if (isNaN(myId)) return false;
+  if (!op.operateurs || op.operateurs.length === 0) return false;
   return op.operateurs.some(o => o.id === myId);
 }
 
@@ -839,12 +837,19 @@ function opTaskCard(op, state, ofs) {
   const prevOp    = idx > 0 ? allOps[idx-1] : null;
   const isBlocked = !isChef && state === 'pending' && prevOp && !['IN_PROGRESS','COMPLETED'].includes(prevOp.statut);
 
+  const canAct   = isChef || isMyOp(op);
   const opNomSafe = (op.nom||'').replace(/'/g,"\\'");
   const timerHtml = state === 'active' && op.debut
     ? `<div class="op-timer" id="op-timer-${op.id}">⏱ …</div>`
     : '';
 
-  return `<div class="of-card ${prioClass}" style="margin-bottom:.6rem">
+  // For non-own ops: show who it belongs to but no action buttons
+  const assigneeLabel = (op.operateurs||[]).map(o=>`${o.prenom} ${o.nom}`.trim()).join(', ') || '—';
+  const notMineNote = !canAct
+    ? `<div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:'IBM Plex Mono',monospace">→ opération de ${assigneeLabel}</div>`
+    : '';
+
+  return `<div class="of-card ${prioClass}" style="margin-bottom:.6rem;${!canAct?'opacity:.7':''}">
     <div class="of-card-head">
       <span class="of-num">${op.of_numero||'—'}</span>
       <span class="of-prod">${op.produit_nom||'—'}</span>
@@ -856,17 +861,18 @@ function opTaskCard(op, state, ofs) {
         <div>
           <div style="font-size:14px;font-weight:600">${op.nom||'—'}</div>
           <div style="font-size:10px;color:var(--muted);margin-top:2px;font-family:'IBM Plex Mono',monospace">
-            ${op.operateurs?.map(o=>`${o.prenom} ${o.nom}`).join(', ')||'—'}
+            ${assigneeLabel}
             ${op.machine_nom ? ` · 🔧 ${op.machine_nom}` : ''}
           </div>
           ${timerHtml}
-          ${isBlocked ? `<div style="font-size:10px;color:var(--amber);margin-top:4px">⚠ Attend: ${prevOp.nom}</div>` : ''}
+          ${isBlocked && canAct ? `<div style="font-size:10px;color:var(--amber);margin-top:4px">⚠ Attend: ${prevOp.nom}</div>` : ''}
+          ${notMineNote}
         </div>
         <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-          ${state === 'pending' && !isBlocked ? `<button class="btn btn-warning btn-sm" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
-          ${state === 'active'  ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
-          ${state === 'active' && (isChef || isMyOp(op)) ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
-          ${isBlocked ? `<button class="btn btn-ghost btn-sm" disabled title="Opération précédente pas encore démarrée">🔒 Bloqué</button>` : ''}
+          ${state === 'pending' && !isBlocked && canAct ? `<button class="btn btn-warning btn-sm" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
+          ${state === 'active'  && canAct ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
+          ${state === 'active'  && canAct ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
+          ${isBlocked && canAct ? `<button class="btn btn-ghost btn-sm" disabled>🔒 Bloqué</button>` : ''}
         </div>
       </div>
     </div>
@@ -956,8 +962,9 @@ function openOpCard(ofId, opId) {
   const of  = _allMyOFs.find(o=>o.id===ofId);
   const op  = (of?.operations||[]).find(o=>o.id===opId);
   if (!op || !of) return;
-  const st  = op.statut;
-  const isChef = ['ADMIN','MANAGER'].includes(_role);
+  const st     = op.statut;
+  const canAct = ['ADMIN','MANAGER'].includes(_role) || isMyOp(op);
+  if (!canAct) { toast('Cette opération ne vous est pas assignée', 'err'); return; }
   if (st === 'PENDING') { if (confirm(`Démarrer "${op.nom}" ?`)) startOp(ofId, opId); }
   else if (st === 'IN_PROGRESS') {
     if (confirm(`Terminer "${op.nom}" ?`)) completeOp(ofId, opId);
