@@ -264,14 +264,26 @@ def list_roles():
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 def list_users(db=Depends(get_db)):
-    return serialize(q(db, """
-        SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
-               u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
-               (SELECT a.created_at FROM activity_log a
-                WHERE a.user_id = u.id AND a.action = 'LOGIN'
-                ORDER BY a.created_at DESC LIMIT 1) AS last_login
-        FROM users u ORDER BY u.role, u.nom
-    """))
+    # Guard against databases that haven't run the activity_log migration yet
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    has_log = tbl and tbl.get("t") is not None
+    if has_log:
+        sql = """
+            SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   (SELECT a.created_at FROM activity_log a
+                    WHERE a.user_id = u.id AND a.action = 'LOGIN'
+                    ORDER BY a.created_at DESC LIMIT 1) AS last_login
+            FROM users u ORDER BY u.role, u.nom
+        """
+    else:
+        sql = """
+            SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   NULL AS last_login
+            FROM users u ORDER BY u.role, u.nom
+        """
+    return serialize(q(db, sql))
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
