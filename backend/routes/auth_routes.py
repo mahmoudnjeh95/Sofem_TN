@@ -6,6 +6,7 @@ import logging
 import os
 import json
 import secrets
+import psycopg2
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from database import get_db, q, exe, serialize, log_activity
@@ -419,22 +420,36 @@ def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), reque
         if admin_count <= 1:
             raise HTTPException(400, "Impossible de supprimer le dernier administrateur")
 
-    exe(db, "DELETE FROM users WHERE id=%s", (uid,))
+    hard_deleted = False
+    try:
+        exe(db, "DELETE FROM users WHERE id=%s", (uid,))
+        hard_deleted = True
+    except psycopg2.errors.ForeignKeyViolation:
+        # User is referenced by other records — soft delete instead
+        db.rollback()
+        exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
 
     try:
         admin_id = user.get("id") if user else None
         admin_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
+        summary = (
+            f"Utilisateur {old_user.get('nom')} supprimé définitivement"
+            if hard_deleted
+            else f"Utilisateur {old_user.get('nom')} désactivé (référencé par d'autres données)"
+        )
         log_activity(
             db, "DELETE", "USER", uid, old_user.get("nom"),
             admin_id, admin_nom,
             old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role")},
-            new_value=None,
-            changes_summary=f"Utilisateur {old_user.get('nom')} supprimé définitivement"
+            new_value=None if hard_deleted else {"actif": False},
+            changes_summary=summary
         )
     except Exception as log_err:
         print(f"⚠️  [Auth] Failed to log user deletion: {log_err}")
 
-    return {"message": "Utilisateur supprimé"}
+    if hard_deleted:
+        return {"message": "Utilisateur supprimé définitivement"}
+    return {"message": "Utilisateur désactivé (lié à des données existantes, suppression physique impossible)", "soft_deleted": True}
 
 
 # ════════════════════════════════════════════════════════════════════
