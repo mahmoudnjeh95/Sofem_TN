@@ -406,25 +406,35 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])
 def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     old_user = q(db, "SELECT nom, prenom, role FROM users WHERE id=%s", (uid,), fetch_one=True)
-    exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
-    
-    # Log the activity
+    if not old_user:
+        raise HTTPException(404, "Utilisateur non trouvé")
+
+    # Cannot delete yourself
+    if user.get("id") == uid:
+        raise HTTPException(400, "Vous ne pouvez pas supprimer votre propre compte")
+
+    # Cannot delete the last admin
+    if old_user.get("role") == "ADMIN":
+        admin_count = q(db, "SELECT COUNT(*) as c FROM users WHERE role='ADMIN' AND actif=TRUE", fetch_one=True)["c"]
+        if admin_count <= 1:
+            raise HTTPException(400, "Impossible de supprimer le dernier administrateur")
+
+    exe(db, "DELETE FROM users WHERE id=%s", (uid,))
+
     try:
         admin_id = user.get("id") if user else None
         admin_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
-        
         log_activity(
-            db, "DELETE", "USER", uid, old_user.get("nom") if old_user else "Unknown",
+            db, "DELETE", "USER", uid, old_user.get("nom"),
             admin_id, admin_nom,
-            old_value={"actif": True},
-            new_value={"actif": False},
-            changes_summary=f"Utilisateur {old_user.get('nom') if old_user else 'inconnu'} désactivé"
+            old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role")},
+            new_value=None,
+            changes_summary=f"Utilisateur {old_user.get('nom')} supprimé définitivement"
         )
-        print(f"✓ [Auth] Activity logged for user deletion: uid={uid}")
     except Exception as log_err:
         print(f"⚠️  [Auth] Failed to log user deletion: {log_err}")
-    
-    return {"message": "Utilisateur désactivé"}
+
+    return {"message": "Utilisateur supprimé"}
 
 
 # ════════════════════════════════════════════════════════════════════

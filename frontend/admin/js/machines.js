@@ -208,10 +208,10 @@ async function changeMachineStatus(id, statut) {
 }
 
 async function deleteMachine(id, nom) {
-  if (!confirm(`Supprimer "${nom}" ?`)) return;
+  if (!confirm(`Désactiver la machine "${nom}" ?`)) return;
   try {
-    await api(`/api/machines/${id}`, 'DELETE');
-    toast('Machine supprimée ✓'); loadMachines();
+    await api(`/api/machines/${id}`, 'DELETE', {});
+    toast('Machine désactivée ✓'); loadMachines();
   } catch(e) { toast(e.message, 'err'); }
 }
 

@@ -33,12 +33,14 @@ function _initUsersDT() {
           : '<span class="badge b-cancelled">INACTIF</span>'
       },
       {
-        key: '_actions', label: 'Actions', width: '120px',
+        key: '_actions', label: 'Actions', width: '160px',
         render: u => `<div style="display:flex;gap:6px">
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)"
             onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--orange)"
+            onclick="deactivateUser(${u.id})" title="Désactiver">${u.actif ? '⏸ Désactiver' : '▶ Activer'}</button>
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)"
-            onclick="deactivateUser(${u.id})" title="Désactiver">✕</button>
+            onclick="deleteUser(${u.id}, '${u.nom} ${u.prenom}')" title="Supprimer définitivement">🗑</button>
         </div>`
       },
     ],
@@ -59,6 +61,7 @@ async function loadUsers() {
       api('/api/operation-types')
     ]);
     window._optypes = optypes || [];
+    window._lastUsers = users || [];
     _initUsersDT();
     _usersDT.render(users || []);
   } catch(e) { toast('Erreur users: ' + e.message, 'err'); }
@@ -223,9 +226,26 @@ async function saveUser() {
 }
 
 async function deactivateUser(id) {
-  if (!confirm('Désactiver cet utilisateur ?')) return;
-  try { await api(`/api/auth/users/${id}`,'PUT',{actif:false}); toast('Désactivé'); loadUsers(); }
-  catch(e) { toast(e.message,'err'); }
+  const users = window._lastUsers || [];
+  const u = users.find(x => x.id === id);
+  const isActive = !u || u.actif;
+  const msg = isActive ? 'Désactiver cet utilisateur ?' : 'Réactiver cet utilisateur ?';
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/auth/users/${id}`, 'PUT', { actif: !isActive });
+    toast(isActive ? 'Utilisateur désactivé' : 'Utilisateur réactivé');
+    loadUsers();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+async function deleteUser(id, name) {
+  if (!confirm(`⚠️ Supprimer définitivement "${name}" ?\n\nCette action est irréversible.`)) return;
+  if (!confirm(`Confirmer la suppression de "${name}" ?`)) return;
+  try {
+    await api(`/api/auth/users/${id}`, 'DELETE');
+    toast(`Utilisateur "${name}" supprimé`);
+    loadUsers();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
 // Helper function to show modal (if not already available)
