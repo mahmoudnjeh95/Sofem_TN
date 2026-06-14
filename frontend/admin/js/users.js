@@ -54,7 +54,7 @@ function _initUsersDT() {
   });
 }
 
-async function loadUsers() {
+async function loadUsers(showInactive = false) {
   try {
     const [users, optypes] = await Promise.all([
       api('/api/auth/users'),
@@ -63,7 +63,8 @@ async function loadUsers() {
     window._optypes = optypes || [];
     window._lastUsers = users || [];
     _initUsersDT();
-    _usersDT.render(users || []);
+    const visible = showInactive ? users : (users || []).filter(u => u.actif !== false);
+    _usersDT.render(visible);
   } catch(e) { toast('Erreur users: ' + e.message, 'err'); }
 }
 
