@@ -1160,3 +1160,298 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
         result.append(d)
 
     return {"entity_type": entity_type, "entity_id": entity_id, "links": result}
+
+
+# ── Smart Alerts Center ────────────────────────────────────────────────────────
+@router.get("/alerts", dependencies=[Depends(require_any_role)])
+def analytics_alerts(db=Depends(get_db)):
+    """Aggregate critical signals from all modules into a ranked alert list."""
+    alerts = []
+
+    def _add(category, level, title, message, action, link):
+        alerts.append({"category": category, "level": level, "title": title,
+                        "message": message, "action": action, "action_link": link})
+
+    # 1. Predictive stock depletion (avg daily consumption last 30 days)
+    try:
+        stocks = q(db, """
+            WITH daily_out AS (
+                SELECT materiau_id,
+                       SUM(quantite) / NULLIF(COUNT(DISTINCT DATE(created_at)), 0) AS avg_daily
+                FROM mouvements_stock
+                WHERE type = 'SORTIE' AND created_at >= NOW() - INTERVAL '30 days'
+                GROUP BY materiau_id
+            )
+            SELECT m.id, m.nom, m.code, m.unite,
+                   m.stock_actuel, m.stock_minimum,
+                   COALESCE(d.avg_daily, 0) AS avg_daily_consumption,
+                   CASE WHEN COALESCE(d.avg_daily, 0) > 0
+                        THEN ROUND(m.stock_actuel / d.avg_daily)
+                        ELSE NULL END AS days_remaining
+            FROM materiaux m
+            LEFT JOIN daily_out d ON d.materiau_id = m.id
+            WHERE (m.actif = TRUE OR m.actif IS NULL) AND m.stock_minimum > 0
+              AND (m.stock_actuel <= m.stock_minimum
+                   OR (COALESCE(d.avg_daily,0) > 0 AND m.stock_actuel / d.avg_daily < 14))
+            ORDER BY days_remaining ASC NULLS LAST
+            LIMIT 20
+        """)
+        for s in (stocks or []):
+            days = s.get("days_remaining")
+            stock_act = float(s.get("stock_actuel") or 0)
+            stock_min = float(s.get("stock_minimum") or 0)
+            if days is not None and float(days) <= 3:
+                level, msg = "CRITIQUE", f"Rupture dans {int(float(days))} jour(s)"
+            elif days is not None and float(days) <= 7:
+                level, msg = "ATTENTION", f"Stock épuisé dans {int(float(days))} jours"
+            elif days is not None and float(days) <= 14:
+                level, msg = "INFO", f"À commander dans {int(float(days))} jours"
+            elif stock_act <= stock_min:
+                level, msg = "CRITIQUE", f"Stock sous minimum ({stock_act}/{stock_min} {s.get('unite','')})"
+            else:
+                continue
+            avg = float(s.get("avg_daily_consumption") or 0)
+            _add("STOCK", level, s.get("nom", "—"), f"{msg} · Conso moy: {round(avg,2)}/j", "Créer une DA", "achats")
+    except Exception as e:
+        logger.error(f"alerts/stock: {e}")
+
+    # 2. OFs en retard
+    try:
+        retards = q(db, """
+            SELECT o.numero, o.priorite, c.nom client_nom,
+                   CAST(CURRENT_DATE - o.date_echeance::date AS INTEGER) jours_retard
+            FROM ordres_fabrication o
+            LEFT JOIN clients c ON c.id = o.client_id
+            WHERE o.date_echeance < CURRENT_DATE AND o.statut NOT IN ('COMPLETED','CANCELLED')
+            ORDER BY jours_retard DESC LIMIT 10
+        """)
+        for r in (retards or []):
+            j = int(r.get("jours_retard") or 0)
+            lv = "CRITIQUE" if j > 7 or r.get("priorite") == "URGENT" else "ATTENTION"
+            _add("PRODUCTION", lv,
+                 f"OF {r.get('numero')} — {j}j de retard",
+                 f"Client: {r.get('client_nom') or 'Interne'} · Priorité: {r.get('priorite','NORMAL')}",
+                 "Voir les OFs", "production")
+    except Exception as e:
+        logger.error(f"alerts/retards: {e}")
+
+    # 3. NCs critiques/majeures ouvertes hors SLA
+    try:
+        ncs = q(db, """
+            SELECT nc_numero, severite, type_defaut,
+                   CAST(CURRENT_DATE - created_at::date AS INTEGER) age_jours
+            FROM non_conformites
+            WHERE resultat IS NULL AND severite IN ('CRITIQUE','MAJEURE')
+            ORDER BY CASE severite WHEN 'CRITIQUE' THEN 1 ELSE 2 END, age_jours DESC
+            LIMIT 10
+        """)
+        for nc in (ncs or []):
+            age = int(nc.get("age_jours") or 0)
+            sev = nc.get("severite")
+            sla = 3 if sev == "CRITIQUE" else 7
+            lv = "CRITIQUE" if age > sla else "ATTENTION"
+            _add("QUALITE", lv,
+                 f"NC {nc.get('nc_numero')} — {sev}",
+                 f"{nc.get('type_defaut') or 'Sans type'} · Ouverte depuis {age}j (SLA: {sla}j)",
+                 "Voir qualité", "analytics-qualite")
+    except Exception as e:
+        logger.error(f"alerts/nc: {e}")
+
+    # 4. BCs en retard de livraison
+    try:
+        bcs = q(db, """
+            SELECT numero, fournisseur,
+                   CAST(CURRENT_DATE - date_livraison_prevue::date AS INTEGER) jours_retard
+            FROM bons_commande
+            WHERE date_livraison_prevue IS NOT NULL AND date_livraison_prevue < CURRENT_DATE
+              AND statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')
+            ORDER BY jours_retard DESC LIMIT 10
+        """)
+        for bc in (bcs or []):
+            j = int(bc.get("jours_retard") or 0)
+            lv = "CRITIQUE" if j >= 7 else "ATTENTION"
+            _add("ACHATS", lv,
+                 f"BC {bc.get('numero')} — {j}j de retard",
+                 f"Fournisseur: {bc.get('fournisseur') or '—'}",
+                 "Voir achats", "achats")
+    except Exception as e:
+        logger.error(f"alerts/bcs: {e}")
+
+    # 5. Taux conformité ce mois vs mois dernier (chute > 5 pts)
+    try:
+        qm = q(db, """
+            SELECT
+                ROUND(AVG(CASE WHEN date_control >= DATE_TRUNC('month', NOW())
+                          THEN CASE WHEN statut='CONFORME' THEN 100.0 ELSE 0 END END), 1) cur,
+                ROUND(AVG(CASE WHEN date_control >= DATE_TRUNC('month', NOW()) - INTERVAL '1 month'
+                               AND date_control < DATE_TRUNC('month', NOW())
+                          THEN CASE WHEN statut='CONFORME' THEN 100.0 ELSE 0 END END), 1) prev
+            FROM controles_qualite
+        """, fetch_one=True)
+        if qm:
+            cur, prev = float(qm.get("cur") or 0), float(qm.get("prev") or 0)
+            if prev > 0 and cur < prev - 5:
+                _add("QUALITE", "ATTENTION",
+                     f"Conformité en baisse: {cur}% vs {prev}% (M-1)",
+                     f"Chute de {round(prev - cur, 1)} points ce mois",
+                     "Voir qualité", "analytics-qualite")
+    except Exception as e:
+        logger.error(f"alerts/qc_mom: {e}")
+
+    # 6. Fournisseurs avec taux livraison < 60% (≥3 commandes sur 90j)
+    try:
+        low = q(db, """
+            SELECT bc.fournisseur,
+                   COUNT(DISTINCT bc.id) nb_bc,
+                   ROUND(100.0 * COUNT(DISTINCT CASE WHEN br.statut='COMPLET' THEN br.id END)
+                       / NULLIF(COUNT(DISTINCT br.id), 0), 1) taux
+            FROM bons_commande bc
+            LEFT JOIN bons_reception br ON br.bc_id = bc.id
+            WHERE bc.created_at >= NOW() - INTERVAL '90 days'
+              AND bc.statut NOT IN ('ANNULE','CANCELLED')
+            GROUP BY bc.fournisseur
+            HAVING COUNT(DISTINCT bc.id) >= 3
+               AND ROUND(100.0 * COUNT(DISTINCT CASE WHEN br.statut='COMPLET' THEN br.id END)
+                       / NULLIF(COUNT(DISTINCT br.id), 0), 1) < 60
+        """)
+        for s in (low or []):
+            _add("FOURNISSEUR", "ATTENTION",
+                 f"{s.get('fournisseur')} — performance faible",
+                 f"Taux livraison: {s.get('taux')}% sur {s.get('nb_bc')} commandes (90j)",
+                 "Voir scorecard", "analytics-fournisseurs")
+    except Exception as e:
+        logger.error(f"alerts/suppliers: {e}")
+
+    order = {"CRITIQUE": 0, "ATTENTION": 1, "INFO": 2}
+    alerts.sort(key=lambda x: order.get(x.get("level", "INFO"), 3))
+
+    # Full predictive stock table
+    stock_predictions = []
+    try:
+        preds = q(db, """
+            WITH daily_out AS (
+                SELECT materiau_id,
+                       SUM(quantite) / NULLIF(COUNT(DISTINCT DATE(created_at)), 0) AS avg_daily
+                FROM mouvements_stock
+                WHERE type='SORTIE' AND created_at >= NOW() - INTERVAL '30 days'
+                GROUP BY materiau_id
+            )
+            SELECT m.id, m.nom, m.code, m.unite,
+                   ROUND(m.stock_actuel::numeric, 2) AS stock_actuel,
+                   ROUND(m.stock_minimum::numeric, 2) AS stock_minimum,
+                   ROUND(COALESCE(d.avg_daily, 0)::numeric, 2) AS avg_daily_consumption,
+                   CASE WHEN COALESCE(d.avg_daily, 0) > 0
+                        THEN ROUND(m.stock_actuel / d.avg_daily)
+                        ELSE NULL END AS days_remaining,
+                   ROUND((m.stock_actuel * COALESCE(m.prix_wac, m.prix_unitaire, 0))::numeric, 2) AS stock_value
+            FROM materiaux m
+            LEFT JOIN daily_out d ON d.materiau_id = m.id
+            WHERE (m.actif = TRUE OR m.actif IS NULL) AND m.stock_minimum > 0
+            ORDER BY days_remaining ASC NULLS LAST
+            LIMIT 30
+        """)
+        stock_predictions = [dict(r) for r in (preds or [])]
+    except Exception as e:
+        logger.error(f"alerts/predictions: {e}")
+
+    return serialize({
+        "alerts": alerts,
+        "total": len(alerts),
+        "critique": sum(1 for a in alerts if a.get("level") == "CRITIQUE"),
+        "attention": sum(1 for a in alerts if a.get("level") == "ATTENTION"),
+        "info": sum(1 for a in alerts if a.get("level") == "INFO"),
+        "stock_predictions": stock_predictions,
+    })
+
+
+# ── Month-over-Month Deltas ────────────────────────────────────────────────────
+@router.get("/mom", dependencies=[Depends(require_any_role)])
+def analytics_mom(db=Depends(get_db)):
+    """Month-over-month percentage deltas for all key metrics."""
+
+    def pct(cur, prev):
+        c, p = float(cur or 0), float(prev or 0)
+        if p == 0:
+            return None
+        return round((c - p) / p * 100, 1)
+
+    result = {}
+
+    try:
+        r = q(db, """
+            SELECT
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW()) THEN 1 ELSE 0 END) tc,
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW())-INTERVAL'1 month' THEN 1 ELSE 0 END) tp,
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW()) AND statut='COMPLETED' THEN 1 ELSE 0 END) cc,
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW())-INTERVAL'1 month' AND statut='COMPLETED' THEN 1 ELSE 0 END) cp,
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW()) AND statut NOT IN ('COMPLETED','CANCELLED')
+                         AND date_echeance < CURRENT_DATE THEN 1 ELSE 0 END) rc,
+                SUM(CASE WHEN DATE_TRUNC('month',created_at)=DATE_TRUNC('month',NOW())-INTERVAL'1 month' AND statut NOT IN ('COMPLETED','CANCELLED')
+                         AND date_echeance < CURRENT_DATE THEN 1 ELSE 0 END) rp
+            FROM ordres_fabrication
+        """, fetch_one=True) or {}
+        result["production"] = {
+            "total_delta": pct(r.get("tc"), r.get("tp")),
+            "completes_delta": pct(r.get("cc"), r.get("cp")),
+            "retards_delta": pct(r.get("rc"), r.get("rp")),
+            "total_cur": int(r.get("tc") or 0),
+            "completes_cur": int(r.get("cc") or 0),
+        }
+    except Exception:
+        result["production"] = {}
+
+    try:
+        r = q(db, """
+            SELECT
+                SUM(CASE WHEN DATE_TRUNC('month',br.date_reception)=DATE_TRUNC('month',NOW())
+                         THEN brl.quantite_recue*brl.prix_unitaire_snapshot ELSE 0 END) dep_c,
+                SUM(CASE WHEN DATE_TRUNC('month',br.date_reception)=DATE_TRUNC('month',NOW())-INTERVAL'1 month'
+                         THEN brl.quantite_recue*brl.prix_unitaire_snapshot ELSE 0 END) dep_p
+            FROM bons_reception br
+            JOIN br_lignes brl ON brl.br_id=br.id
+            WHERE br.statut IN ('COMPLET','PARTIEL')
+        """, fetch_one=True) or {}
+        result["achats"] = {
+            "depenses_delta": pct(r.get("dep_c"), r.get("dep_p")),
+            "dep_cur": round(float(r.get("dep_c") or 0), 2),
+        }
+    except Exception:
+        result["achats"] = {}
+
+    try:
+        r = q(db, """
+            SELECT
+                ROUND(AVG(CASE WHEN date_control>=DATE_TRUNC('month',NOW())
+                          THEN CASE WHEN statut='CONFORME' THEN 100.0 ELSE 0 END END),1) tc,
+                ROUND(AVG(CASE WHEN date_control>=DATE_TRUNC('month',NOW())-INTERVAL'1 month'
+                               AND date_control<DATE_TRUNC('month',NOW())
+                          THEN CASE WHEN statut='CONFORME' THEN 100.0 ELSE 0 END END),1) tp,
+                SUM(CASE WHEN date_control>=DATE_TRUNC('month',NOW()) THEN COALESCE(quantite_rebut,0) ELSE 0 END) rc,
+                SUM(CASE WHEN date_control>=DATE_TRUNC('month',NOW())-INTERVAL'1 month'
+                         AND date_control<DATE_TRUNC('month',NOW()) THEN COALESCE(quantite_rebut,0) ELSE 0 END) rp
+            FROM controles_qualite
+        """, fetch_one=True) or {}
+        tc, tp = float(r.get("tc") or 0), float(r.get("tp") or 0)
+        result["qualite"] = {
+            "taux_delta": round(tc - tp, 1) if tp > 0 else None,
+            "rebuts_delta": pct(r.get("rc"), r.get("rp")),
+            "taux_cur": tc,
+        }
+    except Exception:
+        result["qualite"] = {}
+
+    try:
+        r = q(db, """
+            SELECT
+                SUM(CASE WHEN DATE_TRUNC('month',op.updated_at)=DATE_TRUNC('month',NOW()) AND op.statut='COMPLETED' THEN 1 ELSE 0 END) oc,
+                SUM(CASE WHEN DATE_TRUNC('month',op.updated_at)=DATE_TRUNC('month',NOW())-INTERVAL'1 month' AND op.statut='COMPLETED' THEN 1 ELSE 0 END) op2
+            FROM of_operations op
+        """, fetch_one=True) or {}
+        result["operateurs"] = {
+            "ops_delta": pct(r.get("oc"), r.get("op2")),
+            "ops_cur": int(r.get("oc") or 0),
+        }
+    except Exception:
+        result["operateurs"] = {}
+
+    return result

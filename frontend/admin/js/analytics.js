@@ -1180,11 +1180,308 @@ async function loadAnalyticsOEE() {
 }
 
 // ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════
+// HELPERS — MoM delta tag + KPI card with delta
+// ══════════════════════════════════════════════════════════
+
+function deltaTag(val, invert = false, unit = '%') {
+  if (val === null || val === undefined) return '';
+  const isPos = val >= 0;
+  const isGood = invert ? !isPos : isPos;
+  const color = isGood ? 'var(--green)' : 'var(--red)';
+  const arrow = isPos ? '▲' : '▼';
+  const abs = Math.abs(val);
+  const display = unit === 'pts' ? `${abs} pts` : `${abs}%`;
+  return `<span style="font-size:9px;color:${color};font-family:'IBM Plex Mono',monospace;display:block;margin-top:2px;font-weight:600">${arrow} ${display} vs M-1</span>`;
+}
+
+function renderMoMStrip(elId, items) {
+  const el = $(elId);
+  if (!el) return;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:.5rem;padding:.6rem 1rem;background:var(--bg3);border-radius:6px;margin-bottom:.75rem;align-items:center">
+    <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;letter-spacing:.8px;margin-right:.25rem">M vs M-1</span>
+    ${items.map(it => {
+      if (it.delta === null || it.delta === undefined) return '';
+      const isPos = it.delta >= 0;
+      const isGood = it.invert ? !isPos : isPos;
+      const color = isGood ? 'var(--green)' : 'var(--red)';
+      const arrow = isPos ? '▲' : '▼';
+      const abs = Math.abs(it.delta);
+      const display = it.unit === 'pts' ? `${abs} pts` : `${abs}%`;
+      return `<span style="font-size:10px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-family:'IBM Plex Mono',monospace">
+        <span style="color:var(--muted);font-size:9px">${it.label}: </span>
+        <span style="color:${color};font-weight:700">${arrow} ${display}</span>
+      </span>`;
+    }).filter(Boolean).join('')}
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════
+// E — BUSINESS INTELLIGENCE DASHBOARD
+// ══════════════════════════════════════════════════════════
+let _abizChart = null;
+
+async function loadAnalyticsBusiness() {
+  try {
+    const [d, mom] = await Promise.all([
+      api('/api/analytics/business'),
+      api('/api/analytics/mom'),
+    ]);
+    if (!d) return;
+
+    const fmtM = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const prodMom = mom?.production || {};
+
+    // ── KPIs ──────────────────────────────────────────────
+    $('abiz-kpis').innerHTML =
+      `<div class="kpi b"><div class="kpi-lbl">CA YTD</div><div class="kpi-val">${fmtM(d.revenue_ytd)} <span style="font-size:11px">TND</span></div><div class="kpi-det">${d.nb_ofs_ytd} OFs terminés${deltaTag(prodMom.completes_delta)}</div></div>` +
+      `<div class="kpi ${d.marge_pct_ytd >= 20 ? 'g' : d.marge_pct_ytd >= 10 ? 'a' : ''}"><div class="kpi-lbl">Marge brute</div><div class="kpi-val">${fmtM(d.marge_ytd)} <span style="font-size:11px">TND</span></div><div class="kpi-det">${parseFloat(d.marge_pct_ytd || 0).toFixed(1)}% du CA</div></div>` +
+      `<div class="kpi"><div class="kpi-lbl">Coûts YTD</div><div class="kpi-val">${fmtM(d.cout_ytd)} <span style="font-size:11px">TND</span></div><div class="kpi-det">Matières + MO estimés</div></div>` +
+      `<div class="kpi a"><div class="kpi-lbl">Pipeline</div><div class="kpi-val">${fmtM(d.pipeline_value)} <span style="font-size:11px">TND</span></div><div class="kpi-det">${d.pipeline_count} OFs en cours</div></div>` +
+      `<div class="kpi b"><div class="kpi-lbl">CA ce mois</div><div class="kpi-val">${fmtM(d.revenue_mois)} <span style="font-size:11px">TND</span></div><div class="kpi-det">${d.nb_ofs_mois} OFs livrés</div></div>`;
+
+    // ── Projections ────────────────────────────────────────
+    $('abiz-projections').innerHTML =
+      anKpiCard('Proj. hebdo',   fmtM(d.projection_hebdo)   + ' TND', 'Basée sur avg 3 mois', 'b') +
+      anKpiCard('Proj. mensuelle', fmtM(d.projection_mensuelle) + ' TND', 'Tendance actuelle', 'b') +
+      anKpiCard('Proj. annuelle',  fmtM(d.projection_annuelle)  + ' TND', 'Extrapolation linéaire', 'a');
+
+    // ── Revenue vs Costs Chart ─────────────────────────────
+    const chartEl = $('abiz-chart');
+    if (chartEl && typeof Chart !== 'undefined') {
+      if (_abizChart) { _abizChart.destroy(); _abizChart = null; }
+      const text = _anCssVar('--text'), muted = _anCssVar('--muted'), bdr = _anCssVar('--border');
+      const rev  = d.revenue_mensuel  || [];
+      const dep  = d.depenses_mensuel || [];
+      const allMonths = [...new Set([...rev.map(r => r.mois), ...dep.map(r => r.mois)])].sort();
+      const revMap = Object.fromEntries(rev.map(r => [r.mois, parseFloat(r.montant || 0)]));
+      const depMap = Object.fromEntries(dep.map(r => [r.mois, parseFloat(r.montant || 0)]));
+      const labels = allMonths.map(m => m.slice(0, 7));
+      const revData = allMonths.map(m => revMap[m] || 0);
+      const depData = allMonths.map(m => depMap[m] || 0);
+      const margeData = allMonths.map(m => (revMap[m] || 0) - (depMap[m] || 0));
+      _abizChart = new Chart(chartEl.getContext('2d'), {
+        data: {
+          labels,
+          datasets: [
+            { type: 'bar',  label: 'CA',     data: revData,   backgroundColor: 'rgba(59,130,246,.5)', borderRadius: 3 },
+            { type: 'bar',  label: 'Coûts',  data: depData,   backgroundColor: 'rgba(212,43,43,.5)',  borderRadius: 3 },
+            { type: 'line', label: 'Marge',  data: margeData, borderColor: '#22C55E', backgroundColor: 'rgba(34,197,94,.1)',
+              borderWidth: 2, pointRadius: 3, fill: true, tension: 0.3 },
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 10 } },
+            tooltip: { backgroundColor: 'rgba(0,0,0,.85)', callbacks: { label: ctx => ` ${ctx.dataset.label}: ${parseFloat(ctx.raw||0).toFixed(3)} TND` } }
+          },
+          scales: {
+            x: { ticks: { color: muted, font: { size: 8 }, maxRotation: 45 }, grid: { color: bdr } },
+            y: { ticks: { color: muted, font: { size: 8 }, callback: v => v.toFixed(0) }, grid: { color: bdr }, beginAtZero: true }
+          }
+        }
+      });
+    } else if (chartEl) {
+      chartEl.innerHTML = '<div class="empty">Chart.js requis</div>';
+    }
+
+    // ── Top products ───────────────────────────────────────
+    const prodEl = $('abiz-products');
+    if (prodEl) {
+      const prods = d.top_produits || [];
+      if (!prods.length) {
+        prodEl.innerHTML = '<div class="empty">Aucun OF terminé avec snapshot</div>';
+      } else {
+        const maxCA = Math.max(...prods.map(p => parseFloat(p.ca_total || 0)), 1);
+        prodEl.innerHTML = prods.map(p => {
+          const ca = parseFloat(p.ca_total || 0);
+          const mg = parseFloat(p.marge_moy_pct || 0);
+          const pct = Math.max(Math.round(ca / maxCA * 100), 3);
+          const mgColor = mg >= 20 ? 'var(--green)' : mg >= 10 ? '#F59E0B' : 'var(--red)';
+          return `<div style="padding:.55rem 1rem;border-bottom:1px solid var(--border)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <span style="font-size:11px;font-weight:500;color:var(--text)">${p.nom}</span>
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${mgColor};font-weight:700">${mg.toFixed(1)}% marge</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:.5rem">
+              <div style="flex:1;height:4px;background:var(--bg3);border-radius:2px">
+                <div style="width:${pct}%;height:100%;background:var(--accent);border-radius:2px"></div>
+              </div>
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${fmtM(ca)} TND</span>
+            </div>
+          </div>`;
+        }).join('');
+      }
+    }
+
+  } catch(e) { toast('Erreur Business: ' + e.message, 'err'); }
+}
+
+// ══════════════════════════════════════════════════════════
+// F — SMART ALERTS CENTER
+// ══════════════════════════════════════════════════════════
+async function loadAnalyticsAlerts() {
+  const listEl  = $('aal-list');
+  const stockEl = $('aal-stock');
+  const kpisEl  = $('aal-kpis');
+  if (!listEl) return;
+  listEl.innerHTML  = '<div class="loading"><div class="spin"></div></div>';
+  if (stockEl) stockEl.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+
+  try {
+    const d = await api('/api/analytics/alerts');
+    if (!d) return;
+
+    const LEVEL_COLOR = { CRITIQUE: 'var(--red)', ATTENTION: '#F59E0B', INFO: 'var(--blue)' };
+    const LEVEL_BG    = { CRITIQUE: 'rgba(212,43,43,.08)', ATTENTION: 'rgba(245,158,11,.08)', INFO: 'rgba(59,130,246,.08)' };
+    const CAT_ICON    = { STOCK: '📦', PRODUCTION: '🏭', QUALITE: '🎯', ACHATS: '🛒', FOURNISSEUR: '🏪' };
+
+    // KPI strip
+    if (kpisEl) {
+      kpisEl.innerHTML =
+        `<div class="kpi ${d.critique > 0 ? '' : 'g'}"><div class="kpi-lbl">Critiques</div><div class="kpi-val" style="color:var(--red)">${d.critique}</div><div class="kpi-det">Action immédiate</div></div>` +
+        `<div class="kpi ${d.attention > 0 ? 'a' : 'g'}"><div class="kpi-lbl">Attention</div><div class="kpi-val" style="color:#F59E0B">${d.attention}</div><div class="kpi-det">À surveiller</div></div>` +
+        `<div class="kpi b"><div class="kpi-lbl">Info</div><div class="kpi-val">${d.info || 0}</div><div class="kpi-det">Informatif</div></div>` +
+        `<div class="kpi ${d.total === 0 ? 'g' : ''}"><div class="kpi-lbl">Total alertes</div><div class="kpi-val">${d.total}</div><div class="kpi-det">Tous modules</div></div>`;
+    }
+
+    // Alert list
+    const alerts = d.alerts || [];
+    if (!alerts.length) {
+      listEl.innerHTML = `<div style="padding:2rem;text-align:center;color:var(--green);font-family:'IBM Plex Mono',monospace;font-size:12px">✓ Aucune alerte active — tout est nominal</div>`;
+    } else {
+      listEl.innerHTML = alerts.map(a => {
+        const color = LEVEL_COLOR[a.level] || 'var(--muted)';
+        const bg    = LEVEL_BG[a.level] || 'transparent';
+        const icon  = CAT_ICON[a.category] || '📋';
+        return `<div style="border-left:3px solid ${color};background:${bg};border-radius:0 6px 6px 0;padding:.7rem 1rem;margin-bottom:.5rem">
+          <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:3px;flex-wrap:wrap">
+            <span>${icon}</span>
+            <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:${color};font-weight:700;background:${color}22;padding:1px 6px;border-radius:3px">${a.level}</span>
+            <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${a.category}</span>
+            <button class="btn btn-ghost" style="margin-left:auto;font-size:9px;padding:2px 8px;color:var(--accent)"
+              onclick="navigate('${a.action_link}')">${a.action} →</button>
+          </div>
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">${a.title}</div>
+          <div style="font-size:10px;color:var(--muted)">${a.message}</div>
+        </div>`;
+      }).join('');
+    }
+
+    // Predictive stock table
+    if (stockEl) {
+      const preds = d.stock_predictions || [];
+      if (!preds.length) {
+        stockEl.innerHTML = '<div class="empty">Aucune donnée de consommation (30 derniers jours)</div>';
+      } else {
+        stockEl.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:10px">
+          <thead><tr style="background:var(--bg3)">
+            ${['Matériau','Stock','Minimum','Conso/j','Jours restants'].map(h =>
+              `<th style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.8px;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">${h}</th>`
+            ).join('')}
+          </tr></thead>
+          <tbody>${preds.map(p => {
+            const days = p.days_remaining !== null && p.days_remaining !== undefined ? parseFloat(p.days_remaining) : null;
+            const color = days === null ? 'var(--muted)' : days <= 3 ? 'var(--red)' : days <= 7 ? '#F59E0B' : days <= 14 ? 'var(--accent)' : 'var(--green)';
+            const daysLabel = days === null ? '∞' : `${Math.round(days)}j`;
+            const conso = parseFloat(p.avg_daily_consumption || 0);
+            const stockAct = parseFloat(p.stock_actuel || 0);
+            const stockMin = parseFloat(p.stock_minimum || 0);
+            const stockPct = stockMin > 0 ? Math.min(Math.round(stockAct / stockMin * 100), 200) : 100;
+            const barColor = stockPct <= 100 ? 'var(--red)' : stockPct < 150 ? '#F59E0B' : 'var(--green)';
+            return `<tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:.4rem .6rem;color:var(--text);font-weight:500">${p.nom}</td>
+              <td style="padding:.4rem .6rem">
+                <div style="display:flex;align-items:center;gap:.4rem">
+                  <div style="width:40px;height:4px;background:var(--bg3);border-radius:2px">
+                    <div style="width:${Math.min(stockPct/2,100)}%;height:100%;background:${barColor};border-radius:2px"></div>
+                  </div>
+                  <span style="font-family:'IBM Plex Mono',monospace;font-size:9px">${stockAct} ${p.unite}</span>
+                </div>
+              </td>
+              <td style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${stockMin} ${p.unite}</td>
+              <td style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${conso > 0 ? conso.toFixed(2) : '—'}</td>
+              <td style="padding:.4rem .6rem">
+                <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;color:${color};font-size:12px">${daysLabel}</span>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+      }
+    }
+
+  } catch(e) { toast('Erreur alertes: ' + e.message, 'err'); }
+}
+
+// ══════════════════════════════════════════════════════════
+// MoM OVERLAY — appended to existing section loaders
+// ══════════════════════════════════════════════════════════
+async function _appendMoMProduction() {
+  try {
+    const mom = await api('/api/analytics/mom');
+    const p = mom?.production || {};
+    renderMoMStrip('anp-mom', [
+      { label: 'OFs créés',  delta: p.total_delta },
+      { label: 'Terminés',   delta: p.completes_delta },
+      { label: 'Retards',    delta: p.retards_delta, invert: true },
+    ]);
+  } catch(e) {}
+}
+
+async function _appendMoMAchats() {
+  try {
+    const mom = await api('/api/analytics/mom');
+    const a = mom?.achats || {};
+    renderMoMStrip('ana-mom', [
+      { label: 'Dépenses', delta: a.depenses_delta, invert: true },
+    ]);
+  } catch(e) {}
+}
+
+async function _appendMoMQualite() {
+  try {
+    const mom = await api('/api/analytics/mom');
+    const q2 = mom?.qualite || {};
+    renderMoMStrip('anq-mom', [
+      { label: 'Conformité', delta: q2.taux_delta, unit: 'pts' },
+      { label: 'Rebuts',     delta: q2.rebuts_delta, invert: true },
+    ]);
+  } catch(e) {}
+}
+
+async function _appendMoMOperateurs() {
+  try {
+    const mom = await api('/api/analytics/mom');
+    const o = mom?.operateurs || {};
+    renderMoMStrip('ano-mom', [
+      { label: 'Opérations', delta: o.ops_delta },
+    ]);
+  } catch(e) {}
+}
+
+// Wrap existing loaders to append MoM strips after they complete
+const _origLoadProd = loadAnalyticsProduction;
+loadAnalyticsProduction = async function() { await _origLoadProd(); _appendMoMProduction(); };
+
+const _origLoadAchats = loadAnalyticsAchats;
+loadAnalyticsAchats = async function() { await _origLoadAchats(); _appendMoMAchats(); };
+
+const _origLoadQualite = loadAnalyticsQualite;
+loadAnalyticsQualite = async function() { await _origLoadQualite(); _appendMoMQualite(); };
+
+const _origLoadOps = loadAnalyticsOperateurs;
+loadAnalyticsOperateurs = async function() { await _origLoadOps(); _appendMoMOperateurs(); };
+
+// ══════════════════════════════════════════════════════════
 // PAGE LOADERS
 // ══════════════════════════════════════════════════════════
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['analytics-production']    = loadAnalyticsProduction;
 window.pageLoaders['analytics-achats']        = loadAnalyticsAchats;
+window.pageLoaders['analytics-alerts']        = loadAnalyticsAlerts;
+window.pageLoaders['analytics-business']      = loadAnalyticsBusiness;
 
 // ══════════════════════════════════════════════════════════
 // DOCUMENT TRACEABILITY PANEL
