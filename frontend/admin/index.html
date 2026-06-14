@@ -3031,6 +3031,122 @@ window.pageLoaders = {
 
 <!-- Email modal -->
 
+<script>
+// ── Sidebar drag-and-drop reorder ──────────────────────────
+(function initSidebarDrag() {
+  const STORAGE_KEY = 'sofem-nav-order';
+  const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return;
+  const footer = sidebar.querySelector('.sidebar-footer');
+
+  function getGroups() {
+    return [...sidebar.querySelectorAll(':scope > .nav-group')];
+  }
+
+  // Key = group id, or text of its first text node inside nav-lbl
+  function groupKey(g) {
+    if (g.id) return g.id;
+    const lbl = g.querySelector('.nav-lbl');
+    if (!lbl) return '';
+    const tn = [...lbl.childNodes].find(n => n.nodeType === 3);
+    return tn ? tn.textContent.trim() : lbl.textContent.trim();
+  }
+
+  function saveOrder() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(getGroups().map(groupKey)));
+  }
+
+  function restoreOrder() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    try {
+      const order = JSON.parse(raw);
+      const groups = getGroups();
+      order.forEach(key => {
+        const g = groups.find(g => groupKey(g) === key);
+        if (g) sidebar.insertBefore(g, footer || null);
+      });
+    } catch (e) {}
+  }
+
+  function addHandles() {
+    getGroups().forEach(g => {
+      const lbl = g.querySelector('.nav-lbl');
+      if (!lbl || lbl.querySelector('.nav-drag-handle')) return;
+      const h = document.createElement('span');
+      h.className = 'nav-drag-handle';
+      h.innerHTML = '&#8942;&#8942;'; // ⋮⋮ dots braille
+      h.title = 'Glisser pour réordonner';
+      lbl.appendChild(h);
+    });
+  }
+
+  let dragSrc = null;
+
+  function wire(group) {
+    if (group.dataset.dragReady) return;
+    group.dataset.dragReady = '1';
+    group.setAttribute('draggable', 'true');
+
+    group.addEventListener('dragstart', e => {
+      dragSrc = group;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', groupKey(group));
+      setTimeout(() => group.classList.add('is-dragging'), 0);
+    });
+
+    group.addEventListener('dragend', () => {
+      group.classList.remove('is-dragging');
+      getGroups().forEach(g => { g.classList.remove('drag-over'); g.style.borderBottom = ''; });
+      dragSrc = null;
+    });
+
+    group.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (dragSrc && dragSrc !== group) {
+        getGroups().forEach(g => g.classList.remove('drag-over'));
+        group.classList.add('drag-over');
+      }
+    });
+
+    group.addEventListener('dragleave', e => {
+      if (!group.contains(e.relatedTarget)) group.classList.remove('drag-over');
+    });
+
+    group.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      group.classList.remove('drag-over');
+      if (!dragSrc || dragSrc === group) return;
+      const all = getGroups();
+      const si = all.indexOf(dragSrc);
+      const di = all.indexOf(group);
+      if (si < di) sidebar.insertBefore(dragSrc, group.nextSibling || footer);
+      else sidebar.insertBefore(dragSrc, group);
+      saveOrder();
+    });
+  }
+
+  function addResetBtn() {
+    if (!footer || footer.querySelector('.sidebar-reset-btn')) return;
+    const btn = document.createElement('span');
+    btn.className = 'sidebar-reset-btn';
+    btn.textContent = '↺ Réinitialiser le menu';
+    btn.title = "Remettre le menu dans l'ordre d'origine";
+    btn.onclick = () => { localStorage.removeItem(STORAGE_KEY); location.reload(); };
+    footer.appendChild(btn);
+  }
+
+  // Run (DOM is ready — this script is at end of body)
+  restoreOrder();
+  addHandles();
+  getGroups().forEach(wire);
+  addResetBtn();
+
+  window.resetNavOrder = () => { localStorage.removeItem(STORAGE_KEY); location.reload(); };
+})();
+</script>
 
 </body>
 </html>
