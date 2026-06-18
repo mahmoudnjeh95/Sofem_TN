@@ -58,7 +58,7 @@ function _initOpsDT() {
         }
       },
       {
-        key: '_actions', label: 'Actions', width: '70px',
+        key: '_actions', label: t('col.actions'), width: '70px',
         render: o => {
           const oJson = JSON.stringify(o).replace(/"/g,'&quot;');
           return `<div style="display:flex;gap:3px">

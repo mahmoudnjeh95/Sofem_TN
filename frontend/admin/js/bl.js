@@ -41,7 +41,7 @@ function _initBlDT() {
         }
       },
       {
-        key: '_actions', label: 'Actions', width: '160px',
+        key: '_actions', label: t('col.actions'), width: '160px',
         render: bl => {
           const dest  = (bl.destinataire || '').replace(/'/g, "\\'");
           const addr  = (bl.adresse || '').replace(/'/g, "\\'");

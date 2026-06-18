@@ -199,6 +199,16 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     if of["statut"] != "COMPLETED":
         raise HTTPException(400, "Facture disponible uniquement pour les OFs terminés")
+
+    # Block client invoice if product has no price
+    if type == "client":
+        prix = float(of.get("prix_vente_ht") or 0)
+        if prix <= 0:
+            raise HTTPException(
+                422,
+                f"Impossible de générer la facture client : le produit «{of.get('produit_nom','—')}» "
+                f"n'a pas de prix défini. Veuillez définir le prix dans la fiche produit avant de générer la facture."
+            )
     # Fetch actual BOM for this OF (of_bom table), fallback to product BOM
     materiaux = serialize(q(db, """
         SELECT m.nom, m.code, m.unite,
@@ -368,7 +378,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     lbl_sec="DÉTAIL FINANCIER" if type=="interne" else "FACTURE CLIENT"
     y_cur=sec_title(lbl_sec,y_cur)
     qty = float(of.get("quantite") or 1)
-    ht = float(of.get('prix_vente_ht') or 85.0) * qty
+    ht = float(of.get('prix_vente_ht') or 0) * qty
     fodec = ht * FODEC_RATE
     # TVA applied on (HT + FODEC)
     tva = (ht + fodec) * TVA_RATE
@@ -382,7 +392,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     c.setFillColor(DARK); c.setFont("Helvetica",8)
     c.drawString(cols_p[0]+2*mm,y_cur+2.5*mm,f"Fabrication {of.get('produit_nom','—')} — {of.get('numero','—')}")
     c.drawString(cols_p[1]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
-    c.drawString(cols_p[2]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 85.0):.3f} TND")
+    c.drawString(cols_p[2]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 0):.3f} TND")
     c.setFont("Helvetica-Bold",8); c.drawString(cols_p[3]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
 
     y_cur-=12*mm; bx=W-85*mm
@@ -436,6 +446,12 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
         of = get_of_data(oid, db)
         if of["statut"] != "COMPLETED":
             raise HTTPException(400, f"OF {of['numero']} n'est pas terminé")
+        if float(of.get("prix_vente_ht") or 0) <= 0:
+            raise HTTPException(
+                422,
+                f"Impossible de générer la facture groupée : le produit «{of.get('produit_nom','—')}» "
+                f"(OF {of.get('numero','—')}) n'a pas de prix défini."
+            )
         ofs.append(of)
 
     # Load company settings for footer
@@ -461,7 +477,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     now = datetime.now().strftime("%d / %m / %Y")
     fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
-    total_ht  = sum(float(of.get('prix_vente_ht') or 85.0) * float(of.get("quantite") or 1) for of in ofs)
+    total_ht  = sum(float(of.get('prix_vente_ht') or 0) * float(of.get("quantite") or 1) for of in ofs)
     total_fodec = round(total_ht * FODEC_RATE, 3)
     # Apply TVA on (Total HT + Total FODEC)
     total_tva = round((total_ht + total_fodec) * TVA_RATE, 3)
@@ -493,13 +509,13 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     for idx,of in enumerate(ofs):
         qty = float(of.get("quantite") or 1)
-        ht=float(of.get('prix_vente_ht') or 85.0)*qty; rh=8*mm; y_cur-=rh
+        ht=float(of.get('prix_vente_ht') or 0)*qty; rh=8*mm; y_cur-=rh
         if idx%2==0: c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
         c.setFillColor(RED);  c.setFont("Helvetica-Bold",8); c.drawString(cols[0]+2*mm,y_cur+2.5*mm,str(of.get("numero","—")))
         c.setFillColor(DARK); c.setFont("Helvetica",8)
         c.drawString(cols[1]+2*mm,y_cur+2.5*mm,str(of.get("produit_nom","—"))[:25])
         c.drawString(cols[2]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
-        c.drawString(cols[3]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 85.0):.3f}")
+        c.drawString(cols[3]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 0):.3f}")
         c.setFont("Helvetica-Bold",8); c.drawString(cols[4]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
         c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
 

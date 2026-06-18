@@ -47,6 +47,7 @@ from routes.fournisseurs import router as fournisseurs_router
 from routes.inventory   import router as inventory_router
 from routes.inventory_procurement import router as inventory_procurement_router
 from routes.analytics    import router as analytics_router
+from routes.shifts       import router as shifts_router
 from routes.notifications import router as notifications_router
 from routes.dossier      import router as dossier_router
 from routes.tresorerie   import router as tresorerie_router
@@ -162,6 +163,22 @@ def _run_column_migrations():
         "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
         "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS date_expiration DATE",
         "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
+        # Allow produit_id to be NULL so a product can be force-deleted while keeping its OFs
+        "ALTER TABLE ordres_fabrication ALTER COLUMN produit_id DROP NOT NULL",
+        "ALTER TABLE ordres_fabrication DROP CONSTRAINT IF EXISTS fk_of_produit",
+        "ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
+        "ALTER TABLE of_invoice_snapshot ALTER COLUMN produit_id DROP NOT NULL",
+        "ALTER TABLE of_invoice_snapshot DROP CONSTRAINT IF EXISTS fk_ois_produit",
+        "ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
+        # Allow fournisseur_id to be NULL so a supplier can be force-deleted while keeping BCs/lettres
+        "ALTER TABLE bons_commande ALTER COLUMN fournisseur_id DROP NOT NULL",
+        "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS bons_commande_fournisseur_id_fkey",
+        "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS fk_bc_fournisseur",
+        "ALTER TABLE bons_commande ADD CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL",
+        "ALTER TABLE lettres_change ALTER COLUMN fournisseur_id DROP NOT NULL",
+        "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS lettres_change_fournisseur_id_fkey",
+        "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS fk_lc_fournisseur",
+        "ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL",
     ]
     for sql in migrations:
         try:
@@ -210,6 +227,7 @@ app.include_router(fournisseurs_router)
 app.include_router(inventory_router)
 app.include_router(inventory_procurement_router)
 app.include_router(analytics_router)
+app.include_router(shifts_router)
 app.include_router(notifications_router)
 app.include_router(dossier_router)
 app.include_router(tresorerie_router)

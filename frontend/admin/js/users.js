@@ -21,7 +21,7 @@ function _initUsersDT() {
         }
       },
       {
-        key: 'mfa_enabled', label: 'MFA', width: '80px',
+        key: 'mfa_enabled', label: t('col.mfa'), width: '80px',
         render: u => u.mfa_enabled
           ? '<span class="badge b-completed">MFA ON</span>'
           : '<span class="badge b-draft">MFA OFF</span>'
@@ -33,12 +33,14 @@ function _initUsersDT() {
           : '<span class="badge b-cancelled">INACTIF</span>'
       },
       {
-        key: '_actions', label: 'Actions', width: '120px',
+        key: '_actions', label: t('col.actions'), width: '160px',
         render: u => `<div style="display:flex;gap:6px">
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)"
             onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
+          <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--orange)"
+            onclick="deactivateUser(${u.id})" title="Désactiver">${u.actif ? '⏸ Désactiver' : '▶ Activer'}</button>
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)"
-            onclick="deactivateUser(${u.id})" title="Désactiver">✕</button>
+            onclick="deleteUser(${u.id}, '${u.nom} ${u.prenom}')" title="Supprimer définitivement">🗑</button>
         </div>`
       },
     ],
@@ -52,15 +54,17 @@ function _initUsersDT() {
   });
 }
 
-async function loadUsers() {
+async function loadUsers(showInactive = false) {
   try {
     const [users, optypes] = await Promise.all([
       api('/api/auth/users'),
       api('/api/operation-types')
     ]);
     window._optypes = optypes || [];
+    window._lastUsers = users || [];
     _initUsersDT();
-    _usersDT.render(users || []);
+    const visible = showInactive ? users : (users || []).filter(u => u.actif !== false);
+    _usersDT.render(visible);
   } catch(e) { toast('Erreur users: ' + e.message, 'err'); }
 }
 
@@ -137,8 +141,8 @@ async function editUserModal(userId) {
           <div style="margin-bottom:12px">
             <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">MFA</label>
             <select id="edit-usr-mfa" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>Disabled</option>
-              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>Enabled</option>
+              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>${t('mfa.disabled')}</option>
+              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>${t('mfa.enabled')}</option>
             </select>
           </div>
         
@@ -223,9 +227,26 @@ async function saveUser() {
 }
 
 async function deactivateUser(id) {
-  if (!confirm('Désactiver cet utilisateur ?')) return;
-  try { await api(`/api/auth/users/${id}`,'PUT',{actif:false}); toast('Désactivé'); loadUsers(); }
-  catch(e) { toast(e.message,'err'); }
+  const users = window._lastUsers || [];
+  const u = users.find(x => x.id === id);
+  const isActive = !u || u.actif;
+  const msg = isActive ? 'Désactiver cet utilisateur ?' : 'Réactiver cet utilisateur ?';
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/auth/users/${id}`, 'PUT', { actif: !isActive });
+    toast(isActive ? 'Utilisateur désactivé' : 'Utilisateur réactivé');
+    loadUsers();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+async function deleteUser(id, name) {
+  if (!confirm(`⚠️ Supprimer définitivement "${name}" ?\n\nCette action est irréversible.`)) return;
+  if (!confirm(`Confirmer la suppression de "${name}" ?`)) return;
+  try {
+    await api(`/api/auth/users/${id}`, 'DELETE');
+    toast(`Utilisateur "${name}" supprimé`);
+    loadUsers();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
 // Helper function to show modal (if not already available)

@@ -95,9 +95,11 @@ def deactivate_machine(mid: int, data: DeactivateRequest,
             f"Machine liée à {active_om['n']} ordre(s) de maintenance actif(s)")
 
     soft_delete(conn, "machines", mid,
-                user.get("id"),
-                f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                data.reason, "MACHINE", machine.get("code"))
+                data.reason,
+                user_id=user.get("id"),
+                user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                entity_type="MACHINE",
+                entity_numero=machine.get("code"))
     return {"message": f"Machine {machine.get('code')} désactivée"}
 
 

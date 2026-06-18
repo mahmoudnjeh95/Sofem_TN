@@ -42,7 +42,7 @@ function _initMaintenanceDT() {
         render: o => `<span class="badge ${_OM_SMAP[o.statut] || 'b-draft'}">${(o.statut || 'INCONNU').replace(/_/g, ' ')}</span>`
       },
       {
-        key: '_actions', label: 'Actions', width: '150px',
+        key: '_actions', label: t('col.actions'), width: '150px',
         render: o => {
           const titre = (o.titre || '').replace(/'/g, "\\'");
           const cancelBtn = o.statut !== 'TERMINE' && o.statut !== 'ANNULE'

@@ -378,7 +378,7 @@ window.addEventListener('DOMContentLoaded', () => {
 function pdfUrl(path) {
   const token = localStorage.getItem('token') || '';
   if (!token) {
-    alert('No authentication token found. Please log in again.');
+    alert(t('auth.token_missing'));
     return '#';
   }
   const sep = path.includes('?') ? '&' : '?';

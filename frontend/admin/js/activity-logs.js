@@ -87,7 +87,7 @@ function renderActivityLogs(data) {
     // Update pagination info
     const infoEl = $('activity-logs-info');
     if (infoEl) {
-        infoEl.innerHTML = `Total: <strong>${data.total}</strong> | Affichage: ${rows.length}/${data.total}`;
+        infoEl.innerHTML = `${t('msg.total')} : <strong>${data.total}</strong> | ${t('msg.display')} : ${rows.length}/${data.total}`;
     }
 }
 

@@ -39,7 +39,7 @@ const PLAN_PRIO = {
 // kept for OF card render (backward compat)
 const STATUS_COLOR = { DRAFT:'#6B7280', APPROVED:'#3B82F6', IN_PROGRESS:'#F59E0B', COMPLETED:'#22C55E', CANCELLED:'#EF4444' };
 const STATUS_LABEL = { DRAFT:'Brouillon', APPROVED:'Approuvé', IN_PROGRESS:'En cours', COMPLETED:'Terminé', CANCELLED:'Annulé' };
-const PRIO_LABEL   = { LOW:'Basse', NORMAL:'Normale', HIGH:'Haute', URGENT:'URGENT' };
+const PRIO_LABEL   = { LOW: t('prio.low'), NORMAL: t('prio.normal'), HIGH: t('prio.high'), URGENT: t('prio.urgent') };
 
 // ── Week helpers ──────────────────────────────────────────────────────────
 function _initWeek() {

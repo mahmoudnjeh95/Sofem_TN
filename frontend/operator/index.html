@@ -1,878 +1,1419 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SOFEM MES — Opérateur</title>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/images/sofem-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--red:#D42B2B;--red-d:#A01F1F;--red-g:rgba(212,43,43,0.15);--bg:#0E0F11;--bg2:#14161A;--bg3:#1C1F25;--border:rgba(255,255,255,0.07);--text:#E8E9EB;--muted:#6B7280;--accent:#F5A623;--green:#22C55E;--blue:#3B82F6}
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;flex-direction:column}
-.topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:100}
-.brand{display:flex;align-items:center;gap:.75rem}
-.brand-logo{background:transparent!important;width:32px;height:32px;background:var(--red);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:17px;overflow:hidden;position:relative;flex-shrink:0}
-.brand-logo::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,0.05) 4px,rgba(255,255,255,0.05) 8px)}
-.brand-name{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:3px}
-.op-badge{background:rgba(34,197,94,0.15);border:1px solid var(--green);color:var(--green);font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;padding:3px 8px;border-radius:4px}
-.topbar-r{display:flex;align-items:center;gap:1rem}
-.user-chip{display:flex;align-items:center;gap:.5rem}
-.user-av{width:28px;height:28px;border-radius:50%;background:var(--red-g);border:1px solid var(--red);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--red)}
-.user-nm{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
-.btn-logout{background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:3px 9px;border-radius:4px;cursor:pointer;transition:all .15s}
-.btn-logout:hover{border-color:var(--red);color:var(--red)}
-.clock{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)}
-.app-shell{flex:1;display:flex;min-height:0;overflow:hidden}
-.sidebar{width:240px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
-.sidebar-h{padding:1rem 1.2rem .5rem;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
-.side-link{padding:.75rem 1.2rem;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;color:var(--muted);cursor:pointer;border-left:3px solid transparent;transition:all .15s}
-.side-link:hover{background:rgba(255,255,255,.03);color:var(--text)}
-.side-link.active{background:rgba(212,43,43,.12);border-left-color:var(--red);color:#fff}
-.main{flex:1;padding:1.25rem;min-width:0;overflow-y:auto}
-.ph{margin-bottom:1.5rem}
-.ph-title{font-family:'Bebas Neue',sans-serif;font-size:34px;letter-spacing:3px}
-.ph-title span{color:var(--red)}
-.ph-sub{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:4px;letter-spacing:1px}
-.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;margin-bottom:1.5rem}
-.kpi{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.9rem;position:relative;overflow:hidden;text-align:center}
-.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--red)}
-.kpi.g::before{background:var(--green)}.kpi.a::before{background:var(--accent)}.kpi.b::before{background:var(--blue)}
-.kpi-lbl{font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:.3rem}
-.kpi-val{font-family:'Bebas Neue',sans-serif;font-size:36px;line-height:1;color:#fff}
-.kpi-val.r{color:var(--red)}.kpi-val.g{color:var(--green)}.kpi-val.a{color:var(--accent)}.kpi-val.b{color:var(--blue)}
-.sec{background:var(--bg2);border:1px solid var(--border);border-radius:8px;margin-bottom:1.25rem}
-.sec-h{padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
-.sec-title{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase}
-.sec-title .ac{color:var(--red)}
-.panel{display:none}
-.panel.active{display:block}
-/* OF Cards */
-.of-cards{display:flex;flex-direction:column;gap:0}
-.of-card{padding:1.35rem 1.45rem;border-bottom:1px solid var(--border);transition:background .15s}
-.of-card:last-child{border-bottom:none}
-.of-card:hover{background:rgba(255,255,255,.02)}
-.of-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;gap:.5rem;flex-wrap:wrap}
-.of-num{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--red);font-weight:600}
-.of-prod{font-size:16px;font-weight:600;flex:1;margin:0 .65rem}
-.of-qty{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)}
-.badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:8px;font-family:'IBM Plex Mono',monospace;letter-spacing:1px;font-weight:600;text-transform:uppercase}
-.b-urgent{background:rgba(212,43,43,.2);color:#F87171}.b-high{background:rgba(245,166,35,.2);color:var(--accent)}.b-normal{background:rgba(59,130,246,.2);color:#60A5FA}.b-low{background:rgba(107,114,128,.2);color:var(--muted)}.b-completed{background:rgba(34,197,94,.15);color:var(--green)}.b-inprogress{background:var(--red-g);color:#F87171}.b-draft{background:rgba(107,114,128,.15);color:var(--muted)}
-.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;width:100%}
-.stage-step{position:relative}
-.stage-btn{width:100%;height:100%;padding:.9rem .55rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--border);background:var(--bg3);cursor:pointer;transition:transform .15s, background .15s, border-color .15s;border-radius:8px;min-height:112px}
-.stage-btn:hover:not(:disabled){background:rgba(255,255,255,.04)}
-.stage-btn:disabled{cursor:default}
-.stage-icon{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid transparent;margin:0 auto;transition:all .2s}
-.stage-icon.done{background:rgba(34,197,94,.15);border-color:var(--green);color:var(--green)}
-.stage-icon.active{background:var(--red-g);border-color:var(--red);color:var(--red);animation:ring 1.5s infinite}
-.stage-icon.pending{background:var(--bg3);border-color:var(--border);color:var(--muted)}
-@keyframes ring{0%,100%{box-shadow:0 0 0 0 rgba(212,43,43,.4)}50%{box-shadow:0 0 0 5px rgba(212,43,43,0)}}
-.stage-lbl{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-align:center;letter-spacing:.5px}
-.stage-action{font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace;margin-top:1px}
-.deadline{display:flex;align-items:center;gap:.5rem;margin-top:.8rem;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)}
-/* Materials read-only */
-.mat-row{display:flex;align-items:center;padding:.65rem 1.25rem;border-bottom:1px solid var(--border);gap:.75rem}
-.mat-row:last-child{border-bottom:none}
-.bar-w{flex:1;height:3px;background:var(--bg3);border-radius:2px;overflow:hidden;min-width:50px}
-.bar-f{height:100%;border-radius:2px}
-.bar-f.d{background:var(--red)}.bar-f.w{background:var(--accent)}.bar-f.ok{background:var(--green)}
-.loading{display:flex;align-items:center;justify-content:center;padding:2rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2px}
-.spin{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--red);border-radius:50%;animation:spin .7s linear infinite;margin-right:.6rem}
-@keyframes spin{to{transform:rotate(360deg)}}
-.empty{text-align:center;padding:2rem;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px}
-.toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:.6rem 1rem;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:1px;z-index:9999;transform:translateY(16px);opacity:0;transition:all .25s}
-.toast.show{transform:translateY(0);opacity:1}
-.toast.ok{border-color:var(--green);color:var(--green)}.toast.err{border-color:var(--red);color:#F87171}
-.footer{background:var(--bg2);border-top:1px solid var(--border);padding:.5rem 1.5rem;font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);text-align:center}
-.tabs{display:flex;gap:0;border-bottom:1px solid var(--border)}
-.tab{padding:.65rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
-.tab:hover{color:var(--text)}
-.tab.active{color:#fff;border-bottom-color:var(--red)}
-.tab-content{display:none}.tab-content.active{display:block}
-@media(max-width:600px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.stages{flex-wrap:nowrap;overflow-x:auto}.main{padding:1rem}}
+/* ── Design tokens (Odoo-inspired dark) ─────────────────── */
+:root {
+  --bg:       #1a1c20;
+  --bg2:      #22252c;
+  --bg3:      #2a2d36;
+  --bg4:      #32363f;
+  --border:   rgba(255,255,255,0.08);
+  --text:     #e4e6ea;
+  --muted:    #7c8593;
+  --red:      #e84e4e;
+  --red-bg:   rgba(232,78,78,0.12);
+  --green:    #2da44e;
+  --green-bg: rgba(45,164,78,0.12);
+  --blue:     #4c8bf5;
+  --blue-bg:  rgba(76,139,245,0.12);
+  --amber:    #f59e0b;
+  --amber-bg: rgba(245,158,11,0.12);
+  --purple:   #8b5cf6;
+  --sidebar-w:200px;
+  --header-h: 52px;
+  --radius:   8px;
+  --shadow:   0 2px 8px rgba(0,0,0,0.3);
+}
+* { margin:0; padding:0; box-sizing:border-box }
+body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; min-height:100vh; display:flex; flex-direction:column }
+
+/* ── PIN PAD OVERLAY ─────────────────────────────────────── */
+#pin-overlay {
+  position:fixed; inset:0; z-index:9999;
+  background:linear-gradient(135deg,#13151a 0%,#1a1c20 100%);
+  display:flex; align-items:center; justify-content:center;
+}
+.pin-box {
+  background:var(--bg2); border:1px solid var(--border); border-radius:16px;
+  padding:2rem; width:340px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,0.5);
+}
+.pin-logo { font-family:'IBM Plex Mono',monospace; font-size:22px; font-weight:600; letter-spacing:4px; color:var(--red); margin-bottom:.25rem }
+.pin-sub  { font-size:11px; color:var(--muted); margin-bottom:1.5rem; font-family:'IBM Plex Mono',monospace; letter-spacing:1px }
+.pin-dots { display:flex; gap:.75rem; justify-content:center; margin-bottom:1.5rem }
+.pin-dot  { width:14px; height:14px; border-radius:50%; border:2px solid var(--border); background:var(--bg3); transition:all .2s }
+.pin-dot.filled { background:var(--red); border-color:var(--red) }
+.pin-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem; margin-bottom:.75rem }
+.pin-key  { padding:1rem; border-radius:10px; font-size:18px; font-weight:600; background:var(--bg3); border:1px solid var(--border); cursor:pointer; transition:all .15s; color:var(--text) }
+.pin-key:hover { background:var(--bg4); transform:scale(1.04) }
+.pin-key:active{ transform:scale(.97) }
+.pin-key.del  { font-size:14px; color:var(--muted) }
+.pin-error { color:var(--red); font-size:11px; margin-top:.5rem; min-height:16px; font-family:'IBM Plex Mono',monospace }
+
+/* ── HEADER ──────────────────────────────────────────────── */
+header {
+  height:var(--header-h); background:var(--bg2); border-bottom:1px solid var(--border);
+  display:flex; align-items:center; padding:0 1.25rem; gap:1rem;
+  position:sticky; top:0; z-index:100; flex-shrink:0;
+}
+.brand { display:flex; align-items:center; gap:.6rem }
+.brand-mark { width:28px; height:28px; background:var(--red); border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:700; color:#fff; letter-spacing:1px; flex-shrink:0 }
+.brand-name { font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; letter-spacing:2px }
+.role-chip { font-size:9px; font-family:'IBM Plex Mono',monospace; letter-spacing:1px; padding:2px 8px; border-radius:4px; background:var(--red-bg); color:var(--red); border:1px solid rgba(232,78,78,0.3) }
+
+/* Shift status bar in header */
+.shift-bar {
+  display:flex; align-items:center; gap:.75rem; margin-left:auto;
+  font-family:'IBM Plex Mono',monospace; font-size:10px;
+}
+.shift-badge {
+  display:flex; align-items:center; gap:.4rem; padding:4px 12px;
+  background:var(--green-bg); border:1px solid rgba(45,164,78,0.35); border-radius:20px;
+  color:var(--green); font-size:10px;
+}
+.shift-dot { width:6px; height:6px; border-radius:50%; background:var(--green); animation:pulse 2s infinite }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(1.3)} }
+.shift-time { color:var(--muted) }
+.shift-elapsed { color:var(--text); font-weight:600 }
+#clock { color:var(--muted); font-size:10px; font-family:'IBM Plex Mono',monospace }
+
+.user-chip { display:flex; align-items:center; gap:.5rem }
+.user-av { width:28px; height:28px; border-radius:50%; background:var(--red-bg); border:1px solid rgba(232,78,78,0.4); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:var(--red); flex-shrink:0 }
+.user-nm { font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace }
+
+.btn-hdr { background:transparent; border:1px solid var(--border); color:var(--muted); font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:1px; padding:4px 10px; border-radius:5px; cursor:pointer; transition:all .15s }
+.btn-hdr:hover { border-color:var(--red); color:var(--red) }
+.btn-hdr.end-shift { border-color:rgba(232,78,78,0.4); color:var(--red) }
+
+/* ── LAYOUT ──────────────────────────────────────────────── */
+.shell { flex:1; display:flex; min-height:0; overflow:hidden }
+
+/* ── SIDEBAR ─────────────────────────────────────────────── */
+.sidebar {
+  width:var(--sidebar-w); background:var(--bg2); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; flex-shrink:0; overflow-y:auto;
+}
+.sidebar-section { padding:.75rem .75rem .25rem; font-size:9px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); font-family:'IBM Plex Mono',monospace }
+.nav-item {
+  display:flex; align-items:center; gap:.6rem; padding:.6rem .9rem;
+  cursor:pointer; border-radius:6px; margin:1px .5rem; transition:all .15s;
+  font-size:12px; color:var(--muted); font-weight:500;
+}
+.nav-item:hover { background:var(--bg3); color:var(--text) }
+.nav-item.active { background:var(--red-bg); color:var(--red); font-weight:600 }
+.nav-icon { font-size:15px; width:22px; text-align:center; flex-shrink:0 }
+.nav-badge { margin-left:auto; min-width:18px; height:18px; border-radius:9px; background:var(--red); color:#fff; font-size:9px; display:flex; align-items:center; justify-content:center; font-weight:700; padding:0 4px }
+
+/* ── MAIN CONTENT ─────────────────────────────────────────── */
+main { flex:1; overflow-y:auto; padding:1.25rem; min-width:0 }
+.page { display:none }
+.page.active { display:block }
+
+/* Page header */
+.page-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; flex-wrap:wrap; gap:.5rem }
+.page-title { font-size:20px; font-weight:700; letter-spacing:-.3px }
+.page-sub   { font-size:11px; color:var(--muted); margin-top:2px; font-family:'IBM Plex Mono',monospace }
+
+/* ── KPI STRIP ───────────────────────────────────────────── */
+.kpi-strip { display:grid; grid-template-columns:repeat(4,1fr); gap:.75rem; margin-bottom:1.25rem }
+.kpi-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  padding:.9rem 1rem; display:flex; flex-direction:column; gap:4px;
+  border-left:3px solid transparent; transition:border-color .2s;
+}
+.kpi-card.red   { border-left-color:var(--red) }
+.kpi-card.green { border-left-color:var(--green) }
+.kpi-card.blue  { border-left-color:var(--blue) }
+.kpi-card.amber { border-left-color:var(--amber) }
+.kpi-lbl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; font-family:'IBM Plex Mono',monospace }
+.kpi-val { font-size:28px; font-weight:700; line-height:1 }
+.kpi-val.red   { color:var(--red) }
+.kpi-val.green { color:var(--green) }
+.kpi-val.blue  { color:var(--blue) }
+.kpi-val.amber { color:var(--amber) }
+
+/* ── OF CARDS (Odoo style) ───────────────────────────────── */
+.of-list { display:flex; flex-direction:column; gap:.6rem }
+.of-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  border-left:4px solid var(--border); overflow:hidden; transition:all .2s;
+}
+.of-card:hover { border-color:rgba(255,255,255,0.15); box-shadow:var(--shadow) }
+.of-card.urgent  { border-left-color:var(--red) }
+.of-card.haute   { border-left-color:var(--amber) }
+.of-card.normal  { border-left-color:var(--blue) }
+.of-card.done    { border-left-color:var(--green); opacity:.75 }
+.of-card-head {
+  display:flex; align-items:center; gap:.75rem; padding:.75rem 1rem;
+  border-bottom:1px solid var(--border); flex-wrap:wrap;
+}
+.of-num    { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--red); font-weight:600; min-width:110px }
+.of-prod   { font-size:14px; font-weight:600; flex:1 }
+.of-meta   { font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace }
+.of-body   { padding:.75rem 1rem }
+
+/* ── OPERATION PIPELINE ──────────────────────────────────── */
+.pipeline {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:.75rem; margin-bottom:1.25rem;
+}
+.pipeline-col {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  display:flex; flex-direction:column; min-height:120px;
+}
+.pipeline-col-hdr {
+  padding:.65rem 1rem; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:10px; font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:1px;
+}
+.pipeline-col-hdr.todo   { color:var(--muted) }
+.pipeline-col-hdr.active { color:var(--amber) }
+.pipeline-col-hdr.done   { color:var(--green) }
+.pipeline-col-body { padding:.5rem; display:flex; flex-direction:column; gap:.4rem; flex:1 }
+.op-card {
+  background:var(--bg3); border:1px solid var(--border); border-radius:6px;
+  padding:.6rem .75rem; cursor:pointer; transition:all .15s;
+}
+.op-card:hover { border-color:rgba(255,255,255,0.2) }
+.op-card.active { border-color:rgba(245,158,11,0.6); background:rgba(245,158,11,0.06) }
+.op-card.done   { border-color:rgba(45,164,78,0.5);  background:rgba(45,164,78,0.06); opacity:.8 }
+.op-card.locked { opacity:.45; cursor:not-allowed }
+.op-name  { font-size:12px; font-weight:600; margin-bottom:3px }
+.op-meta  { font-size:10px; color:var(--muted); font-family:'IBM Plex Mono',monospace }
+.op-timer { font-size:14px; font-weight:700; color:var(--amber); font-family:'IBM Plex Mono',monospace; margin-top:4px }
+.op-actions { display:flex; gap:.4rem; margin-top:.5rem; flex-wrap:wrap }
+
+/* ── BUTTONS ─────────────────────────────────────────────── */
+.btn { display:inline-flex; align-items:center; gap:.35rem; padding:.45rem .9rem; border-radius:6px; font-size:12px; font-weight:500; cursor:pointer; border:none; transition:all .15s; text-decoration:none }
+.btn-primary  { background:var(--red); color:#fff }
+.btn-primary:hover  { background:#c43b3b }
+.btn-success  { background:var(--green); color:#fff }
+.btn-success:hover  { background:#228c40 }
+.btn-warning  { background:var(--amber); color:#000 }
+.btn-ghost    { background:transparent; border:1px solid var(--border); color:var(--muted) }
+.btn-ghost:hover { border-color:rgba(255,255,255,0.2); color:var(--text) }
+.btn-sm  { padding:.3rem .65rem; font-size:11px }
+.btn-xs  { padding:.2rem .5rem; font-size:10px }
+.btn:disabled { opacity:.4; cursor:not-allowed; pointer-events:none }
+
+/* ── BADGES ──────────────────────────────────────────────── */
+.badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px; font-size:9px; font-family:'IBM Plex Mono',monospace; letter-spacing:.8px; font-weight:700; text-transform:uppercase }
+.b-todo     { background:var(--bg3);    color:var(--muted) }
+.b-active   { background:var(--amber-bg); color:var(--amber) }
+.b-done     { background:var(--green-bg); color:var(--green) }
+.b-urgent   { background:var(--red-bg);   color:var(--red) }
+.b-info     { background:var(--blue-bg);  color:var(--blue) }
+.b-locked   { background:rgba(107,114,128,.15); color:var(--muted) }
+
+/* ── CHEF DISPATCH BOARD ─────────────────────────────────── */
+.dispatch-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.75rem }
+.dispatch-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  padding:1rem; display:flex; flex-direction:column; gap:.6rem;
+}
+.dispatch-op-row { display:flex; align-items:center; gap:.5rem; padding:.4rem .5rem; background:var(--bg3); border-radius:5px; font-size:11px }
+.operator-av {
+  width:36px; height:36px; border-radius:50%; background:var(--red-bg);
+  border:2px solid rgba(232,78,78,0.4); display:flex; align-items:center;
+  justify-content:center; font-size:12px; font-weight:700; color:var(--red); flex-shrink:0;
+}
+.online-dot { width:8px; height:8px; border-radius:50%; background:var(--green); margin-left:auto; flex-shrink:0 }
+.online-dot.idle { background:var(--muted) }
+
+/* ── TABLE generic ───────────────────────────────────────── */
+.data-table { width:100%; border-collapse:collapse }
+.data-table th { padding:.5rem .75rem; font-size:9px; font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:1px; color:var(--muted); border-bottom:1px solid var(--border); text-align:left; background:var(--bg3) }
+.data-table td { padding:.6rem .75rem; font-size:12px; border-bottom:1px solid var(--border) }
+.data-table tr:last-child td { border-bottom:none }
+.data-table tr:hover td { background:rgba(255,255,255,.02) }
+
+/* ── MODAL ───────────────────────────────────────────────── */
+.overlay { position:fixed; inset:0; z-index:8000; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center }
+.overlay.open { display:flex }
+.modal { background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:1.5rem; min-width:340px; max-width:520px; width:90%; box-shadow:0 20px 60px rgba(0,0,0,.5); max-height:85vh; overflow-y:auto }
+.modal-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; padding-bottom:.75rem; border-bottom:1px solid var(--border) }
+.modal-title { font-size:14px; font-weight:600 }
+.modal-close { background:none; border:none; color:var(--muted); cursor:pointer; font-size:18px; line-height:1 }
+.field { margin-bottom:.9rem }
+.field label { display:block; font-size:10px; color:var(--muted); font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:.8px; margin-bottom:5px }
+.field input,.field select,.field textarea { width:100%; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text); font-size:12px; outline:none; transition:border-color .15s }
+.field input:focus,.field select:focus,.field textarea:focus { border-color:var(--red) }
+
+/* ── SHIFT SUMMARY MODAL ─────────────────────────────────── */
+.summary-stat { text-align:center; padding:.75rem; background:var(--bg3); border-radius:8px }
+.summary-stat .val { font-size:28px; font-weight:700; margin-top:4px }
+.summary-stat .lbl { font-size:10px; color:var(--muted); font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:.8px }
+
+/* ── MISC ────────────────────────────────────────────────── */
+.loading-row { text-align:center; padding:2rem; color:var(--muted); font-family:'IBM Plex Mono',monospace; font-size:10px; display:flex; align-items:center; justify-content:center; gap:.5rem }
+.spin { width:14px; height:14px; border:2px solid var(--border); border-top-color:var(--red); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0 }
+@keyframes spin { to { transform:rotate(360deg) } }
+.empty-state { text-align:center; padding:2.5rem; color:var(--muted); font-family:'IBM Plex Mono',monospace; font-size:11px }
+.toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:.65rem 1.1rem; font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.8px; z-index:9998; transform:translateY(16px); opacity:0; transition:all .25s; max-width:320px }
+.toast.show { transform:translateY(0); opacity:1 }
+.toast.ok  { border-color:var(--green); color:var(--green) }
+.toast.err { border-color:var(--red);   color:var(--red) }
+.sep { height:1px; background:var(--border); margin:.75rem 0 }
+
+/* ── RESPONSIVE ──────────────────────────────────────────── */
+@media(max-width:768px) {
+  :root { --sidebar-w:0px }
+  .sidebar { display:none }
+  .kpi-strip { grid-template-columns:repeat(2,1fr) }
+  .pipeline  { grid-template-columns:1fr }
+}
 </style>
 </head>
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-logo"><img src="data:image/png;base64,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" style="width:28px;height:28px;object-fit:contain;" alt="SOFEM"></div>
-    <div class="brand-name">SOFEM</div>
-    <span class="op-badge">OPÉRATEUR</span>
+<!-- ── PIN PAD ──────────────────────────────────────────── -->
+<div id="pin-overlay">
+  <div class="pin-box">
+    <div class="pin-logo">SOFEM</div>
+    <div class="pin-sub">// IDENTIFICATION OPÉRATEUR</div>
+    <div class="pin-dots" id="pin-dots">
+      <div class="pin-dot" id="pd0"></div>
+      <div class="pin-dot" id="pd1"></div>
+      <div class="pin-dot" id="pd2"></div>
+      <div class="pin-dot" id="pd3"></div>
+    </div>
+    <div class="pin-grid">
+      <button class="pin-key" onclick="pinPress('1')">1</button>
+      <button class="pin-key" onclick="pinPress('2')">2</button>
+      <button class="pin-key" onclick="pinPress('3')">3</button>
+      <button class="pin-key" onclick="pinPress('4')">4</button>
+      <button class="pin-key" onclick="pinPress('5')">5</button>
+      <button class="pin-key" onclick="pinPress('6')">6</button>
+      <button class="pin-key" onclick="pinPress('7')">7</button>
+      <button class="pin-key" onclick="pinPress('8')">8</button>
+      <button class="pin-key" onclick="pinPress('9')">9</button>
+      <button class="pin-key del" onclick="pinPress('clear')">⌫ Effacer</button>
+      <button class="pin-key" onclick="pinPress('0')">0</button>
+      <button class="pin-key del" onclick="pinPress('back')">⌫</button>
+    </div>
+    <div class="pin-error" id="pin-error"></div>
   </div>
-  <div class="topbar-r">
+</div>
+
+<!-- ── HEADER ────────────────────────────────────────────── -->
+<header>
+  <div class="brand">
+    <div class="brand-mark">SF</div>
+    <div class="brand-name">SOFEM</div>
+    <span class="role-chip" id="role-chip">OPÉRATEUR</span>
+  </div>
+
+  <div class="shift-bar">
+    <div class="shift-badge" id="shift-badge" style="display:none">
+      <div class="shift-dot"></div>
+      <span id="shift-start-label">Shift actif</span>
+    </div>
+    <span class="shift-elapsed" id="shift-elapsed"></span>
+    <span class="shift-time" id="clock"></span>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:.75rem;margin-left:auto">
     <div class="user-chip">
-      <div class="user-av" id="user-av">—</div>
+      <div class="user-av" id="user-av">?</div>
       <div class="user-nm" id="user-nm">—</div>
     </div>
-    <div class="clock" id="clock">—</div>
-    <button id="density-toggle-btn" onclick="toggleDensity()" title="Basculer densité" 
-      style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:13px;width:auto;height:30px;border-radius:6px;cursor:pointer;margin-right:.5rem;padding:4px 8px">🗜️</button>
-    <button class="btn-logout" onclick="logout()">QUITTER</button>
+    <button class="btn-hdr end-shift" id="btn-end-shift" style="display:none" onclick="endShift()">⏹ Fin Shift</button>
+    <button class="btn-hdr" onclick="logout()">QUITTER</button>
   </div>
 </header>
 
-<div class="app-shell">
-  <aside class="sidebar">
-    <div class="sidebar-h">Navigation</div>
-    <div class="side-link active" onclick="showPanel('panel-of-active', this)">EN COURS</div>
-    <div class="side-link" onclick="showPanel('panel-of-all', this)">TOUS MES OFs</div>
-    <div class="side-link" onclick="showPanel('panel-stock', this)">STOCK</div>
-    <div class="side-link" onclick="showPanel('panel-da', this);loadMyDA()">DEMANDES ACHAT</div>
-    <div class="side-link" id="menu-da-manage" style="display:none" onclick="showPanel('panel-da-manage', this);loadDA()">DEMANDES À APPROUVER</div>
-    <div class="side-link" id="menu-bl" style="display:none" onclick="showPanel('panel-bl', this);loadBLs()">BONS LIVRAISON</div>
-    <div class="side-link" id="menu-bc" style="display:none" onclick="showPanel('panel-bc', this);loadBCs()">BONS COMMANDE</div>
-    <div class="side-link" id="menu-br" style="display:none" onclick="showPanel('panel-br', this);loadBRs()">BONS RECEPTION</div>
+<!-- ── SHELL ─────────────────────────────────────────────── -->
+<div class="shell">
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-section">Production</div>
+    <div class="nav-item active" id="nav-tasks" onclick="showPage('page-tasks',this)">
+      <span class="nav-icon">⚡</span>Mes Tâches
+      <span class="nav-badge" id="nav-badge-tasks" style="display:none">0</span>
+    </div>
+    <div class="nav-item" id="nav-ofs" onclick="showPage('page-ofs',this);loadMyOFs()">
+      <span class="nav-icon">📋</span>Mes OFs
+    </div>
+    <div class="nav-item" id="nav-pipeline" onclick="showPage('page-pipeline',this);loadPipeline()">
+      <span class="nav-icon">🔄</span>Pipeline
+    </div>
+
+    <div class="sidebar-section" style="margin-top:.5rem">Logistique</div>
+    <div class="nav-item" id="nav-da" onclick="showPage('page-da',this);loadMyDA()">
+      <span class="nav-icon">🛒</span>Dem. Achat
+    </div>
+    <div class="nav-item" id="nav-stock" onclick="showPage('page-stock',this);loadStock()">
+      <span class="nav-icon">📦</span>Stock
+    </div>
+
+    <div class="sidebar-section" id="sec-chef" style="display:none;margin-top:.5rem">Chef Atelier</div>
+    <div class="nav-item" id="nav-board" style="display:none" onclick="showPage('page-board',this);loadDispatchBoard()">
+      <span class="nav-icon">🏭</span>Dispatch Board
+    </div>
+    <div class="nav-item" id="nav-attendance" style="display:none" onclick="showPage('page-attendance',this);loadAttendance()">
+      <span class="nav-icon">📅</span>Présence
+    </div>
+    <div class="nav-item" id="nav-kpis" style="display:none" onclick="showPage('page-kpis',this);loadDisciplineKPIs()">
+      <span class="nav-icon">📊</span>Discipline KPI
+    </div>
+
+    <div class="sep" style="margin:.75rem .5rem"></div>
+    <div class="nav-item" onclick="showShiftSummary()">
+      <span class="nav-icon">⏱</span>Mon Shift
+    </div>
   </aside>
 
-  <main class="main">
-    <div class="ph">
-      <div class="ph-title">MES <span>TÂCHES</span></div>
-      <div class="ph-sub" id="op-sub">// CHARGEMENT...</div>
+  <main>
+
+    <!-- ── PAGE: TÂCHES (dashboard) ───────────────────── -->
+    <div class="page active" id="page-tasks">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title" id="tasks-greeting">Bonjour</div>
+          <div class="page-sub">// VOS OPÉRATIONS DU JOUR</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="refreshAll()">🔄 Actualiser</button>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card red">  <div class="kpi-lbl">En Cours</div><div class="kpi-val red"  id="k-active">—</div></div>
+        <div class="kpi-card green"><div class="kpi-lbl">Terminées</div><div class="kpi-val green" id="k-done">—</div></div>
+        <div class="kpi-card amber"><div class="kpi-lbl">En Attente</div><div class="kpi-val amber" id="k-pending">—</div></div>
+        <div class="kpi-card blue"> <div class="kpi-lbl">Perf. Shift</div><div class="kpi-val blue" id="k-perf">—</div></div>
+      </div>
+
+      <div id="active-ops-container">
+        <div class="loading-row"><div class="spin"></div>Chargement...</div>
+      </div>
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-lbl">OFs Actifs</div><div class="kpi-val r" id="k-actifs">—</div></div>
-      <div class="kpi g"><div class="kpi-lbl">Terminés</div><div class="kpi-val g" id="k-done">—</div></div>
-      <div class="kpi a"><div class="kpi-lbl">Étapes en cours</div><div class="kpi-val a" id="k-etapes">—</div></div>
-      <div class="kpi b"><div class="kpi-lbl">Performance</div><div class="kpi-val b" id="k-perf">—</div></div>
+    <!-- ── PAGE: MES OFs ──────────────────────────────── -->
+    <div class="page" id="page-ofs">
+      <div class="page-hdr">
+        <div><div class="page-title">Mes Ordres de Fabrication</div><div class="page-sub">// UNIQUEMENT VOS OFs ASSIGNÉS</div></div>
+      </div>
+      <div id="my-ofs-container">
+        <div class="loading-row"><div class="spin"></div>Chargement...</div>
+      </div>
     </div>
 
-    <section class="sec">
-      <div id="panel-of-active" class="panel active"><div class="of-cards" id="active-ofs"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-      <div id="panel-of-all" class="panel"><div class="of-cards" id="all-ofs"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-      <div id="panel-stock" class="panel"><div id="stock-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-      <div id="panel-da" class="panel">
-        <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">MES DEMANDES D'ACHAT</div>
-          <button class="btn btn-sm" onclick="showDAForm()">+ Nouvelle Demande</button>
-        </div>
-        <div id="da-form" style="display:none;padding:1rem 1.25rem;border-bottom:1px solid var(--border);background:var(--bg3)">
-          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.5rem">
-            <select id="op-da-mat" onchange="onDAMaterialChange()" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none"><option value="">Chargement des matériaux...</option></select>
-            <input type="number" id="op-da-qte" value="1" min="0.01" step="0.01" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
-            <input type="text" id="op-da-unite" value="pcs" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none">
-          </div>
-          <div id="op-da-custom-wrap" style="display:none;margin-bottom:.5rem"><input type="text" id="op-da-custom" placeholder="Si le matériau n'est pas listé, décris-le ici" style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;outline:none"></div>
-          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
-            <select id="op-da-urgence" style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.6rem;color:var(--text);font-size:12px;flex:1;min-width:120px"><option value="NORMAL">Normal</option><option value="URGENT">URGENT</option></select>
-            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);flex:2;min-width:220px">Si un matériau manque, choisis "Nouveau matériau" et sa description sera transmise avec la demande.</span>
-            <button class="btn btn-sm" onclick="submitDA()">Envoyer</button>
-            <button class="btn btn-ghost btn-sm" onclick="$('da-form').style.display='none'">Annuler</button>
-          </div>
-        </div>
-        <div id="op-da-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+    <!-- ── PAGE: PIPELINE ─────────────────────────────── -->
+    <div class="page" id="page-pipeline">
+      <div class="page-hdr">
+        <div><div class="page-title">Pipeline Production</div><div class="page-sub">// VUE KANBAN DE VOS OPÉRATIONS</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadPipeline()">🔄</button>
       </div>
-      <div id="panel-da-manage" class="panel">
-        <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">DEMANDES À APPROUVER</div>
-        </div>
-        <div id="da-manage-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div>
+      <div id="pipeline-container">
+        <div class="loading-row"><div class="spin"></div>Chargement...</div>
       </div>
-      <div id="panel-bl" class="panel"><div id="bl-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-      <div id="panel-bc" class="panel"><div id="bc-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-      <div id="panel-br" class="panel"><div id="br-list"><div class="loading"><div class="spin"></div>CHARGEMENT...</div></div></div>
-    </section>
+    </div>
+
+    <!-- ── PAGE: DEMANDES ACHAT ───────────────────────── -->
+    <div class="page" id="page-da">
+      <div class="page-hdr">
+        <div><div class="page-title">Demandes d'Achat</div><div class="page-sub">// MES DEMANDES</div></div>
+        <button class="btn btn-primary btn-sm" onclick="openDAForm()">+ Nouvelle Demande</button>
+      </div>
+      <div id="da-form-container" style="display:none;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:1rem">
+        <div style="font-size:13px;font-weight:600;margin-bottom:.75rem">Nouvelle Demande d'Achat</div>
+        <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.5rem">
+          <select id="op-da-mat" onchange="onDAMaterialChange()" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;color:var(--text);font-size:12px;outline:none"><option value="">Chargement...</option></select>
+          <input type="number" id="op-da-qte" value="1" min="0.01" step="0.01" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;color:var(--text);font-size:12px;outline:none">
+          <input type="text" id="op-da-unite" value="pcs" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;color:var(--text);font-size:12px;outline:none">
+        </div>
+        <div id="op-da-custom-wrap" style="display:none;margin-bottom:.5rem"><input type="text" id="op-da-custom" placeholder="Décrivez le matériau si non listé" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;color:var(--text);font-size:12px;outline:none"></div>
+        <div style="display:flex;gap:.5rem;align-items:center">
+          <select id="op-da-urgence" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;color:var(--text);font-size:12px;flex:1"><option value="NORMAL">Normal</option><option value="URGENT">URGENT</option></select>
+          <button class="btn btn-primary btn-sm" onclick="submitDA()">Envoyer</button>
+          <button class="btn btn-ghost btn-sm" onclick="closeDAForm()">Annuler</button>
+        </div>
+      </div>
+      <div id="op-da-list"><div class="loading-row"><div class="spin"></div>Chargement...</div></div>
+    </div>
+
+    <!-- ── PAGE: STOCK ────────────────────────────────── -->
+    <div class="page" id="page-stock">
+      <div class="page-hdr">
+        <div><div class="page-title">Stock Matériaux</div><div class="page-sub">// CONSULTATION NIVEAUX</div></div>
+      </div>
+      <div id="stock-container"><div class="loading-row"><div class="spin"></div>Chargement...</div></div>
+    </div>
+
+    <!-- ── PAGE: DISPATCH BOARD (chef) ──────────────── -->
+    <div class="page" id="page-board">
+      <div class="page-hdr">
+        <div><div class="page-title">Dispatch Board</div><div class="page-sub">// ÉTAT TEMPS RÉEL DES OPÉRATEURS</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadDispatchBoard()">🔄 Actualiser</button>
+      </div>
+      <div id="board-container"><div class="loading-row"><div class="spin"></div>Chargement...</div></div>
+    </div>
+
+    <!-- ── PAGE: PRÉSENCE (chef) ──────────────────── -->
+    <div class="page" id="page-attendance">
+      <div class="page-hdr">
+        <div><div class="page-title">Présence Opérateurs</div><div class="page-sub">// POINTAGES DU JOUR</div></div>
+        <input type="date" id="attendance-date" onchange="loadAttendance()" value=""
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 9px;color:var(--text);font-size:12px;outline:none">
+      </div>
+      <div id="attendance-container"><div class="loading-row"><div class="spin"></div>Chargement...</div></div>
+    </div>
+
+    <!-- ── PAGE: DISCIPLINE KPIs (chef) ─────────────── -->
+    <div class="page" id="page-kpis">
+      <div class="page-hdr">
+        <div><div class="page-title">Discipline & Performance</div><div class="page-sub">// KPIs DES 30 DERNIERS JOURS</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadDisciplineKPIs()">🔄</button>
+      </div>
+      <div id="kpis-container"><div class="loading-row"><div class="spin"></div>Chargement...</div></div>
+    </div>
+
   </main>
 </div>
 
-<footer class="footer">SOFEM MES v3.0 · SMARTMOVE · © 2025</footer>
 <div class="toast" id="toast"></div>
 
-<!-- Admin-style modals (BL livrer/edit, DA edit, BR confirm) -->
-<div class="overlay" id="m-bl-livrer" style="display:none">
-  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <div style="font-weight:700">📦 MARQUER COMME LIVRÉ</div>
-      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-bl-livrer')">✕ Fermer</button></div>
+<!-- ── MODAL: EDIT OP TIME ──────────────────────────────── -->
+<div class="overlay" id="m-op-time">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title">⏱ Modifier temps opération</div>
+      <button class="modal-close" onclick="closeModal('m-op-time')">✕</button>
     </div>
+    <input type="hidden" id="op-time-of-id">
+    <input type="hidden" id="op-time-op-id">
+    <div class="field"><label>Durée réelle (minutes)</label>
+      <input type="number" id="op-time-val" min="1" placeholder="Ex: 45">
+    </div>
+    <div class="field"><label>Notes (optionnel)</label>
+      <textarea id="op-time-notes" rows="2"></textarea>
+    </div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('m-op-time')">Annuler</button>
+      <button class="btn btn-primary btn-sm" onclick="saveOpTime()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: SHIFT SUMMARY ─────────────────────────────── -->
+<div class="overlay" id="m-shift-summary">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title">⏱ Résumé du Shift</div>
+      <button class="modal-close" onclick="closeModal('m-shift-summary')">✕</button>
+    </div>
+    <div id="shift-summary-content"></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('m-shift-summary')">Fermer</button>
+      <button class="btn btn-primary btn-sm" onclick="endShift()">⏹ Terminer mon Shift</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: BL Livrer ─────────────────────────────────── -->
+<div class="overlay" id="m-bl-livrer">
+  <div class="modal">
+    <div class="modal-hdr"><div class="modal-title">📦 Marquer comme Livré</div><button class="modal-close" onclick="closeModal('m-bl-livrer')">✕</button></div>
     <input type="hidden" id="bl-livrer-id">
-    <div style="margin-bottom:.5rem">
-      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase">Bon de Livraison</div>
-      <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:6px">—</div>
-    </div>
-    <div style="margin-bottom:.5rem"><label>Destinataire *</label><input type="text" id="bl-dest" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
-    <div style="margin-bottom:.5rem"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div style="margin-bottom:.5rem"><label>Date de livraison *</label><input type="date" id="bl-date-liv" style="margin-top:6px;padding:.4rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
-    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="bl-liv-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
-      <button class="btn btn-ghost" onclick="closeModal('m-bl-livrer')">Annuler</button>
-      <button class="btn" style="background:var(--green)" onclick="confirmLivraison()">✓ Confirmer Livraison + PDF</button>
-    </div>
-  </div>
-</div>
-
-<div class="overlay" id="m-bl-edit" style="display:none">
-  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <div style="font-weight:700">✎ MODIFIER BL</div>
-      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-bl-edit')">✕ Fermer</button></div>
-    </div>
-    <input type="hidden" id="bl-edit-id">
-    <div style="margin-bottom:.5rem"><label>BL N°</label><div id="bl-edit-num" style="font-weight:700;color:var(--accent);margin-top:6px">—</div></div>
-    <div style="margin-bottom:.5rem"><label>Destinataire</label><input type="text" id="bl-edit-dest" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
-    <div style="margin-bottom:.5rem"><label>Adresse</label><textarea id="bl-edit-adresse" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="bl-edit-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
-      <button class="btn btn-ghost" onclick="closeModal('m-bl-edit')">Annuler</button>
-      <button class="btn" onclick="saveBLEdit()">Enregistrer</button>
-    </div>
-  </div>
-</div>
-
-<div class="overlay" id="m-da-edit" style="display:none">
-  <div style="max-width:520px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <div style="font-weight:700">MODIFIER LA QUANTITÉ DA</div>
-      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-da-edit')">✕ Fermer</button></div>
-    </div>
-    <input type="hidden" id="da-edit-id">
-    <div style="margin-bottom:.5rem"><label>DA N°</label><div id="da-edit-num" style="font-weight:700;color:var(--accent);margin-top:6px">—</div></div>
-    <div style="margin-bottom:.5rem"><label>Description</label><div id="da-edit-desc" style="color:var(--muted);margin-top:6px">—</div></div>
-    <div style="display:flex;gap:.5rem;margin-top:6px;margin-bottom:.5rem"><input type="number" id="da-edit-qte" min="0.01" step="0.01" value="1" style="flex:1;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"><input type="text" id="da-edit-unite" value="pcs" style="width:120px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div>
-    <div style="margin-bottom:.5rem"><label>Notes (optionnel)</label><textarea id="da-edit-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
-      <button class="btn btn-ghost" onclick="closeModal('m-da-edit')">Annuler</button>
-      <button class="btn" onclick="saveEditDA()">Enregistrer</button>
-    </div>
-  </div>
-</div>
-
-<div class="overlay" id="m-br-confirm" style="display:none">
-  <div style="max-width:640px;margin:6vh auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <div style="font-weight:700">CONFIRMER RÉCEPTION (BR)</div>
-      <div style="display:flex;gap:8px;align-items:center"><button class="fbtn" onclick="closeModal('m-br-confirm')">✕ Fermer</button></div>
-    </div>
-    <input type="hidden" id="br-confirm-id">
-    <div id="br-confirm-info" style="margin-bottom:.5rem;color:var(--muted)"></div>
-    <div style="display:flex;gap:.5rem;margin-bottom:.5rem"><div style="flex:1"><label>Qté commandée</label><input id="br-confirm-qte-cmd" readonly style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div><div style="width:140px"><label>Qté reçue</label><input id="br-confirm-qte-recue" type="number" min="0" step="0.001" value="0" oninput="updateBRTotal()" style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div></div>
-    <div style="display:flex;gap:.5rem;margin-bottom:.5rem"><div style="flex:1"><label>Prix unitaire</label><input id="br-confirm-prix" type="number" min="0" step="0.001" value="0" oninput="updateBRTotal()" style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div><div style="width:140px"><label>Total</label><input id="br-confirm-total" readonly style="width:100%;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></div></div>
-    <div style="margin-bottom:.5rem"><label>Notes</label><textarea id="br-confirm-notes" rows="2" style="width:100%;margin-top:6px;padding:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)"></textarea></div>
-    <div id="br-confirm-status" style="display:none;padding:.5rem;border-radius:6px;margin-bottom:.5rem"></div>
-    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
-      <button class="btn btn-ghost" onclick="closeModal('m-br-confirm')">Annuler</button>
-      <button class="btn" style="background:var(--green)" onclick="submitConfirmerReception()">Confirmer Réception</button>
+    <div style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--red);margin-bottom:.75rem" id="bl-livrer-num">—</div>
+    <div class="field"><label>Destinataire *</label><input type="text" id="bl-dest"></div>
+    <div class="field"><label>Adresse *</label><textarea id="bl-adresse" rows="2"></textarea></div>
+    <div class="field"><label>Date livraison *</label><input type="date" id="bl-date-liv"></div>
+    <div class="field"><label>Notes</label><textarea id="bl-liv-notes" rows="2"></textarea></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('m-bl-livrer')">Annuler</button>
+      <button class="btn btn-success btn-sm" onclick="confirmLivraison()">✓ Confirmer Livraison</button>
     </div>
   </div>
 </div>
 
 <script>
-'use strict';
-const API        = window.location.origin;
-const token      = localStorage.getItem('token');
-const nom        = localStorage.getItem('nom');
-const prenom     = localStorage.getItem('prenom');
-const operateur_id_raw = parseInt(localStorage.getItem('operateur_id') || '0', 10);
-const operateur_id = Number.isFinite(operateur_id_raw) && operateur_id_raw > 0 ? operateur_id_raw : null;
-const userInfo = (() => { try { return JSON.parse(atob(token.split('.')[1])); } catch(e) { return {}; } })();
-const userRole = String(userInfo.role || 'OPERATOR').toUpperCase();
-const userId = Number.parseInt(userInfo.sub || '0', 10) || 0;
-const ROLE_LABELS = { ADMIN: 'ADMIN', MANAGER: 'MANAGER', CHEF_ATELIER: 'CHEF ATELIER', SUPERVISOR: 'SUPERVISEUR', OPERATOR: 'OPÉRATEUR' };
+// ── Constants & state ────────────────────────────────────
+const API    = window.location.origin;
+let _token   = localStorage.getItem('token');
+let _role    = localStorage.getItem('role');
+let _nom     = localStorage.getItem('nom');
+let _prenom  = localStorage.getItem('prenom');
+let _operId  = localStorage.getItem('operateur_id');
+let _userId  = null;
 
-if (!token) window.location.href = '/';
+let _pinBuffer  = '';
+let _shiftStart = null;
+let _shiftTimer = null;
+let _opTimers   = {};   // { opId: intervalId }
+let _opStartTs  = {};   // { opId: Date }
+let _pausedOps  = {};   // { opId: true } — client-side pause state
+let _pauseStartTs = {}; // { opId: timestamp ms }
+let _totalPausedMs = {}; // { opId: number ms }
+let _allMyOFs   = [];
+let _pingInterval = null;
 
-// Load shared achats module (DA/BC/BR management)
-const script = document.createElement('script');
-script.src = '/js/achats-shared.js';
-document.head.appendChild(script);
-
-// Safety wrappers: shared module defines `loadDA`, `loadBC`, `loadBR`.
-// Operator HTML previously called `loadBCs`/`loadBRs` — provide aliases
-// that wait briefly for the shared functions to appear.
-function _waitFor(fnName, timeout = 5000) {
-  return new Promise((resolve, reject) => {
-    const start = Date.now();
-    (function check() {
-      if (typeof window[fnName] === 'function') return resolve(window[fnName]);
-      if (Date.now() - start > timeout) return reject(new Error(fnName + ' not available'));
-      setTimeout(check, 50);
-    })();
-  });
-}
-
-window.loadBCs = function(query='') {
-  if (typeof loadBC === 'function') return loadBC(query);
-  return _waitFor('loadBC').then(fn => fn(query));
-};
-window.loadBRs = function(query='') {
-  if (typeof loadBR === 'function') return loadBR(query);
-  return _waitFor('loadBR').then(fn => fn(query));
-};
-
-// Provide a minimal openModal fallback in case it's used before page helpers
-if (typeof window.openModal !== 'function') {
-  window.openModal = function(id){ const el=document.getElementById(id); if(!el) return; el.style.display='block'; };
-}
-
-// Provide closeModal fallback
-if (typeof window.closeModal !== 'function') {
-  window.closeModal = function(id){ const el=document.getElementById(id); if(!el) return; el.style.display='none'; };
-}
-
-// printBL exists later in this file; provide safe alias if missing
-if (typeof window.printBL !== 'function') {
-  window.printBL = function(id){ const token = localStorage.getItem('token'); window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank'); };
-}
-
-// deliverBL defined later; provide alias that waits for the real implementation
-window.deliverBL = function(blId){
-  if (typeof deliverBL === 'function') return deliverBL(blId);
-  return _waitFor('deliverBL').then(fn => fn(blId));
-};
-
+// ── Utility ──────────────────────────────────────────────
 const $ = id => document.getElementById(id);
-const toast = (msg, type='ok') => {
-  const t=$('toast'); t.textContent=msg; t.className=`toast ${type} show`;
-  setTimeout(()=>t.classList.remove('show'), 3000);
-};
 
-async function api(path, opts={}) {
-  const currentToken = localStorage.getItem('token');
-  if (!currentToken) { logout(); return null; }
-  const r = await fetch(API+path, {
-    headers: {'Content-Type':'application/json','Authorization':`Bearer ${currentToken}`},
-    ...opts
-  });
-  const data = await r.json();
-  if (r.status === 401) { logout(); return null; }
-  if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
-  return data;
+function toast(msg, type='ok') {
+  const el = $('toast');
+  el.className = `toast ${type} show`;
+  el.textContent = msg;
+  setTimeout(() => el.classList.remove('show'), 4000);
 }
 
-// Init
-const initials = (prenom[0]||'') + (nom[0]||'');
-$('user-av').textContent = initials;
-$('user-nm').textContent = `${prenom} ${nom}`;
-$('op-sub').textContent  = `// ${ROLE_LABELS[userRole] || userRole} · ${prenom.toUpperCase()} ${nom.toUpperCase()}`;
-const opBadge = document.querySelector('.op-badge');
-if (opBadge) opBadge.textContent = ROLE_LABELS[userRole] || userRole;
+function showPinPad() {
+  const el = $('pin-overlay');
+  if (el) { el.style.display = 'flex'; el.style.opacity = '1'; }
+}
 
-// Show purchase/document menu items to CHEF_ATELIER
-try {
-  if (userRole === 'CHEF_ATELIER') {
-    const show = id => { const e = document.getElementById(id); if (e) e.style.display = 'block'; };
-    // operator sidebar uses menu-da-manage/menu-bl/menu-bc/menu-br IDs
-    show('menu-da-manage'); show('menu-bl'); show('menu-bc'); show('menu-br');
+async function api(path, method='GET', body=null) {
+  const opts = { method, headers:{ 'Content-Type':'application/json' } };
+  if (_token) opts.headers['Authorization'] = `Bearer ${_token}`;
+  if (body)   opts.body = JSON.stringify(body);
+  const r = await fetch(API + path, opts);
+  if (r.status === 401) {
+    _token = null; _role = null;
+    localStorage.removeItem('token'); localStorage.removeItem('role');
+    showPinPad();
+    throw new Error('Session expirée — veuillez vous reconnecter');
   }
-} catch(e) {}
+  if (!r.ok) {
+    const e = await r.json().catch(()=>({detail:r.statusText}));
+    const detail = e.detail;
+    throw new Error(typeof detail === 'string' ? detail : (detail?.message || e.error || 'Erreur serveur'));
+  }
+  return r.json();
+}
 
-function tick(){ $('clock').textContent = new Date().toLocaleString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
-tick(); setInterval(tick, 1000);
+function closeModal(id) { const m = $(id); if (m) m.classList.remove('open') }
+function openModal(id)  { const m = $(id); if (m) m.classList.add('open') }
 
-// Density toggle (operator view)
-function setDensity(d) {
-  if (!d) d = 'comfortable';
+function logout() {
+  if (_shiftTimer) clearInterval(_shiftTimer);
+  if (_pingInterval) clearInterval(_pingInterval);
+  localStorage.clear();
+  location.reload();
+}
+
+// ── PIN PAD ──────────────────────────────────────────────
+function pinPress(key) {
+  const errEl = $('pin-error');
+  errEl.textContent = '';
+  if (key === 'clear') { _pinBuffer = ''; }
+  else if (key === 'back') { _pinBuffer = _pinBuffer.slice(0,-1); }
+  else if (_pinBuffer.length < 4) { _pinBuffer += key; }
+  updatePinDots();
+  if (_pinBuffer.length === 4) setTimeout(submitPin, 80);
+}
+
+function updatePinDots() {
+  for (let i=0;i<4;i++) {
+    const d = $('pd'+i);
+    if (d) d.classList.toggle('filled', i < _pinBuffer.length);
+  }
+}
+
+async function submitPin() {
   try {
-    document.documentElement.setAttribute('data-density', d);
-    const s = JSON.parse(localStorage.getItem('sofem_display') || '{}'); s.density = d; localStorage.setItem('sofem_display', JSON.stringify(s));
-    const btn = document.getElementById('density-toggle-btn'); if (btn) btn.textContent = d === 'compact' ? '🔽' : '🗜️';
-  } catch(e){}
-}
-function toggleDensity(){ const cur = document.documentElement.getAttribute('data-density') || (JSON.parse(localStorage.getItem('sofem_display')||'{}').density) || 'comfortable'; const next = cur==='compact'?'comfortable':'compact'; setDensity(next); toast(next==='compact'?'Mode Compact':'Mode Confortable'); }
-// restore
-try{ setDensity(JSON.parse(localStorage.getItem('sofem_display')||'{}').density || 'comfortable'); }catch(e){ setDensity('comfortable'); }
-
-function logout(){ localStorage.clear(); window.location.href='/'; }
-
-function showPanel(panelId, el) {
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-  const panel = $(panelId);
-  if (panel) panel.classList.add('active');
-  document.querySelectorAll('.side-link').forEach(s => s.classList.remove('active'));
-  if (el) el.classList.add('active');
-}
-
-function pBadge(p){const m={URGENT:'b-urgent',HIGH:'b-high',NORMAL:'b-normal',LOW:'b-low'};const l={URGENT:'URGENT',HIGH:'HAUTE',NORMAL:'NORMAL',LOW:'BASSE'};return`<span class="badge ${m[p]||'b-normal'}">${l[p]||p}</span>`;}
-function sBadge(s){const m={IN_PROGRESS:'b-inprogress',COMPLETED:'b-completed',DRAFT:'b-draft',APPROVED:'b-approved'};const l={IN_PROGRESS:'En Cours',COMPLETED:'Terminé',DRAFT:'Brouillon',APPROVED:'Approuvé'};return`<span class="badge ${m[s]||'b-draft'}">${l[s]||s}</span>`;}
-
-function escHtml(s) {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    const data = await api('/api/auth/login','POST',{ pin: _pinBuffer });
+    _token  = data.token;
+    _role   = data.role;
+    _nom    = data.nom;
+    _prenom = data.prenom;
+    _operId = data.operateur_id ? String(data.operateur_id) : '';
+    localStorage.setItem('token',       _token);
+    localStorage.setItem('role',        _role);
+    localStorage.setItem('nom',         _nom);
+    localStorage.setItem('prenom',      _prenom);
+    localStorage.setItem('operateur_id',_operId);
+    hidePinPad();
+    initApp();
+  } catch(e) {
+    $('pin-error').textContent = e.message || 'PIN incorrect';
+    _pinBuffer = '';
+    updatePinDots();
+  }
 }
 
-function renderOFCard(of, showActions=true) {
-  const deadline = of.date_echeance;
-  const diff = deadline ? (new Date(deadline) - new Date()) / 86400000 : 99;
-  const dc = diff < 0 ? 'color:var(--red)' : diff < 3 ? 'color:var(--accent)' : 'color:var(--muted)';
-  const stepsData = (of.operations || of.etapes || [])
-    .slice()
-    .sort((a, b) => (Number(a.ordre || a.order || 0) - Number(b.ordre || b.order || 0)) || Number(a.id || 0) - Number(b.id || 0))
-    .map((op, index) => ({
-      id: op.id || op.op_id || op.operation_id || null,
-      ordre: Number(op.ordre || op.order || index + 1),
-      name: op.operation_nom || op.nom || op.etape || `Étape ${index + 1}`,
-      statut: op.statut || 'PENDING',
-      operateurIds: String(op.operateur_ids || '')
-        .split(',')
-        .map(v => parseInt(v, 10))
-        .filter(Number.isFinite)
-    }));
+function hidePinPad() {
+  const el = $('pin-overlay');
+  if (el) { el.style.opacity='0'; el.style.transition='opacity .3s'; setTimeout(()=>el.style.display='none',300); }
+}
 
-  const stages = stepsData.length
-    ? stepsData.map((step) => {
-    const opId = step.id;
-    const st = step.statut;
-    const cls = st==='COMPLETED' ? 'done' : st==='IN_PROGRESS' ? 'active' : 'pending';
-    const icon = st==='COMPLETED' ? '✓' : st==='IN_PROGRESS' ? '⬛' : '○';
-    const canAdvance = showActions && (st==='PENDING'||st==='IN_PROGRESS') && of.statut!=='COMPLETED' && (
-      userRole !== 'OPERATOR' || !operateur_id || step.operateurIds.includes(operateur_id)
+// ── AUTO-DETECT operateur_id by name if not set ──────────
+async function detectOperateurId() {
+  if (_operId || ['ADMIN','MANAGER'].includes(_role)) return;
+  try {
+    const opers = await api('/api/operateurs') || [];
+    const fn = (_prenom || '').toLowerCase().trim();
+    const ln = (_nom    || '').toLowerCase().trim();
+    const match = opers.find(o =>
+      (o.prenom||'').toLowerCase().trim() === fn &&
+      (o.nom   ||'').toLowerCase().trim() === ln
     );
-    const actionLbl = st==='PENDING' ? 'DÉMARRER' : st==='IN_PROGRESS' ? 'TERMINER' : '';
+    if (match) {
+      _operId = String(match.id);
+      localStorage.setItem('operateur_id', _operId);
+    }
+  } catch(e) { console.warn('detectOperateurId:', e.message); }
+}
 
-    return `<div class="stage-step">
-      <button class="stage-btn" ${!canAdvance || !opId ? 'disabled':''}
-        data-of-id="${of.id}"
-        data-op-id="${opId || ''}"
-        data-etape="${escHtml(step.name)}"
-        data-status="${st}"
-        onclick="if (!this.disabled) advEtape(this.dataset.ofId, this.dataset.opId, this.dataset.etape, this.dataset.status)"
-        title="${escHtml(step.name)}">
-        <div class="stage-icon ${cls}">${icon}</div>
-        <div class="stage-lbl">${escHtml(step.name)}</div>
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)">#${step.ordre}</div>
-        ${canAdvance&&actionLbl?`<div class="stage-action">${actionLbl}</div>`:''}
-      </button>
-    </div>`;
-    }).join('')
-    : `<div class="empty" style="grid-column:1/-1">Aucune opération définie pour cet OF</div>`;
+// ── PAUSE / RESUME ────────────────────────────────────────
+function pauseOp(opId) {
+  if (_pausedOps[opId]) return;
+  stopOpTimer(opId);
+  _pausedOps[opId]    = true;
+  _pauseStartTs[opId] = Date.now();
+  refreshAll();
+}
 
-  return `<div class="of-card">
-    <div class="of-card-top">
-      <span class="of-num">${of.numero}</span>
-      <span class="of-prod">${of.produit_nom}</span>
-      <span class="of-qty">Qté: ${of.quantite}</span>
-      ${pBadge(of.priorite)}
-      ${sBadge(of.statut)}
+function resumeOp(opId) {
+  if (!_pausedOps[opId]) return;
+  const paused = Date.now() - (_pauseStartTs[opId] || Date.now());
+  _totalPausedMs[opId] = (_totalPausedMs[opId] || 0) + paused;
+  delete _pausedOps[opId];
+  delete _pauseStartTs[opId];
+  if (_opStartTs[opId]) startOpTimer(opId, _opStartTs[opId]);
+  refreshAll();
+}
+
+// ── APP INIT ──────────────────────────────────────────────
+async function initApp() {
+  hidePinPad();
+
+  // Set user info
+  const init = (_prenom?.[0]||'') + (_nom?.[0]||'');
+  if ($('user-av')) $('user-av').textContent = init || '?';
+  if ($('user-nm')) $('user-nm').textContent = _prenom ? `${_prenom} ${_nom}` : '—';
+
+  // Role chip & chef menu
+  const isChef = ['ADMIN','MANAGER'].includes(_role);
+  if ($('role-chip')) $('role-chip').textContent = isChef ? 'CHEF' : 'OPÉRATEUR';
+  if (isChef) {
+    $('sec-chef').style.display     = 'block';
+    $('nav-board').style.display    = 'flex';
+    $('nav-attendance').style.display = 'flex';
+    $('nav-kpis').style.display     = 'flex';
+    $('btn-end-shift').style.display = 'inline-flex';
+  }
+
+  // Clock
+  setInterval(updateClock, 1000); updateClock();
+
+  // Auto-detect operateur_id if not linked in users table
+  await detectOperateurId();
+
+  // Start shift & heartbeat
+  await initShift();
+  _pingInterval = setInterval(pingShift, 60000);
+
+  // Load tasks
+  loadActiveTasks();
+}
+
+function updateClock() {
+  const now = new Date();
+  const el  = $('clock');
+  if (el) el.textContent = now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+// ── NAV ──────────────────────────────────────────────────
+function showPage(pageId, navEl) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const pg = $(pageId);
+  if (pg) pg.classList.add('active');
+  if (navEl) navEl.classList.add('active');
+}
+
+// ── SHIFT ─────────────────────────────────────────────────
+async function initShift() {
+  try {
+    const r = await api('/api/shifts/start','POST');
+    const st = r.start_time || r.shift?.start_time;
+    if (st) {
+      _shiftStart = new Date(st);
+      startShiftTimer();
+      $('shift-badge').style.display = 'flex';
+      $('btn-end-shift').style.display = 'inline-flex';
+      const startStr = _shiftStart.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+      if ($('shift-start-label')) $('shift-start-label').textContent = `Shift depuis ${startStr}`;
+      if (!r.already_started) toast(`✅ Shift démarré à ${startStr}`, 'ok');
+    }
+  } catch(e) { console.warn('Shift init:', e.message); }
+}
+
+function startShiftTimer() {
+  if (_shiftTimer) clearInterval(_shiftTimer);
+  _shiftTimer = setInterval(updateShiftElapsed, 1000);
+  updateShiftElapsed();
+}
+
+function updateShiftElapsed() {
+  if (!_shiftStart) return;
+  const secs = Math.floor((Date.now() - _shiftStart) / 1000);
+  const h = String(Math.floor(secs/3600)).padStart(2,'0');
+  const m = String(Math.floor((secs%3600)/60)).padStart(2,'0');
+  const s = String(secs%60).padStart(2,'0');
+  const el = $('shift-elapsed');
+  if (el) el.textContent = `${h}:${m}:${s}`;
+}
+
+async function pingShift() {
+  try { await api('/api/shifts/ping','POST'); } catch(e) {}
+}
+
+async function endShift() {
+  if (!confirm('Terminer votre shift et vous déconnecter ?')) return;
+  try {
+    const r = await api('/api/shifts/end','POST');
+    showShiftSummary(true);
+  } catch(e) { toast(e.message,'err'); }
+}
+
+async function showShiftSummary(withLogout=false) {
+  try {
+    const [shift, opsData] = await Promise.all([
+      api('/api/shifts/today'),
+      loadMyOFsRaw(),
+    ]);
+    const s = shift.shift;
+    let hoursWorked = 0;
+    if (s?.start_time) {
+      const end = s.end_time || new Date().toISOString();
+      hoursWorked = ((new Date(end) - new Date(s.start_time)) / 3600000).toFixed(2);
+    }
+    const allOps = opsData.flatMap(of => of.operations || []);
+    const doneOps = allOps.filter(o => o.statut === 'COMPLETED');
+    const activeOps = allOps.filter(o => o.statut === 'IN_PROGRESS');
+
+    $('shift-summary-content').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1rem">
+        <div class="summary-stat"><div class="lbl">Heures Shift</div><div class="val" style="color:var(--blue)">${hoursWorked}h</div></div>
+        <div class="summary-stat"><div class="lbl">Ops Terminées</div><div class="val" style="color:var(--green)">${doneOps.length}</div></div>
+        <div class="summary-stat"><div class="lbl">Ops En Cours</div><div class="val" style="color:var(--amber)">${activeOps.length}</div></div>
+      </div>
+      ${s ? `<div style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
+        Entrée: ${new Date(s.start_time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
+        ${s.end_time ? ' · Sortie: '+new Date(s.end_time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : ''}
+      </div>` : ''}
+    `;
+    openModal('m-shift-summary');
+    if (withLogout) {
+      setTimeout(logout, 3500);
+    }
+  } catch(e) { toast(e.message,'err'); }
+}
+
+// ── TASKS (my active operations) ─────────────────────────
+async function loadActiveTasks() {
+  const el = $('active-ops-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const ofs = await loadMyOFsRaw();
+    _allMyOFs = ofs;
+
+    const allOps  = ofs.flatMap(of => (of.operations||[]).map(op=>({...op, of_numero:of.numero, of_id:of.id, produit_nom:of.produit_nom})));
+    const isChef  = ['ADMIN','MANAGER'].includes(_role);
+
+    // For KPIs and display: only count / show own operations
+    const myOps   = isChef ? allOps : allOps.filter(o => isMyOp(o));
+    const active  = myOps.filter(o => o.statut === 'IN_PROGRESS');
+    const pending = myOps.filter(o => o.statut === 'PENDING');
+    const done    = myOps.filter(o => o.statut === 'COMPLETED');
+
+    $('k-active').textContent  = active.length;
+    $('k-done').textContent    = done.length;
+    $('k-pending').textContent = pending.length;
+    $('k-perf').textContent    = myOps.length > 0 ? Math.round(done.length/myOps.length*100)+'%' : '—';
+
+    const todoBadge = $('nav-badge-tasks');
+    if (todoBadge) {
+      todoBadge.textContent = active.length;
+      todoBadge.style.display = active.length > 0 ? 'flex' : 'none';
+    }
+
+    const greeting = $('tasks-greeting');
+    if (greeting) greeting.textContent = `Bonjour, ${_prenom || '—'} 👋`;
+
+    if (!active.length && !pending.length) {
+      el.innerHTML = `<div class="empty-state">✅ Aucune opération en attente pour aujourd'hui</div>`;
+      return;
+    }
+
+    let html = '';
+
+    if (active.length) {
+      html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--amber);margin-bottom:.5rem">⚡ En cours (${active.length})</div>`;
+      active.forEach(op => { html += opTaskCard(op, 'active', ofs); });
+    }
+
+    if (pending.length) {
+      html += `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:.75rem 0 .5rem">⏳ À démarrer (${pending.length})</div>`;
+      pending.forEach(op => { html += opTaskCard(op, 'pending', ofs); });
+    }
+
+    el.innerHTML = html || '<div class="empty-state">Aucune tâche assignée</div>';
+
+    // Start live timers for own active operations
+    active.forEach(op => {
+      if (op.debut && !_pausedOps[op.id]) {
+        if (!_opStartTs[op.id]) _opStartTs[op.id] = new Date(op.debut);
+        startOpTimer(op.id, _opStartTs[op.id]);
+      }
+    });
+  } catch(e) { el.innerHTML = `<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+function isMyOp(op) {
+  if (['ADMIN','MANAGER'].includes(_role)) return true;
+  if (!_operId) return false;
+  const myId = parseInt(_operId);
+  if (isNaN(myId)) return false;
+  if (!op.operateurs || op.operateurs.length === 0) return false;
+  return op.operateurs.some(o => o.id === myId);
+}
+
+function opTaskCard(op, state, ofs) {
+  const of   = ofs.find(o => o.id === op.of_id) || {};
+  const prio = (of.priorite||'NORMAL').toLowerCase();
+  const prioClass = prio === 'urgente' ? 'urgent' : prio === 'haute' ? 'haute' : 'normal';
+  const isChef = ['ADMIN','MANAGER'].includes(_role);
+
+  // Check if previous op is started (sequential check for operators)
+  const allOps    = (of.operations||[]).sort((a,b)=>a.ordre-b.ordre);
+  const idx       = allOps.findIndex(o=>o.id===op.id);
+  const prevOp    = idx > 0 ? allOps[idx-1] : null;
+  const isBlocked = !isChef && state === 'pending' && prevOp && !['IN_PROGRESS','COMPLETED'].includes(prevOp.statut);
+
+  const canAct   = isChef || isMyOp(op);
+  const opNomSafe = (op.nom||'').replace(/'/g,"\\'");
+  const timerHtml = state === 'active' && op.debut
+    ? `<div class="op-timer" id="op-timer-${op.id}">⏱ …</div>`
+    : '';
+
+  // For non-own ops: show who it belongs to but no action buttons
+  const assigneeLabel = (op.operateurs||[]).map(o=>`${o.prenom} ${o.nom}`.trim()).join(', ') || '—';
+  const notMineNote = !canAct
+    ? `<div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:'IBM Plex Mono',monospace">→ opération de ${assigneeLabel}</div>`
+    : '';
+
+  return `<div class="of-card ${prioClass}" style="margin-bottom:.6rem;${!canAct?'opacity:.7':''}">
+    <div class="of-card-head">
+      <span class="of-num">${op.of_numero||'—'}</span>
+      <span class="of-prod">${op.produit_nom||'—'}</span>
+      <span class="badge ${prio==='urgente'?'b-urgent':prio==='haute'?'b-active':'b-info'}">${of.priorite||'NORMAL'}</span>
+      ${of.date_echeance ? `<span class="of-meta">Éch: ${of.date_echeance}</span>` : ''}
     </div>
-    <div class="stages">${stages}</div>
-    <div class="deadline">
-      <span>Atelier: ${of.atelier||'—'}</span>
-      <span>·</span>
-      <span style="${dc}">Échéance: ${deadline||'—'}</span>
+    <div class="of-body">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem">
+        <div>
+          <div style="font-size:14px;font-weight:600">${op.nom||'—'}</div>
+          <div style="font-size:10px;color:var(--muted);margin-top:2px;font-family:'IBM Plex Mono',monospace">
+            ${assigneeLabel}
+            ${op.machine_nom ? ` · 🔧 ${op.machine_nom}` : ''}
+          </div>
+          ${timerHtml}
+          ${isBlocked && canAct ? `<div style="font-size:10px;color:var(--amber);margin-top:4px">⚠ Attend: ${prevOp.nom}</div>` : ''}
+          ${notMineNote}
+        </div>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+          ${state === 'pending' && !isBlocked && canAct ? `<button class="btn btn-warning btn-sm" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
+          ${state === 'active' && canAct && !_pausedOps[op.id] ? `<button class="btn btn-ghost btn-sm" onclick="pauseOp(${op.id})" style="border-color:rgba(245,158,11,0.4);color:var(--amber)">⏸ Pause</button>` : ''}
+          ${state === 'active' && canAct &&  _pausedOps[op.id] ? `<button class="btn btn-warning btn-sm" onclick="resumeOp(${op.id})">▶ Reprendre</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
+          ${isBlocked && canAct ? `<button class="btn btn-ghost btn-sm" disabled>🔒 Bloqué</button>` : ''}
+        </div>
+      </div>
     </div>
   </div>`;
 }
 
-async function loadData() {
-  try {
-    // Defer KPI calculation until we have the OF list (so we can scope per-role)
+async function loadMyOFsRaw() {
+  const ofs = await api('/api/of?limit=200') || [];
 
-    // All OFs assigned to me (backend already filters by operateur_id from token)
-    const allOFs = await api('/api/of');
-    if (!allOFs) return;
-
-    const visibleOFs = allOFs.filter(of => {
-      if (userRole === 'CHEF_ATELIER') {
-        return Number(of.chef_projet_id || 0) === userId;
-      }
-      return true;
-    });
-
-    // KPI calculation per role
-    try {
-      if (userRole === 'OPERATOR' && operateur_id) {
-        const dash = await api(`/api/dashboard/operator/${operateur_id}`);
-        $('k-actifs').textContent  = Number(dash.mes_ofs_actifs || 0);
-        $('k-done').textContent    = Number(dash.ofs_termines || 0);
-        $('k-etapes').textContent  = Number(dash.etapes_en_cours || 0);
-        $('k-perf').textContent    = (Number(dash.performance || 0)) + '%';
-      } else if (userRole === 'CHEF_ATELIER') {
-        const kActifs = visibleOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut)).length;
-        const kDone = visibleOFs.filter(o => o.statut === 'COMPLETED').length;
-        // count operations across visible OFs
-        let totalOps = 0, opsCompleted = 0, opsInProgress = 0;
-        visibleOFs.forEach(o => {
-          const ops = Array.isArray(o.operations) ? o.operations : (Array.isArray(o.etapes) ? o.etapes : []);
-          totalOps += ops.length;
-          opsCompleted += ops.filter(op => op.statut === 'COMPLETED').length;
-          opsInProgress += ops.filter(op => op.statut === 'IN_PROGRESS').length;
+  // Normalize batched operations to a consistent schema:
+  //   list endpoint returns: operation_nom, operateur_ids (CSV string), operateurs_noms (CSV string)
+  //   individual endpoint returns: nom, operateurs (array of objects)
+  // We normalise here so all downstream code uses .nom and .operateurs[]
+  ofs.forEach(of => {
+    (of.operations || []).forEach(op => {
+      if (!op.nom && op.operation_nom) op.nom = op.operation_nom;
+      if (!op.operateurs) {
+        const ids   = (op.operateur_ids   || '').split(',').filter(Boolean).map(Number);
+        const names = (op.operateurs_noms || '').split(', ').filter(Boolean);
+        op.operateurs = ids.map((id, i) => {
+          const parts = (names[i] || '').split(' ');
+          return { id, prenom: parts[0] || '', nom: parts.slice(1).join(' ') || '' };
         });
-        const perf = totalOps > 0 ? Math.round((opsCompleted / totalOps) * 100) : 0;
-        $('k-actifs').textContent  = kActifs;
-        $('k-done').textContent    = kDone;
-        $('k-etapes').textContent  = opsInProgress;
-        $('k-perf').textContent    = perf + '%';
-      } else {
-        const dash = await api('/api/dashboard');
-        const kActifs = Number(dash.ordres_actifs || dash.total_ofs || 0);
-        const kDone = Number(dash.completed_today || dash.comp_m || 0);
-        const kEtapes = Number(dash.in_progress || 0);
-        const perf = Number(dash.taux_completion || dash.taux_completion || 0);
-        $('k-actifs').textContent  = kActifs;
-        $('k-done').textContent    = kDone;
-        $('k-etapes').textContent  = kEtapes;
-        $('k-perf').textContent    = perf + '%';
       }
-    } catch(e) {
-      $('k-actifs').textContent = '0';
-      $('k-done').textContent = '0';
-      $('k-etapes').textContent = '0';
-      $('k-perf').textContent = '0%';
-    }
+    });
+  });
 
-    // Active = IN_PROGRESS + APPROVED (ready to start)
-    const active = visibleOFs.filter(o => ['IN_PROGRESS','APPROVED'].includes(o.statut));
-    $('active-ofs').innerHTML = active.length === 0
-      ? '<div class="empty">✓ Aucun ordre en cours ou approuvé</div>'
-      : active.map(of => renderOFCard(of, true)).join('');
-
-    // All my OFs (all statuses)
-    $('all-ofs').innerHTML = visibleOFs.length === 0
-      ? '<div class="empty">Aucun ordre assigné</div>'
-      : visibleOFs.map(of => renderOFCard(of, ['IN_PROGRESS','APPROVED'].includes(of.statut))).join('');
-
-    // Stock (read only)
-    const mats = await api('/api/materiaux');
-    if (!mats) return;
-    $('stock-list').innerHTML = mats.length === 0
-      ? '<div class="empty">Aucun matériau</div>'
-      : mats.map(m => {
-          const pct = Math.min(100, Math.round(m.pct_stock||0));
-          const cls = pct < 50 ? 'd' : pct < 90 ? 'w' : 'ok';
-          return `<div class="mat-row">
-            <div style="flex:1">
-              <div style="font-size:12px;font-weight:500">${m.nom}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${m.code} · ${m.stock_actuel} / ${m.stock_minimum} ${m.unite}</div>
-            </div>
-            <div class="bar-w"><div class="bar-f ${cls}" style="width:${pct}%"></div></div>
-            <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;width:30px;text-align:right;color:var(--${cls==='d'?'red':cls==='w'?'accent':'green'})">${pct<100?pct+'%':'OK'}</div>
-          </div>`;
-        }).join('');
-
-  } catch(e) { toast('Erreur: '+e.message, 'err'); }
+  return ofs.filter(of => of.statut !== 'COMPLETED' && of.statut !== 'CANCELLED');
 }
 
-async function advEtape(ofId, opId, etape, current) {
-  const next = {PENDING:'IN_PROGRESS', IN_PROGRESS:'COMPLETED'}[current];
-  if (!next) return;
+// ── PIPELINE (Kanban) ─────────────────────────────────────
+async function loadPipeline() {
+  const el = $('pipeline-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement pipeline...</div>';
   try {
-    await api(`/api/of/${ofId}/operations/${opId}`, {
-      method: 'PUT',
-      body: JSON.stringify({statut: next, operateur_id: operateur_id || null})
-    });
-    toast(`${etape} → ${next} ✓`);
-    loadData();
+    const ofs  = _allMyOFs.length ? _allMyOFs : await loadMyOFsRaw();
+    _allMyOFs  = ofs;
+    const isChef = ['ADMIN','MANAGER'].includes(_role);
+
+    const allOps = ofs.flatMap(of => (of.operations||[]).map(op=>({...op, of_numero:of.numero, of_id:of.id})));
+    const myOps  = isChef ? allOps : allOps.filter(o=>isMyOp(o));
+    const todo   = myOps.filter(o=>o.statut==='PENDING');
+    const active = myOps.filter(o=>o.statut==='IN_PROGRESS');
+    const done   = myOps.filter(o=>o.statut==='COMPLETED');
+
+    const colHtml = (title, cls, ops, emptyMsg) => `
+      <div class="pipeline-col">
+        <div class="pipeline-col-hdr ${cls}">
+          ${title} <span style="background:var(--bg3);border-radius:12px;padding:1px 8px">${ops.length}</span>
+        </div>
+        <div class="pipeline-col-body">
+          ${ops.length ? ops.map(op => pipelineOpCard(op, cls, ofs)).join('') : `<div class="empty-state" style="padding:1rem;font-size:10px">${emptyMsg}</div>`}
+        </div>
+      </div>`;
+
+    el.innerHTML = `<div class="pipeline">
+      ${colHtml('À FAIRE','todo',todo,'Aucune opération en attente')}
+      ${colHtml('EN COURS','active',active,'Aucune opération active')}
+      ${colHtml('TERMINÉES','done',done,'Aucune opération terminée')}
+    </div>`;
+
+    // Start timers for active ops
+    active.forEach(op => { if (op.debut) startOpTimer(op.id, new Date(op.debut)); });
+  } catch(e) { el.innerHTML = `<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+function pipelineOpCard(op, cls, ofs) {
+  const of = ofs.find(o=>o.id===op.of_id)||{};
+  const allOps = (of.operations||[]).sort((a,b)=>a.ordre-b.ordre);
+  const idx    = allOps.findIndex(o=>o.id===op.id);
+  const prev   = idx>0 ? allOps[idx-1] : null;
+  const isChef = ['ADMIN','MANAGER'].includes(_role);
+  const isLocked = !isChef && cls==='todo' && prev && !['IN_PROGRESS','COMPLETED'].includes(prev.statut);
+  const dur    = op.duree_reelle ? `${op.duree_reelle}mn` : op.debut ? '' : '';
+  return `<div class="op-card ${cls} ${isLocked?'locked':''}" onclick="${isLocked?'':'openOpCard('+op.of_id+','+op.id+')'}">
+    <div class="op-name">${op.nom||'—'}</div>
+    <div class="op-meta">${op.of_numero} · ${of.produit_nom||'—'}</div>
+    ${op.machine_nom ? `<div class="op-meta">🔧 ${op.machine_nom}</div>` : ''}
+    ${dur ? `<div class="op-meta">⏱ ${dur}</div>` : ''}
+    ${cls==='active' ? `<div class="op-timer" id="op-timer-${op.id}">⏱ …</div>` : ''}
+    ${isLocked ? `<div class="op-meta" style="color:var(--amber)">🔒 Attend: ${prev.nom}</div>` : ''}
+  </div>`;
+}
+
+function openOpCard(ofId, opId) {
+  const of  = _allMyOFs.find(o=>o.id===ofId);
+  const op  = (of?.operations||[]).find(o=>o.id===opId);
+  if (!op || !of) return;
+  const st     = op.statut;
+  const canAct = ['ADMIN','MANAGER'].includes(_role) || isMyOp(op);
+  if (!canAct) { toast('Cette opération ne vous est pas assignée', 'err'); return; }
+  if (st === 'PENDING') { if (confirm(`Démarrer "${op.nom}" ?`)) startOp(ofId, opId); }
+  else if (st === 'IN_PROGRESS') {
+    if (confirm(`Terminer "${op.nom}" ?`)) completeOp(ofId, opId);
+  }
+}
+
+// ── MY OFs LIST ───────────────────────────────────────────
+async function loadMyOFs() {
+  const el = $('my-ofs-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const ofs = await loadMyOFsRaw();
+    _allMyOFs = ofs;
+    if (!ofs.length) { el.innerHTML = '<div class="empty-state">Aucun OF assigné</div>'; return; }
+    el.innerHTML = '<div class="of-list">'+ofs.map(of => renderOFCard(of)).join('')+'</div>';
+  } catch(e) { el.innerHTML = `<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+function renderOFCard(of) {
+  const prio = (of.priorite||'NORMAL');
+  const pc   = prio==='URGENTE'?'urgent':prio==='HAUTE'?'haute':'normal';
+  const ops  = (of.operations||[]);
+  const doneC = ops.filter(o=>o.statut==='COMPLETED').length;
+  const pct   = ops.length ? Math.round(doneC/ops.length*100) : 0;
+  return `<div class="of-card ${pc}">
+    <div class="of-card-head">
+      <span class="of-num">${of.numero||'—'}</span>
+      <span class="of-prod">${of.produit_nom||'—'}</span>
+      <span class="badge ${pc==='urgent'?'b-urgent':pc==='haute'?'b-active':'b-info'}">${prio}</span>
+      <span class="of-meta">Qté: ${of.quantite||'—'}</span>
+      ${of.date_echeance ? `<span class="of-meta">📅 ${of.date_echeance}</span>` : ''}
+    </div>
+    <div class="of-body">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:.6rem">
+        Client: ${of.client_nom||'—'} · Chef: ${of.chef_projet_nom||'—'}
+        ${of.created_at ? ` · Créé: ${new Date(of.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})}` : ''}
+      </div>
+      <!-- Progress bar -->
+      <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem">
+        <div style="flex:1;height:5px;background:var(--bg3);border-radius:3px;overflow:hidden">
+          <div style="width:${pct}%;height:100%;background:${pct===100?'var(--green)':'var(--red)'};border-radius:3px;transition:width .3s"></div>
+        </div>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${doneC}/${ops.length} ops (${pct}%)</span>
+      </div>
+      <!-- Operations -->
+      <div style="display:flex;flex-direction:column;gap:4px">
+        ${ops.map(op => {
+          const s = op.statut;
+          const sc = s==='COMPLETED'?'b-done':s==='IN_PROGRESS'?'b-active':'b-todo';
+          const isChef = ['ADMIN','MANAGER'].includes(_role);
+          const isMine = isMyOp(op) || isChef;
+          const opNm = (op.nom||'').replace(/'/g,"\\'");
+          return `<div style="display:flex;align-items:center;gap:.5rem;padding:4px 6px;background:var(--bg3);border-radius:5px">
+            <span class="badge ${sc}" style="min-width:65px;justify-content:center">${s==='COMPLETED'?'✓ FAIT':s==='IN_PROGRESS'?'EN COURS':'ATTENTE'}</span>
+            <span style="font-size:12px;flex:1">${op.nom||'—'}</span>
+            ${op.duree_reelle ? `<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${op.duree_reelle}mn</span>` : ''}
+            ${s==='PENDING'     && isMine ? `<button class="btn btn-warning btn-xs" onclick="startOp(${of.id},${op.id})">▶</button>` : ''}
+            ${s==='IN_PROGRESS' && isMine ? `<button class="btn btn-success btn-xs" onclick="completeOp(${of.id},${op.id})">✓</button>` : ''}
+            ${s==='COMPLETED'   && isMine ? `<button class="btn btn-ghost btn-xs" onclick="openOpTimeModal(${of.id},${op.id},'${opNm}')" style="border-color:rgba(76,139,245,0.4);color:var(--blue)">✏ Modifier</button>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── OPERATION ACTIONS ─────────────────────────────────────
+async function startOp(ofId, opId) {
+  try {
+    await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', { statut: 'IN_PROGRESS' });
+    toast('▶ Opération démarrée');
+    _opStartTs[opId] = new Date();
+    refreshAll();
   } catch(e) { toast(e.message, 'err'); }
 }
 
-function switchTab(btn, tabId) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-  btn.classList.add('active');
-  $(tabId).classList.add('active');
-}
-
-loadData();
-// Auto-refresh every 3 seconds
-setInterval(loadData, 3000);
-
-// ── DEMANDES ACHAT (Operator) ─────────────────────────────
-let _daMaterials = [];
-
-function showDAForm(){
-  $('da-form').style.display='block';
-  if (!_daMaterials.length) loadDAmaterials();
-}
-
-async function loadDAmaterials() {
+async function completeOp(ofId, opId) {
+  const totalPaused = _totalPausedMs[opId] || 0;
+  const elapsed = _opStartTs[opId]
+    ? Math.max(1, Math.round((Date.now() - _opStartTs[opId] - totalPaused) / 60000))
+    : null;
   try {
-    const materials = await api('/api/materiaux');
-    _daMaterials = Array.isArray(materials) ? materials : [];
-    const select = $('op-da-mat');
-    if (!select) return;
-
-    const options = [
-      '<option value="">-- Choisir un matériau --</option>',
-      ..._daMaterials.map(m => `<option value="${m.id}" data-unite="${escHtml(m.unite || 'pcs')}" data-nom="${escHtml(m.nom || '')}">${escHtml(m.nom || 'Matériau')} (${escHtml(m.unite || 'pcs')})</option>`),
-      '<option value="__OTHER__">➕ Nouveau matériau / non listé</option>'
-    ];
-    select.innerHTML = options.join('');
-    onDAMaterialChange();
-  } catch(e) {
-    console.warn('loadDAmaterials', e);
-  }
+    await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', {
+      statut: 'COMPLETED',
+      ...(elapsed ? {duree_reelle: elapsed} : {})
+    });
+    stopOpTimer(opId);
+    delete _opStartTs[opId];
+    delete _pausedOps[opId];
+    delete _pauseStartTs[opId];
+    delete _totalPausedMs[opId];
+    toast('✅ Opération terminée');
+    refreshAll();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
+function openOpTimeModal(ofId, opId, opNom) {
+  $('op-time-of-id').value = ofId;
+  $('op-time-op-id').value = opId;
+  $('op-time-val').value = '';
+  $('op-time-notes').value = '';
+  openModal('m-op-time');
+}
+
+async function saveOpTime() {
+  const ofId = $('op-time-of-id').value;
+  const opId = $('op-time-op-id').value;
+  const dur  = parseInt($('op-time-val').value);
+  if (!dur || dur < 1) { toast('Durée invalide','err'); return; }
+  try {
+    await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', {
+      duree_reelle: dur,
+      notes: $('op-time-notes').value || null,
+    });
+    closeModal('m-op-time');
+    toast('⏱ Temps enregistré ✓');
+    refreshAll();
+  } catch(e) { toast(e.message,'err'); }
+}
+
+// ── LIVE TIMER ────────────────────────────────────────────
+function startOpTimer(opId, startDate) {
+  stopOpTimer(opId);
+  _opStartTs[opId] = _opStartTs[opId] || startDate;
+  _opTimers[opId]  = setInterval(() => updateOpTimer(opId), 1000);
+  updateOpTimer(opId);
+}
+
+function updateOpTimer(opId) {
+  const start = _opStartTs[opId];
+  if (!start) return;
+  const totalPaused = _totalPausedMs[opId] || 0;
+  const secs = Math.max(0, Math.floor((Date.now() - start - totalPaused) / 1000));
+  const h = String(Math.floor(secs/3600)).padStart(2,'0');
+  const m = String(Math.floor((secs%3600)/60)).padStart(2,'0');
+  const s = String(secs%60).padStart(2,'0');
+  const label = _pausedOps[opId] ? `⏸ ${h}:${m}:${s} (pause)` : `⏱ ${h}:${m}:${s}`;
+  document.querySelectorAll(`#op-timer-${opId}`).forEach(el => el.textContent = label);
+}
+
+function stopOpTimer(opId) {
+  if (_opTimers[opId]) { clearInterval(_opTimers[opId]); delete _opTimers[opId]; }
+}
+
+function refreshAll() {
+  loadActiveTasks();
+  if (document.getElementById('page-pipeline')?.classList.contains('active')) loadPipeline();
+  if (document.getElementById('page-ofs')?.classList.contains('active')) loadMyOFs();
+}
+
+// ── DISPATCH BOARD (chef) ─────────────────────────────────
+async function loadDispatchBoard() {
+  const el = $('board-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const [attendance, ofs] = await Promise.all([
+      api('/api/shifts/attendance'),
+      api('/api/of?limit=200'),
+    ]);
+    const allOps = ofs.flatMap(of => (of.operations||[]).map(op=>({...op, of_numero:of.numero, of_id:of.id, produit_nom:of.produit_nom||''})));
+
+    if (!attendance.length) { el.innerHTML='<div class="empty-state">Aucun opérateur connecté aujourd\'hui</div>'; return; }
+
+    const cards = attendance.map(op => {
+      const initials = (op.prenom?.[0]||'') + (op.nom?.[0]||'');
+      const isOnline  = !op.end_time && op.last_ping && (Date.now()-new Date(op.last_ping))<180000;
+      const hrs = op.hours_worked ? parseFloat(op.hours_worked).toFixed(1) : '—';
+      const startStr = op.start_time ? new Date(op.start_time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : '—';
+      // Find their active operation
+      const activeOp = allOps.find(o=>o.statut==='IN_PROGRESS'&&(o.operateurs||[]).some(oo=>oo.id===op.user_id));
+      return `<div class="dispatch-card">
+        <div style="display:flex;align-items:center;gap:.6rem">
+          <div class="operator-av">${initials}</div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600">${op.prenom} ${op.nom}</div>
+            <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${startStr} · ${hrs}h</div>
+          </div>
+          <div class="online-dot ${isOnline?'':'idle'}" title="${isOnline?'En ligne':'Inactif'}"></div>
+        </div>
+        ${activeOp ? `
+          <div class="dispatch-op-row">
+            <span class="badge b-active" style="font-size:8px">EN COURS</span>
+            <span style="flex:1;margin-left:.4rem;font-size:11px">${activeOp.nom}</span>
+          </div>
+          <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${activeOp.of_numero} · ${activeOp.produit_nom||'—'}</div>
+        ` : `<div style="font-size:10px;color:var(--muted)">Pas d'opération active</div>`}
+        ${op.end_time ? `<div class="badge b-todo" style="align-self:start">Shift terminé</div>` : ''}
+      </div>`;
+    }).join('');
+
+    el.innerHTML = `<div class="dispatch-grid">${cards}</div>`;
+  } catch(e) { el.innerHTML = `<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+// ── ATTENDANCE (chef) ─────────────────────────────────────
+async function loadAttendance() {
+  const el = $('attendance-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const dateEl = $('attendance-date');
+    const d = dateEl?.value || new Date().toISOString().slice(0,10);
+    if (!dateEl?.value) dateEl && (dateEl.value = d);
+    const rows = await api(`/api/shifts/attendance?target_date=${d}`);
+    if (!rows.length) { el.innerHTML='<div class="empty-state">Aucune présence enregistrée ce jour</div>'; return; }
+    el.innerHTML = `<div class="of-card" style="overflow:hidden">
+      <table class="data-table">
+        <thead><tr>
+          <th>Opérateur</th><th>Arrivée</th><th>Départ</th><th>Heures</th><th>Statut</th>
+        </tr></thead>
+        <tbody>
+          ${rows.map(r => {
+            const start = r.start_time ? new Date(r.start_time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : '—';
+            const end   = r.end_time   ? new Date(r.end_time).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})   : '—';
+            const hrs   = r.hours_worked ? parseFloat(r.hours_worked).toFixed(2) + 'h' : '—';
+            const late  = r.start_time && new Date(r.start_time).getHours() >= 9;
+            return `<tr>
+              <td style="font-weight:600">${r.prenom} ${r.nom}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;${late?'color:var(--red)':''}">${start}${late?' ⚠':''}</td>
+              <td style="font-family:'IBM Plex Mono',monospace">${end}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;color:var(--blue)">${hrs}</td>
+              <td>${r.end_time ? '<span class="badge b-todo">PARTI</span>' : '<span class="badge b-active">PRÉSENT</span>'}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  } catch(e) { el.innerHTML=`<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+// ── DISCIPLINE KPIs (chef) ─────────────────────────────────
+async function loadDisciplineKPIs() {
+  const el = $('kpis-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const rows = await api('/api/shifts/kpis');
+    if (!rows.length) { el.innerHTML='<div class="empty-state">Aucune donnée (30 derniers jours)</div>'; return; }
+    const totalDays = 30;
+    el.innerHTML = `<div class="of-card" style="overflow:hidden">
+      <table class="data-table">
+        <thead><tr>
+          <th>Opérateur</th><th>Jours Présents / 30</th><th>Taux Présence</th><th>Moy. Heures/Jour</th><th>Retards</th><th>Dernière présence</th>
+        </tr></thead>
+        <tbody>
+          ${rows.map(r => {
+            const rate  = Math.round(r.jours_presents / totalDays * 100);
+            const rateC = rate >= 90 ? 'var(--green)' : rate >= 70 ? 'var(--amber)' : 'var(--red)';
+            const retardC = r.retards > 3 ? 'color:var(--red)' : r.retards > 0 ? 'color:var(--amber)' : 'color:var(--green)';
+            const derniere = r.derniere_presence ? new Date(r.derniere_presence).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'}) : '—';
+            return `<tr>
+              <td style="font-weight:600">${r.prenom} ${r.nom}</td>
+              <td style="font-family:'IBM Plex Mono',monospace">${r.jours_presents} / ${totalDays}</td>
+              <td><span style="color:${rateC};font-weight:700;font-family:'IBM Plex Mono',monospace">${rate}%</span></td>
+              <td style="font-family:'IBM Plex Mono',monospace">${r.avg_heures ? r.avg_heures+'h' : '—'}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;${retardC}">${r.retards}</td>
+              <td style="color:var(--muted);font-size:11px">${derniere}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  } catch(e) { el.innerHTML=`<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+// ── STOCK ─────────────────────────────────────────────────
+async function loadStock() {
+  const el = $('stock-container');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const mats = await api('/api/materiaux?limit=200') || [];
+    if (!mats.length) { el.innerHTML='<div class="empty-state">Aucun matériau</div>'; return; }
+    el.innerHTML = `<div class="of-card" style="overflow:hidden">
+      <table class="data-table">
+        <thead><tr><th>Matériau</th><th>Référence</th><th>Stock Actuel</th><th>Stock Min</th><th>État</th></tr></thead>
+        <tbody>
+          ${mats.map(m => {
+            const stock = m.stock_actuel ?? 0;
+            const min   = m.stock_minimum ?? 0;
+            const zero  = stock <= 0;
+            const low   = !zero && stock <= min;
+            const stateBadge = zero ? '<span class="badge b-urgent">RUPTURE</span>'
+                             : low  ? '<span class="badge b-active">FAIBLE</span>'
+                             : '<span class="badge b-done">OK</span>';
+            return `<tr>
+              <td style="font-weight:500">${m.nom||'—'}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${m.reference||m.code||'—'}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;${zero?'color:var(--red)':low?'color:var(--amber)':'color:var(--green)'}">${stock} ${m.unite||''}</td>
+              <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${min} ${m.unite||''}</td>
+              <td>${stateBadge}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  } catch(e) { el.innerHTML=`<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+// ── DEMANDES ACHAT ─────────────────────────────────────────
+async function loadMyDA() {
+  const el = $('op-da-list');
+  if (!el) return;
+  el.innerHTML = '<div class="loading-row"><div class="spin"></div>Chargement...</div>';
+  try {
+    const [das, mats] = await Promise.all([api('/api/achats/da?limit=100'), api('/api/materiaux?limit=500')]);
+    // Populate material select
+    const sel = $('op-da-mat');
+    if (sel) sel.innerHTML = '<option value="">— Sélectionner un matériau —</option>'
+      + (mats||[]).map(m=>`<option value="${m.id}" data-nom="${m.nom}">${m.nom} (${m.reference||'—'})</option>`).join('')
+      + '<option value="__OTHER__">+ Nouveau matériau</option>';
+
+    const myDAs = (das?.rows||das||[]).filter(d => {
+      if (_operId) return d.demandeur_id == _operId || !d.demandeur_id;
+      return true;
+    }).slice(0,30);
+
+    if (!myDAs.length) { el.innerHTML='<div class="empty-state">Aucune demande</div>'; return; }
+    const stMap = { PENDING:'b-todo', APPROVED:'b-done', REJECTED:'b-urgent', ORDERED:'b-active' };
+    el.innerHTML = '<div class="of-list">' + myDAs.map(d=>`
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:.75rem 1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--red);font-weight:600">${d.numero||'—'}</span>
+        <span style="flex:1;font-size:13px">${d.description||'—'}</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">${d.quantite||'—'} ${d.unite||''}</span>
+        <span class="badge ${stMap[d.statut]||'b-todo'}">${d.statut||'—'}</span>
+      </div>`).join('') + '</div>';
+  } catch(e) { el.innerHTML=`<div class="empty-state" style="color:var(--red)">${e.message}</div>`; }
+}
+
+function openDAForm()  { const el=$('da-form-container'); if(el) el.style.display='block'; }
+function closeDAForm() { const el=$('da-form-container'); if(el) el.style.display='none'; }
 function onDAMaterialChange() {
   const sel = $('op-da-mat');
-  if (!sel) return;
-  const customWrap = $('op-da-custom-wrap');
-  const custom = $('op-da-custom');
-  const unite = $('op-da-unite');
-  const opt = sel.selectedOptions?.[0];
-
-  if (sel.value === '__OTHER__') {
-    if (customWrap) customWrap.style.display = 'block';
-    if (custom) custom.placeholder = 'Décris le matériau à demander';
-    if (unite) unite.value = 'pcs';
-    return;
-  }
-
-  if (customWrap) customWrap.style.display = 'none';
-  if (custom) custom.value = '';
-  if (unite && opt?.dataset?.unite) unite.value = opt.dataset.unite;
+  const wrap = $('op-da-custom-wrap');
+  if (wrap) wrap.style.display = sel?.value === '__OTHER__' ? 'block' : 'none';
 }
 
-async function loadMyDA(){
-  try{
-    const das = await api('/api/achats/da');
-    if(!das){$('op-da-list').innerHTML='<div class="empty">Erreur chargement</div>';return;}
-    const myUserId = Number(userId || 0);
-    const myDas = das.filter(d => Number(d.demandeur_id || 0) === myUserId);
-    $('op-da-list').innerHTML = myDas.length===0
-      ? '<div class="empty">Aucune demande d\'achat</div>'
-      : myDas.map(da=>{
-          const sc = da.statut==='APPROVED'?'color:var(--green)':da.statut==='REJECTED'?'color:var(--red)':da.statut==='ORDERED'?'color:var(--blue)':'color:var(--muted)';
-          const canEdit = userRole === 'CHEF_ATELIER' && da.statut !== 'ORDERED' && da.statut !== 'REJECTED';
-          const canPrint = userRole === 'CHEF_ATELIER';
-          return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:.75rem">
-            <div style="flex:1">
-              <div style="font-size:12px;font-weight:500">${da.description}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${da.da_numero} · ${da.quantite} ${da.unite} · ${da.urgence}</div>
-            </div>
-            <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;${sc}">${da.statut}</span>
-            ${canEdit ? `<button class="btn btn-sm" data-da-id="${da.id}" data-da-num="${escHtml(da.da_numero||'')}" data-da-description="${escHtml(da.description || '')}" data-da-quantite="${escHtml(da.quantite || 0)}" data-da-unite="${escHtml(da.unite||'pcs')}" data-da-objet="${escHtml(da.objet || '')}" data-da-notes="${escHtml(da.notes || '')}" onclick="editDAFromButton(this)">Modifier</button>` : ''}
-            ${canPrint ? `<button class="btn btn-sm" onclick="printDA(${da.id})">Imprimer</button>` : ''}
-          </div>`;
-        }).join('');
-    $('panel-da').dataset.loaded = 'true';
-  }catch(e){ $('op-da-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`; }
+async function submitDA() {
+  const matSel = $('op-da-mat')?.value;
+  const custom = $('op-da-custom')?.value?.trim()||'';
+  const matOpt = $('op-da-mat')?.selectedOptions?.[0];
+  let materiau_id=null, desc='';
+  if (!matSel) { toast('Choisis un matériau','err'); return; }
+  if (matSel==='__OTHER__') { if(!custom){toast('Décris le matériau','err');return;} desc=custom; }
+  else { materiau_id=parseInt(matSel); desc=matOpt?.dataset?.nom||matOpt?.textContent||''; }
+  try {
+    await api('/api/achats/da','POST',{ materiau_id, description:desc, objet:'Demande atelier',
+      quantite:parseFloat($('op-da-qte')?.value||1), unite:$('op-da-unite')?.value||'pcs',
+      urgence:$('op-da-urgence')?.value });
+    toast('Demande envoyée ✓'); closeDAForm(); loadMyDA();
+  } catch(e) { toast(e.message,'err'); }
 }
 
-async function editDAFromButton(btn) {
-  const daId = Number(btn?.dataset?.daId || 0);
-  const currentDescription = btn?.dataset?.daDescription || '';
-  const currentQuantite = btn?.dataset?.daQuantite || '1';
-  const currentObjet = btn?.dataset?.daObjet || '';
-  const currentNotes = btn?.dataset?.daNotes || '';
-  if (userRole !== 'CHEF_ATELIER') return;
-  // Open modal with prefilled values
-  $('da-edit-id').value = daId;
-  $('da-edit-num').textContent = btn?.dataset?.daNumero || '';
-  $('da-edit-desc').textContent = currentDescription || '';
-  $('da-edit-qte').value = currentQuantite || 1;
-  $('da-edit-unite').value = btn?.dataset?.daUnite || 'pcs';
-  $('da-edit-notes').value = currentNotes || '';
-  openModal('m-da-edit');
-}
-
-function printDA(daId) {
-  window.open(`/api/achats/da/${daId}/ba`, '_blank');
-}
-
-// ------- BL / BC / BR loaders for Chef Atelier -------
-async function loadBLs(){
-  try{
-    const bls = await api('/api/bl');
-    if(!bls){$('bl-list').innerHTML='<div class="empty">Erreur chargement</div>';return}
-    $('bl-list').innerHTML = bls.length===0 ? '<div class="empty">Aucun bon de livraison</div>' : bls.map(b=>{
-      const canDeliver = userRole === 'CHEF_ATELIER' && String(b.statut || '').toUpperCase() !== 'LIVRE';
-      return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
-        <div>
-          <div style="font-size:12px;font-weight:600">${escHtml(b.bl_numero||b.numero||'BL-?')} · ${escHtml(b.produit_nom||'—')}</div>
-          <div style="font-size:9px;color:var(--muted)">${escHtml(b.of_numero||'—')} · ${escHtml(b.client_nom||'—')}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:.5rem">
-          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escHtml(b.of_statut||'—')} · ${escHtml(b.statut||'—')}</div>
-          ${canDeliver ? `<button class="btn btn-sm btn-primary" onclick="deliverBL(${b.id})">Livrer</button>` : ''}
-          <button class="btn btn-sm" onclick="printBL(${b.id})">Imprimer</button>
-        </div>
-      </div>`}).join('');
-    $('panel-bl').dataset.loaded = 'true';
-  }catch(e){$('bl-list').innerHTML=`<div class="empty">Erreur: ${e.message}</div>`}
-}
-
-// All DA/BC/BR functions now loaded from shared /js/achats-shared.js module
-
-async function submitDA(){
-  const matSel = $('op-da-mat').value;
-
-function printBC(bcId) {
-  window.open(`/api/achats/bc/${bcId}/pdf`, '_blank');
-}
-
-// --- Modal helpers ---
-function openModal(id){ const el=document.getElementById(id); if(!el) return; el.style.display='block'; }
-function closeModal(id){ const el=document.getElementById(id); if(!el) return; el.style.display='none'; }
-
-// --- BL actions (admin-like) ---
-async function deliverBL(blId){
-  try{
-    // Fetch BL to populate modal
-    let bl = null;
-    try { bl = await api(`/api/bl/${blId}`); } catch(e) { /* fallback */ }
-    if (!bl) {
-      const list = await api('/api/bl'); bl = (list||[]).find(b=>b.id===blId) || null;
-    }
-    const num = bl?.bl_numero || bl?.numero || '—';
-    openLivrerModal(blId, num, bl?.destinataire || '', bl?.of_statut || '');
-  }catch(e){ toast(e.message,'err'); }
-}
-
-function openLivrerModal(blId, blNum, dest, ofStatut){
-  if (ofStatut && ofStatut !== 'COMPLETED'){
-    // allow but warn — keep simple
-  }
+// ── BL Confirm ────────────────────────────────────────────
+async function openBLLivrer(blId, blNumero) {
   $('bl-livrer-id').value = blId;
-  $('bl-livrer-num').textContent = blNum || '—';
-  $('bl-dest').value = dest || '';
-  $('bl-adresse').value = '';
-  $('bl-date-liv').value = new Date().toISOString().split('T')[0];
-  $('bl-liv-notes').value = '';
+  $('bl-livrer-num').textContent = blNumero;
+  $('bl-date-liv').value = new Date().toISOString().slice(0,10);
   openModal('m-bl-livrer');
 }
 
-async function confirmLivraison(){
-  const id = Number($('bl-livrer-id').value || 0);
-  if (!$('bl-dest').value || !$('bl-date-liv').value) { toast('Destinataire et date requis','err'); return; }
-  try{
-    await api(`/api/bl/${id}/livrer`, { method:'PUT', body: JSON.stringify({ destinataire: $('bl-dest').value, adresse: $('bl-adresse').value, date_livraison: $('bl-date-liv').value, notes: $('bl-liv-notes').value || null }) });
-    toast('BL livré — OF clôturé ✓');
-    closeModal('m-bl-livrer');
-    window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
-    loadBLs();
-  }catch(e){ toast(e.message,'err'); }
+async function confirmLivraison() {
+  const id   = $('bl-livrer-id').value;
+  const dest = $('bl-dest').value?.trim();
+  const adr  = $('bl-adresse').value?.trim();
+  const date = $('bl-date-liv').value;
+  if (!dest||!adr||!date) { toast('Tous les champs obligatoires','err'); return; }
+  try {
+    await api(`/api/bl/${id}/livrer`,'PUT',{ destinataire:dest, adresse_livraison:adr, date_livraison:date, notes:$('bl-liv-notes').value });
+    toast('✅ BL livré'); closeModal('m-bl-livrer');
+  } catch(e) { toast(e.message,'err'); }
 }
 
-function printBL(id){ window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank'); }
+// ── BOOT ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const today = new Date().toISOString().slice(0,10);
+  const dateEl = $('attendance-date');
+  if (dateEl) dateEl.value = today;
 
-async function openBLEdit(blId, blNum, dest, adresse, notes){
-  $('bl-edit-id').value = blId;
-  $('bl-edit-num').textContent = blNum || '';
-  $('bl-edit-dest').value = dest || '';
-  $('bl-edit-adresse').value = adresse || '';
-  $('bl-edit-notes').value = notes || '';
-  openModal('m-bl-edit');
-}
-
-async function saveBLEdit(){
-  const id = Number($('bl-edit-id').value || 0);
-  const dest = $('bl-edit-dest').value || '';
-  const addr = $('bl-edit-adresse').value || '';
-  const nts = $('bl-edit-notes').value || null;
-  try{
-    const params = new URLSearchParams();
-    if (dest) params.append('destinataire', dest);
-    if (addr) params.append('adresse', addr);
-    if (nts) params.append('notes', nts);
-    const res = await fetch(`${API}/api/bl/${id}/details?${params.toString()}`, { method:'PUT', headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
-    if (!res.ok) throw new Error('Erreur mise à jour BL');
-    toast('BL mis à jour ✓');
-    closeModal('m-bl-edit');
-    loadBLs();
-  }catch(e){ toast(e.message,'err'); }
-}
-
-async function cancelBL(id, numero, ofNumero, statut){
-  const reason = prompt(`Annuler BL ${numero}?\n\nMotif d'annulation (obligatoire):`);
-  if (!reason || reason.trim().length < 5) { toast('Motif requis (min. 5 caractères)','err'); return; }
-  try{ await api(`/api/bl/${id}/cancel`, { method:'PUT', body: JSON.stringify({ reason }) }); toast(`${numero} annulé ✓`); loadBLs(); } catch(e){ toast(e.message,'err'); }
-}
-
-// --- DA edit modal save ---
-async function saveEditDA(){
-  const id = Number($('da-edit-id').value || 0);
-  const quantite = parseFloat($('da-edit-qte').value || 0);
-  const unite = $('da-edit-unite').value || 'pcs';
-  const notes = $('da-edit-notes').value || null;
-  if (!id) return; if (!Number.isFinite(quantite) || quantite <= 0) { toast('Quantité invalide','err'); return; }
-  try{
-    await api(`/api/achats/da/${id}`, { method:'PUT', body: JSON.stringify({ quantite, unite, notes }) });
-    toast('DA modifiée ✓'); closeModal('m-da-edit'); loadMyDA();
-  }catch(e){ toast(e.message,'err'); }
-}
-
-// --- BR confirm (reception) ---
-async function confirmerReception(brId, brNumero){
-  try{
-    const brs = await api('/api/achats/br');
-    const br = (brs||[]).find(b=>b.id===brId);
-    if (!br) { toast('BR introuvable','err'); return; }
-    if (br.statut === 'PARTIEL') { toast("⚠ Ce BR est marqué PARTIEL — complétez le précédent d'abord", 'err'); return; }
-    const bcs = await api('/api/achats/bc');
-    const bc = (bcs||[]).find(b=>b.id===br.bc_id) || null;
-    const brLigne = br.lignes?.[0]; const bcLigne = bc?.lignes?.[0];
-    $('br-confirm-id').value = brId;
-    $('br-confirm-info').innerHTML = `<div style="display:flex;gap:1.5rem;flex-wrap:wrap"><span>📦 <strong style="color:var(--text)">${escHtml(brLigne?.description||bcLigne?.description||'—')}</strong></span><span>🏭 Fournisseur: <strong style="color:var(--text)">${escHtml(br.fournisseur||'—')}</strong></span><span>📋 BC: <strong style="color:var(--accent)">${escHtml(br.bc_numero||'—')}</strong></span></div>`;
-    const qteCmd = parseFloat(brLigne?.quantite_commandee || 0);
-    const qteDejaRecue = parseFloat(brLigne?.quantite_recue || 0);
-    $('br-confirm-qte-cmd').value = qteCmd;
-    $('br-confirm-qte-recue').value = qteDejaRecue > 0 ? qteDejaRecue : 0;
-    $('br-confirm-prix').value = parseFloat(brLigne?.prix_unitaire || bcLigne?.prix_unitaire || 0);
-    $('br-confirm-notes').value = '';
-    $('br-confirm-status').style.display = 'none'; updateBRTotal(); openModal('m-br-confirm');
-  }catch(e){ toast(e.message,'err'); }
-}
-
-function updateBRTotal(){
-  const qte = parseFloat($('br-confirm-qte-recue')?.value || 0);
-  const prix = parseFloat($('br-confirm-prix')?.value || 0);
-  const total = Math.round(qte * prix * 1000) / 1000;
-  const totalEl = $('br-confirm-total'); if (totalEl) totalEl.value = total;
-  const qteCmd = parseFloat($('br-confirm-qte-cmd')?.value || 0);
-  const statusEl = $('br-confirm-status'); if (statusEl && qteCmd > 0){
-    if (qte <= 0){ statusEl.style.display='block'; statusEl.style.background='rgba(212,43,43,0.1)'; statusEl.style.border='1px solid var(--red)'; statusEl.style.color='var(--red)'; statusEl.textContent='⚠ Quantité reçue doit être > 0'; }
-    else if (qte < qteCmd){ statusEl.style.display='block'; statusEl.style.background='rgba(245,158,11,0.1)'; statusEl.style.border='1px solid #f59e0b'; statusEl.style.color='#f59e0b'; statusEl.textContent=`⚠ Réception partielle — ${qte} / ${qteCmd} reçus`; }
-    else { statusEl.style.display='block'; statusEl.style.background='rgba(22,163,74,0.1)'; statusEl.style.border='1px solid var(--green)'; statusEl.style.color='var(--green)'; statusEl.textContent=`✓ Réception complète — ${qte} sur ${qteCmd} commandés`; }
+  const validToken = _token && _token !== 'undefined' && _token !== 'null' && _role && _role !== 'undefined';
+  if (validToken) {
+    initApp();
   }
-}
+  // else: PIN pad is shown by default
+});
 
-async function submitConfirmerReception(){
-  const brId = Number($('br-confirm-id').value || 0);
-  const qteRecue = parseFloat($('br-confirm-qte-recue').value || 0);
-  const prix = parseFloat($('br-confirm-prix').value || 0);
-  const notes = $('br-confirm-notes').value || null;
-  if (!qteRecue || qteRecue <= 0){ toast('Quantité reçue requise','err'); return; }
-  if (prix <= 0){ toast('Prix unitaire requis','err'); return; }
-  try{
-    const res = await api(`/api/achats/br/${brId}/confirmer`, { method:'PUT', body: JSON.stringify({ quantite_recue: qteRecue, prix_unitaire: prix, notes }) });
-    toast((res && res.message) ? res.message + ' ✓' : 'Réception confirmée ✓');
-    closeModal('m-br-confirm');
-    loadMyDA(); loadBRs(); loadBCs();
-  }catch(e){ toast(e.message,'err'); }
-}
-
-function printBR(brId) {
-  window.open(`/api/achats/br/${brId}/pdf`, '_blank');
-}
-  const custom = $('op-da-custom')?.value?.trim() || '';
-  const matOpt = $('op-da-mat')?.selectedOptions?.[0];
-  let materiau_id = null;
-  let desc = '';
-
-  if (!matSel) { toast('Choisis un matériau', 'err'); return; }
-  if (matSel === '__OTHER__') {
-    if (!custom) { toast('Décris le nouveau matériau', 'err'); return; }
-    desc = custom;
-  } else {
-    materiau_id = parseInt(matSel, 10);
-    desc = matOpt?.dataset?.nom || matOpt?.textContent || '';
-  }
-
-  if(!desc){toast('Description requise','err');return;}
-  try{
-    await api('/api/achats/da',{method:'POST',body:JSON.stringify({
-      materiau_id:materiau_id,
-      description:desc,
-      objet:'Demande atelier',
-      quantite:parseFloat($('op-da-qte').value||1),
-      unite:$('op-da-unite').value||'pcs',
-      urgence:$('op-da-urgence').value,
-      demandeur_id:userId||null
-    })});
-    toast('Demande envoyée au manager ✓');
-    $('da-form').style.display='none';
-    $('op-da-mat').value='';
-    $('op-da-custom').value='';
-    $('op-da-custom-wrap').style.display='none';
-    loadMyDA();
-  }catch(e){toast(e.message,'err');}
-}
+// Keyboard support for PIN
+document.addEventListener('keydown', e => {
+  const overlay = $('pin-overlay');
+  if (!overlay || overlay.style.display === 'none') return;
+  if (e.key >= '0' && e.key <= '9') pinPress(e.key);
+  else if (e.key === 'Backspace') pinPress('back');
+  else if (e.key === 'Escape') pinPress('clear');
+});
 </script>
 </body>
 </html>

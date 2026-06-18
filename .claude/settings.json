@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "*",
+      "Bash(git commit -m ' *)",
+      "Bash(python -c ' *)",
+      "Bash(python -m py_compile backend/routes/notifications.py)",
+      "Bash(powershell -Command \"\\(Get-Content frontend/admin/index.html -Raw\\) -replace '\\\\?v=19', '?v=20' | Set-Content frontend/admin/index.html -Encoding utf8\")",
+      "Bash(powershell -Command \"\\(Select-String -Path frontend/admin/index.html -Pattern '\\\\?v=20' | Measure-Object\\).Count\")",
+      "Bash(python3 -c ' *)",
+      "Bash(git commit -m 'fix\\(da\\): import require_manager_or_admin for bulk-approve endpoint *)",
+      "Bash(git commit -m 'fix\\(tresorerie\\): use correct audit_log column names \\(timestamp_utc, action_type, changes_summary\\) *)",
+      "Bash(grep -n \"\\\\.main\\\\b\\\\|main {\\\\\\\\|\\\\.content\\\\b\\\\|overflow\\\\|height:100\" frontend/admin/css/app.css)",
+      "Bash(git checkout *)",
+      "Bash(git merge *)",
+      "Bash(git pull *)",
+      "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\SOFEM_APP\\\\Sofem_TN\\\\desktop\\\\electron\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\SOFEM_APP\\\\Sofem_TN\\\\desktop\\\\scripts\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\SOFEM_APP\\\\Sofem_TN\\\\desktop\\\\electron\\\\installer\")",
+      "Bash(Get-ChildItem \"d:\\\\SOFEM_APP\\\\Sofem_TN\\\\frontend\\\\operator\" -Recurse)",
+      "Bash(Select-Object FullName)",
+      "Bash(git commit -m 'fix\\(auth\\): remove @log_delete decorator on delete_user causing dict entity_id error *)",
+      "Bash(git commit -m 'fix\\(operator\\): fix data display and login/logout interaction *)",
+      "Bash(git commit -m 'fix\\(shifts\\): replace user['\\\\''id'\\\\''] with int\\(user['\\\\''sub'\\\\'']\\) throughout *)",
+      "Bash(git commit -m 'fix\\(operator/stock\\): use correct field names stock_actuel/stock_minimum *)",
+      "Bash(git commit -m 'fix\\(operator\\): enforce operation ownership — only show action buttons for own ops *)",
+      "Bash(git commit -m 'feat\\(operator\\): auto-detect operateur_id + pause/resume operations *)",
+      "Bash(git commit -m 'fix\\(auth\\): auto-resolve operateur_id at login for unlinked OPERATOR users *)",
+      "Bash(git commit -m 'fix\\(operations\\): resolve operateur_id from DB when missing from JWT *)",
+      "Bash(git commit -m 'fix\\(operator/tasks\\): show only own ops in Mes Taches + Modifier on completed ops *)"
+    ]
+  }
+}

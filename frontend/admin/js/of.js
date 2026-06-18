@@ -3,6 +3,8 @@ let allOFs = [];
 let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
+let _ofSort    = '';
+let _ofView    = 'cards'; // 'cards' | 'compact'
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -11,6 +13,13 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// Returns the price that would be used when generating the client invoice,
+// mirroring get_of_data() in facture.py: invoice snapshot first, then current product price.
+function ofEffectivePrix(of) {
+  const snap = parseFloat(of.invoice_snapshot_prix || 0);
+  return snap > 0 ? snap : parseFloat(of.produit_prix_actuel || 0);
 }
 
 function orderMetric(label, value, accent = '') {
@@ -26,9 +35,13 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
       <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
         onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
         title="Fiche Résumé Production">📋 Fiche</button>
-      <button class="btn btn-ghost btn-sm" style="font-size:8px"
-        onclick="printFacture(${of.id},'client')"
-        title="Facture client">📄 Facture</button>
+      ${ofEffectivePrix(of) <= 0
+        ? `<button class="btn btn-ghost btn-sm" style="font-size:8px;color:#ca8a04;border-color:#ca8a04"
+            onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})"
+            title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
+        : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
+            onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})"
+            title="Facture client">📄 Facture</button>`}
       <button class="btn btn-ghost btn-sm" style="font-size:8px"
         onclick="printFacture(${of.id},'interne')"
         title="Rapport interne">🖨️ Interne</button>` : ''}
@@ -61,7 +74,51 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
   `;
 }
 
+function orderRow(of) {
+  const statusMap = {
+    DRAFT:'b-draft', APPROVED:'b-approved', IN_PROGRESS:'b-progress',
+    COMPLETED:'b-completed', CANCELLED:'b-cancelled'
+  };
+  const prioClr = { URGENTE:'var(--red)', HAUTE:'#f59e0b', NORMAL:'var(--muted)' };
+  const echeance = of.date_echeance
+    ? new Date(of.date_echeance).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})
+    : '—';
+  const created = of.created_at
+    ? new Date(of.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'2-digit'})
+    : '—';
+  const ofNumeroSafe = escapeHtml(of.numero || '');
+  const ofStatutSafe = escapeHtml(of.statut || '');
+  const prodNomSafe  = escapeHtml(of.produit_nom || '');
+  return `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;
+    background:var(--bg2);border:1px solid var(--border);border-radius:6px;
+    font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
+    <input type="checkbox" class="of-select-cb" data-id="${of.id}" style="flex-shrink:0">
+    <span class="of-num" style="font-size:11px;min-width:90px" onclick="openOFDetail(${of.id})">${escapeHtml(of.numero||'—')}</span>
+    <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${escapeHtml(of.produit_nom||'—')}</span>
+    <span style="min-width:110px;color:var(--muted)">${escapeHtml(of.client_nom||'—')}</span>
+    <span style="min-width:28px;text-align:right;color:var(--text)">${of.quantite||'—'}</span>
+    <span style="color:${prioClr[of.priorite]||'var(--muted)'};font-size:9px;min-width:50px">${of.priorite||'—'}</span>
+    <span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${of.statut||'—'}</span>
+    <span style="color:var(--muted);font-size:10px;min-width:80px">Créé: ${created}</span>
+    <span style="color:var(--text);font-size:10px;min-width:80px;font-weight:600">Éch: ${echeance}</span>
+    <div style="margin-left:auto;display:flex;gap:3px">
+      ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED'
+        ? `<button class="fbtn" style="padding:2px 6px" onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')" title="Avancer">▶</button>`:''}
+      ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED'
+        ? `<button class="fbtn" style="padding:2px 6px;color:var(--accent)" onclick="openEditOF(${of.id})" title="Modifier">✎</button>`:''}
+      ${of.statut==='COMPLETED'
+        ? (ofEffectivePrix(of) <= 0
+            ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:#ca8a04" onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})" title="Définir prix">⚠</button>`
+            : `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})" title="Facture">📄</button>`)
+        : ''}
+      <button class="fbtn" style="padding:2px 6px;color:var(--blue)" onclick="duplicateOF(${of.id})" title="Dupliquer">⎘</button>
+    </div>
+  </div>`;
+}
+
 function orderCard(of) {
+  if (_ofView === 'compact') return orderRow(of);
+
   const blBadge = of.bl_numero
     ? `<span class="of-num" style="font-size:10px;cursor:pointer" onclick="navigate('bl')" title="Voir BL">${escapeHtml(of.bl_numero)}</span>`
     : '<span style="font-size:10px;color:var(--muted)">—</span>';
@@ -102,6 +159,7 @@ function orderCard(of) {
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
           <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
+          ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})}</span>` : ''}
           <span style="font-weight:800;color:var(--text)">Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
         </div>
 
@@ -198,20 +256,8 @@ function renderOrders(ofs) {
 }
 
 function searchOF() {
-  const txt  = ($('search-of').value||'').toLowerCase();
-  const date = $('search-date').value;
-  renderOrders(allOFs.filter(of => {
-    const matchTxt = !txt ||
-      of.numero.toLowerCase().includes(txt) ||
-      of.produit_nom.toLowerCase().includes(txt) ||
-      (of.client_nom||'').toLowerCase().includes(txt) ||
-      (of.chef_projet_nom||'').toLowerCase().includes(txt);
-    const matchDate = !date || (of.date_echeance||'').startsWith(date);
-    const matchStatut = !ofFilter.statut || of.statut === ofFilter.statut;
-    const matchPriorite = !ofFilter.priorite || of.priorite === ofFilter.priorite;
-    const matchClient = !ofFilter.client || (of.client_id && of.client_id.toString() === ofFilter.client.toString());
-    return matchTxt && matchDate && matchStatut && matchPriorite && matchClient;
-  }));
+  updateOFFilterChip();
+  renderOrders(sortOFs(applyOFFilters()));
 }
 
 function filterOF(btn, val, field = '') {
@@ -238,6 +284,137 @@ function clearSearch() {
   document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
   document.querySelector('#page-orders .fbtn')?.classList.add('active');
   loadOrders();
+}
+
+function resetAllOFFilters() {
+  const searchInput = $('search-of');
+  const dateInput   = $('search-date');
+  const clientInput = $('filter-client');
+  const sortInput   = $('of-sort');
+  if (searchInput) searchInput.value = '';
+  if (dateInput)   dateInput.value   = '';
+  if (clientInput) clientInput.value = '';
+  if (sortInput)   sortInput.value   = '';
+  ofFilter = { statut:'', priorite:'', client:'' };
+  _ofSort  = '';
+  document.querySelectorAll('#page-orders .fbtn').forEach(b => b.classList.remove('active'));
+  document.querySelector('#page-orders .fbtn')?.classList.add('active');
+  document.querySelectorAll('[id^="prio-btn-"]').forEach(b => b.classList.remove('active'));
+  updateOFFilterChip();
+  loadOrders();
+}
+
+function filterOFPrio(btn, prio) {
+  const isActive = ofFilter.priorite === prio;
+  document.querySelectorAll('[id^="prio-btn-"]').forEach(b => b.classList.remove('active'));
+  if (isActive) {
+    ofFilter.priorite = '';
+  } else {
+    ofFilter.priorite = prio;
+    btn.classList.add('active');
+  }
+  updateOFFilterChip();
+  renderOrders(applyOFFilters());
+}
+
+function sortOFs(arr) {
+  if (!_ofSort) return arr;
+  const sorted = [...arr];
+  const prioRank = { URGENTE: 0, HAUTE: 1, NORMAL: 2 };
+  sorted.sort((a, b) => {
+    switch (_ofSort) {
+      case 'created_desc': return new Date(b.created_at||0) - new Date(a.created_at||0);
+      case 'created_asc':  return new Date(a.created_at||0) - new Date(b.created_at||0);
+      case 'echeance_asc': return (a.date_echeance||'9999') < (b.date_echeance||'9999') ? -1 : 1;
+      case 'echeance_desc':return (a.date_echeance||'') > (b.date_echeance||'') ? -1 : 1;
+      case 'client_asc':   return (a.client_nom||'').localeCompare(b.client_nom||'');
+      case 'priorite':     return (prioRank[a.priorite]??2) - (prioRank[b.priorite]??2);
+      default: return 0;
+    }
+  });
+  return sorted;
+}
+
+function sortAndRender() {
+  _ofSort = $('of-sort')?.value || '';
+  updateOFFilterChip();
+  renderOrders(sortOFs(applyOFFilters()));
+}
+
+function applyOFFilters() {
+  const txt  = ($('search-of')?.value || '').toLowerCase();
+  const date = $('search-date')?.value || '';
+  return allOFs.filter(of => {
+    const matchTxt = !txt ||
+      (of.numero||'').toLowerCase().includes(txt) ||
+      (of.produit_nom||'').toLowerCase().includes(txt) ||
+      (of.client_nom||'').toLowerCase().includes(txt) ||
+      (of.chef_projet_nom||'').toLowerCase().includes(txt);
+    const matchDate     = !date || (of.date_echeance||'').startsWith(date);
+    const matchStatut   = !ofFilter.statut   || of.statut    === ofFilter.statut;
+    const matchPriorite = !ofFilter.priorite || of.priorite  === ofFilter.priorite;
+    const matchClient   = !ofFilter.client   || (of.client_id && of.client_id.toString() === ofFilter.client.toString());
+    return matchTxt && matchDate && matchStatut && matchPriorite && matchClient;
+  });
+}
+
+function updateOFFilterChip() {
+  const chip = $('of-filter-chip');
+  if (!chip) return;
+  const txt    = ($('search-of')?.value || '').trim();
+  const date   = $('search-date')?.value || '';
+  const client = ofFilter.client;
+  const prio   = ofFilter.priorite;
+  const sort   = _ofSort;
+  const active = txt || date || client || prio || sort;
+  chip.style.display = active ? 'inline-flex' : 'none';
+}
+
+function setOFView(view) {
+  _ofView = view;
+  const tb = $('orders-tb');
+  const btnCards   = $('of-view-btn-cards');
+  const btnCompact = $('of-view-btn-compact');
+  if (!tb) return;
+  if (view === 'compact') {
+    tb.style.gap             = '.4rem';
+    tb.style.padding         = '.5rem 1.25rem';
+    if (btnCards)   { btnCards.style.background   = 'var(--bg3)'; btnCards.style.color   = 'var(--muted)'; btnCards.style.borderColor   = 'var(--border)'; }
+    if (btnCompact) { btnCompact.style.background = 'var(--red)'; btnCompact.style.color = '#fff';         btnCompact.style.borderColor = 'var(--red)'; }
+  } else {
+    tb.style.gap             = '1.15rem';
+    tb.style.padding         = '1.15rem 1.25rem 1.35rem 1.25rem';
+    if (btnCards)   { btnCards.style.background   = 'var(--red)'; btnCards.style.color   = '#fff';         btnCards.style.borderColor   = 'var(--red)'; }
+    if (btnCompact) { btnCompact.style.background = 'var(--bg3)'; btnCompact.style.color = 'var(--muted)'; btnCompact.style.borderColor = 'var(--border)'; }
+  }
+  renderOrders(sortOFs(applyOFFilters()));
+}
+
+function exportOFsCSV() {
+  const rows = sortOFs(applyOFFilters());
+  if (!rows.length) { toast('Aucun OF à exporter', 'err'); return; }
+  const headers = ['N° OF','Produit','Client','Chef','Priorité','Statut','Qté','Créé','Échéance','N° BL'];
+  const csvRows = rows.map(of => [
+    of.numero        || '',
+    of.produit_nom   || '',
+    of.client_nom    || '',
+    of.chef_projet_nom || '',
+    of.priorite      || '',
+    of.statut        || '',
+    of.quantite      || '',
+    of.created_at    ? new Date(of.created_at).toLocaleDateString('fr-FR')   : '',
+    of.date_echeance ? new Date(of.date_echeance).toLocaleDateString('fr-FR') : '',
+    of.bl_numero     || '',
+  ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(';'));
+  const csv  = '﻿' + [headers.join(';'), ...csvRows].join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = `sofem_ofs_${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  toast(`⬇️ ${rows.length} OF exporté(s) ✓`);
 }
 
 async function advanceOF(id, current) {
@@ -337,7 +514,14 @@ function cancelOF(ofId, ofNumero, produitNom, statut) {
   });
 }
 
-function printFacture(ofId, type='interne') {
+function printFacture(ofId, type='interne', prix=null) {
+  if (type === 'client' && prix !== null && parseFloat(prix) <= 0) {
+    toast(
+      'Facture client impossible : ce produit n\'a pas de prix défini. Définissez le prix dans la fiche produit puis réessayez.',
+      'err', 6000
+    );
+    return;
+  }
   const token = localStorage.getItem('token');
   window.open(`/api/facture/${ofId}?type=${type}&token=${encodeURIComponent(token)}`, '_blank');
 }
@@ -353,6 +537,19 @@ function toggleAllChk(master) {
 async function printGroupedInvoice() {
   const ids = [...document.querySelectorAll('.of-chk:checked')].map(c => parseInt(c.value));
   if (!ids.length) { toast('Sélectionner au moins un OF terminé', 'err'); return; }
+
+  // Check all selected OFs have a price before hitting the API
+  const noPriceOFs = (allOFs || [])
+    .filter(o => ids.includes(o.id) && ofEffectivePrix(o) <= 0)
+    .map(o => o.numero);
+  if (noPriceOFs.length) {
+    toast(
+      `Facture groupée impossible : prix non défini pour ${noPriceOFs.join(', ')}. Définissez les prix dans les fiches produit.`,
+      'err', 7000
+    );
+    return;
+  }
+
   try {
     const token = localStorage.getItem('token');
     const url = `/api/facture/grouped?token=${encodeURIComponent(token)}`;
@@ -380,7 +577,7 @@ async function openOFModal() {
   window._opTypesCache = opTypes || [];
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}'>${p.code} — ${p.nom}</option>`
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}">${p.code} — ${p.nom}</option>`
   ).join('');
   window._clientsAlertCache = {};
   (clients||[]).forEach(c => {
@@ -436,6 +633,26 @@ function onOFProductChange() {
   if (!sel?.options[sel.selectedIndex]) return;
   try { _ofBomData = JSON.parse(sel.options[sel.selectedIndex].dataset.bom || '[]'); }
   catch { _ofBomData = []; }
+
+  const alertDiv = document.getElementById('of-prod-price-alert');
+  if (alertDiv) {
+    const prix = parseFloat(sel.options[sel.selectedIndex].dataset.prix || 0);
+    if (prix <= 0) {
+      alertDiv.style.display = 'block';
+      alertDiv.innerHTML = `
+        <div style="display:flex;align-items:flex-start;gap:.6rem;background:rgba(234,179,8,.12);border:1.5px solid #ca8a04;border-radius:6px;padding:.6rem .8rem">
+          <span style="font-size:18px;line-height:1.2">&#9888;</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#92400e;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">Prix produit non défini</div>
+            <div style="font-size:11px;color:#92400e;margin-top:3px;opacity:.9">L'OF peut être créé mais la <strong>facture client</strong> ne pourra pas être générée tant que le prix n'est pas renseigné dans la fiche produit.</div>
+          </div>
+        </div>`;
+    } else {
+      alertDiv.style.display = 'none';
+      alertDiv.innerHTML = '';
+    }
+  }
+
   onOFQtyChange();
 }
 
@@ -1000,5 +1217,30 @@ async function saveQuickTime() {
       _ofdOf = await api(`/api/of/${_qtOfId}`);
       renderOFDetailOps();
     }
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+// ── PER-OF PRICE DIALOG ───────────────────────────────────
+function openSetOFPrix(ofId, produitNom, prixSuggere) {
+  window._setOFPrixId = ofId;
+  document.getElementById('sop-produit-nom').textContent = produitNom || '—';
+  const input = document.getElementById('sop-prix');
+  input.value = prixSuggere > 0 ? prixSuggere.toFixed(3) : '';
+  input.placeholder = prixSuggere > 0 ? `Prix actuel produit: ${prixSuggere.toFixed(3)} TND` : 'Ex: 120.000';
+  openModal('m-set-of-prix');
+  setTimeout(() => input.focus(), 100);
+}
+
+async function confirmSetOFPrix() {
+  const ofId = window._setOFPrixId;
+  const prix = parseFloat(document.getElementById('sop-prix').value);
+  if (!ofId || isNaN(prix) || prix <= 0) {
+    toast('Prix invalide', 'err'); return;
+  }
+  try {
+    const res = await api(`/api/of/${ofId}/prix-snapshot?prix=${prix}`, 'PUT');
+    toast(res.message || 'Prix défini ✓');
+    closeModal('m-set-of-prix');
+    loadOrders();
   } catch(e) { toast(e.message, 'err'); }
 }

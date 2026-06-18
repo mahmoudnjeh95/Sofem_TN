@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SOFEM MES v6.0 — Admin</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F5AA0'/><text x='16' y='22' text-anchor='middle' font-size='18' font-weight='bold' fill='white' font-family='sans-serif'>S</text></svg>">
+<link rel="icon" type="image/png" href="/images/sofem-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/admin/css/app.css?v=32">
 <link rel="stylesheet" href="/admin/css/qualite-cards.css?v=32">
@@ -97,6 +97,8 @@
 
   <div class="nav-group">
     <div class="nav-lbl" style="color:#D42B2B">Analytique</div>
+    <div class="nav-item" data-p="analytics-alerts" style="color:var(--red);font-weight:600">🚨 Alertes</div>
+    <div class="nav-item" data-p="analytics-business" style="color:var(--green);font-weight:600">💼 Business</div>
     <div class="nav-item" data-p="analytics-production">📊 Production</div>
     <div class="nav-item" data-p="analytics-achats">💰 Achats &amp; Stock</div>
     <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
@@ -207,26 +209,52 @@
       <button class="fbtn" onclick="filterOF(this,'APPROVED')"><span class="fbtn-icon">✓</span>Approuvé<span class="fbtn-badge" data-status="APPROVED">0</span></button>
       <button class="fbtn" onclick="filterOF(this,'COMPLETED')"><span class="fbtn-icon">✓✓</span>Terminé<span class="fbtn-badge" data-status="COMPLETED">0</span></button>
       <button class="fbtn" onclick="filterOF(this,'URGENT','p')"><span class="fbtn-icon">🔴</span>Urgent<span class="fbtn-badge" data-status="URGENT">0</span></button>
+      <!-- Priorité quick-filter -->
+      <div style="display:flex;gap:2px;padding-left:8px;margin-left:2px;border-left:1px solid var(--border)">
+        <button class="fbtn" id="prio-btn-HAUTE"    onclick="filterOFPrio(this,'HAUTE')"   title="Priorité Haute">🔶 Haute</button>
+        <button class="fbtn" id="prio-btn-URGENTE"  onclick="filterOFPrio(this,'URGENTE')" title="Priorité Urgente">🚨 Urgente</button>
+      </div>
       <select id="filter-client" class="fbtn" style="font-size:11px;padding:.4rem .6rem;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;outline:none;transition:border-color .15s;cursor:pointer;max-width:180px" onchange="filterOFByClient(this.value)" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
         <option value="">— Client: Tous —</option>
       </select>
       <div style="margin-left:auto;display:flex;gap:.4rem;align-items:center;flex-wrap:nowrap">
         <input id="search-of" class="filter-input" type="text" placeholder="🔍 N° OF, produit..." oninput="searchOF()"
-          style="width:260px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <input id="search-date" type="date" oninput="searchOF()"
+          style="width:240px" onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+        <input id="search-date" type="date" oninput="searchOF()" title="Filtrer par date d'échéance"
           style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:2px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;width:110px;transition:border-color .15s"
           onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
-        <button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="clearSearch()">✕</button>
+        <!-- Sort dropdown -->
+        <select id="of-sort" onchange="sortAndRender()"
+          style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;outline:none;cursor:pointer;transition:border-color .15s"
+          onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='var(--border)'">
+          <option value="">— Trier —</option>
+          <option value="created_desc">Créé (récent)</option>
+          <option value="created_asc">Créé (ancien)</option>
+          <option value="echeance_asc">Échéance (proche)</option>
+          <option value="echeance_desc">Échéance (lointain)</option>
+          <option value="client_asc">Client A→Z</option>
+          <option value="priorite">Priorité</option>
+        </select>
+        <button class="fbtn" style="padding:2px 6px;font-size:9px" title="Effacer recherche" onclick="clearSearch()">✕</button>
       </div>
     </div>
-    <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
-      <span id="search-count">—</span>
-      <div style="display:flex;gap:.5rem;align-items:center">
+    <!-- Sub-bar: count + batch actions + export -->
+    <div style="padding:.4rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:.6rem">
+        <span id="search-count">—</span>
+        <!-- Active-filter reset chip -->
+        <span id="of-filter-chip" style="display:none;background:rgba(212,43,43,.15);border:1px solid rgba(212,43,43,.4);border-radius:20px;padding:2px 10px;font-size:9px;color:var(--red);cursor:pointer" onclick="resetAllOFFilters()" title="Réinitialiser tous les filtres">
+          Filtres actifs — ✕ Réinitialiser
+        </span>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
         <span style="color:var(--muted)">Sélectionner OFs terminés pour facture groupée :</span>
         <button class="btn btn-ghost btn-sm" style="color:var(--blue)" onclick="selectAllCompleted()">✓ Sélectionner terminés</button>
         <button class="btn btn-sm" style="background:var(--blue)" onclick="printGroupedInvoice()">📄 Facture Groupée</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="exportOFsCSV()" title="Exporter la liste filtrée en CSV">⬇️ CSV</button>
       </div>
     </div>
+    <!-- Column header bar + view toggle -->
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.35rem 1.25rem .25rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
         <span>✓ Sélection</span>
@@ -236,7 +264,11 @@
         <span>Qté</span>
         <span>Statut</span>
       </div>
-      <div style="color:var(--accent)">Vue cartes lisible</div>
+      <!-- View toggle: cards / compact -->
+      <div style="display:flex;gap:2px">
+        <button id="of-view-btn-cards"   onclick="setOFView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:3px 8px;cursor:pointer;color:#fff;font-size:12px">⊞</button>
+        <button id="of-view-btn-compact" onclick="setOFView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:3px 8px;cursor:pointer;color:var(--muted);font-size:12px">☰</button>
+      </div>
     </div>
     <div id="orders-tb" style="display:grid;gap:1.15rem;padding:1.15rem 1.25rem 1.35rem 1.25rem"></div>
   </div>
@@ -420,7 +452,13 @@
 <div class="page" id="page-users">
   <div class="ph">
     <div><div class="ph-title">GESTION <span>UTILISATEURS</span></div><div class="ph-sub">// ACCÈS ET RÔLES — PINS</div></div>
-    <button class="btn" onclick="openModal('m-user')">+ Utilisateur</button>
+    <div style="display:flex;gap:8px;align-items:center">
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer">
+        <input type="checkbox" id="show-inactive-users" onchange="loadUsers(this.checked)" style="cursor:pointer">
+        Afficher inactifs
+      </label>
+      <button class="btn" onclick="openModal('m-user')">+ Utilisateur</button>
+    </div>
   </div>
   <div class="sec">
     <div id="users-dt" class="mt"></div>
@@ -575,6 +613,10 @@
       <option value="RECEPTION">Réception</option>
     </select>
     <button class="btn btn-ghost" onclick="clearQualiteFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
+    <div style="margin-left:auto;display:flex;gap:2px">
+      <button id="cq-view-btn-cards"   onclick="setCQView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:4px 9px;cursor:pointer;color:#fff;font-size:13px">⊞</button>
+      <button id="cq-view-btn-compact" onclick="setCQView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:4px 9px;cursor:pointer;color:var(--muted);font-size:13px">☰</button>
+    </div>
   </div>
   <div class="kpi-grid" id="qualite-kpis"></div>
   <div class="card mt"><div id="qualite-table"></div></div>
@@ -606,6 +648,10 @@
       <option value="CLOTUREE">Clôturée</option>
     </select>
     <button class="btn btn-ghost" onclick="clearNCFilters()" style="font-size:10px;padding:5px 10px">↺ Reset</button>
+    <div style="margin-left:auto;display:flex;gap:2px">
+      <button id="nc-view-btn-cards"   onclick="setNCView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:4px 9px;cursor:pointer;color:#fff;font-size:13px">⊞</button>
+      <button id="nc-view-btn-compact" onclick="setNCView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:4px 9px;cursor:pointer;color:var(--muted);font-size:13px">☰</button>
+    </div>
   </div>
   <div class="kpi-grid" id="nc-kpis" style="margin-bottom:1rem"></div>
   <div class="sec"><div id="nc-table"></div></div>
@@ -1137,6 +1183,7 @@
     <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsProduction()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsProduction()">↺ Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="anp-kpis"></div>
+  <div id="anp-mom"></div>
   <div class="grid2">
     <div class="sec">
       <div class="sec-h"><div class="sec-title">OF <span class="ac">PAR MOIS</span></div><span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">12 derniers mois</span></div>
@@ -1180,6 +1227,7 @@
     </div>
   </div>
   <div class="kpi-grid" id="ana-kpis"></div>
+  <div id="ana-mom"></div>
   <div class="grid2">
     <div class="sec">
       <div class="sec-h"><div class="sec-title">STOCK <span class="ac">MATÉRIAUX</span></div><span id="ana-valeur" style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace"></span></div>
@@ -1227,6 +1275,7 @@
     <div style="display:flex;gap:.5rem"><button class="btn btn-ghost btn-sm" onclick="exportAnalyticsOperateurs()">⬇ CSV</button><button class="btn btn-ghost" onclick="loadAnalyticsOperateurs()">↺ Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="ano-kpis"></div>
+  <div id="ano-mom"></div>
   <div class="grid2">
     <div class="sec" style="grid-column:1/-1">
       <div class="sec-h"><div class="sec-title">PERFORMANCE <span class="ac">PAR OPÉRATEUR</span></div></div>
@@ -1255,6 +1304,7 @@
     <div style="display:flex;gap:.5rem"><button class="btn btn-ghost" onclick="loadAnalyticsQualite()">↺ Actualiser</button></div>
   </div>
   <div class="kpi-grid" id="anq-kpis"><div class="loading"><div class="spin"></div></div></div>
+  <div id="anq-mom"></div>
 
   <!-- Row 1: Conformité chart + NC par sévérité donut -->
   <div class="grid2" style="margin-top:1rem">
@@ -1387,6 +1437,54 @@
   </div>
 </div>
 
+<!-- ── ANALYTICS: ALERTS CENTER ── -->
+<div class="page" id="page-analytics-alerts">
+  <div class="ph">
+    <div>
+      <div class="ph-title">CENTRE D'<span>ALERTES</span></div>
+      <div class="ph-sub">// SIGNAUX CRITIQUES · STOCK PRÉDICTIF · TOUS MODULES</div>
+    </div>
+    <button class="btn btn-ghost" onclick="loadAnalyticsAlerts()">↺ Actualiser</button>
+  </div>
+  <div class="kpi-grid" id="aal-kpis"></div>
+  <div class="grid2" style="margin-top:1rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">ALERTES <span class="ac">ACTIVES</span></div></div>
+      <div id="aal-list"><div class="loading"><div class="spin"></div></div></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">STOCK <span class="ac">PRÉDICTIF</span></div><span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Consommation moy. 30j</span></div>
+      <div id="aal-stock"><div class="loading"><div class="spin"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── ANALYTICS: BUSINESS INTELLIGENCE ── -->
+<div class="page" id="page-analytics-business">
+  <div class="ph">
+    <div>
+      <div class="ph-title">BUSINESS <span>INTELLIGENCE</span></div>
+      <div class="ph-sub">// REVENUS · MARGES · PIPELINE · PROJECTIONS</div>
+    </div>
+    <button class="btn btn-ghost" onclick="loadAnalyticsBusiness()">↺ Actualiser</button>
+  </div>
+  <div class="kpi-grid" id="abiz-kpis"></div>
+  <div class="grid2" style="margin-top:1rem">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">CA <span class="ac">VS COÛTS</span></div><span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">12 derniers mois</span></div>
+      <div style="height:220px;position:relative"><canvas id="abiz-chart"></canvas></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">TOP PRODUITS <span class="ac">PAR CA</span></div></div>
+      <div id="abiz-products"><div class="loading"><div class="spin"></div></div></div>
+    </div>
+  </div>
+  <div class="sec" style="margin-top:1rem">
+    <div class="sec-h"><div class="sec-title">PROJECTIONS <span class="ac">AUTOMATIQUES</span></div><span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Basées sur la tendance des 3 derniers mois</span></div>
+    <div class="kpi-grid" id="abiz-projections"></div>
+  </div>
+</div>
+
 <!-- ── ANALYTICS: OEE ── -->
 <div class="page" id="page-analytics-oee">
   <div class="ph">
@@ -1430,6 +1528,7 @@
         <div class="fg"><label>Quantité *</label>
           <input type="number" id="of-qte" min="1" value="1" oninput="onOFQtyChange()"></div>
       </div>
+      <div id="of-prod-price-alert" style="display:none;margin-bottom:.5rem"></div>
       <div class="row2">
         <div class="fg"><label>Client</label><select id="of-client" onchange="checkClientPaymentAlert(this.value)"></select></div>
         <div class="fg"><label>Chef Atelier</label><select id="of-chef"></select></div>
@@ -2120,6 +2219,32 @@
 </div>
 </div>
 
+<div class="overlay" id="m-set-of-prix">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-h">
+      <div class="modal-title">DÉFINIR LE PRIX DE VENTE</div>
+      <button class="x" onclick="closeModal('m-set-of-prix')">✕</button>
+    </div>
+    <div class="modal-b">
+      <p style="font-size:12px;color:var(--muted);margin-bottom:1rem">
+        Produit : <strong id="sop-produit-nom" style="color:var(--text)"></strong>
+      </p>
+      <div style="background:rgba(234,179,8,.10);border:1.5px solid #ca8a04;border-radius:6px;padding:.65rem .85rem;margin-bottom:1rem;font-size:11px;color:#92400e">
+        Ce prix sera utilisé uniquement pour cet OF. Il ne modifie pas le prix du produit.
+      </div>
+      <div class="fg">
+        <label>Prix de vente HT (TND) *</label>
+        <input type="number" id="sop-prix" min="0.001" step="0.001" placeholder="Ex: 120.000"
+          onkeydown="if(event.key==='Enter')confirmSetOFPrix()">
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-set-of-prix')">Annuler</button>
+      <button class="btn" onclick="confirmSetOFPrix()">Confirmer</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="m-br-confirm">
   <div class="modal" style="max-width:500px">
     <div class="modal-h">
@@ -2806,6 +2931,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="/admin/js/i18n.js?v=1"></script>
 <script src="/admin/js/core.js?v=32"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=32"></script>
@@ -2815,7 +2941,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/cancel.js?v=32"></script>
 <script src="/admin/js/dashboard.js?v=32"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js?v=32"></script>
-<script src="/admin/js/of.js?v=32"></script>
+<script src="/admin/js/of.js?v=34"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=32"></script>
 <script src="/admin/js/operators.js?v=32"></script>
@@ -2824,8 +2950,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/bl.js?v=32"></script>
 <script src="/admin/js/achats.js?v=32"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
-<script src="/admin/js/qualite.js?v=32"></script>
-<script src="/admin/js/nc.js?v=32"></script>
+<script src="/admin/js/qualite.js?v=33"></script>
+<script src="/admin/js/nc.js?v=33"></script>
 <script src="/admin/js/machines.js?v=32"></script>
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
@@ -2833,7 +2959,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/tresorerie.js?v=32"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>
-<script src="/admin/js/settings.js?v=32"></script>
+<script src="/admin/js/settings.js?v=33"></script>
 <script src="/admin/js/reports.js?v=32"></script>
 <script src="/admin/js/activity-logs.js?v=32"></script>
 <script src="/admin/js/monitor.js?v=32"></script>
@@ -2842,7 +2968,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/calendar.js?v=32"></script>
 <script src="/admin/js/activity_enhanced.js?v=32"></script>
 <script src="/admin/js/operator_dashboard.js?v=32"></script>
-<script src="/admin/js/analytics.js?v=32"></script>
+<script src="/admin/js/analytics.js?v=33"></script>
 <script src="/admin/js/filterSetup.js?v=32"></script>
 <script>
 window.pageLoaders = {
@@ -2868,6 +2994,8 @@ window.pageLoaders = {
   'op-types':              loadOpTypes,
   settings:                loadSettings,
   reports:                 loadReports,
+  'analytics-alerts':      loadAnalyticsAlerts,
+  'analytics-business':    loadAnalyticsBusiness,
   'analytics-production':  loadAnalyticsProduction,
   'analytics-achats':      loadAnalyticsAchats,
   'analytics-operateurs':  loadAnalyticsOperateurs,
@@ -2931,6 +3059,122 @@ window.pageLoaders = {
 
 <!-- Email modal -->
 
+<script>
+// ── Sidebar drag-and-drop reorder ──────────────────────────
+(function initSidebarDrag() {
+  const STORAGE_KEY = 'sofem-nav-order';
+  const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return;
+  const footer = sidebar.querySelector('.sidebar-footer');
+
+  function getGroups() {
+    return [...sidebar.querySelectorAll(':scope > .nav-group')];
+  }
+
+  // Key = group id, or text of its first text node inside nav-lbl
+  function groupKey(g) {
+    if (g.id) return g.id;
+    const lbl = g.querySelector('.nav-lbl');
+    if (!lbl) return '';
+    const tn = [...lbl.childNodes].find(n => n.nodeType === 3);
+    return tn ? tn.textContent.trim() : lbl.textContent.trim();
+  }
+
+  function saveOrder() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(getGroups().map(groupKey)));
+  }
+
+  function restoreOrder() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    try {
+      const order = JSON.parse(raw);
+      const groups = getGroups();
+      order.forEach(key => {
+        const g = groups.find(g => groupKey(g) === key);
+        if (g) sidebar.insertBefore(g, footer || null);
+      });
+    } catch (e) {}
+  }
+
+  function addHandles() {
+    getGroups().forEach(g => {
+      const lbl = g.querySelector('.nav-lbl');
+      if (!lbl || lbl.querySelector('.nav-drag-handle')) return;
+      const h = document.createElement('span');
+      h.className = 'nav-drag-handle';
+      h.innerHTML = '&#8942;&#8942;'; // ⋮⋮ dots braille
+      h.title = 'Glisser pour réordonner';
+      lbl.appendChild(h);
+    });
+  }
+
+  let dragSrc = null;
+
+  function wire(group) {
+    if (group.dataset.dragReady) return;
+    group.dataset.dragReady = '1';
+    group.setAttribute('draggable', 'true');
+
+    group.addEventListener('dragstart', e => {
+      dragSrc = group;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', groupKey(group));
+      setTimeout(() => group.classList.add('is-dragging'), 0);
+    });
+
+    group.addEventListener('dragend', () => {
+      group.classList.remove('is-dragging');
+      getGroups().forEach(g => { g.classList.remove('drag-over'); g.style.borderBottom = ''; });
+      dragSrc = null;
+    });
+
+    group.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (dragSrc && dragSrc !== group) {
+        getGroups().forEach(g => g.classList.remove('drag-over'));
+        group.classList.add('drag-over');
+      }
+    });
+
+    group.addEventListener('dragleave', e => {
+      if (!group.contains(e.relatedTarget)) group.classList.remove('drag-over');
+    });
+
+    group.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      group.classList.remove('drag-over');
+      if (!dragSrc || dragSrc === group) return;
+      const all = getGroups();
+      const si = all.indexOf(dragSrc);
+      const di = all.indexOf(group);
+      if (si < di) sidebar.insertBefore(dragSrc, group.nextSibling || footer);
+      else sidebar.insertBefore(dragSrc, group);
+      saveOrder();
+    });
+  }
+
+  function addResetBtn() {
+    if (!footer || footer.querySelector('.sidebar-reset-btn')) return;
+    const btn = document.createElement('span');
+    btn.className = 'sidebar-reset-btn';
+    btn.textContent = '↺ Réinitialiser le menu';
+    btn.title = "Remettre le menu dans l'ordre d'origine";
+    btn.onclick = () => { localStorage.removeItem(STORAGE_KEY); location.reload(); };
+    footer.appendChild(btn);
+  }
+
+  // Run (DOM is ready — this script is at end of body)
+  restoreOrder();
+  addHandles();
+  getGroups().forEach(wire);
+  addResetBtn();
+
+  window.resetNavOrder = () => { localStorage.removeItem(STORAGE_KEY); location.reload(); };
+})();
+</script>
 
 </body>
 </html>

@@ -6,6 +6,7 @@ import logging
 import os
 import json
 import secrets
+import psycopg2
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from database import get_db, q, exe, serialize, log_activity
@@ -91,21 +92,55 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         if not mfa_ok:
             raise HTTPException(401, "Code MFA invalide")
 
+    # If OPERATOR but operateur_id not linked, resolve by name from operateurs table
+    operateur_id = matched.get("operateur_id")
+    if matched["role"] == "OPERATOR" and not operateur_id:
+        try:
+            oper = q(db,
+                "SELECT id FROM operateurs WHERE LOWER(prenom)=%s AND LOWER(nom)=%s AND actif=TRUE LIMIT 1",
+                (matched["prenom"].lower().strip(), matched["nom"].lower().strip()),
+                fetch_one=True)
+            if oper:
+                operateur_id = oper["id"]
+                exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s",
+                    (operateur_id, matched["id"]))
+                logger.info(f"Auto-linked operateur_id={operateur_id} to user {matched['id']}")
+        except Exception as e:
+            logger.warning(f"Could not auto-resolve operateur_id: {e}")
+
     token = create_token(
         user_id=matched["id"],
         role=matched["role"],
         nom=matched["nom"],
         prenom=matched["prenom"],
-        operateur_id=matched.get("operateur_id"),
+        operateur_id=operateur_id,
         mfa_verified=bool(matched.get("mfa_enabled")),
     )
+
+    # Auto-start shift on first login of the day
+    shift_started = False
+    try:
+        from routes.shifts import _ensure_table
+        from datetime import date
+        _ensure_table(db)
+        existing_shift = q(db,
+            "SELECT id FROM shifts WHERE user_id=%s AND date=%s",
+            (matched["id"], date.today()), fetch_one=True)
+        if not existing_shift:
+            exe(db, "INSERT INTO shifts (user_id, date) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (matched["id"], date.today()))
+            shift_started = True
+    except Exception as e:
+        logger.warning(f"Could not auto-start shift: {e}")
+
     return {
         "token": token,
         "role": matched["role"],
         "nom": matched["nom"],
         "prenom": matched["prenom"],
-        "operateur_id": matched.get("operateur_id"),
+        "operateur_id": operateur_id,
         "mfa_enabled": bool(matched.get("mfa_enabled")),
+        "shift_started": shift_started,
     }
 
 
@@ -264,7 +299,26 @@ def list_roles():
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 def list_users(db=Depends(get_db)):
-    return serialize(q(db, "SELECT id,nom,prenom,role,operateur_id,operations_ids,actif,created_at,mfa_enabled,sso_provider,sso_subject FROM users ORDER BY role,nom"))
+    # Guard against databases that haven't run the activity_log migration yet
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    has_log = tbl and tbl.get("t") is not None
+    if has_log:
+        sql = """
+            SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   (SELECT a.created_at FROM activity_log a
+                    WHERE a.user_id = u.id AND a.action = 'LOGIN'
+                    ORDER BY a.created_at DESC LIMIT 1) AS last_login
+            FROM users u ORDER BY u.role, u.nom
+        """
+    else:
+        sql = """
+            SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   NULL AS last_login
+            FROM users u ORDER BY u.role, u.nom
+        """
+    return serialize(q(db, sql))
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
@@ -351,28 +405,51 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
 
 
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])
-@log_delete(entity_type="USER")
 def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     old_user = q(db, "SELECT nom, prenom, role FROM users WHERE id=%s", (uid,), fetch_one=True)
-    exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
-    
-    # Log the activity
+    if not old_user:
+        raise HTTPException(404, "Utilisateur non trouvé")
+
+    # Cannot delete yourself
+    if user.get("id") == uid:
+        raise HTTPException(400, "Vous ne pouvez pas supprimer votre propre compte")
+
+    # Cannot delete the last admin
+    if old_user.get("role") == "ADMIN":
+        admin_count = q(db, "SELECT COUNT(*) as c FROM users WHERE role='ADMIN' AND actif=TRUE", fetch_one=True)["c"]
+        if admin_count <= 1:
+            raise HTTPException(400, "Impossible de supprimer le dernier administrateur")
+
+    hard_deleted = False
+    try:
+        exe(db, "DELETE FROM users WHERE id=%s", (uid,))
+        hard_deleted = True
+    except psycopg2.errors.ForeignKeyViolation:
+        # User is referenced by other records — soft delete instead
+        db.rollback()
+        exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
+
     try:
         admin_id = user.get("id") if user else None
         admin_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
-        
-        log_activity(
-            db, "DELETE", "USER", uid, old_user.get("nom") if old_user else "Unknown",
-            admin_id, admin_nom,
-            old_value={"actif": True},
-            new_value={"actif": False},
-            changes_summary=f"Utilisateur {old_user.get('nom') if old_user else 'inconnu'} désactivé"
+        summary = (
+            f"Utilisateur {old_user.get('nom')} supprimé définitivement"
+            if hard_deleted
+            else f"Utilisateur {old_user.get('nom')} désactivé (référencé par d'autres données)"
         )
-        print(f"✓ [Auth] Activity logged for user deletion: uid={uid}")
+        log_activity(
+            db, "DELETE", "USER", uid, old_user.get("nom"),
+            admin_id, admin_nom,
+            old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role")},
+            new_value=None if hard_deleted else {"actif": False},
+            changes_summary=summary
+        )
     except Exception as log_err:
         print(f"⚠️  [Auth] Failed to log user deletion: {log_err}")
-    
-    return {"message": "Utilisateur désactivé"}
+
+    if hard_deleted:
+        return {"message": "Utilisateur supprimé définitivement"}
+    return {"message": "Utilisateur désactivé (lié à des données existantes, suppression physique impossible)", "soft_deleted": True}
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -398,36 +475,41 @@ def list_activity_logs(
     - /activity-logs?entity_type=USER&action=UPDATE
     """
     limit = min(limit, 500)  # Cap at 500
-    
+
+    # Return empty result if activity_log table doesn't exist yet
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    if not tbl or tbl.get("t") is None:
+        return {"total": 0, "offset": offset, "limit": limit, "rows": [], "has_more": False}
+
     # Build WHERE clause dynamically
     where_clauses = []
     params = []
-    
+
     # Time filter
     where_clauses.append("a.created_at > NOW() - INTERVAL '%s hours'")
     params.append(hours)
-    
+
     if entity_type:
         where_clauses.append("a.entity_type = %s")
         params.append(entity_type)
-    
+
     if action:
         where_clauses.append("a.action = %s")
         params.append(action)
-    
+
     if user_id:
         where_clauses.append("a.user_id = %s")
         params.append(user_id)
-    
+
     where_clause = " AND ".join(where_clauses)
-    
+
     # Get total count
     count_query = f"SELECT COUNT(*) as cnt FROM activity_log a WHERE {where_clause}"
     total = q(db, count_query, params, fetch_one=True)["cnt"]
-    
+
     # Get paginated results
     rows = q(db, f"""
-        SELECT 
+        SELECT
             a.id, a.action, a.entity_type, a.entity_id, a.document_numero,
             a.user_id, a.user_nom, a.old_value, a.new_value, a.changes_summary,
             a.created_at,
@@ -438,7 +520,7 @@ def list_activity_logs(
         ORDER BY a.created_at DESC
         LIMIT %s OFFSET %s
     """, params + [limit, offset])
-    
+
     return serialize({
         "total": total,
         "offset": offset,
@@ -451,8 +533,12 @@ def list_activity_logs(
 @router.get("/activity-logs/stats", dependencies=[Depends(require_admin)])
 def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
     """Get activity statistics for the last N hours"""
+    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    if not tbl or tbl.get("t") is None:
+        return {"by_action_type": [], "top_active_users": []}
+
     stats = q(db, """
-        SELECT 
+        SELECT
             action, entity_type,
             COUNT(*) as count
         FROM activity_log
@@ -460,10 +546,9 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         GROUP BY action, entity_type
         ORDER BY action, entity_type
     """ % hours)
-    
-    # Also get top users by activity
+
     top_users = q(db, """
-        SELECT 
+        SELECT
             user_nom, COUNT(*) as activity_count
         FROM activity_log
         WHERE created_at > NOW() - INTERVAL '%s hours' AND user_id IS NOT NULL
@@ -471,7 +556,7 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         ORDER BY activity_count DESC
         LIMIT 10
     """ % hours)
-    
+
     return serialize({
         "by_action_type": stats,
         "top_active_users": top_users

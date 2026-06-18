@@ -172,11 +172,44 @@ async function deleteProduit(id, code, nom) {
 
   if (!confirm(`Confirmer la suppression du produit ${code} - ${nom} ?`)) return;
 
-  try {
-    await api(`/api/produits/${id}`, 'DELETE', reason && reason.trim() ? { reason: reason.trim() } : null);
+  const body = reason && reason.trim() ? JSON.stringify({ reason: reason.trim() }) : null;
+  const token = localStorage.getItem('token');
+  const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+
+  const res = await fetch(`${API}/api/produits/${id}`, {
+    method: 'DELETE', headers, ...(body ? { body } : {})
+  });
+
+  if (res.status === 409) {
+    const err = await res.json().catch(() => ({}));
+    const detail = err.detail || 'Ce produit est lié à des OFs.';
+    const proceed = confirm(
+      `⚠️ ATTENTION — Suppression avec OFs liés\n\n${detail}\n\n` +
+      `• OFs terminés avec snapshot : factures PDF toujours générables.\n` +
+      `• OFs sans snapshot ou en cours : informations produit affichées comme [Produit supprimé].\n\n` +
+      `Voulez-vous quand même supprimer ce produit ?`
+    );
+    if (!proceed) return;
+
+    const res2 = await fetch(`${API}/api/produits/${id}?force=true`, {
+      method: 'DELETE', headers, ...(body ? { body } : {})
+    });
+    if (!res2.ok) {
+      const e2 = await res2.json().catch(() => ({ detail: res2.statusText }));
+      toast(e2.detail || 'Erreur suppression', 'err'); return;
+    }
     toast(`Produit ${code} supprimé ✓`);
     loadProducts();
-  } catch (e) { toast(e.message, 'err'); }
+    return;
+  }
+
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({ detail: res.statusText }));
+    toast(e.detail || 'Erreur suppression', 'err'); return;
+  }
+
+  toast(`Produit ${code} supprimé ✓`);
+  loadProducts();
 }
 // ── EDIT ──────────────────────────────────────────────────
 function openEditProduit(id, nom, unite, prix, desc) {

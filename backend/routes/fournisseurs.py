@@ -4,10 +4,10 @@ import logging
 import base64
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, log_activity
 from auth import require_roles_decorator, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate, FournisseurFileCreate
-from activity_logger import log_database_operation, log_with_data, log_delete
+from activity_logger import log_database_operation, log_with_data
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,17 @@ SUPPLIER_DB_FIELDS = {
     "ville", "matricule_fiscal", "statut", "notes",
     "mode_reglement", "parametres_custom",
 }
+
+
+def _next_code(db) -> str:
+    rows = q(db, "SELECT code FROM fournisseurs WHERE code LIKE 'FOURN-%' ORDER BY id DESC LIMIT 1")
+    last = 0
+    if rows:
+        try:
+            last = int(rows[0]["code"].split("-")[-1])
+        except (ValueError, IndexError):
+            pass
+    return f"FOURN-{str(last + 1).zfill(3)}"
 
 
 def _migrate(db):
@@ -85,8 +96,7 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
 def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     _migrate(conn)
     if not data.code:
-        count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", fetch_one=True)["c"]
-        data.code = f"FOURN-{count+1:04d}"
+        data.code = _next_code(conn)
     payload = data.dict(exclude_none=True)
     payload.pop("pays", None)
     payload = {k: v for k, v in payload.items() if k in SUPPLIER_DB_FIELDS}
@@ -121,10 +131,55 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
 
 
 @router.delete("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
-@log_delete(entity_type="FOURNISSEUR")
-def delete_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def delete_fournisseur(fid: int, force: bool = False, conn=Depends(get_db),
+                       user=Depends(require_manager_or_admin), request: Request = None):
+    _migrate(conn)
+    fourn = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True)
+    if not fourn:
+        raise HTTPException(404, "Fournisseur introuvable")
+
+    bc_count  = int((q(conn, "SELECT COUNT(*) AS n FROM bons_commande WHERE fournisseur_id=%s",      (fid,), fetch_one=True) or {}).get("n", 0))
+    mf_count  = int((q(conn, "SELECT COUNT(*) AS n FROM materiau_fournisseurs WHERE fournisseur_id=%s", (fid,), fetch_one=True) or {}).get("n", 0))
+    lc_count  = int((q(conn, "SELECT COUNT(*) AS n FROM lettres_change WHERE fournisseur_id=%s",     (fid,), fetch_one=True) or {}).get("n", 0))
+    linked = bc_count + mf_count + lc_count
+
+    parts = []
+    if bc_count: parts.append(f"{bc_count} bon(s) de commande")
+    if mf_count: parts.append(f"{mf_count} matériau(x) associé(s)")
+    if lc_count: parts.append(f"{lc_count} lettre(s) de change")
+
+    if linked > 0 and not force:
+        raise HTTPException(
+            409,
+            f"Ce fournisseur est lié à : {', '.join(parts)}. "
+            f"La suppression forcée nullifiera ces références (les documents restent consultables)."
+        )
+
+    if force and linked > 0:
+        if bc_count:
+            exe(conn, "UPDATE bons_commande SET fournisseur_id = NULL WHERE fournisseur_id = %s", (fid,))
+        if mf_count:
+            exe(conn, "DELETE FROM materiau_fournisseurs WHERE fournisseur_id = %s", (fid,))
+        if lc_count:
+            exe(conn, "UPDATE lettres_change SET fournisseur_id = NULL WHERE fournisseur_id = %s", (fid,))
+
     exe(conn, "DELETE FROM fournisseurs WHERE id=%s", (fid,))
-    return {"message": "Fournisseur supprimé"}
+
+    log_activity(
+        conn,
+        action="DELETE",
+        entity_type="FOURNISSEUR",
+        entity_id=fid,
+        entity_numero=fourn.get("code"),
+        user_id=user.get("id"),
+        user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(),
+        changes_summary=f"FOURNISSEUR supprimé · {fourn.get('code')} · {fourn.get('nom')}"
+                        + (f" (forcé: {', '.join(parts)})" if linked > 0 else ""),
+        ip_address=request.client.host if request and request.client else None,
+        application_module="fournisseurs"
+    )
+
+    return {"message": f"Fournisseur {fourn.get('nom')} supprimé"}
 
 
 # ── File attachments ──────────────────────────────────────────
