@@ -167,6 +167,15 @@ def _run_column_migrations():
         "ALTER TABLE ordres_fabrication ALTER COLUMN produit_id DROP NOT NULL",
         "ALTER TABLE ordres_fabrication DROP CONSTRAINT IF EXISTS fk_of_produit",
         "ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
+        # Allow fournisseur_id to be NULL so a supplier can be force-deleted while keeping BCs/lettres
+        "ALTER TABLE bons_commande ALTER COLUMN fournisseur_id DROP NOT NULL",
+        "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS bons_commande_fournisseur_id_fkey",
+        "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS fk_bc_fournisseur",
+        "ALTER TABLE bons_commande ADD CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL",
+        "ALTER TABLE lettres_change ALTER COLUMN fournisseur_id DROP NOT NULL",
+        "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS lettres_change_fournisseur_id_fkey",
+        "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS fk_lc_fournisseur",
+        "ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL",
     ]
     for sql in migrations:
         try:

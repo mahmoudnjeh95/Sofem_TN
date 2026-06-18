@@ -43,17 +43,22 @@ function _initFournisseursDT() {
         render: f => `<span class="badge ${_STATUT_MAP[f.statut] || 'b-draft'}">${_STATUT_ICON[f.statut] || ''} ${f.statut}</span>`
       },
       {
-        key: '_actions', label: '', width: '90px',
-        render: f => `<div style="display:flex;gap:3px;align-items:center">
-          <button class="fbtn" onclick="openEditFournisseur(${f.id})" title="Modifier">✎</button>
-          <select class="fbtn" onchange="updateFournisseurStatut(${f.id},this.value);this.value=''"
-            style="font-size:9px;padding:2px 4px;background:var(--bg3,#1f2937);border:1px solid var(--border);border-radius:4px;color:var(--text)">
-            <option value="">Statut ▾</option>
-            <option value="ACTIF">✓ Actif</option>
-            <option value="INACTIF">○ Inactif</option>
-            <option value="BLACKLISTE">✕ Blacklisté</option>
-          </select>
-        </div>`
+        key: '_actions', label: '', width: '110px',
+        render: f => {
+          const nomSafe = f.nom.replace(/'/g, "\\'");
+          return `<div style="display:flex;gap:3px;align-items:center">
+            <button class="fbtn" onclick="openEditFournisseur(${f.id})" title="Modifier">✎</button>
+            <select class="fbtn" onchange="updateFournisseurStatut(${f.id},this.value);this.value=''"
+              style="font-size:9px;padding:2px 4px;background:var(--bg3,#1f2937);border:1px solid var(--border);border-radius:4px;color:var(--text)">
+              <option value="">Statut ▾</option>
+              <option value="ACTIF">✓ Actif</option>
+              <option value="INACTIF">○ Inactif</option>
+              <option value="BLACKLISTE">✕ Blacklisté</option>
+            </select>
+            <button class="fbtn" style="color:var(--red)"
+              onclick="deleteFournisseur(${f.id},'${nomSafe}')" title="Supprimer">🗑</button>
+          </div>`;
+        }
       },
     ],
     idKey: 'id', selectable: false, exportable: true, searchable: true,
@@ -407,4 +412,43 @@ function handleFournisseurFileDrop(event) {
   event.preventDefault();
   event.currentTarget.style.borderColor = 'var(--border)';
   Array.from(event.dataTransfer.files).forEach(f => _uploadFournisseurFile(f));
+}
+
+async function deleteFournisseur(id, nom) {
+  if (!confirm(`Supprimer le fournisseur «${nom}» ?\n\nCette action est irréversible.`)) return;
+
+  const token = localStorage.getItem('token');
+  const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+
+  const res = await fetch(`${API}/api/fournisseurs/${id}`, { method: 'DELETE', headers });
+
+  if (res.status === 409) {
+    const err = await res.json().catch(() => ({}));
+    const detail = err.error || err.detail || 'Ce fournisseur est lié à des données existantes.';
+    const proceed = confirm(
+      `⚠️ ATTENTION — Suppression avec références liées\n\n${detail}\n\n` +
+      `• Bons de commande : le lien fournisseur sera supprimé (l'historique est conservé).\n` +
+      `• Matériaux associés : la liaison fournisseur/matériau sera supprimée.\n` +
+      `• Lettres de change : le lien fournisseur sera supprimé.\n\n` +
+      `Voulez-vous quand même supprimer ce fournisseur ?`
+    );
+    if (!proceed) return;
+
+    const res2 = await fetch(`${API}/api/fournisseurs/${id}?force=true`, { method: 'DELETE', headers });
+    if (!res2.ok) {
+      const e2 = await res2.json().catch(() => ({ error: res2.statusText }));
+      toast(e2.error || e2.detail || 'Erreur suppression', 'err'); return;
+    }
+    toast(`Fournisseur «${nom}» supprimé ✓`);
+    loadFournisseurs();
+    return;
+  }
+
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({ error: res.statusText }));
+    toast(e.error || e.detail || 'Erreur suppression', 'err'); return;
+  }
+
+  toast(`Fournisseur «${nom}» supprimé ✓`);
+  loadFournisseurs();
 }
