@@ -170,8 +170,6 @@ def _run_column_migrations():
         "ALTER TABLE of_invoice_snapshot ALTER COLUMN produit_id DROP NOT NULL",
         "ALTER TABLE of_invoice_snapshot DROP CONSTRAINT IF EXISTS fk_ois_produit",
         "ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
-        # Rename legacy FOUR-XXX codes to FOURN-XXX for consistency
-        "UPDATE fournisseurs SET code = 'FOURN-' || SUBSTRING(code FROM 6) WHERE code LIKE 'FOUR-%'",
         # Allow fournisseur_id to be NULL so a supplier can be force-deleted while keeping BCs/lettres
         "ALTER TABLE bons_commande ALTER COLUMN fournisseur_id DROP NOT NULL",
         "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS bons_commande_fournisseur_id_fkey",
