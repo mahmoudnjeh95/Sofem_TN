@@ -10,8 +10,8 @@ function _initFournisseursDT() {
   _fournisseursDT = new DataTable('fournisseurs-dt', {
     columns: [
       {
-        key: 'code', label: 'Code', sortable: true, width: '100px',
-        render: f => `<span class="of-num" style="font-size:9px">${f.code || '—'}</span>`
+        key: 'code', label: 'Code', sortable: true, width: '120px',
+        render: f => `<span class="of-num" style="font-size:9px;white-space:nowrap">${f.code || '—'}</span>`
       },
       {
         key: 'nom', label: 'Raison Sociale', sortable: true,
@@ -141,10 +141,14 @@ async function loadFournisseurs(queryString = '') {
       if (statut) fournisseurs = fournisseurs.filter(f => f.statut === statut);
     }
 
-    // Auto-code preview
-    const codes = fournisseurs.filter(f => (f.code||'').startsWith('FOURN-')).sort((a,b) => b.code.localeCompare(a.code));
-    const nextN = codes.length ? parseInt(codes[0].code.split('-')[1]||0)+1 : 1;
-    if ($('fourn-code-preview')) $('fourn-code-preview').textContent = `FOURN-${String(nextN).padStart(3,'0')}`;
+    // Auto-code preview — mirrors backend _next_code() logic
+    const fournCodes = fournisseurs.filter(f => (f.code||'').startsWith('FOURN-'))
+      .sort((a, b) => b.id - a.id);
+    let lastN = 0;
+    if (fournCodes.length) {
+      try { lastN = parseInt(fournCodes[0].code.split('-')[1]) || 0; } catch(_) {}
+    }
+    if ($('fourn-code-preview')) $('fourn-code-preview').textContent = `FOURN-${String(lastN + 1).padStart(3, '0')}`;
 
     _initFournisseursDT();
     _fournisseursDT.render(fournisseurs);

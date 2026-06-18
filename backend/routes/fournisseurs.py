@@ -24,6 +24,17 @@ SUPPLIER_DB_FIELDS = {
 }
 
 
+def _next_code(db) -> str:
+    rows = q(db, "SELECT code FROM fournisseurs WHERE code LIKE 'FOURN-%' ORDER BY id DESC LIMIT 1")
+    last = 0
+    if rows:
+        try:
+            last = int(rows[0]["code"].split("-")[-1])
+        except (ValueError, IndexError):
+            pass
+    return f"FOURN-{str(last + 1).zfill(3)}"
+
+
 def _migrate(db):
     exe(db, "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS mode_reglement VARCHAR(50)")
     exe(db, "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS parametres_custom JSONB DEFAULT '{}'")
@@ -85,8 +96,7 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
 def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     _migrate(conn)
     if not data.code:
-        count = q(conn, "SELECT COUNT(*) as c FROM fournisseurs", fetch_one=True)["c"]
-        data.code = f"FOURN-{count+1:04d}"
+        data.code = _next_code(conn)
     payload = data.dict(exclude_none=True)
     payload.pop("pays", None)
     payload = {k: v for k, v in payload.items() if k in SUPPLIER_DB_FIELDS}
