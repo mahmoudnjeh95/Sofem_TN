@@ -113,17 +113,17 @@ def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None
             f"dans la liste. Les factures PDF des OFs terminés avec snapshot restent générables."
         )
 
-    if not force and q(db, "SELECT id FROM bom WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
-        raise HTTPException(400, "Produit utilisé dans un BOM")
-
     reason_text = data.reason if data else None
     summary = f"PRODUIT supprimé · {prod.get('code')} · {prod.get('nom')}"
     if reason_text:
         summary += f" - {reason_text}"
 
-    if force and of_count > 0:
+    # Clear all FK references before deleting the product
+    if of_count > 0:
         exe(db, "UPDATE ordres_fabrication SET produit_id = NULL WHERE produit_id = %s", (pid,))
         exe(db, "UPDATE of_invoice_snapshot SET produit_id = NULL WHERE produit_id = %s", (pid,))
+    # BOM entries belong to this product — always remove them before deletion
+    exe(db, "DELETE FROM bom WHERE produit_id = %s", (pid,))
 
     exe(db, "DELETE FROM produits WHERE id=%s", (pid,))
 
