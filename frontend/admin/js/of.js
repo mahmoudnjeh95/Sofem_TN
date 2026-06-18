@@ -1244,4 +1244,3 @@ async function confirmSetOFPrix() {
     loadOrders();
   } catch(e) { toast(e.message, 'err'); }
 }
-}
