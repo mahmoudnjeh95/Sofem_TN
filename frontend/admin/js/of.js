@@ -15,6 +15,13 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+// Returns the price that would be used when generating the client invoice,
+// mirroring get_of_data() in facture.py: invoice snapshot first, then current product price.
+function ofEffectivePrix(of) {
+  const snap = parseFloat(of.invoice_snapshot_prix || 0);
+  return snap > 0 ? snap : parseFloat(of.produit_prix_actuel || 0);
+}
+
 function orderMetric(label, value, accent = '') {
   return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.65rem .75rem;min-width:0">
     <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
@@ -28,12 +35,12 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
       <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
         onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
         title="Fiche Résumé Production">📋 Fiche</button>
-      ${parseFloat(of.produit_prix_snapshot||0) <= 0
+      ${ofEffectivePrix(of) <= 0
         ? `<button class="btn btn-ghost btn-sm" style="font-size:8px;color:#ca8a04;border-color:#ca8a04"
             onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})"
             title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
         : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
-            onclick="printFacture(${of.id},'client',${parseFloat(of.produit_prix_snapshot||0)})"
+            onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})"
             title="Facture client">📄 Facture</button>`}
       <button class="btn btn-ghost btn-sm" style="font-size:8px"
         onclick="printFacture(${of.id},'interne')"
@@ -100,9 +107,9 @@ function orderRow(of) {
       ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED'
         ? `<button class="fbtn" style="padding:2px 6px;color:var(--accent)" onclick="openEditOF(${of.id})" title="Modifier">✎</button>`:''}
       ${of.statut==='COMPLETED'
-        ? (parseFloat(of.produit_prix_snapshot||0) <= 0
+        ? (ofEffectivePrix(of) <= 0
             ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:#ca8a04" onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})" title="Définir prix">⚠</button>`
-            : `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client',${parseFloat(of.produit_prix_snapshot||0)})" title="Facture">📄</button>`)
+            : `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})" title="Facture">📄</button>`)
         : ''}
       <button class="fbtn" style="padding:2px 6px;color:var(--blue)" onclick="duplicateOF(${of.id})" title="Dupliquer">⎘</button>
     </div>
@@ -533,7 +540,7 @@ async function printGroupedInvoice() {
 
   // Check all selected OFs have a price before hitting the API
   const noPriceOFs = (allOFs || [])
-    .filter(o => ids.includes(o.id) && parseFloat(o.produit_prix_snapshot || 0) <= 0)
+    .filter(o => ids.includes(o.id) && ofEffectivePrix(o) <= 0)
     .map(o => o.numero);
   if (noPriceOFs.length) {
     toast(
