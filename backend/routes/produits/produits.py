@@ -121,6 +121,12 @@ def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None
     if reason_text:
         summary += f" - {reason_text}"
 
+    if force and of_count > 0:
+        # Nullify FK on related OFs so the DELETE doesn't hit the constraint.
+        # The migration in main.py makes produit_id nullable with ON DELETE SET NULL,
+        # but we do this explicitly here in case the server hasn't restarted yet.
+        exe(db, "UPDATE ordres_fabrication SET produit_id = NULL WHERE produit_id = %s", (pid,))
+
     exe(db, "DELETE FROM produits WHERE id=%s", (pid,))
 
     log_activity(

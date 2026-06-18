@@ -163,6 +163,10 @@ def _run_column_migrations():
         "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
         "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS date_expiration DATE",
         "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)",
+        # Allow produit_id to be NULL so a product can be force-deleted while keeping its OFs
+        "ALTER TABLE ordres_fabrication ALTER COLUMN produit_id DROP NOT NULL",
+        "ALTER TABLE ordres_fabrication DROP CONSTRAINT IF EXISTS fk_of_produit",
+        "ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
     ]
     for sql in migrations:
         try:
