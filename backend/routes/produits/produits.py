@@ -93,17 +93,27 @@ def update_produit(pid: int, data: ProduitUpdate, db=Depends(get_db)):
 
 
 @router.delete("/{pid}", dependencies=[Depends(require_manager_or_admin)])
-def delete_produit(pid: int, data: DeactivateRequest = None,
+def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None,
                    request: Request = None, user=Depends(get_current_user),
                    db=Depends(get_db)):
     prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit introuvable")
 
-    if q(db, "SELECT id FROM ordres_fabrication WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
-        raise HTTPException(400, "Produit utilisé dans des OFs")
+    of_count = q(db,
+        "SELECT COUNT(*) AS n FROM ordres_fabrication WHERE produit_id=%s", (pid,),
+        fetch_one=True)
+    of_count = int((of_count or {}).get("n", 0))
 
-    if q(db, "SELECT id FROM bom WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
+    if of_count > 0 and not force:
+        raise HTTPException(
+            409,
+            f"Ce produit est lié à {of_count} ordre(s) de fabrication. "
+            f"La suppression forcée est possible mais les OFs existants ne seront plus accessibles "
+            f"dans la liste. Les factures PDF des OFs terminés avec snapshot restent générables."
+        )
+
+    if not force and q(db, "SELECT id FROM bom WHERE produit_id=%s LIMIT 1", (pid,), fetch_one=True):
         raise HTTPException(400, "Produit utilisé dans un BOM")
 
     reason_text = data.reason if data else None
