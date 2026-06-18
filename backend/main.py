@@ -167,6 +167,9 @@ def _run_column_migrations():
         "ALTER TABLE ordres_fabrication ALTER COLUMN produit_id DROP NOT NULL",
         "ALTER TABLE ordres_fabrication DROP CONSTRAINT IF EXISTS fk_of_produit",
         "ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
+        "ALTER TABLE of_invoice_snapshot ALTER COLUMN produit_id DROP NOT NULL",
+        "ALTER TABLE of_invoice_snapshot DROP CONSTRAINT IF EXISTS fk_ois_produit",
+        "ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL",
         # Allow fournisseur_id to be NULL so a supplier can be force-deleted while keeping BCs/lettres
         "ALTER TABLE bons_commande ALTER COLUMN fournisseur_id DROP NOT NULL",
         "ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS bons_commande_fournisseur_id_fkey",
