@@ -162,6 +162,7 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
     
     # ─ Update product price ──────────────────────────────────────────────
     exe(db, "UPDATE produits SET prix_vente_ht=%s WHERE id=%s", (new_price, pid))
+
     
     # ─ Log price change with full traceability ───────────────────────────
     log_price_change(

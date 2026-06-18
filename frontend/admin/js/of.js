@@ -28,9 +28,13 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
       <button class="btn btn-ghost btn-sm" style="color:var(--green);font-size:8px"
         onclick="const token = localStorage.getItem('token'); window.open('/api/of/${of.id}/fiche?token=' + encodeURIComponent(token), '_blank')"
         title="Fiche Résumé Production">📋 Fiche</button>
-      <button class="btn btn-ghost btn-sm" style="font-size:8px"
-        onclick="printFacture(${of.id},'client')"
-        title="Facture client">📄 Facture</button>
+      ${parseFloat(of.produit_prix_snapshot||0) <= 0
+        ? `<button class="btn btn-ghost btn-sm" style="font-size:8px;color:#ca8a04;border-color:#ca8a04"
+            onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})"
+            title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
+        : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
+            onclick="printFacture(${of.id},'client',${parseFloat(of.produit_prix_snapshot||0)})"
+            title="Facture client">📄 Facture</button>`}
       <button class="btn btn-ghost btn-sm" style="font-size:8px"
         onclick="printFacture(${of.id},'interne')"
         title="Rapport interne">🖨️ Interne</button>` : ''}
@@ -96,7 +100,10 @@ function orderRow(of) {
       ${of.statut!=='CANCELLED'&&of.statut!=='COMPLETED'
         ? `<button class="fbtn" style="padding:2px 6px;color:var(--accent)" onclick="openEditOF(${of.id})" title="Modifier">✎</button>`:''}
       ${of.statut==='COMPLETED'
-        ? `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client')" title="Facture">📄</button>`:''}
+        ? (parseFloat(of.produit_prix_snapshot||0) <= 0
+            ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:#ca8a04" onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})" title="Définir prix">⚠</button>`
+            : `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client',${parseFloat(of.produit_prix_snapshot||0)})" title="Facture">📄</button>`)
+        : ''}
       <button class="fbtn" style="padding:2px 6px;color:var(--blue)" onclick="duplicateOF(${of.id})" title="Dupliquer">⎘</button>
     </div>
   </div>`;
@@ -500,7 +507,14 @@ function cancelOF(ofId, ofNumero, produitNom, statut) {
   });
 }
 
-function printFacture(ofId, type='interne') {
+function printFacture(ofId, type='interne', prix=null) {
+  if (type === 'client' && prix !== null && parseFloat(prix) <= 0) {
+    toast(
+      'Facture client impossible : ce produit n\'a pas de prix défini. Définissez le prix dans la fiche produit puis réessayez.',
+      'err', 6000
+    );
+    return;
+  }
   const token = localStorage.getItem('token');
   window.open(`/api/facture/${ofId}?type=${type}&token=${encodeURIComponent(token)}`, '_blank');
 }
@@ -516,6 +530,19 @@ function toggleAllChk(master) {
 async function printGroupedInvoice() {
   const ids = [...document.querySelectorAll('.of-chk:checked')].map(c => parseInt(c.value));
   if (!ids.length) { toast('Sélectionner au moins un OF terminé', 'err'); return; }
+
+  // Check all selected OFs have a price before hitting the API
+  const noPriceOFs = (allOFs || [])
+    .filter(o => ids.includes(o.id) && parseFloat(o.produit_prix_snapshot || 0) <= 0)
+    .map(o => o.numero);
+  if (noPriceOFs.length) {
+    toast(
+      `Facture groupée impossible : prix non défini pour ${noPriceOFs.join(', ')}. Définissez les prix dans les fiches produit.`,
+      'err', 7000
+    );
+    return;
+  }
+
   try {
     const token = localStorage.getItem('token');
     const url = `/api/facture/grouped?token=${encodeURIComponent(token)}`;
@@ -543,7 +570,7 @@ async function openOFModal() {
   window._opTypesCache = opTypes || [];
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}'>${p.code} — ${p.nom}</option>`
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}">${p.code} — ${p.nom}</option>`
   ).join('');
   window._clientsAlertCache = {};
   (clients||[]).forEach(c => {
@@ -599,6 +626,26 @@ function onOFProductChange() {
   if (!sel?.options[sel.selectedIndex]) return;
   try { _ofBomData = JSON.parse(sel.options[sel.selectedIndex].dataset.bom || '[]'); }
   catch { _ofBomData = []; }
+
+  const alertDiv = document.getElementById('of-prod-price-alert');
+  if (alertDiv) {
+    const prix = parseFloat(sel.options[sel.selectedIndex].dataset.prix || 0);
+    if (prix <= 0) {
+      alertDiv.style.display = 'block';
+      alertDiv.innerHTML = `
+        <div style="display:flex;align-items:flex-start;gap:.6rem;background:rgba(234,179,8,.12);border:1.5px solid #ca8a04;border-radius:6px;padding:.6rem .8rem">
+          <span style="font-size:18px;line-height:1.2">&#9888;</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#92400e;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">Prix produit non défini</div>
+            <div style="font-size:11px;color:#92400e;margin-top:3px;opacity:.9">L'OF peut être créé mais la <strong>facture client</strong> ne pourra pas être générée tant que le prix n'est pas renseigné dans la fiche produit.</div>
+          </div>
+        </div>`;
+    } else {
+      alertDiv.style.display = 'none';
+      alertDiv.innerHTML = '';
+    }
+  }
+
   onOFQtyChange();
 }
 
@@ -1164,4 +1211,30 @@ async function saveQuickTime() {
       renderOFDetailOps();
     }
   } catch(e) { toast(e.message, 'err'); }
+}
+
+// ── PER-OF PRICE DIALOG ───────────────────────────────────
+function openSetOFPrix(ofId, produitNom, prixSuggere) {
+  window._setOFPrixId = ofId;
+  document.getElementById('sop-produit-nom').textContent = produitNom || '—';
+  const input = document.getElementById('sop-prix');
+  input.value = prixSuggere > 0 ? prixSuggere.toFixed(3) : '';
+  input.placeholder = prixSuggere > 0 ? `Prix actuel produit: ${prixSuggere.toFixed(3)} TND` : 'Ex: 120.000';
+  openModal('m-set-of-prix');
+  setTimeout(() => input.focus(), 100);
+}
+
+async function confirmSetOFPrix() {
+  const ofId = window._setOFPrixId;
+  const prix = parseFloat(document.getElementById('sop-prix').value);
+  if (!ofId || isNaN(prix) || prix <= 0) {
+    toast('Prix invalide', 'err'); return;
+  }
+  try {
+    const res = await api(`/api/of/${ofId}/prix-snapshot?prix=${prix}`, 'PUT');
+    toast(res.message || 'Prix défini ✓');
+    closeModal('m-set-of-prix');
+    loadOrders();
+  } catch(e) { toast(e.message, 'err'); }
+}
 }

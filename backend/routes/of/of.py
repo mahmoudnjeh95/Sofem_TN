@@ -178,7 +178,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     Operations are fetched in ONE batched query — not one per OF.
     """
     sql = """
-        SELECT o.*, p.nom produit_nom, p.code produit_code,
+        SELECT o.*, p.nom produit_nom, p.code produit_code, p.prix_vente_ht produit_prix_actuel,
                (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                bl.numero bl_numero, bl.statut bl_statut, bl.id bl_id
@@ -1305,3 +1305,58 @@ def update_of_full(of_id: int, data: OFCreate,
             """, (of_id, b.materiau_id, b.quantite_requise))
 
     return {"message": "OF mis à jour complet"}
+
+
+@router.put("/{of_id}/prix-snapshot", dependencies=[Depends(require_manager_or_admin)])
+def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user), db=Depends(get_db)):
+    """
+    Set the invoice price for a specific completed OF whose snapshot price is 0.
+    Only operates on OFs with price = 0 — does not overwrite a previously set price.
+    """
+    of = q(db, """
+        SELECT o.id, o.numero, o.statut, o.produit_id, o.quantite,
+               o.produit_prix_snapshot,
+               p.nom produit_nom, p.prix_vente_ht produit_prix_actuel
+        FROM ordres_fabrication o
+        JOIN produits p ON p.id = o.produit_id
+        WHERE o.id = %s
+    """, (of_id,), fetch_one=True)
+
+    if not of:
+        raise HTTPException(404, "OF non trouvé")
+    if of["statut"] != "COMPLETED":
+        raise HTTPException(400, "Le prix de snapshot ne peut être défini que sur un OF terminé")
+    if float(of.get("produit_prix_snapshot") or 0) > 0:
+        raise HTTPException(409, "Ce prix a déjà été défini pour cet OF — modification non autorisée")
+    if prix <= 0:
+        raise HTTPException(400, "Le prix doit être supérieur à zéro")
+
+    exe(db, "UPDATE ordres_fabrication SET produit_prix_snapshot=%s WHERE id=%s", (prix, of_id))
+
+    try:
+        exe(db, """
+            UPDATE of_invoice_snapshot
+            SET produit_prix_unitaire = %s,
+                montant_vente_ht = quantite_of * %s
+            WHERE of_id = %s
+              AND (produit_prix_unitaire IS NULL OR produit_prix_unitaire = 0)
+        """, (prix, prix, of_id))
+    except Exception as e:
+        _logger.warning(f"of_invoice_snapshot update skipped for OF {of_id}: {e}")
+
+    user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
+    log_activity(
+        db, action="PRICE_UPDATE", entity_type="OF", entity_id=of_id,
+        entity_numero=of.get("numero"),
+        user_id=user.get("id"), user_nom=user_nom,
+        old_value={"produit_prix_snapshot": 0},
+        new_value={"produit_prix_snapshot": prix},
+        changes_summary=f"Prix snapshot défini: 0 → {prix} TND pour OF {of.get('numero')}",
+        application_module="OF.PRIX_SNAPSHOT"
+    )
+
+    return {
+        "message": f"Prix défini pour {of.get('numero')}: {prix} TND",
+        "of_numero": of.get("numero"),
+        "prix": prix
+    }
