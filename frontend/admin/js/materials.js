@@ -51,7 +51,7 @@ function _matsColumns() {
       }
     },
     {
-      key: '_actions', label: 'Actions', width: '72px',
+      key: '_actions', label: t('col.actions'), width: '72px',
       render: m => {
         const nomEsc   = m.nom.replace(/"/g, '&quot;');
         const nomSafe  = m.nom.replace(/'/g, "\\'");

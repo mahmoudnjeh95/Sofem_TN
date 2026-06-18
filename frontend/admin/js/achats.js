@@ -899,7 +899,7 @@ function _initBrDT() {
       { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>` },
       { key: 'date_reception', label: 'Date Réception', sortable: true, type: 'date', width: '110px', render: r => `<span style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
-        key: '_actions', label: 'Actions', width: '130px',
+        key: '_actions', label: t('col.actions'), width: '130px',
         render: r => `<div style="display:flex;gap:3px;flex-wrap:wrap">
           ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
           ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}

@@ -16,7 +16,7 @@ function exportToCSV(data, filename) {
   const a    = document.createElement('a');
   a.href = url; a.download = filename + '_' + new Date().toISOString().slice(0,10) + '.csv';
   a.click(); URL.revokeObjectURL(url);
-  toast(`Export ${filename}.csv téléchargé ✓`);
+  toast(t('msg.export_done').replace('CSV', `${filename}.csv`));
 }
 
 async function exportAnalyticsProduction() {
@@ -59,5 +59,5 @@ function exportTable(tableId, filename) {
   const a    = document.createElement('a'); a.href = url;
   a.download = filename + '_' + new Date().toISOString().slice(0,10) + '.csv';
   a.click(); URL.revokeObjectURL(url);
-  toast('Export CSV téléchargé ✓');
+  toast(t('msg.export_done'));
 }

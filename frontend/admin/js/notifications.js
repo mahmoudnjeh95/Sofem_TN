@@ -109,7 +109,7 @@ function renderNotifPanel() {
   if (_notifData.danger)  parts.push(`${_notifData.danger} critique${_notifData.danger>1?'s':''}`);
   if (_notifData.warning) parts.push(`${_notifData.warning} avertissement${_notifData.warning>1?'s':''}`);
   if (_notifData.info)    parts.push(`${_notifData.info} info`);
-  if (summ) summ.textContent = parts.join(' · ') || 'Tout va bien';
+  if (summ) summ.textContent = parts.join(' · ') || t('msg.all_good');
 
   const levelColors = {
     danger:  { bg:'rgba(212,43,43,.12)',  border:'rgba(212,43,43,.35)', text:'#F87171' },
@@ -127,7 +127,7 @@ function renderNotifPanel() {
 
   // Refreshed timestamp
   if (_notifData.refreshed_at && summ) {
-    summ.textContent = (parts.join(' · ') || 'Tout va bien') + ` · ${_notifData.refreshed_at}`;
+    summ.textContent = (parts.join(' · ') || t('msg.all_good')) + ` · ${_notifData.refreshed_at}`;
   }
 
   if (!_notifData.items?.length) {

@@ -21,7 +21,7 @@ function _initUsersDT() {
         }
       },
       {
-        key: 'mfa_enabled', label: 'MFA', width: '80px',
+        key: 'mfa_enabled', label: t('col.mfa'), width: '80px',
         render: u => u.mfa_enabled
           ? '<span class="badge b-completed">MFA ON</span>'
           : '<span class="badge b-draft">MFA OFF</span>'
@@ -33,7 +33,7 @@ function _initUsersDT() {
           : '<span class="badge b-cancelled">INACTIF</span>'
       },
       {
-        key: '_actions', label: 'Actions', width: '160px',
+        key: '_actions', label: t('col.actions'), width: '160px',
         render: u => `<div style="display:flex;gap:6px">
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--accent)"
             onclick="editUserModal(${u.id})" title="Modifier">✎ Modifier</button>
@@ -141,8 +141,8 @@ async function editUserModal(userId) {
           <div style="margin-bottom:12px">
             <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">MFA</label>
             <select id="edit-usr-mfa" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>Disabled</option>
-              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>Enabled</option>
+              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>${t('mfa.disabled')}</option>
+              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>${t('mfa.enabled')}</option>
             </select>
           </div>
         

@@ -552,7 +552,7 @@ async function showClientStatement(cid) {
         ${html}</body></html>`);
       w.document.close();
     } else {
-      toast('Autorisez les popups pour voir le releve', 'err');
+      toast(t('msg.popup_blocked'), 'err');
     }
   } catch(e) { toast('Erreur releve: ' + e.message, 'err'); }
 }

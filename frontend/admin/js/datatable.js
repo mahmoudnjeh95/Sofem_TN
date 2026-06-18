@@ -119,7 +119,7 @@ class DataTable {
       <div class="dt-toolbar" id="${id}-toolbar">
         ${this.o.searchable ? `
           <div class="dt-search">
-            <input class="dt-search-input" id="${id}-search" type="text" placeholder="Rechercher...">
+            <input class="dt-search-input" id="${id}-search" type="text" placeholder="${t('dt.search')}">
           </div>` : ''}
         <div class="dt-toolbar-right">
           <div class="dt-bulk-bar" id="${id}-bulk" style="display:none">
@@ -531,7 +531,7 @@ class DataTable {
         td.dataset.raw = newVal;
         const row = this._data.find(r => String(r[this.o.idKey]) === String(id));
         td.innerHTML = col?.render ? col.render(row) : this._esc(newVal);
-        if (typeof toast === 'function') toast('Modifié', 'ok');
+        if (typeof toast === 'function') toast(t('dt.inline_saved'), 'ok');
       } catch(e) {
         td.innerHTML = orig;
         if (typeof toast === 'function') toast('Erreur: ' + e.message, 'err');
@@ -591,7 +591,7 @@ class DataTable {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (typeof toast === 'function') toast('Export CSV téléchargé', 'ok');
+    if (typeof toast === 'function') toast(t('msg.export_done'), 'ok');
   }
 
   // ── Print / PDF ───────────────────────────────────────────────────────────
@@ -611,7 +611,7 @@ class DataTable {
     }).join('');
 
     const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) { if (typeof toast === 'function') toast('Fenêtre bloquée — autorisez les popups', 'err'); return; }
+    if (!win) { if (typeof toast === 'function') toast(t('msg.popup_blocked'), 'err'); return; }
     win.document.write(`<!DOCTYPE html><html lang="fr"><head>
       <meta charset="UTF-8">
       <title>SOFEM — ${this.o.exportFilename}</title>

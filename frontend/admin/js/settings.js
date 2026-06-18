@@ -265,6 +265,19 @@ function renderSystemeTab() {
     ${groups}
     <div class="scard">
       <div class="scard-head">
+        <div class="scard-icon">🌐</div>
+        <div>
+          <div class="scard-title">${t('settings.language')}</div>
+          <div class="scard-desc">${t('settings.lang_hint')}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.25rem 0">
+        <button onclick="setLang('fr')" style="padding:.4rem 1.2rem;border-radius:6px;border:2px solid ${currentLang()==='fr'?'var(--red)':'var(--border)'};background:${currentLang()==='fr'?'rgba(212,43,43,.12)':'var(--bg3)'};color:var(--text);cursor:pointer;font-size:13px;font-weight:${currentLang()==='fr'?'700':'400'};transition:all .2s">${t('settings.lang_fr')}</button>
+        <button onclick="setLang('en')" style="padding:.4rem 1.2rem;border-radius:6px;border:2px solid ${currentLang()==='en'?'var(--red)':'var(--border)'};background:${currentLang()==='en'?'rgba(212,43,43,.12)':'var(--bg3)'};color:var(--text);cursor:pointer;font-size:13px;font-weight:${currentLang()==='en'?'700':'400'};transition:all .2s">${t('settings.lang_en')}</button>
+      </div>
+    </div>
+    <div class="scard">
+      <div class="scard-head">
         <div class="scard-icon">ℹ️</div>
         <div>
           <div class="scard-title">À Propos du Système</div>

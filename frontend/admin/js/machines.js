@@ -30,7 +30,7 @@ function _initMachinesDT() {
         }
       },
       {
-        key: '_actions', label: 'Actions', width: '110px',
+        key: '_actions', label: t('col.actions'), width: '110px',
         render: m => {
           const nomSafe = m.nom.replace(/'/g, "\\'");
           const statusOpts = Object.entries(MACHINE_STATUS)
