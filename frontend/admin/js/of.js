@@ -104,7 +104,7 @@ function orderRow(of) {
     ? new Date(of.date_echeance).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})
     : '—';
   const created = of.created_at
-    ? new Date(of.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'2-digit'})
+    ? new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'})
     : '—';
   const ofNumeroSafe = escapeHtml(of.numero || '');
   const ofStatutSafe = escapeHtml(of.statut || '');
@@ -185,7 +185,7 @@ function orderCard(of) {
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
           <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
-          ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})}</span>` : ''}
+          ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span>` : ''}
           <span style="font-weight:800;color:var(--text)">Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
         </div>
 
