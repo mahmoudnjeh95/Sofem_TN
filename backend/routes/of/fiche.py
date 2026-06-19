@@ -334,7 +334,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     sx = W - 80*mm
     for i, (lbl, val) in enumerate(summary_rows):
         is_total = lbl in ("COÛT REVIENT", "MARGE BRUTE")
-        bg = DARK if is_total else LIGHT
+        bg = RED if is_total else LIGHT
         fg = WHITE if is_total else DARK
         row_h = 7*mm
         c.setFillColor(bg)

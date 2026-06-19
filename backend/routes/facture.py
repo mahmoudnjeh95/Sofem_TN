@@ -400,7 +400,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
 
     y_cur-=12*mm; bx=W-85*mm
     tva_label = f"TVA ({round(TVA_RATE*100)}%)"
-    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",DARK,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",RED,WHITE)]:
         rh=9*mm if lbl!="TOTAL TTC" else 11*mm
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
         c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 11)
@@ -546,7 +546,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     # Totals
     y_cur-=14*mm; bx=W-85*mm
-    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",DARK,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",RED,WHITE)]:
         rh=9*mm if lbl!="TOTAL TTC" else 12*mm
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
         c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 12)
