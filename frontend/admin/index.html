@@ -133,14 +133,17 @@
 <div class="page active" id="page-dashboard">
   <div class="ph">
     <div><div class="ph-title">TABLEAU DE <span>BORD</span></div><div class="ph-sub">// SOFEM · SFAX · ROUTE SIDI SALEM 2.5KM</div></div>
-    <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <button class="btn btn-ghost btn-sm" onclick="openDashCustomize()" title="Personnaliser les KPIs" style="font-size:11px">⚙</button>
+      <button class="btn" onclick="openOFModal()">+ Nouvel OF</button>
+    </div>
   </div>
   <div class="kpi-grid">
-    <div class="kpi" onclick="navTo('orders')" title="Voir OFs actifs" style="cursor:pointer"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi a" onclick="navTo('orders','URGENT')" title="Voir OFs urgents" style="cursor:pointer"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi g" onclick="navTo('analytics-production')" title="Analytique production" style="cursor:pointer"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi b" onclick="navTo('materials')" title="Matériaux en alerte stock" style="cursor:pointer"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
-    <div class="kpi o" onclick="navTo('orders','LATE')" title="Voir OFs en retard" style="cursor:pointer"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
+    <div id="kpi-card-actifs" class="kpi" onclick="navTo('orders')" title="Voir OFs actifs" style="cursor:pointer"><div class="kpi-lbl">Ordres Actifs</div><div class="kpi-val r" id="k-actifs">—</div><div class="kpi-det">En production <span id="k-actifs-trend" class="kpi-trend"></span></div></div>
+    <div id="kpi-card-urgents" class="kpi a" onclick="navTo('orders','URGENT')" title="Voir OFs urgents" style="cursor:pointer"><div class="kpi-lbl">Urgents</div><div class="kpi-val a" id="k-urgents">—</div><div class="kpi-det">Priorité critique <span id="k-urgents-trend" class="kpi-trend"></span></div></div>
+    <div id="kpi-card-taux" class="kpi g" onclick="navTo('analytics-production')" title="Analytique production" style="cursor:pointer"><div class="kpi-lbl">Taux Complétion</div><div class="kpi-val g" id="k-taux">—</div><div class="kpi-det">Ce mois <span id="k-taux-trend" class="kpi-trend"></span></div></div>
+    <div id="kpi-card-stock" class="kpi b" onclick="navTo('materials')" title="Matériaux en alerte stock" style="cursor:pointer"><div class="kpi-lbl">Alertes Stock</div><div class="kpi-val b" id="k-stock">—</div><div class="kpi-det">Réappro. requis <span id="k-stock-trend" class="kpi-trend"></span></div></div>
+    <div id="kpi-card-retard" class="kpi o" onclick="navTo('orders','LATE')" title="Voir OFs en retard" style="cursor:pointer"><div class="kpi-lbl">En Retard</div><div class="kpi-val o" id="k-retard">—</div><div class="kpi-det">Délai dépassé <span id="k-retard-trend" class="kpi-trend"></span></div></div>
   </div>
   <div class="grid2" style="margin-top:.75rem;margin-bottom:1.25rem">
     <div class="sec" style="margin-bottom:0">
@@ -713,6 +716,10 @@
       from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
+    /* Inter-module navigation links */
+    .ilink { cursor:pointer; text-decoration:underline; text-decoration-style:dotted;
+      text-underline-offset:2px; transition:color .15s; }
+    .ilink:hover { color:var(--accent) !important; }
   </style>
 
   <!-- Tabbed Navigation -->

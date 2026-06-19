@@ -22,6 +22,50 @@ function _setKpiTrend(id, cur, prev, higherIsBetter) {
   el.innerHTML = `<span style="color:${color}">${up ? '▲' : '▼'} ${pct}%</span>`;
 }
 
+// ── KPI card customization ────────────────────────────────
+const _KPI_CARDS = [
+  { id: 'kpi-card-actifs',  label: 'Ordres Actifs' },
+  { id: 'kpi-card-urgents', label: 'Urgents' },
+  { id: 'kpi-card-taux',    label: 'Taux Complétion' },
+  { id: 'kpi-card-stock',   label: 'Alertes Stock' },
+  { id: 'kpi-card-retard',  label: 'En Retard' },
+];
+
+function _applyKpiVisibility() {
+  const hidden = JSON.parse(localStorage.getItem('dash_kpi_hidden') || '[]');
+  _KPI_CARDS.forEach(c => {
+    const el = document.getElementById(c.id);
+    if (el) el.style.display = hidden.includes(c.id) ? 'none' : '';
+  });
+}
+
+function openDashCustomize() {
+  const hidden = JSON.parse(localStorage.getItem('dash_kpi_hidden') || '[]');
+  showFormModal('Personnaliser le tableau de bord', `<div>
+    <p style="font-size:11px;color:var(--muted);margin:0 0 1rem">Choisissez les indicateurs à afficher :</p>
+    <div style="display:flex;flex-direction:column;gap:.5rem;margin-bottom:1.25rem">
+      ${_KPI_CARDS.map(c => `
+        <label style="display:flex;align-items:center;gap:.75rem;cursor:pointer;
+          padding:.6rem .75rem;border:1px solid var(--border);border-radius:6px;
+          background:var(--bg2)">
+          <input type="checkbox" ${!hidden.includes(c.id)?'checked':''} style="cursor:pointer"
+            onchange="toggleKpiCard('${c.id}',this.checked)">
+          <span style="font-size:12px;font-weight:500">${c.label}</span>
+        </label>`).join('')}
+    </div>
+    <button class="btn" style="width:100%" onclick="document.querySelector('.modal-bg')?.remove()">Fermer</button>
+  </div>`);
+}
+
+function toggleKpiCard(id, visible) {
+  const hidden = JSON.parse(localStorage.getItem('dash_kpi_hidden') || '[]');
+  const idx = hidden.indexOf(id);
+  if (visible && idx !== -1) hidden.splice(idx, 1);
+  if (!visible && idx === -1) hidden.push(id);
+  localStorage.setItem('dash_kpi_hidden', JSON.stringify(hidden));
+  _applyKpiVisibility();
+}
+
 // ── main load ─────────────────────────────────────────────
 async function loadDashboard() {
   try {
@@ -51,6 +95,7 @@ async function loadDashboard() {
 
     // KPI trends — compare vs 8-hour-old snapshot stored in localStorage
     _applyKpiTrends(dash);
+    _applyKpiVisibility();
 
     // Populate OF selector
     const sel = $('pipeline-of-select');

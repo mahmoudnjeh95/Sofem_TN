@@ -409,7 +409,14 @@ class DataTable {
     const colspan = cols.length + (this.o.selectable ? 1 : 0) + (this.o.expandRender ? 1 : 0);
 
     if (!this._filtered.length) {
-      tbody.innerHTML = `<tr><td class="dt-empty" colspan="${colspan}">— ${this.o.emptyMsg} —</td></tr>`;
+      const icon = this.o.emptyIcon || '◌';
+      const msg  = this.o.emptyMsg  || 'Aucune donnée';
+      tbody.innerHTML = `<tr><td class="dt-empty" colspan="${colspan}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:2.5rem 1rem">
+          <div style="font-size:32px;opacity:.2">${icon}</div>
+          <div style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;letter-spacing:.5px">${msg}</div>
+        </div>
+      </td></tr>`;
       return;
     }
 

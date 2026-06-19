@@ -74,6 +74,26 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
   `;
 }
 
+const _OF_STATUS_LABELS = {
+  DRAFT:'Brouillon', APPROVED:'Approuvé', IN_PROGRESS:'En cours',
+  COMPLETED:'Terminé', CANCELLED:'Annulé'
+};
+
+function _ofStatusOptions(current) {
+  const flow = { DRAFT:['APPROVED','CANCELLED'], APPROVED:['IN_PROGRESS','CANCELLED'], IN_PROGRESS:['COMPLETED','CANCELLED'] };
+  return `<option value="${current}" selected>${_OF_STATUS_LABELS[current]||current}</option>` +
+    (flow[current]||[]).map(s => `<option value="${s}">${_OF_STATUS_LABELS[s]||s}</option>`).join('');
+}
+
+async function updateOFStatusInline(id, newStatut, sel) {
+  const prev = sel.dataset.prev;
+  try {
+    await api(`/api/of/${id}`, 'PUT', { statut: newStatut });
+    toast(`Statut → ${_OF_STATUS_LABELS[newStatut]||newStatut} ✓`);
+    loadOrders();
+  } catch(e) { toast(e.message,'err'); sel.value = prev; }
+}
+
 function orderRow(of) {
   const statusMap = {
     DRAFT:'b-draft', APPROVED:'b-approved', IN_PROGRESS:'b-progress',
@@ -94,11 +114,17 @@ function orderRow(of) {
     font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
     <input type="checkbox" class="of-select-cb" data-id="${of.id}" style="flex-shrink:0">
     <span class="of-num" style="font-size:11px;min-width:90px" onclick="openOFDetail(${of.id})">${escapeHtml(of.numero||'—')}</span>
-    <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${escapeHtml(of.produit_nom||'—')}</span>
-    <span style="min-width:110px;color:var(--muted)">${escapeHtml(of.client_nom||'—')}</span>
+    <span class="ilink" style="flex:1;min-width:120px;font-weight:600" onclick="navigate('products')" title="Voir produit">${escapeHtml(of.produit_nom||'—')}</span>
+    <span class="ilink" style="min-width:110px;color:var(--muted);font-size:10px" onclick="navigate('clients')" title="Voir client">${escapeHtml(of.client_nom||'—')}</span>
     <span style="min-width:28px;text-align:right;color:var(--text)">${of.quantite||'—'}</span>
     <span style="color:${prioClr[of.priorite]||'var(--muted)'};font-size:9px;min-width:50px">${of.priorite||'—'}</span>
-    <span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${of.statut||'—'}</span>
+    ${['COMPLETED','CANCELLED'].includes(of.statut)
+      ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${_OF_STATUS_LABELS[of.statut]||of.statut}</span>`
+      : `<select data-prev="${of.statut}" onchange="updateOFStatusInline(${of.id},this.value,this)"
+           style="font-size:8px;border:1px solid var(--border);border-radius:4px;padding:2px 4px;
+                  background:var(--bg3);color:var(--text);cursor:pointer;font-family:'IBM Plex Mono',monospace">
+           ${_ofStatusOptions(of.statut)}
+         </select>`}
     <span style="color:var(--muted);font-size:10px;min-width:80px">Créé: ${created}</span>
     <span style="color:var(--text);font-size:10px;min-width:80px;font-weight:600">Éch: ${echeance}</span>
     <div style="margin-left:auto;display:flex;gap:3px">

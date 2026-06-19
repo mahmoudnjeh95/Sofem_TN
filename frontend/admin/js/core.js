@@ -165,11 +165,18 @@ function partagerDocument(docType, docId, defaultEmail, numero) {
 }
 
 // Empty / loading table placeholders
-function empty(cols, msg = 'Aucune donnée') {
-  return `<tr><td colspan="${cols}" style="text-align:center;color:var(--muted);padding:2rem;font-family:'IBM Plex Mono',monospace;font-size:11px">— ${msg} —</td></tr>`;
+function empty(cols, msg = 'Aucune donnée', icon = '◌') {
+  return `<tr><td colspan="${cols}"><div style="display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:2.5rem 1rem">
+    <div style="font-size:32px;opacity:.2">${icon}</div>
+    <div style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;letter-spacing:.5px">${msg}</div>
+  </div></td></tr>`;
 }
 function loading(cols) {
-  return `<tr><td colspan="${cols}" style="text-align:center;color:var(--muted);padding:2rem;font-family:'IBM Plex Mono',monospace;font-size:11px">Chargement...</td></tr>`;
+  return Array(4).fill(0).map(() =>
+    `<tr>${Array(cols).fill(0).map(() =>
+      `<td><div style="height:12px;background:var(--bg3);border-radius:3px;animation:dtSkel 1.2s ease infinite;opacity:.6;min-width:40px"></div></td>`
+    ).join('')}</tr>`
+  ).join('');
 }
 
 // Badge helpers
