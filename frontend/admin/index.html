@@ -1812,6 +1812,45 @@
 </div>
 </div>
 
+<div class="overlay" id="m-op-user">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-h">
+      <div class="modal-title">CRÉER COMPTE UTILISATEUR</div>
+      <button class="x" onclick="closeModal('m-op-user')">✕</button>
+    </div>
+    <div class="modal-b">
+      <input type="hidden" id="op-user-op-id">
+      <div class="fg">
+        <label style="color:var(--muted);font-size:10px">OPÉRATEUR</label>
+        <div id="op-user-name" style="font-weight:600;font-size:15px;padding:4px 0 10px;color:var(--text)"></div>
+      </div>
+      <div class="fg">
+        <label>Rôle utilisateur</label>
+        <select id="op-user-role" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+          <option value="OPERATOR">Opérateur</option>
+          <option value="SUPERVISOR">Superviseur</option>
+          <option value="CHEF_ATELIER">Chef d'Atelier</option>
+          <option value="MANAGER">Manager</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>PIN (4–8 chiffres)</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" id="op-user-pin" maxlength="8"
+            style="font-family:'IBM Plex Mono',monospace;font-size:22px;letter-spacing:6px;flex:1;text-align:center"
+            placeholder="· · · ·">
+          <button class="btn btn-ghost" onclick="regenPin()" title="Générer un PIN aléatoire" style="padding:6px 10px">🔄</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:5px">Notez ce PIN — il sera communiqué à l'opérateur pour se connecter</div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-op-user')">Annuler</button>
+      <button class="btn" onclick="saveOperateurUser()">Créer le compte</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="m-op-edit">
   <div class="modal">
     <div class="modal-h"><div class="modal-title">MODIFIER OPÉRATEUR</div><button class="x" onclick="closeModal('m-op-edit')">✕</button></div>
@@ -3018,7 +3057,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/of.js?v=37"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=32"></script>
-<script src="/admin/js/operators.js?v=32"></script>
+<script src="/admin/js/operators.js?v=33"></script>
 <script src="/admin/js/products.js?v=32"></script>
 <script src="/admin/js/clients.js?v=34"></script>
 <script src="/admin/js/bl.js?v=32"></script>

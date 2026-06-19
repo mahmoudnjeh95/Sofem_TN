@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
-from models import OperateurCreate, OperateurUpdate
+from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin
+from models import OperateurCreate, OperateurUpdate, OperateurUserCreate
 from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
@@ -11,17 +11,21 @@ router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
 @router.get("")
 def list_operateurs(role: str = None, db=Depends(get_db)):
-    # Optional role filter: ?role=CHEF_ATELIER
     try:
-        sql = "SELECT * FROM operateurs WHERE actif = TRUE"
+        sql = """
+            SELECT o.*,
+                   (SELECT u.id   FROM users u WHERE u.operateur_id = o.id AND u.actif = TRUE ORDER BY u.id LIMIT 1) AS user_id,
+                   (SELECT u.role FROM users u WHERE u.operateur_id = o.id AND u.actif = TRUE ORDER BY u.id LIMIT 1) AS user_role
+            FROM operateurs o
+            WHERE o.actif = TRUE
+        """
         params = []
         if role:
-            sql += " AND role = %s"
+            sql += " AND o.role = %s"
             params.append(role)
-        sql += " ORDER BY nom"
+        sql += " ORDER BY o.nom"
         ops = q(db, sql, params or None)
     except Exception:
-        # role column not migrated yet — return all
         ops = q(db, "SELECT * FROM operateurs WHERE actif = TRUE ORDER BY nom")
     return serialize(ops)
 
@@ -160,6 +164,46 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
         print(f"⚠️  [Operateurs] Failed to log operateur update: {log_err}")
     
     return {"message": "Opérateur mis à jour"}
+
+
+@router.post("/{op_id}/create-user", dependencies=[Depends(require_manager_or_admin)])
+def create_user_for_operateur(
+    op_id: int, data: OperateurUserCreate,
+    db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None
+):
+    op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
+    if not op:
+        raise HTTPException(404, "Opérateur introuvable")
+
+    existing = q(db, "SELECT id FROM users WHERE operateur_id=%s AND actif=TRUE", (op_id,), fetch_one=True)
+    if existing:
+        raise HTTPException(400, "Cet opérateur a déjà un compte utilisateur")
+
+    base_username = f"{op['prenom'][0].lower()}{op['nom'].lower()}".replace(" ", "")
+    username = base_username
+    i = 1
+    while q(db, "SELECT id FROM users WHERE username=%s", (username,), fetch_one=True):
+        username = f"{base_username}{i}"; i += 1
+
+    uid = q(db, """
+        INSERT INTO users (username, nom, prenom, role, pin_hash, operateur_id, actif)
+        VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+        RETURNING id
+    """, (username, op["nom"], op["prenom"], data.role, hash_pin(data.pin), op_id), fetch_one=True)["id"]
+
+    try:
+        user_id = user.get("id") if user else None
+        user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip() if user else "Système"
+        log_activity(
+            db, "CREATE", "USER", uid, f"{op['nom']} {op['prenom']}",
+            user_id, user_nom,
+            new_value={"role": data.role, "operateur_id": op_id, "username": username},
+            changes_summary=f"Compte utilisateur créé pour l'opérateur {op['nom']} {op['prenom']} (rôle: {data.role})"
+        )
+    except Exception as log_err:
+        print(f"⚠️  [Operateurs] Failed to log user creation: {log_err}")
+
+    return {"id": uid, "username": username, "message": "Compte utilisateur créé"}
 
 
 @router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])

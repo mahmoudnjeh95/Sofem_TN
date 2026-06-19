@@ -119,6 +119,10 @@ class OperateurUpdate(BaseModel):
     type_taux: Optional[str]=None
     statut: Optional[str]=None
 
+class OperateurUserCreate(BaseModel):
+    pin: str
+    role: str = "OPERATOR"
+
 # ── OF ────────────────────────────────────────────────────
 class OperationIn(BaseModel):
     operation_nom: str

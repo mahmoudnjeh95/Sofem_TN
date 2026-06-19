@@ -58,13 +58,15 @@ function _initOpsDT() {
         }
       },
       {
-        key: '_actions', label: t('col.actions'), width: '70px',
+        key: '_actions', label: t('col.actions'), width: '100px',
         render: o => {
           const oJson = JSON.stringify(o).replace(/"/g,'&quot;');
-          return `<div style="display:flex;gap:3px">
-            <button class="fbtn" onclick="openEditOperateur(${oJson})" title="Modifier">✎</button>
-            <button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>
-          </div>`;
+          const editBtn = `<button class="fbtn" onclick="openEditOperateur(${oJson})" title="Modifier">✎</button>`;
+          const delBtn  = `<button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>`;
+          const userBtn = o.user_id
+            ? `<button class="fbtn" onclick="goToUserAccount('${(o.prenom+' '+o.nom).replace(/'/g,"\\'")}')" title="Compte lié (${o.user_role||'OPERATOR'}) — cliquer pour voir" style="color:#4caf50;font-size:14px">🔓</button>`
+            : `<button class="fbtn" onclick="openCreateUserModal(${oJson})" title="Aucun compte — créer un accès" style="color:var(--muted);font-size:14px">🔒</button>`;
+          return `<div style="display:flex;gap:3px">${userBtn}${editBtn}${delBtn}</div>`;
         }
       },
     ],
@@ -81,18 +83,15 @@ function _initOpsDT() {
 
 async function loadOperators(queryString = '') {
   try {
-    // Parse query parameters for filtering
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
-    // support multiple role params as role=xxx&role=yyy
     const roles = params.getAll('role').length ? params.getAll('role') : (params.get('role') ? [params.get('role')] : []);
-    
+
     const ops = await api('/api/operateurs') || [];
     let filtered = ops;
 
     const normalize = txt => (txt||'').toString().normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
 
-    // Apply search filter
     if (search) {
       const q = search.toLowerCase();
       filtered = filtered.filter(o =>
@@ -101,48 +100,30 @@ async function loadOperators(queryString = '') {
       );
     }
 
-    // Apply role filter (map display values to database enums), support display labels or enum values
     if (roles && roles.length) {
       const roleMap = {
-        'CHEF ATELIER': 'CHEF_ATELIER',
-        'CHEF_ATELIER': 'CHEF_ATELIER',
-        'RESPONSABLE': 'RESPONSABLE',
-        'TECHNICIEN': 'TECHNICIEN',
-        'OPERATEUR': 'OPERATEUR',
-        'OPERADOR': 'OPERATEUR',
-        'OPERATEUR': 'OPERATEUR'
+        'CHEF ATELIER': 'CHEF_ATELIER', 'CHEF_ATELIER': 'CHEF_ATELIER',
+        'RESPONSABLE': 'RESPONSABLE', 'TECHNICIEN': 'TECHNICIEN',
+        'OPERATEUR': 'OPERATEUR', 'OPERADOR': 'OPERATEUR'
       };
       const wanted = roles.map(r => roleMap[ normalize(r) ] || normalize(r));
       filtered = filtered.filter(o => wanted.includes( normalize(o.role) ));
     }
 
-    // Apply status filter
     const statusRaw = params.get('status') || '';
     if (statusRaw) {
       const statusMap = {
-        'ACTIF': 'ACTIF',
-        'ACTIVE': 'ACTIF',
-        'INACTIF': 'INACTIF',
-        'INACTIVE': 'INACTIF',
-        'CONGE': 'CONGE',
-        'RETRAITE': 'RETRAITE',
-        'TRUE': 'ACTIF',
-        'FALSE': 'INACTIF'
+        'ACTIF':'ACTIF','ACTIVE':'ACTIF','INACTIF':'INACTIF','INACTIVE':'INACTIF',
+        'CONGE':'CONGE','RETRAITE':'RETRAITE','TRUE':'ACTIF','FALSE':'INACTIF'
       };
       const mappedStatus = statusMap[statusRaw.toUpperCase()] || statusRaw.toUpperCase();
       filtered = filtered.filter(o => {
-        // Try statut field first, then fall back to actif boolean
-        if (o.statut) {
-          return o.statut === mappedStatus;
-        } else if (o.actif !== undefined) {
-          // Convert boolean to status enum
-          const boolStatus = !!o.actif ? 'ACTIF' : 'INACTIF';
-          return boolStatus === mappedStatus;
-        }
+        if (o.statut) return o.statut === mappedStatus;
+        if (o.actif !== undefined) return (!!o.actif ? 'ACTIF' : 'INACTIF') === mappedStatus;
         return mappedStatus === 'ACTIF';
       });
     }
-    
+
     _initOpsDT();
     _opsDT.render(filtered);
   } catch(e) { toast('Erreur opérateurs: ' + e.message, 'err'); }
@@ -168,13 +149,9 @@ function openEditOperateur(o) {
   $('op-tel').value      = o.telephone||'';
   $('op-email').value    = o.email||'';
   if ($('op-role')) $('op-role').value = o.role || 'OPERATEUR';
-  // Use statut field if available, otherwise convert from actif boolean
   let status = 'ACTIF';
-  if (o.statut) {
-    status = o.statut;
-  } else if (o.actif !== undefined) {
-    status = !!o.actif ? 'ACTIF' : 'INACTIF';
-  }
+  if (o.statut) { status = o.statut; }
+  else if (o.actif !== undefined) { status = !!o.actif ? 'ACTIF' : 'INACTIF'; }
   if ($('op-status')) $('op-status').value = status;
   $('op-taux-type').value = o.type_taux||'HORAIRE';
   $('op-taux-h').value   = o.taux_horaire||0;
@@ -215,6 +192,44 @@ async function deleteOperateur(id) {
   if (!confirm('Désactiver cet opérateur ?')) return;
   try { await api(`/api/operateurs/${id}`,'DELETE'); toast('Opérateur désactivé'); loadOperators(); }
   catch(e) { toast(e.message,'err'); }
+}
+
+// ── Créer compte utilisateur ──────────────────────────────
+
+function regenPin() {
+  const pin = String(Math.floor(1000 + Math.random() * 9000));
+  $('op-user-pin').value = pin;
+}
+
+function openCreateUserModal(o) {
+  $('op-user-op-id').value = o.id;
+  $('op-user-name').textContent = `${o.prenom} ${o.nom}`;
+  $('op-user-role').value = 'OPERATOR';
+  regenPin();
+  openModal('m-op-user');
+}
+
+function goToUserAccount(name) {
+  navigate('users');
+  setTimeout(() => {
+    const searchEl = document.querySelector('#users-dt input[type="text"]');
+    if (searchEl) { searchEl.value = name; searchEl.dispatchEvent(new Event('input')); }
+  }, 350);
+}
+
+async function saveOperateurUser() {
+  const opId = $('op-user-op-id').value;
+  const pin  = ($('op-user-pin').value || '').trim();
+  const role = $('op-user-role').value;
+  if (!pin || pin.length < 4) { toast('PIN trop court (minimum 4 chiffres)', 'err'); return; }
+  if (!/^\d+$/.test(pin))     { toast('Le PIN doit contenir uniquement des chiffres', 'err'); return; }
+  try {
+    const res = await api(`/api/operateurs/${opId}/create-user`, 'POST', { pin, role });
+    closeModal('m-op-user');
+    if (navigator.clipboard) navigator.clipboard.writeText(pin).catch(() => {});
+    toast(`Compte créé · PIN: ${pin} (copié dans le presse-papiers)`, 'ok');
+    loadOperators();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
 function initOperatorsFilterBar() { /* no-op — filter bar removed */ }
