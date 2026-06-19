@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="/images/transparent-MIZEN-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#2C3347;--navy-d:#1E2538;--gold:#B8966A;--gold-d:#9A7A52;--gold-l:#CCA97E;--bg:#0A0B0E;--text:#E8E9EB;--muted:#5A6270;--green:#22C55E}
+:root{--navy:#2C3347;--navy-d:#1E2538;--gold:#B8966A;--gold-d:#9A7A52;--gold-l:#CCA97E;--bg:#0A0B0E;--text:#FFFFFF;--muted:#FFFFFF;--green:#22C55E}
 *{margin:0;padding:0;box-sizing:border-box}
 
 body{
@@ -19,8 +19,7 @@ body{
 }
 body::before{
   content:'';position:fixed;inset:0;pointer-events:none;
-  background:linear-gradient(160deg,rgba(8,9,12,0.82) 0%,rgba(12,13,17,0.88) 60%,rgba(18,16,12,0.80) 100%);
-  backdrop-filter:blur(1px);
+  background:linear-gradient(160deg,rgba(8,9,12,0.50) 0%,rgba(12,13,17,0.55) 60%,rgba(18,16,12,0.48) 100%);
 }
 
 /* ── Card ──────────────────────────────────────────────────── */
@@ -93,7 +92,7 @@ body::before{
   border:1px solid rgba(255,255,255,0.07);
   border-radius:14px;padding:1.1rem .5rem;
   font-family:'Bebas Neue',sans-serif;font-size:26px;
-  color:rgba(255,255,255,0.8);
+  color:#fff;
   cursor:pointer;text-align:center;
   transition:background .12s,border-color .12s,transform .1s,box-shadow .12s;
   user-select:none;
@@ -114,8 +113,8 @@ body::before{
 .btn-login{
   width:100%;
   background:rgba(44,51,71,0.5);
-  color:rgba(255,255,255,0.3);
-  border:1px solid rgba(255,255,255,0.06);
+  color:rgba(255,255,255,0.5);
+  border:1px solid rgba(255,255,255,0.12);
   padding:1.05rem 0;
   font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:3px;
   text-transform:uppercase;cursor:pointer;border-radius:11px;
