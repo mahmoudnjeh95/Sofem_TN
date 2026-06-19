@@ -136,10 +136,10 @@ def draw_footer(c, W, colors, numero, now,
                 S_ADDR="Route Sidi Salem 2.5KM", S_VILLE="Sfax",
                 S_WEB="sofem-tn.com", S_MF="000000000/A/M/000",
                 PDF_PIED="SOFEM MES v6.0 · SMARTMOVE"):
-    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); WHITE=colors.white
-    c.setFillColor(DARK); c.rect(0,0,W,14*2.835,fill=1,stroke=0)
-    c.setFillColor(RED);  c.rect(0,14*2.835,W,0.8*2.835,fill=1,stroke=0)
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7); c.drawString(15*2.835,9*2.835,f"{S_NOM} · {S_TAG}")
+    RED=colors.HexColor("#D42B2B"); GRAY=colors.HexColor("#6B7280"); LIGHT=colors.HexColor("#F9FAFB")
+    c.setFillColor(LIGHT); c.rect(0,0,W,14*2.835,fill=1,stroke=0)
+    c.setFillColor(RED);   c.rect(0,14*2.835,W,0.8*2.835,fill=1,stroke=0)
+    c.setFillColor(GRAY);  c.setFont("Helvetica-Bold",7); c.drawString(15*2.835,9*2.835,f"{S_NOM} · {S_TAG}")
     c.setFillColor(colors.HexColor("#9CA3AF")); c.setFont("Helvetica",7)
     c.drawString(15*2.835,5*2.835,f"{S_ADDR} · {S_VILLE} · {S_WEB} · MF: {S_MF}")
     c.drawRightString(W-15*2.835,9*2.835,f"{numero} · {now}")
@@ -236,12 +236,15 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     W, H = A4
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); GRAY=colors.HexColor("#6B7280")
-    LIGHT=colors.HexColor("#F9FAFB"); WHITE=colors.white; BORDER=colors.HexColor("#E5E7EB")
-    GREEN=colors.HexColor("#16a34a")
     now = datetime.now().strftime("%d / %m / %Y")
     fac_num = f"FAC-{of['numero'].replace('OF-','')}"
     suffix = "-INTERNE" if type == "interne" else "-CLIENT"
+    c.setTitle(f"Facture {fac_num}{suffix}")
+    c.setAuthor(S_NOM)
+    c.setSubject("Facture de vente — SOFEM MES")
+    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); GRAY=colors.HexColor("#6B7280")
+    LIGHT=colors.HexColor("#F9FAFB"); WHITE=colors.white; BORDER=colors.HexColor("#E5E7EB")
+    GREEN=colors.HexColor("#16a34a")
 
     draw_header(c, W, H, colors, "FACTURE", fac_num+suffix, now)
 
@@ -409,7 +412,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     try:
         montant_lettres = montant_en_toutes_lettres_fr(ttc)
         c.setFillColor(DARK); c.setFont("Helvetica-Bold",10)
-        c.drawString(15*mm, y_cur-8*mm, f"Arrétée la présente à la somme de: {montant_lettres}")
+        c.drawString(15*mm, y_cur-8*mm, f"Arrêtée la facture présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:
         pass
@@ -470,13 +473,15 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     W, H = A4
     buf = io.BytesIO()
+    now = datetime.now().strftime("%d / %m / %Y")
+    fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
     c = rl_canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Facture groupée {fac_num}")
+    c.setAuthor(S_NOM)
+    c.setSubject("Facture groupée de vente — SOFEM MES")
     RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); GRAY=colors.HexColor("#6B7280")
     LIGHT=colors.HexColor("#F9FAFB"); WHITE=colors.white; BORDER=colors.HexColor("#E5E7EB")
     GREEN=colors.HexColor("#16a34a")
-
-    now = datetime.now().strftime("%d / %m / %Y")
-    fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
     total_ht  = sum(float(of.get('prix_vente_ht') or 0) * float(of.get("quantite") or 1) for of in ofs)
     total_fodec = round(total_ht * FODEC_RATE, 3)
     # Apply TVA on (Total HT + Total FODEC)
@@ -553,7 +558,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
     try:
         montant_lettres = montant_en_toutes_lettres_fr(total_ttc)
         c.setFillColor(GRAY); c.setFont("Helvetica",8)
-        c.drawString(15*mm, y_cur-8*mm, f"Arrétée la présente à la somme de: {montant_lettres}")
+        c.drawString(15*mm, y_cur-8*mm, f"Arrêtée la facture présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:
         pass
