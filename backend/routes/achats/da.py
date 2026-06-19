@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/achats/da", tags=["achats-da"])
 # This maintains consistency between production (OF) and procurement (DA/BC/BR) snapshots
 
 
-def _make_bc_br(db, da_id):
+def _make_bc_br(db, da_id, override_fournisseur_id=None):
     """Create a BC + BR pair for an approved DA. Race-free numbering."""
     year = datetime.now().year
     da = q(db, """
@@ -51,29 +51,20 @@ def _make_bc_br(db, da_id):
         return None
 
     try:
-        fournisseur = da.get("fournisseur_nom") or da.get("materiau_fournisseur") or "A definir"
-        fournisseur_id = da.get("fournisseur_id")
+        fournisseur_id = override_fournisseur_id or da.get("fournisseur_id")
         desig = da.get("materiau_nom") or da.get("description", "—")
         unite = da.get("materiau_unite") or da.get("unite", "pcs")
-        # Note: Prices are NOT set here — they will be entered manually in BR (Bon de Réception)
 
         if not fournisseur_id:
-            fallback_name = (da.get("materiau_fournisseur") or "A DEFINIR").strip()
-            fournisseur_obj = q(db, "SELECT id, nom FROM fournisseurs WHERE nom=%s", (fallback_name,), fetch_one=True)
-            if not fournisseur_obj:
-                fallback_code = f"AUTO-DA-{da_id}"
-                fournisseur_id = q(db, """
-                    INSERT INTO fournisseurs (code, nom, statut)
-                    VALUES (%s, %s, 'ACTIF')
-                    RETURNING id
-                """, (fallback_code, fallback_name), fetch_one=True)["id"]
-                fournisseur = fallback_name
-            else:
-                fournisseur_id = fournisseur_obj["id"]
-                fournisseur = fournisseur_obj["nom"]
+            raise HTTPException(400, {
+                "code": "NO_SUPPLIER",
+                "error": f"Aucun fournisseur pour '{desig}' — sélectionnez-en un avant d'approuver"
+            })
 
-        if not fournisseur_id:
-            raise HTTPException(400, f"Aucun fournisseur lié au matériau {desig}")
+        f_row = q(db, "SELECT nom FROM fournisseurs WHERE id=%s", (fournisseur_id,), fetch_one=True)
+        if not f_row:
+            raise HTTPException(400, "Fournisseur introuvable")
+        fournisseur = f_row["nom"]
 
         # BC — race-free
         tmp_bc = temp_numero("BC", db)
@@ -132,12 +123,21 @@ def list_da(db=Depends(get_db)):
         SELECT da.*, da.numero AS da_numero, m.nom materiau_nom,
                o.numero of_numero,
                (d.prenom||' '||d.nom) demandeur_nom,
-               (v.prenom||' '||v.nom) valideur_nom
+               (v.prenom||' '||v.nom) valideur_nom,
+               sup.fournisseur_id, sup.fournisseur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN ordres_fabrication o ON da.of_id = o.id
         LEFT JOIN operateurs d ON da.demandeur_id = d.id
         LEFT JOIN operateurs v ON da.valideur_id = v.id
+        LEFT JOIN LATERAL (
+            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom
+            FROM materiau_fournisseurs mf
+            JOIN fournisseurs f ON f.id = mf.fournisseur_id
+            WHERE mf.materiau_id = m.id
+            ORDER BY mf.id ASC
+            LIMIT 1
+        ) sup ON TRUE
         ORDER BY da.created_at DESC
     """))
 
@@ -246,7 +246,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
                          old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
                          changes_summary=f"DA {da['numero']} approuvée — BC/BR déjà existants")
             return {"message": "DA approuvée — BC/BR déjà existants"}
-        result = _make_bc_br(db, da_id)
+        result = _make_bc_br(db, da_id, override_fournisseur_id=data.fournisseur_id)
         if result:
             log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),

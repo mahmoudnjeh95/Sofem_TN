@@ -117,6 +117,13 @@ async function saveDA() {
 }
 
 async function updateDA(id, statut) {
+  if (statut === 'APPROVED') {
+    const da = window._daCache?.[id];
+    if (da && !da.fournisseur_id) {
+      openDaFournisseurModal(id, da);
+      return;
+    }
+  }
   try {
     const res = await api(`/api/achats/da/${id}`, 'PUT', { statut });
     if (statut === 'APPROVED' && res.bc_numero) {
@@ -126,6 +133,63 @@ async function updateDA(id, statut) {
     }
     loadDA(); loadBC(); loadBR();
   } catch (e) { toast(e.message, 'err'); }
+}
+
+async function openDaFournisseurModal(daId, da) {
+  $('da-fourn-da-id').value = daId;
+  const label = [da.numero, da.description || da.materiau_nom].filter(Boolean).join(' — ');
+  $('da-fourn-info').textContent = label;
+  $('da-fourn-new-section').style.display = 'none';
+  $('da-fourn-select').disabled = false;
+  ['da-fourn-new-nom','da-fourn-new-ville','da-fourn-new-tel'].forEach(id => $(id) && ($(id).value = ''));
+  try {
+    const fournisseurs = await api('/api/fournisseurs') || [];
+    $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
+      fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
+        `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+      ).join('');
+  } catch(e) {
+    $('da-fourn-select').innerHTML = '<option value="">Erreur chargement</option>';
+  }
+  openModal('m-da-fourn');
+}
+
+function _toggleNewFourn() {
+  const ns = $('da-fourn-new-section');
+  const open = ns.style.display !== 'none';
+  ns.style.display = open ? 'none' : '';
+  $('da-fourn-select').disabled = !open;
+  if (!open) $('da-fourn-new-nom')?.focus();
+}
+
+async function saveAndApproveDA() {
+  const daId = $('da-fourn-da-id').value;
+  const isNew = $('da-fourn-new-section').style.display !== 'none';
+  let fournisseurId;
+
+  if (isNew) {
+    const nom = ($('da-fourn-new-nom')?.value || '').trim();
+    if (!nom) { toast('Raison sociale requise', 'err'); return; }
+    try {
+      const res = await api('/api/fournisseurs', 'POST', {
+        nom,
+        ville: $('da-fourn-new-ville')?.value || null,
+        telephone: $('da-fourn-new-tel')?.value || null,
+      });
+      fournisseurId = res.id;
+      toast(`Fournisseur créé ✓`);
+    } catch(e) { toast('Erreur création fournisseur: ' + e.message, 'err'); return; }
+  } else {
+    fournisseurId = parseInt($('da-fourn-select').value);
+    if (!fournisseurId) { toast('Sélectionnez un fournisseur', 'err'); return; }
+  }
+
+  try {
+    const res = await api(`/api/achats/da/${daId}`, 'PUT', { statut: 'APPROVED', fournisseur_id: fournisseurId });
+    closeModal('m-da-fourn');
+    toast(res.bc_numero ? `DA approuvée ✓ — ${res.bc_numero} + ${res.br_numero} créés` : 'DA approuvée ✓');
+    loadDA(); loadBC(); loadBR();
+  } catch(e) { toast(e.message, 'err'); }
 }
 
 async function cancelDA(id, numero, description, statut) {
@@ -704,11 +768,22 @@ async function _daBulkAction(action, rows) {
   if (!confirm(`${labels[action]} ${count} demande${count > 1 ? 's' : ''} sélectionnée${count > 1 ? 's' : ''} ?`)) return;
 
   if (action === 'approve') {
+    const withSupplier    = ids.filter(id =>  window._daCache?.[id]?.fournisseur_id);
+    const withoutSupplier = ids.filter(id => !window._daCache?.[id]?.fournisseur_id);
+    if (withoutSupplier.length > 0 && withSupplier.length === 0) {
+      toast(`Toutes les DA sélectionnées n'ont pas de fournisseur — ajoutez-en un avant d'approuver`, 'err');
+      return;
+    }
+    if (withoutSupplier.length > 0) {
+      const nums = withoutSupplier.map(id => window._daCache?.[id]?.numero || id).join(', ');
+      if (!confirm(`${withoutSupplier.length} DA sans fournisseur seront ignorées (${nums}).\nApprouver les ${withSupplier.length} autres ?`)) return;
+    }
     try {
-      const res = await api('/api/achats/da/bulk-approve', 'POST', { ids });
+      const res = await api('/api/achats/da/bulk-approve', 'POST', { ids: withSupplier });
       const ok  = (res.results || []).filter(r => r.ok).length;
-      const ko  = count - ok;
-      toast(`${ok} DA approuvées${ko ? ` — ${ko} échecs` : ''} ✓`);
+      const ko  = withSupplier.length - ok;
+      const skipped = withoutSupplier.length;
+      toast(`${ok} DA approuvées${ko ? ` — ${ko} échecs` : ''}${skipped ? ` — ${skipped} ignorées (sans fournisseur)` : ''} ✓`);
     } catch(e) { toast(e.message, 'err'); }
   } else {
     const statut = action === 'reject' ? 'REJECTED' : 'CANCELLED';
@@ -921,10 +996,11 @@ async function loadDA(queryString = '') {
     const params = new URLSearchParams(queryString);
     const search = params.get('search') || '';
     const statut = params.get('statut') || '';
-    
+
     const das = await api('/api/achats/da') || [];
+    window._daCache = Object.fromEntries(das.map(d => [d.id, d]));
+
     let filtered = das;
-    
     if (search) {
       filtered = filtered.filter(d =>
         (d.numero && d.numero.toLowerCase().includes(search.toLowerCase())) ||
@@ -935,7 +1011,6 @@ async function loadDA(queryString = '') {
     if (statut) {
       filtered = filtered.filter(d => d.statut === statut);
     }
-    
     renderDATable(filtered);
   } catch(e) { toast('Erreur DA: ' + e.message, 'err'); }
 }

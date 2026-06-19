@@ -1899,6 +1899,46 @@
 </div>
 </div>
 
+<div class="overlay" id="m-da-fourn">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-h">
+      <div class="modal-title">FOURNISSEUR REQUIS</div>
+      <button class="x" onclick="closeModal('m-da-fourn')">✕</button>
+    </div>
+    <div class="modal-b">
+      <input type="hidden" id="da-fourn-da-id">
+      <div style="background:var(--bg3);border-radius:6px;padding:10px 12px;margin-bottom:14px">
+        <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Demande d'achat</div>
+        <div id="da-fourn-info" style="font-weight:600;font-size:13px;margin-top:3px;color:var(--text)"></div>
+      </div>
+      <div id="da-fourn-select-section" class="fg">
+        <label>Sélectionner un fournisseur existant</label>
+        <select id="da-fourn-select" style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:6px 8px;color:var(--text);width:100%">
+          <option value="">— Choisir —</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin:12px 0">
+        <div style="flex:1;height:1px;background:var(--border)"></div>
+        <span style="font-size:10px;color:var(--muted)">OU</span>
+        <div style="flex:1;height:1px;background:var(--border)"></div>
+      </div>
+      <button class="btn btn-ghost" style="width:100%;font-size:11px" onclick="_toggleNewFourn()">+ Créer un nouveau fournisseur</button>
+      <div id="da-fourn-new-section" style="display:none;border:1px solid var(--border);border-radius:6px;padding:12px;margin-top:12px">
+        <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px">NOUVEAU FOURNISSEUR · code auto-généré</div>
+        <div class="fg"><label>Raison sociale *</label><input type="text" id="da-fourn-new-nom" placeholder="Ex: TRANSPORT BEN ALI"></div>
+        <div class="row2">
+          <div class="fg"><label>Ville</label><input type="text" id="da-fourn-new-ville" placeholder="Sfax..."></div>
+          <div class="fg"><label>Téléphone</label><input type="text" id="da-fourn-new-tel" placeholder="7X XXX XXX"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-da-fourn')">Annuler</button>
+      <button class="btn" onclick="saveAndApproveDA()">Approuver la DA</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="m-bc">
   <div class="modal" style="width:560px">
     <div class="modal-h"><div class="modal-title">NOUVEAU BON DE COMMANDE</div><button class="x" onclick="closeModal('m-bc')">✕</button></div>
@@ -3061,7 +3101,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/products.js?v=32"></script>
 <script src="/admin/js/clients.js?v=34"></script>
 <script src="/admin/js/bl.js?v=32"></script>
-<script src="/admin/js/achats.js?v=32"></script>
+<script src="/admin/js/achats.js?v=33"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
 <script src="/admin/js/nc.js?v=33"></script>
