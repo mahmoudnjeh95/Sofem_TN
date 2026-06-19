@@ -868,7 +868,7 @@ function saveDisplayAll() {
 function applyDisplaySettings() {
   loadDisplaySettings();
   const d = _displaySettings;
-  document.documentElement.setAttribute('data-theme', d.theme || 'dark');
+  document.documentElement.setAttribute('data-theme', d.theme || 'light');
   if (d.accent_color && d.accent_color !== '#D42B2B') {
     document.documentElement.style.setProperty('--red',   d.accent_color);
     document.documentElement.style.setProperty('--red-d', d.accent_color);

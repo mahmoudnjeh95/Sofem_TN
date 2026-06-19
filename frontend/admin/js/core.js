@@ -396,7 +396,7 @@ function pdfUrl(path) {
 function quickThemeToggle() {
   try {
     const saved = JSON.parse(localStorage.getItem('sofem_display') || '{}');
-    const current = saved.theme || document.documentElement.getAttribute('data-theme') || 'dark';
+    const current = saved.theme || document.documentElement.getAttribute('data-theme') || 'light';
     const next = current === 'dark' ? 'light' : 'dark';
     saved.theme = next;
     localStorage.setItem('sofem_display', JSON.stringify(saved));
@@ -435,7 +435,7 @@ window.addEventListener('DOMContentLoaded', () => {
 (function() {
   try {
     const saved = JSON.parse(localStorage.getItem('sofem_display') || '{}');
-    const theme = saved.theme || 'dark';
+    const theme = saved.theme || 'light';
     document.documentElement.setAttribute('data-theme', theme);
     // Update button icon after DOM loads
     window.addEventListener('DOMContentLoaded', () => {

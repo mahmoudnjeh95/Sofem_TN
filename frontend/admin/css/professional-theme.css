@@ -14,7 +14,18 @@
   --primary-dark: #1F5AA0;    /* SAP-style professional blue */
   --primary: #2E7CB8;         /* Main accent blue */
   --primary-light: #E8F2FF;   /* Light blue background */
-  
+
+  /* ── Core bg/text/border vars — force light theme globally ── */
+  --bg:     #F3F4F6;
+  --bg2:    #FFFFFF;
+  --bg3:    #F9FAFB;
+  --border: rgba(0, 0, 0, 0.09);
+  --text:   #111827;
+  --muted:  #6B7280;
+  --accent: #D97706;
+  --green:  #16A34A;
+  --blue:   #2563EB;
+
   /* Neutral Colors */
   --gray-50: #F9FAFB;
   --gray-100: #F3F4F6;
@@ -26,7 +37,7 @@
   --gray-700: #374151;
   --gray-800: #1F2937;
   --gray-900: #111827;
-  
+
   /* Status Colors (Semantic) */
   --success: #10B981;
   --success-light: #D1FAE5;
@@ -36,18 +47,17 @@
   --error-light: #FEE2E2;
   --info: #3B82F6;
   --info-light: #DBEAFE;
-  
+
   /* Brand Accent */
-  --accent: #8B5CF6;          /* Purple for urgency/alerts */
   --accent-light: #F3E8FF;
-  
+
   /* Shadows (Enterprise elevation system) */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
   --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
-  
+
   /* Transitions */
   --transition-fast: 150ms;
   --transition-normal: 250ms;
