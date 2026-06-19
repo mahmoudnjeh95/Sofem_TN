@@ -110,6 +110,26 @@ def analytics_production(db=Depends(get_db)):
     })
 
 
+@router.get("/price-history", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "QUALITY_MANAGER"]))])
+def analytics_price_history_detail(produit_nom: str = Query(...), db=Depends(get_db)):
+    """Return individual OF price points for a given product (for chart rendering)."""
+    points = q(db, """
+        SELECT
+            o.numero,
+            TO_CHAR(o.created_at, 'DD/MM/YY') AS date_label,
+            o.created_at                        AS date_sort,
+            ROUND(ois.produit_prix_unitaire::numeric, 3) AS prix,
+            o.quantite,
+            o.statut
+        FROM of_invoice_snapshot ois
+        JOIN ordres_fabrication o ON o.id = ois.of_id
+        WHERE ois.produit_nom = %s
+          AND ois.produit_prix_unitaire > 0
+        ORDER BY o.created_at ASC
+    """, (produit_nom,))
+    return serialize(points or [])
+
+
 @router.get("/achats", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
 def analytics_achats(db=Depends(get_db)):
     # Stock avec alertes

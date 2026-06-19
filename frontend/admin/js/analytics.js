@@ -267,8 +267,10 @@ async function loadAnalyticsProduction() {
             : last < moy * 0.98
             ? `<span style="color:var(--green);font-size:16px;font-weight:700">↓</span>`
             : `<span style="color:var(--muted);font-size:16px">→</span>`;
-          return `<tr>
-            <td style="font-weight:500">${p.nom || '—'}</td>
+          const nomSafe = encodeURIComponent(p.nom || '');
+          return `<tr style="cursor:pointer" onclick="loadPriceChart('${nomSafe}')"
+            onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+            <td style="font-weight:500">${p.nom || '—'} <span style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace">→ graphe</span></td>
             <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${p.code || '—'}</td>
             <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${p.nb_ofs}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--green)">${fmt3(p.prix_min)}</td>
@@ -278,11 +280,121 @@ async function loadAnalyticsProduction() {
             <td style="text-align:center">${trend}</td>
           </tr>`;
         }).join('');
+
+        // Wire up row clicks after render
+        document.querySelectorAll('#anp-prix tr[onclick]').forEach(tr => {
+          tr.addEventListener('click', function () {
+            document.querySelectorAll('#anp-prix tr').forEach(r => r.style.outline = '');
+            this.style.outline = '2px solid var(--accent)';
+          });
+        });
       }
     }
 
   } catch(e) { toast('Erreur analytics production: '+e.message,'err'); }
 }
+
+let _prixChart = null;
+
+async function loadPriceChart(nomEncoded) {
+  const nom = decodeURIComponent(nomEncoded);
+  const wrap  = document.getElementById('anp-prix-chart-wrap');
+  const title = document.getElementById('anp-prix-chart-title');
+  const canvas = document.getElementById('anp-prix-chart');
+  if (!wrap || !canvas) return;
+
+  wrap.style.display = 'block';
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (title) title.textContent = nom.toUpperCase();
+
+  try {
+    const points = await api('/api/analytics/price-history?produit_nom=' + encodeURIComponent(nom));
+    if (!points || !points.length) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      wrap.querySelector('div[style*="height:220px"]').innerHTML =
+        `<div class="empty" style="padding:3rem">Aucun point de prix pour ce produit</div>`;
+      return;
+    }
+
+    if (_prixChart) { _prixChart.destroy(); _prixChart = null; }
+
+    const red    = _anCssVar('--red')    || '#d42b2b';
+    const green  = _anCssVar('--green')  || '#22c55e';
+    const text   = _anCssVar('--text')   || '#e5e7eb';
+    const muted  = _anCssVar('--muted')  || '#6b7280';
+    const border = _anCssVar('--border') || '#1f2937';
+    const accent = _anCssVar('--accent') || '#3b82f6';
+
+    const labels = points.map(p => p.date_label + ' · ' + p.numero);
+    const prices = points.map(p => parseFloat(p.prix || 0));
+    const avg    = prices.reduce((a, b) => a + b, 0) / prices.length;
+
+    _prixChart = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Prix unitaire (TND)',
+            data: prices,
+            borderColor: accent,
+            backgroundColor: accent + '18',
+            borderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBackgroundColor: prices.map(p => p > avg * 1.02 ? red : p < avg * 0.98 ? green : accent),
+            pointBorderColor: 'transparent',
+            fill: true,
+            tension: 0.3,
+          },
+          {
+            label: 'Prix moyen',
+            data: new Array(prices.length).fill(Math.round(avg * 1000) / 1000),
+            borderColor: muted,
+            borderWidth: 1,
+            borderDash: [4, 4],
+            pointRadius: 0,
+            fill: false,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 10 } },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                if (ctx.datasetIndex === 0) {
+                  const p = points[ctx.dataIndex];
+                  return ` ${parseFloat(ctx.raw).toLocaleString('fr-TN', { minimumFractionDigits: 3 })} TND  (qté ${p.quantite})`;
+                }
+                return ` Moy: ${parseFloat(ctx.raw).toLocaleString('fr-TN', { minimumFractionDigits: 3 })} TND`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: border + '40' },
+            ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, maxRotation: 30 }
+          },
+          y: {
+            grid: { color: border + '40' },
+            ticks: {
+              color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 },
+              callback: v => v.toLocaleString('fr-TN', { minimumFractionDigits: 3 })
+            },
+            beginAtZero: false
+          }
+        }
+      }
+    });
+  } catch(e) { toast('Erreur graphe prix: ' + e.message, 'err'); }
+}
+
 
 // ══════════════════════════════════════════════════════════
 // B — ANALYTIQUE ACHATS & STOCK
