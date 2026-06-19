@@ -125,7 +125,8 @@ td{padding:.75rem 1rem;vertical-align:middle}
 .fbtn-badge{display:inline-block;background:var(--accent);color:var(--bg);font-size:9px;font-weight:700;padding:1px 5px;border-radius:10px;margin-left:4px;font-family:'IBM Plex Mono',monospace}
 .fbtn.active .fbtn-badge{background:rgba(255,255,255,0.2);color:#fff}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
-.mat-item{display:flex;align-items:center;padding:.7rem 1.25rem;border-bottom:1px solid var(--border);gap:.75rem}
+.mat-item{display:flex;align-items:center;padding:.7rem 1.25rem;border-bottom:1px solid var(--border);gap:.75rem;background:var(--bg3)}
+.mat-item:first-child{border-radius:0}
 .mat-item:last-child{border-bottom:none}
 .mat-name{font-size:12px;font-weight:500}
 .mat-ref{font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:1px}

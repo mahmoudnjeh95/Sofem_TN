@@ -78,9 +78,9 @@ function inventoryKpi(lbl, val, sub, accent='') {
 
 function inventoryBar(label, value, maxValue, color, unit='') {
   const pct = maxValue > 0 ? Math.min(Math.round(value / maxValue * 100), 100) : 0;
-  return `<div style="display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;border-bottom:1px solid var(--border)">
+  return `<div style="display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;border-bottom:1px solid var(--border);background:var(--bg3)">
     <span style="font-size:11px;width:130px;flex-shrink:0;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>
-    <div style="flex:1;height:5px;background:var(--bg3);border-radius:999px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${color};border-radius:999px"></div></div>
+    <div style="flex:1;height:5px;background:var(--border);border-radius:999px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${color};border-radius:999px"></div></div>
     <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);width:80px;text-align:right;flex-shrink:0">${value}${unit}</span>
   </div>`;
 }
