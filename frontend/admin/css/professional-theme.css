@@ -15,17 +15,6 @@
   --primary: #2E7CB8;         /* Main accent blue */
   --primary-light: #E8F2FF;   /* Light blue background */
 
-  /* ── Core bg/text/border vars — force light theme globally ── */
-  --bg:     #F3F4F6;
-  --bg2:    #FFFFFF;
-  --bg3:    #F9FAFB;
-  --border: rgba(0, 0, 0, 0.09);
-  --text:   #111827;
-  --muted:  #6B7280;
-  --accent: #D97706;
-  --green:  #16A34A;
-  --blue:   #2563EB;
-
   /* Neutral Colors */
   --gray-50: #F9FAFB;
   --gray-100: #F3F4F6;
@@ -164,8 +153,8 @@
 
 /* KPI Card Enhancement */
 .kpi {
-  background: linear-gradient(135deg, #FFFFFF 0%, #F9FAFB 100%);
-  border: 1px solid #E5E7EB;
+  background: linear-gradient(135deg, var(--bg2) 0%, var(--bg3) 100%);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 1.5rem;
   position: relative;
@@ -211,8 +200,8 @@
 
 /* Section Card Enhancement */
 .sec {
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  background: var(--bg2);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 1.5rem;
   box-shadow: var(--shadow-sm);
@@ -222,16 +211,15 @@
 
 .sec:hover {
   box-shadow: var(--shadow-md);
-  border-color: #D1D5DB;
 }
 
 .sec-h {
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #FFFFFF 0%, #F9FAFB 100%);
+  background: linear-gradient(135deg, var(--bg2) 0%, var(--bg3) 100%);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
