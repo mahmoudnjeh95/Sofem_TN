@@ -132,6 +132,9 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     W, H = A4
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Fiche Production {of['numero']}")
+    c.setAuthor(S_NOM)
+    c.setSubject("Fiche de Résumé Production — ENR-PRD-02")
 
     RED   = colors.HexColor("#D42B2B")
     DARK  = colors.HexColor("#111111")
@@ -146,7 +149,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(RED);  c.rect(0, H-37*mm, W, 2*mm, fill=1, stroke=0)
     # Logo box
     import os as _os
-    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "..", "frontend", "images", "sofem-logo.png")
     if _os.path.exists(_logo_path):
         c.drawImage(_IR(_logo_path), 9*mm, H-33*mm, 26*mm, 26*mm,
                     preserveAspectRatio=True, mask='auto')
@@ -363,12 +366,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setFillColor(LIGHT); c.rect(sx, sig_y, 80*mm, 6*mm, fill=1, stroke=0)
 
     # ── FOOTER ───────────────────────────────────────────
-    c.setFillColor(DARK); c.rect(0, 0, W, 14*mm, fill=1, stroke=0)
-    c.setFillColor(RED);  c.rect(0, 14*mm, W, 0.8*mm, fill=1, stroke=0)
-    c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 6.5)
-    # Line 1: Company contact info
+    c.setFillColor(LIGHT); c.rect(0, 0, W, 14*mm, fill=1, stroke=0)
+    c.setFillColor(RED);   c.rect(0, 14*mm, W, 0.8*mm, fill=1, stroke=0)
+    c.setFillColor(GRAY);  c.setFont("Helvetica-Bold", 6.5)
     c.drawString(12*mm, 10*mm, f"{S_NOM} · {S_ADDR} · {S_VILLE} · {S_TEL}")
-    # Line 2: Email, website, tax number
     footer_line2 = f"Email: {S_EMAIL} · Web: {S_WEB} · MF: {S_MF}"
     c.drawString(12*mm, 5.5*mm, footer_line2)
     c.drawRightString(W-12*mm, 10*mm, f"ENR-PRD-02 · {now} · Rév. {PDF_REV}")
