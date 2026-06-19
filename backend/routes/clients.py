@@ -214,6 +214,46 @@ def get_client_statement(cid: int, db=Depends(get_db)):
     })
 
 
+# ── Client Statement ──────────────────────────────────────────────────────────
+
+@router.get("/{cid}/statement",
+            dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
+def client_statement(cid: int, db=Depends(get_db)):
+    client = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
+    if not client:
+        raise HTTPException(404, "Client introuvable")
+    ofs = q(db, """
+        SELECT o.id, o.numero, o.statut, o.priorite, o.quantite,
+               o.date_echeance, o.created_at,
+               COALESCE(p.nom, '[Supprimé]') produit_nom,
+               COALESCE(p.code,'—') produit_code,
+               COALESCE(ois.produit_prix_unitaire, o.produit_prix_snapshot, 0) AS prix_unit,
+               COALESCE(ois.produit_prix_unitaire, o.produit_prix_snapshot, 0) * o.quantite AS montant_ht,
+               bl.numero bl_numero, bl.statut bl_statut
+        FROM ordres_fabrication o
+        LEFT JOIN produits p ON p.id = o.produit_id
+        LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+        LEFT JOIN bons_livraison bl ON bl.of_id = o.id
+        WHERE o.client_id = %s
+        ORDER BY o.created_at DESC
+    """, (cid,)) or []
+    done    = [o for o in ofs if o.get('statut') == 'COMPLETED']
+    total   = round(sum(float(o.get('montant_ht') or 0) for o in done), 3)
+    pending = round(sum(float(o.get('montant_ht') or 0) for o in ofs if o.get('statut') == 'IN_PROGRESS'), 3)
+    return serialize({
+        "client": client,
+        "ofs": ofs,
+        "summary": {
+            "total_ofs":        len(ofs),
+            "total_completed":  len(done),
+            "total_in_progress":len([o for o in ofs if o.get('statut') == 'IN_PROGRESS']),
+            "total_draft":      len([o for o in ofs if o.get('statut') == 'DRAFT']),
+            "montant_ht_total": total,
+            "montant_en_cours": pending,
+        }
+    })
+
+
 # ── File attachments ──────────────────────────────────────────────────────────
 
 @router.get("/{cid}/files", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])

@@ -2,11 +2,13 @@
 
 import logging
 import json
+import base64
 _logger = logging.getLogger("sofem-of")
 from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
@@ -1365,3 +1367,78 @@ def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user)
         "of_numero": of.get("numero"),
         "prix": prix
     }
+
+
+# ── OF Documents ──────────────────────────────────────────────────────────────
+
+_OF_DOC_ALLOWED = {"image/jpeg","image/png","image/gif","image/webp","application/pdf","image/tiff"}
+_OF_DOC_MAX     = 5 * 1024 * 1024
+
+class OFDocCreate(BaseModel):
+    filename:     str
+    content_type: str
+    file_data:    str  # base64-encoded
+
+def _migrate_of_docs(db):
+    exe(db, """
+        CREATE TABLE IF NOT EXISTS of_documents (
+            id           SERIAL PRIMARY KEY,
+            of_id        INTEGER NOT NULL REFERENCES ordres_fabrication(id) ON DELETE CASCADE,
+            filename     TEXT    NOT NULL,
+            content_type TEXT    NOT NULL DEFAULT 'application/octet-stream',
+            file_data    TEXT    NOT NULL,
+            file_size    INTEGER DEFAULT 0,
+            uploaded_by  TEXT,
+            uploaded_at  TIMESTAMP DEFAULT NOW()
+        )
+    """)
+
+@router.get("/{of_id}/documents",
+            dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
+def list_of_documents(of_id: int, db=Depends(get_db)):
+    _migrate_of_docs(db)
+    return serialize(q(db, """
+        SELECT id, filename, content_type, file_size, uploaded_by, uploaded_at
+        FROM of_documents WHERE of_id=%s ORDER BY uploaded_at DESC
+    """, (of_id,)))
+
+@router.post("/{of_id}/documents", status_code=201,
+             dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER"]))])
+def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
+                       user=Depends(get_current_user)):
+    _migrate_of_docs(db)
+    if not q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True):
+        raise HTTPException(404, "OF introuvable")
+    if data.content_type not in _OF_DOC_ALLOWED:
+        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
+    raw_size = len(data.file_data) * 3 // 4
+    if raw_size > _OF_DOC_MAX:
+        raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
+    uploader = f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip() or None
+    fid = exe(db, """
+        INSERT INTO of_documents (of_id, filename, content_type, file_data, file_size, uploaded_by)
+        VALUES (%s,%s,%s,%s,%s,%s)
+    """, (of_id, data.filename, data.content_type, data.file_data, raw_size, uploader))
+    return {"id": fid, "message": "Document ajouté"}
+
+@router.get("/{of_id}/documents/{doc_id}/download",
+            dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
+def download_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
+    _migrate_of_docs(db)
+    row = q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True)
+    if not row: raise HTTPException(404, "Document introuvable")
+    try:
+        raw = base64.b64decode(row["file_data"])
+    except Exception:
+        raise HTTPException(500, "Données corrompues")
+    return Response(content=raw, media_type=row["content_type"],
+                    headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
+
+@router.delete("/{of_id}/documents/{doc_id}",
+               dependencies=[Depends(require_any_role(["ADMIN","MANAGER"]))])
+def delete_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
+    _migrate_of_docs(db)
+    if not q(db, "SELECT id FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True):
+        raise HTTPException(404, "Document introuvable")
+    exe(db, "DELETE FROM of_documents WHERE id=%s", (doc_id,))
+    return {"message": "Document supprimé"}

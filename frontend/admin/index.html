@@ -267,14 +267,39 @@
         <span>Qté</span>
         <span>Statut</span>
       </div>
-      <!-- View toggle: cards / compact -->
+      <!-- View toggle: cards / compact / kanban -->
       <div style="display:flex;gap:2px">
         <button id="of-view-btn-cards"   onclick="setOFView('cards')"   title="Vue cartes"   style="background:var(--red);border:1px solid var(--red);border-radius:4px 0 0 4px;padding:3px 8px;cursor:pointer;color:#fff;font-size:12px">⊞</button>
-        <button id="of-view-btn-compact" onclick="setOFView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:3px 8px;cursor:pointer;color:var(--muted);font-size:12px">☰</button>
+        <button id="of-view-btn-compact" onclick="setOFView('compact')" title="Vue compacte" style="background:var(--bg3);border:1px solid var(--border);border-radius:0;padding:3px 8px;cursor:pointer;color:var(--muted);font-size:12px">☰</button>
+        <button id="of-view-btn-kanban"  onclick="setOFView('kanban')"  title="Vue Kanban"   style="background:var(--bg3);border:1px solid var(--border);border-radius:0 4px 4px 0;padding:3px 8px;cursor:pointer;color:var(--muted);font-size:12px">🗂</button>
       </div>
     </div>
     <div id="orders-tb" style="display:grid;gap:1.15rem;padding:1.15rem 1.25rem 1.35rem 1.25rem"></div>
+    <!-- KANBAN BOARD (hidden by default) -->
+    <div id="kanban-board" style="display:none;padding:1rem 1.25rem;overflow-x:auto">
+      <div style="display:flex;gap:1rem;min-width:900px;align-items:flex-start" id="kanban-cols"></div>
+    </div>
   </div>
+</div>
+
+<!-- CLIENT STATEMENT PANEL -->
+<div id="client-statement-panel" style="display:none;position:fixed;top:0;right:0;width:680px;height:100vh;
+  background:var(--bg);border-left:1px solid var(--border);z-index:8300;flex-direction:column;
+  box-shadow:-8px 0 32px rgba(0,0,0,.5)">
+  <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+    <div>
+      <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px">RELEVÉ CLIENT</div>
+      <div id="csp-title" style="font-size:14px;font-weight:700;color:var(--accent);font-family:'IBM Plex Mono',monospace"></div>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center">
+      <button onclick="printClientStatement()" title="Imprimer"
+        style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 10px;cursor:pointer;color:var(--text);font-size:11px">🖨️ Imprimer</button>
+      <button onclick="closeClientStatement()"
+        style="background:transparent;border:1px solid var(--border);color:var(--text);font-size:16px;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px">✕</button>
+    </div>
+  </div>
+  <div id="csp-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--border);flex-shrink:0"></div>
+  <div id="csp-body" style="flex:1;overflow-y:auto;padding:1rem"></div>
 </div>
 
 <!-- MONITOR -->
@@ -2373,9 +2398,10 @@
 
       <!-- TABS -->
       <div style="display:flex;border-bottom:1px solid var(--border);background:var(--bg2)">
-        <button id="ofd-tab-ops" class="ofd-tab active" onclick="ofdTab('ops')">⚙️ Opérations</button>
-        <button id="ofd-tab-bom" class="ofd-tab" onclick="ofdTab('bom')">📦 Matériaux</button>
+        <button id="ofd-tab-ops"  class="ofd-tab active" onclick="ofdTab('ops')">⚙️ Opérations</button>
+        <button id="ofd-tab-bom"  class="ofd-tab" onclick="ofdTab('bom')">📦 Matériaux</button>
         <button id="ofd-tab-cost" class="ofd-tab" onclick="ofdTab('cost')">💰 Coûts</button>
+        <button id="ofd-tab-docs" class="ofd-tab" onclick="ofdTab('docs')">📎 Documents</button>
       </div>
 
       <!-- OPERATIONS TAB -->
@@ -2421,6 +2447,22 @@
       <!-- COST TAB -->
       <div id="ofd-pane-cost" style="padding:1rem;display:none">
         <div id="ofd-cost-content"></div>
+      </div>
+
+      <!-- DOCUMENTS TAB -->
+      <div id="ofd-pane-docs" style="padding:1rem;display:none">
+        <div style="margin-bottom:1rem;padding:.75rem;background:var(--bg2);border:1px solid var(--border);border-radius:6px">
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;letter-spacing:1px;margin-bottom:.5rem">AJOUTER UN DOCUMENT</div>
+          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+            <input type="file" id="ofd-doc-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.tiff"
+              style="font-size:11px;color:var(--muted);flex:1;min-width:180px"
+              onchange="ofdDocFileSelected(this)">
+            <button class="btn btn-sm" onclick="ofdUploadDoc()" id="ofd-doc-upload-btn" disabled
+              style="opacity:.5">⬆️ Envoyer</button>
+          </div>
+          <div id="ofd-doc-preview" style="font-size:10px;color:var(--muted);margin-top:.35rem"></div>
+        </div>
+        <div id="ofd-docs-list"></div>
       </div>
 
     </div>
@@ -2973,12 +3015,12 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/cancel.js?v=32"></script>
 <script src="/admin/js/dashboard.js?v=32"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js?v=32"></script>
-<script src="/admin/js/of.js?v=34"></script>
+<script src="/admin/js/of.js?v=35"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=32"></script>
 <script src="/admin/js/operators.js?v=32"></script>
 <script src="/admin/js/products.js?v=32"></script>
-<script src="/admin/js/clients.js?v=32"></script>
+<script src="/admin/js/clients.js?v=33"></script>
 <script src="/admin/js/bl.js?v=32"></script>
 <script src="/admin/js/achats.js?v=32"></script>
 <script src="/admin/js/dossier.js?v=32"></script>

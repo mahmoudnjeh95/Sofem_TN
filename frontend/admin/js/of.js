@@ -4,7 +4,7 @@ let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
 let _ofSort    = '';
-let _ofView    = 'cards'; // 'cards' | 'compact'
+let _ofView    = 'cards'; // 'cards' | 'compact' | 'kanban'
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -398,22 +398,143 @@ function updateOFFilterChip() {
 
 function setOFView(view) {
   _ofView = view;
-  const tb = $('orders-tb');
+  const tb      = $('orders-tb');
+  const kanban  = $('kanban-board');
   const btnCards   = $('of-view-btn-cards');
   const btnCompact = $('of-view-btn-compact');
+  const btnKanban  = $('of-view-btn-kanban');
   if (!tb) return;
+
+  const _btn = (el, active) => {
+    if (!el) return;
+    el.style.background  = active ? 'var(--red)' : 'var(--bg3)';
+    el.style.color       = active ? '#fff'        : 'var(--muted)';
+    el.style.borderColor = active ? 'var(--red)'  : 'var(--border)';
+  };
+
+  if (view === 'kanban') {
+    tb.style.display     = 'none';
+    if (kanban) kanban.style.display = '';
+    _btn(btnCards, false); _btn(btnCompact, false); _btn(btnKanban, true);
+    renderKanban(sortOFs(applyOFFilters()));
+    return;
+  }
+  if (kanban) kanban.style.display = 'none';
+  tb.style.display = '';
   if (view === 'compact') {
-    tb.style.gap             = '.4rem';
-    tb.style.padding         = '.5rem 1.25rem';
-    if (btnCards)   { btnCards.style.background   = 'var(--bg3)'; btnCards.style.color   = 'var(--muted)'; btnCards.style.borderColor   = 'var(--border)'; }
-    if (btnCompact) { btnCompact.style.background = 'var(--red)'; btnCompact.style.color = '#fff';         btnCompact.style.borderColor = 'var(--red)'; }
+    tb.style.gap     = '.4rem';
+    tb.style.padding = '.5rem 1.25rem';
+    _btn(btnCards, false); _btn(btnCompact, true); _btn(btnKanban, false);
   } else {
-    tb.style.gap             = '1.15rem';
-    tb.style.padding         = '1.15rem 1.25rem 1.35rem 1.25rem';
-    if (btnCards)   { btnCards.style.background   = 'var(--red)'; btnCards.style.color   = '#fff';         btnCards.style.borderColor   = 'var(--red)'; }
-    if (btnCompact) { btnCompact.style.background = 'var(--bg3)'; btnCompact.style.color = 'var(--muted)'; btnCompact.style.borderColor = 'var(--border)'; }
+    tb.style.gap     = '1.15rem';
+    tb.style.padding = '1.15rem 1.25rem 1.35rem 1.25rem';
+    _btn(btnCards, true); _btn(btnCompact, false); _btn(btnKanban, false);
   }
   renderOrders(sortOFs(applyOFFilters()));
+}
+
+// ── Kanban Board ──────────────────────────────────────────────────────────────
+
+const _KB_COLS = [
+  { key:'DRAFT',       label:'Brouillon',  color:'#6b7280', bg:'rgba(107,114,128,.1)' },
+  { key:'APPROVED',    label:'Approuvé',   color:'#3b82f6', bg:'rgba(59,130,246,.1)'  },
+  { key:'IN_PROGRESS', label:'En cours',   color:'#f59e0b', bg:'rgba(245,158,11,.1)'  },
+  { key:'COMPLETED',   label:'Terminé',    color:'#22c55e', bg:'rgba(34,197,94,.1)'   },
+  { key:'CANCELLED',   label:'Annulé',     color:'#ef4444', bg:'rgba(239,68,68,.08)'  },
+];
+
+const _KB_TRANSITIONS = {
+  DRAFT:       ['APPROVED','CANCELLED'],
+  APPROVED:    ['IN_PROGRESS','CANCELLED'],
+  IN_PROGRESS: ['COMPLETED','CANCELLED'],
+};
+
+function renderKanban(ofs) {
+  const cols = $('kanban-cols');
+  if (!cols) return;
+  const byStatus = {};
+  _KB_COLS.forEach(c => { byStatus[c.key] = []; });
+  (ofs||[]).forEach(o => { if (byStatus[o.statut]) byStatus[o.statut].push(o); });
+
+  cols.innerHTML = _KB_COLS.map(col => {
+    const items = byStatus[col.key] || [];
+    const cards = items.map(of => {
+      const prioClr = { URGENT:'var(--red)', HIGH:'#f59e0b', URGENTE:'var(--red)', HAUTE:'#f59e0b' };
+      const nDone = (of.operations||[]).filter(o=>o.statut==='COMPLETED').length;
+      const nTot  = (of.operations||[]).length;
+      return `<div class="kb-card" draggable="true"
+          data-id="${of.id}" data-statut="${of.statut}"
+          ondragstart="kbDragStart(event)"
+          onclick="openOFDetail(${of.id})"
+          style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;
+            padding:.6rem .75rem;cursor:pointer;margin-bottom:.5rem;
+            border-left:3px solid ${col.color};transition:transform .15s,box-shadow .15s"
+          onmouseenter="this.style.transform='translateY(-1px)';this.style.boxShadow='0 4px 12px rgba(0,0,0,.3)'"
+          onmouseleave="this.style.transform='';this.style.boxShadow=''">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.35rem">
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:var(--accent)">${escapeHtml(of.numero)}</span>
+          ${of.priorite && prioClr[of.priorite] ? `<span style="font-size:8px;color:${prioClr[of.priorite]};font-weight:700">${of.priorite}</span>` : ''}
+        </div>
+        <div style="font-size:11px;font-weight:600;color:var(--text);margin:.2rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(of.produit_nom||'—')}</div>
+        <div style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(of.client_nom||'—')}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.4rem">
+          <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
+            ${of.date_echeance ? String(of.date_echeance).slice(0,10) : '—'}
+          </span>
+          ${nTot > 0 ? `<span style="font-size:9px;color:${nDone===nTot?'var(--green)':'var(--muted)'};font-family:'IBM Plex Mono',monospace">${nDone}/${nTot} ops</span>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+
+    const canDrop = _KB_COLS.some(c => _KB_TRANSITIONS[c.key]?.includes(col.key));
+    return `<div style="flex:1;min-width:180px;max-width:240px">
+      <div style="background:${col.bg};border:1px solid ${col.color}44;border-radius:8px;padding:.65rem .75rem;margin-bottom:.5rem;display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:10px;font-weight:700;color:${col.color};font-family:'IBM Plex Mono',monospace;letter-spacing:1px">${col.label}</span>
+        <span style="font-size:10px;font-weight:700;color:${col.color};background:${col.color}22;padding:1px 7px;border-radius:10px">${items.length}</span>
+      </div>
+      <div class="kb-col" data-statut="${col.key}"
+        ondragover="event.preventDefault()"
+        ondrop="kbDrop(event,'${col.key}')"
+        style="min-height:80px;padding:.25rem;border:2px dashed transparent;border-radius:6px;transition:border-color .15s"
+        ondragenter="this.style.borderColor='${col.color}66'"
+        ondragleave="this.style.borderColor='transparent'">
+        ${cards || `<div style="text-align:center;padding:1.5rem .5rem;font-size:10px;color:var(--muted);border:1px dashed var(--border);border-radius:6px">vide</div>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function kbDragStart(e) {
+  const card = e.currentTarget;
+  e.dataTransfer.setData('text/plain', JSON.stringify({ id: card.dataset.id, statut: card.dataset.statut }));
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+async function kbDrop(e, targetStatut) {
+  e.preventDefault();
+  const col = e.currentTarget;
+  col.style.borderColor = 'transparent';
+  let payload;
+  try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+  const { id, statut: fromStatut } = payload;
+  if (fromStatut === targetStatut) return;
+
+  const allowed = _KB_TRANSITIONS[fromStatut] || [];
+  if (!allowed.includes(targetStatut)) {
+    toast(`Transition ${fromStatut} → ${targetStatut} non autorisée`, 'err'); return;
+  }
+  try {
+    if (targetStatut === 'CANCELLED') {
+      const reason = prompt('Raison de l\'annulation (optionnel):') ?? '';
+      await api(`/api/of/${id}/cancel`, 'POST', { reason });
+    } else {
+      await api(`/api/of/${id}`, 'PUT', { statut: targetStatut });
+    }
+    toast(`Statut → ${_KB_COLS.find(c=>c.key===targetStatut)?.label} ✓`);
+    allOFs = await api('/api/of?limit=500') || [];
+    renderKanban(sortOFs(applyOFFilters()));
+    updateFilterBadges();
+  } catch(err) { toast(err.message, 'err'); }
 }
 
 function exportOFsCSV() {
@@ -1082,20 +1203,21 @@ function closeOFDetail() {
 }
 
 function ofdTab(tab) {
-  ['ops','bom','cost'].forEach(t => {
+  ['ops','bom','cost','docs'].forEach(t => {
     $(`ofd-tab-${t}`)?.classList.toggle('active', t === tab);
     const pane = $(`ofd-pane-${t}`);
     if (pane) pane.style.display = t === tab ? '' : 'none';
   });
   const saveBtn = $('ofd-save-btn');
   if (saveBtn) {
-    saveBtn.style.display = tab === 'cost' ? 'none' : '';
+    saveBtn.style.display = (tab === 'cost' || tab === 'docs') ? 'none' : '';
     saveBtn.textContent = tab === 'bom' ? '💾 Enregistrer matériaux' : '💾 Enregistrer opérations';
     saveBtn.onclick = tab === 'bom' ? saveBOMChanges : saveOFDetailOps;
   }
   if (tab === 'ops')  renderOFDetailOps();
   if (tab === 'bom')  renderOFDetailBOM();
   if (tab === 'cost') renderOFDetailCost();
+  if (tab === 'docs') renderOFDetailDocs();
 }
 
 function renderOFDetailOps() {
@@ -1401,5 +1523,84 @@ async function confirmSetOFPrix() {
     toast(res.message || 'Prix défini ✓');
     closeModal('m-set-of-prix');
     loadOrders();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+// ── OF Documents tab ──────────────────────────────────────────────────────────
+
+let _ofdDocFile = null;
+
+async function renderOFDetailDocs() {
+  const el = $('ofd-docs-list');
+  if (!el || !_ofdOfId) return;
+  el.innerHTML = '<div style="color:var(--muted);font-size:11px;padding:.5rem 0">Chargement…</div>';
+  try {
+    const docs = await api(`/api/of/${_ofdOfId}/documents`) || [];
+    if (!docs.length) {
+      el.innerHTML = '<div style="color:var(--muted);font-size:11px;padding:1rem 0;text-align:center">Aucun document attaché</div>';
+      return;
+    }
+    const fmtSize = b => b < 1024 ? b + ' o' : b < 1048576 ? (b/1024).toFixed(1) + ' Ko' : (b/1048576).toFixed(1) + ' Mo';
+    el.innerHTML = docs.map(d => `
+      <div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .65rem;background:var(--bg2);
+        border:1px solid var(--border);border-radius:6px;margin-bottom:.4rem">
+        <span style="font-size:18px;flex-shrink:0">${d.content_type==='application/pdf'?'📄':'🖼️'}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.filename)}</div>
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${fmtSize(d.file_size||0)} · ${d.uploaded_by||'—'} · ${String(d.uploaded_at||'').slice(0,10)}</div>
+        </div>
+        <a href="/api/of/${_ofdOfId}/documents/${d.id}/download" target="_blank"
+          style="font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);text-decoration:none;flex-shrink:0">⬇️</a>
+        <button onclick="ofdDeleteDoc(${d.id})" title="Supprimer"
+          style="background:transparent;border:1px solid var(--border);border-radius:4px;padding:3px 7px;cursor:pointer;color:var(--red);font-size:11px;flex-shrink:0">✕</button>
+      </div>`).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--red);font-size:11px">Erreur: ${e.message}</div>`; }
+}
+
+function ofdDocFileSelected(input) {
+  const file = input.files?.[0];
+  const btn  = $('ofd-doc-upload-btn');
+  const prev = $('ofd-doc-preview');
+  if (!file) { _ofdDocFile = null; if (btn) { btn.disabled = true; btn.style.opacity = '.5'; } return; }
+  _ofdDocFile = file;
+  if (btn)  { btn.disabled = false; btn.style.opacity = '1'; }
+  if (prev) prev.textContent = `${file.name} · ${(file.size/1024).toFixed(1)} Ko`;
+}
+
+async function ofdUploadDoc() {
+  if (!_ofdDocFile || !_ofdOfId) return;
+  const btn = $('ofd-doc-upload-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  try {
+    const b64 = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload  = () => res(r.result.split(',')[1]);
+      r.onerror = () => rej(new Error('Lecture fichier échouée'));
+      r.readAsDataURL(_ofdDocFile);
+    });
+    await api(`/api/of/${_ofdOfId}/documents`, 'POST', {
+      filename:     _ofdDocFile.name,
+      content_type: _ofdDocFile.type || 'application/octet-stream',
+      file_data:    b64,
+    });
+    toast('Document ajouté ✓');
+    _ofdDocFile = null;
+    const input = $('ofd-doc-input');
+    if (input) input.value = '';
+    const prev = $('ofd-doc-preview');
+    if (prev) prev.textContent = '';
+    renderOFDetailDocs();
+  } catch(e) { toast(e.message, 'err'); }
+  finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⬆️ Envoyer'; btn.style.opacity = '1'; }
+  }
+}
+
+async function ofdDeleteDoc(docId) {
+  if (!confirm('Supprimer ce document ?')) return;
+  try {
+    await api(`/api/of/${_ofdOfId}/documents/${docId}`, 'DELETE');
+    toast('Document supprimé');
+    renderOFDetailDocs();
   } catch(e) { toast(e.message, 'err'); }
 }

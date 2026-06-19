@@ -483,78 +483,122 @@ async function deleteClient(id) {
 
 // ── Client Statement (Relevé de compte) ───────────────────
 
+let _cspData = null;
+
 async function showClientStatement(cid) {
+  const panel = document.getElementById('client-statement-panel');
+  if (!panel) return;
+  panel.style.display = 'flex';
+  document.getElementById('csp-title').textContent = '…';
+  document.getElementById('csp-kpis').innerHTML = '';
+  document.getElementById('csp-body').innerHTML = '<div style="padding:2rem;color:var(--muted);font-size:12px">Chargement…</div>';
+
   try {
     const s = await api(`/api/clients/${cid}/statement`);
-    const fmtD = d => d ? String(d).slice(0,10) : '—';
+    _cspData = s;
+    const sm = s.summary || {};
+    const c  = s.client  || {};
+
+    document.getElementById('csp-title').textContent = c.nom || 'Client';
+
     const fmtM = v => {
       const n = parseFloat(v || 0);
       return n > 0 ? n.toLocaleString('fr-TN', {minimumFractionDigits:3, maximumFractionDigits:3}) + ' TND' : '—';
     };
-    const statusBadge = s2 => {
-      const m = {COMPLETED:'#22c55e',IN_PROGRESS:'#f59e0b',DRAFT:'#6b7280',CANCELLED:'#ef4444'};
-      return `<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:${(m[s2]||'#6b7280')}22;color:${m[s2]||'#6b7280'};font-family:'IBM Plex Mono',monospace">${s2||'—'}</span>`;
+    const kpi = (lbl, val, color='var(--text)') =>
+      `<div style="padding:.65rem 1rem;border-right:1px solid var(--border)">
+         <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;letter-spacing:1px">${lbl}</div>
+         <div style="font-size:16px;font-weight:700;color:${color};font-family:'IBM Plex Mono',monospace">${val}</div>
+       </div>`;
+    document.getElementById('csp-kpis').innerHTML =
+      kpi('TOTAL OFs', sm.total_ofs || 0) +
+      kpi('TERMINÉS', sm.total_completed || 0, 'var(--green)') +
+      kpi('EN COURS', sm.total_in_progress || 0, '#f59e0b') +
+      kpi('CA HT TOTAL', fmtM(sm.montant_ht_total), 'var(--accent)');
+
+    const fmtD = d => d ? String(d).slice(0,10) : '—';
+    const stBadge = s2 => {
+      const m = {COMPLETED:'var(--green)',IN_PROGRESS:'#f59e0b',APPROVED:'var(--blue)',DRAFT:'var(--muted)',CANCELLED:'var(--red)'};
+      return `<span style="font-size:9px;padding:1px 6px;border-radius:3px;background:${(m[s2]||'var(--muted)')}22;color:${m[s2]||'var(--muted)'};font-family:'IBM Plex Mono',monospace;border:1px solid ${m[s2]||'var(--muted)'}44">${s2||'—'}</span>`;
     };
+
     const rows = (s.ofs || []).map(o => `
-      <tr style="border-bottom:1px solid var(--border)">
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px">${o.numero||'—'}</td>
-        <td style="font-size:11px;padding:5px 8px">${o.produit_nom||'—'}</td>
-        <td style="text-align:center;padding:5px 8px">${o.quantite||'—'}</td>
-        <td style="padding:5px 8px">${statusBadge(o.statut)}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px;color:${o.montant_ht>0?'var(--green)':'var(--muted)'}">
+      <tr style="border-bottom:1px solid var(--border);font-size:11px">
+        <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;color:var(--accent);cursor:pointer" onclick="closeClientStatement();openOFDetail(${o.id})">${escapeHtml(o.numero||'—')}</td>
+        <td style="padding:6px 8px">${escapeHtml(o.produit_nom||'—')}</td>
+        <td style="padding:6px 8px;text-align:center">${o.quantite||'—'}</td>
+        <td style="padding:6px 8px">${stBadge(o.statut)}</td>
+        <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:${parseFloat(o.montant_ht||0)>0?'var(--green)':'var(--muted)'}">
           ${fmtM(o.montant_ht)}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 8px">${fmtD(o.date_echeance)}</td>
-        <td style="font-size:10px;padding:5px 8px">${o.bl_numero ? `<span style="color:var(--accent)">${o.bl_numero}</span>` : '—'}</td>
+        <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px">${fmtD(o.date_echeance)}</td>
+        <td style="padding:6px 8px;font-size:10px">${o.bl_numero ? `<span style="color:var(--accent)">${escapeHtml(o.bl_numero)}</span>` : '—'}</td>
       </tr>`).join('');
 
-    const html = `<div style="padding:1rem">
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1rem">
-        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
-          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">Total OFs</div>
-          <div style="font-size:22px;font-weight:700;color:var(--text)">${s.total_ofs}</div>
-        </div>
-        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
-          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">Livres</div>
-          <div style="font-size:22px;font-weight:700;color:#22c55e">${s.total_livres}</div>
-        </div>
-        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.75rem;text-align:center">
-          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px">CA Total HT</div>
-          <div style="font-size:16px;font-weight:700;color:var(--accent)">${fmtM(s.total_ht)}</div>
+    document.getElementById('csp-body').innerHTML = `
+      <div style="margin-bottom:1rem;padding:.65rem .85rem;background:var(--bg2);border:1px solid var(--border);border-radius:6px;font-size:11px">
+        <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
+          ${c.code ? `<span style="color:var(--muted)">Code : <strong>${escapeHtml(c.code)}</strong></span>` : ''}
+          ${c.matricule_fiscal ? `<span style="color:var(--muted)">MF : <strong>${escapeHtml(c.matricule_fiscal)}</strong></span>` : ''}
+          ${c.telephone ? `<span style="color:var(--muted)">Tél : <strong>${escapeHtml(c.telephone)}</strong></span>` : ''}
+          ${c.ville ? `<span style="color:var(--muted)">Ville : <strong>${escapeHtml(c.ville)}</strong></span>` : ''}
         </div>
       </div>
-      ${rows ? `<div style="overflow-x:auto">
+      ${rows.length ? `
+      <div class="tw" style="overflow-x:auto">
         <table style="width:100%;border-collapse:collapse">
-          <thead><tr style="background:var(--bg3)">
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">OF</th>
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">PRODUIT</th>
-            <th style="text-align:center;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">QTE</th>
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">STATUT</th>
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">MONTANT HT</th>
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">ECHEANCE</th>
-            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted)">BL</th>
+          <thead><tr style="background:var(--bg3);border-bottom:2px solid var(--border)">
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">N° OF</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">PRODUIT</th>
+            <th style="text-align:center;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">QTÉ</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">STATUT</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">MONTANT HT</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">ÉCHÉANCE</th>
+            <th style="text-align:left;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:6px 8px;color:var(--muted);letter-spacing:1px">BL</th>
           </tr></thead>
           <tbody>${rows}</tbody>
+          <tfoot><tr style="background:var(--bg3);border-top:2px solid var(--border)">
+            <td colspan="4" style="padding:8px;font-size:11px;font-weight:700;color:var(--text);font-family:'IBM Plex Mono',monospace">TOTAL TERMINÉS</td>
+            <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:var(--green)">${fmtM(sm.montant_ht_total)}</td>
+            <td colspan="2"></td>
+          </tr></tfoot>
         </table>
-      </div>` : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:2rem">Aucun OF pour ce client</div>'}
-    </div>`;
+      </div>` : '<div style="color:var(--muted);font-size:12px;text-align:center;padding:3rem">Aucun OF pour ce client</div>'}`;
+  } catch(e) { toast('Erreur relevé: ' + e.message, 'err'); }
+}
 
-    // Show in a simple overlay-style alert using the expand area
-    const nom = s.client?.nom || 'Client';
-    const w = window.open('', '_blank', 'width=820,height=600,scrollbars=yes');
-    if (w) {
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
-        <title>Releve — ${nom}</title>
-        <style>body{font-family:system-ui,sans-serif;background:#0f0f0f;color:#e5e5e5;margin:0;padding:1rem}
-        table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #2a2a2a}
-        </style></head><body>
-        <h2 style="font-family:monospace;font-size:14px;letter-spacing:2px;color:#d42b2b">RELEVE DE COMPTE — ${nom}</h2>
-        <p style="font-size:11px;color:#6b7280">Code: ${s.client?.code||'—'} | MF: ${s.client?.matricule_fiscal||'—'} | ${s.client?.telephone||''}</p>
-        ${html}</body></html>`);
-      w.document.close();
-    } else {
-      toast(t('msg.popup_blocked'), 'err');
-    }
-  } catch(e) { toast('Erreur releve: ' + e.message, 'err'); }
+function closeClientStatement() {
+  const panel = document.getElementById('client-statement-panel');
+  if (panel) panel.style.display = 'none';
+  _cspData = null;
+}
+
+function printClientStatement() {
+  if (!_cspData) return;
+  const s  = _cspData;
+  const sm = s.summary || {};
+  const c  = s.client  || {};
+  const fmtM = v => parseFloat(v||0).toLocaleString('fr-TN',{minimumFractionDigits:3,maximumFractionDigits:3})+' TND';
+  const fmtD = d => d ? String(d).slice(0,10) : '—';
+  const rows = (s.ofs||[]).map(o => `<tr><td>${o.numero||'—'}</td><td>${escapeHtml(o.produit_nom||'—')}</td>
+    <td>${o.quantite||'—'}</td><td>${o.statut||'—'}</td>
+    <td>${fmtM(o.montant_ht)}</td><td>${fmtD(o.date_echeance)}</td><td>${o.bl_numero||'—'}</td></tr>`).join('');
+  const w = window.open('','_blank','width=900,height=700,scrollbars=yes');
+  if (!w) { toast('Popup bloquée par le navigateur', 'err'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relevé — ${escapeHtml(c.nom||'')}</title>
+    <style>body{font-family:'Courier New',monospace;background:#fff;color:#111;margin:2rem}
+    h1{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#d42b2b}
+    table{width:100%;border-collapse:collapse;font-size:11px;margin-top:1rem}
+    th{background:#f0f0f0;border:1px solid #ccc;padding:5px 8px;text-align:left}
+    td{border:1px solid #ddd;padding:5px 8px}tfoot td{font-weight:700;background:#f9f9f9}
+    .meta{font-size:11px;color:#555;margin:.25rem 0}</style></head><body>
+    <h1>Relevé de compte — ${escapeHtml(c.nom||'')}</h1>
+    <p class="meta">Code: ${c.code||'—'} | MF: ${c.matricule_fiscal||'—'} | Tél: ${c.telephone||'—'}</p>
+    <p class="meta">Total OFs: ${sm.total_ofs||0} | Terminés: ${sm.total_completed||0} | En cours: ${sm.total_in_progress||0}</p>
+    <table><thead><tr><th>N° OF</th><th>Produit</th><th>Qté</th><th>Statut</th><th>Montant HT</th><th>Échéance</th><th>BL</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="4"><strong>TOTAL TERMINÉS</strong></td><td><strong>${fmtM(sm.montant_ht_total)}</strong></td><td colspan="2"></td></tr></tfoot>
+    </table><script>window.print();<\/script></body></html>`);
+  w.document.close();
 }
 
 // ── Page Loader ────────────────────────────────────────────
