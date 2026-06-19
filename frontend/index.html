@@ -25,11 +25,11 @@ body::before{
 
 /* ── Card ──────────────────────────────────────────────────── */
 .card{
-  width:360px;position:relative;
+  width:420px;position:relative;
   background:rgba(14,15,19,0.90);
   border:1px solid rgba(184,150,106,0.18);
-  border-radius:20px;
-  padding:2rem 1.75rem 1.75rem;
+  border-radius:24px;
+  padding:2.5rem 2.25rem 2rem;
   box-shadow:0 40px 80px rgba(0,0,0,0.65),0 0 0 1px rgba(255,255,255,0.04) inset;
   backdrop-filter:blur(24px);
   overflow:hidden;
@@ -51,9 +51,9 @@ body::before{
 /* ── Logo ──────────────────────────────────────────────────── */
 .logo{text-align:center;margin-bottom:1.5rem;position:relative;z-index:1}
 .logo-wrap{
-  width:280px;height:84px;margin:0 auto;
+  width:340px;height:104px;margin:0 auto;
   display:flex;align-items:center;justify-content:center;
-  border-radius:10px;
+  border-radius:16px;
   overflow:hidden;
   animation:float 5s ease-in-out infinite;
   position:relative;
@@ -74,9 +74,9 @@ body::before{
   color:var(--muted);text-transform:uppercase;text-align:center;
   margin-bottom:1.1rem;position:relative;z-index:1;
 }
-.pin-dots{display:flex;justify-content:center;gap:.9rem;margin-bottom:1.5rem;position:relative;z-index:1}
+.pin-dots{display:flex;justify-content:center;gap:1.1rem;margin-bottom:1.6rem;position:relative;z-index:1}
 .pin-dot{
-  width:13px;height:13px;border-radius:50%;
+  width:15px;height:15px;border-radius:50%;
   border:1.5px solid rgba(255,255,255,0.1);
   background:transparent;transition:all .22s cubic-bezier(.34,1.56,.64,1);
 }
@@ -87,12 +87,12 @@ body::before{
 }
 
 /* ── Numpad ────────────────────────────────────────────────── */
-.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:.5rem 0;position:relative;z-index:1}
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;margin:.5rem 0;position:relative;z-index:1}
 .key{
   background:rgba(255,255,255,0.04);
   border:1px solid rgba(255,255,255,0.07);
-  border-radius:12px;padding:.95rem .5rem;
-  font-family:'Bebas Neue',sans-serif;font-size:22px;
+  border-radius:14px;padding:1.1rem .5rem;
+  font-family:'Bebas Neue',sans-serif;font-size:26px;
   color:rgba(255,255,255,0.8);
   cursor:pointer;text-align:center;
   transition:background .12s,border-color .12s,transform .1s,box-shadow .12s;
@@ -116,8 +116,8 @@ body::before{
   background:rgba(44,51,71,0.5);
   color:rgba(255,255,255,0.3);
   border:1px solid rgba(255,255,255,0.06);
-  padding:.9rem 0;
-  font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:3px;
+  padding:1.05rem 0;
+  font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:3px;
   text-transform:uppercase;cursor:pointer;border-radius:11px;
   margin-top:.85rem;transition:all .22s;font-weight:600;
   position:relative;z-index:1;
