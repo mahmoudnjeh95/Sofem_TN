@@ -252,6 +252,35 @@ async function loadAnalyticsProduction() {
       }
     }
 
+    // Price history table
+    if ($('anp-prix')) {
+      const ph = d.price_history || [];
+      if (!ph.length) {
+        $('anp-prix').innerHTML = `<tr><td colspan="8" class="empty">Aucune donnée de prix disponible</td></tr>`;
+      } else {
+        const fmt3 = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        $('anp-prix').innerHTML = ph.map(p => {
+          const moy  = parseFloat(p.prix_moyen || 0);
+          const last = parseFloat(p.dernier_prix || 0);
+          const trend = last > moy * 1.02
+            ? `<span style="color:var(--red);font-size:16px;font-weight:700">↑</span>`
+            : last < moy * 0.98
+            ? `<span style="color:var(--green);font-size:16px;font-weight:700">↓</span>`
+            : `<span style="color:var(--muted);font-size:16px">→</span>`;
+          return `<tr>
+            <td style="font-weight:500">${p.nom || '—'}</td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${p.code || '—'}</td>
+            <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${p.nb_ofs}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--green)">${fmt3(p.prix_min)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(moy)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--red)">${fmt3(p.prix_max)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600">${fmt3(last)}</td>
+            <td style="text-align:center">${trend}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
   } catch(e) { toast('Erreur analytics production: '+e.message,'err'); }
 }
 
