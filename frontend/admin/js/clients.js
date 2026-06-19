@@ -496,8 +496,15 @@ async function showClientStatement(cid) {
   try {
     const s = await api(`/api/clients/${cid}/statement`);
     _cspData = s;
-    const sm = s.summary || {};
-    const c  = s.client  || {};
+    const c    = s.client || {};
+    const ofs  = s.ofs    || [];
+    const done = ofs.filter(o => o.statut === 'COMPLETED');
+    const sm   = {
+      total_ofs:          ofs.length,
+      total_completed:    done.length,
+      total_in_progress:  ofs.filter(o => o.statut === 'IN_PROGRESS').length,
+      montant_ht_total:   done.reduce((acc, o) => acc + parseFloat(o.montant_ht || 0), 0),
+    };
 
     document.getElementById('csp-title').textContent = c.nom || 'Client';
 
