@@ -9,14 +9,14 @@
 <style>
 :root{--navy:#2C3347;--navy-d:#1E2538;--gold:#B8966A;--gold-d:#9A7A52;--bg:#0E0F11;--bg2:#14161A;--bg3:#1C1F25;--border:rgba(255,255,255,0.07);--text:#E8E9EB;--muted:#6B7280;--green:#22C55E}
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2rem;background-image:url('/images/login-bg.jpg');background-size:cover;background-position:center;background-attachment:fixed}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2rem;background-image:url('/images/background_login_image.avif');background-size:cover;background-position:center;background-attachment:fixed}
 body::before{content:'';position:fixed;inset:0;background:linear-gradient(135deg, rgba(14,15,17,0.92) 0%, rgba(20,22,26,0.95) 50%, rgba(28,31,37,0.92) 100%);pointer-events:none;backdrop-filter:blur(2px)}
 
 .card{background:rgba(20,22,26,0.88);border:1px solid rgba(184,150,106,0.35);border-radius:20px;padding:2.5rem;width:360px;position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(10px)}
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg, var(--navy) 0%, var(--gold) 50%, var(--navy) 100%)}
 
 .logo{text-align:center;margin-bottom:2rem}
-.logo-image{width:240px;height:72px;margin:0 auto 0.75rem;display:block;background-image:url('/images/transparent-MIZEN-logo.png');background-size:130%;background-position:50% 52%;background-repeat:no-repeat;animation:logoFloat 3s ease-in-out infinite}
+.logo-image{width:240px;height:72px;margin:0 auto 0.75rem;display:block;background-image:url('/images/login_logo.jpg');background-size:contain;background-position:center;background-repeat:no-repeat;animation:logoFloat 3s ease-in-out infinite}
 @keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .logo-sub{font-size:9px;letter-spacing:2px;color:var(--gold);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:0.25rem;font-weight:500}
 

@@ -32,11 +32,13 @@ class DataTable {
     this._search     = '';
     this._vis        = {};          // { colKey: bool }
     this._colFilters = {};          // { colKey: string } — per-column filter values
+    this._colWidths  = {};          // { colKey: '120px' } — user-resized widths
 
     this.el = document.getElementById(containerId);
     if (!this.el) { console.warn(`[DataTable] Container #${containerId} not found`); return; }
 
     this._loadColPrefs();
+    this._loadColWidths();
     this._buildUI();
   }
 
@@ -107,6 +109,17 @@ class DataTable {
   _saveColPrefs() {
     if (!this.o.storageKey) return;
     localStorage.setItem('dt_vis_' + this.o.storageKey, JSON.stringify(this._vis));
+  }
+
+  _loadColWidths() {
+    if (!this.o.storageKey) return;
+    const saved = JSON.parse(localStorage.getItem('dt_w_' + this.o.storageKey) || '{}');
+    this._colWidths = saved;
+  }
+
+  _saveColWidths() {
+    if (!this.o.storageKey) return;
+    localStorage.setItem('dt_w_' + this.o.storageKey, JSON.stringify(this._colWidths));
   }
 
   // ── Build DOM structure ───────────────────────────────────────────────────
@@ -364,6 +377,60 @@ class DataTable {
 
     // Column filter row
     if (this.o.columnFilters) this._renderFilterRow(cols);
+
+    this._bindResizeHandles();
+  }
+
+  // ── Column Resize Handles ─────────────────────────────────────────────────
+
+  _bindResizeHandles() {
+    const tr = document.getElementById(`${this.cid}-head`);
+    if (!tr) return;
+
+    tr.querySelectorAll('.dt-resize-handle').forEach(h => h.remove());
+
+    tr.querySelectorAll('th.dt-th[data-key]').forEach(th => {
+      const key = th.dataset.key;
+
+      const savedW = this._colWidths[key];
+      if (savedW) {
+        th.style.width    = savedW;
+        th.style.minWidth = savedW;
+      }
+
+      const handle = document.createElement('div');
+      handle.className = 'dt-resize-handle';
+      th.appendChild(handle);
+
+      let startX, startW;
+
+      handle.addEventListener('mousedown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        startX = e.clientX;
+        startW = th.offsetWidth;
+        handle.classList.add('dt-resizing');
+        document.body.style.cursor     = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        const onMove = e => {
+          const w = Math.max(40, startW + (e.clientX - startX));
+          th.style.width    = w + 'px';
+          th.style.minWidth = w + 'px';
+          this._colWidths[key] = w + 'px';
+        };
+        const onUp = () => {
+          handle.classList.remove('dt-resizing');
+          document.body.style.cursor     = '';
+          document.body.style.userSelect = '';
+          this._saveColWidths();
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup',   onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup',   onUp);
+      });
+    });
   }
 
   _renderFilterRow(cols) {

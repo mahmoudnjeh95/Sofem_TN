@@ -243,6 +243,24 @@
   border-bottom: 2px solid var(--border, #e5e7eb);
   white-space: nowrap;
   user-select: none;
+  position: relative;
+}
+
+/* ─── Column Resize Handle ───────────────────────────────────────────────── */
+.dt-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 5;
+  border-right: 2px solid transparent;
+  transition: border-color .15s;
+}
+.dt-resize-handle:hover,
+.dt-resize-handle.dt-resizing {
+  border-right-color: var(--primary, #2E7CB8);
 }
 [data-theme="dark"] .dt-th {
   background: var(--bg2, #111827);
