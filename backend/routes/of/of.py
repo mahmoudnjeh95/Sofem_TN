@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
 
@@ -1394,7 +1394,7 @@ def _migrate_of_docs(db):
     """)
 
 @router.get("/{of_id}/documents",
-            dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
+            dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
 def list_of_documents(of_id: int, db=Depends(get_db)):
     _migrate_of_docs(db)
     return serialize(q(db, """
@@ -1403,7 +1403,7 @@ def list_of_documents(of_id: int, db=Depends(get_db)):
     """, (of_id,)))
 
 @router.post("/{of_id}/documents", status_code=201,
-             dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER"]))])
+             dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER"]))])
 def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
                        user=Depends(get_current_user)):
     _migrate_of_docs(db)
@@ -1422,7 +1422,7 @@ def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
     return {"id": fid, "message": "Document ajouté"}
 
 @router.get("/{of_id}/documents/{doc_id}/download",
-            dependencies=[Depends(require_any_role(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
+            dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
 def download_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
     _migrate_of_docs(db)
     row = q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True)
@@ -1435,7 +1435,7 @@ def download_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
                     headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
 
 @router.delete("/{of_id}/documents/{doc_id}",
-               dependencies=[Depends(require_any_role(["ADMIN","MANAGER"]))])
+               dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER"]))])
 def delete_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
     _migrate_of_docs(db)
     if not q(db, "SELECT id FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True):
