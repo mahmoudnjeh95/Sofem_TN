@@ -51,14 +51,15 @@ body::before{
 .logo{text-align:center;margin-bottom:1.5rem;position:relative;z-index:1}
 .logo-wrap{
   width:340px;height:104px;margin:0 auto;
-  display:flex;align-items:center;justify-content:center;
   border-radius:16px;
-  overflow:hidden;
+  background-image:url('/images/login_logo.jpg');
+  background-size:contain;
+  background-position:center;
+  background-repeat:no-repeat;
+  background-color:#fff;
   animation:float 5s ease-in-out infinite;
-  position:relative;
 }
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-.logo-img{width:100%;height:100%;object-fit:contain;object-position:center;border-radius:16px}
 
 /* ── Separator ─────────────────────────────────────────────── */
 .sep{
@@ -150,9 +151,7 @@ body::before{
 
 <div class="card">
   <div class="logo">
-    <div class="logo-wrap">
-      <img class="logo-img" src="/images/login_logo.jpg" alt="MIZEN SUITE">
-    </div>
+    <div class="logo-wrap" role="img" aria-label="MIZEN SUITE"></div>
   </div>
 
   <div class="sep"></div>
