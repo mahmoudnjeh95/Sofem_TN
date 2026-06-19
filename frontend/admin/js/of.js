@@ -985,11 +985,22 @@ async function openOFDetail(ofId) {
     $('ofd-subtitle').textContent =
       `${of.produit_nom} · ${of.quantite} pcs · ${of.atelier||''}`;
 
+    // 6-cell info band: 2 rows × 3 cols
+    const prioClr = { URGENT:'var(--red)', HIGH:'#f59e0b', NORMAL:'var(--muted)', LOW:'var(--muted)' };
+    const sBadgeHtml = s => {
+      const mp = { DRAFT:'b-draft',APPROVED:'b-approved',IN_PROGRESS:'b-inprogress',COMPLETED:'b-completed',CANCELLED:'b-cancelled' };
+      return `<span class="badge ${mp[s]||'b-draft'}" style="font-size:9px">${s}</span>`;
+    };
+    const blBadge = of.bl_statut
+      ? `<span class="badge b-draft" style="font-size:9px">${of.bl_statut}</span>`
+      : '<span style="color:var(--muted)">—</span>';
     const cells = [
-      ['CLIENT',       of.client_nom  || '—'],
-      ['CHEF ATELIER', of.chef_projet_nom || '—'],
-      ['ÉCHÉANCE',     of.date_echeance || '—'],
-      ['STATUT',       of.statut],
+      ['CLIENT',       escapeHtml(of.client_nom || '—')],
+      ['CHEF ATELIER', escapeHtml(of.chef_projet_nom || '—')],
+      ['STATUT',       sBadgeHtml(of.statut)],
+      ['PRIORITÉ',     `<span style="color:${prioClr[of.priorite]||'var(--muted)'};font-weight:700">${of.priorite||'—'}</span>`],
+      ['ÉCHÉANCE',     escapeHtml(of.date_echeance || '—')],
+      ['BON LIVRAISON',blBadge],
     ];
     $('ofd-info').innerHTML = cells.map(([lbl, val]) => `
       <div class="ofd-info-cell">
@@ -997,15 +1008,71 @@ async function openOFDetail(ofId) {
         <div class="ofd-info-value">${val}</div>
       </div>`).join('');
 
-    // Show cancel reason if cancelled
-    if (of.statut === 'CANCELLED' && of.cancel_reason) {
-      $('ofd-subtitle').textContent += ` · ✕ Raison: ${of.cancel_reason}`;
-      $('ofd-subtitle').style.color = 'var(--red)';
+    // Progress bar
+    const ops = of.operations || [];
+    const nDone = ops.filter(o => o.statut === 'COMPLETED').length;
+    const nProg = ops.filter(o => o.statut === 'IN_PROGRESS').length;
+    const nTot  = ops.length;
+    if (nTot > 0) {
+      const pctDone = Math.round(nDone / nTot * 100);
+      const pctProg = Math.round(nProg / nTot * 100);
+      $('ofd-progress').innerHTML = `
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <div style="flex:1;height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;display:flex">
+            <div style="width:${pctDone}%;background:var(--green);transition:width .3s"></div>
+            <div style="width:${pctProg}%;background:#f59e0b;transition:width .3s"></div>
+          </div>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);white-space:nowrap">
+            ${nDone}/${nTot} terminées · ${pctDone}%
+          </span>
+        </div>`;
+    } else {
+      $('ofd-progress').innerHTML = `<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Aucune opération définie</span>`;
     }
+
+    // Notes + Sous-traitant band
+    const extraParts = [];
+    if (of.plan_numero) extraParts.push(`<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">📐 Plan : <strong style="color:var(--text)">${escapeHtml(of.plan_numero)}</strong></span>`);
+    if (of.sous_traitant) extraParts.push(`<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">🏭 Sous-traitant : <strong style="color:var(--accent)">${escapeHtml(of.sous_traitant)}</strong>${of.sous_traitant_op?' · '+escapeHtml(of.sous_traitant_op):''}</span>`);
+    if (of.notes) extraParts.push(`<span style="font-size:10px;color:var(--muted)">📝 ${escapeHtml(of.notes)}</span>`);
+    const extraEl = $('ofd-extra');
+    if (extraParts.length) {
+      extraEl.style.display = '';
+      extraEl.innerHTML = `<div style="padding:.5rem 1rem;display:flex;gap:1.5rem;flex-wrap:wrap;background:var(--bg2)">${extraParts.join('')}</div>`;
+    } else {
+      extraEl.style.display = 'none';
+    }
+
+    // Cancel reason
+    if (of.statut === 'CANCELLED' && of.cancel_reason) {
+      $('ofd-subtitle').textContent += ` · ✕ ${of.cancel_reason}`;
+      $('ofd-subtitle').style.color = 'var(--red)';
+    } else {
+      $('ofd-subtitle').style.color = '';
+    }
+
+    // Prev/next nav state
+    _ofdUpdateNav();
 
     ofdTab('ops');
     openModal('m-of-detail');
   } catch(e) { toast(e.message, 'err'); }
+}
+
+function _ofdUpdateNav() {
+  const list = (typeof allOFs !== 'undefined' ? allOFs : []);
+  const idx  = list.findIndex(o => o.id === _ofdOfId);
+  const prev = $('ofd-prev');
+  const next = $('ofd-next');
+  if (prev) prev.style.opacity = idx > 0 ? '1' : '0.3';
+  if (next) next.style.opacity = idx < list.length - 1 ? '1' : '0.3';
+}
+
+function ofdNavigate(dir) {
+  const list = (typeof allOFs !== 'undefined' ? allOFs : []);
+  const idx  = list.findIndex(o => o.id === _ofdOfId);
+  const next = list[idx + dir];
+  if (next) openOFDetail(next.id);
 }
 
 function closeOFDetail() {
@@ -1036,6 +1103,32 @@ function renderOFDetailOps() {
   const stCls = { COMPLETED:'b-completed', IN_PROGRESS:'b-inprogress', PENDING:'b-draft' };
   const stLbl = { COMPLETED:'Terminé', IN_PROGRESS:'En cours', PENDING:'En attente' };
 
+  // Swimlane progress strip
+  const swimEl = $('ofd-ops-swimlane');
+  if (swimEl) {
+    if (ops.length === 0) {
+      swimEl.innerHTML = '';
+    } else {
+      const stColor = { COMPLETED:'var(--green)', IN_PROGRESS:'#f59e0b', PENDING:'var(--border)' };
+      swimEl.innerHTML = `
+        <div style="display:flex;gap:3px;align-items:center">
+          ${ops.map((op, i) => {
+            const clr = stColor[op.statut] || 'var(--border)';
+            const lbl = stLbl[op.statut] || op.statut;
+            return `<div title="${escapeHtml(op.operation_nom)} · ${lbl}" style="flex:1;height:6px;background:${clr};border-radius:2px;min-width:8px;cursor:default"></div>`;
+          }).join('')}
+          <span style="margin-left:.5rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);white-space:nowrap">
+            ${ops.filter(o=>o.statut==='COMPLETED').length}/${ops.length}
+          </span>
+        </div>
+        <div style="display:flex;gap:1rem;margin-top:.35rem">
+          <span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--green)"></span>Terminé</span>
+          <span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#f59e0b"></span>En cours</span>
+          <span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--border)"></span>En attente</span>
+        </div>`;
+    }
+  }
+
   $('ofd-ops-tb').innerHTML = ops.length === 0
     ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem;font-size:11px">— Aucune opération —</td></tr>`
     : ops.map((op, idx) => {
@@ -1043,10 +1136,13 @@ function renderOFDetailOps() {
       const rowBg  = idx % 2 === 0 ? 'background:var(--bg3)' : '';
       const debut  = op.debut ? String(op.debut).slice(0,16).replace('T',' ') : '—';
       const fin    = op.fin   ? String(op.fin).slice(0,16).replace('T',' ')   : '—';
+      const chips  = (op.operateurs_noms||'').split(',').map(n => n.trim()).filter(Boolean)
+        .map(n => `<span style="display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:9px;white-space:nowrap">${escapeHtml(n)}</span>`)
+        .join(' ') || '<span style="color:var(--muted)">—</span>';
       return `<tr style="${rowBg}">
-        <td style="padding:7px 8px;font-weight:600;color:var(--text)">${op.operation_nom}</td>
-        <td style="padding:7px 8px;font-size:10px;color:var(--muted)">${op.operateurs_noms||'—'}</td>
-        <td style="padding:7px 8px;font-size:10px;color:var(--muted)">${op.machine_nom||'—'}</td>
+        <td style="padding:7px 8px;font-weight:600;color:var(--text)">${escapeHtml(op.operation_nom)}</td>
+        <td style="padding:5px 8px"><div style="display:flex;gap:3px;flex-wrap:wrap">${chips}</div></td>
+        <td style="padding:7px 8px;font-size:10px;color:var(--muted)">${escapeHtml(op.machine_nom||'—')}</td>
         <td style="padding:7px 8px;text-align:center">
           <span class="badge ${stCls[op.statut]||'b-draft'}" style="font-size:8px">${stLbl[op.statut]||op.statut}</span>
         </td>
@@ -1101,27 +1197,64 @@ function renderOFDetailCost() {
   const moCost  = parseFloat(of.cout_main_oeuvre || 0);
   const stCost  = parseFloat(of.cout_sous_traitance || 0);
   const total   = parseFloat(of.cout_revient || 0);
-  // Always use frozen price snapshot (backend ensures it's set on first view)
   const pv      = parseFloat(of.produit_prix_snapshot || 0) * parseInt(of.quantite || 1);
   const marge   = pv > 0 ? (pv - total) : null;
+  const margeOk = marge !== null && marge >= 0;
 
-  const row = (lbl, val, highlight=false) =>
+  const row = (lbl, val, highlight=false, valColor='') =>
     `<div style="display:flex;justify-content:space-between;align-items:center;
-      padding:.6rem 1rem;border-bottom:1px solid var(--border);
-      ${highlight?'background:var(--bg3);border-radius:4px;':''}">
-      <span style="font-size:12px;${highlight?'font-weight:700;color:var(--text)':'color:var(--muted)'}">${lbl}</span>
+      padding:.55rem 1rem;border-bottom:1px solid var(--border);
+      ${highlight?'background:var(--bg3);':''}">
+      <span style="font-size:11px;${highlight?'font-weight:700;color:var(--text)':'color:var(--muted)'}">${lbl}</span>
       <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;
-        color:${highlight?'var(--red)':'var(--text)'};font-size:${highlight?'14':'12'}px">${val}</span>
+        color:${valColor||( highlight?'var(--red)':'var(--text)')};font-size:${highlight?'13':'12'}px">${val}</span>
     </div>`;
 
+  // Stacked bar
+  let barHtml = '';
+  if (total > 0) {
+    const moP  = Math.round(moCost  / total * 100);
+    const matP = Math.round(matCost / total * 100);
+    const stP  = Math.round(stCost  / total * 100);
+    barHtml = `
+      <div style="margin-bottom:1.25rem">
+        <div style="height:14px;border-radius:6px;overflow:hidden;display:flex;gap:1px;background:var(--bg3)">
+          ${moP  > 0 ? `<div title="Main d'œuvre ${moP}%"  style="width:${moP}%;background:var(--accent);min-width:3px"></div>` : ''}
+          ${matP > 0 ? `<div title="Matières ${matP}%"      style="width:${matP}%;background:var(--green);min-width:3px"></div>` : ''}
+          ${stP  > 0 ? `<div title="Sous-traitance ${stP}%" style="width:${stP}%;background:#f59e0b;min-width:3px"></div>` : ''}
+        </div>
+        <div style="display:flex;gap:1.25rem;margin-top:.4rem;flex-wrap:wrap">
+          <span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent)"></span>Main d'œuvre ${moP}%</span>
+          <span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--green)"></span>Matières ${matP}%</span>
+          ${stP > 0 ? `<span style="font-size:9px;color:var(--muted);display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#f59e0b"></span>Sous-traitance ${stP}%</span>` : ''}
+        </div>
+      </div>`;
+  }
+
+  // Sous-traitant detail block
+  let stBlock = '';
+  if (of.sous_traitant) {
+    stBlock = `
+      <div style="margin-top:.75rem;padding:.6rem .85rem;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:6px;font-size:11px">
+        <div style="font-size:9px;color:#f59e0b;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:.3rem">Sous-traitance</div>
+        <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
+          <span style="color:var(--muted)">Fournisseur : <strong style="color:var(--text)">${escapeHtml(of.sous_traitant)}</strong></span>
+          ${of.sous_traitant_op ? `<span style="color:var(--muted)">Opération : <strong style="color:var(--text)">${escapeHtml(of.sous_traitant_op)}</strong></span>` : ''}
+          <span style="color:var(--muted)">Coût : <strong style="color:#f59e0b;font-family:'IBM Plex Mono',monospace">${stCost.toFixed(3)} DT</strong></span>
+        </div>
+      </div>`;
+  }
+
   $('ofd-cost-content').innerHTML = `
-    <div style="max-width:400px;margin:0 auto">
-      ${row('Main d\'œuvre',   moCost.toFixed(3)  + ' DT')}
-      ${row('Matières',        matCost.toFixed(3) + ' DT')}
-      ${row('Sous-traitance',  stCost.toFixed(3)  + ' DT')}
-      ${row('COÛT DE REVIENT', total.toFixed(3)   + ' DT', true)}
-      ${pv > 0 ? row('Prix Vente HT',  pv.toFixed(3) + ' DT') : ''}
-      ${marge !== null ? row('MARGE BRUTE', (marge >= 0 ? '+' : '') + marge.toFixed(3) + ' DT', true) : ''}
+    <div style="max-width:480px;margin:0 auto">
+      ${barHtml}
+      ${row('Main d\'œuvre',   moCost.toFixed(3) + ' DT')}
+      ${row('Matières',        matCost.toFixed(3)+ ' DT')}
+      ${stCost > 0 ? row('Sous-traitance', stCost.toFixed(3) + ' DT') : ''}
+      ${row('COÛT DE REVIENT', total.toFixed(3)  + ' DT', true)}
+      ${pv > 0 ? row('Prix Vente HT', pv.toFixed(3) + ' DT') : ''}
+      ${marge !== null ? row('MARGE BRUTE', (margeOk?'+':'') + marge.toFixed(3) + ' DT', true, margeOk?'var(--green)':'var(--red)') : ''}
+      ${stBlock}
     </div>`;
 }
 

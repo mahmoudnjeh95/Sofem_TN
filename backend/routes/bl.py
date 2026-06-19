@@ -257,7 +257,7 @@ def _get_bl_for_pdf(bl_id: int, db):
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
+        LEFT JOIN users cp ON o.chef_projet_id = cp.id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE bl.id = %s
     """, (bl_id,), fetch_one=True)

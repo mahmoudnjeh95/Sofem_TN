@@ -33,7 +33,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
                bl.numero bl_numero, bl.statut bl_statut, bl.id bl_id
         FROM ordres_fabrication o
         JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN operateurs cp ON cp.id = o.chef_projet_id
+        LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
         LEFT JOIN bons_livraison bl ON bl.of_id = o.id
         WHERE o.id = %s

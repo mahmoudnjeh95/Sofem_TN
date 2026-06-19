@@ -32,7 +32,7 @@ def get_of_full(db, of_id):
                c.telephone client_tel
         FROM ordres_fabrication o
         JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN operateurs cp ON cp.id = o.chef_projet_id
+        LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE o.id = %s
     """, (of_id,), fetch_one=True)
@@ -189,7 +189,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
         FROM ordres_fabrication o
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
-        LEFT JOIN operateurs cp ON cp.id = o.chef_projet_id
+        LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
         LEFT JOIN bons_livraison bl ON bl.of_id = o.id
         WHERE 1=1

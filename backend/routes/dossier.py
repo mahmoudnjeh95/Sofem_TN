@@ -25,7 +25,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
                (cp.prenom||' '||cp.nom) chef_projet_nom\n        FROM ordres_fabrication o
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN clients c ON o.client_id = c.id
-        LEFT JOIN operateurs cp ON o.chef_projet_id = cp.id
+        LEFT JOIN users cp ON o.chef_projet_id = cp.id
         WHERE o.id = %s
     """, (of_id,), fetch_one=True)
     

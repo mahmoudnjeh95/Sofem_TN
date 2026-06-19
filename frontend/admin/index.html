@@ -2343,19 +2343,33 @@
 
 <!-- OF DETAIL MODAL -->
 <div class="overlay" id="m-of-detail">
-  <div class="modal" style="max-width:860px;width:96vw">
-    <div class="modal-h">
-      <div>
-        <div class="modal-title">DÉTAIL OF — <span id="ofd-numero" style="color:var(--red)"></span></div>
-        <div id="ofd-subtitle" style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px"></div>
+  <div class="modal" style="max-width:900px;width:96vw">
+    <div class="modal-h" style="align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
+          <div class="modal-title">DÉTAIL OF — <span id="ofd-numero" style="color:var(--red)"></span></div>
+          <div id="ofd-nav" style="display:flex;gap:4px">
+            <button id="ofd-prev" onclick="ofdNavigate(-1)" title="OF précédent"
+              style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--muted);padding:2px 8px;font-size:13px;cursor:pointer;line-height:1.4">◀</button>
+            <button id="ofd-next" onclick="ofdNavigate(1)"  title="OF suivant"
+              style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--muted);padding:2px 8px;font-size:13px;cursor:pointer;line-height:1.4">▶</button>
+          </div>
+        </div>
+        <div id="ofd-subtitle" style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:3px"></div>
       </div>
       <button class="x" onclick="closeOFDetail()">✕</button>
     </div>
     <div class="modal-b" style="padding:0;max-height:78vh;overflow-y:auto">
 
-      <!-- INFO BAND -->
-      <div id="ofd-info" style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:1px solid var(--border)">
+      <!-- INFO BAND (6 cells) -->
+      <div id="ofd-info" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-bottom:1px solid var(--border)">
       </div>
+
+      <!-- PROGRESS BAR -->
+      <div id="ofd-progress" style="padding:.6rem 1rem;border-bottom:1px solid var(--border);background:var(--bg2)"></div>
+
+      <!-- NOTES / SOUS-TRAITANT BAND -->
+      <div id="ofd-extra" style="display:none;border-bottom:1px solid var(--border)"></div>
 
       <!-- TABS -->
       <div style="display:flex;border-bottom:1px solid var(--border);background:var(--bg2)">
@@ -2366,6 +2380,7 @@
 
       <!-- OPERATIONS TAB -->
       <div id="ofd-pane-ops" style="padding:1rem">
+        <div id="ofd-ops-swimlane" style="margin-bottom:.75rem"></div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead>
             <tr style="border-bottom:2px solid var(--border)">
