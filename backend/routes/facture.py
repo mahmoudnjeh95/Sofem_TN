@@ -387,25 +387,48 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     tva = (ht + fodec) * TVA_RATE
     ttc = ht + fodec + tva + TIMBRE_MONTANT
     cols_p=[15*mm,90*mm,130*mm,165*mm]
-    c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
+    c.setFillColor(LIGHT); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
+    c.setStrokeColor(BORDER); c.setLineWidth(0.6); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=0,stroke=1)
     for i,h in enumerate(["DÉSIGNATION","QTÉ","PRIX UNIT. HT","TOTAL HT"]):
-        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7); c.drawString(cols_p[i]+2*mm,y_cur-3*mm,h)
-    y_cur-=14*mm
-    c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,8*mm,fill=1,stroke=0)
-    c.setFillColor(DARK); c.setFont("Helvetica",8)
-    c.drawString(cols_p[0]+2*mm,y_cur+2.5*mm,f"Fabrication {of.get('produit_nom','—')} — {of.get('numero','—')}")
-    c.drawString(cols_p[1]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
-    c.drawString(cols_p[2]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 0):.3f} TND")
-    c.setFont("Helvetica-Bold",8); c.drawString(cols_p[3]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
+        c.setFillColor(DARK); c.setFont("Helvetica-Bold",7); c.drawString(cols_p[i]+2*mm,y_cur-3*mm,h)
+    # ── item row with word-wrap for long product names ──
+    from reportlab.pdfbase.pdfmetrics import stringWidth as _sw
+    desig = f"Fabrication {of.get('produit_nom','—')} — {of.get('numero','—')}"
+    desig_col_w = 90*mm - 17*mm
+    words = desig.split(); d_lines, cur = [], ''
+    for w in words:
+        t = (cur + ' ' + w).strip()
+        if _sw(t, 'Helvetica', 8) <= desig_col_w: cur = t
+        else:
+            if cur: d_lines.append(cur)
+            cur = w
+    if cur: d_lines.append(cur)
+    d_lines = d_lines or [desig]
+    item_h = max(8*mm, len(d_lines) * 5*mm + 3*mm)
+    y_cur -= 14*mm
+    c.setFillColor(LIGHT); c.rect(15*mm, y_cur, W-30*mm, item_h, fill=1, stroke=0)
+    c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.rect(15*mm, y_cur, W-30*mm, item_h, fill=0, stroke=1)
+    c.setFillColor(DARK); c.setFont("Helvetica", 8)
+    for li, line in enumerate(d_lines):
+        c.drawString(cols_p[0]+2*mm, y_cur + item_h - (li+1)*5*mm + 1*mm, line)
+    oth_y = y_cur + item_h/2 - 1.5*mm
+    c.drawString(cols_p[1]+2*mm, oth_y, str(float(of.get('quantite') or 0)))
+    c.drawString(cols_p[2]+2*mm, oth_y, f"{float(of.get('prix_vente_ht') or 0):.3f} TND")
+    c.setFont("Helvetica-Bold",8); c.drawString(cols_p[3]+2*mm, oth_y, f"{ht:.3f} TND")
+    y_cur -= (item_h - 8*mm)
 
     y_cur-=12*mm; bx=W-85*mm
     tva_label = f"TVA ({round(TVA_RATE*100)}%)"
-    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",RED,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",WHITE,DARK)]:
         rh=9*mm if lbl!="TOTAL TTC" else 11*mm
+        is_ttc = lbl == "TOTAL TTC"
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
-        c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 11)
+        if is_ttc:
+            c.setStrokeColor(DARK); c.setLineWidth(1.2); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=0,stroke=1)
+        else:
+            c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
+        c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if not is_ttc else 11)
         c.drawString(bx+3*mm,y_cur-rh+3*mm,lbl); c.drawRightString(W-17*mm,y_cur-rh+3*mm,val)
-        c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
         y_cur-=rh
 
     # Montant en toutes lettres (FR, dinar(s)/millime(s))
@@ -498,7 +521,7 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
     c.setFillColor(DARK);  c.setFont("Helvetica-Bold",11); c.drawString(15*mm,y+7*mm,"SOFEM")
     c.setFillColor(GRAY);  c.setFont("Helvetica",8); c.drawString(15*mm,y+3*mm,"Route Sidi Salem 2.5KM · Sfax · +216 74 469 181")
     c.setFillColor(GRAY);  c.setFont("Helvetica-Bold",7); c.drawRightString(W-15*mm,y+12*mm,f"{len(ofs)} ORDRES FACTURÉS")
-    c.setFillColor(RED);   c.setFont("Helvetica-Bold",11); c.drawRightString(W-15*mm,y+7*mm,f"TOTAL TTC: {total_ttc:.3f} TND")
+    c.setFillColor(DARK);  c.setFont("Helvetica-Bold",11); c.drawRightString(W-15*mm,y+7*mm,f"TOTAL TTC: {total_ttc:.3f} TND")
 
     y_cur=y-14*mm
     c.setFillColor(RED); c.rect(15*mm,y_cur-0.5*mm,3*mm,5*mm,fill=1,stroke=0)
@@ -546,12 +569,16 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     # Totals
     y_cur-=14*mm; bx=W-85*mm
-    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",RED,WHITE)]:
+    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",WHITE,DARK)]:
         rh=9*mm if lbl!="TOTAL TTC" else 12*mm
+        is_ttc = lbl == "TOTAL TTC"
         c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
-        c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if lbl!="TOTAL TTC" else 12)
+        if is_ttc:
+            c.setStrokeColor(DARK); c.setLineWidth(1.2); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=0,stroke=1)
+        else:
+            c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
+        c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if not is_ttc else 12)
         c.drawString(bx+3*mm,y_cur-rh+3*mm,lbl); c.drawRightString(W-17*mm,y_cur-rh+3*mm,val)
-        c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
         y_cur-=rh
 
     # Montant en toutes lettres (FR, dinar(s)/millime(s)) for grouped invoice
