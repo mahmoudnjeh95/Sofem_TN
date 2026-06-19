@@ -19,8 +19,8 @@
 body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column}
 .topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:58px;position:sticky;top:0;z-index:200}
 .brand{display:flex;align-items:center;gap:.75rem}
-.brand-logo{width:34px;height:34px;background:var(--red);border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:18px;overflow:hidden;position:relative;flex-shrink:0}
-.brand-logo::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,0.05) 4px,rgba(255,255,255,0.05) 8px)}
+.brand-logo{background:transparent;display:flex;align-items:center;flex-shrink:0}
+.brand-logo::before{display:none}
 .brand-name{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:3px}
 .brand-sub{font-size:8px;letter-spacing:2px;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-top:1px}
 .role-badge{background:var(--primary-g);border:1px solid var(--primary);color:var(--primary);font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:2px;padding:3px 8px;border-radius:4px;text-transform:uppercase}
