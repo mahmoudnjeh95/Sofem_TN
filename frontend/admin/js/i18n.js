@@ -178,6 +178,45 @@
       'dt.empty':            'Aucune donnée',
       'dt.inline_saved':     'Modifié',
       'dt.inline_error':     'Erreur',
+
+      // Sidebar nav — keyed by data-p value
+      'nav.p.dashboard':               'Tableau de Bord',
+      'nav.p.operator-dashboard':      'Mon Espace',
+      'nav.p.orders':                  'Ordres de Fabrication',
+      'nav.p.calendar':                'Calendrier',
+      'nav.p.monitor':                 'Monitoring',
+      'nav.p.bl':                      'Bons de Livraison',
+      'nav.p.inventory':               'Inventaire',
+      'nav.p.materials':               'Matériaux',
+      'nav.p.products':                'Produits',
+      'nav.p.clients':                 'Clients',
+      'nav.p.operators':               'Opérateurs',
+      'nav.p.da':                      "Demandes d'Achat",
+      'nav.p.bc':                      'Bons de Commande',
+      'nav.p.br':                      'Bons de Réception',
+      'nav.p.fa':                      'Factures Achat',
+      'nav.p.qualite':                 'Contrôle Qualité',
+      'nav.p.nc':                      'Non-Conformités',
+      'nav.p.machines':                'Machines',
+      'nav.p.maintenance':             'Maintenance',
+      'nav.p.planning':                'Planning',
+      'nav.p.fournisseurs':            'Fournisseurs',
+      'nav.p.tresorerie':              'Trésorerie',
+      'nav.p.reports':                 'Rapports',
+      'nav.p.activity':                'Activité',
+      'nav.p.analytics-alerts':        'Alertes',
+      'nav.p.analytics-business':      'Business',
+      'nav.p.analytics-production':    'Production',
+      'nav.p.analytics-achats':        'Achats & Stock',
+      'nav.p.analytics-operateurs':    'Opérateurs',
+      'nav.p.analytics-qualite':       'Qualité',
+      'nav.p.analytics-materiaux':     'Matériaux',
+      'nav.p.analytics-fournisseurs':  'Fournisseurs',
+      'nav.p.analytics-cashflow':      'Cash Flow',
+      'nav.p.analytics-oee':           'OEE',
+      'nav.p.settings':                'Paramètres',
+      'nav.p.users':                   'Utilisateurs',
+      'nav.p.op-types':                "Types d'Opération",
     },
 
     en: {
@@ -357,6 +396,45 @@
       'dt.empty':            'No data',
       'dt.inline_saved':     'Saved',
       'dt.inline_error':     'Error',
+
+      // Sidebar nav — keyed by data-p value
+      'nav.p.dashboard':               'Dashboard',
+      'nav.p.operator-dashboard':      'My Workspace',
+      'nav.p.orders':                  'Work Orders',
+      'nav.p.calendar':                'Calendar',
+      'nav.p.monitor':                 'Monitoring',
+      'nav.p.bl':                      'Delivery Notes',
+      'nav.p.inventory':               'Inventory',
+      'nav.p.materials':               'Materials',
+      'nav.p.products':                'Products',
+      'nav.p.clients':                 'Customers',
+      'nav.p.operators':               'Operators',
+      'nav.p.da':                      'Purchase Requests',
+      'nav.p.bc':                      'Purchase Orders',
+      'nav.p.br':                      'Goods Receipts',
+      'nav.p.fa':                      'Purchase Invoices',
+      'nav.p.qualite':                 'Quality Control',
+      'nav.p.nc':                      'Non-Conformities',
+      'nav.p.machines':                'Machines',
+      'nav.p.maintenance':             'Maintenance',
+      'nav.p.planning':                'Planning',
+      'nav.p.fournisseurs':            'Suppliers',
+      'nav.p.tresorerie':              'Treasury',
+      'nav.p.reports':                 'Reports',
+      'nav.p.activity':                'Activity',
+      'nav.p.analytics-alerts':        'Alerts',
+      'nav.p.analytics-business':      'Business',
+      'nav.p.analytics-production':    'Production',
+      'nav.p.analytics-achats':        'Purchases & Stock',
+      'nav.p.analytics-operateurs':    'Operators',
+      'nav.p.analytics-qualite':       'Quality',
+      'nav.p.analytics-materiaux':     'Materials',
+      'nav.p.analytics-fournisseurs':  'Suppliers',
+      'nav.p.analytics-cashflow':      'Cash Flow',
+      'nav.p.analytics-oee':           'OEE',
+      'nav.p.settings':                'Settings',
+      'nav.p.users':                   'Users',
+      'nav.p.op-types':                'Operations',
     }
   };
 
@@ -376,5 +454,29 @@
         || key;
   };
 
+  // Apply translations to static DOM elements (sidebar, etc.)
+  function applyI18n() {
+    // Sidebar nav items: keep icon prefix, replace text
+    document.querySelectorAll('.nav-item[data-p]').forEach(function (el) {
+      const key = 'nav.p.' + el.getAttribute('data-p');
+      const lang = window.currentLang();
+      const tr = TRANSLATIONS[lang] && TRANSLATIONS[lang][key];
+      if (!tr) return;
+      // Icon is everything up to (and including) the first space
+      const text = el.textContent;
+      const spaceIdx = text.indexOf(' ');
+      const icon = spaceIdx >= 0 ? text.slice(0, spaceIdx + 1) : '';
+      el.textContent = icon + tr;
+    });
+
+    // Section headers that have data-i18n attribute
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      const tr = window.t(el.getAttribute('data-i18n'));
+      if (tr) el.textContent = tr;
+    });
+  }
+
   document.documentElement.setAttribute('lang', window.currentLang());
+  document.addEventListener('DOMContentLoaded', applyI18n);
+  window.applyI18n = applyI18n;
 })();
