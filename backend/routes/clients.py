@@ -177,43 +177,6 @@ def deactivate_client(cid: int, data: DeactivateRequest,
     return {"message": f"Client {client.get('code')} désactivé"}
 
 
-# ── Statement (relevé de compte) ─────────────────────────────────────────────
-
-@router.get("/{cid}/statement", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
-def get_client_statement(cid: int, db=Depends(get_db)):
-    _migrate(db)
-    client = q(db, "SELECT * FROM clients WHERE id=%s", (cid,), fetch_one=True)
-    if not client:
-        raise HTTPException(404, "Client introuvable")
-
-    ofs = q(db, """
-        SELECT o.id, o.numero, o.statut, o.date_echeance, o.created_at,
-               o.quantite, p.nom produit_nom, p.code produit_code,
-               COALESCE(s.montant_vente_ht, 0) montant_ht,
-               COALESCE(s.marge_pourcentage, 0) marge_pct,
-               bl.numero bl_numero, bl.statut bl_statut,
-               bl.date_livraison
-        FROM ordres_fabrication o
-        JOIN produits p ON p.id = o.produit_id
-        LEFT JOIN of_invoice_snapshot s ON s.of_id = o.id
-        LEFT JOIN bons_livraison bl ON bl.of_id = o.id
-        WHERE o.client_id = %s
-        ORDER BY o.created_at DESC
-    """, (cid,))
-
-    total_ht     = sum(float(r.get("montant_ht") or 0) for r in (ofs or []))
-    total_livres = sum(1 for r in (ofs or []) if r.get("bl_statut") == "LIVRE")
-    total_ofs    = len(ofs or [])
-
-    return serialize({
-        "client":       client,
-        "ofs":          ofs or [],
-        "total_ht":     total_ht,
-        "total_livres": total_livres,
-        "total_ofs":    total_ofs,
-    })
-
-
 # ── Client Statement ──────────────────────────────────────────────────────────
 
 @router.get("/{cid}/statement",

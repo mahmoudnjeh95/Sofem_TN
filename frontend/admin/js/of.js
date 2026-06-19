@@ -22,6 +22,51 @@ function ofEffectivePrix(of) {
   return snap > 0 ? snap : parseFloat(of.produit_prix_actuel || 0);
 }
 
+let _ofHighlightTerm = '';
+
+function fmtNum(n) {
+  const v = parseFloat(n);
+  return isNaN(v) ? String(n || '—') : v.toLocaleString('fr-FR');
+}
+
+function relDate(dateStr) {
+  if (!dateStr) return '—';
+  const d     = new Date(dateStr);
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dMid  = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days  = Math.round((dMid - today) / 86400000);
+  if (days === 0)              return 'aujourd\'hui';
+  if (days === 1)              return 'demain';
+  if (days === -1)             return 'hier';
+  if (days > 1  && days <= 7)  return `dans ${days}j`;
+  if (days < -1 && days >= -7) return `il y a ${-days}j`;
+  return d.toLocaleDateString('fr-FR', { day:'2-digit', month:'short' });
+}
+
+function hlEsc(text) {
+  const s = escapeHtml(text);
+  if (!_ofHighlightTerm) return s;
+  try {
+    const q = escapeHtml(_ofHighlightTerm).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return s.replace(new RegExp(q, 'gi'), m =>
+      `<mark style="background:#fef08a;color:#1a1a1a;border-radius:2px;padding:0 1px">${m}</mark>`);
+  } catch { return s; }
+}
+
+function isOverdue(of) {
+  if (!of.date_echeance) return false;
+  if (['COMPLETED','CANCELLED'].includes(of.statut)) return false;
+  return new Date(of.date_echeance) < new Date();
+}
+
+function deadlineBadge(of) {
+  if (!of.date_echeance || ['COMPLETED','CANCELLED'].includes(of.statut)) return '';
+  const days = Math.ceil((new Date(of.date_echeance) - new Date()) / 86400000);
+  if (days < 0)  return `<span style="font-size:8px;font-weight:700;color:#fff;background:var(--red);border-radius:4px;padding:1px 5px;font-family:'IBM Plex Mono',monospace">🔴 RETARD</span>`;
+  if (days <= 3) return `<span style="font-size:8px;font-weight:700;color:#92400e;background:#fde68a;border-radius:4px;padding:1px 5px;font-family:'IBM Plex Mono',monospace">⚠ J-${days}</span>`;
+  return '';
+}
+
 function orderMetric(label, value, accent = '') {
   return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:.65rem .75rem;min-width:0">
     <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.9px">${label}</div>
@@ -99,10 +144,11 @@ function orderRow(of) {
     DRAFT:'b-draft', APPROVED:'b-approved', IN_PROGRESS:'b-progress',
     COMPLETED:'b-completed', CANCELLED:'b-cancelled'
   };
-  const prioClr = { URGENTE:'var(--red)', HAUTE:'#f59e0b', NORMAL:'var(--muted)' };
-  const echeance = of.date_echeance
-    ? new Date(of.date_echeance).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})
-    : '—';
+  const prioClr  = { URGENTE:'var(--red)', HAUTE:'#f59e0b', NORMAL:'var(--muted)' };
+  const echeance = relDate(of.date_echeance);
+  const overdue  = isOverdue(of);
+  const odBorder = overdue ? 'border-left:3px solid var(--red);' : '';
+  const dlBadge  = deadlineBadge(of);
   const created = of.created_at
     ? new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'})
     : '—';
@@ -111,12 +157,12 @@ function orderRow(of) {
   const prodNomSafe  = escapeHtml(of.produit_nom || '');
   return `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;
     background:var(--bg2);border:1px solid var(--border);border-radius:6px;
-    font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
+    font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap;${odBorder}">
     <input type="checkbox" class="of-select-cb" data-id="${of.id}" style="flex-shrink:0">
-    <span class="of-num" style="font-size:11px;min-width:90px" onclick="openOFDetail(${of.id})">${escapeHtml(of.numero||'—')}</span>
-    <span class="ilink" style="flex:1;min-width:120px;font-weight:600" onclick="navigate('products')" title="Voir produit">${escapeHtml(of.produit_nom||'—')}</span>
-    <span class="ilink" style="min-width:110px;color:var(--muted);font-size:10px" onclick="navigate('clients')" title="Voir client">${escapeHtml(of.client_nom||'—')}</span>
-    <span style="min-width:28px;text-align:right;color:var(--text)">${of.quantite||'—'}</span>
+    <span class="of-num" style="font-size:11px;min-width:90px" onclick="openOFDetail(${of.id})">${hlEsc(of.numero||'—')}</span>
+    <span class="ilink" style="flex:1;min-width:120px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" onclick="navigate('products')" title="${escapeHtml(of.produit_nom||'')}">${hlEsc(of.produit_nom||'—')}</span>
+    <span class="ilink" style="min-width:110px;color:var(--muted);font-size:10px" onclick="navigate('clients')" title="${escapeHtml(of.client_nom||'')}">${hlEsc(of.client_nom||'—')}</span>
+    <span style="min-width:28px;text-align:right;color:var(--text)">${fmtNum(of.quantite)}</span>
     <span style="color:${prioClr[of.priorite]||'var(--muted)'};font-size:9px;min-width:50px">${of.priorite||'—'}</span>
     ${['COMPLETED','CANCELLED'].includes(of.statut)
       ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${_OF_STATUS_LABELS[of.statut]||of.statut}</span>`
@@ -126,7 +172,8 @@ function orderRow(of) {
            ${_ofStatusOptions(of.statut)}
          </select>`}
     <span style="color:var(--muted);font-size:10px;min-width:80px">Créé: ${created}</span>
-    <span style="color:var(--text);font-size:10px;min-width:80px;font-weight:600">Éch: ${echeance}</span>
+    ${dlBadge}
+    <span style="color:${overdue ? 'var(--red)' : 'var(--text)'};font-size:10px;min-width:80px;font-weight:600">Éch: ${echeance}</span>
     <div style="margin-left:auto;display:flex;gap:3px">
       ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED'
         ? `<button class="fbtn" style="padding:2px 6px" onclick="advanceOFSafe(${of.id},'${ofStatutSafe}')" title="Avancer">▶</button>`:''}
@@ -158,9 +205,12 @@ function orderCard(of) {
   const ofNumeroSafe = escapeHtml(of.numero || '');
   const ofStatutSafe = escapeHtml(of.statut || '');
   const cancelled = of.statut === 'CANCELLED';
-  const rowStyle = cancelled
+  const overdue   = isOverdue(of);
+  const rowStyle  = cancelled
     ? 'opacity:.62;border-color:rgba(212,43,43,.4);background:linear-gradient(180deg, rgba(212,43,43,.06), rgba(212,43,43,.02))'
-    : '';
+    : overdue
+      ? 'border-left:4px solid var(--red);background:linear-gradient(180deg, rgba(212,43,43,.04), rgba(212,43,43,.01))'
+      : '';
   const operationsCount = Array.isArray(of.operations)
     ? of.operations.length
     : Number(of.operations_count ?? of.operations ?? 0) || 0;
@@ -172,27 +222,28 @@ function orderCard(of) {
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-width:0">
             <input type="checkbox" class="of-chk" value="${of.id}" ${of.statut!=='COMPLETED'?'disabled':''} style="transform:scale(1.2);accent-color:var(--red);margin-top:2px">
-            <span class="of-num" style="cursor:pointer;font-size:22px;letter-spacing:.4px;font-weight:900;line-height:1" onclick="openOFDetail(${of.id})" title="Voir détail">${escapeHtml(of.numero)}</span>
+            <span class="of-num" style="cursor:pointer;font-size:22px;letter-spacing:.4px;font-weight:900;line-height:1" onclick="openOFDetail(${of.id})" title="Voir détail">${hlEsc(of.numero)}</span>
           </div>
           <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ordre de fabrication</div>
           ${pBadge(of.priorite)}
           ${sBadge(of.statut)}
           ${blBadge}
           ${blStatut}
+          ${deadlineBadge(of)}
         </div>
 
-        <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)">${escapeHtml(of.produit_nom || '—')}</div>
+        <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)" title="${escapeHtml(of.produit_nom || '')}">${hlEsc(of.produit_nom || '—')}</div>
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
-          <span>Client: ${escapeHtml(of.client_nom || '—')}</span>
-          <span>Chef: ${escapeHtml(of.chef_projet_nom || '—')}</span>
+          <span title="${escapeHtml(of.client_nom || '')}">Client: ${hlEsc(of.client_nom || '—')}</span>
+          <span title="${escapeHtml(of.chef_projet_nom || '')}">Chef: ${hlEsc(of.chef_projet_nom || '—')}</span>
           ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span>` : ''}
-          <span style="font-weight:800;color:var(--text)">Échéance: ${escapeHtml((of.date_echeance || '—').toString())}</span>
+          <span style="font-weight:800;color:${overdue ? 'var(--red)' : 'var(--text)'}">Échéance: ${relDate(of.date_echeance)}</span>
         </div>
 
         ${cancelled ? `<div style="margin-top:.55rem;font-size:10px;color:var(--red);font-family:'IBM Plex Mono',monospace" title="${escapeHtml(of.cancel_reason || '')}">✕ Annulé${of.cancel_reason ? ` · ${escapeHtml(of.cancel_reason)}` : ''}</div>` : ''}
 
         <div style="margin-top:.95rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.7rem">
-          ${orderMetric('Qté', `<span style="font-size:18px">${escapeHtml(of.quantite)}</span>`)}
+          ${orderMetric('Qté', `<span style="font-size:18px">${fmtNum(of.quantite)}</span>`)}
           ${orderMetric('Opérations', `
             <div style="display:flex;align-items:baseline;gap:.35rem;flex-wrap:wrap">
               <span style="font-size:18px">${operationsCount}</span>
@@ -274,6 +325,7 @@ function updateFilterBadges() {
 window.addEventListener('DOMContentLoaded', initClientFilter);
 
 function renderOrders(ofs) {
+  _ofHighlightTerm = ($('search-of')?.value || '').toLowerCase().trim();
   $('search-count').textContent = `${ofs.length} ordre(s)`;
   $('orders-tb').innerHTML = ofs.length === 0
     ? `<div style="padding:1.2rem;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center">Aucun OF trouvé</div>`

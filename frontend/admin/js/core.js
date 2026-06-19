@@ -508,6 +508,13 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const sc = document.getElementById('shortcuts-overlay');
+      if (sc && sc.style.display !== 'none') { sc.style.display = 'none'; return; }
+      const open = [...document.querySelectorAll('.overlay.open')];
+      if (open.length) { open[open.length - 1].classList.remove('open'); return; }
+      return;
+    }
     // Shift+/ = ? on most keyboards
     if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
       const active = document.activeElement;
