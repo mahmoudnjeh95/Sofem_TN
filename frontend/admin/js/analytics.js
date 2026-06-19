@@ -268,9 +268,8 @@ async function loadAnalyticsProduction() {
             ? `<span style="color:var(--green);font-size:16px;font-weight:700">↓</span>`
             : `<span style="color:var(--muted);font-size:16px">→</span>`;
           const nomSafe = encodeURIComponent(p.nom || '');
-          return `<tr style="cursor:pointer" onclick="loadPriceChart('${nomSafe}')"
-            onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
-            <td style="font-weight:500">${p.nom || '—'} <span style="font-size:9px;color:var(--accent);font-family:'IBM Plex Mono',monospace">→ graphe</span></td>
+          return `<tr>
+            <td style="font-weight:500">${p.nom || '—'}</td>
             <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${p.code || '—'}</td>
             <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${p.nb_ofs}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--green)">${fmt3(p.prix_min)}</td>
@@ -278,16 +277,17 @@ async function loadAnalyticsProduction() {
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--red)">${fmt3(p.prix_max)}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600">${fmt3(last)}</td>
             <td style="text-align:center">${trend}</td>
+            <td style="text-align:center">
+              <button onclick="loadPriceChart('${nomSafe}')" title="Voir l'évolution du prix"
+                style="background:none;border:1px solid var(--border);border-radius:4px;
+                  cursor:pointer;font-size:14px;padding:2px 6px;color:var(--accent);
+                  transition:border-color .15s"
+                onmouseover="this.style.borderColor='var(--accent)'"
+                onmouseout="this.style.borderColor='var(--border)'">📊</button>
+            </td>
           </tr>`;
         }).join('');
 
-        // Wire up row clicks after render
-        document.querySelectorAll('#anp-prix tr[onclick]').forEach(tr => {
-          tr.addEventListener('click', function () {
-            document.querySelectorAll('#anp-prix tr').forEach(r => r.style.outline = '');
-            this.style.outline = '2px solid var(--accent)';
-          });
-        });
       }
     }
 

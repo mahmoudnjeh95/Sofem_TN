@@ -1288,7 +1288,7 @@ def analytics_alerts(db=Depends(get_db)):
     try:
         ncs = q(db, """
             SELECT nc_numero, severite, type_defaut,
-                   CAST(CURRENT_DATE - created_at::date AS INTEGER) age_jours
+                   CAST(CURRENT_DATE - COALESCE(date_detection, date_resolution, NOW())::date AS INTEGER) age_jours
             FROM non_conformites
             WHERE resultat IS NULL AND severite IN ('CRITIQUE','MAJEURE')
             ORDER BY CASE severite WHEN 'CRITIQUE' THEN 1 ELSE 2 END, age_jours DESC
