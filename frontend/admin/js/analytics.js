@@ -278,7 +278,7 @@ async function loadAnalyticsProduction() {
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600">${fmt3(last)}</td>
             <td style="text-align:center">${trend}</td>
             <td style="text-align:center">
-              <button onclick="loadPriceChart('${nomSafe}')" title="Voir l'évolution du prix"
+              <button onclick="loadPriceChart('${nomSafe}', this)" data-chart-btn title="Voir l'évolution du prix"
                 style="background:none;border:1px solid var(--border);border-radius:4px;
                   cursor:pointer;font-size:14px;padding:2px 6px;color:var(--accent);
                   transition:border-color .15s"
@@ -296,27 +296,51 @@ async function loadAnalyticsProduction() {
 
 let _prixChart = null;
 
-async function loadPriceChart(nomEncoded) {
+async function loadPriceChart(nomEncoded, btn) {
   const nom = decodeURIComponent(nomEncoded);
-  const wrap  = document.getElementById('anp-prix-chart-wrap');
-  const title = document.getElementById('anp-prix-chart-title');
-  const canvas = document.getElementById('anp-prix-chart');
-  if (!wrap || !canvas) return;
+  const tr  = btn.closest('tr');
 
-  wrap.style.display = 'block';
-  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  if (title) title.textContent = nom.toUpperCase();
+  // Toggle off if already open for this product
+  const existing = tr.nextElementSibling;
+  if (existing && existing.dataset.priceChart === nomEncoded) {
+    existing.remove();
+    if (_prixChart) { _prixChart.destroy(); _prixChart = null; }
+    btn.innerHTML = '📊';
+    return;
+  }
+
+  // Close any other open chart first
+  document.querySelectorAll('tr[data-price-chart]').forEach(r => r.remove());
+  if (_prixChart) { _prixChart.destroy(); _prixChart = null; }
+  document.querySelectorAll('#anp-prix button[data-chart-btn]').forEach(b => b.innerHTML = '📊');
+
+  // Insert expand row directly after this row
+  const canvasId = 'prix-canvas-' + Date.now();
+  const expandTr = document.createElement('tr');
+  expandTr.dataset.priceChart = nomEncoded;
+  expandTr.innerHTML = `<td colspan="9" style="padding:0;background:var(--bg2);border-bottom:2px solid var(--accent)">
+    <div style="padding:.75rem 1.25rem 1.25rem">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);
+        text-transform:uppercase;letter-spacing:1px;margin-bottom:.5rem">
+        Évolution du prix · ${nom}
+      </div>
+      <div style="height:190px;position:relative" id="${canvasId}-wrap">
+        <canvas id="${canvasId}"></canvas>
+      </div>
+    </div>
+  </td>`;
+  tr.after(expandTr);
+  btn.innerHTML = '✕';
+  expandTr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   try {
     const points = await api('/api/analytics/price-history?produit_nom=' + encodeURIComponent(nom));
-    if (!points || !points.length) {
-      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-      wrap.querySelector('div[style*="height:220px"]').innerHTML =
-        `<div class="empty" style="padding:3rem">Aucun point de prix pour ce produit</div>`;
+    const canvas = document.getElementById(canvasId);
+    if (!points || !points.length || !canvas) {
+      document.getElementById(canvasId + '-wrap').innerHTML =
+        `<div style="padding:2rem;text-align:center;font-size:11px;color:var(--muted)">Aucun point de prix disponible</div>`;
       return;
     }
-
-    if (_prixChart) { _prixChart.destroy(); _prixChart = null; }
 
     const red    = _anCssVar('--red')    || '#d42b2b';
     const green  = _anCssVar('--green')  || '#22c55e';
@@ -338,7 +362,7 @@ async function loadPriceChart(nomEncoded) {
             label: 'Prix unitaire (TND)',
             data: prices,
             borderColor: accent,
-            backgroundColor: accent + '18',
+            backgroundColor: accent + '14',
             borderWidth: 2,
             pointRadius: 4,
             pointHoverRadius: 6,
@@ -379,7 +403,7 @@ async function loadPriceChart(nomEncoded) {
         scales: {
           x: {
             grid: { color: border + '40' },
-            ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, maxRotation: 30 }
+            ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, maxRotation: 35 }
           },
           y: {
             grid: { color: border + '40' },
