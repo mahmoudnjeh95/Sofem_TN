@@ -31,6 +31,7 @@ from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
 from routes.admin_backup      import router as admin_backup_router
 from routes.facture      import router as facture_router
+from routes.factures     import router as factures_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.bl           import router as bl_router
@@ -179,6 +180,32 @@ def _run_column_migrations():
         "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS lettres_change_fournisseur_id_fkey",
         "ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS fk_lc_fournisseur",
         "ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL",
+        # ── Sales invoices register (factures) ──
+        """CREATE TABLE IF NOT EXISTS factures (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            of_id INTEGER REFERENCES ordres_fabrication(id) ON DELETE SET NULL,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            client_nom VARCHAR(255),
+            date_facture DATE NOT NULL DEFAULT CURRENT_DATE,
+            date_echeance DATE,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 19,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            timbre NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_paye NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'BROUILLON',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_factures_client_id ON factures(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_factures_statut ON factures(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_factures_date ON factures(date_facture)",
+        "CREATE INDEX IF NOT EXISTS idx_factures_of_id ON factures(of_id)",
     ]
     for sql in migrations:
         try:
@@ -213,6 +240,7 @@ app.include_router(op_types_router)
 app.include_router(settings_router)
 app.include_router(admin_backup_router)
 app.include_router(facture_router)
+app.include_router(factures_router)
 app.include_router(operateurs_router)
 app.include_router(operator_dashboard_router)
 app.include_router(bl_router)

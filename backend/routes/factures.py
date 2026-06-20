@@ -1,0 +1,298 @@
+"""
+SOFEM MES — Factures de vente (Sales Invoices Register)
+
+Persists sales invoices in the `factures` table with sequential numbering
+(FAC-YYYY-NNN), status tracking and payment amount. An invoice is created
+from a completed OF (reusing the same frozen-snapshot totals as the PDF
+generator in routes/facture.py), so the register matches the printed PDF.
+
+This is the foundation for Accounts-Receivable (créances) and the TVA
+declaration, which both read from this table.
+"""
+import logging
+from datetime import datetime, timedelta, date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from database import get_db, q, exe, serialize, temp_numero, log_activity
+from auth import require_roles_decorator, get_current_user
+from routes.settings import get_all_settings
+from routes.facture import get_of_data
+
+logger = logging.getLogger("sofem-factures")
+router = APIRouter(prefix="/api/factures", tags=["factures"])
+
+FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
+
+# Status lifecycle: BROUILLON -> ENVOYEE -> (PARTIELLE) -> PAYEE ; ANNULEE at any time
+VALID_STATUTS = {"BROUILLON", "ENVOYEE", "PARTIELLE", "PAYEE", "ANNULEE"}
+
+
+def _rates(cfg: dict):
+    """Resolve fiscal rates from settings (tva_rate falls back to tva_pourcentage, then 19)."""
+    tva = cfg.get("tva_rate", cfg.get("tva_pourcentage", 19))
+    fodec = cfg.get("fodec_rate", 1)
+    timbre = cfg.get("timbre_montant", 1.0)
+    delai = cfg.get("delai_paiement_jours", 30)
+    try:
+        tva = float(tva)
+    except Exception:
+        tva = 19.0
+    try:
+        fodec = float(fodec)
+    except Exception:
+        fodec = 1.0
+    try:
+        timbre = float(timbre)
+    except Exception:
+        timbre = 1.0
+    try:
+        delai = int(float(delai))
+    except Exception:
+        delai = 30
+    return tva, fodec, timbre, delai
+
+
+def _compute_of_totals(of: dict, cfg: dict) -> dict:
+    """Replicate the financial math used by the facture PDF generator."""
+    tva_rate, fodec_rate, timbre, _ = _rates(cfg)
+    qty = float(of.get("quantite") or 1)
+    pu_ht = float(of.get("prix_vente_ht") or 0)
+    ht = round(pu_ht * qty, 3)
+    fodec = round(ht * (fodec_rate / 100), 3)
+    tva = round((ht + fodec) * (tva_rate / 100), 3)
+    ttc = round(ht + fodec + tva + timbre, 3)
+    return {
+        "montant_ht": ht,
+        "montant_fodec": fodec,
+        "taux_tva": tva_rate,
+        "montant_tva": tva,
+        "timbre": timbre,
+        "montant_ttc": ttc,
+    }
+
+
+def _serialize_list(rows):
+    rows = serialize(rows)
+    if rows is None:
+        return []
+    if isinstance(rows, dict):
+        return [rows]
+    return rows if isinstance(rows, list) else []
+
+
+# ── LIST ───────────────────────────────────────────────────────
+
+@router.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def list_factures(
+    statut: Optional[str] = None,
+    client_id: Optional[int] = None,
+    search: Optional[str] = None,
+    date_start: Optional[str] = None,
+    date_end: Optional[str] = None,
+    db=Depends(get_db),
+):
+    """List sales invoices with optional filters."""
+    query = """
+        SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
+               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               o.numero AS of_numero
+        FROM factures f
+        LEFT JOIN clients c ON c.id = f.client_id
+        LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        WHERE 1=1
+    """
+    params = []
+    if statut:
+        query += " AND f.statut = %s"
+        params.append(statut)
+    if client_id:
+        query += " AND f.client_id = %s"
+        params.append(client_id)
+    if search:
+        query += " AND (f.numero ILIKE %s OR COALESCE(c.nom, f.client_nom) ILIKE %s)"
+        term = f"%{search}%"
+        params.extend([term, term])
+    if date_start:
+        query += " AND f.date_facture >= %s"
+        params.append(date_start)
+    if date_end:
+        query += " AND f.date_facture <= %s"
+        params.append(date_end)
+    query += " ORDER BY f.date_facture DESC, f.id DESC"
+    return _serialize_list(q(db, query, params))
+
+
+# ── STATS (declared before /{id} so the path is not captured) ──
+
+@router.get("/stats", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def factures_stats(db=Depends(get_db)):
+    """Headline totals for the invoices page."""
+    row = q(db, """
+        SELECT
+            COUNT(*)                                                   AS total,
+            COUNT(*) FILTER (WHERE statut='BROUILLON')                 AS brouillon,
+            COUNT(*) FILTER (WHERE statut='ENVOYEE')                   AS envoyee,
+            COUNT(*) FILTER (WHERE statut IN ('PARTIELLE'))            AS partielle,
+            COUNT(*) FILTER (WHERE statut='PAYEE')                     AS payee,
+            COALESCE(SUM(montant_ttc) FILTER (WHERE statut<>'ANNULEE'), 0)                      AS total_ttc,
+            COALESCE(SUM(montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)                     AS total_paye,
+            COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du
+        FROM factures
+    """, fetch_one=True)
+    return serialize(row) or {}
+
+
+# ── ELIGIBLE OFs (completed OFs without an active invoice) ──────
+
+@router.get("/eligible-ofs", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def eligible_ofs(db=Depends(get_db)):
+    """Completed OFs that do not yet have a non-cancelled invoice."""
+    rows = q(db, """
+        SELECT o.id, o.numero, o.quantite, o.client_id,
+               COALESCE(c.nom, 'Sans client') AS client_nom,
+               p.nom AS produit_nom
+        FROM ordres_fabrication o
+        LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN produits p ON p.id = o.produit_id
+        WHERE o.statut = 'COMPLETED'
+          AND NOT EXISTS (
+              SELECT 1 FROM factures f
+              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE'
+          )
+        ORDER BY o.id DESC
+    """)
+    return _serialize_list(rows)
+
+
+# ── DETAIL ─────────────────────────────────────────────────────
+
+@router.get("/{facture_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def get_facture(facture_id: int, db=Depends(get_db)):
+    row = q(db, """
+        SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
+               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
+               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               o.numero AS of_numero
+        FROM factures f
+        LEFT JOIN clients c ON c.id = f.client_id
+        LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        WHERE f.id = %s
+    """, (facture_id,), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Facture introuvable")
+    return serialize(row)
+
+
+# ── CREATE FROM OF ─────────────────────────────────────────────
+
+@router.post("/from-of/{of_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def create_facture_from_of(of_id: int, request: Request, data: dict = None,
+                           user=Depends(get_current_user), db=Depends(get_db)):
+    """Create a persisted sales invoice from a completed OF."""
+    data = data or {}
+    of = get_of_data(of_id, db)  # raises 404 if OF missing; pulls frozen snapshot prices
+    if of.get("statut") != "COMPLETED":
+        raise HTTPException(400, "Facture disponible uniquement pour les OFs terminés")
+
+    # Prevent a duplicate active invoice for the same OF
+    existing = q(db, "SELECT id, numero FROM factures WHERE of_id=%s AND statut<>'ANNULEE'",
+                 (of_id,), fetch_one=True)
+    if existing:
+        raise HTTPException(400, f"Une facture existe déjà pour cet OF: {existing['numero']}")
+
+    cfg = get_all_settings(db)
+    totals = _compute_of_totals(of, cfg)
+    _, _, _, delai = _rates(cfg)
+
+    date_facture = data.get("date_facture") or date.today().isoformat()
+    if data.get("date_echeance"):
+        date_echeance = data["date_echeance"]
+    else:
+        try:
+            base = datetime.fromisoformat(str(date_facture)).date()
+        except Exception:
+            base = date.today()
+        date_echeance = (base + timedelta(days=delai)).isoformat()
+
+    numero = temp_numero("FAC", db)
+    client_id = of.get("client_id")
+    client_nom = of.get("client_nom")
+
+    row = q(db, """
+        INSERT INTO factures
+            (numero, of_id, client_id, client_nom, date_facture, date_echeance,
+             montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
+             montant_paye, statut, notes, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s)
+        RETURNING *
+    """, (
+        numero, of_id, client_id, client_nom, date_facture, date_echeance,
+        totals["montant_ht"], totals["montant_fodec"], totals["taux_tva"],
+        totals["montant_tva"], totals["timbre"], totals["montant_ttc"],
+        data.get("notes", ""), user.get("id"),
+    ), fetch_one=True)
+
+    log_activity(
+        db, action="FACTURE_CREATE", entity_type="FACTURE",
+        entity_id=row["id"], entity_numero=numero,
+        user_id=user.get("id"),
+        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+        user_role=user.get("role"),
+        ip_address=request.client.host if request.client else None,
+        changes_summary=f"Facture {numero} créée depuis {of.get('numero')} — {totals['montant_ttc']:.3f} TND TTC",
+    )
+    return serialize(row)
+
+
+# ── UPDATE STATUS ──────────────────────────────────────────────
+
+@router.put("/{facture_id}/statut", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def update_facture_statut(facture_id: int, data: dict, request: Request,
+                          user=Depends(get_current_user), db=Depends(get_db)):
+    statut = (data.get("statut") or "").upper()
+    if statut not in VALID_STATUTS:
+        raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(sorted(VALID_STATUTS))}")
+    fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    if not fac:
+        raise HTTPException(404, "Facture introuvable")
+    exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+        (statut, facture_id))
+    log_activity(
+        db, action="FACTURE_STATUT", entity_type="FACTURE",
+        entity_id=facture_id, entity_numero=fac["numero"],
+        user_id=user.get("id"),
+        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+        user_role=user.get("role"),
+        ip_address=request.client.host if request.client else None,
+        changes_summary=f"Statut: {fac['statut']} → {statut}",
+    )
+    return {"ok": True, "statut": statut}
+
+
+# ── DELETE / CANCEL ────────────────────────────────────────────
+
+@router.delete("/{facture_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def delete_facture(facture_id: int, request: Request,
+                   user=Depends(get_current_user), db=Depends(get_db)):
+    """Hard-delete a draft invoice; otherwise mark it ANNULEE (audit-safe)."""
+    fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    if not fac:
+        raise HTTPException(404, "Facture introuvable")
+    if fac["statut"] == "BROUILLON":
+        exe(db, "DELETE FROM factures WHERE id=%s", (facture_id,))
+        action, summary = "FACTURE_DELETE", f"Facture brouillon {fac['numero']} supprimée"
+    else:
+        exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (facture_id,))
+        action, summary = "FACTURE_ANNULEE", f"Facture {fac['numero']} annulée"
+    log_activity(
+        db, action=action, entity_type="FACTURE",
+        entity_id=facture_id, entity_numero=fac["numero"],
+        user_id=user.get("id"),
+        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+        user_role=user.get("role"),
+        ip_address=request.client.host if request.client else None,
+        changes_summary=summary,
+    )
+    return {"ok": True, "message": summary}

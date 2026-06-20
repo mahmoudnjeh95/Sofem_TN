@@ -86,6 +86,7 @@
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Finance</div>
+    <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
   </div>
   <div class="nav-group">
@@ -690,6 +691,27 @@
     <button class="btn" onclick="openModal('modal-fournisseur')">+ Nouveau Fournisseur</button>
   </div>
   <div id="fournisseurs-dt" class="mt"></div>
+</div>
+
+<!-- FACTURES DE VENTE -->
+<div class="page" id="page-factures">
+  <div class="ph">
+    <div><div class="ph-title">FACTURES <span>VENTE</span></div><div class="ph-sub">// REGISTRE DES FACTURES CLIENTS</div></div>
+    <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
+  </div>
+  <div id="fac-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">NOUVELLE <span class="ac">FACTURE</span> (depuis un OF terminé)</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
+      <select id="fac-of-select" style="padding:8px;border:1px solid var(--border);border-radius:4px;min-width:340px;font-size:12px;background:var(--bg2);color:var(--text)">
+        <option value="">— OF terminé à facturer —</option>
+      </select>
+      <button class="btn" onclick="createFactureFromOF()">+ Créer facture</button>
+    </div>
+  </div>
+  <div class="sec mt">
+    <div id="fac-table" class="mt"></div>
+  </div>
 </div>
 
 <!-- TRÉSORERIE -->
@@ -3108,6 +3130,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
+<script src="/admin/js/factures.js?v=1"></script>
 <script src="/admin/js/tresorerie.js?v=32"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>

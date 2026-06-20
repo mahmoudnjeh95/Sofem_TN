@@ -1,0 +1,168 @@
+// ── FACTURES DE VENTE (Sales Invoices Register) ──────────────────
+// Persisted customer invoices: create from a completed OF, track status
+// and payments, print the PDF. Foundation for Créances (AR) and TVA.
+
+const _FAC_STATUT = {
+  BROUILLON: { label: 'Brouillon', color: 'var(--muted)' },
+  ENVOYEE:   { label: 'Envoyée',   color: 'var(--blue)' },
+  PARTIELLE: { label: 'Partielle', color: '#F59E0B' },
+  PAYEE:     { label: 'Payée',     color: 'var(--green)' },
+  ANNULEE:   { label: 'Annulée',   color: 'var(--red)' },
+};
+
+function _facMoney(v) {
+  return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
+function _facStatutBadge(s) {
+  const cfg = _FAC_STATUT[s] || { label: s || '—', color: 'var(--muted)' };
+  return `<span class="badge" style="font-size:8px;background:${cfg.color}20;color:${cfg.color};padding:2px 6px;border-radius:4px">${cfg.label}</span>`;
+}
+
+async function loadFactures() {
+  try {
+    const [rows, stats] = await Promise.all([
+      api('/api/factures'),
+      api('/api/factures/stats').catch(() => ({})),
+    ]);
+    renderFacturesStats(stats || {});
+    renderFacturesTable(Array.isArray(rows) ? rows : []);
+  } catch (e) {
+    toast('Erreur factures: ' + e.message, 'err');
+  }
+  loadFactureEligibleOFs();
+}
+
+function renderFacturesStats(s) {
+  const el = $('fac-stats');
+  if (!el) return;
+  const card = (label, val, color) => `
+    <div class="sec" style="padding:12px">
+      <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px">${label}</div>
+      <div style="font-size:20px;font-weight:700;color:${color || 'var(--text)'};margin-top:4px">${val}</div>
+    </div>`;
+  el.innerHTML =
+    card('TOTAL FACTURÉ TTC', _facMoney(s.total_ttc) + ' TND') +
+    card('TOTAL ENCAISSÉ', _facMoney(s.total_paye) + ' TND', 'var(--green)') +
+    card('RESTE À ENCAISSER', _facMoney(s.total_du) + ' TND', 'var(--red)') +
+    card('FACTURES', `${s.total || 0}`, 'var(--blue)');
+}
+
+function renderFacturesTable(rows) {
+  const el = $('fac-table');
+  if (!el) return;
+  if (!rows.length) {
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune facture. Créez-en une depuis un OF terminé ci-dessus.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:9px">
+          <th style="padding:8px">N° FACTURE</th>
+          <th style="padding:8px">DATE</th>
+          <th style="padding:8px">ÉCHÉANCE</th>
+          <th style="padding:8px">CLIENT</th>
+          <th style="padding:8px">OF</th>
+          <th style="padding:8px;text-align:right">HT</th>
+          <th style="padding:8px;text-align:right">TTC</th>
+          <th style="padding:8px;text-align:right">PAYÉ</th>
+          <th style="padding:8px;text-align:right">RESTE</th>
+          <th style="padding:8px">STATUT</th>
+          <th style="padding:8px;text-align:right">ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(facRow).join('')}
+      </tbody>
+    </table>`;
+}
+
+function facRow(f) {
+  const reste = Number(f.reste_a_payer != null ? f.reste_a_payer : (f.montant_ttc - f.montant_paye)) || 0;
+  const echDate = (f.date_echeance || '').slice(0, 10);
+  const overdue = reste > 0.001 && f.statut !== 'PAYEE' && f.statut !== 'ANNULEE'
+    && echDate && echDate < new Date().toISOString().slice(0, 10);
+  return `<tr style="border-bottom:1px solid var(--border)">
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${f.numero}</td>
+    <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
+    <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
+    <td style="padding:8px">${f.client_name || '—'}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.of_numero || '—'}</td>
+    <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
+    <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>
+    <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}</td>
+    <td style="padding:8px;text-align:right;color:${reste > 0.001 ? 'var(--red)' : 'var(--muted)'}">${_facMoney(reste)}</td>
+    <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
+    <td style="padding:8px;text-align:right;white-space:nowrap">
+      ${f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : ''}
+      ${facStatutSelect(f)}
+      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
+    </td>
+  </tr>`;
+}
+
+function facStatutSelect(f) {
+  if (f.statut === 'ANNULEE') return '';
+  const opts = ['BROUILLON', 'ENVOYEE', 'PAYEE'].map(s =>
+    `<option value="${s}" ${f.statut === s ? 'selected' : ''}>${_FAC_STATUT[s].label}</option>`).join('');
+  return `<select onchange="setFactureStatut(${f.id}, this.value)" style="font-size:10px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">${opts}</select>`;
+}
+
+async function loadFactureEligibleOFs() {
+  try {
+    const ofs = await api('/api/factures/eligible-ofs');
+    const sel = $('fac-of-select');
+    if (!sel) return;
+    const list = Array.isArray(ofs) ? ofs : [];
+    sel.innerHTML = '<option value="">— OF terminé à facturer —</option>' +
+      list.map(o => `<option value="${o.id}">${o.numero} · ${o.client_nom || 'Sans client'} · ${o.produit_nom || ''} (${o.quantite || 0})</option>`).join('');
+    sel.disabled = list.length === 0;
+  } catch (e) { /* silent */ }
+}
+
+async function createFactureFromOF() {
+  const sel = $('fac-of-select');
+  const ofId = sel && sel.value;
+  if (!ofId) { toast('Sélectionnez un OF terminé', 'err'); return; }
+  try {
+    const f = await api(`/api/factures/from-of/${ofId}`, 'POST', {});
+    toast(`Facture ${f.numero} créée ✓`);
+    loadFactures();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+async function setFactureStatut(id, statut) {
+  try {
+    await api(`/api/factures/${id}/statut`, 'PUT', { statut });
+    toast('Statut mis à jour ✓');
+    loadFactures();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+    loadFactures();
+  }
+}
+
+async function deleteFacture(id, numero, statut) {
+  const msg = statut === 'BROUILLON'
+    ? `Supprimer la facture brouillon ${numero} ?`
+    : `Annuler la facture ${numero} ? (conservée pour l'audit)`;
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/factures/${id}`, 'DELETE');
+    toast('Fait ✓');
+    loadFactures();
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+  }
+}
+
+function openFacturePdf(ofId) {
+  const token = localStorage.getItem('token');
+  window.open(`/api/facture/${ofId}?type=client&token=${encodeURIComponent(token)}`, '_blank');
+}
+
+window.pageLoaders = window.pageLoaders || {};
+window.pageLoaders['factures'] = loadFactures;
