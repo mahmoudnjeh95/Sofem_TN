@@ -3,6 +3,7 @@
 
 let _devClients = [];
 let _devProduits = [];
+let _devRates = { tva: 19, fodec: 1, timbre: 1 };
 
 function _devMoney(v) {
   return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -26,32 +27,85 @@ const _CMD_STATUT = {
 
 function _badge(map, s) {
   const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
-  return `<span class="badge" style="font-size:8px;background:${cfg.c}20;color:${cfg.c};padding:2px 6px;border-radius:4px">${cfg.l}</span>`;
+  return `<span class="badge" style="font-size:8px;background:${cfg.c}20;color:${cfg.c};padding:3px 7px;border-radius:4px;font-weight:600">${cfg.l}</span>`;
 }
 
-async function ensureDevisFormData() {
-  if (!_devClients.length) {
-    try { _devClients = await api('/api/clients') || []; } catch (e) { _devClients = []; }
+function _devNormalizeList(resp) {
+  // Accept array, or {items|data|rows|clients|produits: [...]}
+  if (Array.isArray(resp)) return resp;
+  if (resp && typeof resp === 'object') {
+    for (const k of ['items', 'data', 'rows', 'clients', 'produits', 'results']) {
+      if (Array.isArray(resp[k])) return resp[k];
+    }
   }
-  if (!_devProduits.length) {
-    try { _devProduits = await api('/api/produits') || []; } catch (e) { _devProduits = []; }
-  }
+  return [];
+}
+
+// ── reference data (clients / produits / fiscal rates) ─────────
+
+async function loadDevisRates() {
+  try {
+    const s = await api('/api/settings');
+    const flat = {};
+    const visit = (o) => {
+      if (Array.isArray(o)) o.forEach(visit);
+      else if (o && typeof o === 'object') {
+        if ('cle' in o && 'valeur' in o) flat[o.cle] = o.valeur;
+        else Object.values(o).forEach(visit);
+      }
+    };
+    visit(s);
+    _devRates.tva = parseFloat(flat.tva_rate ?? flat.tva_pourcentage ?? 19) || 19;
+    _devRates.fodec = parseFloat(flat.fodec_rate ?? 1) || 0;
+    _devRates.timbre = parseFloat(flat.timbre_montant ?? 1) || 0;
+  } catch (e) { /* keep defaults */ }
+}
+
+function _devClientOptions(selected) {
+  if (!_devClients.length) return '<option value="">⚠ Aucun client chargé</option>';
+  return '<option value="">— Client —</option>' +
+    _devClients.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${c.nom || ('Client #' + c.id)}</option>`).join('');
+}
+
+function _devProduitOptions() {
+  if (!_devProduits.length) return '<option value="">— Produit (optionnel) —</option>';
+  return '<option value="">— Produit (optionnel) —</option>' +
+    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-nom="${(p.nom || '').replace(/"/g, '&quot;')}">${p.nom}${p.prix_vente_ht ? ' · ' + _devMoney(p.prix_vente_ht) : ''}</option>`).join('');
+}
+
+function populateDevClientSelect() {
   const cs = $('dev-client');
-  if (cs && !cs.dataset.init) {
-    cs.innerHTML = '<option value="">— Client —</option>' +
-      _devClients.map(c => `<option value="${c.id}">${c.nom}</option>`).join('');
-    cs.dataset.init = '1';
-  }
+  if (cs) cs.innerHTML = _devClientOptions(cs.value);
 }
 
-// ── DEVIS ──────────────────────────────────────────────────────
+// Always (re)fetch and (re)populate — no sticky flag, so a slow/failed first
+// load self-heals on the next call (page open or Actualiser).
+async function loadDevisRefData() {
+  const [cl, pr] = await Promise.all([
+    api('/api/clients').then(_devNormalizeList).catch(() => null),
+    api('/api/produits').then(_devNormalizeList).catch(() => null),
+  ]);
+  if (cl === null) toast('Clients non chargés — vérifiez la connexion', 'err');
+  else _devClients = cl;
+  if (pr === null) toast('Produits non chargés', 'err');
+  else _devProduits = pr;
+
+  populateDevClientSelect();
+  // refresh any line whose product dropdown is still empty
+  document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
+    if (sel.options.length <= 1) sel.innerHTML = _devProduitOptions();
+  });
+}
+
+// ── DEVIS page ─────────────────────────────────────────────────
 
 async function loadDevis() {
-  await ensureDevisFormData();
+  await Promise.all([loadDevisRefData(), loadDevisRates()]);
   if ($('dev-lignes') && !$('dev-lignes').children.length) devAddLigne();
+  devRecalcTotal();
   try {
-    const rows = await api('/api/devis');
-    renderDevisTable(Array.isArray(rows) ? rows : []);
+    const rows = _devNormalizeList(await api('/api/devis'));
+    renderDevisTable(rows);
   } catch (e) {
     toast('Erreur devis: ' + e.message, 'err');
   }
@@ -61,30 +115,30 @@ function renderDevisTable(rows) {
   const el = $('dev-table');
   if (!el) return;
   if (!rows.length) {
-    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:12px">Aucun devis.</div>';
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucun devis pour le moment.</div>';
     return;
   }
   el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
-      <th style="padding:8px">N°</th><th style="padding:8px">DATE</th><th style="padding:8px">VALIDITÉ</th>
-      <th style="padding:8px">CLIENT</th><th style="padding:8px;text-align:right">TTC</th>
-      <th style="padding:8px">STATUT</th><th style="padding:8px;text-align:right">ACTIONS</th>
+      <th style="padding:9px 8px">N°</th><th style="padding:9px 8px">DATE</th><th style="padding:9px 8px">VALIDITÉ</th>
+      <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px;text-align:right">TOTAL TTC</th>
+      <th style="padding:9px 8px">STATUT</th><th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
-    <tbody>${rows.map(d => `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${d.numero}</td>
-      <td style="padding:8px">${(d.date_devis || '').slice(0, 10)}</td>
-      <td style="padding:8px">${(d.date_validite || '—').slice(0, 10)}</td>
-      <td style="padding:8px">${d.client_name || '—'}</td>
-      <td style="padding:8px;text-align:right;font-weight:600">${_devMoney(d.montant_ttc)}</td>
-      <td style="padding:8px">${_badge(_DEV_STATUT, d.statut)}</td>
-      <td style="padding:8px;text-align:right;white-space:nowrap">
+    <tbody>${rows.map(d => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${d.numero}</td>
+      <td style="padding:9px 8px">${(d.date_devis || '').slice(0, 10)}</td>
+      <td style="padding:9px 8px">${(d.date_validite || '—').slice(0, 10)}</td>
+      <td style="padding:9px 8px">${d.client_name || '—'}</td>
+      <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(d.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
+      <td style="padding:9px 8px">${_badge(_DEV_STATUT, d.statut)}</td>
+      <td style="padding:9px 8px;text-align:right;white-space:nowrap">
         ${d.statut !== 'CONVERTI'
-          ? `<select onchange="setDevisStatut(${d.id}, this.value)" style="font-size:10px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+          ? `<select onchange="setDevisStatut(${d.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
               ${['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE'].map(s => `<option value="${s}" ${d.statut === s ? 'selected' : ''}>${_DEV_STATUT[s].l}</option>`).join('')}
             </select>
-            <button class="btn" style="padding:3px 7px;font-size:10px" onclick="convertDevis(${d.id},'${d.numero}')" title="Convertir en commande">➡ Commande</button>`
-          : ''}
-        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteDevis(${d.id},'${d.numero}')">🗑</button>
+            <button class="btn" style="padding:4px 9px;font-size:10px" onclick="convertDevis(${d.id},'${d.numero}')" title="Convertir en commande">➡ Commande</button>`
+          : '<span style="font-size:9px;color:var(--muted)">→ commande créée</span>'}
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteDevis(${d.id},'${d.numero}')" title="Supprimer">🗑</button>
       </td>
     </tr>`).join('')}</tbody></table>`;
 }
@@ -94,16 +148,15 @@ function devAddLigne() {
   if (!wrap) return;
   const row = document.createElement('div');
   row.className = 'dev-ligne';
-  row.style.cssText = 'display:grid;grid-template-columns:2fr 2fr 0.8fr 1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px';
-  const prodOpts = '<option value="">— Produit (optionnel) —</option>' +
-    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-nom="${(p.nom || '').replace(/"/g, '&quot;')}">${p.nom}</option>`).join('');
+  row.style.cssText = 'display:grid;grid-template-columns:2fr 2.2fr 0.8fr 1fr 1.1fr 32px;gap:8px;align-items:center;margin-bottom:7px';
+  const inp = 'padding:8px;border:1px solid var(--border);border-radius:6px;font-size:11px;background:var(--bg2);color:var(--text)';
   row.innerHTML = `
-    <select class="dev-l-prod" onchange="devOnProduitChange(this)" style="padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px;background:var(--bg2);color:var(--text)">${prodOpts}</select>
-    <input class="dev-l-desig" placeholder="Désignation" style="padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px;background:var(--bg2);color:var(--text)">
-    <input class="dev-l-qte" type="number" min="0" step="0.001" value="1" oninput="devRecalcTotal()" style="padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px;background:var(--bg2);color:var(--text)">
-    <input class="dev-l-pu" type="number" min="0" step="0.001" value="0" oninput="devRecalcTotal()" placeholder="PU HT" style="padding:6px;border:1px solid var(--border);border-radius:4px;font-size:11px;background:var(--bg2);color:var(--text)">
-    <div class="dev-l-tot" style="text-align:right;font-size:11px;color:var(--muted)">0.000</div>
-    <button class="btn btn-ghost" style="padding:3px 7px;color:var(--red)" onclick="this.parentElement.remove();devRecalcTotal()">✕</button>`;
+    <select class="dev-l-prod" onchange="devOnProduitChange(this)" style="${inp}">${_devProduitOptions()}</select>
+    <input class="dev-l-desig" placeholder="Désignation" style="${inp}">
+    <input class="dev-l-qte" type="number" min="0" step="0.001" value="1" oninput="devRecalcTotal()" style="${inp};text-align:right">
+    <input class="dev-l-pu" type="number" min="0" step="0.001" value="0" placeholder="PU HT" oninput="devRecalcTotal()" style="${inp};text-align:right">
+    <div class="dev-l-tot" style="text-align:right;font-size:11px;font-weight:600">0.000</div>
+    <button class="btn btn-ghost" style="padding:4px 6px;color:var(--red)" title="Retirer la ligne" onclick="this.closest('.dev-ligne').remove();devRecalcTotal()">✕</button>`;
   wrap.appendChild(row);
 }
 
@@ -130,8 +183,14 @@ function devRecalcTotal() {
     if (cell) cell.textContent = _devMoney(tot);
     ht += tot;
   });
-  const el = $('dev-total-ht');
-  if (el) el.textContent = _devMoney(ht) + ' TND';
+  const fodec = ht * (_devRates.fodec / 100);
+  const tva = (ht + fodec) * (_devRates.tva / 100);
+  const ttc = ht + fodec + tva + _devRates.timbre;
+  const set = (id, v) => { const e = $(id); if (e) e.textContent = _devMoney(v) + ' TND'; };
+  set('dev-total-ht', ht);
+  set('dev-total-tva', tva);
+  set('dev-total-ttc', ttc);
+  const tl = $('dev-tva-label'); if (tl) tl.textContent = `TVA (${_devRates.tva}%)`;
 }
 
 function _devCollectLignes() {
@@ -158,7 +217,6 @@ async function saveDevis() {
   try {
     const d = await api('/api/devis', 'POST', payload);
     toast(`Devis ${d.numero} créé ✓`);
-    // reset form
     $('dev-lignes').innerHTML = '';
     devAddLigne();
     if ($('dev-client')) $('dev-client').value = '';
@@ -191,12 +249,12 @@ async function deleteDevis(id, numero) {
   catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
-// ── COMMANDES CLIENT ───────────────────────────────────────────
+// ── COMMANDES CLIENT page ──────────────────────────────────────
 
 async function loadCommandes() {
   try {
-    const rows = await api('/api/commandes-client');
-    renderCommandesTable(Array.isArray(rows) ? rows : []);
+    const rows = _devNormalizeList(await api('/api/commandes-client'));
+    renderCommandesTable(rows);
   } catch (e) {
     toast('Erreur commandes: ' + e.message, 'err');
   }
@@ -206,28 +264,28 @@ function renderCommandesTable(rows) {
   const el = $('cmd-table');
   if (!el) return;
   if (!rows.length) {
-    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:12px">Aucune commande. Convertissez un devis accepté.</div>';
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune commande. Convertissez un devis accepté.</div>';
     return;
   }
   el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
-      <th style="padding:8px">N°</th><th style="padding:8px">DATE</th><th style="padding:8px">DEVIS</th>
-      <th style="padding:8px">CLIENT</th><th style="padding:8px">LIVRAISON</th>
-      <th style="padding:8px;text-align:right">TTC</th><th style="padding:8px">STATUT</th><th style="padding:8px;text-align:right">ACTIONS</th>
+      <th style="padding:9px 8px">N°</th><th style="padding:9px 8px">DATE</th><th style="padding:9px 8px">DEVIS</th>
+      <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px">LIVRAISON</th>
+      <th style="padding:9px 8px;text-align:right">TOTAL TTC</th><th style="padding:9px 8px">STATUT</th><th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
-    <tbody>${rows.map(c => `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${c.numero}</td>
-      <td style="padding:8px">${(c.date_commande || '').slice(0, 10)}</td>
-      <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
-      <td style="padding:8px">${c.client_name || '—'}</td>
-      <td style="padding:8px">${(c.date_livraison_prevue || '—').slice(0, 10)}</td>
-      <td style="padding:8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)}</td>
-      <td style="padding:8px">${_badge(_CMD_STATUT, c.statut)}</td>
-      <td style="padding:8px;text-align:right;white-space:nowrap">
-        <select onchange="setCommandeStatut(${c.id}, this.value)" style="font-size:10px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+    <tbody>${rows.map(c => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${c.numero}</td>
+      <td style="padding:9px 8px">${(c.date_commande || '').slice(0, 10)}</td>
+      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
+      <td style="padding:9px 8px">${c.client_name || '—'}</td>
+      <td style="padding:9px 8px">${(c.date_livraison_prevue || '—').slice(0, 10)}</td>
+      <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
+      <td style="padding:9px 8px">${_badge(_CMD_STATUT, c.statut)}</td>
+      <td style="padding:9px 8px;text-align:right;white-space:nowrap">
+        <select onchange="setCommandeStatut(${c.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
           ${['CONFIRMEE', 'EN_PRODUCTION', 'LIVREE', 'FACTUREE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
         </select>
-        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteCommande(${c.id},'${c.numero}')">🗑</button>
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
       </td>
     </tr>`).join('')}</tbody></table>`;
 }
