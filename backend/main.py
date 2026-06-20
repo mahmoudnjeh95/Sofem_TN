@@ -206,6 +206,11 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_factures_statut ON factures(statut)",
         "CREATE INDEX IF NOT EXISTS idx_factures_date ON factures(date_facture)",
         "CREATE INDEX IF NOT EXISTS idx_factures_of_id ON factures(of_id)",
+        # ── Link payments (cheques/lettres) to a specific sales invoice ──
+        "ALTER TABLE cheques ADD COLUMN IF NOT EXISTS facture_id INTEGER REFERENCES factures(id) ON DELETE SET NULL",
+        "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS facture_id INTEGER REFERENCES factures(id) ON DELETE SET NULL",
+        "CREATE INDEX IF NOT EXISTS idx_cheques_facture_id ON cheques(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_lettres_facture_id ON lettres_change(facture_id)",
     ]
     for sql in migrations:
         try:

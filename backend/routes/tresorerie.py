@@ -30,6 +30,44 @@ else:
     Image = None
     io = None
 
+# ── PAYMENT ↔ INVOICE LINK ─────────────────────────────────────
+
+def _recompute_facture_paid(db, facture_id):
+    """Recompute a sales invoice's paid amount from its linked cheques/lettres.
+
+    A cheque/lettre counts toward the invoice as soon as it is received from the
+    client (any status except REFUSE/ANNULE, i.e. a bounced/cancelled effect does
+    not count). Updates montant_paye and the derived statut (PAYEE/PARTIELLE).
+    """
+    if not facture_id:
+        return
+    try:
+        row = q(db, """
+            SELECT
+              COALESCE((SELECT SUM(montant) FROM cheques
+                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
+            + COALESCE((SELECT SUM(montant) FROM lettres_change
+                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0) AS paid
+        """, (facture_id, facture_id), fetch_one=True)
+        paid = float((row or {}).get('paid') or 0)
+        fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+        if not fac:
+            return
+        ttc = float(fac.get('montant_ttc') or 0)
+        statut = fac.get('statut')
+        if statut != 'ANNULEE':
+            if ttc > 0 and paid >= ttc - 0.001:
+                statut = 'PAYEE'
+            elif paid > 0.001:
+                statut = 'PARTIELLE'
+            elif statut in ('PAYEE', 'PARTIELLE'):
+                statut = 'ENVOYEE'  # payment removed → revert from a paid state
+        exe(db, "UPDATE factures SET montant_paye=%s, statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (paid, statut, facture_id))
+    except Exception as e:
+        logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
+
+
 # ── CHEQUES ────────────────────────────────────────────────────
 
 @router.get("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
@@ -100,20 +138,22 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         montant = float(data.get('montant', 0))
         devise = data.get('devise', 'TND')
         client_id = data.get('client_id')
+        facture_id = data.get('facture_id')
         account_number = data.get('account_number', '')
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
         statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
-        
+
         if not numero or montant <= 0 or not date_recu:
             raise HTTPException(400, "Numero, montant et date_recu requis")
-        
+
         cheque = q(db, """
-            INSERT INTO cheques (numero, banque, montant, devise, client_id, account_number, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO cheques (numero, banque, montant, devise, client_id, facture_id, account_number, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, banque, montant, devise, client_id or None, account_number, date_recu, notes, statut), fetch_one=True)
-        
+        """, (numero, banque, montant, devise, client_id or None, facture_id or None, account_number, date_recu, notes, statut), fetch_one=True)
+
+        _recompute_facture_paid(db, facture_id or None)
         logger.info(f"Cheque {numero} created by {user.get('email')} with status {statut}")
         return serialize(cheque)
     except Exception as e:
@@ -138,6 +178,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
         """, (statut, date_soumis, date_encaisse, reference_banque, notes, cheque_id))
 
         cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
+        _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
         logger.info(f"Cheque {cheque_id} updated to {statut}")
 
         # Send email notification on key status transitions
@@ -152,10 +193,11 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
 @router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
 def delete_cheque(cheque_id: int, db=Depends(get_db)):
-    cheque = q(db, "SELECT numero FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
+    cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
     if not cheque:
         raise HTTPException(404, "Chèque introuvable")
     exe(db, "DELETE FROM cheques WHERE id=%s", (cheque_id,))
+    _recompute_facture_paid(db, cheque.get('facture_id'))
     logger.info(f"Cheque {cheque_id} deleted")
     return {"ok": True, "message": "Chèque supprimé"}
 
@@ -232,6 +274,7 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         banque = data.get('banque', '')
         fournisseur_id = data.get('fournisseur_id')
         client_id = data.get('client_id')
+        facture_id = data.get('facture_id')
         destination_type = (data.get('destination_type') or 'BANK').upper()
         destination_name = data.get('destination_name') or None
         date_recu = data.get('date_recu')
@@ -250,11 +293,12 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
             raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
         lettre = q(db, """
-            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, destination_type, destination_name, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, facture_id, destination_type, destination_name, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
-        
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
+
+        _recompute_facture_paid(db, facture_id or None)
         logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
     except Exception as e:
@@ -308,6 +352,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         """, tuple(update_values))
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
+        _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
         logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
 
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):
@@ -321,10 +366,11 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
 
 @router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
 def delete_lettre(lettre_id: int, db=Depends(get_db)):
-    lettre = q(db, "SELECT numero FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
+    lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
     if not lettre:
         raise HTTPException(404, "Lettre de change introuvable")
     exe(db, "DELETE FROM lettres_change WHERE id=%s", (lettre_id,))
+    _recompute_facture_paid(db, lettre.get('facture_id'))
     logger.info(f"Lettre {lettre_id} deleted")
     return {"ok": True, "message": "Lettre supprimée"}
 

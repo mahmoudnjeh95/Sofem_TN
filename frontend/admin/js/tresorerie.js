@@ -604,6 +604,7 @@ async function saveTresorerieItem() {
   const banque = $('tres-banque').value;
   const notes = $('tres-notes').value;
   const clientId = $('tres-client').value;
+  const factureId = $('tres-facture') ? $('tres-facture').value : '';
   const destinationType = type === 'LETTRE' ? $('tres-letter-destination-type')?.value || 'BANK' : 'BANK';
   const destinationName = type === 'LETTRE' ? ($('tres-letter-destination-name')?.value || '').trim() : '';
   
@@ -644,7 +645,8 @@ async function saveTresorerieItem() {
       notes,
       devise: 'TND',
       statut,
-      client_id: clientId || null
+      client_id: clientId || null,
+      facture_id: factureId || null
     };
 
     if (type === 'LETTRE') {
@@ -675,6 +677,7 @@ async function saveTresorerieItem() {
     $('tres-banque').value = '';
     $('tres-notes').value = '';
     $('tres-client').value = '';
+    onTresClientChange();
     if ($('tres-letter-destination-name')) $('tres-letter-destination-name').value = '';
     if ($('tres-letter-destination-type')) $('tres-letter-destination-type').value = 'BANK';
     updateTresorerieFormType();
@@ -1166,6 +1169,39 @@ async function loadTresorerieClients() {
     }
   } catch (e) {
     console.log('Could not load clients:', e.message);
+  }
+}
+
+// Load the selected client's open (unpaid) invoices into the facture dropdown,
+// so a cheque/lettre can be attached to the specific invoice it settles.
+async function onTresClientChange() {
+  const facSel = $('tres-facture');
+  if (!facSel) return;
+  const clientId = $('tres-client') ? $('tres-client').value : '';
+  if (!clientId) {
+    facSel.innerHTML = '<option value="">— Sélectionnez d\'abord un client —</option>';
+    facSel.disabled = true;
+    return;
+  }
+  facSel.disabled = true;
+  facSel.innerHTML = '<option value="">Chargement…</option>';
+  try {
+    const factures = await api(`/api/factures?client_id=${encodeURIComponent(clientId)}&open=true`);
+    const list = Array.isArray(factures) ? factures : [];
+    if (!list.length) {
+      facSel.innerHTML = '<option value="">— Aucune facture impayée —</option>';
+      facSel.disabled = true;
+      return;
+    }
+    facSel.innerHTML = '<option value="">— Aucune (paiement non affecté) —</option>' +
+      list.map(f => {
+        const reste = Number(f.reste_a_payer != null ? f.reste_a_payer : (f.montant_ttc - f.montant_paye)) || 0;
+        return `<option value="${f.id}">${f.numero} · reste ${reste.toFixed(3)} TND</option>`;
+      }).join('');
+    facSel.disabled = false;
+  } catch (e) {
+    facSel.innerHTML = '<option value="">— Factures indisponibles —</option>';
+    facSel.disabled = true;
   }
 }
 

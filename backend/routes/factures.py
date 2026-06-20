@@ -90,9 +90,10 @@ def list_factures(
     search: Optional[str] = None,
     date_start: Optional[str] = None,
     date_end: Optional[str] = None,
+    open: Optional[bool] = None,
     db=Depends(get_db),
 ):
-    """List sales invoices with optional filters."""
+    """List sales invoices with optional filters. open=true → only invoices with a remaining balance."""
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
@@ -103,6 +104,8 @@ def list_factures(
         WHERE 1=1
     """
     params = []
+    if open:
+        query += " AND f.statut NOT IN ('PAYEE','ANNULEE') AND (f.montant_ttc - f.montant_paye) > 0.001"
     if statut:
         query += " AND f.statut = %s"
         params.append(statut)

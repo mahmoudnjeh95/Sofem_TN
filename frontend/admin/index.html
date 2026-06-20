@@ -840,10 +840,17 @@
             </div>
             <div>
               <label style="font-size: 11px; color: var(--muted);">Client/Société reçu de</label>
-              <select id="tres-client" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+              <select id="tres-client" onchange="onTresClientChange()" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
                 <option value="">— Sélectionner —</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label style="font-size: 11px; color: var(--muted);">Facture à régler (optionnel)</label>
+            <select id="tres-facture" disabled style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+              <option value="">— Sélectionnez d'abord un client —</option>
+            </select>
           </div>
 
           <div id="tres-letter-destination-block" style="display: none; flex-direction: column; gap: 8px;">
@@ -3131,7 +3138,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/factures.js?v=1"></script>
-<script src="/admin/js/tresorerie.js?v=32"></script>
+<script src="/admin/js/tresorerie.js?v=33"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>
 <script src="/admin/js/settings.js?v=33"></script>
