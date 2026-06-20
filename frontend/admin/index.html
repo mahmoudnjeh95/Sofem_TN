@@ -87,6 +87,7 @@
   <div class="nav-group">
     <div class="nav-lbl">Finance</div>
     <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
+    <div class="nav-item" data-p="creances">📊 Créances Clients</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
   </div>
   <div class="nav-group">
@@ -712,6 +713,20 @@
   <div class="sec mt">
     <div id="fac-table" class="mt"></div>
   </div>
+</div>
+
+<!-- CRÉANCES CLIENTS -->
+<div class="page" id="page-creances">
+  <div class="ph">
+    <div><div class="ph-title">CRÉANCES <span>CLIENTS</span></div><div class="ph-sub">// SOLDES À RECEVOIR & ANTÉRIORITÉ</div></div>
+    <button class="btn btn-ghost" onclick="loadCreances()">↺ Actualiser</button>
+  </div>
+  <div id="cr-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">BALANCE ÂGÉE PAR <span class="ac">CLIENT</span></div></div>
+    <div id="cr-table" class="mt"></div>
+  </div>
+  <div id="cr-detail"></div>
 </div>
 
 <!-- TRÉSORERIE -->
@@ -3138,6 +3153,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/factures.js?v=1"></script>
+<script src="/admin/js/creances.js?v=1"></script>
 <script src="/admin/js/tresorerie.js?v=33"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>
