@@ -340,21 +340,30 @@ def health():
     return {"status": "ok", "version": "6.0.0"}
 
 # ── Frontend ─────────────────────────────────────────────
+# Never cache the SPA shells: the HTML references versioned (?v=N) JS/CSS, so the
+# HTML itself must always be revalidated, otherwise a stale cached index.html can
+# point at old assets (or miss new nav/scripts) after a deploy.
+_HTML_NO_CACHE = {
+    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
 @app.get("/admin",    include_in_schema=False)
 @app.get("/admin/",   include_in_schema=False)
 @app.head("/admin",   include_in_schema=False)
 @app.head("/admin/",  include_in_schema=False)
 def admin():
-    return FileResponse(str(FRONTEND_DIR / "admin" / "index.html"))
+    return FileResponse(str(FRONTEND_DIR / "admin" / "index.html"), headers=_HTML_NO_CACHE)
 
 @app.get("/operator",  include_in_schema=False)
 @app.get("/operator/", include_in_schema=False)
 def operator():
-    return FileResponse(str(FRONTEND_DIR / "operator" / "index.html"))
+    return FileResponse(str(FRONTEND_DIR / "operator" / "index.html"), headers=_HTML_NO_CACHE)
 
 @app.get("/", include_in_schema=False)
 def root():
-    return FileResponse(str(FRONTEND_DIR / "index.html"))
+    return FileResponse(str(FRONTEND_DIR / "index.html"), headers=_HTML_NO_CACHE)
 
 assets_dir = FRONTEND_DIR / "assets"
 if assets_dir.exists():
