@@ -301,10 +301,8 @@ function getTimeBasedBreakdown(items) {
 
 // ISO 9001 Compliant Activity Logging
 function logTresorerieActivity(action, itemType, itemId, itemNumber, details) {
-  const user = localStorage.getItem('user_nom') || t('status.unknown');
-  const message = `${user} • ${action} • ${itemType} ${itemNumber} • ${details}`;
-  
-  logActivity(action, `TRESORERIE_${itemType}`, itemId, message);
+  const message = `${action} • ${itemType} ${itemNumber} • ${details}`;
+  logActivity(action, `TRESORERIE_${itemType}`, itemId, message, itemNumber);
 }
 
 const tresorerieNotifications = {

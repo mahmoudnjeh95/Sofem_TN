@@ -178,8 +178,8 @@ async function loadActivity() {
 }
 
 // Log an action (called from other modules)
-function logActivity(action, entity_type, entity_id, detail) {
-  api('/api/notifications/activity', 'POST', { action, entity_type, entity_id, detail })
+function logActivity(action, entity_type, entity_id, detail, entity_numero) {
+  api('/api/notifications/activity', 'POST', { action, entity_type, entity_id, detail, entity_numero })
     .catch(() => {}); // silent fail
 }
 

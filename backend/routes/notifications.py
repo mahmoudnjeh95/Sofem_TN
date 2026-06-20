@@ -3,7 +3,7 @@ Now reads from audit_log table with full ISO 9001 audit data
 """
 
 import logging
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -384,6 +384,7 @@ def get_entity_history(entity_type: str, entity_id: int, db=Depends(get_db)):
 
 @router.post("/activity", dependencies=[Depends(require_any_role)])
 def log_activity_endpoint(
+    request: Request,
     data: dict,
     user=Depends(get_current_user),
     db=Depends(get_db)
@@ -398,6 +399,8 @@ def log_activity_endpoint(
             entity_numero = data.get('entity_numero'),
             user_id       = user.get('id'),
             user_nom      = f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+            user_role     = user.get('role'),
+            ip_address    = request.client.host if request.client else None,
             reason        = data.get('reason'),
             detail        = data.get('detail'),
         )
