@@ -34,6 +34,7 @@ from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
 from routes.tva          import router as tva_router
+from routes.devis        import router as devis_router, router_cmd as commandes_client_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.bl           import router as bl_router
@@ -213,6 +214,68 @@ def _run_column_migrations():
         "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS facture_id INTEGER REFERENCES factures(id) ON DELETE SET NULL",
         "CREATE INDEX IF NOT EXISTS idx_cheques_facture_id ON cheques(facture_id)",
         "CREATE INDEX IF NOT EXISTS idx_lettres_facture_id ON lettres_change(facture_id)",
+        # ── Devis (quotations) → Commandes Client (sales orders) ──
+        """CREATE TABLE IF NOT EXISTS devis (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            client_nom VARCHAR(255),
+            date_devis DATE NOT NULL DEFAULT CURRENT_DATE,
+            date_validite DATE,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 19,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            timbre NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'BROUILLON',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS devis_lignes (
+            id SERIAL PRIMARY KEY,
+            devis_id INTEGER NOT NULL REFERENCES devis(id) ON DELETE CASCADE,
+            produit_id INTEGER REFERENCES produits(id) ON DELETE SET NULL,
+            designation VARCHAR(500) NOT NULL,
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 1,
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0
+        )""",
+        """CREATE TABLE IF NOT EXISTS commandes_client (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            devis_id INTEGER REFERENCES devis(id) ON DELETE SET NULL,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            client_nom VARCHAR(255),
+            date_commande DATE NOT NULL DEFAULT CURRENT_DATE,
+            date_livraison_prevue DATE,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 19,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            timbre NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'CONFIRMEE',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS commande_client_lignes (
+            id SERIAL PRIMARY KEY,
+            commande_id INTEGER NOT NULL REFERENCES commandes_client(id) ON DELETE CASCADE,
+            produit_id INTEGER REFERENCES produits(id) ON DELETE SET NULL,
+            designation VARCHAR(500) NOT NULL,
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 1,
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_devis_client_id ON devis(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_devis_statut ON devis(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_cmd_client_id ON commandes_client(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_cmd_statut ON commandes_client(statut)",
     ]
     for sql in migrations:
         try:
@@ -250,6 +313,8 @@ app.include_router(facture_router)
 app.include_router(factures_router)
 app.include_router(creances_router)
 app.include_router(tva_router)
+app.include_router(devis_router)
+app.include_router(commandes_client_router)
 app.include_router(operateurs_router)
 app.include_router(operator_dashboard_router)
 app.include_router(bl_router)

@@ -85,6 +85,11 @@
     <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
   </div>
   <div class="nav-group">
+    <div class="nav-lbl">Ventes</div>
+    <div class="nav-item" data-p="devis">📄 Devis</div>
+    <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
+  </div>
+  <div class="nav-group">
     <div class="nav-lbl">Finance</div>
     <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
     <div class="nav-item" data-p="creances">📊 Créances Clients</div>
@@ -713,6 +718,52 @@
   </div>
   <div class="sec mt">
     <div id="fac-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- DEVIS -->
+<div class="page" id="page-devis">
+  <div class="ph">
+    <div><div class="ph-title">DEVIS <span>CLIENTS</span></div><div class="ph-sub">// DEVIS → COMMANDE CLIENT</div></div>
+    <button class="btn btn-ghost" onclick="loadDevis()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">NOUVEAU <span class="ac">DEVIS</span></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
+      <div>
+        <label style="font-size:11px;color:var(--muted)">Client</label>
+        <select id="dev-client" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text)"><option value="">— Client —</option></select>
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted)">Date de validité</label>
+        <input id="dev-validite" type="date" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text)">
+      </div>
+    </div>
+    <div style="font-size:9px;color:var(--muted);display:grid;grid-template-columns:2fr 2fr 0.8fr 1fr 1fr auto;gap:6px;padding:6px 0 4px">
+      <div>PRODUIT</div><div>DÉSIGNATION</div><div>QTÉ</div><div>PU HT</div><div style="text-align:right">TOTAL</div><div></div>
+    </div>
+    <div id="dev-lignes"></div>
+    <button class="btn btn-ghost" style="font-size:11px" onclick="devAddLigne()">+ Ajouter une ligne</button>
+    <input id="dev-notes" placeholder="Notes (optionnel)" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;margin-top:10px;background:var(--bg2);color:var(--text)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+      <div style="font-size:13px">Total HT: <strong id="dev-total-ht">0.000 TND</strong></div>
+      <button class="btn" onclick="saveDevis()">+ Créer le devis</button>
+    </div>
+  </div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">LISTE DES <span class="ac">DEVIS</span></div></div>
+    <div id="dev-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- COMMANDES CLIENT -->
+<div class="page" id="page-commandes-client">
+  <div class="ph">
+    <div><div class="ph-title">COMMANDES <span>CLIENT</span></div><div class="ph-sub">// CARNET DE COMMANDES</div></div>
+    <button class="btn btn-ghost" onclick="loadCommandes()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt">
+    <div id="cmd-table" class="mt"></div>
   </div>
 </div>
 
@@ -3176,6 +3227,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
+<script src="/admin/js/devis.js?v=1"></script>
 <script src="/admin/js/factures.js?v=1"></script>
 <script src="/admin/js/creances.js?v=1"></script>
 <script src="/admin/js/tva.js?v=1"></script>
