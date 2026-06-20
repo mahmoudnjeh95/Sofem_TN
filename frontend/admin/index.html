@@ -88,6 +88,7 @@
     <div class="nav-lbl">Finance</div>
     <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
     <div class="nav-item" data-p="creances">📊 Créances Clients</div>
+    <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
   </div>
   <div class="nav-group">
@@ -712,6 +713,29 @@
   </div>
   <div class="sec mt">
     <div id="fac-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- DÉCLARATION TVA -->
+<div class="page" id="page-tva">
+  <div class="ph">
+    <div><div class="ph-title">DÉCLARATION <span>TVA</span></div><div class="ph-sub">// TVA COLLECTÉE vs DÉDUCTIBLE — MENSUEL</div></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select id="tva-mois" style="padding:6px 8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg2);color:var(--text)"></select>
+      <select id="tva-annee" style="padding:6px 8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg2);color:var(--text)"></select>
+      <button class="btn btn-ghost" onclick="loadTva()">↺ Actualiser</button>
+    </div>
+  </div>
+  <div id="tva-summary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px"></div>
+  <div class="grid2 mt">
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">TVA <span class="ac">COLLECTÉE</span> (ventes)</div></div>
+      <div id="tva-ventes" class="mt"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><div class="sec-title">TVA <span class="ac">DÉDUCTIBLE</span> (achats)</div></div>
+      <div id="tva-achats" class="mt"></div>
+    </div>
   </div>
 </div>
 
@@ -3154,6 +3178,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/factures.js?v=1"></script>
 <script src="/admin/js/creances.js?v=1"></script>
+<script src="/admin/js/tva.js?v=1"></script>
 <script src="/admin/js/tresorerie.js?v=33"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>

@@ -33,6 +33,7 @@ from routes.admin_backup      import router as admin_backup_router
 from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
+from routes.tva          import router as tva_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.bl           import router as bl_router
@@ -248,6 +249,7 @@ app.include_router(admin_backup_router)
 app.include_router(facture_router)
 app.include_router(factures_router)
 app.include_router(creances_router)
+app.include_router(tva_router)
 app.include_router(operateurs_router)
 app.include_router(operator_dashboard_router)
 app.include_router(bl_router)
