@@ -133,6 +133,43 @@ async function saveNewClient() {
   }
 }
 
+// ── quick-create product ──────────────────────────────────────
+
+function toggleNewProduit(show) {
+  const box = $('dev-newproduit');
+  if (!box) return;
+  box.style.display = show ? 'block' : 'none';
+  if (show) { const n = $('np-nom'); if (n) n.focus(); }
+}
+
+async function saveNewProduit() {
+  const nom = ($('np-nom')?.value || '').trim();
+  if (!nom) { toast('Le nom du produit est requis', 'err'); return; }
+  const payload = {
+    nom,
+    prix_vente_ht: parseFloat($('np-prix')?.value) || 0,
+    code_manuel: ($('np-code')?.value || '').trim() || null,
+  };
+  try {
+    const res = await api('/api/produits', 'POST', payload);
+    toast(`Produit créé — ${res.code || nom} ✓`);
+    await loadDevisRefData();
+    // rebuild every line's product <select> so the new product is selectable, keeping current picks
+    document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
+      const cur = sel.value;
+      sel.innerHTML = _devProduitOptions();
+      sel.value = cur;
+    });
+    ['np-nom', 'np-prix', 'np-code'].forEach(id => { const e = $(id); if (e) e.value = ''; });
+    toggleNewProduit(false);
+  } catch (e) {
+    const msg = /403|forbidden|permission|droit/i.test(e.message || '')
+      ? "Création produit refusée — rôle Manager/Admin requis."
+      : 'Erreur: ' + (e.message || e);
+    toast(msg, 'err');
+  }
+}
+
 // ── DEVIS page ─────────────────────────────────────────────────
 
 async function loadDevis() {
@@ -221,11 +258,15 @@ function devRecalcTotal() {
   });
   const fodec = ht * (_devRates.fodec / 100);
   const tva = (ht + fodec) * (_devRates.tva / 100);
-  const ttc = ht + fodec + tva + _devRates.timbre;
+  const timbre = _devRates.timbre;
+  const ttc = ht + fodec + tva + timbre;
   const set = (id, v) => { const e = $(id); if (e) e.textContent = _devMoney(v) + ' TND'; };
   set('dev-total-ht', ht);
+  set('dev-total-fodec', fodec);
   set('dev-total-tva', tva);
+  set('dev-total-timbre', timbre);
   set('dev-total-ttc', ttc);
+  const fl = $('dev-fodec-label'); if (fl) fl.textContent = `Fodec (${_devRates.fodec}%)`;
   const tl = $('dev-tva-label'); if (tl) tl.textContent = `TVA (${_devRates.tva}%)`;
 }
 

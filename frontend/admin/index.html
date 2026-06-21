@@ -760,12 +760,29 @@
       <div>PRODUIT</div><div>DÉSIGNATION</div><div style="text-align:right">QTÉ</div><div style="text-align:right">PU HT</div><div style="text-align:right">TOTAL</div><div></div>
     </div>
     <div id="dev-lignes"></div>
-    <button class="btn btn-ghost" style="font-size:11px;margin-top:4px" onclick="devAddLigne()">+ Ajouter une ligne</button>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+      <button class="btn btn-ghost" style="font-size:11px" onclick="devAddLigne()">+ Ajouter une ligne</button>
+      <button class="btn btn-ghost" style="font-size:11px" onclick="toggleNewProduit(true)">+ Nouveau produit</button>
+    </div>
+    <div id="dev-newproduit" style="display:none;border:1px solid var(--border);border-radius:8px;padding:14px;margin:10px 0 0;background:var(--bg2)">
+      <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:10px">NOUVEAU PRODUIT</div>
+      <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">
+        <input id="np-nom" placeholder="Nom du produit *" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="np-prix" type="number" min="0" step="0.001" placeholder="Prix vente HT" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="np-code" placeholder="Code (si manuel)" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+        <button type="button" class="btn btn-ghost" style="font-size:11px" onclick="toggleNewProduit(false)">Annuler</button>
+        <button type="button" class="btn" style="font-size:11px" onclick="saveNewProduit()">Enregistrer le produit</button>
+      </div>
+    </div>
     <input id="dev-notes" placeholder="Notes (optionnel)" style="padding:8px;border:1px solid var(--border);border-radius:6px;width:100%;font-size:12px;margin-top:12px;background:var(--bg2);color:var(--text)">
     <div style="display:flex;justify-content:flex-end;align-items:flex-end;gap:20px;margin-top:16px;flex-wrap:wrap">
-      <div style="min-width:240px;font-size:12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px 16px">
+      <div style="min-width:260px;font-size:12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px 16px">
         <div style="display:flex;justify-content:space-between;padding:3px 0;color:var(--muted)"><span>Total HT</span><strong id="dev-total-ht" style="color:var(--text)">0.000 TND</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:3px 0;color:var(--muted)"><span id="dev-fodec-label">Fodec (1%)</span><strong id="dev-total-fodec" style="color:var(--text)">0.000 TND</strong></div>
         <div style="display:flex;justify-content:space-between;padding:3px 0;color:var(--muted)"><span id="dev-tva-label">TVA (19%)</span><strong id="dev-total-tva" style="color:var(--text)">0.000 TND</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:3px 0;color:var(--muted)"><span>Timbre</span><strong id="dev-total-timbre" style="color:var(--text)">0.000 TND</strong></div>
         <div style="display:flex;justify-content:space-between;padding:7px 0 0;margin-top:6px;border-top:1px solid var(--border);font-size:14px"><span style="font-weight:700">Total TTC</span><strong id="dev-total-ttc" style="color:var(--red)">0.000 TND</strong></div>
       </div>
       <button class="btn" style="padding:12px 22px;font-size:13px" onclick="saveDevis()">+ Créer le devis</button>
@@ -3248,7 +3265,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=4"></script>
+<script src="/admin/js/devis.js?v=5"></script>
 <script src="/admin/js/factures.js?v=2"></script>
 <script src="/admin/js/creances.js?v=2"></script>
 <script src="/admin/js/tva.js?v=2"></script>
