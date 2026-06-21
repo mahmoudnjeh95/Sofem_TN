@@ -78,16 +78,31 @@ function populateDevClientSelect() {
   if (cs) cs.innerHTML = _devClientOptions(cs.value);
 }
 
+// Fetch a list with retry/backoff so a cold-starting (sleeping) Render instance
+// — where the first calls 503 for ~30-60s — self-heals instead of leaving the
+// dropdowns blank. Retries only on error; a real empty array is accepted as-is.
+async function _devFetchList(path, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      return _devNormalizeList(await api(path));
+    } catch (e) {
+      if (i === tries - 1) throw e;
+      await new Promise(r => setTimeout(r, 2000 * (i + 1)));  // 2s, 4s, 6s
+    }
+  }
+  return [];
+}
+
 // Always (re)fetch and (re)populate — no sticky flag, so a slow/failed first
 // load self-heals on the next call (page open or Actualiser).
 async function loadDevisRefData() {
   const [cl, pr] = await Promise.all([
-    api('/api/clients').then(_devNormalizeList).catch(() => null),
-    api('/api/produits').then(_devNormalizeList).catch(() => null),
+    _devFetchList('/api/clients').catch(() => null),
+    _devFetchList('/api/produits').catch(() => null),
   ]);
-  if (cl === null) toast('Clients non chargés — vérifiez la connexion', 'err');
+  if (cl === null) toast('Clients non chargés — cliquez ↺ Actualiser', 'err');
   else _devClients = cl;
-  if (pr === null) toast('Produits non chargés', 'err');
+  if (pr === null) toast('Produits non chargés — cliquez ↺ Actualiser', 'err');
   else _devProduits = pr;
 
   populateDevClientSelect();
