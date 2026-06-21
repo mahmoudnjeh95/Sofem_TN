@@ -316,6 +316,26 @@ function initRoleBasedNav() {
 
 // Nav router
 let currentPage = 'dashboard';
+
+// Retries up to 4× with 1.5 s gap — self-heals when a cold-start 503 cached
+// a bad script copy and the registration at the bottom of the file never ran.
+function _invokeLoader(page, attempt) {
+  if (window.pageLoaders?.[page]) {
+    console.log(`[navigate] Calling pageLoaders[${page}]${attempt ? ' (retry ' + attempt + ')' : ''}`);
+    try {
+      window.pageLoaders[page]();
+      console.log(`[navigate] ✓ pageLoaders[${page}] executed successfully`);
+    } catch (e) {
+      console.error(`[navigate] ❌ ERROR in pageLoaders[${page}]:`, e.message, e.stack);
+    }
+  } else if (attempt < 4) {
+    console.log(`[navigate] pageLoader for '${page}' not ready, retry ${attempt + 1}/4 in 1.5s…`);
+    setTimeout(() => { if (currentPage === page) _invokeLoader(page, attempt + 1); }, 1500);
+  } else {
+    console.warn(`[navigate] ❌ No pageLoader for '${page}' after 4 retries — script may have loaded as 503 HTML during cold-start. Hard-reload (Ctrl+Shift+R) to force-evict the cached copy.`);
+  }
+}
+
 function navigate(page) {
   // ── RBAC CHECK: Verify user has permission to navigate to this page ──
   const userInfo = getUserInfo();
@@ -334,18 +354,7 @@ function navigate(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelector(`.nav-item[data-p="${page}"]`)?.classList.add('active');
   $(`page-${page}`)?.classList.add('active');
-  if (window.pageLoaders?.[page]) {
-    console.log(`[navigate] Calling pageLoaders[${page}]`);
-    try {
-      window.pageLoaders[page]();
-      console.log(`[navigate] ✓ pageLoaders[${page}] executed successfully`);
-    } catch(e) {
-      console.error(`[navigate] ❌ ERROR in pageLoaders[${page}]:`, e.message);
-      console.error(`[navigate] Error stack:`, e.stack);
-    }
-  } else {
-    console.log(`[navigate] ❌ No pageLoader for ${page}`);
-  }
+  _invokeLoader(page, 0);
   // Persist active page across refreshes
   try { localStorage.setItem('sofem_last_page', page); } catch(e) {}
   location.hash = page;

@@ -110,6 +110,13 @@ def _user_fields(user):
 
 @router.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def list_devis(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
+    # Auto-expire: flip BROUILLON/ENVOYE devis whose validity date has passed
+    exe(db, """
+        UPDATE devis SET statut='EXPIRE', updated_at=CURRENT_TIMESTAMP
+        WHERE statut IN ('BROUILLON','ENVOYE')
+          AND date_validite IS NOT NULL
+          AND date_validite < CURRENT_DATE
+    """)
     query = """
         SELECT d.*, COALESCE(c.nom, d.client_nom, 'Inconnu') AS client_name
         FROM devis d LEFT JOIN clients c ON c.id = d.client_id

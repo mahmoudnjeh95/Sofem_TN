@@ -5,6 +5,10 @@ let _devClients = [];
 let _devProduits = [];
 let _devRates = { tva: 19, fodec: 1, timbre: 1 };
 
+// In-memory TTL cache — avoids re-fetching on every page navigate
+let _devRefLoadedAt = 0;
+const _DEV_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
 function _devMoney(v) {
   return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
@@ -31,7 +35,6 @@ function _badge(map, s) {
 }
 
 function _devNormalizeList(resp) {
-  // Accept array, or {items|data|rows|clients|produits: [...]}
   if (Array.isArray(resp)) return resp;
   if (resp && typeof resp === 'object') {
     for (const k of ['items', 'data', 'rows', 'clients', 'produits', 'results']) {
@@ -78,9 +81,7 @@ function populateDevClientSelect() {
   if (cs) cs.innerHTML = _devClientOptions(cs.value);
 }
 
-// Fetch a list with retry/backoff so a cold-starting (sleeping) Render instance
-// — where the first calls 503 for ~30-60s — self-heals instead of leaving the
-// dropdowns blank. Retries only on error; a real empty array is accepted as-is.
+// Retry helper with backoff — heals if Render cold-start serves a 503 on first try
 async function _devFetchList(path, tries = 4) {
   for (let i = 0; i < tries; i++) {
     try {
@@ -93,26 +94,39 @@ async function _devFetchList(path, tries = 4) {
   return [];
 }
 
-// Always (re)fetch and (re)populate — no sticky flag, so a slow/failed first
-// load self-heals on the next call (page open or Actualiser).
-async function loadDevisRefData() {
+// Fetch only if cache is stale (>5 min) or arrays are empty.
+// Subsequent page navigates reuse in-memory data instantly.
+async function loadDevisRefData(force = false) {
+  const now = Date.now();
+  const stale = force || (now - _devRefLoadedAt > _DEV_CACHE_TTL) || !_devClients.length || !_devProduits.length;
+
+  if (!stale) {
+    // Repopulate dropdowns from cache — no network call
+    populateDevClientSelect();
+    document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
+      if (sel.options.length <= 1) sel.innerHTML = _devProduitOptions();
+    });
+    return;
+  }
+
   const [cl, pr] = await Promise.all([
     _devFetchList('/api/clients').catch(() => null),
     _devFetchList('/api/produits').catch(() => null),
   ]);
   if (cl === null) toast('Clients non chargés — cliquez ↺ Actualiser', 'err');
-  else _devClients = cl;
+  else { _devClients = cl; }
   if (pr === null) toast('Produits non chargés — cliquez ↺ Actualiser', 'err');
-  else _devProduits = pr;
+  else { _devProduits = pr; }
+
+  if (cl !== null && pr !== null) _devRefLoadedAt = now;
 
   populateDevClientSelect();
-  // refresh any line whose product dropdown is still empty
   document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
     if (sel.options.length <= 1) sel.innerHTML = _devProduitOptions();
   });
 }
 
-// ── quick-create client (for a first-time customer) ───────────
+// ── quick-create client ──────────────────────────────────────
 
 function toggleNewClient(show) {
   const box = $('dev-newclient');
@@ -135,9 +149,9 @@ async function saveNewClient() {
   try {
     const res = await api('/api/clients', 'POST', payload);
     toast(`Client créé — ${res.code || nom} ✓`);
-    await loadDevisRefData();                 // refresh list with the new client
+    await loadDevisRefData(true);
     const sel = $('dev-client');
-    if (sel && res.id) sel.value = String(res.id);   // auto-select it for this devis
+    if (sel && res.id) sel.value = String(res.id);
     ['nc-nom', 'nc-mf', 'nc-tel', 'nc-ville', 'nc-adresse'].forEach(id => { const e = $(id); if (e) e.value = ''; });
     toggleNewClient(false);
   } catch (e) {
@@ -170,14 +184,13 @@ async function saveNewProduit() {
   try {
     const res = await api('/api/produits', 'POST', payload);
     toast(`Produit créé — ${res.code || nom} ✓`);
-    await loadDevisRefData();
-    // rebuild every existing line's product <select>, keeping current picks
+    await loadDevisRefData(true);
     document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
       const cur = sel.value;
       sel.innerHTML = _devProduitOptions();
       sel.value = cur;
     });
-    // auto-add a new devis line pre-filled with this product + qty
+    // Auto-add a devis line pre-filled with this product + qty
     devAddLigne();
     const lastRow = $('dev-lignes').lastElementChild;
     if (lastRow && res.id) {
@@ -186,9 +199,9 @@ async function saveNewProduit() {
       const desigEl = lastRow.querySelector('.dev-l-desig');
       if (desigEl && !desigEl.value) desigEl.value = nom;
       const qteEl = lastRow.querySelector('.dev-l-qte');
-      if (qteEl) { qteEl.value = qte; }
+      if (qteEl) qteEl.value = qte;
       const puEl = lastRow.querySelector('.dev-l-pu');
-      if (puEl) { puEl.value = prix; }
+      if (puEl) puEl.value = prix;
     }
     devRecalcTotal();
     ['np-nom', 'np-prix', 'np-qte', 'np-code'].forEach(id => { const el = $(id); if (el) el.value = id === 'np-qte' ? '1' : ''; });
@@ -238,7 +251,7 @@ function renderDevisTable(rows) {
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printDevis(${d.id})" title="Imprimer PDF">🖨️</button>
         ${d.statut !== 'CONVERTI'
-          ? `<select onchange="setDevisStatut(${d.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+          ? `<select onchange="setDevisStatut(${d.id}, this.value, ${d.id})" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
               ${['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE'].map(s => `<option value="${s}" ${d.statut === s ? 'selected' : ''}>${_DEV_STATUT[s].l}</option>`).join('')}
             </select>
             <button class="btn" style="padding:4px 9px;font-size:10px" onclick="convertDevis(${d.id},'${d.numero}')" title="Convertir en commande">➡ Commande</button>`
@@ -339,8 +352,16 @@ async function saveDevis() {
 }
 
 async function setDevisStatut(id, statut) {
-  try { await api(`/api/devis/${id}/statut`, 'PUT', { statut }); toast('Statut mis à jour ✓'); loadDevis(); }
-  catch (e) { toast('Erreur: ' + e.message, 'err'); loadDevis(); }
+  try {
+    await api(`/api/devis/${id}/statut`, 'PUT', { statut });
+    toast('Statut mis à jour ✓');
+    loadDevis();
+    // When accepted, prompt to create OFs
+    if (statut === 'ACCEPTE') showOFModal(id);
+  } catch (e) {
+    toast('Erreur: ' + e.message, 'err');
+    loadDevis();
+  }
 }
 
 async function convertDevis(id, numero) {
@@ -356,6 +377,146 @@ async function deleteDevis(id, numero) {
   if (!confirm(`Supprimer le devis ${numero} ?`)) return;
   try { await api(`/api/devis/${id}`, 'DELETE'); toast('Supprimé ✓'); loadDevis(); }
   catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
+// ── DEVIS → OF MODAL ──────────────────────────────────────────
+
+async function showOFModal(devisId) {
+  const modal = $('dev-of-modal');
+  const body  = $('dev-of-body');
+  if (!modal || !body) return;
+
+  body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">Chargement des lignes…</div>';
+  modal.style.display = 'flex';
+
+  let devis;
+  try {
+    devis = await api(`/api/devis/${devisId}`);
+  } catch (e) {
+    body.innerHTML = `<div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div>`;
+    return;
+  }
+
+  const lignes = devis.lignes || [];
+  const today = new Date().toISOString().slice(0, 10);
+  const inp = 'padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text);width:100%';
+
+  body.innerHTML = `
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px">Devis ${devis.numero}</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Client: ${devis.client_name || devis.client_nom || '—'}</div>
+
+    <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:8px">SÉLECTIONNEZ LES LIGNES À LANCER EN PRODUCTION</div>
+    <div id="of-lignes-list">
+    ${lignes.length ? lignes.map((l, i) => {
+      const hasProd = !!l.produit_id;
+      return `<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;border:1px solid var(--border);margin-bottom:6px;background:var(--bg2);cursor:${hasProd ? 'pointer' : 'default'};opacity:${hasProd ? '1' : '0.45'}">
+        <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${(l.designation||'').replace(/"/g,'&quot;')}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
+        <div style="flex:1">
+          <div style="font-size:12px;font-weight:600">${l.designation || '—'}</div>
+          <div style="font-size:10px;color:var(--muted)">Qté: ${l.quantite} · PU HT: ${_devMoney(l.prix_unitaire_ht)} TND${hasProd ? '' : ' · <span style="color:#F59E0B">Ligne manuelle — pas de produit lié</span>'}</div>
+        </div>
+      </label>`;
+    }).join('') : '<div style="color:var(--muted);font-size:12px;padding:8px">Aucune ligne sur ce devis.</div>'}
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px">
+      <div>
+        <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">DATE D'ÉCHÉANCE *</label>
+        <input id="of-modal-date" type="date" value="${today}" style="${inp};color-scheme:dark">
+      </div>
+      <div>
+        <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">ATELIER</label>
+        <select id="of-modal-atelier" style="${inp}">
+          <option value="Atelier A">Atelier A</option>
+          <option value="Atelier B">Atelier B</option>
+          <option value="Atelier C">Atelier C</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px">PRIORITÉ</label>
+        <select id="of-modal-priorite" style="${inp}">
+          <option value="NORMAL">Normal</option>
+          <option value="URGENT">Urgent</option>
+          <option value="FAIBLE">Faible</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="of-modal-result" style="margin-top:10px"></div>
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="btn btn-ghost" style="font-size:12px" onclick="closeOFModal()">Fermer</button>
+      <button class="btn" style="font-size:12px;background:var(--green)" onclick="createOFsFromDevis(${devisId})">⚙ Créer les OFs sélectionnés</button>
+    </div>`;
+}
+
+function closeOFModal() {
+  const modal = $('dev-of-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function createOFsFromDevis(devisId) {
+  const checked = [...document.querySelectorAll('.of-ligne-cb:checked')];
+  if (!checked.length) { toast('Sélectionnez au moins une ligne', 'err'); return; }
+
+  const date_echeance = $('of-modal-date')?.value;
+  if (!date_echeance) { toast('La date d\'échéance est requise', 'err'); return; }
+  const atelier  = $('of-modal-atelier')?.value  || 'Atelier A';
+  const priorite = $('of-modal-priorite')?.value || 'NORMAL';
+
+  // Get client_id from the devis
+  let clientId = null;
+  try {
+    const dv = await api(`/api/devis/${devisId}`);
+    clientId = dv.client_id || null;
+  } catch (e) { /* ignore — client_id is optional */ }
+
+  const resultEl = $('of-modal-result');
+  const created = [];
+  const errors  = [];
+
+  for (const cb of checked) {
+    const produitId = parseInt(cb.dataset.produitId);
+    const qte       = Math.ceil(parseFloat(cb.dataset.qte) || 1);
+    const nom       = cb.dataset.nom || '—';
+    try {
+      const of = await api('/api/of', 'POST', {
+        produit_id:    produitId,
+        quantite:      qte,
+        priorite,
+        atelier,
+        date_echeance,
+        client_id:     clientId,
+        notes:         `Créé depuis devis — ${nom}`,
+      });
+      created.push(of.numero || `OF#${of.id}`);
+    } catch (e) {
+      errors.push(`${nom}: ${e.message}`);
+    }
+  }
+
+  if (resultEl) {
+    resultEl.innerHTML = [
+      created.length ? `<div style="color:var(--green);font-size:12px;font-weight:600">✓ OFs créés: ${created.join(', ')}</div>` : '',
+      errors.length  ? `<div style="color:var(--red);font-size:11px;margin-top:4px">${errors.join('<br>')}</div>` : '',
+    ].join('');
+  }
+
+  if (created.length) {
+    toast(`${created.length} OF(s) créé(s): ${created.join(', ')} ✓`);
+  }
+}
+
+// ── print helpers ─────────────────────────────────────────────
+
+function printDevis(id) {
+  const token = localStorage.getItem('token');
+  window.open(`/api/devis/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
+}
+
+function printCommande(id) {
+  const token = localStorage.getItem('token');
+  window.open(`/api/commandes-client/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
 }
 
 // ── COMMANDES CLIENT page ──────────────────────────────────────
@@ -409,16 +570,6 @@ async function deleteCommande(id, numero) {
   if (!confirm(`Supprimer la commande ${numero} ?`)) return;
   try { await api(`/api/commandes-client/${id}`, 'DELETE'); toast('Supprimé ✓'); loadCommandes(); }
   catch (e) { toast('Erreur: ' + e.message, 'err'); }
-}
-
-function printDevis(id) {
-  const token = localStorage.getItem('token');
-  window.open(`/api/devis/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
-}
-
-function printCommande(id) {
-  const token = localStorage.getItem('token');
-  window.open(`/api/commandes-client/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
 }
 
 window.pageLoaders = window.pageLoaders || {};

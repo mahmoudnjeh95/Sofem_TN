@@ -739,7 +739,7 @@
       </div>
       <div>
         <label style="font-size:11px;color:var(--muted)">Date de validité</label>
-        <input id="dev-validite" type="date" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text)">
+        <input id="dev-validite" type="date" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text);color-scheme:dark">
       </div>
     </div>
     <div id="dev-newclient" style="display:none;border:1px solid var(--border);border-radius:8px;padding:14px;margin:0 0 12px;background:var(--bg2)">
@@ -792,6 +792,20 @@
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">LISTE DES <span class="ac">DEVIS</span></div></div>
     <div id="dev-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- OF CREATION MODAL (triggered when a devis is accepted) -->
+<div id="dev-of-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9000;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px;width:min(600px,94vw);max-height:88vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.5)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:12px">
+      <div>
+        <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px">LANCER EN PRODUCTION</div>
+        <div style="font-size:15px;font-weight:700;margin-top:2px">Créer des Ordres de Fabrication</div>
+      </div>
+      <button class="btn btn-ghost" style="font-size:16px;padding:4px 10px" onclick="closeOFModal()">✕</button>
+    </div>
+    <div id="dev-of-body"><!-- populated by showOFModal() --></div>
   </div>
 </div>
 
@@ -3242,7 +3256,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
-<script src="/admin/js/core.js?v=33"></script>
+<script src="/admin/js/core.js?v=34"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
 <script src="/admin/js/phase1-enhancements.js?v=32"></script>
@@ -3266,7 +3280,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=8"></script>
+<script src="/admin/js/devis.js?v=9"></script>
 <script src="/admin/js/factures.js?v=2"></script>
 <script src="/admin/js/creances.js?v=2"></script>
 <script src="/admin/js/tva.js?v=2"></script>
