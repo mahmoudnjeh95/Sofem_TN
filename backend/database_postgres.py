@@ -281,10 +281,13 @@ def temp_numero(prefix: str, db) -> str:
             UNION ALL SELECT numero FROM factures_achat WHERE numero LIKE %s
             UNION ALL SELECT numero FROM bons_livraison WHERE numero LIKE %s
             UNION ALL SELECT numero FROM ordres_fabrication WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM devis WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM commandes_client WHERE numero LIKE %s
+            UNION ALL SELECT numero FROM factures WHERE numero LIKE %s
         ) combined_docs
         """
-        
-        cursor.execute(query, (pattern, pattern, pattern, pattern, pattern, pattern))
+
+        cursor.execute(query, (pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern))
         result = cursor.fetchone()
         seq = result[0] if result else 1
         
