@@ -732,11 +732,28 @@
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
       <div>
         <label style="font-size:11px;color:var(--muted)">Client</label>
-        <select id="dev-client" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text)"><option value="">— Client —</option></select>
+        <div style="display:flex;gap:6px">
+          <select id="dev-client" style="padding:8px;border:1px solid var(--border);border-radius:4px;flex:1;font-size:12px;background:var(--bg2);color:var(--text)"><option value="">— Client —</option></select>
+          <button type="button" class="btn btn-ghost" style="white-space:nowrap;font-size:11px" onclick="toggleNewClient(true)" title="Créer un nouveau client">+ Nouveau</button>
+        </div>
       </div>
       <div>
         <label style="font-size:11px;color:var(--muted)">Date de validité</label>
         <input id="dev-validite" type="date" style="padding:8px;border:1px solid var(--border);border-radius:4px;width:100%;font-size:12px;background:var(--bg2);color:var(--text)">
+      </div>
+    </div>
+    <div id="dev-newclient" style="display:none;border:1px solid var(--border);border-radius:8px;padding:14px;margin:0 0 12px;background:var(--bg2)">
+      <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:10px">NOUVEAU CLIENT</div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+        <input id="nc-nom" placeholder="Nom / Raison sociale *" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="nc-mf" placeholder="Matricule fiscal" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="nc-tel" placeholder="Téléphone" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="nc-ville" placeholder="Ville" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+      </div>
+      <input id="nc-adresse" placeholder="Adresse" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text);width:100%;margin-top:8px">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+        <button type="button" class="btn btn-ghost" style="font-size:11px" onclick="toggleNewClient(false)">Annuler</button>
+        <button type="button" class="btn" style="font-size:11px" onclick="saveNewClient()">Enregistrer le client</button>
       </div>
     </div>
     <div style="font-size:9px;color:var(--muted);letter-spacing:.5px;display:grid;grid-template-columns:2fr 2.2fr 0.8fr 1fr 1.1fr 32px;gap:8px;padding:8px 0 6px;border-bottom:1px solid var(--border);margin-bottom:8px">
@@ -3231,7 +3248,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=2"></script>
+<script src="/admin/js/devis.js?v=3"></script>
 <script src="/admin/js/factures.js?v=1"></script>
 <script src="/admin/js/creances.js?v=1"></script>
 <script src="/admin/js/tva.js?v=1"></script>

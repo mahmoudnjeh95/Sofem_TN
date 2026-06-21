@@ -97,6 +97,42 @@ async function loadDevisRefData() {
   });
 }
 
+// ── quick-create client (for a first-time customer) ───────────
+
+function toggleNewClient(show) {
+  const box = $('dev-newclient');
+  if (!box) return;
+  box.style.display = show ? 'block' : 'none';
+  if (show) { const n = $('nc-nom'); if (n) n.focus(); }
+}
+
+async function saveNewClient() {
+  const nom = ($('nc-nom')?.value || '').trim();
+  if (!nom) { toast('Le nom du client est requis', 'err'); return; }
+  const val = (id) => { const e = $(id); return e && e.value.trim() ? e.value.trim() : null; };
+  const payload = {
+    nom,
+    matricule_fiscal: val('nc-mf'),
+    telephone: val('nc-tel'),
+    ville: val('nc-ville'),
+    adresse: val('nc-adresse'),
+  };
+  try {
+    const res = await api('/api/clients', 'POST', payload);
+    toast(`Client créé — ${res.code || nom} ✓`);
+    await loadDevisRefData();                 // refresh list with the new client
+    const sel = $('dev-client');
+    if (sel && res.id) sel.value = String(res.id);   // auto-select it for this devis
+    ['nc-nom', 'nc-mf', 'nc-tel', 'nc-ville', 'nc-adresse'].forEach(id => { const e = $(id); if (e) e.value = ''; });
+    toggleNewClient(false);
+  } catch (e) {
+    const msg = /403|forbidden|permission|droit/i.test(e.message || '')
+      ? "Création client refusée — rôle Manager/Admin requis."
+      : 'Erreur: ' + (e.message || e);
+    toast(msg, 'err');
+  }
+}
+
 // ── DEVIS page ─────────────────────────────────────────────────
 
 async function loadDevis() {
