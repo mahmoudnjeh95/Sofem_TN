@@ -9,13 +9,21 @@ Two routers are exported:
   • router      → /api/devis             (quotations)
   • router_cmd  → /api/commandes-client  (sales orders)
 """
+import io
 import logging
 from datetime import datetime, timedelta, date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas as rl_canvas
+
 from database import get_db, q, exe, serialize, temp_numero, log_activity
-from auth import require_roles_decorator, get_current_user
+from auth import require_roles_decorator, get_current_user, get_pdf_user
 from routes.settings import get_all_settings
+from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
 
 logger = logging.getLogger("sofem-devis")
 router = APIRouter(prefix="/api/devis", tags=["devis"])
@@ -356,3 +364,366 @@ def delete_commande(cmd_id: int, request: Request, user=Depends(get_current_user
                  ip_address=request.client.host if request.client else None,
                  changes_summary=f"Commande {cc['numero']} supprimée")
     return {"ok": True}
+
+
+# ════════════════════════════════════════════════════════════════
+#  PDF GENERATION — shared helpers
+# ════════════════════════════════════════════════════════════════
+
+def _pdf_colors():
+    return {
+        "RED":    colors.HexColor("#D42B2B"),
+        "DARK":   colors.HexColor("#111111"),
+        "GRAY":   colors.HexColor("#6B7280"),
+        "LIGHT":  colors.HexColor("#F9FAFB"),
+        "WHITE":  colors.white,
+        "BORDER": colors.HexColor("#E5E7EB"),
+        "GREEN":  colors.HexColor("#16a34a"),
+    }
+
+
+def _draw_client_block(c, W, y, cl, co):
+    """Left panel = client info, right panel = document totals band."""
+    c.setFillColor(co["LIGHT"]); c.rect(0, y, W, 22*mm, fill=1, stroke=0)
+    c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.5)
+    c.line(0, y, W, y); c.line(0, y + 22*mm, W, y + 22*mm)
+    c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7)
+    c.drawString(15*mm, y + 18*mm, "CLIENT")
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10)
+    c.drawString(15*mm, y + 13*mm, str(cl.get("nom") or "—")[:40])
+    c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7.5)
+    addr_parts = [p for p in [cl.get("adresse"), cl.get("ville")] if p]
+    c.drawString(15*mm, y + 8*mm, " · ".join(addr_parts)[:55] if addr_parts else "—")
+    mf = cl.get("matricule_fiscal") or cl.get("client_mf")
+    tel = cl.get("telephone") or cl.get("client_tel")
+    right_parts = [p for p in [f"MF: {mf}" if mf else None, f"Tél: {tel}" if tel else None] if p]
+    c.drawString(15*mm, y + 4*mm, " · ".join(right_parts) if right_parts else "")
+
+
+def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
+    """Render line-items table; returns updated y_cur."""
+    cols = [15*mm, 90*mm, 130*mm, 165*mm]
+    hdrs = ["DÉSIGNATION", "QTÉ", "PRIX UNIT. HT", "TOTAL HT"]
+    c.setFillColor(co["DARK"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
+    for i, h in enumerate(hdrs):
+        c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
+        c.drawString(cols[i] + 2*mm, y_cur - 3*mm, h)
+    y_cur -= 6*mm
+    for idx, l in enumerate(lignes):
+        if y_cur < SAFE_Y:
+            y_cur = new_page_fn()
+            c.setFillColor(co["DARK"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
+            for i, h in enumerate(hdrs):
+                c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
+                c.drawString(cols[i] + 2*mm, y_cur - 3*mm, h)
+            y_cur -= 6*mm
+        rh = 8*mm; y_cur -= rh
+        if idx % 2 == 0:
+            c.setFillColor(co["LIGHT"]); c.rect(15*mm, y_cur, W - 30*mm, rh, fill=1, stroke=0)
+        qte  = float(l.get("quantite") or 0)
+        pu   = float(l.get("prix_unitaire_ht") or 0)
+        tot  = round(qte * pu, 3)
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
+        c.drawString(cols[0] + 2*mm, y_cur + 2.5*mm, str(l.get("designation") or "—")[:50])
+        c.drawString(cols[1] + 2*mm, y_cur + 2.5*mm, f"{qte:g}")
+        c.drawString(cols[2] + 2*mm, y_cur + 2.5*mm, f"{pu:.3f} TND")
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(cols[3] + 2*mm, y_cur + 2.5*mm, f"{tot:.3f} TND")
+        c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.3)
+        c.line(15*mm, y_cur, W - 15*mm, y_cur)
+    return y_cur
+
+
+def _draw_totals_block(c, W, y_cur, totals, cfg, co):
+    """Render the fiscal totals box (HT / Fodec / TVA / Timbre / TTC)."""
+    bx = W - 85*mm
+    fodec_rate = float(cfg.get("fodec_rate", 1))
+    tva_rate   = float(cfg.get("tva_rate", 19))
+    rows = [
+        ("Total HT",              f"{totals['montant_ht']:.3f} TND",    co["LIGHT"], co["DARK"]),
+        (f"Fodec ({fodec_rate:g}%)", f"{totals['montant_fodec']:.3f} TND", co["LIGHT"], co["GRAY"]),
+        (f"TVA ({tva_rate:g}%)",     f"{totals['montant_tva']:.3f} TND",  co["LIGHT"], co["GRAY"]),
+        ("Timbre",                f"{totals['timbre']:.3f} TND",         co["LIGHT"], co["GRAY"]),
+        ("TOTAL TTC",             f"{totals['montant_ttc']:.3f} TND",    co["WHITE"], co["DARK"]),
+    ]
+    for lbl, val, bg, fg in rows:
+        is_ttc = lbl == "TOTAL TTC"
+        rh = 11*mm if is_ttc else 9*mm
+        c.setFillColor(bg); c.rect(bx, y_cur - rh, W - 15*mm - bx, rh, fill=1, stroke=0)
+        if is_ttc:
+            c.setStrokeColor(co["DARK"]); c.setLineWidth(1.2)
+            c.rect(bx, y_cur - rh, W - 15*mm - bx, rh, fill=0, stroke=1)
+        else:
+            c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.4)
+            c.line(bx, y_cur - rh, W - 15*mm, y_cur - rh)
+        c.setFillColor(fg); c.setFont("Helvetica-Bold", 11 if is_ttc else 9)
+        c.drawString(bx + 3*mm, y_cur - rh + 3*mm, lbl)
+        c.drawRightString(W - 17*mm, y_cur - rh + 3*mm, val)
+        y_cur -= rh
+    return y_cur
+
+
+def _draw_notes(c, y_cur, notes, co):
+    if not notes:
+        return y_cur
+    y_cur -= 6*mm
+    c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7); c.drawString(15*mm, y_cur, "NOTES")
+    y_cur -= 5*mm
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
+    for line in str(notes).splitlines():
+        c.drawString(15*mm, y_cur, line[:100]); y_cur -= 5*mm
+    return y_cur
+
+
+def _draw_signature(c, W, y_cur, co):
+    y_sig = y_cur - 14*mm
+    c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.5)
+    c.roundRect(W - 75*mm, y_sig - 22*mm, 60*mm, 22*mm, 3, fill=0, stroke=1)
+    c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
+    c.drawCentredString(W - 45*mm, y_sig - 6*mm, "Signature & Cachet")
+    c.line(W - 70*mm, y_sig - 18*mm, W - 20*mm, y_sig - 18*mm)
+
+
+def _load_cfg(db):
+    cfg = get_all_settings(db)
+    return cfg, {
+        "nom":    cfg.get("societe_nom",       "SOFEM"),
+        "tag":    cfg.get("societe_tagline",   "Partenaire des Briqueteries"),
+        "addr":   cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM"),
+        "ville":  cfg.get("societe_ville",     "Sfax"),
+        "tel":    cfg.get("societe_telephone", "+216 74 469 181"),
+        "mf":     cfg.get("societe_mf",        "000000000/A/M/000"),
+        "web":    cfg.get("societe_website",   "sofem-tn.com"),
+        "pied":   cfg.get("pdf_pied_custom",   "SOFEM MES v6.0 · SMARTMOVE"),
+    }
+
+
+# ════════════════════════════════════════════════════════════════
+#  PDF — DEVIS
+# ════════════════════════════════════════════════════════════════
+
+@router.get("/{devis_id}/pdf")
+def get_devis_pdf(devis_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    d = q(db, """
+        SELECT d.*, COALESCE(c.nom, d.client_nom) AS client_name,
+               c.adresse, c.ville, c.telephone, c.matricule_fiscal
+        FROM devis d LEFT JOIN clients c ON c.id = d.client_id
+        WHERE d.id = %s
+    """, (devis_id,), fetch_one=True)
+    if not d:
+        raise HTTPException(404, "Devis introuvable")
+    d = serialize(d)
+    lignes = serialize(q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,))) or []
+
+    cfg, s = _load_cfg(db)
+    co = _pdf_colors()
+    W, H = A4
+    buf = io.BytesIO()
+    now = datetime.now().strftime("%d / %m / %Y")
+    numero = d["numero"]
+
+    c = rl_canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Devis {numero}")
+    c.setAuthor(s["nom"])
+    c.setSubject("Devis de vente — SOFEM MES")
+
+    FOOTER_H = 14*mm
+    SAFE_Y   = FOOTER_H + 30*mm
+    page_num = [1]
+
+    def _footer(): draw_footer(c, W, colors, numero, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+    def _new_page():
+        _footer(); c.showPage(); page_num[0] += 1
+        c.setFillColor(co["LIGHT"]); c.rect(0, H - 12*mm, W, 12*mm, fill=1, stroke=0)
+        c.setFillColor(co["RED"]);   c.rect(0, H - 13*mm, W, 1*mm,  fill=1, stroke=0)
+        c.setFillColor(co["DARK"]);  c.setFont("Helvetica-Bold", 9)
+        c.drawString(15*mm, H - 8*mm, f"{s['nom']}  ·  DEVIS {numero}  (suite)")
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7)
+        c.drawRightString(W - 15*mm, H - 8*mm, f"Page {page_num[0]}")
+        return H - 18*mm
+
+    draw_header(c, W, H, colors, "DEVIS", numero, now)
+
+    # Client band
+    y = H - 63*mm
+    client_info = {
+        "nom": d.get("client_name") or d.get("client_nom") or "—",
+        "adresse": d.get("adresse"), "ville": d.get("ville"),
+        "telephone": d.get("telephone"), "matricule_fiscal": d.get("matricule_fiscal"),
+    }
+    _draw_client_block(c, W, y, client_info, co)
+
+    # KPI band: validity, status
+    y_kpi = y - 18*mm
+    statut_labels = {"BROUILLON": "Brouillon", "ENVOYE": "Envoyé", "ACCEPTE": "Accepté",
+                     "REFUSE": "Refusé", "EXPIRE": "Expiré", "CONVERTI": "Converti"}
+    kpis = [
+        ("DATE",     str(d.get("date_devis") or now)[:10],          co["DARK"]),
+        ("VALIDITÉ", str(d.get("date_validite") or "—")[:10],       co["DARK"]),
+        ("STATUT",   statut_labels.get(d.get("statut",""), d.get("statut","—")), co["RED"]),
+    ]
+    bw = (W - 30*mm) / 3
+    for i, (lbl, val, col) in enumerate(kpis):
+        bx = 15*mm + i*bw
+        c.setFillColor(co["LIGHT"]); c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=1, stroke=0)
+        c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.4)
+        c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=0, stroke=1)
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7); c.drawString(bx + 3*mm, y_kpi + 10*mm, lbl)
+        c.setFillColor(col); c.setFont("Helvetica-Bold", 11);       c.drawString(bx + 3*mm, y_kpi + 4*mm, val)
+
+    y_cur = y_kpi - 12*mm
+
+    # Section title
+    c.setFillColor(co["RED"]); c.rect(15*mm, y_cur - 0.5*mm, 3*mm, 5*mm, fill=1, stroke=0)
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "LIGNES DE DEVIS")
+    y_cur -= 10*mm
+
+    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page)
+
+    # Totals
+    if y_cur < 80*mm: y_cur = _new_page()
+    y_cur -= 10*mm
+    totals = {
+        "montant_ht":    float(d.get("montant_ht") or 0),
+        "montant_fodec": float(d.get("montant_fodec") or 0),
+        "montant_tva":   float(d.get("montant_tva") or 0),
+        "timbre":        float(d.get("timbre") or 0),
+        "montant_ttc":   float(d.get("montant_ttc") or 0),
+    }
+    y_cur = _draw_totals_block(c, W, y_cur, totals, cfg, co)
+
+    # Amount in words
+    try:
+        lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
+        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente offre à la somme de: {lettres}")
+        y_cur -= 12*mm
+    except Exception:
+        pass
+
+    y_cur = _draw_notes(c, y_cur, d.get("notes"), co)
+    _draw_signature(c, W, y_cur, co)
+    _footer()
+    c.save(); buf.seek(0)
+    return StreamingResponse(io.BytesIO(buf.read()), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+
+
+# ════════════════════════════════════════════════════════════════
+#  PDF — COMMANDE CLIENT
+# ════════════════════════════════════════════════════════════════
+
+@router_cmd.get("/{cmd_id}/pdf")
+def get_commande_pdf(cmd_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    cc = q(db, """
+        SELECT cc.*, COALESCE(c.nom, cc.client_nom) AS client_name,
+               c.adresse, c.ville, c.telephone, c.matricule_fiscal,
+               dv.numero AS devis_numero
+        FROM commandes_client cc
+        LEFT JOIN clients c ON c.id = cc.client_id
+        LEFT JOIN devis dv  ON dv.id = cc.devis_id
+        WHERE cc.id = %s
+    """, (cmd_id,), fetch_one=True)
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    cc = serialize(cc)
+    lignes = serialize(q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,))) or []
+
+    cfg, s = _load_cfg(db)
+    co = _pdf_colors()
+    W, H = A4
+    buf = io.BytesIO()
+    now = datetime.now().strftime("%d / %m / %Y")
+    numero = cc["numero"]
+
+    c = rl_canvas.Canvas(buf, pagesize=A4)
+    c.setTitle(f"Commande {numero}")
+    c.setAuthor(s["nom"])
+    c.setSubject("Commande client — SOFEM MES")
+
+    FOOTER_H = 14*mm
+    SAFE_Y   = FOOTER_H + 30*mm
+    page_num = [1]
+
+    def _footer(): draw_footer(c, W, colors, numero, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+    def _new_page():
+        _footer(); c.showPage(); page_num[0] += 1
+        c.setFillColor(co["LIGHT"]); c.rect(0, H - 12*mm, W, 12*mm, fill=1, stroke=0)
+        c.setFillColor(co["RED"]);   c.rect(0, H - 13*mm, W, 1*mm,  fill=1, stroke=0)
+        c.setFillColor(co["DARK"]);  c.setFont("Helvetica-Bold", 9)
+        c.drawString(15*mm, H - 8*mm, f"{s['nom']}  ·  COMMANDE {numero}  (suite)")
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7)
+        c.drawRightString(W - 15*mm, H - 8*mm, f"Page {page_num[0]}")
+        return H - 18*mm
+
+    draw_header(c, W, H, colors, "COMMANDE", numero, now)
+
+    # Client band
+    y = H - 63*mm
+    client_info = {
+        "nom": cc.get("client_name") or cc.get("client_nom") or "—",
+        "adresse": cc.get("adresse"), "ville": cc.get("ville"),
+        "telephone": cc.get("telephone"), "matricule_fiscal": cc.get("matricule_fiscal"),
+    }
+    _draw_client_block(c, W, y, client_info, co)
+
+    # KPI band
+    y_kpi = y - 18*mm
+    cmd_statut_labels = {"CONFIRMEE": "Confirmée", "EN_PRODUCTION": "En production",
+                         "LIVREE": "Livrée", "FACTUREE": "Facturée", "ANNULEE": "Annulée"}
+    devis_ref = cc.get("devis_numero") or "—"
+    livraison = str(cc.get("date_livraison_prevue") or "—")[:10]
+    kpis = [
+        ("DATE COMMANDE", str(cc.get("date_commande") or now)[:10],                       co["DARK"]),
+        ("LIVRAISON PRÉVUE", livraison,                                                    co["DARK"]),
+        ("DEVIS REF.",    devis_ref,                                                       co["GRAY"]),
+    ]
+    bw = (W - 30*mm) / 3
+    for i, (lbl, val, col) in enumerate(kpis):
+        bx = 15*mm + i*bw
+        c.setFillColor(co["LIGHT"]); c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=1, stroke=0)
+        c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.4)
+        c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=0, stroke=1)
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7); c.drawString(bx + 3*mm, y_kpi + 10*mm, lbl)
+        c.setFillColor(col); c.setFont("Helvetica-Bold", 11 if len(val) < 15 else 9); c.drawString(bx + 3*mm, y_kpi + 4*mm, val)
+
+    # Statut badge line
+    statut_lbl = cmd_statut_labels.get(cc.get("statut", ""), cc.get("statut", "—"))
+    c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
+    c.drawRightString(W - 15*mm, y_kpi + 4*mm, f"Statut: {statut_lbl}")
+
+    y_cur = y_kpi - 12*mm
+
+    # Section title
+    c.setFillColor(co["RED"]); c.rect(15*mm, y_cur - 0.5*mm, 3*mm, 5*mm, fill=1, stroke=0)
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "LIGNES DE COMMANDE")
+    y_cur -= 10*mm
+
+    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page)
+
+    # Totals
+    if y_cur < 80*mm: y_cur = _new_page()
+    y_cur -= 10*mm
+    totals = {
+        "montant_ht":    float(cc.get("montant_ht") or 0),
+        "montant_fodec": float(cc.get("montant_fodec") or 0),
+        "montant_tva":   float(cc.get("montant_tva") or 0),
+        "timbre":        float(cc.get("timbre") or 0),
+        "montant_ttc":   float(cc.get("montant_ttc") or 0),
+    }
+    y_cur = _draw_totals_block(c, W, y_cur, totals, cfg, co)
+
+    try:
+        lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
+        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente commande à la somme de: {lettres}")
+        y_cur -= 12*mm
+    except Exception:
+        pass
+
+    y_cur = _draw_notes(c, y_cur, cc.get("notes"), co)
+    _draw_signature(c, W, y_cur, co)
+    _footer()
+    c.save(); buf.seek(0)
+    return StreamingResponse(io.BytesIO(buf.read()), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})

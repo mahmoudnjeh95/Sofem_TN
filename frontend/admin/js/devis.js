@@ -236,6 +236,7 @@ function renderDevisTable(rows) {
       <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(d.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
       <td style="padding:9px 8px">${_badge(_DEV_STATUT, d.statut)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printDevis(${d.id})" title="Imprimer PDF">🖨️</button>
         ${d.statut !== 'CONVERTI'
           ? `<select onchange="setDevisStatut(${d.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
               ${['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE'].map(s => `<option value="${s}" ${d.statut === s ? 'selected' : ''}>${_DEV_STATUT[s].l}</option>`).join('')}
@@ -390,6 +391,7 @@ function renderCommandesTable(rows) {
       <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
       <td style="padding:9px 8px">${_badge(_CMD_STATUT, c.statut)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printCommande(${c.id})" title="Imprimer PDF">🖨️</button>
         <select onchange="setCommandeStatut(${c.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
           ${['CONFIRMEE', 'EN_PRODUCTION', 'LIVREE', 'FACTUREE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
         </select>
@@ -407,6 +409,16 @@ async function deleteCommande(id, numero) {
   if (!confirm(`Supprimer la commande ${numero} ?`)) return;
   try { await api(`/api/commandes-client/${id}`, 'DELETE'); toast('Supprimé ✓'); loadCommandes(); }
   catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
+function printDevis(id) {
+  const token = localStorage.getItem('token');
+  window.open(`/api/devis/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
+}
+
+function printCommande(id) {
+  const token = localStorage.getItem('token');
+  window.open(`/api/commandes-client/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');
 }
 
 window.pageLoaders = window.pageLoaders || {};
