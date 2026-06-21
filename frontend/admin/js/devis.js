@@ -160,22 +160,38 @@ function toggleNewProduit(show) {
 async function saveNewProduit() {
   const nom = ($('np-nom')?.value || '').trim();
   if (!nom) { toast('Le nom du produit est requis', 'err'); return; }
+  const prix = parseFloat($('np-prix')?.value) || 0;
+  const qte  = parseFloat($('np-qte')?.value)  || 1;
   const payload = {
     nom,
-    prix_vente_ht: parseFloat($('np-prix')?.value) || 0,
+    prix_vente_ht: prix,
     code_manuel: ($('np-code')?.value || '').trim() || null,
   };
   try {
     const res = await api('/api/produits', 'POST', payload);
     toast(`Produit créé — ${res.code || nom} ✓`);
     await loadDevisRefData();
-    // rebuild every line's product <select> so the new product is selectable, keeping current picks
+    // rebuild every existing line's product <select>, keeping current picks
     document.querySelectorAll('#dev-lignes .dev-l-prod').forEach(sel => {
       const cur = sel.value;
       sel.innerHTML = _devProduitOptions();
       sel.value = cur;
     });
-    ['np-nom', 'np-prix', 'np-code'].forEach(id => { const e = $(id); if (e) e.value = ''; });
+    // auto-add a new devis line pre-filled with this product + qty
+    devAddLigne();
+    const lastRow = $('dev-lignes').lastElementChild;
+    if (lastRow && res.id) {
+      const prodSel = lastRow.querySelector('.dev-l-prod');
+      if (prodSel) { prodSel.value = String(res.id); devOnProduitChange(prodSel); }
+      const desigEl = lastRow.querySelector('.dev-l-desig');
+      if (desigEl && !desigEl.value) desigEl.value = nom;
+      const qteEl = lastRow.querySelector('.dev-l-qte');
+      if (qteEl) { qteEl.value = qte; }
+      const puEl = lastRow.querySelector('.dev-l-pu');
+      if (puEl) { puEl.value = prix; }
+    }
+    devRecalcTotal();
+    ['np-nom', 'np-prix', 'np-qte', 'np-code'].forEach(id => { const el = $(id); if (el) el.value = id === 'np-qte' ? '1' : ''; });
     toggleNewProduit(false);
   } catch (e) {
     const msg = /403|forbidden|permission|droit/i.test(e.message || '')

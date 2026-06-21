@@ -766,9 +766,10 @@
     </div>
     <div id="dev-newproduit" style="display:none;border:1px solid var(--border);border-radius:8px;padding:14px;margin:10px 0 0;background:var(--bg2)">
       <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:10px">NOUVEAU PRODUIT</div>
-      <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">
+      <div style="display:grid;grid-template-columns:2fr 1fr 0.7fr 1fr;gap:8px">
         <input id="np-nom" placeholder="Nom du produit *" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
         <input id="np-prix" type="number" min="0" step="0.001" placeholder="Prix vente HT" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
+        <input id="np-qte" type="number" min="0.001" step="0.001" value="1" placeholder="Qté" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text);text-align:right">
         <input id="np-code" placeholder="Code (si manuel)" style="padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)">
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
@@ -3265,7 +3266,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=6"></script>
+<script src="/admin/js/devis.js?v=7"></script>
 <script src="/admin/js/factures.js?v=2"></script>
 <script src="/admin/js/creances.js?v=2"></script>
 <script src="/admin/js/tva.js?v=2"></script>
