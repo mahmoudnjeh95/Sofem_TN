@@ -620,13 +620,16 @@ function renderCommandesTable(rows) {
       <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
       <td style="padding:9px 8px">${c.client_name || '—'}</td>
       <td style="padding:9px 8px;text-align:center;font-weight:600">${c.of_count || 0}</td>
-      <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
+      <td style="padding:9px 8px;text-align:right;font-weight:600">${(c.auto_from_of && (+c.montant_ttc || 0) < 0.001)
+          ? '<span style="font-size:8px;background:#F59E0B22;color:#F59E0B;padding:3px 7px;border-radius:4px;font-weight:600">à chiffrer</span>'
+          : `${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span>`}</td>
       <td style="padding:9px 8px">${_badge(_CMD_PROD, c.statut_production)}</td>
       <td style="padding:9px 8px">${_badge(_CMD_FACT, c.statut_facturation)}</td>
       <td style="padding:9px 8px">${_badge(_CMD_PAIE, c.statut_paiement)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="showCommandeDetail(${c.id})" title="Détail / traçabilité">👁</button>
         ${canLaunch ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--green)" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Lancer en production (créer les OF)">⚙ OF</button>` : ''}
+        ${(c.auto_from_of && (+c.montant_ttc || 0) < 0.001) ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:#F59E0B" onclick="resyncCommandeAmount(${c.id},'${c.numero}')" title="Recalculer le montant depuis le prix de l'OF">↻ €</button>` : ''}
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printCommande(${c.id})" title="Imprimer PDF">🖨️</button>
         <select onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
           ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
@@ -635,6 +638,14 @@ function renderCommandesTable(rows) {
       </td>
     </tr>`;
     }).join('')}</tbody></table>`;
+}
+
+async function resyncCommandeAmount(id, numero) {
+  try {
+    const res = await api(`/api/commandes-client/${id}/resync-amount`, 'POST', {});
+    toast(`Montant recalculé: ${_devMoney(res.montant_ttc)} TND ✓`);
+    loadCommandes();
+  } catch (e) { toast('Erreur: ' + e.message + ' — chiffrez d\'abord l\'OF (⚠ Définir prix)', 'err'); }
 }
 
 async function createOFsFromCommande(id, numero) {

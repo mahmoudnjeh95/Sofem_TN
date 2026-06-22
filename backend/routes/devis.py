@@ -278,8 +278,8 @@ def create_commande_from_of(db, of_id, user=None):
     head = q(db, """
         INSERT INTO commandes_client (numero, devis_id, client_id, client_nom, date_commande,
             montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
-            statut, notes, created_by)
-        VALUES (%s,NULL,%s,%s,CURRENT_DATE,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s) RETURNING id
+            statut, notes, created_by, auto_from_of)
+        VALUES (%s,NULL,%s,%s,CURRENT_DATE,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s,TRUE) RETURNING id
     """, (numero, client_id, client_nom, t["montant_ht"], t["montant_fodec"], t["taux_tva"],
           t["montant_tva"], t["timbre"], t["montant_ttc"],
           f"Commande générée automatiquement depuis l'OF {of.get('numero')}", created_by),
@@ -301,6 +301,44 @@ def create_commande_from_of(db, of_id, user=None):
     except Exception:
         pass
     return cmd_id
+
+
+def resync_commande_amount(db, commande_id):
+    """Recompute an auto-generated (OF-first) order's amount from its linked OFs'
+    current snapshot prices. Used when an OF that was unpriced at backfill time
+    finally gets a price ("Définir prix"). Only touches auto_from_of orders so
+    devis/manual orders keep their agreed amounts. Returns True if updated."""
+    if not commande_id:
+        return False
+    cc = q(db, "SELECT id, auto_from_of FROM commandes_client WHERE id=%s", (commande_id,), fetch_one=True)
+    if not cc or not cc.get("auto_from_of"):
+        return False
+    row = q(db, """
+        SELECT COALESCE(SUM(o.quantite * COALESCE(o.produit_prix_snapshot, 0)), 0) AS ht
+        FROM ordres_fabrication o
+        WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'
+    """, (commande_id,), fetch_one=True)
+    total_ht = round(float((row or {}).get("ht") or 0), 3)
+    if total_ht <= 0:
+        return False
+    cfg = get_all_settings(db)
+    t = _compute_totals(total_ht, cfg)
+    exe(db, """UPDATE commandes_client SET montant_ht=%s, montant_fodec=%s, taux_tva=%s,
+               montant_tva=%s, timbre=%s, montant_ttc=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+        (t["montant_ht"], t["montant_fodec"], t["taux_tva"], t["montant_tva"], t["timbre"],
+         t["montant_ttc"], commande_id))
+    # Keep the single auto line in sync with its OF price
+    lignes = q(db, "SELECT id FROM commande_client_lignes WHERE commande_id=%s", (commande_id,)) or []
+    if len(lignes) == 1:
+        of = q(db, """SELECT o.quantite, COALESCE(o.produit_prix_snapshot, 0) AS pu
+                      FROM ordres_fabrication o
+                      WHERE o.commande_id=%s AND o.statut <> 'CANCELLED' ORDER BY o.id LIMIT 1""",
+               (commande_id,), fetch_one=True)
+        if of:
+            qte = float(of.get("quantite") or 0); pu = float(of.get("pu") or 0)
+            exe(db, "UPDATE commande_client_lignes SET prix_unitaire_ht=%s, montant_ht=%s WHERE id=%s",
+                (pu, round(qte * pu, 3), lignes[0]["id"]))
+    return True
 
 
 # ════════════════════════════════════════════════════════════════
@@ -635,6 +673,17 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
                  ip_address=request.client.host if request.client else None,
                  changes_summary=f"{len(created)} OF créé(s) depuis la commande {cc.get('numero')}")
     return {"created": [c for c in created if c], "skipped": skipped, "count": len([c for c in created if c])}
+
+
+@router_cmd.post("/{cmd_id}/resync-amount", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+def resync_commande_amount_endpoint(cmd_id: int, db=Depends(get_db)):
+    """Recalculate an auto-generated order's amount from its OF prices (after the
+    OF has been priced via 'Définir prix')."""
+    ok = resync_commande_amount(db, cmd_id)
+    if not ok:
+        raise HTTPException(400, "Montant non recalculable (commande non auto-générée ou OF non chiffré)")
+    cc = q(db, "SELECT montant_ttc FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    return {"ok": True, "montant_ttc": float((cc or {}).get("montant_ttc") or 0)}
 
 
 @router_cmd.put("/{cmd_id}/statut", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])

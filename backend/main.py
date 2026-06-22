@@ -346,6 +346,9 @@ def _run_column_migrations():
         # ── Link Trésorerie instruments back to a unified payment (mirror) ──
         "ALTER TABLE cheques ADD COLUMN IF NOT EXISTS encaissement_id INTEGER REFERENCES encaissements(id) ON DELETE CASCADE",
         "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS encaissement_id INTEGER REFERENCES encaissements(id) ON DELETE CASCADE",
+        # ── Flag auto-generated (OF-first) orders so their amount can resync ──
+        "ALTER TABLE commandes_client ADD COLUMN IF NOT EXISTS auto_from_of BOOLEAN DEFAULT FALSE",
+        "UPDATE commandes_client SET auto_from_of=TRUE WHERE devis_id IS NULL AND auto_from_of IS NOT TRUE AND notes LIKE 'Commande générée automatiquement depuis%'",
     ]
     for sql in migrations:
         try:

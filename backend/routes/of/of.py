@@ -1381,6 +1381,15 @@ def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user)
     except Exception as e:
         _logger.warning(f"of_invoice_snapshot update skipped for OF {of_id}: {e}")
 
+    # Propagate the new price to the auto-generated sales order (resync its amount)
+    try:
+        cmd = q(db, "SELECT commande_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+        if cmd and cmd.get("commande_id"):
+            from routes.devis import resync_commande_amount
+            resync_commande_amount(db, cmd["commande_id"])
+    except Exception as e:
+        _logger.warning(f"Commande resync skipped for OF {of_id}: {e}")
+
     user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
     log_activity(
         db, action="PRICE_UPDATE", entity_type="OF", entity_id=of_id,
