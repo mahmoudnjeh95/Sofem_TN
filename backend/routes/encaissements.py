@@ -370,7 +370,7 @@ def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), d
 
 
 @router.delete("/{enc_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
-def delete_encaissement(enc_id: int, user=Depends(get_current_user), db=Depends(get_db)):
+def delete_encaissement(enc_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
@@ -379,5 +379,5 @@ def delete_encaissement(enc_id: int, user=Depends(get_current_user), db=Depends(
     for r in factures:
         _recompute_facture_paid(db, r["facture_id"])
     _audit(db, user, "ENCAISSEMENT_DELETE", enc_id, enc.get("numero"),
-           f"Encaissement {enc.get('numero')} supprimé")
+           f"Encaissement {enc.get('numero')} supprimé" + (f" — motif: {reason}" if reason else ""))
     return {"ok": True, "message": "Encaissement supprimé"}

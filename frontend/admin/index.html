@@ -2461,6 +2461,10 @@
           <button type="button" class="oc-act amber" onclick="encToutEnAvance()" title="Ne rien affecter — tout en avance client">💰 Tout en avance</button>
         </div>
       </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;padding:6px 10px;background:var(--bg3);border-radius:6px">
+        <div>Total à recouvrer : <b id="enc-total-du">0.000</b> TND</div>
+        <div>Reste dû après ce paiement : <b id="enc-reste-du" style="color:var(--red)">0.000</b> TND</div>
+      </div>
       <div id="enc-invoices" style="max-height:230px;overflow-y:auto;border:1px solid var(--border);border-radius:6px"></div>
       <div style="display:flex;justify-content:space-between;margin-top:.6rem;font-size:12px">
         <div>Affecté : <b id="enc-affecte">0.000</b> TND</div>
@@ -3405,7 +3409,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/devis.js?v=16"></script>
 <script src="/admin/js/factures.js?v=5"></script>
-<script src="/admin/js/creances.js?v=11"></script>
+<script src="/admin/js/creances.js?v=12"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

@@ -98,16 +98,18 @@ function renderCreancesTable(clients, totals) {
 let _crCurrentClient = null;
 
 async function deletePaiement(source, id, numero) {
-  if (!confirm(`Supprimer le paiement ${numero} ?\nLes soldes des factures seront recalculés.`)) return;
-  const ep = {
+  const motif = prompt(`Motif de la suppression du paiement ${numero} (obligatoire pour la traçabilité) :`);
+  if (motif === null) return;                       // user cancelled
+  if (!motif.trim()) { toast('Un motif est requis pour supprimer', 'err'); return; }
+  const base = {
     ENCAISSEMENT: `/api/encaissements/${id}`,
     CHEQUE:       `/api/tresorerie/cheques/${id}`,
     LETTRE:       `/api/tresorerie/lettres-change/${id}`,
     ESPECES:      `/api/tresorerie/especes/${id}`,
   }[source];
-  if (!ep) { toast('Type de paiement inconnu', 'err'); return; }
+  if (!base) { toast('Type de paiement inconnu', 'err'); return; }
   try {
-    await api(ep, 'DELETE');
+    await api(`${base}?reason=${encodeURIComponent(motif.trim())}`, 'DELETE');
     toast('Paiement supprimé ✓');
     loadCreances();
     if (_crCurrentClient) showCreanceDetail(_crCurrentClient);
@@ -342,6 +344,12 @@ function encRefreshAvance() {
   avEl.style.color = (allocated > montant + 0.001) ? 'var(--red)' : 'var(--accent)';
   const note = $('enc-avance-note');
   if (note) note.style.display = (avance > 0.001) ? '' : 'none';
+  // Always show the outstanding balance: total due vs what remains after this payment
+  const totalDu = (_encInvoices || []).reduce((s, f) => s + (+f.reste || 0), 0);
+  const resteDu = Math.max(0, totalDu - allocated);
+  if ($('enc-total-du')) $('enc-total-du').textContent = totalDu.toFixed(3);
+  const rdEl = $('enc-reste-du');
+  if (rdEl) { rdEl.textContent = resteDu.toFixed(3); rdEl.style.color = resteDu > 0.001 ? 'var(--red)' : 'var(--green)'; }
 }
 
 // Allocate an existing avance (customer credit) to open invoices

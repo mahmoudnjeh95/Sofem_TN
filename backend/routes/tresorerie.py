@@ -240,12 +240,14 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_cheque(cheque_id: int, db=Depends(get_db)):
+def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
     if not cheque:
         raise HTTPException(404, "Chèque introuvable")
     exe(db, "DELETE FROM cheques WHERE id=%s", (cheque_id,))
     _recompute_facture_paid(db, cheque.get('facture_id'))
+    _audit_tresorerie(db, user, "CHEQUE_DELETE", cheque.get('numero'),
+                      f"Chèque {cheque.get('numero')} supprimé" + (f" — motif: {reason}" if reason else ""))
     logger.info(f"Cheque {cheque_id} deleted")
     return {"ok": True, "message": "Chèque supprimé"}
 
@@ -311,12 +313,14 @@ def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.delete("/especes/{espece_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
-def delete_espece(espece_id: int, db=Depends(get_db)):
+def delete_espece(espece_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     e = q(db, "SELECT numero, facture_id FROM encaissements_especes WHERE id=%s", (espece_id,), fetch_one=True)
     if not e:
         raise HTTPException(404, "Encaissement introuvable")
     exe(db, "DELETE FROM encaissements_especes WHERE id=%s", (espece_id,))
     _recompute_facture_paid(db, e.get('facture_id'))
+    _audit_tresorerie(db, user, "ESPECES_DELETE", e.get('numero'),
+                      f"Espèces {e.get('numero')} supprimé" + (f" — motif: {reason}" if reason else ""))
     logger.info(f"Espèces {espece_id} deleted")
     return {"ok": True, "message": "Encaissement supprimé"}
 
@@ -487,12 +491,14 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_lettre(lettre_id: int, db=Depends(get_db)):
+def delete_lettre(lettre_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
     if not lettre:
         raise HTTPException(404, "Lettre de change introuvable")
     exe(db, "DELETE FROM lettres_change WHERE id=%s", (lettre_id,))
     _recompute_facture_paid(db, lettre.get('facture_id'))
+    _audit_tresorerie(db, user, "LETTRE_DELETE", lettre.get('numero'),
+                      f"Lettre {lettre.get('numero')} supprimée" + (f" — motif: {reason}" if reason else ""))
     logger.info(f"Lettre {lettre_id} deleted")
     return {"ok": True, "message": "Lettre supprimée"}
 
