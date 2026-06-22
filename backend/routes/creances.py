@@ -85,9 +85,12 @@ def creances_client(client_id: int, db=Depends(get_db)):
     factures = _serialize_list(q(db, f"""
         SELECT f.id, f.numero, f.date_facture, f.date_echeance,
                f.montant_ttc, f.montant_paye, {_RESTE} AS reste, f.statut,
+               o.numero AS of_numero, cc.numero AS commande_numero,
                CASE WHEN f.date_echeance < CURRENT_DATE
                     THEN (CURRENT_DATE - f.date_echeance) ELSE 0 END AS jours_retard
         FROM factures f
+        LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE f.client_id = %s AND f.statut <> 'ANNULEE' AND {_RESTE} > 0.001
         ORDER BY f.date_echeance NULLS LAST, f.id
     """, (client_id,)))

@@ -534,20 +534,55 @@ function printCommande(id) {
 
 // ── COMMANDES CLIENT page ──────────────────────────────────────
 
+const _OF_STATUT = {
+  DRAFT:       { l: 'Brouillon',    c: 'var(--muted)' },
+  APPROVED:    { l: 'Approuvé',     c: 'var(--blue)' },
+  IN_PROGRESS: { l: 'En cours',     c: '#F59E0B' },
+  COMPLETED:   { l: 'Terminé',      c: 'var(--green)' },
+  CANCELLED:   { l: 'Annulé',       c: 'var(--red)' },
+};
+let _cmdFilter = '';
+
 async function loadCommandes() {
   try {
-    const rows = _devNormalizeList(await api('/api/commandes-client'));
+    const url = _cmdFilter ? `/api/commandes-client?statut=${encodeURIComponent(_cmdFilter)}` : '/api/commandes-client';
+    const rows = _devNormalizeList(await api(url));
+    renderCommandeFilters();
     renderCommandesTable(rows);
   } catch (e) {
     toast('Erreur commandes: ' + e.message, 'err');
   }
 }
 
+function _cmdSetFilter(v) { _cmdFilter = (_cmdFilter === v) ? '' : v; loadCommandes(); }
+
+function renderCommandeFilters() {
+  const el = $('cmd-filters');
+  if (!el) return;
+  const chip = (v, label, col) => {
+    const on = _cmdFilter === v;
+    return `<button onclick="_cmdSetFilter('${v}')" style="font-size:10px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid ${on ? col : 'var(--border)'};background:${on ? col + '22' : 'var(--bg2)'};color:${on ? col : 'var(--muted)'};font-weight:600">${label}</button>`;
+  };
+  el.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">PRODUCTION</span>
+      ${chip('EN_PRODUCTION', 'En production', '#F59E0B')}
+      ${chip('PARTIELLEMENT_LIVRE', 'Part. livrée', '#3B82F6')}
+      ${chip('LIVRE', 'Livrée', 'var(--green)')}
+      <span style="width:1px;height:16px;background:var(--border);margin:0 4px"></span>
+      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">FACTURATION</span>
+      ${chip('NON_FACTURE', 'Non facturée', 'var(--muted)')}
+      ${chip('PARTIELLEMENT_FACTURE', 'Part. facturée', '#3B82F6')}
+      ${chip('FACTURE', 'Facturée', 'var(--green)')}
+      ${_cmdFilter ? `<button onclick="_cmdSetFilter('${_cmdFilter}')" style="font-size:10px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text)">✕ Tout afficher</button>` : ''}
+    </div>`;
+}
+
 function renderCommandesTable(rows) {
   const el = $('cmd-table');
   if (!el) return;
   if (!rows.length) {
-    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune commande. Convertissez un devis accepté.</div>';
+    el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">${_cmdFilter ? 'Aucune commande pour ce filtre.' : 'Aucune commande. Convertissez un devis accepté.'}</div>`;
     return;
   }
   el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
@@ -558,8 +593,10 @@ function renderCommandesTable(rows) {
       <th style="padding:9px 8px">PRODUCTION</th><th style="padding:9px 8px">FACTURATION</th>
       <th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
-    <tbody>${rows.map(c => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
-      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${c.numero}</td>
+    <tbody>${rows.map(c => {
+      const canLaunch = (c.of_count || 0) === 0 && (c.statut || '').toUpperCase() !== 'ANNULEE';
+      return `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
+      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600"><a onclick="showCommandeDetail(${c.id})" style="cursor:pointer;color:var(--text);text-decoration:underline dotted">${c.numero}</a></td>
       <td style="padding:9px 8px">${(c.date_commande || '').slice(0, 10)}</td>
       <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
       <td style="padding:9px 8px">${c.client_name || '—'}</td>
@@ -568,13 +605,93 @@ function renderCommandesTable(rows) {
       <td style="padding:9px 8px">${_badge(_CMD_PROD, c.statut_production)}</td>
       <td style="padding:9px 8px">${_badge(_CMD_FACT, c.statut_facturation)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="showCommandeDetail(${c.id})" title="Détail / traçabilité">👁</button>
+        ${canLaunch ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--green)" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Lancer en production (créer les OF)">⚙ OF</button>` : ''}
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printCommande(${c.id})" title="Imprimer PDF">🖨️</button>
         <select onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
           ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
         </select>
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
       </td>
-    </tr>`).join('')}</tbody></table>`;
+    </tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+async function createOFsFromCommande(id, numero) {
+  if (!confirm(`Lancer la production de la commande ${numero} ?\nUn ordre de fabrication sera créé pour chaque ligne produit.`)) return;
+  try {
+    const res = await api(`/api/commandes-client/${id}/create-ofs`, 'POST', {});
+    const created = (res.created || []).length;
+    const skipped = (res.skipped || []).length;
+    toast(`${created} OF créé(s)${skipped ? ` · ${skipped} ligne(s) ignorée(s)` : ''} ✓`);
+    loadCommandes();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
+async function showCommandeDetail(id) {
+  const modal = $('cmd-detail-modal'), body = $('cmd-detail-body');
+  if (!modal || !body) return;
+  body.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted)">Chargement…</div>';
+  modal.style.display = 'flex';
+  let c;
+  try { c = await api(`/api/commandes-client/${id}`); }
+  catch (e) { body.innerHTML = `<div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div>`; return; }
+
+  const lignes = c.lignes || [];
+  const ofs = c.ordres_fabrication || [];
+  const milestone = (label, val, col) => val
+    ? `<div style="font-size:11px"><span style="color:var(--muted)">${label}</span> <span style="font-weight:600;color:${col}">${String(val).slice(0,10)}</span></div>` : '';
+
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="font-size:15px;font-weight:700;font-family:'IBM Plex Mono',monospace">${c.numero}</div>
+        <div style="font-size:11px;color:var(--muted)">Client: ${c.client_name || c.client_nom || '—'}${c.devis_numero ? ' · Devis ' + c.devis_numero : ''}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end">
+        <div style="display:flex;gap:6px">${_badge(_CMD_PROD, c.statut_production)}${_badge(_CMD_FACT, c.statut_facturation)}</div>
+        ${milestone('Livré le', c.date_livraison_reelle, 'var(--green)')}
+        ${milestone('Facturé le', c.date_facturation, 'var(--green)')}
+      </div>
+    </div>
+
+    <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:6px">LIGNES</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px">
+      <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
+        <th style="padding:6px">DÉSIGNATION</th><th style="padding:6px;text-align:right">QTÉ</th>
+        <th style="padding:6px;text-align:right">PU HT</th><th style="padding:6px;text-align:right">MONTANT HT</th>
+      </tr></thead>
+      <tbody>${lignes.map(l => `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px">${l.designation || '—'}</td>
+        <td style="padding:6px;text-align:right">${l.quantite}</td>
+        <td style="padding:6px;text-align:right">${_devMoney(l.prix_unitaire_ht)}</td>
+        <td style="padding:6px;text-align:right;font-weight:600">${_devMoney(l.montant_ht)}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+
+    <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:6px">ORDRES DE FABRICATION (${ofs.length})</div>
+    ${ofs.length ? `<table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
+        <th style="padding:6px">N° OF</th><th style="padding:6px;text-align:right">QTÉ</th>
+        <th style="padding:6px">PRODUCTION</th><th style="padding:6px">LIVRAISON</th><th style="padding:6px">FACTURE</th>
+      </tr></thead>
+      <tbody>${ofs.map(o => `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-weight:600">${o.numero || '—'}</td>
+        <td style="padding:6px;text-align:right">${o.quantite}</td>
+        <td style="padding:6px">${_badge(_OF_STATUT, o.statut)}</td>
+        <td style="padding:6px">${o.bl_statut === 'LIVRE' ? '<span style="color:var(--green);font-weight:600">Livré</span>' : '<span style="color:var(--muted)">—</span>'}</td>
+        <td style="padding:6px">${o.facture_emise ? '<span style="color:var(--green);font-weight:600">✓ Émise</span>' : '<span style="color:var(--muted)">—</span>'}</td>
+      </tr>`).join('')}</tbody></table>`
+      : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${c.numero}')">⚙ Lancer en production</button>` : ''}</div>`}
+
+    <div style="display:flex;justify-content:flex-end;margin-top:16px">
+      <button class="btn btn-ghost" style="font-size:12px" onclick="closeCommandeDetail()">Fermer</button>
+    </div>`;
+}
+
+function closeCommandeDetail() {
+  const modal = $('cmd-detail-modal');
+  if (modal) modal.style.display = 'none';
 }
 
 async function setCommandeStatut(id, statut) {

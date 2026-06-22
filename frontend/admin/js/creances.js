@@ -101,6 +101,7 @@ async function showCreanceDetail(clientId) {
       const retard = Number(f.jours_retard) || 0;
       return `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${f.numero}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--blue)">${f.commande_numero || f.of_numero || '—'}</td>
         <td style="padding:6px">${(f.date_facture || '').slice(0, 10)}</td>
         <td style="padding:6px;color:${retard > 0 ? 'var(--red)' : 'inherit'}">${(f.date_echeance || '—').slice(0, 10)}${retard > 0 ? ` (${retard}j)` : ''}</td>
         <td style="padding:6px;text-align:right">${_crMoney(f.montant_ttc)}</td>
@@ -123,11 +124,11 @@ async function showCreanceDetail(clientId) {
         <div style="font-size:10px;color:var(--muted);margin:8px 0 4px">FACTURES OUVERTES</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:right">
-            <th style="padding:6px;text-align:left">N°</th><th style="padding:6px;text-align:left">DATE</th>
+            <th style="padding:6px;text-align:left">N°</th><th style="padding:6px;text-align:left">COMMANDE</th><th style="padding:6px;text-align:left">DATE</th>
             <th style="padding:6px;text-align:left">ÉCHÉANCE</th><th style="padding:6px">TTC</th>
             <th style="padding:6px">PAYÉ</th><th style="padding:6px">RESTE</th>
           </tr></thead>
-          <tbody>${factures || '<tr><td colspan="6" style="padding:10px;color:var(--muted)">Aucune facture ouverte</td></tr>'}</tbody>
+          <tbody>${factures || '<tr><td colspan="7" style="padding:10px;color:var(--muted)">Aucune facture ouverte</td></tr>'}</tbody>
         </table>
         <div style="font-size:10px;color:var(--muted);margin:14px 0 4px">PAIEMENTS REÇUS (chèques / lettres)</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">

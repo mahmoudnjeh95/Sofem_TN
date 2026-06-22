@@ -97,10 +97,11 @@ def list_factures(
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               o.numero AS of_numero
+               o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE 1=1
     """
     params = []
@@ -176,10 +177,11 @@ def get_facture(facture_id: int, db=Depends(get_db)):
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               o.numero AS of_numero
+               o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE f.id = %s
     """, (facture_id,), fetch_one=True)
     if not row:

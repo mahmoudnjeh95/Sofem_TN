@@ -63,7 +63,7 @@ function renderFacturesTable(rows) {
           <th style="padding:8px">DATE</th>
           <th style="padding:8px">ÉCHÉANCE</th>
           <th style="padding:8px">CLIENT</th>
-          <th style="padding:8px">OF</th>
+          <th style="padding:8px">OF / COMMANDE</th>
           <th style="padding:8px;text-align:right">HT</th>
           <th style="padding:8px;text-align:right">TTC</th>
           <th style="padding:8px;text-align:right">PAYÉ</th>
@@ -88,7 +88,7 @@ function facRow(f) {
     <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
     <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
     <td style="padding:8px">${f.client_name || '—'}</td>
-    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.of_numero || '—'}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.of_numero || '—'}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
     <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
     <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>
     <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}</td>

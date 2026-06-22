@@ -236,6 +236,7 @@ function orderCard(of) {
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span title="${escapeHtml(of.client_nom || '')}">Client: ${hlEsc(of.client_nom || '—')}</span>
           <span title="${escapeHtml(of.chef_projet_nom || '')}">Chef: ${hlEsc(of.chef_projet_nom || '—')}</span>
+          ${of.commande_numero ? `<span class="ilink" style="color:var(--blue)" onclick="navigate('commandes-client')" title="Commande client liée">Commande: ${escapeHtml(of.commande_numero)}</span>` : ''}
           ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span>` : ''}
           <span style="font-weight:800;color:${overdue ? 'var(--red)' : 'var(--text)'}">Échéance: ${relDate(of.date_echeance)}</span>
         </div>

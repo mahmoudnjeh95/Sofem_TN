@@ -816,7 +816,22 @@
     <button class="btn btn-ghost" onclick="loadCommandes()">↺ Actualiser</button>
   </div>
   <div class="sec mt">
+    <div id="cmd-filters" style="margin-bottom:10px"></div>
     <div id="cmd-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- COMMANDE CLIENT — détail / traçabilité -->
+<div id="cmd-detail-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9000;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px;width:min(760px,95vw);max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.5)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:12px">
+      <div>
+        <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px">TRAÇABILITÉ COMMANDE</div>
+        <div style="font-size:15px;font-weight:700;margin-top:2px">Détail de la commande</div>
+      </div>
+      <button class="btn btn-ghost" style="font-size:16px;padding:4px 10px" onclick="closeCommandeDetail()">✕</button>
+    </div>
+    <div id="cmd-detail-body"><!-- populated by showCommandeDetail() --></div>
   </div>
 </div>
 
@@ -3265,7 +3280,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/cancel.js?v=32"></script>
 <script src="/admin/js/dashboard.js?v=32"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js?v=32"></script>
-<script src="/admin/js/of.js?v=37"></script>
+<script src="/admin/js/of.js?v=38"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=33"></script>
 <script src="/admin/js/operators.js?v=33"></script>
@@ -3280,9 +3295,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=9"></script>
-<script src="/admin/js/factures.js?v=2"></script>
-<script src="/admin/js/creances.js?v=2"></script>
+<script src="/admin/js/devis.js?v=10"></script>
+<script src="/admin/js/factures.js?v=3"></script>
+<script src="/admin/js/creances.js?v=3"></script>
 <script src="/admin/js/tva.js?v=2"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

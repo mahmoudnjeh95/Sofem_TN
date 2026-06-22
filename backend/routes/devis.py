@@ -137,12 +137,17 @@ _OF_AGG_SQL = """
                               WHERE bl.of_id = o.id AND bl.statut = 'LIVRE')), 0)          AS qty_delivered,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE EXISTS (SELECT 1 FROM factures f
-                              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced
+                              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced,
+            MAX((SELECT MAX(bl.date_livraison) FROM bons_livraison bl
+                 WHERE bl.of_id = o.id AND bl.statut = 'LIVRE'))                           AS date_livraison_reelle,
+            MAX((SELECT MAX(f.date_facture) FROM factures f
+                 WHERE f.of_id = o.id AND f.statut <> 'ANNULEE'))                          AS date_facturation
         FROM ordres_fabrication o
         WHERE o.commande_id = cc.id AND o.statut <> 'CANCELLED'
     ) agg ON TRUE
 """
-_OF_AGG_COLS = "agg.of_count, agg.qty_total, agg.qty_started, agg.qty_delivered, agg.qty_invoiced"
+_OF_AGG_COLS = ("agg.of_count, agg.qty_total, agg.qty_started, agg.qty_delivered, agg.qty_invoiced, "
+                "agg.date_livraison_reelle, agg.date_facturation")
 
 
 def _derive_statuses(stored_statut, row):
@@ -515,6 +520,65 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
                  ip_address=request.client.host if request.client else None,
                  changes_summary=f"Commande {numero} créée — {t['montant_ttc']:.3f} TND TTC")
     return serialize(head)
+
+
+@router_cmd.post("/{cmd_id}/create-ofs", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+def create_ofs_from_commande(cmd_id: int, request: Request,
+                             user=Depends(get_current_user), db=Depends(get_db)):
+    """Launch production for a sales order: create one OF per order line, each
+    linked back to this commande (commande_id). Closes the order→production loop
+    for orders born from a devis. Only allowed when the order has no OF yet."""
+    cc = q(db, "SELECT * FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    if (cc.get("statut") or "").upper() == "ANNULEE":
+        raise HTTPException(400, "Commande annulée — production impossible")
+    existing = q(db, "SELECT COUNT(*) AS n FROM ordres_fabrication WHERE commande_id=%s AND statut<>'CANCELLED'",
+                 (cmd_id,), fetch_one=True)
+    if existing and int(existing.get("n") or 0) > 0:
+        raise HTTPException(400, "Des ordres de fabrication existent déjà pour cette commande")
+    lignes = q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)) or []
+    if not lignes:
+        raise HTTPException(400, "Cette commande n'a aucune ligne")
+
+    # Échéance des OF : date de livraison prévue de la commande, sinon +30 jours
+    date_ech = cc.get("date_livraison_prevue")
+    if hasattr(date_ech, "isoformat"):
+        date_ech = date_ech.isoformat()
+    if not date_ech:
+        date_ech = (date.today() + timedelta(days=30)).isoformat()
+
+    from models import OFCreate
+    from routes.of.of import create_of
+
+    created, skipped = [], []
+    for l in lignes:
+        pid = l.get("produit_id")
+        if not pid:
+            skipped.append(l.get("designation") or "ligne sans produit")
+            continue
+        try:
+            qte = max(1, round(float(l.get("quantite") or 1)))
+        except Exception:
+            qte = 1
+        of_in = OFCreate(
+            produit_id=pid, quantite=qte, client_id=cc.get("client_id"),
+            commande_id=cmd_id, date_echeance=str(date_ech),
+            notes=f"Issu de la commande {cc.get('numero')}",
+        )
+        try:
+            res = create_of(data=of_in, user=user, db=db, request=request)
+            created.append(res.get("numero") if isinstance(res, dict) else None)
+        except Exception as e:
+            logger.warning(f"OF creation from CMD {cmd_id} line {l.get('id')} failed: {e}")
+            skipped.append(l.get("designation") or f"produit #{pid}")
+
+    uid, unom, urole = _user_fields(user)
+    log_activity(db, action="COMMANDE_LAUNCH_PROD", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
+                 entity_numero=cc.get("numero"), user_id=uid, user_nom=unom, user_role=urole,
+                 ip_address=request.client.host if request.client else None,
+                 changes_summary=f"{len(created)} OF créé(s) depuis la commande {cc.get('numero')}")
+    return {"created": [c for c in created if c], "skipped": skipped, "count": len([c for c in created if c])}
 
 
 @router_cmd.put("/{cmd_id}/statut", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])

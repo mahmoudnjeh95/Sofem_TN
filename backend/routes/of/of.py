@@ -31,11 +31,13 @@ def get_of_full(db, of_id):
                (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville,
-               c.telephone client_tel
+               c.telephone client_tel,
+               cc.numero commande_numero
         FROM ordres_fabrication o
         JOIN produits p ON o.produit_id = p.id
         LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE o.id = %s
     """, (of_id,), fetch_one=True)
     if not of:
