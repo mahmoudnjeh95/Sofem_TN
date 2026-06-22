@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
-from database import get_db, q, exe, serialize, temp_numero, finalize_number
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
 import logging
 import re
@@ -71,6 +71,17 @@ def _recompute_facture_paid(db, facture_id):
             (paid, statut, facture_id))
     except Exception as e:
         logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
+
+
+def _audit_tresorerie(db, user, action, numero, summary):
+    """ISO 9001 audit trail for a treasury movement (chèque / lettre / espèces)."""
+    try:
+        log_activity(db, action=action, entity_type="TRESORERIE", entity_numero=numero,
+                     user_id=(user or {}).get("id"),
+                     user_nom=f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip(),
+                     user_role=(user or {}).get("role"), changes_summary=summary)
+    except Exception:
+        pass
 
 
 def _sync_encaissement_status(db, encaissement_id, instrument_statut):
@@ -177,6 +188,7 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         """, (numero, banque, montant, devise, client_id or None, facture_id or None, account_number, date_recu, notes, statut), fetch_one=True)
 
         _recompute_facture_paid(db, facture_id or None)
+        _audit_tresorerie(db, user, "CHEQUE_CREATE", numero, f"Chèque {numero} reçu — {montant} {devise}")
         logger.info(f"Cheque {numero} created by {user.get('email')} with status {statut}")
         return serialize(cheque)
     except Exception as e:
@@ -203,6 +215,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
         cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
         _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
         _sync_encaissement_status(db, (cheque or {}).get('encaissement_id'), statut)
+        _audit_tresorerie(db, user, "CHEQUE_STATUT", (cheque or {}).get('numero'), f"Chèque → {statut}")
         logger.info(f"Cheque {cheque_id} updated to {statut}")
 
         # Send email notification on key status transitions
@@ -281,6 +294,7 @@ def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (numero, montant, devise, client_id, facture_id, date_recu, notes, user.get('id')), fetch_one=True)
     _recompute_facture_paid(db, facture_id)
+    _audit_tresorerie(db, user, "ESPECES_CREATE", numero, f"Encaissement espèces {numero} — {montant} {devise}")
     logger.info(f"Espèces {numero} ({montant} {devise}) recorded by {user.get('email')}")
     return serialize(row)
 
@@ -393,6 +407,7 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
 
         _recompute_facture_paid(db, facture_id or None)
+        _audit_tresorerie(db, user, "LETTRE_CREATE", numero, f"Lettre de change {numero} — {montant} {devise}")
         logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
     except Exception as e:
@@ -448,6 +463,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
         _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
         _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
+        _audit_tresorerie(db, user, "LETTRE_STATUT", (lettre or {}).get('numero'), f"Lettre → {data.get('statut')}")
         logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
 
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):

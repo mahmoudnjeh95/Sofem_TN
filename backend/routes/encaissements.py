@@ -61,6 +61,17 @@ def _mirror_to_tresorerie(db, enc_id, methode, enc):
         logger.warning(f"Mirror to trésorerie failed for encaissement {enc_id}: {e}")
 
 
+def _audit(db, user, action, enc_id, numero, summary):
+    """ISO 9001 audit trail for a payment movement."""
+    try:
+        log_activity(db, action=action, entity_type="ENCAISSEMENT", entity_id=enc_id,
+                     entity_numero=numero, user_id=(user or {}).get("id"),
+                     user_nom=f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip(),
+                     user_role=(user or {}).get("role"), changes_summary=summary)
+    except Exception:
+        pass
+
+
 def _clean_affectations(affectations):
     """Normalise [{facture_id, montant_affecte}] → list of (id, amount)."""
     out, total = [], 0.0
@@ -218,6 +229,8 @@ def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user
                    VALUES (%s,%s,%s)""", (enc_id, fid, m))
     for fid, _ in affectations:
         _recompute_facture_paid(db, fid)
+    _audit(db, user, "ENCAISSEMENT_AFFECT", enc_id, None,
+           f"Avance affectée: {total_alloc} TND sur {len(affectations)} facture(s)")
     return {"ok": True, "montant_avance": round(montant - already - total_alloc, 3)}
 
 
@@ -226,13 +239,15 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
     statut = (data.get("statut") or "").upper()
     if statut not in {"RECU", "ENCAISSE", "REFUSE", "ANNULE"}:
         raise HTTPException(400, "Statut invalide")
-    enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT numero, statut FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
     exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, enc_id))
     # Recompute every invoice this payment touches (a REFUSE/ANNULE drops its allocations)
     for r in _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,))):
         _recompute_facture_paid(db, r["facture_id"])
+    _audit(db, user, "ENCAISSEMENT_STATUT", enc_id, enc.get("numero"),
+           f"Statut paiement: {enc.get('statut')} → {statut}")
     return {"ok": True, "statut": statut}
 
 
@@ -240,13 +255,15 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
 def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db)):
     """Mark a payment as reconciled against the bank statement (rapprochement bancaire)."""
     data = data or {}
-    enc = q(db, "SELECT id FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT id, numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
     rapproche = data.get("rapproche", True)
     date_r = data.get("date_rapprochement") or (datetime.now().date().isoformat() if rapproche else None)
     exe(db, "UPDATE encaissements SET rapproche=%s, date_rapprochement=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (bool(rapproche), date_r, enc_id))
+    _audit(db, user, "ENCAISSEMENT_RAPPROCHE", enc_id, enc.get("numero"),
+           f"Rapprochement bancaire: {'rapproché' if rapproche else 'annulé'}")
     return {"ok": True, "rapproche": bool(rapproche), "date_rapprochement": date_r}
 
 
@@ -259,4 +276,6 @@ def delete_encaissement(enc_id: int, user=Depends(get_current_user), db=Depends(
     exe(db, "DELETE FROM encaissements WHERE id=%s", (enc_id,))  # allocations cascade
     for r in factures:
         _recompute_facture_paid(db, r["facture_id"])
+    _audit(db, user, "ENCAISSEMENT_DELETE", enc_id, enc.get("numero"),
+           f"Encaissement {enc.get('numero')} supprimé")
     return {"ok": True, "message": "Encaissement supprimé"}
