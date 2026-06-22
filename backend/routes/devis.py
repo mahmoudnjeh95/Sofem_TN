@@ -518,12 +518,26 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
     # Linked production orders, with their delivery / invoicing state (traceability view)
     cc["ordres_fabrication"] = _serialize_list(q(db, """
         SELECT o.id, o.numero, o.statut, o.quantite,
+               (SELECT bl.numero FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_numero,
                (SELECT bl.statut FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_statut,
                (SELECT bl.quantite_livree FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS quantite_livree,
+               (SELECT f.numero FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_numero,
+               (SELECT f.statut FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_statut,
                EXISTS (SELECT 1 FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE') AS facture_emise
         FROM ordres_fabrication o
         WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'
         ORDER BY o.id
+    """, (cmd_id,)))
+    # Payments allocated to this order's invoices (document-flow tail)
+    cc["encaissements"] = _serialize_list(q(db, """
+        SELECT DISTINCT e.id, e.numero, e.methode, e.montant, e.date_paiement, e.statut,
+               a.montant_affecte
+        FROM encaissement_affectations a
+        JOIN encaissements e ON e.id = a.encaissement_id
+        JOIN factures f ON f.id = a.facture_id
+        JOIN ordres_fabrication o ON o.id = f.of_id
+        WHERE o.commande_id = %s AND e.statut NOT IN ('REFUSE','ANNULE')
+        ORDER BY e.date_paiement DESC, e.id DESC
     """, (cmd_id,)))
     return cc
 

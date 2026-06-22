@@ -862,13 +862,17 @@
 <div class="page" id="page-creances">
   <div class="ph">
     <div><div class="ph-title">CRÉANCES <span>CLIENTS</span></div><div class="ph-sub">// SOLDES À RECEVOIR & ANTÉRIORITÉ</div></div>
-    <button class="btn btn-ghost" onclick="loadCreances()">↺ Actualiser</button>
+    <div>
+      <button class="btn btn-ghost" onclick="toggleRapprochement()">🏦 Rapprochement</button>
+      <button class="btn btn-ghost" onclick="loadCreances()">↺ Actualiser</button>
+    </div>
   </div>
   <div id="cr-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">BALANCE ÂGÉE PAR <span class="ac">CLIENT</span></div></div>
     <div id="cr-table" class="mt"></div>
   </div>
+  <div id="cr-encaissements" style="display:none"></div>
   <div id="cr-detail"></div>
 </div>
 
@@ -2400,6 +2404,37 @@
 </div>
 </div>
 
+<!-- RELANCE (DUNNING) -->
+<div class="overlay" id="m-relance">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">📨 RELANCE CLIENT</div><button class="x" onclick="closeModal('m-relance')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="rel-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem;font-size:12px">Client : <b id="rel-client-nom">—</b></div>
+      <div class="fg"><label>Niveau de relance *</label>
+        <select id="rel-niveau">
+          <option value="1">Niveau 1 — Rappel</option>
+          <option value="2">Niveau 2 — Relance</option>
+          <option value="3">Niveau 3 — Mise en demeure</option>
+          <option value="4">Niveau 4 — Contentieux</option>
+        </select>
+      </div>
+      <div class="fg"><label>Canal *</label>
+        <select id="rel-canal">
+          <option value="EMAIL">Email</option>
+          <option value="TELEPHONE">Téléphone</option>
+          <option value="COURRIER">Courrier</option>
+        </select>
+      </div>
+      <div class="fg"><label>Notes</label><textarea id="rel-notes" rows="2" placeholder="Compte-rendu de la relance…"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-relance')">Annuler</button>
+      <button class="btn" style="background:var(--accent)" onclick="confirmRelance()">✓ Enregistrer la relance</button>
+    </div>
+  </div>
+</div>
+
 <!-- ENCAISSEMENT UNIFIÉ + LETTRAGE -->
 <div class="overlay" id="m-encaisser">
   <div class="modal" style="max-width:680px;width:96vw">
@@ -3370,9 +3405,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=13"></script>
+<script src="/admin/js/devis.js?v=14"></script>
 <script src="/admin/js/factures.js?v=5"></script>
-<script src="/admin/js/creances.js?v=5"></script>
+<script src="/admin/js/creances.js?v=6"></script>
 <script src="/admin/js/tva.js?v=2"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

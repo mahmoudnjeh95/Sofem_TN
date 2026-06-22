@@ -58,7 +58,7 @@ function renderCreancesTable(clients, totals) {
   const cell = (v, color) => `<td style="padding:8px;text-align:right;${color ? 'color:' + color : ''}">${_crMoney(v)}</td>`;
   const body = clients.map(c => `
     <tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:8px;font-weight:600">${c.client_nom || '—'}</td>
+      <td style="padding:8px;font-weight:600">${c.client_nom || '—'}${(c.niveau_relance > 0) ? `<div style="margin-top:3px">${_relanceBadge(c.niveau_relance)}${c.derniere_relance_date ? `<span style="font-size:8px;color:var(--muted);margin-left:5px">dernière: ${c.derniere_relance_date} (N${c.derniere_relance_niveau})</span>` : ''}</div>` : ''}</td>
       <td style="padding:8px;text-align:center;color:var(--muted)">${c.nb_factures || 0}</td>
       ${cell(c.total_facture)}
       ${cell(c.total_paye, 'var(--green)')}
@@ -69,7 +69,8 @@ function renderCreancesTable(clients, totals) {
       ${cell(c.j_61_90)}
       ${cell(c.j_90_plus, 'var(--red)')}
       <td style="padding:8px;text-align:right;white-space:nowrap">
-        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶 Encaisser</button>
+        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶</button>
+        ${(c.niveau_relance > 0) ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--accent)" onclick="openRelance(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}',${c.niveau_relance})" title="Relancer">📨</button>` : ''}
         <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="showCreanceDetail(${c.client_id})">Détail</button>
       </td>
     </tr>`).join('');
@@ -112,16 +113,29 @@ async function showCreanceDetail(clientId) {
     }).join('');
     const paiements = (d.paiements || []).map(p => `
       <tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${p.type === 'CHEQUE' ? '🏦 Chèque' : p.type === 'ESPECES' ? '💵 Espèces' : '📜 Lettre'}</td>
+        <td style="padding:6px">${_payLabel(p.type)}</td>
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${p.numero}</td>
-        <td style="padding:6px">${(p.date_recu || '').slice(0, 10)}</td>
+        <td style="padding:6px">${(p.date_paiement || '').slice(0, 10)}</td>
         <td style="padding:6px;text-align:right">${_crMoney(p.montant)}</td>
         <td style="padding:6px">${p.statut || '—'}</td>
-        <td style="padding:6px;text-align:center">${p.facture_id ? '🔗' : '—'}</td>
+      </tr>`).join('');
+    const relances = (d.relances || []).map(r => `
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px">${(r.date_relance || '').slice(0, 10)}</td>
+        <td style="padding:6px">${_relanceBadge(r.niveau)}</td>
+        <td style="padding:6px">${r.canal || '—'}</td>
+        <td style="padding:6px;color:var(--muted)">${r.facture_numero || '—'}</td>
+        <td style="padding:6px;color:var(--muted)">${r.notes || ''}</td>
       </tr>`).join('');
     panel.innerHTML = `
       <div class="sec mt">
-        <div class="sec-h"><div class="sec-title">DÉTAIL — <span class="ac">${d.client?.nom || 'Client'}</span></div></div>
+        <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center">
+          <div class="sec-title">DÉTAIL — <span class="ac">${d.client?.nom || 'Client'}</span></div>
+          <div>
+            <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--green)" onclick="openEncaisser(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">💶 Encaisser</button>
+            <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--accent)" onclick="openRelance(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">📨 Relancer</button>
+          </div>
+        </div>
         <div style="font-size:10px;color:var(--muted);margin:8px 0 4px">FACTURES OUVERTES</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:right">
@@ -131,14 +145,22 @@ async function showCreanceDetail(clientId) {
           </tr></thead>
           <tbody>${factures || '<tr><td colspan="7" style="padding:10px;color:var(--muted)">Aucune facture ouverte</td></tr>'}</tbody>
         </table>
-        <div style="font-size:10px;color:var(--muted);margin:14px 0 4px">PAIEMENTS REÇUS (chèques / lettres)</div>
+        <div style="font-size:10px;color:var(--muted);margin:14px 0 4px">PAIEMENTS REÇUS</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
             <th style="padding:6px">TYPE</th><th style="padding:6px">N°</th><th style="padding:6px">DATE</th>
-            <th style="padding:6px;text-align:right">MONTANT</th><th style="padding:6px">STATUT</th><th style="padding:6px;text-align:center">LIÉ</th>
+            <th style="padding:6px;text-align:right">MONTANT</th><th style="padding:6px">STATUT</th>
           </tr></thead>
-          <tbody>${paiements || '<tr><td colspan="6" style="padding:10px;color:var(--muted)">Aucun paiement</td></tr>'}</tbody>
+          <tbody>${paiements || '<tr><td colspan="5" style="padding:10px;color:var(--muted)">Aucun paiement</td></tr>'}</tbody>
         </table>
+        ${(d.relances && d.relances.length) ? `<div style="font-size:10px;color:var(--muted);margin:14px 0 4px">HISTORIQUE DES RELANCES</div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px">
+          <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
+            <th style="padding:6px">DATE</th><th style="padding:6px">NIVEAU</th><th style="padding:6px">CANAL</th>
+            <th style="padding:6px">FACTURE</th><th style="padding:6px">NOTES</th>
+          </tr></thead>
+          <tbody>${relances}</tbody>
+        </table>` : ''}
       </div>`;
   } catch (e) {
     panel.innerHTML = `<div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div>`;
@@ -251,6 +273,111 @@ async function confirmEncaisser() {
     closeModal('m-encaisser');
     if (window.pageLoaders?.['creances']) loadCreances();
     if (typeof loadFactures === 'function' && document.getElementById('page-factures')?.classList.contains('active')) loadFactures();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
+// ── DUNNING / RELANCES ─────────────────────────────────────
+const _RELANCE = {
+  0: { l: 'À jour',          c: 'var(--muted)' },
+  1: { l: 'Rappel',          c: '#3B82F6' },
+  2: { l: 'Relance',         c: '#F59E0B' },
+  3: { l: 'Mise en demeure', c: '#EF4444' },
+  4: { l: 'Contentieux',     c: 'var(--red)' },
+};
+function _relanceBadge(n) {
+  const r = _RELANCE[n] || _RELANCE[0];
+  return `<span style="font-size:9px;background:${r.c}22;color:${r.c};padding:2px 7px;border-radius:10px;font-weight:600;white-space:nowrap">N${n || 0} · ${r.l}</span>`;
+}
+function _payLabel(t) {
+  const m = { CHEQUE: '🏦 Chèque', VIREMENT: '🏦 Virement', ESPECES: '💵 Espèces', TRAITE: '📜 Traite', LETTRE: '📜 Lettre' };
+  return m[t] || t || '—';
+}
+
+function openRelance(clientId, clientNom, niveau) {
+  $('rel-client-id').value = clientId;
+  $('rel-client-nom').textContent = clientNom || '—';
+  $('rel-niveau').value = String(niveau && niveau > 0 ? niveau : 1);
+  $('rel-canal').value = 'EMAIL';
+  $('rel-notes').value = '';
+  openModal('m-relance');
+}
+async function confirmRelance() {
+  const clientId = $('rel-client-id').value;
+  try {
+    await api('/api/creances/relance', 'POST', {
+      client_id: +clientId,
+      niveau: +$('rel-niveau').value,
+      canal: $('rel-canal').value,
+      notes: $('rel-notes').value || null,
+    });
+    toast('Relance enregistrée ✓');
+    closeModal('m-relance');
+    loadCreances();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
+// ── RAPPROCHEMENT BANCAIRE ─────────────────────────────────
+let _rapOnlyUnreconciled = false;
+
+function toggleRapprochement() {
+  const panel = $('cr-encaissements');
+  if (!panel) return;
+  if (panel.style.display === 'none') { panel.style.display = ''; loadEncaissements(); }
+  else { panel.style.display = 'none'; }
+}
+
+const _ENC_METHODE = { VIREMENT: '🏦 Virement', CHEQUE: '🏦 Chèque', ESPECES: '💵 Espèces', TRAITE: '📜 Traite' };
+
+async function loadEncaissements() {
+  const panel = $('cr-encaissements');
+  if (!panel) return;
+  panel.innerHTML = '<div class="sec mt"><div style="padding:16px;color:var(--muted);font-size:11px">Chargement…</div></div>';
+  let rows = [];
+  try {
+    const url = _rapOnlyUnreconciled ? '/api/encaissements?rapproche=false' : '/api/encaissements';
+    rows = await api(url);
+    rows = Array.isArray(rows) ? rows : [];
+  } catch (e) { panel.innerHTML = `<div class="sec mt"><div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div></div>`; return; }
+  const body = rows.map(e => {
+    const av = +e.montant_avance || 0;
+    return `<tr style="border-bottom:1px solid var(--border)">
+      <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${e.numero}</td>
+      <td style="padding:7px 8px">${(e.date_paiement || '').slice(0, 10)}</td>
+      <td style="padding:7px 8px">${_ENC_METHODE[e.methode] || e.methode}</td>
+      <td style="padding:7px 8px">${e.client_nom || '—'}</td>
+      <td style="padding:7px 8px;color:var(--muted)">${e.reference || e.banque || '—'}</td>
+      <td style="padding:7px 8px;text-align:right;font-weight:600">${_crMoney(e.montant)}</td>
+      <td style="padding:7px 8px;text-align:right;color:${av > 0.001 ? 'var(--accent)' : 'var(--muted)'}">${_crMoney(av)}</td>
+      <td style="padding:7px 8px;text-align:center">
+        <button class="btn btn-ghost" style="padding:3px 8px;font-size:10px;color:${e.rapproche ? 'var(--green)' : 'var(--muted)'}"
+          onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})" title="${e.rapproche ? 'Rapproché' : 'Marquer rapproché'}">
+          ${e.rapproche ? '✓ Rapproché' : '○ À rapprocher'}</button>
+      </td>
+    </tr>`;
+  }).join('');
+  panel.innerHTML = `<div class="sec mt">
+    <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center">
+      <div class="sec-title">RAPPROCHEMENT <span class="ac">BANCAIRE</span></div>
+      <label style="font-size:10px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" ${_rapOnlyUnreconciled ? 'checked' : ''} onchange="_rapOnlyUnreconciled=this.checked;loadEncaissements()"> Non rapprochés seulement
+      </label>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:8px">
+      <thead><tr style="color:var(--muted);font-size:9px;text-align:left;border-bottom:1px solid var(--border)">
+        <th style="padding:7px 8px">N°</th><th style="padding:7px 8px">DATE</th><th style="padding:7px 8px">MÉTHODE</th>
+        <th style="padding:7px 8px">CLIENT</th><th style="padding:7px 8px">RÉFÉRENCE</th>
+        <th style="padding:7px 8px;text-align:right">MONTANT</th><th style="padding:7px 8px;text-align:right">AVANCE</th>
+        <th style="padding:7px 8px;text-align:center">RAPPROCHÉ</th>
+      </tr></thead>
+      <tbody>${body || '<tr><td colspan="8" style="padding:14px;text-align:center;color:var(--muted)">Aucun encaissement</td></tr>'}</tbody>
+    </table>
+  </div>`;
+}
+
+async function toggleRapproche(id, current) {
+  try {
+    await api(`/api/encaissements/${id}/rapprocher`, 'PUT', { rapproche: !current });
+    loadEncaissements();
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 

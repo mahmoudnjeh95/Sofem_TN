@@ -329,6 +329,20 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_enc_statut ON encaissements(statut)",
         "CREATE INDEX IF NOT EXISTS idx_affect_enc ON encaissement_affectations(encaissement_id)",
         "CREATE INDEX IF NOT EXISTS idx_affect_facture ON encaissement_affectations(facture_id)",
+        # ── Dunning / relances (collection reminders) ──
+        """CREATE TABLE IF NOT EXISTS relances (
+            id SERIAL PRIMARY KEY,
+            client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+            facture_id INTEGER REFERENCES factures(id) ON DELETE SET NULL,
+            niveau INTEGER NOT NULL DEFAULT 1,                -- 1 Rappel, 2 Relance, 3 Mise en demeure, 4 Contentieux
+            canal VARCHAR(20) DEFAULT 'EMAIL',                -- EMAIL, TELEPHONE, COURRIER
+            montant_du NUMERIC(15,3),
+            notes TEXT,
+            created_by INTEGER,
+            date_relance DATE NOT NULL DEFAULT CURRENT_DATE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_relances_client ON relances(client_id)",
     ]
     for sql in migrations:
         try:

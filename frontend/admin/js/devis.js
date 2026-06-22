@@ -675,6 +675,8 @@ async function showCommandeDetail(id) {
       </div>
     </div>
 
+    ${_flowTracker(c)}
+
     ${(+c.montant_facture || 0) > 0 ? `<div style="display:flex;gap:18px;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px">
       <div><span style="color:var(--muted)">Facturé</span> <b>${_devMoney(c.montant_facture)} TND</b></div>
       <div><span style="color:var(--muted)">Encaissé</span> <b style="color:var(--green)">${_devMoney(c.montant_paye_total)} TND</b></div>
@@ -710,13 +712,63 @@ async function showCommandeDetail(id) {
             : o.bl_statut === 'LIVRE_PARTIEL'
               ? `<span style="color:#F59E0B;font-weight:600">Partiel ${o.quantite_livree != null ? `${+o.quantite_livree}/${o.quantite}` : ''}</span>`
               : '<span style="color:var(--muted)">—</span>'}</td>
-        <td style="padding:6px">${o.facture_emise ? '<span style="color:var(--green);font-weight:600">✓ Émise</span>' : '<span style="color:var(--muted)">—</span>'}</td>
+        <td style="padding:6px">${o.facture_numero
+            ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">${o.facture_numero}</span>`
+            : '<span style="color:var(--muted)">—</span>'}</td>
       </tr>`).join('')}</tbody></table>`
       : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${c.numero}')">⚙ Lancer en production</button>` : ''}</div>`}
+
+    ${(c.encaissements && c.encaissements.length) ? `
+    <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:16px 0 6px">ENCAISSEMENTS AFFECTÉS</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
+        <th style="padding:6px">N°</th><th style="padding:6px">DATE</th><th style="padding:6px">MÉTHODE</th>
+        <th style="padding:6px;text-align:right">AFFECTÉ</th>
+      </tr></thead>
+      <tbody>${c.encaissements.map(e => `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${e.numero}</td>
+        <td style="padding:6px">${(e.date_paiement||'').slice(0,10)}</td>
+        <td style="padding:6px">${e.methode}</td>
+        <td style="padding:6px;text-align:right;color:var(--green);font-weight:600">${_devMoney(e.montant_affecte)} TND</td>
+      </tr>`).join('')}</tbody>
+    </table>` : ''}
 
     <div style="display:flex;justify-content:flex-end;margin-top:16px">
       <button class="btn btn-ghost" style="font-size:12px" onclick="closeCommandeDetail()">Fermer</button>
     </div>`;
+}
+
+// Document-flow tracker — SAP-style order-to-cash timeline derived from statuses
+function _flowTracker(c) {
+  const prod = c.statut_production, fact = c.statut_facturation, paie = c.statut_paiement;
+  const st = (state) => state === 'done' ? { c: 'var(--green)', i: '✓' }
+                      : state === 'active' ? { c: '#F59E0B', i: '◐' }
+                      : { c: 'var(--muted)', i: '○' };
+  const prodState = (prod === 'LIVRE' || prod === 'PARTIELLEMENT_LIVRE') ? 'done'
+                  : (prod === 'EN_PRODUCTION') ? 'active' : 'pending';
+  const livrState = (prod === 'LIVRE') ? 'done' : (prod === 'PARTIELLEMENT_LIVRE') ? 'active' : 'pending';
+  const factState = (fact === 'FACTURE') ? 'done' : (fact === 'PARTIELLEMENT_FACTURE') ? 'active' : 'pending';
+  const paieState = (paie === 'PAYE') ? 'done' : (paie === 'PARTIELLEMENT_PAYE') ? 'active' : 'pending';
+  const stages = [
+    ['Devis', c.devis_numero ? 'done' : 'pending'],
+    ['Commande', 'done'],
+    ['Production', prodState],
+    ['Livraison', livrState],
+    ['Facturation', factState],
+    ['Paiement', paieState],
+  ];
+  return `<div style="display:flex;align-items:center;gap:0;margin-bottom:14px;flex-wrap:wrap">
+    ${stages.map(([label, state], i) => {
+      const s = st(state);
+      return `<div style="display:flex;align-items:center">
+        <div style="display:flex;flex-direction:column;align-items:center;min-width:64px">
+          <div style="width:24px;height:24px;border-radius:50%;background:${s.c}22;color:${s.c};border:1.5px solid ${s.c};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${s.i}</div>
+          <div style="font-size:8.5px;color:${s.c};margin-top:3px;font-weight:600;text-align:center">${label}</div>
+        </div>
+        ${i < stages.length - 1 ? `<div style="width:18px;height:2px;background:var(--border);margin-bottom:14px"></div>` : ''}
+      </div>`;
+    }).join('')}
+  </div>`;
 }
 
 function closeCommandeDetail() {

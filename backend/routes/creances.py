@@ -7,9 +7,10 @@ Payments attached to invoices (cheques / lettres, see tresorerie) have already
 reduced montant_paye, so the remaining balance is montant_ttc - montant_paye.
 """
 import logging
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, serialize
-from auth import require_roles_decorator
+from database import get_db, q, exe, serialize, log_activity
+from auth import require_roles_decorator, get_current_user
 
 logger = logging.getLogger("sofem-creances")
 router = APIRouter(prefix="/api/creances", tags=["creances"])
@@ -64,6 +65,24 @@ def creances_summary(db=Depends(get_db)):
         except Exception:
             return 0.0
 
+    # Dunning level per client from the worst non-empty overdue bucket, plus the
+    # last reminder already sent (so staff know where each client stands).
+    last_relances = {}
+    for r in _serialize_list(q(db, """
+        SELECT DISTINCT ON (client_id) client_id, niveau, date_relance
+        FROM relances ORDER BY client_id, date_relance DESC, id DESC
+    """)):
+        last_relances[r["client_id"]] = r
+    for r in rows:
+        if _f(r.get("j_90_plus")) > 0.001:   r["niveau_relance"] = 4
+        elif _f(r.get("j_61_90")) > 0.001:   r["niveau_relance"] = 3
+        elif _f(r.get("j_31_60")) > 0.001:   r["niveau_relance"] = 2
+        elif _f(r.get("j_1_30")) > 0.001:    r["niveau_relance"] = 1
+        else:                                r["niveau_relance"] = 0
+        lr = last_relances.get(r.get("client_id"))
+        r["derniere_relance_niveau"] = lr["niveau"] if lr else None
+        r["derniere_relance_date"] = str(lr["date_relance"])[:10] if lr else None
+
     totals = {
         "total_facture": round(sum(_f(r["total_facture"]) for r in rows), 3),
         "total_paye":    round(sum(_f(r["total_paye"]) for r in rows), 3),
@@ -95,18 +114,64 @@ def creances_client(client_id: int, db=Depends(get_db)):
         ORDER BY f.date_echeance NULLS LAST, f.id
     """, (client_id,)))
     paiements = _serialize_list(q(db, """
-        SELECT 'CHEQUE' AS type, numero, montant, date_recu, statut, facture_id
+        SELECT 'CHEQUE' AS type, numero, montant, date_recu AS date_paiement, statut
         FROM cheques WHERE client_id = %s
         UNION ALL
-        SELECT 'LETTRE' AS type, numero, montant, date_recu, statut, facture_id
+        SELECT 'LETTRE' AS type, numero, montant, date_recu AS date_paiement, statut
         FROM lettres_change WHERE client_id = %s
         UNION ALL
-        SELECT 'ESPECES' AS type, numero, montant, date_recu, 'ENCAISSE' AS statut, facture_id
+        SELECT 'ESPECES' AS type, numero, montant, date_recu AS date_paiement, 'ENCAISSE' AS statut
         FROM encaissements_especes WHERE client_id = %s
-        ORDER BY date_recu DESC
-    """, (client_id, client_id, client_id)))
+        UNION ALL
+        SELECT methode AS type, numero, montant, date_paiement, statut
+        FROM encaissements WHERE client_id = %s AND statut NOT IN ('REFUSE','ANNULE')
+        ORDER BY date_paiement DESC
+    """, (client_id, client_id, client_id, client_id)))
+    relances = _serialize_list(q(db, """
+        SELECT r.id, r.niveau, r.canal, r.montant_du, r.notes, r.date_relance, f.numero AS facture_numero
+        FROM relances r LEFT JOIN factures f ON f.id = r.facture_id
+        WHERE r.client_id = %s ORDER BY r.date_relance DESC, r.id DESC
+    """, (client_id,)))
     return {
         "client": serialize(client) if client else {"id": client_id, "nom": "Inconnu"},
         "factures": factures,
         "paiements": paiements,
+        "relances": relances,
     }
+
+
+@router.get("/relances/{client_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def list_relances(client_id: int, db=Depends(get_db)):
+    return _serialize_list(q(db, """
+        SELECT r.id, r.niveau, r.canal, r.montant_du, r.notes, r.date_relance, f.numero AS facture_numero
+        FROM relances r LEFT JOIN factures f ON f.id = r.facture_id
+        WHERE r.client_id = %s ORDER BY r.date_relance DESC, r.id DESC
+    """, (client_id,)))
+
+
+@router.post("/relance", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def create_relance(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record a collection reminder (dunning) sent to a client."""
+    client_id = data.get("client_id")
+    if not client_id:
+        raise HTTPException(400, "client_id requis")
+    try:
+        niveau = int(data.get("niveau") or 1)
+    except (TypeError, ValueError):
+        niveau = 1
+    niveau = max(1, min(4, niveau))
+    canal = (data.get("canal") or "EMAIL").upper()
+    montant_du = data.get("montant_du")
+    notes = data.get("notes")
+    date_relance = data.get("date_relance") or datetime.now().date().isoformat()
+    row = q(db, """
+        INSERT INTO relances (client_id, facture_id, niveau, canal, montant_du, notes, created_by, date_relance)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (client_id, data.get("facture_id") or None, niveau, canal, montant_du, notes,
+          user.get("id"), date_relance), fetch_one=True)
+    cl = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
+    log_activity(db, action="RELANCE_CREATE", entity_type="CLIENT", entity_id=client_id,
+                 entity_numero=(cl or {}).get("nom"), user_id=user.get("id"),
+                 user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(), user_role=user.get("role"),
+                 changes_summary=f"Relance niveau {niveau} ({canal}) — {(cl or {}).get('nom','client')}")
+    return serialize(row)
