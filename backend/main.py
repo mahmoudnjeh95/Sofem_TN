@@ -279,6 +279,8 @@ def _run_column_migrations():
         # ── OF ↔ Commande Client link (sales order is the master document) ──
         "ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS commande_id INTEGER REFERENCES commandes_client(id) ON DELETE SET NULL",
         "CREATE INDEX IF NOT EXISTS idx_of_commande_id ON ordres_fabrication(commande_id)",
+        # ── Partial delivery: quantity actually delivered on a BL ──
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS quantite_livree NUMERIC(15,3)",
     ]
     for sql in migrations:
         try:

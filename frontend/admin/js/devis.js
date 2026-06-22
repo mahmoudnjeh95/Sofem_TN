@@ -688,7 +688,11 @@ async function showCommandeDetail(id) {
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-weight:600">${o.numero || '—'}</td>
         <td style="padding:6px;text-align:right">${o.quantite}</td>
         <td style="padding:6px">${_badge(_OF_STATUT, o.statut)}</td>
-        <td style="padding:6px">${o.bl_statut === 'LIVRE' ? '<span style="color:var(--green);font-weight:600">Livré</span>' : '<span style="color:var(--muted)">—</span>'}</td>
+        <td style="padding:6px">${o.bl_statut === 'LIVRE'
+            ? '<span style="color:var(--green);font-weight:600">Livré</span>'
+            : o.bl_statut === 'LIVRE_PARTIEL'
+              ? `<span style="color:#F59E0B;font-weight:600">Partiel ${o.quantite_livree != null ? `${+o.quantite_livree}/${o.quantite}` : ''}</span>`
+              : '<span style="color:var(--muted)">—</span>'}</td>
         <td style="padding:6px">${o.facture_emise ? '<span style="color:var(--green);font-weight:600">✓ Émise</span>' : '<span style="color:var(--muted)">—</span>'}</td>
       </tr>`).join('')}</tbody></table>`
       : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${c.numero}')">⚙ Lancer en production</button>` : ''}</div>`}

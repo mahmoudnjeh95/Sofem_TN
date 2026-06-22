@@ -121,16 +121,41 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 @router.post("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
+    bl = q(db, """
+        SELECT bl.id, bl.of_id, COALESCE(o.quantite, 0) AS ordered
+        FROM bons_livraison bl LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
+        WHERE bl.id=%s
+    """, (bl_id,), fetch_one=True)
+    if not bl:
+        raise HTTPException(404, "BL introuvable")
+
+    ordered = float(bl.get("ordered") or 0)
+    eps = 0.001
+    if data.quantite_livree is None:
+        # Full delivery
+        ql = ordered if ordered > 0 else None
+        statut = 'LIVRE'
+    else:
+        ql = float(data.quantite_livree)
+        if ql < 0:
+            ql = 0
+        if ordered > 0:
+            ql = min(ql, ordered)
+        # Complete only when the full ordered quantity has been delivered
+        statut = 'LIVRE' if (ordered > 0 and ql >= ordered - eps) else 'LIVRE_PARTIEL'
+
     exe(db, """
         UPDATE bons_livraison SET
-          statut='LIVRE',
+          statut=%s,
+          quantite_livree=%s,
           date_livraison=%s,
           destinataire=%s,
           adresse=%s,
           notes=%s
         WHERE id=%s
-    """, (data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
-    return {"message": "BL marqué livré"}
+    """, (statut, ql, data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
+    msg = "BL marqué livré" if statut == 'LIVRE' else f"Livraison partielle enregistrée ({ql}/{ordered:g})"
+    return {"message": msg, "statut": statut, "quantite_livree": ql}
 
 
 def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
@@ -332,9 +357,9 @@ def cancel_bl(
         raise HTTPException(404, "BL introuvable")
     if bl["statut"] == "ANNULE":
         raise HTTPException(400, "BL déjà annulé")
-    if bl["statut"] == "LIVRE":
+    if bl["statut"] in ("LIVRE", "LIVRE_PARTIEL"):
         raise HTTPException(400,
-                            "Un BL déjà livré ne peut pas être annulé. "
+                            "Un BL déjà livré (même partiellement) ne peut pas être annulé. "
                             "Créer une Non-Conformité si nécessaire.")
 
     user_id = user.get("id")

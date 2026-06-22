@@ -330,6 +330,8 @@ class BLLivrer(BaseModel):
     adresse: str
     date_livraison: date
     notes: Optional[str] = None
+    # Cumulative quantity delivered so far. None ⇒ full delivery of the OF quantity.
+    quantite_livree: Optional[float] = None
 
 # ── MACHINES ──────────────────────────────────────────────
 class MachineCreate(BaseModel):

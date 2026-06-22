@@ -131,14 +131,18 @@ _OF_AGG_SQL = """
             COUNT(*)                                                                       AS of_count,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE o.statut IN ('APPROVED','IN_PROGRESS','COMPLETED')), 0)              AS qty_started,
-            COALESCE(SUM(o.quantite) FILTER (
-                WHERE EXISTS (SELECT 1 FROM bons_livraison bl
-                              WHERE bl.of_id = o.id AND bl.statut = 'LIVRE')), 0)          AS qty_delivered,
+            COALESCE(SUM(COALESCE((
+                SELECT CASE
+                         WHEN bl.statut = 'LIVRE'         THEN COALESCE(bl.quantite_livree, o.quantite)
+                         WHEN bl.statut = 'LIVRE_PARTIEL' THEN COALESCE(bl.quantite_livree, 0)
+                         ELSE 0 END
+                FROM bons_livraison bl WHERE bl.of_id = o.id
+                ORDER BY bl.id DESC LIMIT 1), 0)), 0)                                      AS qty_delivered,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE EXISTS (SELECT 1 FROM factures f
                               WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced,
             MAX((SELECT MAX(bl.date_livraison) FROM bons_livraison bl
-                 WHERE bl.of_id = o.id AND bl.statut = 'LIVRE'))                           AS date_livraison_reelle,
+                 WHERE bl.of_id = o.id AND bl.statut IN ('LIVRE','LIVRE_PARTIEL')))        AS date_livraison_reelle,
             MAX((SELECT MAX(f.date_facture) FROM factures f
                  WHERE f.of_id = o.id AND f.statut <> 'ANNULEE'))                          AS date_facturation
         FROM ordres_fabrication o
@@ -489,6 +493,7 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
     cc["ordres_fabrication"] = _serialize_list(q(db, """
         SELECT o.id, o.numero, o.statut, o.quantite,
                (SELECT bl.statut FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_statut,
+               (SELECT bl.quantite_livree FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS quantite_livree,
                EXISTS (SELECT 1 FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE') AS facture_emise
         FROM ordres_fabrication o
         WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'

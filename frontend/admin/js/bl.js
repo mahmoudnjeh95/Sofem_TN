@@ -1,13 +1,16 @@
 // ── bl.js v6 ─────────────────────────────────────────────
 const BL_STATUS = {
-  DRAFT:     'b-draft',
-  BROUILLON: 'b-draft',
-  LIVRE:     'b-completed',
-  'LIVRÉ':   'b-completed',
-  ANNULE:    'b-urgent',
-  'ANNULÉ':  'b-urgent',
+  DRAFT:         'b-draft',
+  BROUILLON:     'b-draft',
+  LIVRE:         'b-completed',
+  'LIVRÉ':       'b-completed',
+  LIVRE_PARTIEL: 'b-progress',
+  ANNULE:        'b-urgent',
+  'ANNULÉ':      'b-urgent',
 };
+const BL_STATUT_LABEL = { LIVRE_PARTIEL: 'PARTIELLE', LIVRE: 'LIVRÉ', DRAFT: 'BROUILLON', ANNULE: 'ANNULÉ' };
 function getBLStatusBadge(statut) { return BL_STATUS[statut] || 'b-draft'; }
+function blStatutLabel(s) { return BL_STATUT_LABEL[s] || s; }
 
 let _blDT = null;
 
@@ -30,8 +33,8 @@ function _initBlDT() {
       },
       { key: 'destinataire', label: 'Destinataire', sortable: true },
       {
-        key: 'statut', label: 'Statut', sortable: true, width: '100px',
-        render: bl => `<span class="badge ${getBLStatusBadge(bl.statut)}">${bl.statut}</span>`
+        key: 'statut', label: 'Statut', sortable: true, width: '110px',
+        render: bl => `<span class="badge ${getBLStatusBadge(bl.statut)}">${blStatutLabel(bl.statut)}</span>${bl.statut === 'LIVRE_PARTIEL' && bl.quantite ? `<div style="font-size:9px;color:var(--muted);margin-top:2px">${(+bl.quantite_livree||0)}/${bl.quantite}</div>` : ''}`
       },
       {
         key: 'date_livraison', label: 'Date Livraison', sortable: true, type: 'date', width: '120px',
@@ -48,8 +51,11 @@ function _initBlDT() {
           const notes = (bl.notes || '').replace(/'/g, "\\'");
           const ofSt  = bl.of_statut || '';
           const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
+          const isPartiel = bl.statut === 'LIVRE_PARTIEL';
           const isAnnule = bl.statut === 'ANNULE' || bl.statut === 'ANNULÉ';
           const clientEmail = bl.client_email || '';
+          const ordered = (+bl.quantite || 0);
+          const already = (+bl.quantite_livree || 0);
           return `<div style="display:flex;gap:4px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm"
               onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="Telecharger PDF">[PDF]</button>
@@ -58,8 +64,8 @@ function _initBlDT() {
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
             ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
-              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}')">✓ Livrer</button>` : ''}
-            ${!isLivre && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
+              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ ${isPartiel ? 'Compléter' : 'Livrer'}</button>` : ''}
+            ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
               onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
           </div>`;
         }
@@ -137,23 +143,42 @@ async function loadBL(filters = '') {
 }
 
 // ── LIVRER ────────────────────────────────────────────────
-function openLivrerBL(blId, blNum, dest, ofStatut) {
+let _blLivCtx = { ordered: 0, already: 0 };
+
+function openLivrerBL(blId, blNum, dest, ofStatut, ordered, already) {
   if (ofStatut && ofStatut !== 'COMPLETED') {
     $('bl-notready-statut').textContent = `Statut OF actuel : ${ofStatut}`;
     openModal('m-bl-notready');
     return;
   }
-  openLivrerModal(blId, blNum, dest);
+  openLivrerModal(blId, blNum, dest, ordered, already);
 }
 
-function openLivrerModal(blId, blNum, dest) {
+function openLivrerModal(blId, blNum, dest, ordered, already) {
+  _blLivCtx = { ordered: (+ordered || 0), already: (+already || 0) };
+  const remaining = Math.max(0, _blLivCtx.ordered - _blLivCtx.already);
   $('bl-livrer-id').value = blId;
   $('bl-livrer-num').textContent = blNum;
   $('bl-dest').value = dest || '';
   $('bl-adresse').value = 'Route Sidi Salem 2.5KM, Sfax';
   $('bl-date-liv').value = new Date().toISOString().split('T')[0];
   $('bl-liv-notes').value = '';
+  // Reset to complete mode
+  const cm = document.querySelector('input[name="bl-livmode"][value="complete"]');
+  if (cm) cm.checked = true;
+  const qi = $('bl-qte-liv');
+  if (qi) { qi.value = remaining || _blLivCtx.ordered || ''; qi.max = remaining || undefined; }
+  const info = $('bl-livrer-qtyinfo');
+  if (info) info.innerHTML = _blLivCtx.ordered
+    ? `Commandé: <b>${_blLivCtx.ordered}</b> · Déjà livré: <b>${_blLivCtx.already}</b> · Restant: <b style="color:var(--green)">${remaining}</b>` : '';
+  onBLLivModeChange();
   openModal('m-bl-livrer');
+}
+
+function onBLLivModeChange() {
+  const mode = document.querySelector('input[name="bl-livmode"]:checked')?.value || 'complete';
+  const wrap = $('bl-qty-wrap');
+  if (wrap) wrap.style.display = (mode === 'partielle') ? '' : 'none';
 }
 
 async function confirmLivraison() {
@@ -161,14 +186,23 @@ async function confirmLivraison() {
   if (!$('bl-dest').value || !$('bl-date-liv').value) {
     toast('Destinataire et date requis', 'err'); return;
   }
+  const mode = document.querySelector('input[name="bl-livmode"]:checked')?.value || 'complete';
+  const payload = {
+    destinataire: $('bl-dest').value,
+    adresse: $('bl-adresse').value,
+    date_livraison: $('bl-date-liv').value,
+    notes: $('bl-liv-notes').value || null
+  };
+  if (mode === 'partielle') {
+    const now = parseFloat($('bl-qte-liv').value);
+    if (!(now > 0)) { toast('Quantité à livrer requise', 'err'); return; }
+    // Cumulative total delivered so far (already + this shipment), capped at ordered
+    const cumulative = _blLivCtx.already + now;
+    payload.quantite_livree = _blLivCtx.ordered ? Math.min(cumulative, _blLivCtx.ordered) : cumulative;
+  }
   try {
-    await api(`/api/bl/${id}/livrer`, 'PUT', {
-      destinataire: $('bl-dest').value,
-      adresse: $('bl-adresse').value,
-      date_livraison: $('bl-date-liv').value,
-      notes: $('bl-liv-notes').value || null
-    });
-    toast('BL livré — OF clôturé ✓');
+    const res = await api(`/api/bl/${id}/livrer`, 'PUT', payload);
+    toast(res?.statut === 'LIVRE_PARTIEL' ? 'Livraison partielle enregistrée ✓' : 'BL livré ✓');
     closeModal('m-bl-livrer');
     const token = localStorage.getItem('token');
     window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');

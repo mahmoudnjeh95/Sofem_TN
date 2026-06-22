@@ -6,7 +6,7 @@
 <title>MIZEN SUITE — Admin</title>
 <link rel="icon" type="image/png" href="/images/transparent-MIZEN-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=36">
+<link rel="stylesheet" href="/admin/css/app.css?v=37">
 <link rel="stylesheet" href="/admin/css/qualite-cards.css?v=32">
 <link rel="stylesheet" href="/admin/css/professional-theme.css?v=34">
 <link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=32">
@@ -2260,7 +2260,16 @@
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;margin-bottom:.75rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Bon de Livraison</div>
         <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">—</div>
+        <div id="bl-livrer-qtyinfo" style="font-size:10px;color:var(--muted);margin-top:4px"></div>
       </div>
+      <div class="fg">
+        <label>Type de livraison</label>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="radio" name="bl-livmode" value="complete" checked onchange="onBLLivModeChange()"> Complète</label>
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="radio" name="bl-livmode" value="partielle" onchange="onBLLivModeChange()"> Partielle</label>
+        </div>
+      </div>
+      <div class="fg" id="bl-qty-wrap" style="display:none"><label>Quantité livrée maintenant *</label><input type="number" id="bl-qte-liv" min="0" step="0.001" placeholder="0"></div>
       <div class="fg"><label>Destinataire *</label><input type="text" id="bl-dest" placeholder="Nom du client / destinataire"></div>
       <div class="fg"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" placeholder="Adresse complète"></textarea></div>
       <div class="fg"><label>Date de livraison *</label><input type="date" id="bl-date-liv"></div>
@@ -3286,7 +3295,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/operators.js?v=33"></script>
 <script src="/admin/js/products.js?v=32"></script>
 <script src="/admin/js/clients.js?v=34"></script>
-<script src="/admin/js/bl.js?v=32"></script>
+<script src="/admin/js/bl.js?v=33"></script>
 <script src="/admin/js/achats.js?v=33"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
@@ -3295,7 +3304,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=11"></script>
+<script src="/admin/js/devis.js?v=12"></script>
 <script src="/admin/js/factures.js?v=3"></script>
 <script src="/admin/js/creances.js?v=3"></script>
 <script src="/admin/js/tva.js?v=2"></script>
