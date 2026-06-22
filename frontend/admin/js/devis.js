@@ -477,14 +477,21 @@ async function createOFsFromDevis(devisId) {
   const atelier  = $('of-modal-atelier')?.value  || 'Atelier A';
   const priorite = $('of-modal-priorite')?.value || 'NORMAL';
 
-  // Get client_id from the devis
-  let clientId = null;
-  try {
-    const dv = await api(`/api/devis/${devisId}`);
-    clientId = dv.client_id || null;
-  } catch (e) { /* ignore — client_id is optional */ }
-
   const resultEl = $('of-modal-result');
+
+  // Convert the devis into a single sales order first (idempotent), so every
+  // OF launched from it links to ONE commande instead of spawning its own.
+  let commande;
+  try {
+    commande = await api(`/api/devis/${devisId}/convert`, 'POST', {});
+  } catch (e) {
+    if (resultEl) resultEl.innerHTML = `<div style="color:var(--red);font-size:12px">Erreur conversion en commande: ${e.message}</div>`;
+    toast('Erreur conversion en commande: ' + e.message, 'err');
+    return;
+  }
+  const commandeId = commande?.id || null;
+  const clientId   = commande?.client_id || null;
+
   const created = [];
   const errors  = [];
 
@@ -500,7 +507,8 @@ async function createOFsFromDevis(devisId) {
         atelier,
         date_echeance,
         client_id:     clientId,
-        notes:         `Créé depuis devis — ${nom}`,
+        commande_id:   commandeId,
+        notes:         `Issu du devis — commande ${commande?.numero || ''} — ${nom}`,
       });
       created.push(of.numero || `OF#${of.id}`);
     } catch (e) {
@@ -510,13 +518,14 @@ async function createOFsFromDevis(devisId) {
 
   if (resultEl) {
     resultEl.innerHTML = [
-      created.length ? `<div style="color:var(--green);font-size:12px;font-weight:600">✓ OFs créés: ${created.join(', ')}</div>` : '',
+      commande?.numero ? `<div style="color:var(--blue);font-size:12px;font-weight:600">Commande ${commande.numero}</div>` : '',
+      created.length ? `<div style="color:var(--green);font-size:12px;font-weight:600;margin-top:2px">✓ OFs créés: ${created.join(', ')}</div>` : '',
       errors.length  ? `<div style="color:var(--red);font-size:11px;margin-top:4px">${errors.join('<br>')}</div>` : '',
     ].join('');
   }
 
   if (created.length) {
-    toast(`${created.length} OF(s) créé(s): ${created.join(', ')} ✓`);
+    toast(`Commande ${commande?.numero || ''} · ${created.length} OF(s) créé(s) ✓`);
   }
 }
 

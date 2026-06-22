@@ -129,7 +129,6 @@ _OF_AGG_SQL = """
     LEFT JOIN LATERAL (
         SELECT
             COUNT(*)                                                                       AS of_count,
-            COALESCE(SUM(o.quantite), 0)                                                   AS qty_total,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE o.statut IN ('APPROVED','IN_PROGRESS','COMPLETED')), 0)              AS qty_started,
             COALESCE(SUM(o.quantite) FILTER (
@@ -145,8 +144,15 @@ _OF_AGG_SQL = """
         FROM ordres_fabrication o
         WHERE o.commande_id = cc.id AND o.statut <> 'CANCELLED'
     ) agg ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT COALESCE(SUM(cl.quantite), 0) AS qty_ordered
+        FROM commande_client_lignes cl WHERE cl.commande_id = cc.id
+    ) ord ON TRUE
 """
-_OF_AGG_COLS = ("agg.of_count, agg.qty_total, agg.qty_started, agg.qty_delivered, agg.qty_invoiced, "
+# qty_ordered is the customer-ordered quantity (denominator); the rest comes
+# from the linked OFs. An order is LIVRE/FACTURE only when the *ordered* quantity
+# is fully delivered/invoiced — so launching only some lines never looks complete.
+_OF_AGG_COLS = ("agg.of_count, ord.qty_ordered, agg.qty_started, agg.qty_delivered, agg.qty_invoiced, "
                 "agg.date_livraison_reelle, agg.date_facturation")
 
 
@@ -155,7 +161,7 @@ def _derive_statuses(stored_statut, row):
     live OF aggregate. `row` carries the agg.* columns. ALL-lines semantics:
     an order is LIVRE/FACTURE only when its full quantity is delivered/invoiced."""
     eps = 0.001
-    total     = float(row.get("qty_total") or 0)
+    total     = float(row.get("qty_ordered") or row.get("qty_total") or 0)
     started   = float(row.get("qty_started") or 0)
     delivered = float(row.get("qty_delivered") or 0)
     invoiced  = float(row.get("qty_invoiced") or 0)
@@ -399,8 +405,13 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
     d = q(db, "SELECT * FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
+    # Idempotent: if already converted, return the existing sales order rather
+    # than erroring — lets the "launch production" flow safely convert-or-get.
     if d["statut"] == "CONVERTI":
-        raise HTTPException(400, "Ce devis a déjà été converti en commande")
+        existing = q(db, "SELECT * FROM commandes_client WHERE devis_id=%s ORDER BY id DESC LIMIT 1",
+                     (devis_id,), fetch_one=True)
+        if existing:
+            return serialize(existing)
     lignes = q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)) or []
 
     numero = temp_numero("CMD", db)
