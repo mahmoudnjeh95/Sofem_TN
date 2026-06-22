@@ -343,6 +343,9 @@ def _run_column_migrations():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
         "CREATE INDEX IF NOT EXISTS idx_relances_client ON relances(client_id)",
+        # ── Link Trésorerie instruments back to a unified payment (mirror) ──
+        "ALTER TABLE cheques ADD COLUMN IF NOT EXISTS encaissement_id INTEGER REFERENCES encaissements(id) ON DELETE CASCADE",
+        "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS encaissement_id INTEGER REFERENCES encaissements(id) ON DELETE CASCADE",
     ]
     for sql in migrations:
         try:

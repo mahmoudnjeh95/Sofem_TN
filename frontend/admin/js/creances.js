@@ -98,6 +98,25 @@ async function showCreanceDetail(clientId) {
   panel.innerHTML = '<div style="padding:16px;color:var(--muted)">Chargement…</div>';
   try {
     const d = await api(`/api/creances/client/${clientId}`);
+    let avances = [];
+    try { avances = await api(`/api/encaissements?client_id=${clientId}&avances_only=true`); } catch (e) { avances = []; }
+    avances = Array.isArray(avances) ? avances : [];
+    const clientNomEsc = (d.client?.nom || '').replace(/'/g, "\\'");
+    const avancesHtml = avances.length ? `
+      <div style="font-size:10px;color:var(--accent);margin:14px 0 4px">💰 AVANCES DISPONIBLES (sur compte)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px">
+        <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
+          <th style="padding:6px">N°</th><th style="padding:6px">DATE</th><th style="padding:6px">MÉTHODE</th>
+          <th style="padding:6px;text-align:right">DISPONIBLE</th><th style="padding:6px"></th>
+        </tr></thead>
+        <tbody>${avances.map(a => `<tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${a.numero}</td>
+          <td style="padding:6px">${(a.date_paiement||'').slice(0,10)}</td>
+          <td style="padding:6px">${_payLabel(a.methode)}</td>
+          <td style="padding:6px;text-align:right;color:var(--accent);font-weight:600">${_crMoney(a.montant_avance)} TND</td>
+          <td style="padding:6px;text-align:right"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;color:var(--green)" onclick="openAffecterAvance(${a.id},${clientId},'${clientNomEsc}',${(+a.montant_avance||0).toFixed(3)})">Affecter</button></td>
+        </tr>`).join('')}</tbody>
+      </table>` : '';
     const today = new Date().toISOString().slice(0, 10);
     const factures = (d.factures || []).map(f => {
       const retard = Number(f.jours_retard) || 0;
@@ -153,6 +172,7 @@ async function showCreanceDetail(clientId) {
           </tr></thead>
           <tbody>${paiements || '<tr><td colspan="5" style="padding:10px;color:var(--muted)">Aucun paiement</td></tr>'}</tbody>
         </table>
+        ${avancesHtml}
         ${(d.relances && d.relances.length) ? `<div style="font-size:10px;color:var(--muted);margin:14px 0 4px">HISTORIQUE DES RELANCES</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
@@ -169,12 +189,17 @@ async function showCreanceDetail(clientId) {
 
 // ── ENCAISSEMENT UNIFIÉ + LETTRAGE ─────────────────────────
 let _encInvoices = [];
+let _encMode = 'new';      // 'new' = create payment, 'avance' = allocate an existing avance
+let _encAvanceId = null;   // encaissement id when in 'avance' mode
 
 async function openEncaisser(clientId, clientNom, presetFactureId) {
+  _encMode = 'new'; _encAvanceId = null;
   $('enc-client-id').value = clientId;
   $('enc-client-nom').textContent = clientNom || '—';
   $('enc-methode').value = 'VIREMENT';
+  $('enc-methode').disabled = false;
   $('enc-montant').value = '';
+  $('enc-montant').readOnly = false;
   $('enc-date').value = new Date().toISOString().slice(0, 10);
   $('enc-banque').value = '';
   $('enc-reference').value = '';
@@ -234,6 +259,11 @@ function encAutoAffecter() {
   encRefreshAvance();
 }
 
+function encToutEnAvance() {
+  document.querySelectorAll('.enc-alloc').forEach(inp => { inp.value = ''; });
+  encRefreshAvance();
+}
+
 function encRefreshAvance() {
   const montant = parseFloat($('enc-montant').value) || 0;
   let allocated = 0;
@@ -243,6 +273,32 @@ function encRefreshAvance() {
   const avEl = $('enc-avance');
   avEl.textContent = avance.toFixed(3);
   avEl.style.color = (allocated > montant + 0.001) ? 'var(--red)' : 'var(--accent)';
+  const note = $('enc-avance-note');
+  if (note) note.style.display = (avance > 0.001) ? '' : 'none';
+}
+
+// Allocate an existing avance (customer credit) to open invoices
+async function openAffecterAvance(encId, clientId, clientNom, remaining) {
+  _encMode = 'avance'; _encAvanceId = encId;
+  $('enc-client-id').value = clientId;
+  $('enc-client-nom').textContent = (clientNom || '—') + ' — affectation d\'une avance';
+  $('enc-methode').value = 'VIREMENT';
+  $('enc-methode').disabled = true;
+  $('enc-montant').value = (+remaining || 0).toFixed(3);
+  $('enc-montant').readOnly = true;
+  $('enc-date').value = new Date().toISOString().slice(0, 10);
+  $('enc-banque').value = '';
+  $('enc-reference').value = '';
+  $('enc-notes').value = '';
+  onEncMethodeChange();
+  $('enc-invoices').innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Chargement…</div>';
+  openModal('m-encaisser');
+  try {
+    const rows = await api(`/api/encaissements/open-invoices?client_id=${clientId}`);
+    _encInvoices = Array.isArray(rows) ? rows : [];
+  } catch (e) { _encInvoices = []; }
+  renderEncInvoices();
+  encRefreshAvance();
 }
 
 async function confirmEncaisser() {
@@ -256,20 +312,26 @@ async function confirmEncaisser() {
     const m = parseFloat(inp.value) || 0;
     if (m > 0) { affectations.push({ facture_id: +inp.dataset.fid, montant_affecte: m }); allocated += m; }
   });
-  if (allocated > montant + 0.001) { toast('Le total affecté dépasse le montant reçu', 'err'); return; }
+  if (allocated > montant + 0.001) { toast('Le total affecté dépasse le montant', 'err'); return; }
   try {
-    const res = await api('/api/encaissements', 'POST', {
-      client_id: clientId ? +clientId : null,
-      methode: $('enc-methode').value,
-      montant,
-      date_paiement: $('enc-date').value,
-      banque: $('enc-banque').value || null,
-      reference: $('enc-reference').value || null,
-      notes: $('enc-notes').value || null,
-      affectations,
-    });
-    const av = +res.montant_avance || 0;
-    toast(`Encaissement ${res.numero} enregistré ✓${av > 0.001 ? ` · avance ${av.toFixed(3)} TND` : ''}`);
+    if (_encMode === 'avance') {
+      if (!affectations.length) { toast('Sélectionnez au moins une facture', 'err'); return; }
+      await api(`/api/encaissements/${_encAvanceId}/affecter`, 'POST', { affectations });
+      toast('Avance affectée ✓');
+    } else {
+      const res = await api('/api/encaissements', 'POST', {
+        client_id: clientId ? +clientId : null,
+        methode: $('enc-methode').value,
+        montant,
+        date_paiement: $('enc-date').value,
+        banque: $('enc-banque').value || null,
+        reference: $('enc-reference').value || null,
+        notes: $('enc-notes').value || null,
+        affectations,
+      });
+      const av = +res.montant_avance || 0;
+      toast(`Encaissement ${res.numero} enregistré ✓${av > 0.001 ? ` · avance ${av.toFixed(3)} TND` : ''}`);
+    }
     closeModal('m-encaisser');
     if (window.pageLoaders?.['creances']) loadCreances();
     if (typeof loadFactures === 'function' && document.getElementById('page-factures')?.classList.contains('active')) loadFactures();

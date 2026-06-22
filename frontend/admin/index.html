@@ -2462,13 +2462,17 @@
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin:.4rem 0 .3rem">
         <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px">AFFECTATION AUX FACTURES (LETTRAGE)</div>
-        <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="encAutoAffecter()" title="Affecter au plus ancien d'abord">⤵ Auto-affecter</button>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="encAutoAffecter()" title="Affecter au plus ancien d'abord">⤵ Auto-affecter</button>
+          <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;color:var(--accent)" onclick="encToutEnAvance()" title="Ne rien affecter — tout en avance client">💰 Tout en avance</button>
+        </div>
       </div>
       <div id="enc-invoices" style="max-height:230px;overflow-y:auto;border:1px solid var(--border);border-radius:6px"></div>
       <div style="display:flex;justify-content:space-between;margin-top:.6rem;font-size:12px">
         <div>Affecté : <b id="enc-affecte">0.000</b> TND</div>
         <div>Avance / sur compte : <b id="enc-avance" style="color:var(--accent)">0.000</b> TND</div>
       </div>
+      <div id="enc-avance-note" style="font-size:10px;color:var(--accent);margin-top:4px;display:none">💰 Le montant non affecté sera crédité au client comme avance, réutilisable sur une prochaine facture.</div>
       <div class="fg" style="margin-top:.5rem"><label>Notes</label><textarea id="enc-notes" rows="2"></textarea></div>
     </div>
     <div class="modal-f">
@@ -3407,7 +3411,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/devis.js?v=14"></script>
 <script src="/admin/js/factures.js?v=5"></script>
-<script src="/admin/js/creances.js?v=6"></script>
+<script src="/admin/js/creances.js?v=7"></script>
 <script src="/admin/js/tva.js?v=2"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

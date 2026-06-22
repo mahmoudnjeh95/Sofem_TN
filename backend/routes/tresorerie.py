@@ -73,6 +73,24 @@ def _recompute_facture_paid(db, facture_id):
         logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
 
 
+def _sync_encaissement_status(db, encaissement_id, instrument_statut):
+    """When a mirrored chèque/lettre changes status in Trésorerie, propagate it
+    to its unified payment so the allocation counts (RECU/ENCAISSE) or drops
+    (REFUSE/ANNULE), then recompute the invoices it clears."""
+    if not encaissement_id:
+        return
+    enc_statut = {"REFUSE": "REFUSE", "ANNULE": "ANNULE", "ENCAISSE": "ENCAISSE"}.get(
+        (instrument_statut or "").upper(), "RECU")
+    try:
+        exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (enc_statut, encaissement_id))
+        for r in (q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s",
+                    (encaissement_id,)) or []):
+            _recompute_facture_paid(db, r["facture_id"])
+    except Exception as e:
+        logger.warning(f"_sync_encaissement_status({encaissement_id}) failed: {e}")
+
+
 # ── CHEQUES ────────────────────────────────────────────────────
 
 @router.get("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
@@ -184,6 +202,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
         cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
         _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
+        _sync_encaissement_status(db, (cheque or {}).get('encaissement_id'), statut)
         logger.info(f"Cheque {cheque_id} updated to {statut}")
 
         # Send email notification on key status transitions
@@ -428,6 +447,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
         _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
+        _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
         logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
 
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):

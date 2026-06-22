@@ -34,6 +34,33 @@ def _list(rows):
     return rows if isinstance(rows, list) else []
 
 
+def _mirror_to_tresorerie(db, enc_id, methode, enc):
+    """Create a chèque/lettre row in Trésorerie that mirrors a unified payment.
+    facture_id is left NULL (allocation carries the paid amount); the numero is
+    the unique ENC- number so there is no collision."""
+    try:
+        numero = enc["numero"]
+        montant = enc["montant"]
+        client_id = enc.get("client_id")
+        date_recu = enc.get("date_paiement")
+        banque = enc.get("banque")
+        reference = enc.get("reference")
+        if methode == "CHEQUE":
+            exe(db, """INSERT INTO cheques (numero, banque, montant, devise, client_id, facture_id,
+                          account_number, date_recu, notes, statut, encaissement_id)
+                       VALUES (%s,%s,%s,%s,%s,NULL,%s,%s,%s,'RECU',%s)""",
+                (numero, banque, montant, enc.get("devise", "TND"), client_id,
+                 reference, date_recu, enc.get("notes"), enc_id))
+        elif methode == "TRAITE":
+            exe(db, """INSERT INTO lettres_change (numero, order_numero, montant, devise, banque,
+                          client_id, facture_id, destination_type, date_recu, notes, statut, encaissement_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,NULL,'BANK',%s,%s,'RECU',%s)""",
+                (numero, reference, montant, enc.get("devise", "TND"), banque,
+                 client_id, date_recu, enc.get("notes"), enc_id))
+    except Exception as e:
+        logger.warning(f"Mirror to trésorerie failed for encaissement {enc_id}: {e}")
+
+
 def _clean_affectations(affectations):
     """Normalise [{facture_id, montant_affecte}] → list of (id, amount)."""
     out, total = [], 0.0
@@ -155,6 +182,12 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
                    VALUES (%s,%s,%s)""", (enc_id, fid, m))
     for fid, _ in affectations:
         _recompute_facture_paid(db, fid)
+
+    # Mirror cheque/traite into the Trésorerie register so the instrument is
+    # visible and manageable there (banking lifecycle). facture_id stays NULL on
+    # the mirror so the paid amount is carried by the allocation only (no double
+    # count); a REFUSE/ANNULE there syncs back to this payment.
+    _mirror_to_tresorerie(db, enc_id, methode, enc)
 
     uid = user.get("id")
     unom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
