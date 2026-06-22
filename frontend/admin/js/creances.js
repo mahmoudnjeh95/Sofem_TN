@@ -95,7 +95,27 @@ function renderCreancesTable(clients, totals) {
     <thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>`;
 }
 
+let _crCurrentClient = null;
+
+async function deletePaiement(source, id, numero) {
+  if (!confirm(`Supprimer le paiement ${numero} ?\nLes soldes des factures seront recalculés.`)) return;
+  const ep = {
+    ENCAISSEMENT: `/api/encaissements/${id}`,
+    CHEQUE:       `/api/tresorerie/cheques/${id}`,
+    LETTRE:       `/api/tresorerie/lettres-change/${id}`,
+    ESPECES:      `/api/tresorerie/especes/${id}`,
+  }[source];
+  if (!ep) { toast('Type de paiement inconnu', 'err'); return; }
+  try {
+    await api(ep, 'DELETE');
+    toast('Paiement supprimé ✓');
+    loadCreances();
+    if (_crCurrentClient) showCreanceDetail(_crCurrentClient);
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
+}
+
 async function showCreanceDetail(clientId) {
+  _crCurrentClient = clientId;
   const panel = $('cr-detail');
   if (!panel) return;
   panel.innerHTML = '<div style="padding:16px;color:var(--muted)">Chargement…</div>';
@@ -139,7 +159,8 @@ async function showCreanceDetail(clientId) {
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${p.numero}</td>
         <td style="padding:6px">${(p.date_paiement || '').slice(0, 10)}</td>
         <td style="padding:6px;text-align:right">${_crMoney(p.montant)}</td>
-        <td style="padding:6px">${p.statut || '—'}</td>
+        <td style="padding:6px">${_encStatutBadge(p.statut)}</td>
+        <td style="padding:6px;text-align:right"><button class="oc-act red" onclick="deletePaiement('${p.source}',${p.id},'${(p.numero||'').replace(/'/g,"\\'")}')" title="Supprimer ce paiement (saisi par erreur)">🗑 Supprimer</button></td>
       </tr>`).join('');
     const relances = (d.relances || []).map(r => `
       <tr style="border-bottom:1px solid var(--border)">
@@ -171,9 +192,9 @@ async function showCreanceDetail(clientId) {
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
             <th style="padding:6px">TYPE</th><th style="padding:6px">N°</th><th style="padding:6px">DATE</th>
-            <th style="padding:6px;text-align:right">MONTANT</th><th style="padding:6px">STATUT</th>
+            <th style="padding:6px;text-align:right">MONTANT</th><th style="padding:6px">STATUT</th><th style="padding:6px;text-align:right">ACTIONS</th>
           </tr></thead>
-          <tbody>${paiements || '<tr><td colspan="5" style="padding:10px;color:var(--muted)">Aucun paiement</td></tr>'}</tbody>
+          <tbody>${paiements || '<tr><td colspan="6" style="padding:10px;color:var(--muted)">Aucun paiement</td></tr>'}</tbody>
         </table>
         ${avancesHtml}
         ${(d.relances && d.relances.length) ? `<div style="font-size:10px;color:var(--muted);margin:14px 0 4px">HISTORIQUE DES RELANCES</div>
@@ -430,11 +451,13 @@ function toggleRapprochement() {
 
 const _ENC_METHODE = { VIREMENT: '🏦 Virement', CHEQUE: '🏦 Chèque', ESPECES: '💵 Espèces', TRAITE: '📜 Traite' };
 const _ENC_STATUT = {
-  EN_ATTENTE: { l: 'En attente', c: '#F59E0B' },
-  RECU:       { l: 'Reçu',       c: 'var(--green)' },
-  ENCAISSE:   { l: 'Encaissé',   c: 'var(--green)' },
-  REFUSE:     { l: 'Refusé',     c: 'var(--red)' },
-  ANNULE:     { l: 'Annulé',     c: 'var(--muted)' },
+  EN_ATTENTE:  { l: 'En attente',  c: '#F59E0B' },
+  A_SOUMETTRE: { l: 'À soumettre', c: '#F59E0B' },
+  SOUMIS:      { l: 'Soumis',      c: '#3B82F6' },
+  RECU:        { l: 'Reçu',        c: 'var(--green)' },
+  ENCAISSE:    { l: 'Encaissé',    c: 'var(--green)' },
+  REFUSE:      { l: 'Refusé',      c: 'var(--red)' },
+  ANNULE:      { l: 'Annulé',      c: 'var(--muted)' },
 };
 function _encStatutBadge(s) {
   const cfg = _ENC_STATUT[s] || { l: s || '—', c: 'var(--muted)' };

@@ -113,18 +113,22 @@ def creances_client(client_id: int, db=Depends(get_db)):
         WHERE f.client_id = %s AND f.statut <> 'ANNULEE' AND {_RESTE} > 0.001
         ORDER BY f.date_echeance NULLS LAST, f.id
     """, (client_id,)))
+    # Unified payments + legacy instruments. Mirror chèques/lettres (those with an
+    # encaissement_id) are excluded — they are already shown via the encaissement,
+    # so no double display. `id` + `source` let the UI edit/delete the right record.
     paiements = _serialize_list(q(db, """
-        SELECT 'CHEQUE' AS type, numero, montant, date_recu AS date_paiement, statut
-        FROM cheques WHERE client_id = %s
+        SELECT e.id, 'ENCAISSEMENT' AS source, e.methode AS type, e.numero, e.montant,
+               e.date_paiement, e.statut
+        FROM encaissements e WHERE e.client_id = %s AND e.statut NOT IN ('REFUSE','ANNULE')
         UNION ALL
-        SELECT 'LETTRE' AS type, numero, montant, date_recu AS date_paiement, statut
-        FROM lettres_change WHERE client_id = %s
+        SELECT id, 'CHEQUE' AS source, 'CHEQUE' AS type, numero, montant, date_recu, statut
+        FROM cheques WHERE client_id = %s AND encaissement_id IS NULL
         UNION ALL
-        SELECT 'ESPECES' AS type, numero, montant, date_recu AS date_paiement, 'ENCAISSE' AS statut
+        SELECT id, 'LETTRE' AS source, 'LETTRE' AS type, numero, montant, date_recu, statut
+        FROM lettres_change WHERE client_id = %s AND encaissement_id IS NULL
+        UNION ALL
+        SELECT id, 'ESPECES' AS source, 'ESPECES' AS type, numero, montant, date_recu, 'ENCAISSE'
         FROM encaissements_especes WHERE client_id = %s
-        UNION ALL
-        SELECT methode AS type, numero, montant, date_paiement, statut
-        FROM encaissements WHERE client_id = %s AND statut NOT IN ('REFUSE','ANNULE')
         ORDER BY date_paiement DESC
     """, (client_id, client_id, client_id, client_id)))
     relances = _serialize_list(q(db, """
