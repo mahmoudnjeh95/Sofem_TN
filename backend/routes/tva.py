@@ -56,9 +56,16 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         WHERE statut <> 'ANNULEE' AND date_facture BETWEEN %s AND %s
     """, (start, end), fetch_one=True) or {}
 
-    # ── Purchases (TVA déductible) — tax portion = TTC - HT ──
+    def _f(d, k):
+        try:
+            return round(float((d or {}).get(k) or 0), 3)
+        except Exception:
+            return 0.0
+
+    # ── Purchases (TVA déductible) ──
+    # (a) Formal supplier invoices (factures_achat) — tax = TTC - HT
     try:
-        achats = q(db, """
+        achats_fa = q(db, """
             SELECT COALESCE(SUM(montant_ht), 0)                                AS base_ht,
                    COALESCE(SUM(GREATEST(COALESCE(montant_ttc,0) - COALESCE(montant_ht,0), 0)), 0) AS tva,
                    COUNT(*)                                                    AS nb
@@ -66,14 +73,42 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
             WHERE COALESCE(statut,'') <> 'ANNULEE' AND date_facture BETWEEN %s AND %s
         """, (start, end), fetch_one=True) or {}
     except Exception as e:
-        logger.warning(f"TVA déductible query failed: {e}")
-        achats = {"base_ht": 0, "tva": 0, "nb": 0}
+        logger.warning(f"TVA déductible (FA) query failed: {e}")
+        achats_fa = {"base_ht": 0, "tva": 0, "nb": 0}
 
-    def _f(d, k):
-        try:
-            return round(float((d or {}).get(k) or 0), 3)
-        except Exception:
-            return 0.0
+    # (b) Received purchases not yet invoiced — déductible recognised at reception.
+    # HT is valued from the receipt prices (same as FA); excluded once an FA exists
+    # for the BC, so there is never double counting.
+    try:
+        achats_rec = q(db, """
+            SELECT COALESCE(SUM(bc_ht), 0)                              AS base_ht,
+                   COALESCE(SUM(ROUND(bc_ht * tva_rate / 100, 3)), 0)   AS tva,
+                   COUNT(*)                                             AS nb
+            FROM (
+                SELECT bc.id,
+                       COALESCE(bc.tva_rate, 19) AS tva_rate,
+                       (SELECT MAX(br.date_reception) FROM bons_reception br WHERE br.bc_id = bc.id) AS recep_date,
+                       (SELECT COALESCE(SUM(bcl.quantite *
+                                  COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0)), 0)
+                        FROM bc_lignes bcl
+                        LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
+                        WHERE bcl.bc_id = bc.id) AS bc_ht
+                FROM bons_commande bc
+                WHERE bc.statut IN ('RECU','RECU_PARTIEL')
+                  AND NOT EXISTS (SELECT 1 FROM factures_achat fa
+                                  WHERE fa.bc_id = bc.id AND COALESCE(fa.statut,'') <> 'ANNULEE')
+            ) x
+            WHERE recep_date BETWEEN %s AND %s
+        """, (start, end), fetch_one=True) or {}
+    except Exception as e:
+        logger.warning(f"TVA déductible (réceptions) query failed: {e}")
+        achats_rec = {"base_ht": 0, "tva": 0, "nb": 0}
+
+    achats = {
+        "base_ht": round(_f(achats_fa, "base_ht") + _f(achats_rec, "base_ht"), 3),
+        "tva":     round(_f(achats_fa, "tva") + _f(achats_rec, "tva"), 3),
+        "nb":      int((achats_fa or {}).get("nb") or 0) + int((achats_rec or {}).get("nb") or 0),
+    }
 
     tva_collectee = _f(ventes, "tva")
     tva_deductible = _f(achats, "tva")
@@ -92,18 +127,46 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
     try:
         detail_achats = _serialize_list(q(db, """
             SELECT fa.numero, fa.date_facture,
-                   COALESCE(f.nom, '—') AS tiers,
+                   COALESCE(f.nom, fa.fournisseur, '—') AS tiers,
                    fa.montant_ht,
                    GREATEST(COALESCE(fa.montant_ttc,0) - COALESCE(fa.montant_ht,0), 0) AS montant_tva,
-                   fa.montant_ttc
+                   fa.montant_ttc,
+                   'FACTURE' AS source
             FROM factures_achat fa
             LEFT JOIN fournisseurs f ON f.id = fa.fournisseur_id
             WHERE COALESCE(fa.statut,'') <> 'ANNULEE' AND fa.date_facture BETWEEN %s AND %s
             ORDER BY fa.date_facture, fa.id
         """, (start, end)))
     except Exception as e:
-        logger.warning(f"TVA détail achats failed: {e}")
+        logger.warning(f"TVA détail achats (FA) failed: {e}")
         detail_achats = []
+
+    # Received-but-not-invoiced purchases (déductible at reception)
+    try:
+        detail_recep = _serialize_list(q(db, """
+            SELECT bc.numero, x.recep_date AS date_facture, bc.fournisseur AS tiers,
+                   x.bc_ht AS montant_ht,
+                   ROUND(x.bc_ht * COALESCE(bc.tva_rate,19) / 100, 3) AS montant_tva,
+                   ROUND(x.bc_ht * (1 + COALESCE(bc.tva_rate,19)/100), 3) AS montant_ttc,
+                   'RECEPTION' AS source
+            FROM bons_commande bc
+            JOIN LATERAL (
+                SELECT (SELECT MAX(br.date_reception) FROM bons_reception br WHERE br.bc_id = bc.id) AS recep_date,
+                       (SELECT COALESCE(SUM(bcl.quantite *
+                                  COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0)), 0)
+                        FROM bc_lignes bcl
+                        LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
+                        WHERE bcl.bc_id = bc.id) AS bc_ht
+            ) x ON TRUE
+            WHERE bc.statut IN ('RECU','RECU_PARTIEL')
+              AND x.recep_date BETWEEN %s AND %s
+              AND NOT EXISTS (SELECT 1 FROM factures_achat fa
+                              WHERE fa.bc_id = bc.id AND COALESCE(fa.statut,'') <> 'ANNULEE')
+            ORDER BY x.recep_date, bc.id
+        """, (start, end)))
+        detail_achats = (detail_achats or []) + (detail_recep or [])
+    except Exception as e:
+        logger.warning(f"TVA détail achats (réceptions) failed: {e}")
 
     return {
         "periode": {"year": year, "month": month, "start": start, "end": end},
