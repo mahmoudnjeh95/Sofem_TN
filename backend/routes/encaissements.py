@@ -39,26 +39,34 @@ def _mirror_to_tresorerie(db, enc_id, methode, enc):
     facture_id is left NULL (allocation carries the paid amount); the numero is
     the unique ENC- number so there is no collision."""
     try:
-        numero = enc["numero"]
         montant = enc["montant"]
         client_id = enc.get("client_id")
         date_recu = enc.get("date_paiement")
         echeance = enc.get("date_echeance")
         banque = enc.get("banque")
-        reference = enc.get("reference")
+        reference = (enc.get("reference") or "").strip()
+        # Display the real chèque/traite number as N°/REF in Trésorerie; fall back
+        # to the internal ENC number only when no reference was given. The link to
+        # the payment is the encaissement_id FK, not the number.
+        table = "cheques" if methode == "CHEQUE" else "lettres_change"
+        mirror_numero = reference or enc["numero"]
+        if reference:
+            dup = q(db, f"SELECT 1 FROM {table} WHERE numero=%s", (reference,), fetch_one=True)
+            if dup:
+                mirror_numero = f"{reference}-{enc_id}"
         # Created pending ('A_SOUMETTRE') — does not count toward the invoice until
         # confirmed (Reçu/Encaissé) in Trésorerie or rapproché in Créances.
         if methode == "CHEQUE":
             exe(db, """INSERT INTO cheques (numero, banque, montant, devise, client_id, facture_id,
-                          account_number, date_recu, date_echeance, notes, statut, encaissement_id)
-                       VALUES (%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s,'A_SOUMETTRE',%s)""",
-                (numero, banque, montant, enc.get("devise", "TND"), client_id,
-                 reference, date_recu, echeance, enc.get("notes"), enc_id))
+                          date_recu, date_echeance, notes, statut, encaissement_id)
+                       VALUES (%s,%s,%s,%s,%s,NULL,%s,%s,%s,'A_SOUMETTRE',%s)""",
+                (mirror_numero, banque, montant, enc.get("devise", "TND"), client_id,
+                 date_recu, echeance, enc.get("notes"), enc_id))
         elif methode == "TRAITE":
-            exe(db, """INSERT INTO lettres_change (numero, order_numero, montant, devise, banque,
+            exe(db, """INSERT INTO lettres_change (numero, montant, devise, banque,
                           client_id, facture_id, destination_type, date_recu, date_echeance, notes, statut, encaissement_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,NULL,'BANK',%s,%s,%s,'A_SOUMETTRE',%s)""",
-                (numero, reference, montant, enc.get("devise", "TND"), banque,
+                       VALUES (%s,%s,%s,%s,%s,NULL,'BANK',%s,%s,%s,'A_SOUMETTRE',%s)""",
+                (mirror_numero, montant, enc.get("devise", "TND"), banque,
                  client_id, date_recu, echeance, enc.get("notes"), enc_id))
     except Exception as e:
         logger.warning(f"Mirror to trésorerie failed for encaissement {enc_id}: {e}")
