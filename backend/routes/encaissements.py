@@ -1,0 +1,229 @@
+"""
+Encaissements — unified incoming customer payments with allocation (lettrage).
+
+SAP FI-AR style: one payment (any method: VIREMENT, CHEQUE, ESPECES, TRAITE)
+can be cleared against one or many open invoices; an invoice can be cleared by
+many payments; the unallocated remainder of a payment is an "avance" (customer
+credit / payment on account) that can be allocated to invoices later.
+
+Invoice paid amounts are recomputed via tresorerie._recompute_facture_paid,
+which already sums chèques + lettres + espèces + these allocations.
+"""
+import logging
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from database import get_db, q, exe, serialize, log_activity
+from auth import require_roles_decorator, get_current_user
+from routes.tresorerie import _recompute_facture_paid
+
+logger = logging.getLogger("sofem-encaissements")
+router = APIRouter(prefix="/api/encaissements", tags=["encaissements"])
+
+FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
+METHODES = {"VIREMENT", "CHEQUE", "ESPECES", "TRAITE"}
+EPS = 0.001
+
+
+def _list(rows):
+    rows = serialize(rows)
+    if rows is None:
+        return []
+    if isinstance(rows, dict):
+        return [rows]
+    return rows if isinstance(rows, list) else []
+
+
+def _clean_affectations(affectations):
+    """Normalise [{facture_id, montant_affecte}] → list of (id, amount)."""
+    out, total = [], 0.0
+    for a in (affectations or []):
+        try:
+            fid = int(a.get("facture_id"))
+            m = round(float(a.get("montant_affecte") or 0), 3)
+        except (TypeError, ValueError):
+            continue
+        if fid and m > 0:
+            out.append((fid, m))
+            total += m
+    return out, round(total, 3)
+
+
+@router.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def list_encaissements(client_id: int = None, methode: str = None, statut: str = None,
+                       rapproche: bool = None, avances_only: bool = False, db=Depends(get_db)):
+    """List payments with their allocated total and remaining (avance)."""
+    query = """
+        SELECT e.*, c.nom AS client_nom,
+               COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
+                         WHERE a.encaissement_id = e.id), 0) AS montant_affecte,
+               e.montant - COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
+                         WHERE a.encaissement_id = e.id), 0) AS montant_avance
+        FROM encaissements e
+        LEFT JOIN clients c ON c.id = e.client_id
+        WHERE 1=1
+    """
+    params = []
+    if client_id:
+        query += " AND e.client_id=%s"; params.append(client_id)
+    if methode:
+        query += " AND e.methode=%s"; params.append(methode.upper())
+    if statut:
+        query += " AND e.statut=%s"; params.append(statut.upper())
+    if rapproche is not None:
+        query += " AND e.rapproche=%s"; params.append(rapproche)
+    query += " ORDER BY e.date_paiement DESC, e.id DESC"
+    rows = _list(q(db, query, params))
+    if avances_only:
+        rows = [r for r in rows if float(r.get("montant_avance") or 0) > EPS
+                and (r.get("statut") not in ("REFUSE", "ANNULE"))]
+    return rows
+
+
+@router.get("/open-invoices", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def open_invoices(client_id: int, db=Depends(get_db)):
+    """Open (unpaid) invoices for a client — feed for the allocation UI."""
+    return _list(q(db, """
+        SELECT f.id, f.numero, f.date_facture, f.date_echeance,
+               f.montant_ttc, f.montant_paye,
+               (f.montant_ttc - f.montant_paye) AS reste
+        FROM factures f
+        WHERE f.client_id = %s AND f.statut <> 'ANNULEE'
+          AND (f.montant_ttc - f.montant_paye) > 0.001
+        ORDER BY f.date_echeance NULLS LAST, f.id
+    """, (client_id,)))
+
+
+@router.get("/{enc_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def get_encaissement(enc_id: int, db=Depends(get_db)):
+    e = q(db, """
+        SELECT e.*, c.nom AS client_nom
+        FROM encaissements e LEFT JOIN clients c ON c.id = e.client_id
+        WHERE e.id=%s
+    """, (enc_id,), fetch_one=True)
+    if not e:
+        raise HTTPException(404, "Encaissement introuvable")
+    e = serialize(e)
+    e["affectations"] = _list(q(db, """
+        SELECT a.id, a.facture_id, a.montant_affecte, f.numero AS facture_numero
+        FROM encaissement_affectations a
+        LEFT JOIN factures f ON f.id = a.facture_id
+        WHERE a.encaissement_id=%s ORDER BY a.id
+    """, (enc_id,)))
+    allocated = sum(float(x.get("montant_affecte") or 0) for x in e["affectations"])
+    e["montant_affecte"] = round(allocated, 3)
+    e["montant_avance"] = round(float(e.get("montant") or 0) - allocated, 3)
+    return e
+
+
+@router.post("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record a payment and allocate it across invoices. Unallocated = avance."""
+    methode = (data.get("methode") or "VIREMENT").upper()
+    if methode not in METHODES:
+        raise HTTPException(400, f"Méthode invalide: {', '.join(sorted(METHODES))}")
+    try:
+        montant = round(float(data.get("montant") or 0), 3)
+    except (TypeError, ValueError):
+        montant = 0
+    if montant <= 0:
+        raise HTTPException(400, "Montant invalide")
+
+    affectations, total_alloc = _clean_affectations(data.get("affectations"))
+    if total_alloc - montant > EPS:
+        raise HTTPException(400, f"Le total affecté ({total_alloc}) dépasse le montant ({montant})")
+
+    client_id = data.get("client_id") or None
+    date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
+    statut = (data.get("statut") or "RECU").upper()
+
+    year = datetime.now().year
+    nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
+                    FROM encaissements WHERE numero LIKE %s""", (f"ENC-{year}-%",), fetch_one=True)
+    numero = f"ENC-{year}-{int((nrow or {}).get('n') or 1):03d}"
+
+    enc = q(db, """
+        INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
+            banque, reference, statut, notes, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (numero, methode, montant, data.get("devise", "TND"), client_id, date_paiement,
+          data.get("banque"), data.get("reference"), statut, data.get("notes"), user.get("id")),
+        fetch_one=True)
+    enc_id = enc["id"]
+    for fid, m in affectations:
+        exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
+                   VALUES (%s,%s,%s)""", (enc_id, fid, m))
+    for fid, _ in affectations:
+        _recompute_facture_paid(db, fid)
+
+    uid = user.get("id")
+    unom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
+    log_activity(db, action="ENCAISSEMENT_CREATE", entity_type="ENCAISSEMENT", entity_id=enc_id,
+                 entity_numero=numero, user_id=uid, user_nom=unom, user_role=user.get("role"),
+                 changes_summary=f"Encaissement {numero} {methode} {montant} TND — {len(affectations)} facture(s) affectée(s)")
+    out = serialize(enc)
+    out["montant_affecte"] = total_alloc
+    out["montant_avance"] = round(montant - total_alloc, 3)
+    return out
+
+
+@router.post("/{enc_id}/affecter", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Allocate (more of) an existing payment's remaining amount to invoices (lettrage d'une avance)."""
+    enc = q(db, "SELECT id, montant FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    if not enc:
+        raise HTTPException(404, "Encaissement introuvable")
+    montant = float(enc.get("montant") or 0)
+    already = q(db, "SELECT COALESCE(SUM(montant_affecte),0) AS s FROM encaissement_affectations WHERE encaissement_id=%s",
+                (enc_id,), fetch_one=True)
+    already = float((already or {}).get("s") or 0)
+    affectations, total_alloc = _clean_affectations(data.get("affectations"))
+    if already + total_alloc - montant > EPS:
+        raise HTTPException(400, f"Affectation ({already + total_alloc}) dépasse le montant ({montant})")
+    for fid, m in affectations:
+        exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
+                   VALUES (%s,%s,%s)""", (enc_id, fid, m))
+    for fid, _ in affectations:
+        _recompute_facture_paid(db, fid)
+    return {"ok": True, "montant_avance": round(montant - already - total_alloc, 3)}
+
+
+@router.put("/{enc_id}/statut", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    statut = (data.get("statut") or "").upper()
+    if statut not in {"RECU", "ENCAISSE", "REFUSE", "ANNULE"}:
+        raise HTTPException(400, "Statut invalide")
+    enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    if not enc:
+        raise HTTPException(404, "Encaissement introuvable")
+    exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, enc_id))
+    # Recompute every invoice this payment touches (a REFUSE/ANNULE drops its allocations)
+    for r in _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,))):
+        _recompute_facture_paid(db, r["facture_id"])
+    return {"ok": True, "statut": statut}
+
+
+@router.put("/{enc_id}/rapprocher", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db)):
+    """Mark a payment as reconciled against the bank statement (rapprochement bancaire)."""
+    data = data or {}
+    enc = q(db, "SELECT id FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    if not enc:
+        raise HTTPException(404, "Encaissement introuvable")
+    rapproche = data.get("rapproche", True)
+    date_r = data.get("date_rapprochement") or (datetime.now().date().isoformat() if rapproche else None)
+    exe(db, "UPDATE encaissements SET rapproche=%s, date_rapprochement=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+        (bool(rapproche), date_r, enc_id))
+    return {"ok": True, "rapproche": bool(rapproche), "date_rapprochement": date_r}
+
+
+@router.delete("/{enc_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def delete_encaissement(enc_id: int, user=Depends(get_current_user), db=Depends(get_db)):
+    enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    if not enc:
+        raise HTTPException(404, "Encaissement introuvable")
+    factures = _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,)))
+    exe(db, "DELETE FROM encaissements WHERE id=%s", (enc_id,))  # allocations cascade
+    for r in factures:
+        _recompute_facture_paid(db, r["facture_id"])
+    return {"ok": True, "message": "Encaissement supprimé"}

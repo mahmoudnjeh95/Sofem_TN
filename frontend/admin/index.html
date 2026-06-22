@@ -2400,6 +2400,49 @@
 </div>
 </div>
 
+<!-- ENCAISSEMENT UNIFIÉ + LETTRAGE -->
+<div class="overlay" id="m-encaisser">
+  <div class="modal" style="max-width:680px;width:96vw">
+    <div class="modal-h"><div class="modal-title">💶 ENCAISSER UN PAIEMENT</div><button class="x" onclick="closeModal('m-encaisser')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="enc-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem;font-size:12px">
+        Client : <b id="enc-client-nom">—</b>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+        <div class="fg"><label>Méthode *</label>
+          <select id="enc-methode" onchange="onEncMethodeChange()">
+            <option value="VIREMENT">Virement</option>
+            <option value="CHEQUE">Chèque</option>
+            <option value="ESPECES">Espèces</option>
+            <option value="TRAITE">Traite / LCR</option>
+          </select>
+        </div>
+        <div class="fg"><label>Montant reçu (TND) *</label><input type="number" id="enc-montant" min="0" step="0.001" oninput="encRefreshAvance()" placeholder="0.000"></div>
+        <div class="fg"><label>Date *</label><input type="date" id="enc-date"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="fg" id="enc-banque-wrap"><label>Banque</label><input type="text" id="enc-banque" placeholder="Banque"></div>
+        <div class="fg"><label>Référence</label><input type="text" id="enc-reference" placeholder="N° chèque / réf. virement / bordereau"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:.4rem 0 .3rem">
+        <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px">AFFECTATION AUX FACTURES (LETTRAGE)</div>
+        <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="encAutoAffecter()" title="Affecter au plus ancien d'abord">⤵ Auto-affecter</button>
+      </div>
+      <div id="enc-invoices" style="max-height:230px;overflow-y:auto;border:1px solid var(--border);border-radius:6px"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:.6rem;font-size:12px">
+        <div>Affecté : <b id="enc-affecte">0.000</b> TND</div>
+        <div>Avance / sur compte : <b id="enc-avance" style="color:var(--accent)">0.000</b> TND</div>
+      </div>
+      <div class="fg" style="margin-top:.5rem"><label>Notes</label><textarea id="enc-notes" rows="2"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-encaisser')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmEncaisser()">✓ Enregistrer l'encaissement</button>
+    </div>
+  </div>
+</div>
+
 <!-- FACTURE — ENCAISSEMENT ESPÈCES -->
 <div class="overlay" id="m-facture-especes">
   <div class="modal">
@@ -3328,8 +3371,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/devis.js?v=13"></script>
-<script src="/admin/js/factures.js?v=4"></script>
-<script src="/admin/js/creances.js?v=4"></script>
+<script src="/admin/js/factures.js?v=5"></script>
+<script src="/admin/js/creances.js?v=5"></script>
 <script src="/admin/js/tva.js?v=2"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

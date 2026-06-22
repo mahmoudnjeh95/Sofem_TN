@@ -55,6 +55,7 @@ from routes.shifts       import router as shifts_router
 from routes.notifications import router as notifications_router
 from routes.dossier      import router as dossier_router
 from routes.tresorerie   import router as tresorerie_router
+from routes.encaissements import router as encaissements_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -296,6 +297,38 @@ def _run_column_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_esp_facture ON encaissements_especes(facture_id)",
         "CREATE INDEX IF NOT EXISTS idx_esp_client ON encaissements_especes(client_id)",
+        # ── Unified incoming payments + allocation/lettrage (SAP FI-AR style) ──
+        # One payment (any method) can be cleared against many invoices; an
+        # invoice can be cleared by many payments; unallocated amount = avance.
+        """CREATE TABLE IF NOT EXISTS encaissements (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            methode VARCHAR(20) NOT NULL DEFAULT 'VIREMENT',  -- VIREMENT, CHEQUE, ESPECES, TRAITE
+            montant NUMERIC(15,3) NOT NULL,
+            devise VARCHAR(10) DEFAULT 'TND',
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            date_paiement DATE NOT NULL DEFAULT CURRENT_DATE,
+            banque VARCHAR(255),
+            reference VARCHAR(160),
+            statut VARCHAR(20) NOT NULL DEFAULT 'RECU',       -- RECU, ENCAISSE, REFUSE, ANNULE
+            rapproche BOOLEAN NOT NULL DEFAULT FALSE,
+            date_rapprochement DATE,
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS encaissement_affectations (
+            id SERIAL PRIMARY KEY,
+            encaissement_id INTEGER NOT NULL REFERENCES encaissements(id) ON DELETE CASCADE,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE,
+            montant_affecte NUMERIC(15,3) NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_enc_client ON encaissements(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_enc_statut ON encaissements(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_affect_enc ON encaissement_affectations(encaissement_id)",
+        "CREATE INDEX IF NOT EXISTS idx_affect_facture ON encaissement_affectations(facture_id)",
     ]
     for sql in migrations:
         try:
@@ -378,6 +411,7 @@ app.include_router(shifts_router)
 app.include_router(notifications_router)
 app.include_router(dossier_router)
 app.include_router(tresorerie_router)
+app.include_router(encaissements_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

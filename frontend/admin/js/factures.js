@@ -96,7 +96,11 @@ function facRow(f) {
     <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
     <td style="padding:8px;text-align:right;white-space:nowrap">
       ${f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : ''}
-      ${(f.statut !== 'ANNULEE' && f.statut !== 'PAYEE' && reste > 0.001) ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>` : ''}
+      ${(f.statut !== 'ANNULEE' && f.statut !== 'PAYEE' && reste > 0.001)
+        ? (f.client_id && typeof openEncaisser === 'function'
+            ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${(f.client_name||'').replace(/'/g,"\\'")}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`
+            : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
+        : ''}
       ${facStatutSelect(f)}
       <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
     </td>

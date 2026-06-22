@@ -68,7 +68,8 @@ function renderCreancesTable(clients, totals) {
       ${cell(c.j_31_60)}
       ${cell(c.j_61_90)}
       ${cell(c.j_90_plus, 'var(--red)')}
-      <td style="padding:8px;text-align:right">
+      <td style="padding:8px;text-align:right;white-space:nowrap">
+        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶 Encaisser</button>
         <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="showCreanceDetail(${c.client_id})">Détail</button>
       </td>
     </tr>`).join('');
@@ -142,6 +143,115 @@ async function showCreanceDetail(clientId) {
   } catch (e) {
     panel.innerHTML = `<div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div>`;
   }
+}
+
+// ── ENCAISSEMENT UNIFIÉ + LETTRAGE ─────────────────────────
+let _encInvoices = [];
+
+async function openEncaisser(clientId, clientNom, presetFactureId) {
+  $('enc-client-id').value = clientId;
+  $('enc-client-nom').textContent = clientNom || '—';
+  $('enc-methode').value = 'VIREMENT';
+  $('enc-montant').value = '';
+  $('enc-date').value = new Date().toISOString().slice(0, 10);
+  $('enc-banque').value = '';
+  $('enc-reference').value = '';
+  $('enc-notes').value = '';
+  onEncMethodeChange();
+  $('enc-invoices').innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Chargement…</div>';
+  openModal('m-encaisser');
+  try {
+    const rows = await api(`/api/encaissements/open-invoices?client_id=${clientId}`);
+    _encInvoices = Array.isArray(rows) ? rows : [];
+  } catch (e) { _encInvoices = []; }
+  renderEncInvoices(presetFactureId);
+  // Preselect a single invoice (e.g. opened from Factures): default montant to its remaining
+  if (presetFactureId) {
+    const f = _encInvoices.find(x => x.id === presetFactureId);
+    if (f) $('enc-montant').value = (+f.reste || 0).toFixed(3);
+  }
+  encRefreshAvance();
+}
+
+function renderEncInvoices(presetFactureId) {
+  const el = $('enc-invoices');
+  if (!el) return;
+  if (!_encInvoices.length) {
+    el.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Aucune facture ouverte pour ce client.</div>';
+    return;
+  }
+  el.innerHTML = _encInvoices.map(f => {
+    const reste = +f.reste || 0;
+    const preset = presetFactureId && f.id === presetFactureId ? reste.toFixed(3) : '';
+    return `<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border)">
+      <div style="flex:1;min-width:0">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600">${f.numero}</div>
+        <div style="font-size:9px;color:var(--muted)">Éch: ${(f.date_echeance||'—').slice(0,10)} · Reste ${_crMoney(reste)} TND</div>
+      </div>
+      <input type="number" class="enc-alloc" data-fid="${f.id}" data-reste="${reste}" min="0" step="0.001" value="${preset}"
+        oninput="encRefreshAvance()" placeholder="0.000"
+        style="width:120px;padding:5px;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);font-size:11px;text-align:right">
+    </div>`;
+  }).join('');
+}
+
+function onEncMethodeChange() {
+  const m = $('enc-methode').value;
+  const bw = $('enc-banque-wrap');
+  if (bw) bw.style.display = (m === 'ESPECES') ? 'none' : '';
+}
+
+function encAutoAffecter() {
+  let remaining = parseFloat($('enc-montant').value) || 0;
+  document.querySelectorAll('.enc-alloc').forEach(inp => {
+    const reste = +inp.dataset.reste || 0;
+    const give = Math.min(remaining, reste);
+    inp.value = give > 0 ? give.toFixed(3) : '';
+    remaining = Math.max(0, remaining - give);
+  });
+  encRefreshAvance();
+}
+
+function encRefreshAvance() {
+  const montant = parseFloat($('enc-montant').value) || 0;
+  let allocated = 0;
+  document.querySelectorAll('.enc-alloc').forEach(inp => { allocated += parseFloat(inp.value) || 0; });
+  $('enc-affecte').textContent = allocated.toFixed(3);
+  const avance = Math.max(0, montant - allocated);
+  const avEl = $('enc-avance');
+  avEl.textContent = avance.toFixed(3);
+  avEl.style.color = (allocated > montant + 0.001) ? 'var(--red)' : 'var(--accent)';
+}
+
+async function confirmEncaisser() {
+  const clientId = $('enc-client-id').value;
+  const montant = parseFloat($('enc-montant').value);
+  if (!(montant > 0)) { toast('Montant invalide', 'err'); return; }
+  if (!$('enc-date').value) { toast('Date requise', 'err'); return; }
+  const affectations = [];
+  let allocated = 0;
+  document.querySelectorAll('.enc-alloc').forEach(inp => {
+    const m = parseFloat(inp.value) || 0;
+    if (m > 0) { affectations.push({ facture_id: +inp.dataset.fid, montant_affecte: m }); allocated += m; }
+  });
+  if (allocated > montant + 0.001) { toast('Le total affecté dépasse le montant reçu', 'err'); return; }
+  try {
+    const res = await api('/api/encaissements', 'POST', {
+      client_id: clientId ? +clientId : null,
+      methode: $('enc-methode').value,
+      montant,
+      date_paiement: $('enc-date').value,
+      banque: $('enc-banque').value || null,
+      reference: $('enc-reference').value || null,
+      notes: $('enc-notes').value || null,
+      affectations,
+    });
+    const av = +res.montant_avance || 0;
+    toast(`Encaissement ${res.numero} enregistré ✓${av > 0.001 ? ` · avance ${av.toFixed(3)} TND` : ''}`);
+    closeModal('m-encaisser');
+    if (window.pageLoaders?.['creances']) loadCreances();
+    if (typeof loadFactures === 'function' && document.getElementById('page-factures')?.classList.contains('active')) loadFactures();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
 window.pageLoaders = window.pageLoaders || {};
