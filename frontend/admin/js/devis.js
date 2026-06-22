@@ -52,6 +52,12 @@ function _badge(map, s) {
   return `<span class="badge" style="font-size:8px;background:${cfg.c}20;color:${cfg.c};padding:3px 7px;border-radius:4px;font-weight:600">${cfg.l}</span>`;
 }
 
+// Larger, readable status badge for the order-to-cash views
+function _badgeBig(map, s) {
+  const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
+  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${cfg.l}</span>`;
+}
+
 function _devNormalizeList(resp) {
   if (Array.isArray(resp)) return resp;
   if (resp && typeof resp === 'object') {
@@ -575,25 +581,19 @@ function renderCommandeFilters() {
   if (!el) return;
   const chip = (v, label, col) => {
     const on = _cmdFilter === v;
-    return `<button onclick="_cmdSetFilter('${v}')" style="font-size:10px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid ${on ? col : 'var(--border)'};background:${on ? col + '22' : 'var(--bg2)'};color:${on ? col : 'var(--muted)'};font-weight:600">${label}</button>`;
+    const style = on ? `border-color:${col};background:${col}22;color:${col}` : '';
+    return `<button class="oc-chip" style="${style}" onclick="_cmdSetFilter('${v}')">${label}</button>`;
   };
+  const group = (label, chips) => `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="oc-chip-label">${label}</span>${chips}
+    </div>`;
   el.innerHTML = `
-    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">PRODUCTION</span>
-      ${chip('EN_PRODUCTION', 'En production', '#F59E0B')}
-      ${chip('PARTIELLEMENT_LIVRE', 'Part. livrée', '#3B82F6')}
-      ${chip('LIVRE', 'Livrée', 'var(--green)')}
-      <span style="width:1px;height:16px;background:var(--border);margin:0 4px"></span>
-      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">FACTURATION</span>
-      ${chip('NON_FACTURE', 'Non facturée', 'var(--muted)')}
-      ${chip('PARTIELLEMENT_FACTURE', 'Part. facturée', '#3B82F6')}
-      ${chip('FACTURE', 'Facturée', 'var(--green)')}
-      <span style="width:1px;height:16px;background:var(--border);margin:0 4px"></span>
-      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">PAIEMENT</span>
-      ${chip('NON_PAYE', 'Non payée', 'var(--muted)')}
-      ${chip('PARTIELLEMENT_PAYE', 'Part. payée', '#3B82F6')}
-      ${chip('PAYE', 'Payée', 'var(--green)')}
-      ${_cmdFilter ? `<button onclick="_cmdSetFilter('${_cmdFilter}')" style="font-size:10px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text)">✕ Tout afficher</button>` : ''}
+    <div style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--bg2);border:1px solid var(--border);border-radius:10px">
+      ${group('Production', chip('EN_PRODUCTION', 'En production', '#F59E0B') + chip('PARTIELLEMENT_LIVRE', 'Part. livrée', '#3B82F6') + chip('LIVRE', 'Livrée', 'var(--green)'))}
+      ${group('Facturation', chip('NON_FACTURE', 'Non facturée', 'var(--muted)') + chip('PARTIELLEMENT_FACTURE', 'Part. facturée', '#3B82F6') + chip('FACTURE', 'Facturée', 'var(--green)'))}
+      ${group('Paiement', chip('NON_PAYE', 'Non payée', 'var(--muted)') + chip('PARTIELLEMENT_PAYE', 'Part. payée', '#3B82F6') + chip('PAYE', 'Payée', 'var(--green)'))}
+      ${_cmdFilter ? `<div><button class="oc-chip" style="border-color:var(--accent);color:var(--accent)" onclick="_cmdSetFilter('${_cmdFilter}')">✕ Réinitialiser le filtre</button></div>` : ''}
     </div>`;
 }
 
@@ -601,43 +601,47 @@ function renderCommandesTable(rows) {
   const el = $('cmd-table');
   if (!el) return;
   if (!rows.length) {
-    el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">${_cmdFilter ? 'Aucune commande pour ce filtre.' : 'Aucune commande. Convertissez un devis accepté.'}</div>`;
+    el.innerHTML = `<div style="padding:40px 24px;text-align:center;color:var(--muted);font-size:14px">${_cmdFilter ? 'Aucune commande pour ce filtre.' : 'Aucune commande pour le moment. Convertissez un devis accepté ou lancez un OF.'}</div>`;
     return;
   }
-  el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
-    <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
-      <th style="padding:9px 8px">N°</th><th style="padding:9px 8px">DATE</th><th style="padding:9px 8px">DEVIS</th>
-      <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px">OF</th>
-      <th style="padding:9px 8px;text-align:right">TOTAL TTC</th>
-      <th style="padding:9px 8px">PRODUCTION</th><th style="padding:9px 8px">FACTURATION</th><th style="padding:9px 8px">PAIEMENT</th>
-      <th style="padding:9px 8px;text-align:right">ACTIONS</th>
+  el.innerHTML = `<div style="overflow-x:auto"><table class="oc-table">
+    <thead><tr>
+      <th>N° COMMANDE</th><th>DATE</th><th>CLIENT</th><th style="text-align:center">OF</th>
+      <th style="text-align:right">TOTAL TTC</th>
+      <th>PRODUCTION</th><th>FACTURATION</th><th>PAIEMENT</th>
+      <th style="text-align:right">ACTIONS</th>
     </tr></thead>
     <tbody>${rows.map(c => {
       const canLaunch = (c.of_count || 0) === 0 && (c.statut || '').toUpperCase() !== 'ANNULEE';
-      return `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
-      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600"><a onclick="showCommandeDetail(${c.id})" style="cursor:pointer;color:var(--text);text-decoration:underline dotted">${c.numero}</a></td>
-      <td style="padding:9px 8px">${(c.date_commande || '').slice(0, 10)}</td>
-      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
-      <td style="padding:9px 8px">${c.client_name || '—'}</td>
-      <td style="padding:9px 8px;text-align:center;font-weight:600">${c.of_count || 0}</td>
-      <td style="padding:9px 8px;text-align:right;font-weight:600">${(c.auto_from_of && (+c.montant_ttc || 0) < 0.001)
-          ? '<span style="font-size:8px;background:#F59E0B22;color:#F59E0B;padding:3px 7px;border-radius:4px;font-weight:600">à chiffrer</span>'
-          : `${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span>`}</td>
-      <td style="padding:9px 8px">${_badge(_CMD_PROD, c.statut_production)}</td>
-      <td style="padding:9px 8px">${_badge(_CMD_FACT, c.statut_facturation)}</td>
-      <td style="padding:9px 8px">${_badge(_CMD_PAIE, c.statut_paiement)}</td>
-      <td style="padding:9px 8px;text-align:right;white-space:nowrap">
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="showCommandeDetail(${c.id})" title="Détail / traçabilité">👁</button>
-        ${canLaunch ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--green)" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Lancer en production (créer les OF)">⚙ OF</button>` : ''}
-        ${(c.auto_from_of && (+c.montant_ttc || 0) < 0.001) ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:#F59E0B" onclick="resyncCommandeAmount(${c.id},'${c.numero}')" title="Recalculer le montant depuis le prix de l'OF">↻ €</button>` : ''}
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printCommande(${c.id})" title="Imprimer PDF">🖨️</button>
-        <select onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
-          ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
-        </select>
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
+      const needsPrice = c.auto_from_of && (+c.montant_ttc || 0) < 0.001;
+      return `<tr>
+      <td>
+        <span class="oc-num" onclick="showCommandeDetail(${c.id})">${c.numero}</span>
+        ${c.devis_numero ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">Devis ${c.devis_numero}</div>` : ''}
+      </td>
+      <td style="white-space:nowrap">${(c.date_commande || '').slice(0, 10)}</td>
+      <td style="font-weight:600">${c.client_name || '—'}</td>
+      <td style="text-align:center"><span style="display:inline-block;min-width:24px;font-weight:700">${c.of_count || 0}</span></td>
+      <td style="text-align:right;font-weight:700;white-space:nowrap">${needsPrice
+          ? '<span class="oc-badge" style="background:#F59E0B22;color:#F59E0B">À chiffrer</span>'
+          : `${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:11px;font-weight:400">TND</span>`}</td>
+      <td>${_badgeBig(_CMD_PROD, c.statut_production)}</td>
+      <td>${_badgeBig(_CMD_FACT, c.statut_facturation)}</td>
+      <td>${_badgeBig(_CMD_PAIE, c.statut_paiement)}</td>
+      <td>
+        <div class="oc-actions">
+          <button class="oc-act" onclick="showCommandeDetail(${c.id})" title="Détail et traçabilité">👁 Détail</button>
+          ${canLaunch ? `<button class="oc-act green" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Créer les ordres de fabrication">🏭 Lancer prod.</button>` : ''}
+          ${needsPrice ? `<button class="oc-act amber" onclick="resyncCommandeAmount(${c.id},'${c.numero}')" title="Recalculer le montant depuis le prix de l'OF">€ Chiffrer</button>` : ''}
+          <button class="oc-act" onclick="printCommande(${c.id})" title="Imprimer le PDF">🖨 PDF</button>
+          <select class="oc-sel" onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande">
+            ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
+          </select>
+          <button class="oc-act red" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
+        </div>
       </td>
     </tr>`;
-    }).join('')}</tbody></table>`;
+    }).join('')}</tbody></table></div>`;
 }
 
 async function resyncCommandeAmount(id, numero) {
@@ -680,7 +684,7 @@ async function showCommandeDetail(id) {
         <div style="font-size:11px;color:var(--muted)">Client: ${c.client_name || c.client_nom || '—'}${c.devis_numero ? ' · Devis ' + c.devis_numero : ''}</div>
       </div>
       <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${_badge(_CMD_PROD, c.statut_production)}${_badge(_CMD_FACT, c.statut_facturation)}${_badge(_CMD_PAIE, c.statut_paiement)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${_badgeBig(_CMD_PROD, c.statut_production)}${_badgeBig(_CMD_FACT, c.statut_facturation)}${_badgeBig(_CMD_PAIE, c.statut_paiement)}</div>
         ${milestone('Livré le', c.date_livraison_reelle, 'var(--green)')}
         ${milestone('Facturé le', c.date_facturation, 'var(--green)')}
       </div>
@@ -688,10 +692,19 @@ async function showCommandeDetail(id) {
 
     ${_flowTracker(c)}
 
-    ${(+c.montant_facture || 0) > 0 ? `<div style="display:flex;gap:18px;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px">
-      <div><span style="color:var(--muted)">Facturé</span> <b>${_devMoney(c.montant_facture)} TND</b></div>
-      <div><span style="color:var(--muted)">Encaissé</span> <b style="color:var(--green)">${_devMoney(c.montant_paye_total)} TND</b></div>
-      <div><span style="color:var(--muted)">Reste à payer</span> <b style="color:${(+c.reste_a_payer||0) > 0.001 ? 'var(--red)' : 'var(--green)'}">${_devMoney(c.reste_a_payer)} TND</b></div>
+    ${(+c.montant_facture || 0) > 0 ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px">
+        <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase">Facturé</div>
+        <div style="font-size:17px;font-weight:700;margin-top:4px">${_devMoney(c.montant_facture)} <span style="font-size:11px;color:var(--muted);font-weight:400">TND</span></div>
+      </div>
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px">
+        <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase">Encaissé</div>
+        <div style="font-size:17px;font-weight:700;margin-top:4px;color:var(--green)">${_devMoney(c.montant_paye_total)} <span style="font-size:11px;color:var(--muted);font-weight:400">TND</span></div>
+      </div>
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px">
+        <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;text-transform:uppercase">Reste à payer</div>
+        <div style="font-size:17px;font-weight:700;margin-top:4px;color:${(+c.reste_a_payer||0) > 0.001 ? 'var(--red)' : 'var(--green)'}">${_devMoney(c.reste_a_payer)} <span style="font-size:11px;color:var(--muted);font-weight:400">TND</span></div>
+      </div>
     </div>` : ''}
 
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:6px">LIGNES</div>
@@ -717,7 +730,7 @@ async function showCommandeDetail(id) {
       <tbody>${ofs.map(o => `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-weight:600">${o.numero || '—'}</td>
         <td style="padding:6px;text-align:right">${o.quantite}</td>
-        <td style="padding:6px">${_badge(_OF_STATUT, o.statut)}</td>
+        <td style="padding:6px">${_badgeBig(_OF_STATUT, o.statut)}</td>
         <td style="padding:6px">${o.bl_statut === 'LIVRE'
             ? '<span style="color:var(--green);font-weight:600">Livré</span>'
             : o.bl_statut === 'LIVRE_PARTIEL'
@@ -768,15 +781,15 @@ function _flowTracker(c) {
     ['Facturation', factState],
     ['Paiement', paieState],
   ];
-  return `<div style="display:flex;align-items:center;gap:0;margin-bottom:14px;flex-wrap:wrap">
+  return `<div style="display:flex;align-items:flex-start;gap:0;margin-bottom:18px;flex-wrap:wrap;padding:16px;background:var(--bg2);border:1px solid var(--border);border-radius:10px">
     ${stages.map(([label, state], i) => {
       const s = st(state);
-      return `<div style="display:flex;align-items:center">
-        <div style="display:flex;flex-direction:column;align-items:center;min-width:64px">
-          <div style="width:24px;height:24px;border-radius:50%;background:${s.c}22;color:${s.c};border:1.5px solid ${s.c};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${s.i}</div>
-          <div style="font-size:8.5px;color:${s.c};margin-top:3px;font-weight:600;text-align:center">${label}</div>
+      return `<div style="display:flex;align-items:center;flex:1;min-width:84px">
+        <div style="display:flex;flex-direction:column;align-items:center;width:100%">
+          <div style="width:34px;height:34px;border-radius:50%;background:${s.c}22;color:${s.c};border:2px solid ${s.c};display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700">${s.i}</div>
+          <div style="font-size:11px;color:${s.c};margin-top:6px;font-weight:600;text-align:center">${label}</div>
         </div>
-        ${i < stages.length - 1 ? `<div style="width:18px;height:2px;background:var(--border);margin-bottom:14px"></div>` : ''}
+        ${i < stages.length - 1 ? `<div style="flex:0 0 16px;height:2px;background:var(--border);margin-top:17px"></div>` : ''}
       </div>`;
     }).join('')}
   </div>`;
