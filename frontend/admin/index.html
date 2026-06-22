@@ -3299,7 +3299,11 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/analytics.js?v=33"></script>
 <script src="/admin/js/filterSetup.js?v=32"></script>
 <script>
-window.pageLoaders = {
+// Merge with loaders that module scripts already self-registered (devis,
+// commandes-client, factures, creances, tva, tresorerie, …). A plain
+// reassignment here would wipe them, leaving those pages blank until a manual
+// refresh. Module registrations win on conflict so their richer loaders stand.
+window.pageLoaders = Object.assign({}, {
   dashboard:               loadDashboard,
   orders:                  loadOrders,
   monitor:                 loadMonitor,
@@ -3335,7 +3339,7 @@ window.pageLoaders = {
   'calendar':              loadCalendar,
   'activity':              initActivity,
   'operator-dashboard':    loadOperatorDashboard,
-};
+}, window.pageLoaders || {});
 
 // ── Auth guard — runs once on page load ───────────────────
 (function authGuard() {
