@@ -96,6 +96,7 @@ function facRow(f) {
     <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
     <td style="padding:8px;text-align:right;white-space:nowrap">
       ${f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : ''}
+      ${(f.statut !== 'ANNULEE' && f.statut !== 'PAYEE' && reste > 0.001) ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>` : ''}
       ${facStatutSelect(f)}
       <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
     </td>
@@ -162,6 +163,38 @@ async function deleteFacture(id, numero, statut) {
 function openFacturePdf(ofId) {
   const token = localStorage.getItem('token');
   window.open(`/api/facture/${ofId}?type=client&token=${encodeURIComponent(token)}`, '_blank');
+}
+
+// ── ESPÈCES (cash payment against an invoice) ──────────────
+function openEspecesModal(factureId, numero, clientId, reste) {
+  $('esp-facture-id').value = factureId;
+  $('esp-client-id').value = (clientId === null || clientId === undefined) ? '' : clientId;
+  $('esp-facture-num').textContent = numero;
+  $('esp-reste').textContent = `${_facMoney(reste)} TND`;
+  $('esp-montant').value = (+reste || 0).toFixed(3);
+  $('esp-date').value = new Date().toISOString().slice(0, 10);
+  $('esp-notes').value = '';
+  openModal('m-facture-especes');
+}
+
+async function confirmEspeces() {
+  const factureId = $('esp-facture-id').value;
+  const montant = parseFloat($('esp-montant').value);
+  if (!(montant > 0)) { toast('Montant invalide', 'err'); return; }
+  if (!$('esp-date').value) { toast('Date requise', 'err'); return; }
+  const clientId = $('esp-client-id').value;
+  try {
+    await api('/api/tresorerie/especes', 'POST', {
+      facture_id: parseInt(factureId),
+      client_id: clientId ? parseInt(clientId) : null,
+      montant,
+      date_recu: $('esp-date').value,
+      notes: $('esp-notes').value || null,
+    });
+    toast('Encaissement espèces enregistré ✓');
+    closeModal('m-facture-especes');
+    loadFactures();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
 window.pageLoaders = window.pageLoaders || {};

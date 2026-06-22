@@ -2400,6 +2400,29 @@
 </div>
 </div>
 
+<!-- FACTURE — ENCAISSEMENT ESPÈCES -->
+<div class="overlay" id="m-facture-especes">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">💵 ENCAISSEMENT ESPÈCES</div><button class="x" onclick="closeModal('m-facture-especes')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="esp-facture-id">
+      <input type="hidden" id="esp-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;margin-bottom:.75rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Facture</div>
+        <div id="esp-facture-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">—</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">Reste à payer : <b id="esp-reste" style="color:var(--text)">—</b></div>
+      </div>
+      <div class="fg"><label>Montant encaissé (TND) *</label><input type="number" id="esp-montant" min="0" step="0.001" placeholder="0.000"></div>
+      <div class="fg"><label>Date d'encaissement *</label><input type="date" id="esp-date"></div>
+      <div class="fg"><label>Notes</label><textarea id="esp-notes" rows="2" placeholder="Reçu n°, remarque…"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-facture-especes')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmEspeces()">✓ Enregistrer l'encaissement</button>
+    </div>
+  </div>
+</div>
+
 <!-- OPERATION TYPE MODAL -->
 <div class="overlay" id="m-op-type">
   <div class="modal" style="max-width:420px">
@@ -3304,9 +3327,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=12"></script>
-<script src="/admin/js/factures.js?v=3"></script>
-<script src="/admin/js/creances.js?v=3"></script>
+<script src="/admin/js/devis.js?v=13"></script>
+<script src="/admin/js/factures.js?v=4"></script>
+<script src="/admin/js/creances.js?v=4"></script>
 <script src="/admin/js/tva.js?v=2"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

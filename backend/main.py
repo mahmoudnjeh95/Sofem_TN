@@ -281,6 +281,21 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_of_commande_id ON ordres_fabrication(commande_id)",
         # ── Partial delivery: quantity actually delivered on a BL ──
         "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS quantite_livree NUMERIC(15,3)",
+        # ── Cash receipts (encaissements espèces) against sales invoices ──
+        """CREATE TABLE IF NOT EXISTS encaissements_especes (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            montant NUMERIC(15,3) NOT NULL,
+            devise VARCHAR(10) DEFAULT 'TND',
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            facture_id INTEGER REFERENCES factures(id) ON DELETE CASCADE,
+            date_recu DATE NOT NULL DEFAULT CURRENT_DATE,
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_esp_facture ON encaissements_especes(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_esp_client ON encaissements_especes(client_id)",
     ]
     for sql in migrations:
         try:

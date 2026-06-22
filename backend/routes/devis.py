@@ -121,6 +121,7 @@ def _user_fields(user):
 
 PROD_STATUTS = {"NON_PRODUIT", "EN_PRODUCTION", "PARTIELLEMENT_LIVRE", "LIVRE", "ANNULEE"}
 FACT_STATUTS = {"NON_FACTURE", "PARTIELLEMENT_FACTURE", "FACTURE"}
+PAIE_STATUTS = {"NON_PAYE", "PARTIELLEMENT_PAYE", "PAYE"}
 
 # Live aggregate over the OFs that fulfil a commande. Quantity-based so
 # partial deliveries / partial invoicing are represented faithfully.
@@ -141,6 +142,10 @@ _OF_AGG_SQL = """
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE EXISTS (SELECT 1 FROM factures f
                               WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced,
+            COALESCE(SUM((SELECT COALESCE(SUM(f.montant_ttc), 0) FROM factures f
+                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)             AS invoiced_ttc,
+            COALESCE(SUM((SELECT COALESCE(SUM(f.montant_paye), 0) FROM factures f
+                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)             AS paid_amount,
             MAX((SELECT MAX(bl.date_livraison) FROM bons_livraison bl
                  WHERE bl.of_id = o.id AND bl.statut IN ('LIVRE','LIVRE_PARTIEL')))        AS date_livraison_reelle,
             MAX((SELECT MAX(f.date_facture) FROM factures f
@@ -157,21 +162,24 @@ _OF_AGG_SQL = """
 # from the linked OFs. An order is LIVRE/FACTURE only when the *ordered* quantity
 # is fully delivered/invoiced — so launching only some lines never looks complete.
 _OF_AGG_COLS = ("agg.of_count, ord.qty_ordered, agg.qty_started, agg.qty_delivered, agg.qty_invoiced, "
-                "agg.date_livraison_reelle, agg.date_facturation")
+                "agg.invoiced_ttc, agg.paid_amount, agg.date_livraison_reelle, agg.date_facturation")
 
 
 def _derive_statuses(stored_statut, row):
-    """Compute (statut_production, statut_facturation, statut_global) from the
-    live OF aggregate. `row` carries the agg.* columns. ALL-lines semantics:
-    an order is LIVRE/FACTURE only when its full quantity is delivered/invoiced."""
+    """Compute (statut_production, statut_facturation, statut_paiement, statut_global)
+    from the live OF aggregate. `row` carries the agg.* columns. ALL-lines semantics:
+    an order is LIVRE/FACTURE only when its full ordered quantity is delivered/invoiced;
+    payment is money-based, measured against the invoiced amount."""
     eps = 0.001
-    total     = float(row.get("qty_ordered") or row.get("qty_total") or 0)
-    started   = float(row.get("qty_started") or 0)
-    delivered = float(row.get("qty_delivered") or 0)
-    invoiced  = float(row.get("qty_invoiced") or 0)
+    total        = float(row.get("qty_ordered") or row.get("qty_total") or 0)
+    started      = float(row.get("qty_started") or 0)
+    delivered    = float(row.get("qty_delivered") or 0)
+    invoiced     = float(row.get("qty_invoiced") or 0)
+    invoiced_ttc = float(row.get("invoiced_ttc") or 0)
+    paid_amount  = float(row.get("paid_amount") or 0)
 
     if (stored_statut or "").upper() == "ANNULEE":
-        return "ANNULEE", "NON_FACTURE", "ANNULEE"
+        return "ANNULEE", "NON_FACTURE", "NON_PAYE", "ANNULEE"
 
     # Production / delivery dimension
     if total <= eps:
@@ -195,8 +203,20 @@ def _derive_statuses(stored_statut, row):
     else:
         fact = "NON_FACTURE"
 
+    # Payment dimension — money-based, measured against what has been invoiced
+    if invoiced_ttc <= eps:
+        paie = "NON_PAYE"
+    elif paid_amount >= invoiced_ttc - eps:
+        paie = "PAYE"
+    elif paid_amount > eps:
+        paie = "PARTIELLEMENT_PAYE"
+    else:
+        paie = "NON_PAYE"
+
     # Compact headline kept compatible with the legacy CMD_STATUTS vocabulary
-    if fact == "FACTURE":
+    if paie == "PAYE":
+        glob = "PAYEE"
+    elif fact == "FACTURE":
         glob = "FACTUREE"
     elif prod == "LIVRE":
         glob = "LIVREE"
@@ -204,15 +224,20 @@ def _derive_statuses(stored_statut, row):
         glob = "EN_PRODUCTION"
     else:
         glob = "CONFIRMEE"
-    return prod, fact, glob
+    return prod, fact, paie, glob
 
 
 def _attach_statuses(cc):
     """Mutate a serialized commande dict, attaching derived status fields."""
-    prod, fact, glob = _derive_statuses(cc.get("statut"), cc)
+    prod, fact, paie, glob = _derive_statuses(cc.get("statut"), cc)
     cc["statut_production"] = prod
     cc["statut_facturation"] = fact
+    cc["statut_paiement"] = paie
     cc["statut_global"] = glob
+    # Convenience money fields for the detail view
+    cc["montant_facture"] = float(cc.get("invoiced_ttc") or 0)
+    cc["montant_paye_total"] = float(cc.get("paid_amount") or 0)
+    cc["reste_a_payer"] = round(cc["montant_facture"] - cc["montant_paye_total"], 3)
     return cc
 
 
@@ -470,7 +495,8 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
     if statut:
         s = statut.upper()
         rows = [r for r in rows if s in (r.get("statut_global"), r.get("statut_production"),
-                                         r.get("statut_facturation"), r.get("statut"))]
+                                         r.get("statut_facturation"), r.get("statut_paiement"),
+                                         r.get("statut"))]
     return rows
 
 

@@ -47,8 +47,10 @@ def _recompute_facture_paid(db, facture_id):
               COALESCE((SELECT SUM(montant) FROM cheques
                         WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
             + COALESCE((SELECT SUM(montant) FROM lettres_change
-                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0) AS paid
-        """, (facture_id, facture_id), fetch_one=True)
+                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
+            + COALESCE((SELECT SUM(montant) FROM encaissements_especes
+                        WHERE facture_id=%s), 0) AS paid
+        """, (facture_id, facture_id, facture_id), fetch_one=True)
         paid = float((row or {}).get('paid') or 0)
         fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
         if not fac:
@@ -200,6 +202,76 @@ def delete_cheque(cheque_id: int, db=Depends(get_db)):
     _recompute_facture_paid(db, cheque.get('facture_id'))
     logger.info(f"Cheque {cheque_id} deleted")
     return {"ok": True, "message": "Chèque supprimé"}
+
+
+# ── ESPÈCES (cash receipts) ────────────────────────────────────
+
+@router.get("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def list_especes(client_id: Optional[int] = None, facture_id: Optional[int] = None, db=Depends(get_db)):
+    """List cash receipts, with the client name and linked invoice number."""
+    query = """
+        SELECT e.*, c.nom AS client_nom, f.numero AS facture_numero
+        FROM encaissements_especes e
+        LEFT JOIN clients c ON c.id = e.client_id
+        LEFT JOIN factures f ON f.id = e.facture_id
+        WHERE 1=1
+    """
+    params = []
+    if client_id:
+        query += " AND e.client_id=%s"; params.append(client_id)
+    if facture_id:
+        query += " AND e.facture_id=%s"; params.append(facture_id)
+    query += " ORDER BY e.date_recu DESC, e.id DESC"
+    rows = serialize(q(db, query, params))
+    if rows is None:
+        return []
+    return rows if isinstance(rows, list) else [rows]
+
+
+@router.post("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record a cash payment. If linked to an invoice, recompute that invoice's paid amount/status."""
+    try:
+        montant = float(data.get('montant', 0))
+    except (TypeError, ValueError):
+        montant = 0
+    if montant <= 0:
+        raise HTTPException(400, "Montant invalide")
+    facture_id = data.get('facture_id') or None
+    client_id = data.get('client_id') or None
+    date_recu = data.get('date_recu') or datetime.now().date().isoformat()
+    devise = data.get('devise', 'TND')
+    notes = data.get('notes', '')
+
+    # If linked to an invoice, default the client from it
+    if facture_id and not client_id:
+        f = q(db, "SELECT client_id FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+        client_id = (f or {}).get('client_id')
+
+    # Self-contained numbering ESP-YYYY-NNN (does not depend on temp_numero)
+    year = datetime.now().year
+    nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
+                    FROM encaissements_especes WHERE numero LIKE %s""", (f"ESP-{year}-%",), fetch_one=True)
+    numero = f"ESP-{year}-{int((nrow or {}).get('n') or 1):03d}"
+
+    row = q(db, """
+        INSERT INTO encaissements_especes (numero, montant, devise, client_id, facture_id, date_recu, notes, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (numero, montant, devise, client_id, facture_id, date_recu, notes, user.get('id')), fetch_one=True)
+    _recompute_facture_paid(db, facture_id)
+    logger.info(f"Espèces {numero} ({montant} {devise}) recorded by {user.get('email')}")
+    return serialize(row)
+
+
+@router.delete("/especes/{espece_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def delete_espece(espece_id: int, db=Depends(get_db)):
+    e = q(db, "SELECT numero, facture_id FROM encaissements_especes WHERE id=%s", (espece_id,), fetch_one=True)
+    if not e:
+        raise HTTPException(404, "Encaissement introuvable")
+    exe(db, "DELETE FROM encaissements_especes WHERE id=%s", (espece_id,))
+    _recompute_facture_paid(db, e.get('facture_id'))
+    logger.info(f"Espèces {espece_id} deleted")
+    return {"ok": True, "message": "Encaissement supprimé"}
 
 
 # ── LETTRES DE CHANGE ──────────────────────────────────────────

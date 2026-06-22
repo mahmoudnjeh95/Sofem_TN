@@ -111,7 +111,7 @@ async function showCreanceDetail(clientId) {
     }).join('');
     const paiements = (d.paiements || []).map(p => `
       <tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${p.type === 'CHEQUE' ? '🏦 Chèque' : '📜 Lettre'}</td>
+        <td style="padding:6px">${p.type === 'CHEQUE' ? '🏦 Chèque' : p.type === 'ESPECES' ? '💵 Espèces' : '📜 Lettre'}</td>
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${p.numero}</td>
         <td style="padding:6px">${(p.date_recu || '').slice(0, 10)}</td>
         <td style="padding:6px;text-align:right">${_crMoney(p.montant)}</td>

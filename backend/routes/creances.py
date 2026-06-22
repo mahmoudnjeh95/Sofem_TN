@@ -100,8 +100,11 @@ def creances_client(client_id: int, db=Depends(get_db)):
         UNION ALL
         SELECT 'LETTRE' AS type, numero, montant, date_recu, statut, facture_id
         FROM lettres_change WHERE client_id = %s
+        UNION ALL
+        SELECT 'ESPECES' AS type, numero, montant, date_recu, 'ENCAISSE' AS statut, facture_id
+        FROM encaissements_especes WHERE client_id = %s
         ORDER BY date_recu DESC
-    """, (client_id, client_id)))
+    """, (client_id, client_id, client_id)))
     return {
         "client": serialize(client) if client else {"id": client_id, "nom": "Inconnu"},
         "factures": factures,

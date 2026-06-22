@@ -41,6 +41,11 @@ const _CMD_FACT = {
   PARTIELLEMENT_FACTURE: { l: 'Part. facturée', c: '#3B82F6' },
   FACTURE:               { l: 'Facturée',       c: 'var(--green)' },
 };
+const _CMD_PAIE = {
+  NON_PAYE:           { l: 'Non payée',   c: 'var(--muted)' },
+  PARTIELLEMENT_PAYE: { l: 'Part. payée', c: '#3B82F6' },
+  PAYE:               { l: 'Payée',       c: 'var(--green)' },
+};
 
 function _badge(map, s) {
   const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
@@ -583,6 +588,11 @@ function renderCommandeFilters() {
       ${chip('NON_FACTURE', 'Non facturée', 'var(--muted)')}
       ${chip('PARTIELLEMENT_FACTURE', 'Part. facturée', '#3B82F6')}
       ${chip('FACTURE', 'Facturée', 'var(--green)')}
+      <span style="width:1px;height:16px;background:var(--border);margin:0 4px"></span>
+      <span style="font-size:9px;color:var(--muted);letter-spacing:.5px;margin-right:2px">PAIEMENT</span>
+      ${chip('NON_PAYE', 'Non payée', 'var(--muted)')}
+      ${chip('PARTIELLEMENT_PAYE', 'Part. payée', '#3B82F6')}
+      ${chip('PAYE', 'Payée', 'var(--green)')}
       ${_cmdFilter ? `<button onclick="_cmdSetFilter('${_cmdFilter}')" style="font-size:10px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid var(--border);background:var(--bg2);color:var(--text)">✕ Tout afficher</button>` : ''}
     </div>`;
 }
@@ -599,7 +609,7 @@ function renderCommandesTable(rows) {
       <th style="padding:9px 8px">N°</th><th style="padding:9px 8px">DATE</th><th style="padding:9px 8px">DEVIS</th>
       <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px">OF</th>
       <th style="padding:9px 8px;text-align:right">TOTAL TTC</th>
-      <th style="padding:9px 8px">PRODUCTION</th><th style="padding:9px 8px">FACTURATION</th>
+      <th style="padding:9px 8px">PRODUCTION</th><th style="padding:9px 8px">FACTURATION</th><th style="padding:9px 8px">PAIEMENT</th>
       <th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
     <tbody>${rows.map(c => {
@@ -613,6 +623,7 @@ function renderCommandesTable(rows) {
       <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
       <td style="padding:9px 8px">${_badge(_CMD_PROD, c.statut_production)}</td>
       <td style="padding:9px 8px">${_badge(_CMD_FACT, c.statut_facturation)}</td>
+      <td style="padding:9px 8px">${_badge(_CMD_PAIE, c.statut_paiement)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="showCommandeDetail(${c.id})" title="Détail / traçabilité">👁</button>
         ${canLaunch ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--green)" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Lancer en production (créer les OF)">⚙ OF</button>` : ''}
@@ -658,11 +669,17 @@ async function showCommandeDetail(id) {
         <div style="font-size:11px;color:var(--muted)">Client: ${c.client_name || c.client_nom || '—'}${c.devis_numero ? ' · Devis ' + c.devis_numero : ''}</div>
       </div>
       <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end">
-        <div style="display:flex;gap:6px">${_badge(_CMD_PROD, c.statut_production)}${_badge(_CMD_FACT, c.statut_facturation)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${_badge(_CMD_PROD, c.statut_production)}${_badge(_CMD_FACT, c.statut_facturation)}${_badge(_CMD_PAIE, c.statut_paiement)}</div>
         ${milestone('Livré le', c.date_livraison_reelle, 'var(--green)')}
         ${milestone('Facturé le', c.date_facturation, 'var(--green)')}
       </div>
     </div>
+
+    ${(+c.montant_facture || 0) > 0 ? `<div style="display:flex;gap:18px;flex-wrap:wrap;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px">
+      <div><span style="color:var(--muted)">Facturé</span> <b>${_devMoney(c.montant_facture)} TND</b></div>
+      <div><span style="color:var(--muted)">Encaissé</span> <b style="color:var(--green)">${_devMoney(c.montant_paye_total)} TND</b></div>
+      <div><span style="color:var(--muted)">Reste à payer</span> <b style="color:${(+c.reste_a_payer||0) > 0.001 ? 'var(--red)' : 'var(--green)'}">${_devMoney(c.reste_a_payer)} TND</b></div>
+    </div>` : ''}
 
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:6px">LIGNES</div>
     <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px">
