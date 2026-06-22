@@ -46,20 +46,27 @@
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Afficher/Masquer menu">☰</button>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Principal</div>
+    <div class="nav-lbl">Pilotage</div>
     <div class="nav-item active" data-p="dashboard">▣ Tableau de Bord</div>
     <div class="nav-item" data-p="operator-dashboard">👤 Mon Espace</div>
-    <div class="nav-item" data-p="orders">📋 Ordres de Fab.</div>
-    <div class="nav-item" data-p="calendar">📅 Calendrier</div>
     <div class="nav-item" data-p="monitor">📡 Monitoring</div>
-    <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
+    <div class="nav-item" data-p="calendar">📅 Calendrier</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Gestion</div>
-    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
-    <div class="nav-item" data-p="materials">📦 Matériaux</div>
-    <div class="nav-item" data-p="products">⚙️ Produits</div>
+    <div class="nav-lbl">Ventes</div>
+    <div class="nav-item" data-p="devis">📄 Devis</div>
+    <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
+    <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
+    <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
+    <div class="nav-item" data-p="creances">📊 Créances Clients</div>
     <div class="nav-item" data-p="clients">🏢 Clients</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-lbl">Production</div>
+    <div class="nav-item" data-p="orders">📋 Ordres de Fab.</div>
+    <div class="nav-item" data-p="planning">🗓️ Planification</div>
+    <div class="nav-item" data-p="machines">🏭 Machines</div>
+    <div class="nav-item" data-p="maintenance">🔧 Maintenance</div>
     <div class="nav-item" data-p="operators">👷 Opérateurs</div>
   </div>
   <div class="nav-group">
@@ -68,6 +75,13 @@
     <div class="nav-item" data-p="bc">🛒 Bons Commande</div>
     <div class="nav-item" data-p="br">📥 Bons Réception</div>
     <div class="nav-item" data-p="fa">💳 Factures Achat</div>
+    <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-lbl">Stock</div>
+    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
+    <div class="nav-item" data-p="materials">🧱 Matériaux</div>
+    <div class="nav-item" data-p="products">⚙️ Produits</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Qualité</div>
@@ -75,52 +89,30 @@
     <div class="nav-item" data-p="nc">⚠️ Non-Conformités</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Équipements</div>
-    <div class="nav-item" data-p="machines">🏭 Machines</div>
-    <div class="nav-item" data-p="maintenance">🔧 Maintenance</div>
-    <div class="nav-item" data-p="planning">📅 Planification</div>
-  </div>
-  <div class="nav-group">
-    <div class="nav-lbl">Fournisseurs</div>
-    <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
-  </div>
-  <div class="nav-group">
-    <div class="nav-lbl">Ventes</div>
-    <div class="nav-item" data-p="devis">📄 Devis</div>
-    <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
-  </div>
-  <div class="nav-group">
     <div class="nav-lbl">Finance</div>
-    <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
-    <div class="nav-item" data-p="creances">📊 Créances Clients</div>
-    <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
+    <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl" style="color:#D42B2B">Data</div>
+    <div class="nav-lbl">Analyses &amp; Rapports</div>
     <div class="nav-item" data-p="reports">📊 Rapports</div>
     <div class="nav-item" data-p="activity">📜 Activité</div>
-  </div>
-
-  <div class="nav-group">
-    <div class="nav-lbl" style="color:#D42B2B">Analytique</div>
     <div class="nav-item" data-p="analytics-alerts" style="color:var(--red);font-weight:600">🚨 Alertes</div>
     <div class="nav-item" data-p="analytics-business" style="color:var(--green);font-weight:600">💼 Business</div>
-    <div class="nav-item" data-p="analytics-production">📊 Production</div>
+    <div class="nav-item" data-p="analytics-production">📈 Production</div>
     <div class="nav-item" data-p="analytics-achats">💰 Achats &amp; Stock</div>
     <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
     <div class="nav-item" data-p="analytics-qualite">🎯 Qualité</div>
-    <div class="nav-item" data-p="analytics-materiaux">📦 Matériaux</div>
+    <div class="nav-item" data-p="analytics-materiaux">🧱 Matériaux</div>
     <div class="nav-item" data-p="analytics-fournisseurs">🏭 Fournisseurs</div>
     <div class="nav-item" data-p="analytics-cashflow">💵 Trésorerie</div>
     <div class="nav-item" data-p="analytics-oee">⚙️ OEE</div>
   </div>
   <div class="nav-group" id="admin-only-nav">
-    <div class="nav-lbl">Admin</div>
-
+    <div class="nav-lbl">Administration</div>
     <div class="nav-item" data-p="settings">⚙️ Paramètres</div>
     <div class="nav-item" data-p="users">🔐 Utilisateurs</div>
-    <div class="nav-item" data-p="op-types">⚙️ Opérations</div>
+    <div class="nav-item" data-p="op-types">🛠️ Opérations</div>
   </div>
   <div class="sidebar-footer">MIZEN SUITE v6.0<br>SMARTMOVE · 2025</div>
 </nav>
