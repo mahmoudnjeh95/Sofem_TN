@@ -392,6 +392,17 @@ function toggleRapprochement() {
 }
 
 const _ENC_METHODE = { VIREMENT: '🏦 Virement', CHEQUE: '🏦 Chèque', ESPECES: '💵 Espèces', TRAITE: '📜 Traite' };
+const _ENC_STATUT = {
+  EN_ATTENTE: { l: 'En attente', c: '#F59E0B' },
+  RECU:       { l: 'Reçu',       c: 'var(--green)' },
+  ENCAISSE:   { l: 'Encaissé',   c: 'var(--green)' },
+  REFUSE:     { l: 'Refusé',     c: 'var(--red)' },
+  ANNULE:     { l: 'Annulé',     c: 'var(--muted)' },
+};
+function _encStatutBadge(s) {
+  const cfg = _ENC_STATUT[s] || { l: s || '—', c: 'var(--muted)' };
+  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${cfg.l}</span>`;
+}
 
 async function loadEncaissements() {
   const panel = $('cr-encaissements');
@@ -405,6 +416,7 @@ async function loadEncaissements() {
   } catch (e) { panel.innerHTML = `<div class="sec mt"><div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div></div>`; return; }
   const body = rows.map(e => {
     const av = +e.montant_avance || 0;
+    const pending = e.statut === 'EN_ATTENTE';
     return `<tr>
       <td style="font-family:'IBM Plex Mono',monospace;font-weight:600">${e.numero}</td>
       <td style="white-space:nowrap">${(e.date_paiement || '').slice(0, 10)}</td>
@@ -412,39 +424,53 @@ async function loadEncaissements() {
       <td style="font-weight:600">${e.client_nom || '—'}</td>
       <td style="color:var(--muted)">${e.reference || e.banque || '—'}</td>
       <td style="text-align:right;font-weight:700;white-space:nowrap">${_crMoney(e.montant)} <span style="font-size:10px;color:var(--muted);font-weight:400">TND</span></td>
+      <td>${_encStatutBadge(e.statut)}</td>
       <td style="text-align:right;color:${av > 0.001 ? 'var(--accent)' : 'var(--muted)'};white-space:nowrap">${_crMoney(av)}</td>
       <td style="text-align:center">
-        <button class="oc-act ${e.rapproche ? 'green' : ''}"
-          onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})"
-          title="${e.rapproche ? 'Confirmé sur le relevé bancaire — cliquer pour annuler' : 'Marquer comme vu sur le relevé bancaire'}">
-          ${e.rapproche ? '✓ Rapproché' : '○ À rapprocher'}</button>
+        <div class="oc-actions" style="justify-content:center">
+          ${pending ? `<button class="oc-act green" onclick="confirmEncaissementRecu(${e.id})" title="Confirmer la réception — le montant sera marqué payé">✓ Confirmer reçu</button>` : ''}
+          <button class="oc-act ${e.rapproche ? 'green' : ''}"
+            onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})"
+            title="${e.rapproche ? 'Rapproché — cliquer pour annuler' : 'Marquer rapproché (confirme aussi le paiement)'}">
+            ${e.rapproche ? '✓ Rapproché' : '○ À rapprocher'}</button>
+        </div>
       </td>
     </tr>`;
   }).join('');
   panel.innerHTML = `<div class="sec mt">
     <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <div class="sec-title">RAPPROCHEMENT <span class="ac">BANCAIRE</span></div>
+      <div class="sec-title">ENCAISSEMENTS & <span class="ac">RAPPROCHEMENT</span></div>
       <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;cursor:pointer">
         <input type="checkbox" ${_rapOnlyUnreconciled ? 'checked' : ''} onchange="_rapOnlyUnreconciled=this.checked;loadEncaissements()"> Afficher seulement les non rapprochés
       </label>
     </div>
-    <div style="font-size:12px;color:var(--muted);margin:6px 0 10px">Confirmez chaque paiement une fois qu'il apparaît sur votre relevé bancaire.</div>
+    <div style="font-size:12px;color:var(--muted);margin:6px 0 10px">Un chèque ou une traite ne réduit la créance qu'une fois <b>confirmé reçu</b> ou <b>rapproché</b>. Virements et espèces sont comptés immédiatement.</div>
     <div style="overflow-x:auto"><table class="oc-table">
       <thead><tr>
         <th>N°</th><th>DATE</th><th>MÉTHODE</th>
         <th>CLIENT</th><th>RÉFÉRENCE</th>
-        <th style="text-align:right">MONTANT</th><th style="text-align:right">AVANCE</th>
-        <th style="text-align:center">STATUT BANCAIRE</th>
+        <th style="text-align:right">MONTANT</th><th>PAIEMENT</th><th style="text-align:right">AVANCE</th>
+        <th style="text-align:center">ACTIONS</th>
       </tr></thead>
-      <tbody>${body || '<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">Aucun encaissement</td></tr>'}</tbody>
+      <tbody>${body || '<tr><td colspan="9" style="padding:20px;text-align:center;color:var(--muted)">Aucun encaissement</td></tr>'}</tbody>
     </table></div>
   </div>`;
+}
+
+async function confirmEncaissementRecu(id) {
+  try {
+    await api(`/api/encaissements/${id}/statut`, 'PUT', { statut: 'RECU' });
+    toast('Paiement confirmé reçu ✓');
+    loadEncaissements();
+    loadCreances();
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
 async function toggleRapproche(id, current) {
   try {
     await api(`/api/encaissements/${id}/rapprocher`, 'PUT', { rapproche: !current });
     loadEncaissements();
+    loadCreances();
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 

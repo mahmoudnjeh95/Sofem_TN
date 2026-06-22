@@ -44,15 +44,20 @@ def _recompute_facture_paid(db, facture_id):
     try:
         row = q(db, """
             SELECT
+              -- chèques directly linked: count only once received / deposited / cashed
               COALESCE((SELECT SUM(montant) FROM cheques
-                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
+                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
             + COALESCE((SELECT SUM(montant) FROM lettres_change
-                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
+                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
+              -- espèces are immediate cash
             + COALESCE((SELECT SUM(montant) FROM encaissements_especes
                         WHERE facture_id=%s), 0)
+              -- unified payment allocations: count when confirmed (not EN_ATTENTE) or rapproché
             + COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
                         JOIN encaissements e ON e.id = a.encaissement_id
-                        WHERE a.facture_id=%s AND e.statut NOT IN ('REFUSE','ANNULE')), 0) AS paid
+                        WHERE a.facture_id=%s
+                          AND e.statut NOT IN ('REFUSE','ANNULE')
+                          AND (e.statut <> 'EN_ATTENTE' OR e.rapproche = TRUE)), 0) AS paid
         """, (facture_id, facture_id, facture_id, facture_id), fetch_one=True)
         paid = float((row or {}).get('paid') or 0)
         fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
@@ -90,8 +95,14 @@ def _sync_encaissement_status(db, encaissement_id, instrument_statut):
     (REFUSE/ANNULE), then recompute the invoices it clears."""
     if not encaissement_id:
         return
-    enc_statut = {"REFUSE": "REFUSE", "ANNULE": "ANNULE", "ENCAISSE": "ENCAISSE"}.get(
-        (instrument_statut or "").upper(), "RECU")
+    # Map the instrument's banking lifecycle to whether the payment counts:
+    #   A_SOUMETTRE (held, not deposited) → EN_ATTENTE (does not count)
+    #   RECU / SOUMIS / ENCAISSE          → confirmed (counts)
+    #   REFUSE / ANNULE                   → drops
+    enc_statut = {
+        "REFUSE": "REFUSE", "ANNULE": "ANNULE", "ENCAISSE": "ENCAISSE",
+        "RECU": "RECU", "SOUMIS": "RECU", "A_SOUMETTRE": "EN_ATTENTE",
+    }.get((instrument_statut or "").upper(), "EN_ATTENTE")
     try:
         exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (enc_statut, encaissement_id))
