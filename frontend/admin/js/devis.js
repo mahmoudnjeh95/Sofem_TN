@@ -28,6 +28,19 @@ const _CMD_STATUT = {
   FACTUREE:      { l: 'Facturée',       c: 'var(--green)' },
   ANNULEE:       { l: 'Annulée',        c: 'var(--red)' },
 };
+// Derived dimensions computed from the linked OF/BL/factures (read-only)
+const _CMD_PROD = {
+  NON_PRODUIT:         { l: 'Non produit',  c: 'var(--muted)' },
+  EN_PRODUCTION:       { l: 'En production', c: '#F59E0B' },
+  PARTIELLEMENT_LIVRE: { l: 'Part. livrée',  c: '#3B82F6' },
+  LIVRE:               { l: 'Livrée',        c: 'var(--green)' },
+  ANNULEE:             { l: 'Annulée',       c: 'var(--red)' },
+};
+const _CMD_FACT = {
+  NON_FACTURE:           { l: 'Non facturée',  c: 'var(--muted)' },
+  PARTIELLEMENT_FACTURE: { l: 'Part. facturée', c: '#3B82F6' },
+  FACTURE:               { l: 'Facturée',       c: 'var(--green)' },
+};
 
 function _badge(map, s) {
   const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
@@ -540,21 +553,24 @@ function renderCommandesTable(rows) {
   el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
       <th style="padding:9px 8px">N°</th><th style="padding:9px 8px">DATE</th><th style="padding:9px 8px">DEVIS</th>
-      <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px">LIVRAISON</th>
-      <th style="padding:9px 8px;text-align:right">TOTAL TTC</th><th style="padding:9px 8px">STATUT</th><th style="padding:9px 8px;text-align:right">ACTIONS</th>
+      <th style="padding:9px 8px">CLIENT</th><th style="padding:9px 8px">OF</th>
+      <th style="padding:9px 8px;text-align:right">TOTAL TTC</th>
+      <th style="padding:9px 8px">PRODUCTION</th><th style="padding:9px 8px">FACTURATION</th>
+      <th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
     <tbody>${rows.map(c => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
       <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${c.numero}</td>
       <td style="padding:9px 8px">${(c.date_commande || '').slice(0, 10)}</td>
       <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${c.devis_numero || '—'}</td>
       <td style="padding:9px 8px">${c.client_name || '—'}</td>
-      <td style="padding:9px 8px">${(c.date_livraison_prevue || '—').slice(0, 10)}</td>
+      <td style="padding:9px 8px;text-align:center;font-weight:600">${c.of_count || 0}</td>
       <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(c.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
-      <td style="padding:9px 8px">${_badge(_CMD_STATUT, c.statut)}</td>
+      <td style="padding:9px 8px">${_badge(_CMD_PROD, c.statut_production)}</td>
+      <td style="padding:9px 8px">${_badge(_CMD_FACT, c.statut_facturation)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="printCommande(${c.id})" title="Imprimer PDF">🖨️</button>
-        <select onchange="setCommandeStatut(${c.id}, this.value)" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
-          ${['CONFIRMEE', 'EN_PRODUCTION', 'LIVREE', 'FACTUREE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
+        <select onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+          ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
         </select>
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
       </td>

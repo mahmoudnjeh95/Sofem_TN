@@ -532,11 +532,32 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         application_module='OF.CREATE'
     )
 
+    # ─ ERP / ISO 9001: every OF belongs to a sales order ──────────────────
+    # Link to an existing order when provided (one CMD → many OFs), otherwise
+    # auto-create the order this production fulfils so it surfaces in Commandes
+    # Client with a real, derived production/invoicing status.
+    commande_id = None
+    try:
+        if data.commande_id:
+            exists = q(db, "SELECT id FROM commandes_client WHERE id=%s", (data.commande_id,), fetch_one=True)
+            if not exists:
+                raise HTTPException(404, "Commande client introuvable")
+            exe(db, "UPDATE ordres_fabrication SET commande_id=%s WHERE id=%s", (data.commande_id, of_id))
+            commande_id = data.commande_id
+        else:
+            from routes.devis import create_commande_from_of
+            commande_id = create_commande_from_of(db, of_id, user)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"OF→Commande linkage failed for OF {of_id}: {e}")
+
     return {
         "id": of_id,
         "numero": numero,
         "bl_numero": bl_numero,
         "das_crees": das,
+        "commande_id": commande_id,
         "message": f"OF {numero} créé" + (f" — {len(das)} DA(s)" if das else ""),
     }
 
@@ -972,6 +993,13 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
         logger.info(f"Auto-created BL for duplicated OF {new_id}")
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
+
+    # ERP / ISO 9001: a duplicated OF is a new production → give it its own order
+    try:
+        from routes.devis import create_commande_from_of
+        create_commande_from_of(db, new_id)
+    except Exception as e:
+        logger.warning(f"OF→Commande linkage failed for duplicated OF {new_id}: {e}")
 
     return {"id": new_id, "numero": numero, "message": f"OF dupliqué → {numero}"}
 

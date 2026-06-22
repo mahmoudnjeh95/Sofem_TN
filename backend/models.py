@@ -140,6 +140,9 @@ class OFCreate(BaseModel):
     priorite: str = "NORMAL"
     chef_projet_id: Optional[int] = None
     client_id: Optional[int] = None
+    # When set, the OF is attached to an existing sales order (one CMD → many OFs).
+    # When None, a sales order is auto-created so every OF is traceable to one (ISO 9001).
+    commande_id: Optional[int] = None
     plan_numero: Optional[str] = None
     atelier: str = "Atelier A"
     date_echeance: str

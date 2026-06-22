@@ -105,6 +105,165 @@ def _user_fields(user):
 
 
 # ════════════════════════════════════════════════════════════════
+#  OF ↔ COMMANDE CLIENT LINKAGE + DERIVED STATUS (ERP / ISO 9001)
+#  ----------------------------------------------------------------
+#  A sales order (commande_client) is the master document. Production
+#  orders (OF), delivery notes (BL) and invoices (factures) are
+#  downstream records that reference it. Following ERP practice
+#  (Odoo/SAP), the order's *progress* is never a single hand-set enum:
+#  it is two independent dimensions, each derived live from quantities
+#  on the linked documents:
+#     • statut_production  : NON_PRODUIT → EN_PRODUCTION → PARTIELLEMENT_LIVRE → LIVRE
+#     • statut_facturation : NON_FACTURE → PARTIELLEMENT_FACTURE → FACTURE
+#  The stored `statut` column is kept only for the order's own manual
+#  lifecycle (CONFIRMEE / ANNULEE).
+# ════════════════════════════════════════════════════════════════
+
+PROD_STATUTS = {"NON_PRODUIT", "EN_PRODUCTION", "PARTIELLEMENT_LIVRE", "LIVRE", "ANNULEE"}
+FACT_STATUTS = {"NON_FACTURE", "PARTIELLEMENT_FACTURE", "FACTURE"}
+
+# Live aggregate over the OFs that fulfil a commande. Quantity-based so
+# partial deliveries / partial invoicing are represented faithfully.
+# `cc` must be the alias of commandes_client in the outer query.
+_OF_AGG_SQL = """
+    LEFT JOIN LATERAL (
+        SELECT
+            COUNT(*)                                                                       AS of_count,
+            COALESCE(SUM(o.quantite), 0)                                                   AS qty_total,
+            COALESCE(SUM(o.quantite) FILTER (
+                WHERE o.statut IN ('APPROVED','IN_PROGRESS','COMPLETED')), 0)              AS qty_started,
+            COALESCE(SUM(o.quantite) FILTER (
+                WHERE EXISTS (SELECT 1 FROM bons_livraison bl
+                              WHERE bl.of_id = o.id AND bl.statut = 'LIVRE')), 0)          AS qty_delivered,
+            COALESCE(SUM(o.quantite) FILTER (
+                WHERE EXISTS (SELECT 1 FROM factures f
+                              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced
+        FROM ordres_fabrication o
+        WHERE o.commande_id = cc.id AND o.statut <> 'CANCELLED'
+    ) agg ON TRUE
+"""
+_OF_AGG_COLS = "agg.of_count, agg.qty_total, agg.qty_started, agg.qty_delivered, agg.qty_invoiced"
+
+
+def _derive_statuses(stored_statut, row):
+    """Compute (statut_production, statut_facturation, statut_global) from the
+    live OF aggregate. `row` carries the agg.* columns. ALL-lines semantics:
+    an order is LIVRE/FACTURE only when its full quantity is delivered/invoiced."""
+    eps = 0.001
+    total     = float(row.get("qty_total") or 0)
+    started   = float(row.get("qty_started") or 0)
+    delivered = float(row.get("qty_delivered") or 0)
+    invoiced  = float(row.get("qty_invoiced") or 0)
+
+    if (stored_statut or "").upper() == "ANNULEE":
+        return "ANNULEE", "NON_FACTURE", "ANNULEE"
+
+    # Production / delivery dimension
+    if total <= eps:
+        prod = "NON_PRODUIT"
+    elif delivered >= total - eps:
+        prod = "LIVRE"
+    elif delivered > eps:
+        prod = "PARTIELLEMENT_LIVRE"
+    elif started > eps:
+        prod = "EN_PRODUCTION"
+    else:
+        prod = "NON_PRODUIT"
+
+    # Invoicing dimension
+    if total <= eps:
+        fact = "NON_FACTURE"
+    elif invoiced >= total - eps:
+        fact = "FACTURE"
+    elif invoiced > eps:
+        fact = "PARTIELLEMENT_FACTURE"
+    else:
+        fact = "NON_FACTURE"
+
+    # Compact headline kept compatible with the legacy CMD_STATUTS vocabulary
+    if fact == "FACTURE":
+        glob = "FACTUREE"
+    elif prod == "LIVRE":
+        glob = "LIVREE"
+    elif prod in ("EN_PRODUCTION", "PARTIELLEMENT_LIVRE"):
+        glob = "EN_PRODUCTION"
+    else:
+        glob = "CONFIRMEE"
+    return prod, fact, glob
+
+
+def _attach_statuses(cc):
+    """Mutate a serialized commande dict, attaching derived status fields."""
+    prod, fact, glob = _derive_statuses(cc.get("statut"), cc)
+    cc["statut_production"] = prod
+    cc["statut_facturation"] = fact
+    cc["statut_global"] = glob
+    return cc
+
+
+def create_commande_from_of(db, of_id, user=None):
+    """Create the sales order that a directly-created OF fulfils, and link it back.
+
+    Used both when an OF is created standalone (no parent order) and by the
+    one-time backfill for pre-existing OFs. Idempotent: if the OF is already
+    linked, the existing commande_id is returned and nothing is created.
+    Establishes order→production traceability required by ISO 9001."""
+    of = q(db, """
+        SELECT o.*, p.designation AS produit_designation, p.prix_vente_ht
+        FROM ordres_fabrication o
+        LEFT JOIN produits p ON p.id = o.produit_id
+        WHERE o.id = %s
+    """, (of_id,), fetch_one=True)
+    if not of:
+        return None
+    if of.get("commande_id"):
+        return of["commande_id"]
+
+    qte = float(of.get("quantite") or 0)
+    pu = float(of.get("produit_prix_snapshot") or of.get("prix_vente_ht") or 0)
+    total_ht = round(qte * pu, 3)
+    cfg = get_all_settings(db)
+    t = _compute_totals(total_ht, cfg)
+
+    client_id = of.get("client_id") or None
+    client_nom = None
+    if client_id:
+        c = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
+        client_nom = c.get("nom") if c else None
+
+    designation = of.get("produit_designation") or f"Production {of.get('numero') or ''}".strip()
+    created_by = user.get("id") if isinstance(user, dict) else None
+
+    numero = temp_numero("CMD", db)
+    head = q(db, """
+        INSERT INTO commandes_client (numero, devis_id, client_id, client_nom, date_commande,
+            montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
+            statut, notes, created_by)
+        VALUES (%s,NULL,%s,%s,CURRENT_DATE,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s) RETURNING id
+    """, (numero, client_id, client_nom, t["montant_ht"], t["montant_fodec"], t["taux_tva"],
+          t["montant_tva"], t["timbre"], t["montant_ttc"],
+          f"Commande générée automatiquement depuis l'OF {of.get('numero')}", created_by),
+        fetch_one=True)
+    cmd_id = head["id"]
+    exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation,
+                quantite, prix_unitaire_ht, montant_ht) VALUES (%s,%s,%s,%s,%s,%s)""",
+        (cmd_id, of.get("produit_id"), designation, qte, pu, total_ht))
+    exe(db, "UPDATE ordres_fabrication SET commande_id=%s WHERE id=%s", (cmd_id, of_id))
+
+    uid = unom = urole = None
+    if isinstance(user, dict):
+        uid, unom, urole = _user_fields(user)
+    try:
+        log_activity(db, action="COMMANDE_AUTO_FROM_OF", entity_type="COMMANDE_CLIENT",
+                     entity_id=cmd_id, entity_numero=numero,
+                     user_id=uid, user_nom=unom, user_role=urole,
+                     changes_summary=f"Commande {numero} auto-générée depuis OF {of.get('numero')}")
+    except Exception:
+        pass
+    return cmd_id
+
+
+# ════════════════════════════════════════════════════════════════
 #  DEVIS (quotations)
 # ════════════════════════════════════════════════════════════════
 
@@ -270,38 +429,55 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
 
 @router_cmd.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def list_commandes(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
-    query = """
-        SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero
+    query = f"""
+        SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero,
+               {_OF_AGG_COLS}
         FROM commandes_client cc
         LEFT JOIN clients c ON c.id = cc.client_id
         LEFT JOIN devis dv ON dv.id = cc.devis_id
+        {_OF_AGG_SQL}
         WHERE 1=1
     """
     params = []
-    if statut:
-        query += " AND cc.statut=%s"; params.append(statut)
     if client_id:
         query += " AND cc.client_id=%s"; params.append(client_id)
     if search:
         query += " AND (cc.numero ILIKE %s OR COALESCE(c.nom,cc.client_nom) ILIKE %s)"
         params.extend([f"%{search}%", f"%{search}%"])
     query += " ORDER BY cc.date_commande DESC, cc.id DESC"
-    return _serialize_list(q(db, query, params))
+    rows = [_attach_statuses(r) for r in _serialize_list(q(db, query, params))]
+    # Filter on the requested status against the derived dimensions, not the stored column
+    if statut:
+        s = statut.upper()
+        rows = [r for r in rows if s in (r.get("statut_global"), r.get("statut_production"),
+                                         r.get("statut_facturation"), r.get("statut"))]
+    return rows
 
 
 @router_cmd.get("/{cmd_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def get_commande(cmd_id: int, db=Depends(get_db)):
-    cc = q(db, """
-        SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero
+    cc = q(db, f"""
+        SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero,
+               {_OF_AGG_COLS}
         FROM commandes_client cc
         LEFT JOIN clients c ON c.id = cc.client_id
         LEFT JOIN devis dv ON dv.id = cc.devis_id
+        {_OF_AGG_SQL}
         WHERE cc.id=%s
     """, (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
-    cc = serialize(cc)
+    cc = _attach_statuses(serialize(cc))
     cc["lignes"] = _serialize_list(q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)))
+    # Linked production orders, with their delivery / invoicing state (traceability view)
+    cc["ordres_fabrication"] = _serialize_list(q(db, """
+        SELECT o.id, o.numero, o.statut, o.quantite,
+               (SELECT bl.statut FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_statut,
+               EXISTS (SELECT 1 FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE') AS facture_emise
+        FROM ordres_fabrication o
+        WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'
+        ORDER BY o.id
+    """, (cmd_id,)))
     return cc
 
 
@@ -560,16 +736,13 @@ def get_devis_pdf(devis_id: int, user=Depends(get_pdf_user), db=Depends(get_db))
     }
     _draw_client_block(c, W, y, client_info, co)
 
-    # KPI band: validity, status
+    # KPI band: dates only
     y_kpi = y - 18*mm
-    statut_labels = {"BROUILLON": "Brouillon", "ENVOYE": "Envoyé", "ACCEPTE": "Accepté",
-                     "REFUSE": "Refusé", "EXPIRE": "Expiré", "CONVERTI": "Converti"}
     kpis = [
-        ("DATE",     str(d.get("date_devis") or now)[:10],          co["DARK"]),
-        ("VALIDITÉ", str(d.get("date_validite") or "—")[:10],       co["DARK"]),
-        ("STATUT",   statut_labels.get(d.get("statut",""), d.get("statut","—")), co["RED"]),
+        ("DATE",     str(d.get("date_devis") or now)[:10],    co["DARK"]),
+        ("VALIDITÉ", str(d.get("date_validite") or "—")[:10], co["DARK"]),
     ]
-    bw = (W - 30*mm) / 3
+    bw = (W - 30*mm) / 2
     for i, (lbl, val, col) in enumerate(kpis):
         bx = 15*mm + i*bw
         c.setFillColor(co["LIGHT"]); c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=1, stroke=0)

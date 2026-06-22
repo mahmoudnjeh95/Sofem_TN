@@ -276,6 +276,9 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_devis_statut ON devis(statut)",
         "CREATE INDEX IF NOT EXISTS idx_cmd_client_id ON commandes_client(client_id)",
         "CREATE INDEX IF NOT EXISTS idx_cmd_statut ON commandes_client(statut)",
+        # ── OF ↔ Commande Client link (sales order is the master document) ──
+        "ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS commande_id INTEGER REFERENCES commandes_client(id) ON DELETE SET NULL",
+        "CREATE INDEX IF NOT EXISTS idx_of_commande_id ON ordres_fabrication(commande_id)",
     ]
     for sql in migrations:
         try:
@@ -283,6 +286,31 @@ def _run_column_migrations():
         except Exception as e:
             logger.warning(f"Migration skipped: {e}")
     logger.info("✅ Column migrations done")
+    _backfill_of_commandes(db)
+
+
+def _backfill_of_commandes(db):
+    """One-time, idempotent: ensure every existing OF is attached to a sales
+    order so it appears in Commandes Client with a derived status. Only touches
+    OFs that have no commande_id yet, so re-running is a no-op."""
+    from database import q
+    try:
+        rows = q(db, "SELECT id FROM ordres_fabrication WHERE commande_id IS NULL AND statut <> 'CANCELLED' ORDER BY id") or []
+    except Exception as e:
+        logger.warning(f"OF→Commande backfill query failed: {e}")
+        return
+    if not rows:
+        return
+    from routes.devis import create_commande_from_of
+    n = 0
+    for r in rows:
+        try:
+            if create_commande_from_of(db, r["id"]):
+                n += 1
+        except Exception as e:
+            logger.warning(f"Backfill commande for OF {r['id']} failed: {e}")
+    if n:
+        logger.info(f"✅ Backfilled {n} commande(s) for existing OFs")
 
 # ── Register all routers ──────────────────────────────────
 app.include_router(auth_router)
