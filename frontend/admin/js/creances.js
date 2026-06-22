@@ -41,25 +41,26 @@ function renderCreancesTable(clients, totals) {
     el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune créance en cours. 🎉</div>';
     return;
   }
+  const rt = 'text-align:right';
   const head = `
-    <tr style="border-bottom:1px solid var(--border);text-align:right;color:var(--muted);font-size:9px">
-      <th style="padding:8px;text-align:left">CLIENT</th>
-      <th style="padding:8px;text-align:center">NB</th>
-      <th style="padding:8px">FACTURÉ</th>
-      <th style="padding:8px">PAYÉ</th>
-      <th style="padding:8px">DÛ</th>
-      <th style="padding:8px">NON ÉCHU</th>
-      <th style="padding:8px">1-30 J</th>
-      <th style="padding:8px">31-60 J</th>
-      <th style="padding:8px">61-90 J</th>
-      <th style="padding:8px;color:var(--red)">90+ J</th>
-      <th style="padding:8px"></th>
+    <tr>
+      <th>CLIENT</th>
+      <th style="text-align:center">NB</th>
+      <th style="${rt}">FACTURÉ</th>
+      <th style="${rt}">PAYÉ</th>
+      <th style="${rt}">DÛ</th>
+      <th style="${rt}">NON ÉCHU</th>
+      <th style="${rt}">1-30 J</th>
+      <th style="${rt}">31-60 J</th>
+      <th style="${rt}">61-90 J</th>
+      <th style="${rt};color:var(--red)">90+ J</th>
+      <th style="${rt}">ACTIONS</th>
     </tr>`;
-  const cell = (v, color) => `<td style="padding:8px;text-align:right;${color ? 'color:' + color : ''}">${_crMoney(v)}</td>`;
+  const cell = (v, color) => `<td style="text-align:right;${color ? 'color:' + color : ''}">${_crMoney(v)}</td>`;
   const body = clients.map(c => `
-    <tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:8px;font-weight:600">${c.client_nom || '—'}${(c.niveau_relance > 0) ? `<div style="margin-top:3px">${_relanceBadge(c.niveau_relance)}${c.derniere_relance_date ? `<span style="font-size:8px;color:var(--muted);margin-left:5px">dernière: ${c.derniere_relance_date} (N${c.derniere_relance_niveau})</span>` : ''}</div>` : ''}</td>
-      <td style="padding:8px;text-align:center;color:var(--muted)">${c.nb_factures || 0}</td>
+    <tr>
+      <td style="font-weight:600">${c.client_nom || '—'}${(c.niveau_relance > 0) ? `<div style="margin-top:4px">${_relanceBadge(c.niveau_relance)}${c.derniere_relance_date ? `<span style="font-size:10px;color:var(--muted);margin-left:6px">dernière: ${c.derniere_relance_date} (N${c.derniere_relance_niveau})</span>` : ''}</div>` : ''}</td>
+      <td style="text-align:center;color:var(--muted)">${c.nb_factures || 0}</td>
       ${cell(c.total_facture)}
       ${cell(c.total_paye, 'var(--green)')}
       ${cell(c.total_du, 'var(--red)')}
@@ -68,15 +69,17 @@ function renderCreancesTable(clients, totals) {
       ${cell(c.j_31_60)}
       ${cell(c.j_61_90)}
       ${cell(c.j_90_plus, 'var(--red)')}
-      <td style="padding:8px;text-align:right;white-space:nowrap">
-        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶</button>
-        ${(c.niveau_relance > 0) ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--accent)" onclick="openRelance(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}',${c.niveau_relance})" title="Relancer">📨</button>` : ''}
-        <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="showCreanceDetail(${c.client_id})">Détail</button>
+      <td>
+        <div class="oc-actions">
+          <button class="oc-act green" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶 Encaisser</button>
+          ${(c.niveau_relance > 0) ? `<button class="oc-act amber" onclick="openRelance(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}',${c.niveau_relance})" title="Relancer le client">📨 Relancer</button>` : ''}
+          <button class="oc-act" onclick="showCreanceDetail(${c.client_id})">👁 Détail</button>
+        </div>
       </td>
     </tr>`).join('');
   const foot = `
-    <tr style="border-top:2px solid var(--border);font-weight:700">
-      <td style="padding:8px">TOTAL</td>
+    <tr style="font-weight:700;background:var(--bg2)">
+      <td>TOTAL</td>
       <td></td>
       ${cell(totals.total_facture)}
       ${cell(totals.total_paye, 'var(--green)')}
@@ -88,8 +91,8 @@ function renderCreancesTable(clients, totals) {
       ${cell(totals.j_90_plus, 'var(--red)')}
       <td></td>
     </tr>`;
-  el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px">
-    <thead>${head}</thead><tbody>${body}${foot}</tbody></table>`;
+  el.innerHTML = `<div style="overflow-x:auto"><table class="oc-table">
+    <thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>`;
 }
 
 async function showCreanceDetail(clientId) {
@@ -402,37 +405,39 @@ async function loadEncaissements() {
   } catch (e) { panel.innerHTML = `<div class="sec mt"><div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div></div>`; return; }
   const body = rows.map(e => {
     const av = +e.montant_avance || 0;
-    return `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${e.numero}</td>
-      <td style="padding:7px 8px">${(e.date_paiement || '').slice(0, 10)}</td>
-      <td style="padding:7px 8px">${_ENC_METHODE[e.methode] || e.methode}</td>
-      <td style="padding:7px 8px">${e.client_nom || '—'}</td>
-      <td style="padding:7px 8px;color:var(--muted)">${e.reference || e.banque || '—'}</td>
-      <td style="padding:7px 8px;text-align:right;font-weight:600">${_crMoney(e.montant)}</td>
-      <td style="padding:7px 8px;text-align:right;color:${av > 0.001 ? 'var(--accent)' : 'var(--muted)'}">${_crMoney(av)}</td>
-      <td style="padding:7px 8px;text-align:center">
-        <button class="btn btn-ghost" style="padding:3px 8px;font-size:10px;color:${e.rapproche ? 'var(--green)' : 'var(--muted)'}"
-          onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})" title="${e.rapproche ? 'Rapproché' : 'Marquer rapproché'}">
+    return `<tr>
+      <td style="font-family:'IBM Plex Mono',monospace;font-weight:600">${e.numero}</td>
+      <td style="white-space:nowrap">${(e.date_paiement || '').slice(0, 10)}</td>
+      <td style="white-space:nowrap">${_ENC_METHODE[e.methode] || e.methode}</td>
+      <td style="font-weight:600">${e.client_nom || '—'}</td>
+      <td style="color:var(--muted)">${e.reference || e.banque || '—'}</td>
+      <td style="text-align:right;font-weight:700;white-space:nowrap">${_crMoney(e.montant)} <span style="font-size:10px;color:var(--muted);font-weight:400">TND</span></td>
+      <td style="text-align:right;color:${av > 0.001 ? 'var(--accent)' : 'var(--muted)'};white-space:nowrap">${_crMoney(av)}</td>
+      <td style="text-align:center">
+        <button class="oc-act ${e.rapproche ? 'green' : ''}"
+          onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})"
+          title="${e.rapproche ? 'Confirmé sur le relevé bancaire — cliquer pour annuler' : 'Marquer comme vu sur le relevé bancaire'}">
           ${e.rapproche ? '✓ Rapproché' : '○ À rapprocher'}</button>
       </td>
     </tr>`;
   }).join('');
   panel.innerHTML = `<div class="sec mt">
-    <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center">
+    <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <div class="sec-title">RAPPROCHEMENT <span class="ac">BANCAIRE</span></div>
-      <label style="font-size:10px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" ${_rapOnlyUnreconciled ? 'checked' : ''} onchange="_rapOnlyUnreconciled=this.checked;loadEncaissements()"> Non rapprochés seulement
+      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;cursor:pointer">
+        <input type="checkbox" ${_rapOnlyUnreconciled ? 'checked' : ''} onchange="_rapOnlyUnreconciled=this.checked;loadEncaissements()"> Afficher seulement les non rapprochés
       </label>
     </div>
-    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:8px">
-      <thead><tr style="color:var(--muted);font-size:9px;text-align:left;border-bottom:1px solid var(--border)">
-        <th style="padding:7px 8px">N°</th><th style="padding:7px 8px">DATE</th><th style="padding:7px 8px">MÉTHODE</th>
-        <th style="padding:7px 8px">CLIENT</th><th style="padding:7px 8px">RÉFÉRENCE</th>
-        <th style="padding:7px 8px;text-align:right">MONTANT</th><th style="padding:7px 8px;text-align:right">AVANCE</th>
-        <th style="padding:7px 8px;text-align:center">RAPPROCHÉ</th>
+    <div style="font-size:12px;color:var(--muted);margin:6px 0 10px">Confirmez chaque paiement une fois qu'il apparaît sur votre relevé bancaire.</div>
+    <div style="overflow-x:auto"><table class="oc-table">
+      <thead><tr>
+        <th>N°</th><th>DATE</th><th>MÉTHODE</th>
+        <th>CLIENT</th><th>RÉFÉRENCE</th>
+        <th style="text-align:right">MONTANT</th><th style="text-align:right">AVANCE</th>
+        <th style="text-align:center">STATUT BANCAIRE</th>
       </tr></thead>
-      <tbody>${body || '<tr><td colspan="8" style="padding:14px;text-align:center;color:var(--muted)">Aucun encaissement</td></tr>'}</tbody>
-    </table>
+      <tbody>${body || '<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">Aucun encaissement</td></tr>'}</tbody>
+    </table></div>
   </div>`;
 }
 
