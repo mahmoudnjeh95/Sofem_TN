@@ -62,6 +62,13 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         except Exception:
             return 0.0
 
+    # VAT rate from settings (bons_commande has no tva_rate column)
+    try:
+        from routes.settings import get_all_settings
+        tva_rate = float(get_all_settings(db).get("tva_rate", 19) or 19)
+    except Exception:
+        tva_rate = 19.0
+
     # ── Purchases (TVA déductible) ──
     # (a) Formal supplier invoices (factures_achat) — tax = TTC - HT
     try:
@@ -74,39 +81,39 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         """, (start, end), fetch_one=True) or {}
     except Exception as e:
         logger.warning(f"TVA déductible (FA) query failed: {e}")
+        try: db.rollback()
+        except Exception: pass
         achats_fa = {"base_ht": 0, "tva": 0, "nb": 0}
 
     # (b) Received purchases not yet invoiced — déductible recognised at reception.
-    # HT is valued from the receipt prices (same as FA); excluded once an FA exists
-    # for the BC, so there is never double counting.
+    # HT is the received quantity × receipt price (br_lignes); excluded once an FA
+    # exists for the BC, so there is never double counting. TVA uses the settings rate.
     try:
         achats_rec = q(db, """
-            SELECT COALESCE(SUM(bc_ht), 0)                              AS base_ht,
-                   COALESCE(SUM(ROUND(bc_ht * tva_rate / 100, 3)), 0)   AS tva,
-                   COUNT(*)                                             AS nb
+            SELECT COALESCE(SUM(br_ht), 0) AS base_ht, COUNT(*) AS nb
             FROM (
-                SELECT bc.id,
-                       COALESCE(bc.tva_rate, 19) AS tva_rate,
-                       (SELECT MAX(br.date_reception) FROM bons_reception br WHERE br.bc_id = bc.id) AS recep_date,
-                       (SELECT COALESCE(SUM(bcl.quantite *
-                                  COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0)), 0)
-                        FROM bc_lignes bcl
-                        LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
-                        WHERE bcl.bc_id = bc.id) AS bc_ht
-                FROM bons_commande bc
-                WHERE bc.statut IN ('RECU','RECU_PARTIEL')
+                SELECT br.id,
+                       (SELECT COALESCE(SUM(COALESCE(brl.quantite_recue,0) *
+                                  COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, 0)), 0)
+                        FROM br_lignes brl WHERE brl.br_id = br.id) AS br_ht
+                FROM bons_reception br
+                WHERE br.date_reception BETWEEN %s AND %s
                   AND NOT EXISTS (SELECT 1 FROM factures_achat fa
-                                  WHERE fa.bc_id = bc.id AND COALESCE(fa.statut,'') <> 'ANNULEE')
+                                  WHERE fa.bc_id = br.bc_id AND COALESCE(fa.statut,'') <> 'ANNULEE')
             ) x
-            WHERE recep_date BETWEEN %s AND %s
+            WHERE br_ht > 0
         """, (start, end), fetch_one=True) or {}
     except Exception as e:
         logger.warning(f"TVA déductible (réceptions) query failed: {e}")
+        try: db.rollback()
+        except Exception: pass
         achats_rec = {"base_ht": 0, "tva": 0, "nb": 0}
 
+    base_rec = _f(achats_rec, "base_ht")
+    tva_rec = round(base_rec * tva_rate / 100, 3)
     achats = {
-        "base_ht": round(_f(achats_fa, "base_ht") + _f(achats_rec, "base_ht"), 3),
-        "tva":     round(_f(achats_fa, "tva") + _f(achats_rec, "tva"), 3),
+        "base_ht": round(_f(achats_fa, "base_ht") + base_rec, 3),
+        "tva":     round(_f(achats_fa, "tva") + tva_rec, 3),
         "nb":      int((achats_fa or {}).get("nb") or 0) + int((achats_rec or {}).get("nb") or 0),
     }
 
@@ -139,34 +146,36 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         """, (start, end)))
     except Exception as e:
         logger.warning(f"TVA détail achats (FA) failed: {e}")
+        try: db.rollback()
+        except Exception: pass
         detail_achats = []
 
     # Received-but-not-invoiced purchases (déductible at reception)
     try:
         detail_recep = _serialize_list(q(db, """
-            SELECT bc.numero, x.recep_date AS date_facture, bc.fournisseur AS tiers,
-                   x.bc_ht AS montant_ht,
-                   ROUND(x.bc_ht * COALESCE(bc.tva_rate,19) / 100, 3) AS montant_tva,
-                   ROUND(x.bc_ht * (1 + COALESCE(bc.tva_rate,19)/100), 3) AS montant_ttc,
+            SELECT br.numero, br.date_reception AS date_facture, bc.fournisseur AS tiers,
+                   v.br_ht AS montant_ht,
+                   ROUND(v.br_ht * %s / 100, 3) AS montant_tva,
+                   ROUND(v.br_ht * (1 + %s / 100), 3) AS montant_ttc,
                    'RECEPTION' AS source
-            FROM bons_commande bc
+            FROM bons_reception br
+            JOIN bons_commande bc ON bc.id = br.bc_id
             JOIN LATERAL (
-                SELECT (SELECT MAX(br.date_reception) FROM bons_reception br WHERE br.bc_id = bc.id) AS recep_date,
-                       (SELECT COALESCE(SUM(bcl.quantite *
-                                  COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, bcl.prix_unitaire, 0)), 0)
-                        FROM bc_lignes bcl
-                        LEFT JOIN br_lignes brl ON brl.bc_ligne_id = bcl.id
-                        WHERE bcl.bc_id = bc.id) AS bc_ht
-            ) x ON TRUE
-            WHERE bc.statut IN ('RECU','RECU_PARTIEL')
-              AND x.recep_date BETWEEN %s AND %s
+                SELECT COALESCE(SUM(COALESCE(brl.quantite_recue,0) *
+                          COALESCE(brl.prix_unitaire_snapshot, brl.prix_unitaire, 0)), 0) AS br_ht
+                FROM br_lignes brl WHERE brl.br_id = br.id
+            ) v ON TRUE
+            WHERE br.date_reception BETWEEN %s AND %s
+              AND v.br_ht > 0
               AND NOT EXISTS (SELECT 1 FROM factures_achat fa
-                              WHERE fa.bc_id = bc.id AND COALESCE(fa.statut,'') <> 'ANNULEE')
-            ORDER BY x.recep_date, bc.id
-        """, (start, end)))
+                              WHERE fa.bc_id = br.bc_id AND COALESCE(fa.statut,'') <> 'ANNULEE')
+            ORDER BY br.date_reception, br.id
+        """, (tva_rate, tva_rate, start, end)))
         detail_achats = (detail_achats or []) + (detail_recep or [])
     except Exception as e:
         logger.warning(f"TVA détail achats (réceptions) failed: {e}")
+        try: db.rollback()
+        except Exception: pass
 
     return {
         "periode": {"year": year, "month": month, "start": start, "end": end},
