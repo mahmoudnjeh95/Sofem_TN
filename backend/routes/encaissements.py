@@ -43,24 +43,57 @@ def _mirror_to_tresorerie(db, enc_id, methode, enc):
         montant = enc["montant"]
         client_id = enc.get("client_id")
         date_recu = enc.get("date_paiement")
+        echeance = enc.get("date_echeance")
         banque = enc.get("banque")
         reference = enc.get("reference")
         # Created pending ('A_SOUMETTRE') — does not count toward the invoice until
         # confirmed (Reçu/Encaissé) in Trésorerie or rapproché in Créances.
         if methode == "CHEQUE":
             exe(db, """INSERT INTO cheques (numero, banque, montant, devise, client_id, facture_id,
-                          account_number, date_recu, notes, statut, encaissement_id)
-                       VALUES (%s,%s,%s,%s,%s,NULL,%s,%s,%s,'A_SOUMETTRE',%s)""",
+                          account_number, date_recu, date_echeance, notes, statut, encaissement_id)
+                       VALUES (%s,%s,%s,%s,%s,NULL,%s,%s,%s,%s,'A_SOUMETTRE',%s)""",
                 (numero, banque, montant, enc.get("devise", "TND"), client_id,
-                 reference, date_recu, enc.get("notes"), enc_id))
+                 reference, date_recu, echeance, enc.get("notes"), enc_id))
         elif methode == "TRAITE":
             exe(db, """INSERT INTO lettres_change (numero, order_numero, montant, devise, banque,
-                          client_id, facture_id, destination_type, date_recu, notes, statut, encaissement_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,NULL,'BANK',%s,%s,'A_SOUMETTRE',%s)""",
+                          client_id, facture_id, destination_type, date_recu, date_echeance, notes, statut, encaissement_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,NULL,'BANK',%s,%s,%s,'A_SOUMETTRE',%s)""",
                 (numero, reference, montant, enc.get("devise", "TND"), banque,
-                 client_id, date_recu, enc.get("notes"), enc_id))
+                 client_id, date_recu, echeance, enc.get("notes"), enc_id))
     except Exception as e:
         logger.warning(f"Mirror to trésorerie failed for encaissement {enc_id}: {e}")
+
+
+def _next_enc_numero(db):
+    year = datetime.now().year
+    nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
+                    FROM encaissements WHERE numero LIKE %s""", (f"ENC-{year}-%",), fetch_one=True)
+    return f"ENC-{year}-{int((nrow or {}).get('n') or 1):03d}"
+
+
+def _create_one_payment(db, user, client_id, date_paiement, ligne):
+    """Insert one payment instrument (no allocations) and mirror it. Returns the
+    encaissement row + whether it counts immediately (virement/espèces)."""
+    methode = (ligne.get("methode") or "VIREMENT").upper()
+    if methode not in METHODES:
+        raise HTTPException(400, f"Méthode invalide: {methode}")
+    try:
+        montant = round(float(ligne.get("montant") or 0), 3)
+    except (TypeError, ValueError):
+        montant = 0
+    if montant <= 0:
+        raise HTTPException(400, "Montant de ligne invalide")
+    statut = "EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU"
+    numero = _next_enc_numero(db)
+    enc = q(db, """
+        INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
+            date_echeance, banque, reference, statut, notes, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (numero, methode, montant, ligne.get("devise", "TND"), client_id, date_paiement,
+          ligne.get("echeance") or None, ligne.get("banque"), ligne.get("reference"),
+          statut, ligne.get("notes"), user.get("id")), fetch_one=True)
+    _mirror_to_tresorerie(db, enc["id"], methode, enc)
+    return enc, (statut != "EN_ATTENTE")
 
 
 def _audit(db, user, action, enc_id, numero, summary):
@@ -213,6 +246,60 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
     out["montant_affecte"] = total_alloc
     out["montant_avance"] = round(montant - total_alloc, 3)
     return out
+
+
+@router.post("/batch", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Composite règlement: several instrument lines (avance/espèces + chèque w/
+    réf+échéance + virement…), the total lettré across invoices. Allocations are
+    drawn from confirmed instruments first (cash/virement), so the amount marked
+    paid now reflects confirmed money; chèque/traite portions count once cleared.
+    Unallocated total = avance."""
+    client_id = data.get("client_id") or None
+    date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
+    lignes = [l for l in (data.get("lignes") or []) if l]
+    if not lignes:
+        raise HTTPException(400, "Au moins une ligne de règlement est requise")
+
+    affectations, total_alloc = _clean_affectations(data.get("affectations"))
+    total_recu = round(sum(round(float(l.get("montant") or 0), 3) for l in lignes), 3)
+    if total_recu <= 0:
+        raise HTTPException(400, "Montant total invalide")
+    if total_alloc - total_recu > EPS:
+        raise HTTPException(400, f"Le total affecté ({total_alloc}) dépasse le total reçu ({total_recu})")
+
+    # Create each instrument; keep confirmed (cash/virement) first for allocation
+    created = []  # {enc, remaining, confirmed}
+    for l in lignes:
+        enc, confirmed = _create_one_payment(db, user, client_id, date_paiement, l)
+        created.append({"enc": enc, "remaining": float(enc["montant"]), "confirmed": confirmed})
+    created.sort(key=lambda x: 0 if x["confirmed"] else 1)
+
+    # Greedy fill: assign each invoice allocation across instruments, confirmed first
+    touched = set()
+    for fid, amount in affectations:
+        need = amount
+        for c in created:
+            if need <= EPS:
+                break
+            take = round(min(need, c["remaining"]), 3)
+            if take > EPS:
+                exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
+                           VALUES (%s,%s,%s)""", (c["enc"]["id"], fid, take))
+                c["remaining"] = round(c["remaining"] - take, 3)
+                need = round(need - take, 3)
+                touched.add(fid)
+    for fid in touched:
+        _recompute_facture_paid(db, fid)
+
+    numeros = [c["enc"]["numero"] for c in created]
+    uid = user.get("id")
+    unom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
+    log_activity(db, action="ENCAISSEMENT_CREATE", entity_type="ENCAISSEMENT",
+                 entity_numero=", ".join(numeros), user_id=uid, user_nom=unom, user_role=user.get("role"),
+                 changes_summary=f"Règlement {total_recu} TND — {len(lignes)} ligne(s), {len(affectations)} facture(s) affectée(s)")
+    return {"ok": True, "numeros": numeros, "total_recu": total_recu,
+            "montant_affecte": total_alloc, "montant_avance": round(total_recu - total_alloc, 3)}
 
 
 @router.post("/{enc_id}/affecter", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])

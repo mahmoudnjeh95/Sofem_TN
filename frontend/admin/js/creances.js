@@ -190,24 +190,24 @@ async function showCreanceDetail(clientId) {
   }
 }
 
-// ── ENCAISSEMENT UNIFIÉ + LETTRAGE ─────────────────────────
+// ── ENCAISSEMENT UNIFIÉ + LETTRAGE (multi-lignes) ──────────
 let _encInvoices = [];
-let _encMode = 'new';      // 'new' = create payment, 'avance' = allocate an existing avance
+let _encMode = 'new';      // 'new' = composite payment, 'avance' = allocate an existing avance
 let _encAvanceId = null;   // encaissement id when in 'avance' mode
+let _encLigneSeq = 0;
+
+const _ENC_METHODES = [['VIREMENT', 'Virement'], ['CHEQUE', 'Chèque'], ['ESPECES', 'Espèces'], ['TRAITE', 'Traite / LCR']];
 
 async function openEncaisser(clientId, clientNom, presetFactureId) {
   _encMode = 'new'; _encAvanceId = null;
   $('enc-client-id').value = clientId;
   $('enc-client-nom').textContent = clientNom || '—';
-  $('enc-methode').value = 'VIREMENT';
-  $('enc-methode').disabled = false;
-  $('enc-montant').value = '';
-  $('enc-montant').readOnly = false;
   $('enc-date').value = new Date().toISOString().slice(0, 10);
-  $('enc-banque').value = '';
-  $('enc-reference').value = '';
   $('enc-notes').value = '';
-  onEncMethodeChange();
+  $('enc-lignes-section').style.display = '';
+  $('enc-lignes').innerHTML = '';
+  _encLigneSeq = 0;
+  encAddLigne();   // start with one line
   $('enc-invoices').innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Chargement…</div>';
   openModal('m-encaisser');
   try {
@@ -215,11 +215,60 @@ async function openEncaisser(clientId, clientNom, presetFactureId) {
     _encInvoices = Array.isArray(rows) ? rows : [];
   } catch (e) { _encInvoices = []; }
   renderEncInvoices(presetFactureId);
-  // Preselect a single invoice (e.g. opened from Factures): default montant to its remaining
   if (presetFactureId) {
     const f = _encInvoices.find(x => x.id === presetFactureId);
-    if (f) $('enc-montant').value = (+f.reste || 0).toFixed(3);
+    if (f) { const inp = document.querySelector('.enc-l-montant'); if (inp) inp.value = (+f.reste || 0).toFixed(3); }
   }
+  encLigneChanged();
+}
+
+function encAddLigne() {
+  const i = _encLigneSeq++;
+  const row = document.createElement('div');
+  row.className = 'enc-ligne-row';
+  row.dataset.idx = i;
+  row.style.cssText = 'display:grid;grid-template-columns:1.1fr 1fr 1.1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px';
+  const inp = 'padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px';
+  row.innerHTML = `
+    <select class="enc-l-methode" onchange="encLigneMethodeChanged(this)" style="${inp}">
+      ${_ENC_METHODES.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('')}
+    </select>
+    <input class="enc-l-montant" type="number" min="0" step="0.001" placeholder="Montant" oninput="encLigneChanged()" style="${inp};text-align:right">
+    <input class="enc-l-ref" placeholder="N° chèque / réf." style="${inp}">
+    <input class="enc-l-ech" type="date" title="Échéance (post-daté)" style="${inp};display:none">
+    <button type="button" class="oc-act red" onclick="this.closest('.enc-ligne-row').remove();encLigneChanged()" title="Retirer">×</button>`;
+  $('enc-lignes').appendChild(row);
+  encLigneChanged();
+}
+
+function encLigneMethodeChanged(sel) {
+  const row = sel.closest('.enc-ligne-row');
+  const ech = row.querySelector('.enc-l-ech');
+  const ref = row.querySelector('.enc-l-ref');
+  const isInstrument = (sel.value === 'CHEQUE' || sel.value === 'TRAITE');
+  ech.style.display = isInstrument ? '' : 'none';
+  ref.placeholder = sel.value === 'CHEQUE' ? 'N° chèque' : sel.value === 'TRAITE' ? 'N° traite' : sel.value === 'VIREMENT' ? 'Réf. virement' : 'Réf.';
+  encLigneChanged();
+}
+
+function encReadLignes() {
+  return [...document.querySelectorAll('.enc-ligne-row')].map(r => ({
+    methode: r.querySelector('.enc-l-methode').value,
+    montant: parseFloat(r.querySelector('.enc-l-montant').value) || 0,
+    reference: r.querySelector('.enc-l-ref').value || null,
+    echeance: r.querySelector('.enc-l-ech').value || null,
+  })).filter(l => l.montant > 0);
+}
+
+function encTotal() {
+  if (_encMode === 'avance') return parseFloat($('enc-montant').value) || 0;
+  return encReadLignes().reduce((s, l) => s + l.montant, 0);
+}
+
+function encLigneChanged() {
+  const total = encTotal();
+  $('enc-montant').value = total.toFixed(3);
+  if ($('enc-total')) $('enc-total').textContent = total.toFixed(3);
   encRefreshAvance();
 }
 
@@ -227,32 +276,26 @@ function renderEncInvoices(presetFactureId) {
   const el = $('enc-invoices');
   if (!el) return;
   if (!_encInvoices.length) {
-    el.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Aucune facture ouverte pour ce client.</div>';
+    el.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px">Aucune facture ouverte pour ce client.</div>';
     return;
   }
   el.innerHTML = _encInvoices.map(f => {
     const reste = +f.reste || 0;
     const preset = presetFactureId && f.id === presetFactureId ? reste.toFixed(3) : '';
-    return `<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border)">
+    return `<div style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border)">
       <div style="flex:1;min-width:0">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600">${f.numero}</div>
-        <div style="font-size:9px;color:var(--muted)">Éch: ${(f.date_echeance||'—').slice(0,10)} · Reste ${_crMoney(reste)} TND</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600">${f.numero}</div>
+        <div style="font-size:10px;color:var(--muted)">Éch: ${(f.date_echeance||'—').slice(0,10)} · Reste ${_crMoney(reste)} TND</div>
       </div>
       <input type="number" class="enc-alloc" data-fid="${f.id}" data-reste="${reste}" min="0" step="0.001" value="${preset}"
         oninput="encRefreshAvance()" placeholder="0.000"
-        style="width:120px;padding:5px;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);font-size:11px;text-align:right">
+        style="width:130px;padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;text-align:right">
     </div>`;
   }).join('');
 }
 
-function onEncMethodeChange() {
-  const m = $('enc-methode').value;
-  const bw = $('enc-banque-wrap');
-  if (bw) bw.style.display = (m === 'ESPECES') ? 'none' : '';
-}
-
 function encAutoAffecter() {
-  let remaining = parseFloat($('enc-montant').value) || 0;
+  let remaining = encTotal();
   document.querySelectorAll('.enc-alloc').forEach(inp => {
     const reste = +inp.dataset.reste || 0;
     const give = Math.min(remaining, reste);
@@ -268,7 +311,7 @@ function encToutEnAvance() {
 }
 
 function encRefreshAvance() {
-  const montant = parseFloat($('enc-montant').value) || 0;
+  const montant = encTotal();
   let allocated = 0;
   document.querySelectorAll('.enc-alloc').forEach(inp => { allocated += parseFloat(inp.value) || 0; });
   $('enc-affecte').textContent = allocated.toFixed(3);
@@ -285,15 +328,11 @@ async function openAffecterAvance(encId, clientId, clientNom, remaining) {
   _encMode = 'avance'; _encAvanceId = encId;
   $('enc-client-id').value = clientId;
   $('enc-client-nom').textContent = (clientNom || '—') + ' — affectation d\'une avance';
-  $('enc-methode').value = 'VIREMENT';
-  $('enc-methode').disabled = true;
-  $('enc-montant').value = (+remaining || 0).toFixed(3);
-  $('enc-montant').readOnly = true;
   $('enc-date').value = new Date().toISOString().slice(0, 10);
-  $('enc-banque').value = '';
-  $('enc-reference').value = '';
   $('enc-notes').value = '';
-  onEncMethodeChange();
+  $('enc-lignes-section').style.display = 'none';   // no new instruments — allocating existing money
+  $('enc-montant').value = (+remaining || 0).toFixed(3);
+  if ($('enc-total')) $('enc-total').textContent = (+remaining || 0).toFixed(3);
   $('enc-invoices').innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:11px">Chargement…</div>';
   openModal('m-encaisser');
   try {
@@ -306,8 +345,6 @@ async function openAffecterAvance(encId, clientId, clientNom, remaining) {
 
 async function confirmEncaisser() {
   const clientId = $('enc-client-id').value;
-  const montant = parseFloat($('enc-montant').value);
-  if (!(montant > 0)) { toast('Montant invalide', 'err'); return; }
   if (!$('enc-date').value) { toast('Date requise', 'err'); return; }
   const affectations = [];
   let allocated = 0;
@@ -315,25 +352,25 @@ async function confirmEncaisser() {
     const m = parseFloat(inp.value) || 0;
     if (m > 0) { affectations.push({ facture_id: +inp.dataset.fid, montant_affecte: m }); allocated += m; }
   });
-  if (allocated > montant + 0.001) { toast('Le total affecté dépasse le montant', 'err'); return; }
   try {
     if (_encMode === 'avance') {
       if (!affectations.length) { toast('Sélectionnez au moins une facture', 'err'); return; }
       await api(`/api/encaissements/${_encAvanceId}/affecter`, 'POST', { affectations });
       toast('Avance affectée ✓');
     } else {
-      const res = await api('/api/encaissements', 'POST', {
+      const lignes = encReadLignes();
+      if (!lignes.length) { toast('Ajoutez au moins une ligne de règlement', 'err'); return; }
+      const total = lignes.reduce((s, l) => s + l.montant, 0);
+      if (allocated > total + 0.001) { toast('Le total affecté dépasse le total reçu', 'err'); return; }
+      const res = await api('/api/encaissements/batch', 'POST', {
         client_id: clientId ? +clientId : null,
-        methode: $('enc-methode').value,
-        montant,
         date_paiement: $('enc-date').value,
-        banque: $('enc-banque').value || null,
-        reference: $('enc-reference').value || null,
         notes: $('enc-notes').value || null,
+        lignes,
         affectations,
       });
       const av = +res.montant_avance || 0;
-      toast(`Encaissement ${res.numero} enregistré ✓${av > 0.001 ? ` · avance ${av.toFixed(3)} TND` : ''}`);
+      toast(`Règlement enregistré (${(res.numeros||[]).length} ligne(s)) ✓${av > 0.001 ? ` · avance ${av.toFixed(3)} TND` : ''}`);
     }
     closeModal('m-encaisser');
     if (window.pageLoaders?.['creances']) loadCreances();
