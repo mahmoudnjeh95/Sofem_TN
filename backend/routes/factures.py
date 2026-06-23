@@ -15,6 +15,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, log_activity
+from routes.authz import check_approval_authority
 from auth import require_roles_decorator, get_current_user
 from routes.settings import get_all_settings
 from routes.facture import get_of_data
@@ -258,9 +259,12 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     statut = (data.get("statut") or "").upper()
     if statut not in VALID_STATUTS:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(sorted(VALID_STATUTS))}")
-    fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    fac = q(db, "SELECT numero, statut, montant_ttc FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
+    # Value-level authorization: validating/issuing above the role's ceiling needs a manager.
+    if statut in ("ENVOYEE", "PAYEE"):
+        check_approval_authority(db, user, "FACTURE", fac.get("montant_ttc"))
     exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (statut, facture_id))
     log_activity(

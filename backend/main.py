@@ -57,6 +57,7 @@ from routes.dossier      import router as dossier_router
 from routes.tresorerie   import router as tresorerie_router
 from routes.encaissements import router as encaissements_router
 from routes.echeanciers   import router as echeanciers_router
+from routes.authz         import router as authz_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -402,6 +403,21 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_ech_lignes_statut ON echeancier_lignes(statut)",
         "CREATE INDEX IF NOT EXISTS idx_ech_factures_ech ON echeancier_factures(echeancier_id)",
         "CREATE INDEX IF NOT EXISTS idx_ech_factures_fac ON echeancier_factures(facture_id)",
+        # ── Approval limits (value-level authorization) ──
+        # Max amount a role may approve per document type. No row / NULL = unlimited.
+        # Enforced by routes.authz.check_approval_authority on approval actions.
+        # societe_id is forward-compat for future multi-company scoping.
+        """CREATE TABLE IF NOT EXISTS approval_limits (
+            id SERIAL PRIMARY KEY,
+            societe_id INTEGER,
+            role VARCHAR(40) NOT NULL,
+            document_type VARCHAR(30) NOT NULL,
+            max_amount NUMERIC(15,3),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (role, document_type)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_approval_limits_role ON approval_limits(role)",
     ]
     for sql in migrations:
         try:
@@ -486,6 +502,7 @@ app.include_router(dossier_router)
 app.include_router(tresorerie_router)
 app.include_router(encaissements_router)
 app.include_router(echeanciers_router)
+app.include_router(authz_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")
