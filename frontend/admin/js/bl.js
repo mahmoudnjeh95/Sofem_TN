@@ -67,6 +67,7 @@ function _initBlDT() {
               onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ ${isPartiel ? 'Compléter' : 'Livrer'}</button>` : ''}
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
               onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+            <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique des modifications">📜</button>
           </div>`;
         }
       },

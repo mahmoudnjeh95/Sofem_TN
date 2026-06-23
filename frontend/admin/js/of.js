@@ -116,6 +116,10 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
     <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:8px"
       onclick="openTracePanel('OF',${of.id},'${ofNumeroSafe}')"
       title="Traçabilité documents liés">🔗</button>
+
+    <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:8px"
+      onclick="openChangeLog('OF',${of.id},'${ofNumeroSafe}')"
+      title="Historique des modifications">📜</button>
   `;
 }
 

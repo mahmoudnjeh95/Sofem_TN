@@ -280,6 +280,7 @@ function renderDevisTable(rows) {
             </select>
             <button class="btn" style="padding:4px 9px;font-size:10px" onclick="convertDevis(${d.id},'${d.numero}')" title="Convertir en commande">➡ Commande</button>`
           : '<span style="font-size:9px;color:var(--muted)">→ commande créée</span>'}
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="openChangeLog('DEVIS',${d.id},'${d.numero}')" title="Historique des modifications">📜</button>
         <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteDevis(${d.id},'${d.numero}')" title="Supprimer">🗑</button>
       </td>
     </tr>`).join('')}</tbody></table>`;

@@ -446,6 +446,7 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
     log_activity(db, action="DEVIS_STATUT", entity_type="DEVIS", entity_id=devis_id,
                  entity_numero=d["numero"], user_id=uid, user_nom=unom, user_role=urole,
                  ip_address=request.client.host if request.client else None,
+                 old_value={"statut": d["statut"]}, new_value={"statut": statut},
                  changes_summary=f"Statut: {d['statut']} → {statut}")
     return {"ok": True, "statut": statut}
 
