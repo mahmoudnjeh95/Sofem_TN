@@ -505,6 +505,8 @@ def _run_column_migrations():
         # ── MRP inputs: reorder point / qty on materials (idempotent) ──
         "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS reorder_point DECIMAL(12,2) NOT NULL DEFAULT 0",
         "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS reorder_qty DECIMAL(12,2) NOT NULL DEFAULT 0",
+        # MRP→DA: optional intended supplier captured when a DA is generated from MRP
+        "ALTER TABLE demandes_achat ADD COLUMN IF NOT EXISTS fournisseur_id INTEGER REFERENCES fournisseurs(id) ON DELETE SET NULL",
         # ── Idempotent backfill (safe to run on every startup) ──
         """INSERT INTO warehouses (code, nom, is_default)
            SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE

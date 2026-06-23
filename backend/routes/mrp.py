@@ -13,12 +13,15 @@ material (already exploded per OF); supply = open purchase-order lines.
 """
 import logging
 import math
-from fastapi import APIRouter, Depends
-from database import get_db, q, serialize
-from auth import require_any_role
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException
+from database import get_db, q, serialize, temp_numero, finalize_number, log_activity
+from auth import require_any_role, require_roles_decorator, get_current_user
 
 logger = logging.getLogger("sofem-mrp")
 router = APIRouter(prefix="/api/mrp", tags=["mrp"])
+
+DA_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]
 
 EPS = 0.001
 _OF_DONE = ("TERMINE", "TERMINEE", "ANNULE", "ANNULEE", "CANCELLED", "COMPLETED", "LIVRE")
@@ -73,3 +76,50 @@ def run(include_ok: bool = False, db=Depends(get_db)):
         "nb_suggestions": len(suggestions),
         "total_materials": len(plan),
     }
+
+
+def _create_da(db, user, materiau_id, quantite, fournisseur_id=None, notes=None):
+    """Create one demande d'achat from an MRP suggestion (1 DA = 1 material)."""
+    mat = q(db, "SELECT nom, unite FROM materiaux WHERE id=%s", (materiau_id,), fetch_one=True)
+    if not mat:
+        raise HTTPException(404, f"Matériau {materiau_id} introuvable")
+    try:
+        qty = round(float(quantite or 0), 3)
+    except (TypeError, ValueError):
+        qty = 0
+    if qty <= 0:
+        raise HTTPException(400, "Quantité invalide")
+    tmp = temp_numero("DA", db)
+    row = q(db, """
+        INSERT INTO demandes_achat
+          (numero, materiau_id, fournisseur_id, description, objet, quantite, unite, urgence, notes, demandeur_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+    """, (tmp, materiau_id, fournisseur_id, mat.get("nom"), "Réapprovisionnement (MRP)",
+          qty, mat.get("unite"), "NORMALE", notes or "Généré depuis le calcul MRP",
+          user.get("id")), fetch_one=True)
+    da_id = row["id"]
+    numero = finalize_number(db, "demandes_achat", "numero", da_id, "DA", datetime.now().year)
+    log_activity(db, "CREATE", "DA", da_id, numero, user.get("id"),
+                 f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 changes_summary=f"DA {numero} créée (MRP) — {mat.get('nom')} ×{qty}")
+    return {"id": da_id, "numero": numero, "materiau_id": materiau_id, "quantite": qty}
+
+
+@router.post("/create-da", dependencies=[Depends(require_roles_decorator(DA_ROLES))], status_code=201)
+def create_da_from_suggestion(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Turn a single MRP suggestion into a demande d'achat."""
+    return _create_da(db, user, data.get("materiau_id"), data.get("quantite"),
+                      data.get("fournisseur_id") or None, data.get("notes"))
+
+
+@router.post("/create-da-bulk", dependencies=[Depends(require_roles_decorator(DA_ROLES))], status_code=201)
+def create_da_bulk(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Create a DA for each line (used by 'créer toutes les DA')."""
+    created = []
+    for l in (data.get("lines") or []):
+        try:
+            created.append(_create_da(db, user, l.get("materiau_id"), l.get("quantite"),
+                                      l.get("fournisseur_id") or None, l.get("notes")))
+        except HTTPException as e:
+            logger.warning(f"MRP bulk DA skipped materiau {l.get('materiau_id')}: {e.detail}")
+    return {"created": len(created), "das": created}
