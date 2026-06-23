@@ -62,6 +62,7 @@ from routes.approvals     import router as approvals_router
 from routes.warehouses    import router as warehouses_router
 from routes.atp           import router as atp_router
 from routes.mrp           import router as mrp_router
+from routes.pricing       import router as pricing_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -518,6 +519,30 @@ def _run_column_migrations():
            JOIN bins b ON b.warehouse_id = w.id AND b.code = 'DEFAUT'
            WHERE COALESCE(m.stock_actuel, 0) <> 0
              AND NOT EXISTS (SELECT 1 FROM stock_quants q WHERE q.materiau_id = m.id)""",
+        # ── Pricing procedure: condition records (variant-ready via variant_key) ──
+        # Line price = base, then cascading conditions REMISE_VOLUME → REMISE_CLIENT
+        # → MAJORATION. Scope NULLs are wildcards; most specific match wins per type.
+        """CREATE TABLE IF NOT EXISTS price_conditions (
+            id SERIAL PRIMARY KEY,
+            societe_id INTEGER,
+            condition_type VARCHAR(20) NOT NULL,
+            client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+            produit_id INTEGER,
+            materiau_id INTEGER,
+            variant_key VARCHAR(120),
+            min_qty DECIMAL(14,3) NOT NULL DEFAULT 0,
+            value_type VARCHAR(10) NOT NULL DEFAULT 'PERCENT',
+            value DECIMAL(14,3) NOT NULL DEFAULT 0,
+            devise VARCHAR(10) DEFAULT 'TND',
+            valid_from DATE, valid_to DATE,
+            actif BOOLEAN NOT NULL DEFAULT TRUE,
+            notes VARCHAR(200),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_pricecond_type ON price_conditions(condition_type)",
+        "CREATE INDEX IF NOT EXISTS idx_pricecond_client ON price_conditions(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pricecond_produit ON price_conditions(produit_id)",
     ]
     for sql in migrations:
         try:
@@ -607,6 +632,7 @@ app.include_router(approvals_router)
 app.include_router(warehouses_router)
 app.include_router(atp_router)
 app.include_router(mrp_router)
+app.include_router(pricing_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

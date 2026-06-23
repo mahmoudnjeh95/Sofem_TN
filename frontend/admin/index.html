@@ -56,6 +56,7 @@
   <div class="nav-group">
     <div class="nav-lbl">Ventes</div>
     <div class="nav-item" data-p="devis">📄 Devis</div>
+    <div class="nav-item" data-p="pricing">💲 Tarification</div>
     <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
     <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
     <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
@@ -852,6 +853,15 @@
       <div id="tva-achats" class="mt"></div>
     </div>
   </div>
+</div>
+
+<!-- TARIFICATION -->
+<div class="page" id="page-pricing">
+  <div class="ph">
+    <div><div class="ph-title">TARIFI<span>CATION</span></div><div class="ph-sub">// CONDITIONS DE PRIX & SIMULATEUR</div></div>
+    <button class="btn btn-ghost" onclick="loadPricing()">↺ Actualiser</button>
+  </div>
+  <div id="pricing-body" style="margin-top:12px"></div>
 </div>
 
 <!-- MRP / PLANIFICATION DES BESOINS -->
@@ -2521,6 +2531,41 @@
   </div>
 </div>
 
+<!-- TARIFICATION — CONDITION RECORD -->
+<div class="overlay" id="m-pricecond">
+  <div class="modal" style="max-width:520px;width:96vw">
+    <div class="modal-h"><div class="modal-title">💲 NOUVELLE CONDITION TARIFAIRE</div><button class="x" onclick="closeModal('m-pricecond')">✕</button></div>
+    <div class="modal-b">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="fg" style="margin:0"><label>Type *</label>
+          <select id="pc-type">
+            <option value="BASE">Prix de base</option>
+            <option value="REMISE_VOLUME">Remise volume</option>
+            <option value="REMISE_CLIENT" selected>Remise client</option>
+            <option value="MAJORATION">Majoration</option>
+          </select>
+        </div>
+        <div class="fg" style="margin:0"><label>Valeur *</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" id="pc-value" step="0.001" style="flex:1">
+            <select id="pc-valtype" style="width:90px"><option value="PERCENT">%</option><option value="AMOUNT">TND</option></select>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Client ID (vide = tous)</label><input type="number" id="pc-client"></div>
+        <div class="fg" style="margin:0"><label>Qté min (volume)</label><input type="number" id="pc-minqty" step="0.001" value="0"></div>
+        <div class="fg" style="margin:0"><label>Produit ID (opt.)</label><input type="number" id="pc-prod"></div>
+        <div class="fg" style="margin:0"><label>Matériau ID (opt.)</label><input type="number" id="pc-mat"></div>
+        <div class="fg" style="margin:0"><label>Variante (opt.)</label><input id="pc-variant" placeholder="clé variante"></div>
+        <div class="fg" style="margin:0"><label>Note</label><input id="pc-notes"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-pricecond')">Annuler</button>
+      <button class="btn" onclick="savePriceCondition()">✓ Créer</button>
+    </div>
+  </div>
+</div>
+
 <!-- STOCK — TRANSFERT / AFFECTATION LOT (quant model) -->
 <div class="overlay" id="m-qtransfer">
   <div class="modal" style="max-width:480px;width:96vw">
@@ -3553,6 +3598,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/warehouses.js?v=1"></script>
 <script src="/admin/js/atp.js?v=1"></script>
 <script src="/admin/js/mrp.js?v=1"></script>
+<script src="/admin/js/pricing.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

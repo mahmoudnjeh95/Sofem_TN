@@ -261,7 +261,7 @@ const RBAC_CONFIG = {
   },
   FINANCE: {
     label: 'Finance',
-    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'clients', 'reports', 'analytics-*', 'approvals', 'settings']
+    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
   },
   OPERATOR: {
     label: 'Opérateur',
