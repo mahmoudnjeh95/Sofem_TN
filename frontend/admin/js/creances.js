@@ -72,6 +72,7 @@ function renderCreancesTable(clients, totals) {
       <td>
         <div class="oc-actions">
           <button class="oc-act green" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶 Encaisser</button>
+          <button class="oc-act" onclick="openEcheancier(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Plan de paiement (échéancier)">🗓 Échéancier</button>
           ${(c.niveau_relance > 0) ? `<button class="oc-act amber" onclick="openRelance(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}',${c.niveau_relance})" title="Relancer le client">📨 Relancer</button>` : ''}
           <button class="oc-act" onclick="showCreanceDetail(${c.client_id})">👁 Détail</button>
         </div>
@@ -178,6 +179,7 @@ async function showCreanceDetail(clientId) {
           <div class="sec-title">DÉTAIL — <span class="ac">${d.client?.nom || 'Client'}</span></div>
           <div>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--green)" onclick="openEncaisser(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">💶 Encaisser</button>
+            <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px" onclick="openEcheancier(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">🗓 Échéancier</button>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--accent)" onclick="openRelance(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">📨 Relancer</button>
           </div>
         </div>

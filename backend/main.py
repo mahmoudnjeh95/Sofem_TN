@@ -56,6 +56,7 @@ from routes.notifications import router as notifications_router
 from routes.dossier      import router as dossier_router
 from routes.tresorerie   import router as tresorerie_router
 from routes.encaissements import router as encaissements_router
+from routes.echeanciers   import router as echeanciers_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -353,6 +354,54 @@ def _run_column_migrations():
         "ALTER TABLE encaissements ADD COLUMN IF NOT EXISTS date_echeance DATE",
         "ALTER TABLE cheques ADD COLUMN IF NOT EXISTS date_echeance DATE",
         "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS date_echeance DATE",
+        # ── Échéanciers (client payment-installment plans) ──
+        # A plan splits a client's outstanding balance into scheduled lines, each
+        # with its own due date and instrument (mixed allowed). Lines are PLANIFIE
+        # and do NOT count toward invoices until "encaissé" — at which point a line
+        # materialises into a real encaissement (allocated FIFO across the plan's
+        # invoices), reusing the existing AR engine so tracking is identical.
+        """CREATE TABLE IF NOT EXISTS echeanciers (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            client_nom VARCHAR(255),
+            montant_total NUMERIC(15,3) NOT NULL DEFAULT 0,
+            nb_echeances INTEGER NOT NULL DEFAULT 0,
+            premiere_echeance DATE,
+            periode_mois INTEGER NOT NULL DEFAULT 1,
+            acompte NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'EN_COURS',  -- EN_COURS, SOLDE, ANNULE
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS echeancier_lignes (
+            id SERIAL PRIMARY KEY,
+            echeancier_id INTEGER NOT NULL REFERENCES echeanciers(id) ON DELETE CASCADE,
+            rang INTEGER NOT NULL DEFAULT 1,
+            date_echeance DATE NOT NULL,
+            montant NUMERIC(15,3) NOT NULL DEFAULT 0,
+            instrument VARCHAR(20) NOT NULL DEFAULT 'TRAITE',  -- TRAITE, CHEQUE, VIREMENT, ESPECES
+            reference VARCHAR(160),                            -- bank traite/chèque number (manual)
+            banque VARCHAR(255),
+            statut VARCHAR(20) NOT NULL DEFAULT 'PLANIFIE',    -- PLANIFIE, ENCAISSE, REFUSE, ANNULE
+            encaissement_id INTEGER REFERENCES encaissements(id) ON DELETE SET NULL,
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS echeancier_factures (
+            id SERIAL PRIMARY KEY,
+            echeancier_id INTEGER NOT NULL REFERENCES echeanciers(id) ON DELETE CASCADE,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_echeanciers_client ON echeanciers(client_id)",
+        "CREATE INDEX IF NOT EXISTS idx_echeanciers_statut ON echeanciers(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_ech_lignes_ech ON echeancier_lignes(echeancier_id)",
+        "CREATE INDEX IF NOT EXISTS idx_ech_lignes_statut ON echeancier_lignes(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_ech_factures_ech ON echeancier_factures(echeancier_id)",
+        "CREATE INDEX IF NOT EXISTS idx_ech_factures_fac ON echeancier_factures(facture_id)",
     ]
     for sql in migrations:
         try:
@@ -436,6 +485,7 @@ app.include_router(notifications_router)
 app.include_router(dossier_router)
 app.include_router(tresorerie_router)
 app.include_router(encaissements_router)
+app.include_router(echeanciers_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")
