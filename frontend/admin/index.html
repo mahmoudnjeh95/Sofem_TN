@@ -2472,6 +2472,15 @@
   </div>
 </div>
 
+<!-- CHANGE DOCUMENTS — per-entity audit history -->
+<div class="overlay" id="m-changelog">
+  <div class="modal" style="max-width:640px;width:96vw;max-height:88vh;overflow-y:auto">
+    <div class="modal-h"><div class="modal-title" id="changelog-title">📜 HISTORIQUE DES MODIFICATIONS</div><button class="x" onclick="closeModal('m-changelog')">✕</button></div>
+    <div class="modal-b"><div id="changelog-body"></div></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-changelog')">Fermer</button></div>
+  </div>
+</div>
+
 <!-- ÉCHÉANCIER — PLAN DE PAIEMENT (installments) -->
 <div class="overlay" id="m-echeancier">
   <div class="modal" style="max-width:860px;width:97vw;max-height:92vh;overflow-y:auto">
@@ -3477,6 +3486,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/factures.js?v=5"></script>
 <script src="/admin/js/creances.js?v=12"></script>
 <script src="/admin/js/echeanciers.js?v=1"></script>
+<script src="/admin/js/changelog.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

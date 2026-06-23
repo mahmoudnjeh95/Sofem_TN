@@ -181,6 +181,7 @@ async function showCreanceDetail(clientId) {
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--green)" onclick="openEncaisser(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">💶 Encaisser</button>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px" onclick="openEcheancier(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">🗓 Échéancier</button>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--accent)" onclick="openRelance(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">📨 Relancer</button>
+            <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px" onclick="openChangeLog('CLIENT',${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">📜 Historique</button>
           </div>
         </div>
         <div style="font-size:10px;color:var(--muted);margin:8px 0 4px">FACTURES OUVERTES</div>

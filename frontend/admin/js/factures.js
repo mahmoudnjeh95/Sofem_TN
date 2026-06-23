@@ -102,6 +102,7 @@ function facRow(f) {
             : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
         : ''}
       ${facStatutSelect(f)}
+      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openChangeLog('FACTURE',${f.id},'${f.numero}')" title="Historique des modifications">📜</button>
       <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
     </td>
   </tr>`;

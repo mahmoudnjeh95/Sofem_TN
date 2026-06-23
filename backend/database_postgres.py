@@ -594,6 +594,39 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
         logger.info(f"Activity: {action} | Entity: {entity_type}#{entity_id} | User: {user_nom}")
 
 
+def log_change(db, user: Dict, entity_type: str, entity_id: int, entity_numero: str = None,
+               before: Dict = None, after: Dict = None, action: str = "UPDATE",
+               module: str = None, request=None, reason: str = None):
+    """Change-document helper: record a field-level before/after on an UPDATE.
+
+    Thin convenience wrapper over log_activity that pulls the user identity from
+    a user dict and only keeps fields that actually changed, so the audit trail
+    captures real deltas (old → new) viewable per entity. Use from any update
+    endpoint: read the row before, mutate, then call this with both snapshots.
+    """
+    user = user or {}
+    before = before or {}
+    after = after or {}
+    # Restrict to keys present in `after` whose value actually differs.
+    changed = {k: after[k] for k in after if before.get(k) != after[k]}
+    if not changed and action == "UPDATE":
+        return  # nothing meaningful changed — don't spam the audit log
+    old_subset = {k: before.get(k) for k in changed}
+    ip = None
+    try:
+        ip = request.client.host if request and request.client else None
+    except Exception:
+        ip = None
+    log_activity(
+        db, action=action, entity_type=entity_type, entity_id=entity_id,
+        entity_numero=entity_numero, user_id=user.get("id"),
+        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip() or user.get("nom"),
+        user_role=user.get("role"), user_email=user.get("email"),
+        old_value=old_subset or None, new_value=changed or None,
+        application_module=module, reason=reason, ip_address=ip,
+    )
+
+
 def log_price_change(db, entity_type: str, entity_id: int, entity_code: str, entity_nom: str,
                     price_ancien: float, price_nouveau: float, 
                     user_id: int, user_nom: str, reason: str = None):

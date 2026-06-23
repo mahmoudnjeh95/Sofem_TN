@@ -270,6 +270,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
         user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         user_role=user.get("role"),
         ip_address=request.client.host if request.client else None,
+        old_value={"statut": fac["statut"]}, new_value={"statut": statut},
         changes_summary=f"Statut: {fac['statut']} → {statut}",
     )
     return {"ok": True, "statut": statut}
