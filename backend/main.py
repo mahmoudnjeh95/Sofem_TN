@@ -61,6 +61,7 @@ from routes.authz         import router as authz_router
 from routes.approvals     import router as approvals_router
 from routes.warehouses    import router as warehouses_router
 from routes.atp           import router as atp_router
+from routes.mrp           import router as mrp_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -499,6 +500,9 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_qmoves_materiau ON stock_quant_moves(materiau_id)",
         "CREATE INDEX IF NOT EXISTS idx_qmoves_to_lot ON stock_quant_moves(to_lot)",
         "CREATE INDEX IF NOT EXISTS idx_qmoves_from_lot ON stock_quant_moves(from_lot)",
+        # ── MRP inputs: reorder point / qty on materials (idempotent) ──
+        "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS reorder_point DECIMAL(12,2) NOT NULL DEFAULT 0",
+        "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS reorder_qty DECIMAL(12,2) NOT NULL DEFAULT 0",
         # ── Idempotent backfill (safe to run on every startup) ──
         """INSERT INTO warehouses (code, nom, is_default)
            SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE
@@ -602,6 +606,7 @@ app.include_router(authz_router)
 app.include_router(approvals_router)
 app.include_router(warehouses_router)
 app.include_router(atp_router)
+app.include_router(mrp_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

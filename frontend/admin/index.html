@@ -72,6 +72,7 @@
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Achats</div>
+    <div class="nav-item" data-p="mrp">🧮 MRP / Besoins</div>
     <div class="nav-item" data-p="da">📝 Demandes Achat</div>
     <div class="nav-item" data-p="bc">🛒 Bons Commande</div>
     <div class="nav-item" data-p="br">📥 Bons Réception</div>
@@ -851,6 +852,15 @@
       <div id="tva-achats" class="mt"></div>
     </div>
   </div>
+</div>
+
+<!-- MRP / PLANIFICATION DES BESOINS -->
+<div class="page" id="page-mrp">
+  <div class="ph">
+    <div><div class="ph-title">MRP / <span>BESOINS</span></div><div class="ph-sub">// PLANIFICATION DES BESOINS EN MATIÈRES</div></div>
+    <button class="btn btn-ghost" onclick="loadMrp()">↺ Recalculer</button>
+  </div>
+  <div id="mrp-body" style="margin-top:12px"></div>
 </div>
 
 <!-- ATP / DISPONIBILITÉ -->
@@ -3542,6 +3552,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/approvals.js?v=1"></script>
 <script src="/admin/js/warehouses.js?v=1"></script>
 <script src="/admin/js/atp.js?v=1"></script>
+<script src="/admin/js/mrp.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>
