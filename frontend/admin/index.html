@@ -87,6 +87,7 @@
     <div class="nav-item" data-p="atp">🎯 Disponibilité</div>
     <div class="nav-item" data-p="materials">🧱 Matériaux</div>
     <div class="nav-item" data-p="products">⚙️ Produits</div>
+    <div class="nav-item" data-p="variants">🧩 Variantes</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Qualité</div>
@@ -853,6 +854,15 @@
       <div id="tva-achats" class="mt"></div>
     </div>
   </div>
+</div>
+
+<!-- VARIANTES -->
+<div class="page" id="page-variants">
+  <div class="ph">
+    <div><div class="ph-title">VARI<span>ANTES</span></div><div class="ph-sub">// CONFIGURATION PRODUIT (CARACTÉRISTIQUES → VARIANTE)</div></div>
+    <button class="btn btn-ghost" onclick="loadVariants()">↺ Réinitialiser</button>
+  </div>
+  <div id="var-body" style="margin-top:12px"></div>
 </div>
 
 <!-- TARIFICATION -->
@@ -3599,6 +3609,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/atp.js?v=1"></script>
 <script src="/admin/js/mrp.js?v=1"></script>
 <script src="/admin/js/pricing.js?v=1"></script>
+<script src="/admin/js/variants.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

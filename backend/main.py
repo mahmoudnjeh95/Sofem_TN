@@ -63,6 +63,7 @@ from routes.warehouses    import router as warehouses_router
 from routes.atp           import router as atp_router
 from routes.mrp           import router as mrp_router
 from routes.pricing       import router as pricing_router
+from routes.variants      import router as variants_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -543,6 +544,34 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_pricecond_type ON price_conditions(condition_type)",
         "CREATE INDEX IF NOT EXISTS idx_pricecond_client ON price_conditions(client_id)",
         "CREATE INDEX IF NOT EXISTS idx_pricecond_produit ON price_conditions(produit_id)",
+        # ── Variant configuration: characteristics + values (options) ──
+        # A configurable product has characteristics (e.g. COULEUR), each with values
+        # (ROUGE…). A configuration → a variant_key (ties to pricing) + a price delta
+        # + optional extra BOM components (ties to MRP). Additive.
+        "ALTER TABLE produits ADD COLUMN IF NOT EXISTS is_configurable BOOLEAN NOT NULL DEFAULT FALSE",
+        """CREATE TABLE IF NOT EXISTS product_characteristics (
+            id SERIAL PRIMARY KEY,
+            produit_id INTEGER NOT NULL,
+            code VARCHAR(40) NOT NULL,
+            label VARCHAR(120),
+            sequence INTEGER NOT NULL DEFAULT 0,
+            required BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (produit_id, code)
+        )""",
+        """CREATE TABLE IF NOT EXISTS characteristic_values (
+            id SERIAL PRIMARY KEY,
+            characteristic_id INTEGER NOT NULL REFERENCES product_characteristics(id) ON DELETE CASCADE,
+            value VARCHAR(80) NOT NULL,
+            label VARCHAR(120),
+            price_delta DECIMAL(14,3) NOT NULL DEFAULT 0,
+            materiau_id INTEGER,
+            materiau_qty DECIMAL(14,3) NOT NULL DEFAULT 0,
+            sequence INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_pchar_produit ON product_characteristics(produit_id)",
+        "CREATE INDEX IF NOT EXISTS idx_cval_char ON characteristic_values(characteristic_id)",
     ]
     for sql in migrations:
         try:
@@ -633,6 +662,7 @@ app.include_router(warehouses_router)
 app.include_router(atp_router)
 app.include_router(mrp_router)
 app.include_router(pricing_router)
+app.include_router(variants_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

@@ -253,7 +253,7 @@ const RBAC_CONFIG = {
   },
   WAREHOUSE_MANAGER: {
     label: 'Chef Magasin',
-    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl']
+    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl']
   },
   QUALITY_MANAGER: {
     label: 'Chef Qualité',
