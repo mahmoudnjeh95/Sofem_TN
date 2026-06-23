@@ -135,6 +135,14 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
         is_transient_ssl = 'ssl connection has been closed unexpectedly' in msg or 'connection already closed' in msg
         logger.error(f"❌ Query error: {e}")
         if not is_transient_ssl or connection_pool is None:
+            # A failed SELECT aborts the transaction in PostgreSQL. Roll it back so
+            # this connection isn't returned to the pool poisoned (otherwise the
+            # NEXT request fails with InFailedSqlTransaction). Mirrors exe().
+            if db and not db.closed:
+                try:
+                    db.rollback()
+                except (psycopg2.InterfaceError, psycopg2.OperationalError):
+                    pass
             raise
 
         logger.warning("⚠️ Retrying query once with a fresh pooled connection")
