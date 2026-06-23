@@ -482,6 +482,22 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_quants_materiau ON stock_quants(materiau_id)",
         "CREATE INDEX IF NOT EXISTS idx_quants_wh ON stock_quants(warehouse_id)",
         "CREATE INDEX IF NOT EXISTS idx_quants_bin ON stock_quants(bin_id)",
+        # ── Quant ledger: lot-aware relocations (total-neutral) for traceability ──
+        """CREATE TABLE IF NOT EXISTS stock_quant_moves (
+            id BIGSERIAL PRIMARY KEY,
+            materiau_id BIGINT NOT NULL REFERENCES materiaux(id) ON DELETE CASCADE,
+            type VARCHAR(20) NOT NULL DEFAULT 'TRANSFER',
+            from_warehouse_id INTEGER, from_bin_id INTEGER, from_lot VARCHAR(100), from_serial VARCHAR(100),
+            to_warehouse_id INTEGER, to_bin_id INTEGER, to_lot VARCHAR(100), to_serial VARCHAR(100),
+            quantity DECIMAL(14,3) NOT NULL,
+            unit_cost DECIMAL(14,3),
+            reference VARCHAR(120),
+            user_id INTEGER, user_nom VARCHAR(160),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_qmoves_materiau ON stock_quant_moves(materiau_id)",
+        "CREATE INDEX IF NOT EXISTS idx_qmoves_to_lot ON stock_quant_moves(to_lot)",
+        "CREATE INDEX IF NOT EXISTS idx_qmoves_from_lot ON stock_quant_moves(from_lot)",
         # ── Idempotent backfill (safe to run on every startup) ──
         """INSERT INTO warehouses (code, nom, is_default)
            SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE

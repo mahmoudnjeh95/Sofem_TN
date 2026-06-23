@@ -2501,6 +2501,28 @@
   </div>
 </div>
 
+<!-- STOCK — TRANSFERT / AFFECTATION LOT (quant model) -->
+<div class="overlay" id="m-qtransfer">
+  <div class="modal" style="max-width:480px;width:96vw">
+    <div class="modal-h"><div class="modal-title">↔ TRANSFÉRER / AFFECTER LOT</div><button class="x" onclick="closeModal('m-qtransfer')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="qt-quant-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.7rem;font-size:12px">
+        <b id="qt-mat">—</b> · disponible <b id="qt-avail">0</b>
+      </div>
+      <div class="fg"><label>Quantité à déplacer *</label><input type="number" id="qt-qty" min="0" step="0.001"></div>
+      <div class="fg"><label>Entrepôt destination *</label><select id="qt-wh" onchange="qtLoadBins()"></select></div>
+      <div class="fg"><label>Emplacement destination</label><select id="qt-bin"></select></div>
+      <div class="fg"><label>Lot / série (vide = conserver l'actuel)</label><input id="qt-lot" placeholder="N° lot"></div>
+      <div class="fg"><label>Référence</label><input id="qt-ref" placeholder="Bon de transfert, motif…"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-qtransfer')">Annuler</button>
+      <button class="btn" onclick="confirmQuantTransfer()">↔ Transférer</button>
+    </div>
+  </div>
+</div>
+
 <!-- ÉCHÉANCIER — PLAN DE PAIEMENT (installments) -->
 <div class="overlay" id="m-echeancier">
   <div class="modal" style="max-width:860px;width:97vw;max-height:92vh;overflow-y:auto">

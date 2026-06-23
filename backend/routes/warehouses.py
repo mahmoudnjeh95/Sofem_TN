@@ -95,6 +95,104 @@ def stock_by_material(materiau_id: int, db=Depends(get_db)):
     return {"quants": rows, "total": total}
 
 
+EPS = 0.001
+
+
+@router.post("/quants/transfer", dependencies=[Depends(require_any_role)], status_code=201)
+def transfer_quant(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Move quantity from one quant to another location/lot (total-neutral relocation).
+
+    Reassigning a lot/serial = a transfer whose destination carries the new lot. The
+    overall on-hand (materiaux.stock_actuel) is unchanged, so this never conflicts
+    with the existing receipt/consumption flows — it only redistributes the breakdown.
+    """
+    src = q(db, "SELECT * FROM stock_quants WHERE id=%s", (data.get("quant_id"),), fetch_one=True)
+    if not src:
+        raise HTTPException(404, "Quant source introuvable")
+    try:
+        qty = round(float(data.get("quantity") or 0), 3)
+    except (TypeError, ValueError):
+        qty = 0
+    if qty <= 0:
+        raise HTTPException(400, "Quantité invalide")
+    if qty > float(src["quantity"]) + EPS:
+        raise HTTPException(400, f"Quantité demandée ({qty}) > disponible ({src['quantity']})")
+
+    to_wh = data.get("to_warehouse_id") or src["warehouse_id"]
+    to_bin = data.get("to_bin_id") if data.get("to_bin_id") not in ("", None) else None
+    to_lot = (data.get("to_lot") or "").strip() or src.get("lot_number")
+    to_serial = src.get("serial_number")
+    if not q(db, "SELECT 1 FROM warehouses WHERE id=%s", (to_wh,), fetch_one=True):
+        raise HTTPException(404, "Entrepôt destination introuvable")
+    if to_bin and not q(db, "SELECT 1 FROM bins WHERE id=%s AND warehouse_id=%s", (to_bin, to_wh), fetch_one=True):
+        raise HTTPException(400, "Emplacement destination invalide pour cet entrepôt")
+
+    # Decrement source
+    exe(db, "UPDATE stock_quants SET quantity = quantity - %s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+        (qty, src["id"]))
+    # Upsert destination (IS NOT DISTINCT FROM matches NULL bin/lot/serial correctly)
+    dest = q(db, """SELECT id FROM stock_quants
+                    WHERE materiau_id=%s AND warehouse_id=%s
+                      AND bin_id IS NOT DISTINCT FROM %s
+                      AND lot_number IS NOT DISTINCT FROM %s
+                      AND serial_number IS NOT DISTINCT FROM %s""",
+             (src["materiau_id"], to_wh, to_bin, to_lot, to_serial), fetch_one=True)
+    if dest:
+        exe(db, "UPDATE stock_quants SET quantity = quantity + %s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (qty, dest["id"]))
+    else:
+        exe(db, """INSERT INTO stock_quants (materiau_id, warehouse_id, bin_id, lot_number,
+                       serial_number, quantity, unit_cost) VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+            (src["materiau_id"], to_wh, to_bin, to_lot, to_serial, qty, src["unit_cost"]))
+
+    move_type = "ASSIGN" if (to_lot and to_lot != src.get("lot_number")) else "TRANSFER"
+    exe(db, """INSERT INTO stock_quant_moves (materiau_id, type, from_warehouse_id, from_bin_id,
+                   from_lot, from_serial, to_warehouse_id, to_bin_id, to_lot, to_serial,
+                   quantity, unit_cost, reference, user_id, user_nom)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (src["materiau_id"], move_type, src["warehouse_id"], src["bin_id"], src.get("lot_number"),
+         src.get("serial_number"), to_wh, to_bin, to_lot, to_serial, qty, src["unit_cost"],
+         (data.get("reference") or "").strip() or None, user.get("id"),
+         f"{user.get('prenom','')} {user.get('nom','')}".strip()))
+    # Clean up emptied source quant
+    exe(db, "DELETE FROM stock_quants WHERE id=%s AND quantity <= %s", (src["id"], EPS))
+    return {"ok": True, "type": move_type, "quantity": qty}
+
+
+@router.get("/lots/trace", dependencies=[Depends(require_any_role)])
+def trace_lot(lot: str, db=Depends(get_db)):
+    """Where a lot currently sits + its relocation history (batch traceability)."""
+    lot = (lot or "").strip()
+    if not lot:
+        raise HTTPException(400, "Numéro de lot requis")
+    quants = _list(q(db, """
+        SELECT q.quantity, q.unit_cost, q.expires_at, m.code AS materiau_code, m.nom AS materiau_nom,
+               w.code AS warehouse_code, b.code AS bin_code, b.zone AS bin_zone
+        FROM stock_quants q
+        JOIN materiaux m ON m.id = q.materiau_id
+        JOIN warehouses w ON w.id = q.warehouse_id
+        LEFT JOIN bins b ON b.id = q.bin_id
+        WHERE q.lot_number = %s AND q.quantity <> 0
+        ORDER BY w.code, b.code
+    """, (lot,)))
+    moves = _list(q(db, """
+        SELECT mv.type, mv.quantity, mv.created_at, mv.user_nom, mv.reference,
+               m.code AS materiau_code,
+               fw.code AS from_wh, fb.code AS from_bin, mv.from_lot,
+               tw.code AS to_wh, tb.code AS to_bin, mv.to_lot
+        FROM stock_quant_moves mv
+        JOIN materiaux m ON m.id = mv.materiau_id
+        LEFT JOIN warehouses fw ON fw.id = mv.from_warehouse_id
+        LEFT JOIN bins fb ON fb.id = mv.from_bin_id
+        LEFT JOIN warehouses tw ON tw.id = mv.to_warehouse_id
+        LEFT JOIN bins tb ON tb.id = mv.to_bin_id
+        WHERE mv.to_lot = %s OR mv.from_lot = %s
+        ORDER BY mv.created_at DESC
+    """, (lot, lot)))
+    total = round(sum(float(r.get("quantity") or 0) for r in quants), 3)
+    return {"lot": lot, "total_on_hand": total, "quants": quants, "moves": moves}
+
+
 @router.get("/stock/overview", dependencies=[Depends(require_any_role)])
 def stock_overview(warehouse_id: int = None, db=Depends(get_db)):
     """All on-hand quants joined with material + location names (warehouse view)."""
