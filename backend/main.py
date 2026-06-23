@@ -58,6 +58,7 @@ from routes.tresorerie   import router as tresorerie_router
 from routes.encaissements import router as encaissements_router
 from routes.echeanciers   import router as echeanciers_router
 from routes.authz         import router as authz_router
+from routes.approvals     import router as approvals_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -418,6 +419,27 @@ def _run_column_migrations():
             UNIQUE (role, document_type)
         )""",
         "CREATE INDEX IF NOT EXISTS idx_approval_limits_role ON approval_limits(role)",
+        # ── Approval workflow (park → approve) ──
+        # When an action exceeds a role's ceiling (approval_limits) it is parked
+        # here as PENDING instead of being hard-blocked; a manager approves/rejects.
+        # An APPROVED request authorises the original action once (then CONSUMED).
+        """CREATE TABLE IF NOT EXISTS approval_requests (
+            id SERIAL PRIMARY KEY,
+            societe_id INTEGER,
+            document_type VARCHAR(30) NOT NULL,
+            document_id INTEGER NOT NULL,
+            document_numero VARCHAR(50),
+            action VARCHAR(60) NOT NULL DEFAULT 'VALIDATE',
+            amount NUMERIC(15,3),
+            statut VARCHAR(20) NOT NULL DEFAULT 'PENDING',  -- PENDING, APPROVED, REJECTED, CONSUMED
+            requested_by INTEGER, requested_by_nom VARCHAR(160), requested_role VARCHAR(40),
+            decided_by INTEGER, decided_by_nom VARCHAR(160), decided_at TIMESTAMP,
+            motif TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_approval_req_statut ON approval_requests(statut)",
+        "CREATE INDEX IF NOT EXISTS idx_approval_req_doc ON approval_requests(document_type, document_id)",
     ]
     for sql in migrations:
         try:
@@ -503,6 +525,7 @@ app.include_router(tresorerie_router)
 app.include_router(encaissements_router)
 app.include_router(echeanciers_router)
 app.include_router(authz_router)
+app.include_router(approvals_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

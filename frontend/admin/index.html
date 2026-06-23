@@ -51,6 +51,7 @@
     <div class="nav-item" data-p="operator-dashboard">👤 Mon Espace</div>
     <div class="nav-item" data-p="monitor">📡 Monitoring</div>
     <div class="nav-item" data-p="calendar">📅 Calendrier</div>
+    <div class="nav-item" data-p="approvals">✅ Approbations <span id="appr-nav-badge" style="display:none;background:var(--red);color:#fff;border-radius:9px;padding:0 6px;font-size:9px;margin-left:4px"></span></div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Ventes</div>
@@ -848,6 +849,15 @@
       <div id="tva-achats" class="mt"></div>
     </div>
   </div>
+</div>
+
+<!-- APPROBATIONS -->
+<div class="page" id="page-approvals">
+  <div class="ph">
+    <div><div class="ph-title">APPRO<span>BATIONS</span></div><div class="ph-sub">// DEMANDES D'APPROBATION (DÉPASSEMENT DE PLAFOND)</div></div>
+    <button class="btn btn-ghost" onclick="loadApprovals()">↺ Actualiser</button>
+  </div>
+  <div id="appr-body" style="margin-top:12px"></div>
 </div>
 
 <!-- CRÉANCES CLIENTS -->
@@ -3487,6 +3497,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/creances.js?v=12"></script>
 <script src="/admin/js/echeanciers.js?v=1"></script>
 <script src="/admin/js/changelog.js?v=1"></script>
+<script src="/admin/js/approvals.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

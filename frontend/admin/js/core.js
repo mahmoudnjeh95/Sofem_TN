@@ -261,7 +261,7 @@ const RBAC_CONFIG = {
   },
   FINANCE: {
     label: 'Finance',
-    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'clients', 'reports', 'analytics-*', 'settings']
+    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'clients', 'reports', 'analytics-*', 'approvals', 'settings']
   },
   OPERATOR: {
     label: 'Opérateur',
@@ -270,7 +270,7 @@ const RBAC_CONFIG = {
   ,
   SUPERVISOR: {
     label: 'Superviseur',
-    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'bl', 'inventory', 'materials', 'qualite', 'nc']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'bl', 'inventory', 'materials', 'qualite', 'nc', 'approvals']
   }
 };
 

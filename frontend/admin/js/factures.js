@@ -146,7 +146,12 @@ async function setFactureStatut(id, statut) {
     toast('Statut mis à jour ✓');
     loadFactures();
   } catch (e) {
-    toast('Erreur: ' + e.message, 'err');
+    // 409 = parked for approval (over the role's value-level ceiling)
+    if (/approbation/i.test(e.message)) {
+      toast('🔒 ' + e.message, 'ok', 6000);
+    } else {
+      toast('Erreur: ' + e.message, 'err');
+    }
     loadFactures();
   }
 }
