@@ -60,6 +60,7 @@ from routes.echeanciers   import router as echeanciers_router
 from routes.authz         import router as authz_router
 from routes.approvals     import router as approvals_router
 from routes.warehouses    import router as warehouses_router
+from routes.atp           import router as atp_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -600,6 +601,7 @@ app.include_router(echeanciers_router)
 app.include_router(authz_router)
 app.include_router(approvals_router)
 app.include_router(warehouses_router)
+app.include_router(atp_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")
