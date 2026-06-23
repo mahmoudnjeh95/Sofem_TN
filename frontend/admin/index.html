@@ -2541,6 +2541,35 @@
   </div>
 </div>
 
+<!-- VARIANTE — VALEUR DE CARACTÉRISTIQUE -->
+<div class="overlay" id="m-charval">
+  <div class="modal" style="max-width:460px;width:96vw">
+    <div class="modal-h"><div class="modal-title">＋ VALEUR DE CARACTÉRISTIQUE</div><button class="x" onclick="closeModal('m-charval')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="cv-char-id">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="fg" style="margin:0"><label>Valeur *</label><input id="cv-value" placeholder="ex: ROUGE"></div>
+        <div class="fg" style="margin:0"><label>Libellé</label><input id="cv-label" placeholder="ex: Rouge"></div>
+        <div class="fg" style="margin:0"><label>Delta prix</label><input type="number" id="cv-delta" step="0.001" value="0"></div>
+        <div class="fg" style="margin:0"><label>Qté matériau extra</label><input type="number" id="cv-matqty" step="0.001" value="0"></div>
+      </div>
+      <div class="fg" style="margin-top:8px"><label>Matériau extra (optionnel)</label>
+        <div style="position:relative">
+          <input type="hidden" id="cv-mat">
+          <input type="text" id="cv-mat-q" autocomplete="off" placeholder="Rechercher matériau…"
+            oninput="pickerInput('materiau','cv-mat',this)" onfocus="pickerInput('materiau','cv-mat',this)"
+            onblur="setTimeout(function(){pickerClose('cv-mat')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+          <div id="cv-mat-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-charval')">Annuler</button>
+      <button class="btn" onclick="saveCharVal()">✓ Ajouter</button>
+    </div>
+  </div>
+</div>
+
 <!-- TARIFICATION — CONDITION RECORD -->
 <div class="overlay" id="m-pricecond">
   <div class="modal" style="max-width:520px;width:96vw">
@@ -2561,10 +2590,34 @@
             <select id="pc-valtype" style="width:90px"><option value="PERCENT">%</option><option value="AMOUNT">TND</option></select>
           </div>
         </div>
-        <div class="fg" style="margin:0"><label>Client ID (vide = tous)</label><input type="number" id="pc-client"></div>
+        <div class="fg" style="margin:0"><label>Client (vide = tous)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-client">
+            <input type="text" id="pc-client-q" autocomplete="off" placeholder="Rechercher client…"
+              oninput="pickerInput('client','pc-client',this)" onfocus="pickerInput('client','pc-client',this)"
+              onblur="setTimeout(function(){pickerClose('pc-client')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-client-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
         <div class="fg" style="margin:0"><label>Qté min (volume)</label><input type="number" id="pc-minqty" step="0.001" value="0"></div>
-        <div class="fg" style="margin:0"><label>Produit ID (opt.)</label><input type="number" id="pc-prod"></div>
-        <div class="fg" style="margin:0"><label>Matériau ID (opt.)</label><input type="number" id="pc-mat"></div>
+        <div class="fg" style="margin:0"><label>Produit (opt.)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-prod">
+            <input type="text" id="pc-prod-q" autocomplete="off" placeholder="Rechercher produit…"
+              oninput="pickerInput('produit','pc-prod',this)" onfocus="pickerInput('produit','pc-prod',this)"
+              onblur="setTimeout(function(){pickerClose('pc-prod')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-prod-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Matériau (opt.)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-mat">
+            <input type="text" id="pc-mat-q" autocomplete="off" placeholder="Rechercher matériau…"
+              oninput="pickerInput('materiau','pc-mat',this)" onfocus="pickerInput('materiau','pc-mat',this)"
+              onblur="setTimeout(function(){pickerClose('pc-mat')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-mat-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
         <div class="fg" style="margin:0"><label>Variante (opt.)</label><input id="pc-variant" placeholder="clé variante"></div>
         <div class="fg" style="margin:0"><label>Note</label><input id="pc-notes"></div>
       </div>
@@ -3576,6 +3629,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
 <script src="/admin/js/core.js?v=34"></script>
+<script src="/admin/js/pickers.js?v=1"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
 <script src="/admin/js/phase1-enhancements.js?v=32"></script>
@@ -3608,8 +3662,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/warehouses.js?v=1"></script>
 <script src="/admin/js/atp.js?v=1"></script>
 <script src="/admin/js/mrp.js?v=1"></script>
-<script src="/admin/js/pricing.js?v=1"></script>
-<script src="/admin/js/variants.js?v=1"></script>
+<script src="/admin/js/pricing.js?v=2"></script>
+<script src="/admin/js/variants.js?v=2"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>

@@ -34,8 +34,8 @@ async function loadPricing() {
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end">
           <div class="fg" style="margin:0"><label>Prix de base (HT)</label><input type="number" id="pc-sim-base" step="0.001" style="${inp};width:100%" value="100"></div>
           <div class="fg" style="margin:0"><label>Quantité</label><input type="number" id="pc-sim-qty" step="0.001" style="${inp};width:100%" value="1"></div>
-          <div class="fg" style="margin:0"><label>Client ID (opt.)</label><input type="number" id="pc-sim-client" style="${inp};width:100%"></div>
-          <div class="fg" style="margin:0"><label>Produit ID (opt.)</label><input type="number" id="pc-sim-prod" style="${inp};width:100%"></div>
+          <div class="fg" style="margin:0"><label>Client (opt.)</label>${entityPickerHTML('client', 'pc-sim-client', { placeholder: 'Rechercher client…' })}</div>
+          <div class="fg" style="margin:0"><label>Produit (opt.)</label>${entityPickerHTML('produit', 'pc-sim-prod', { placeholder: 'Rechercher produit…' })}</div>
         </div>
         <div style="margin-top:.6rem;display:flex;gap:8px;align-items:center">
           <button class="btn" onclick="simulatePrice()">Calculer</button>
@@ -75,7 +75,8 @@ async function simulatePrice() {
 
 function openPriceCondition() {
   $('pc-type').value = 'REMISE_CLIENT';
-  ['pc-client', 'pc-prod', 'pc-mat', 'pc-variant', 'pc-notes'].forEach(id => $(id).value = '');
+  ['pc-client', 'pc-prod', 'pc-mat'].forEach(pickerReset);
+  ['pc-variant', 'pc-notes'].forEach(id => $(id).value = '');
   $('pc-minqty').value = '0';
   $('pc-value').value = '';
   $('pc-valtype').value = 'PERCENT';

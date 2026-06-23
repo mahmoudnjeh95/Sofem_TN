@@ -15,8 +15,8 @@ function loadVariants() {
   host.innerHTML = `
     <div class="sec" style="padding:14px;margin-bottom:14px">
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
-        <div class="fg" style="margin:0"><label>Produit ID configurable</label>
-          <input type="number" id="var-pid" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px">
+        <div class="fg" style="margin:0;min-width:240px"><label>Produit configurable</label>
+          ${entityPickerHTML('produit', 'var-pid', { placeholder: 'Rechercher produit…' })}
         </div>
         <button class="btn" onclick="loadProductConfig()">Charger</button>
         <button class="btn btn-ghost" onclick="addCharacteristic()">+ Caractéristique</button>
@@ -45,7 +45,7 @@ async function loadProductConfig() {
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
           <div><b>${c.label || c.code}</b> <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">${c.code}</span>${c.required ? '' : ' <span style="font-size:9px;color:var(--muted)">(opt.)</span>'}</div>
           <div style="display:flex;gap:6px">
-            <button class="oc-act green" onclick="addValue(${c.id})">+ Valeur</button>
+            <button class="oc-act green" onclick="openCharValModal(${c.id})">+ Valeur</button>
             <button class="oc-act red" onclick="deleteCharacteristic(${c.id})">Suppr.</button>
           </div>
         </div>
@@ -84,16 +84,32 @@ async function addCharacteristic() {
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
-async function addValue(cid) {
-  const value = prompt('Valeur (ex: ROUGE) :', '');
-  if (!value) return;
-  const price_delta = parseFloat(prompt('Delta prix (0 si aucun) :', '0')) || 0;
-  const matRaw = prompt('Matériau extra ID (vide si aucun) :', '');
-  const body = { characteristic_id: cid, value, label: value, price_delta };
-  if (matRaw) { body.materiau_id = +matRaw; body.materiau_qty = parseFloat(prompt('Quantité du matériau :', '1')) || 0; }
+function openCharValModal(cid) {
+  $('cv-char-id').value = cid;
+  $('cv-value').value = '';
+  $('cv-label').value = '';
+  $('cv-delta').value = '0';
+  $('cv-matqty').value = '0';
+  pickerReset('cv-mat');
+  openModal('m-charval');
+}
+
+async function saveCharVal() {
+  const cid = +$('cv-char-id').value;
+  const value = $('cv-value').value.trim();
+  if (!value) return toast('Valeur requise', 'err');
+  const body = {
+    characteristic_id: cid, value,
+    label: $('cv-label').value.trim() || value,
+    price_delta: parseFloat($('cv-delta').value) || 0,
+  };
+  const mid = pickerValue('cv-mat');
+  if (mid) { body.materiau_id = mid; body.materiau_qty = parseFloat($('cv-matqty').value) || 0; }
   try {
     await api('/api/variants/values', 'POST', body);
-    toast('Valeur ajoutée ✓', 'ok'); loadProductConfig();
+    toast('Valeur ajoutée ✓', 'ok');
+    closeModal('m-charval');
+    loadProductConfig();
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
