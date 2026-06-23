@@ -59,6 +59,7 @@ from routes.encaissements import router as encaissements_router
 from routes.echeanciers   import router as echeanciers_router
 from routes.authz         import router as authz_router
 from routes.approvals     import router as approvals_router
+from routes.warehouses    import router as warehouses_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
@@ -440,6 +441,62 @@ def _run_column_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_approval_req_statut ON approval_requests(statut)",
         "CREATE INDEX IF NOT EXISTS idx_approval_req_doc ON approval_requests(document_type, document_id)",
+        # ── Stock foundation: shared quant model (warehouse → bin → quant) ──
+        # Additive: existing materiaux.stock_actuel / mouvements_stock stay the source
+        # of truth for now; quants give a per-location/lot breakdown that ATP, WM and
+        # batch/serial build on. The backfill below seeds a default warehouse+bin from
+        # current stock so nothing breaks. societe_id is forward-compat (multi-company).
+        """CREATE TABLE IF NOT EXISTS warehouses (
+            id SERIAL PRIMARY KEY,
+            societe_id INTEGER,
+            code VARCHAR(40) NOT NULL UNIQUE,
+            nom VARCHAR(160) NOT NULL,
+            adresse TEXT,
+            is_default BOOLEAN NOT NULL DEFAULT FALSE,
+            actif BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS bins (
+            id SERIAL PRIMARY KEY,
+            warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+            code VARCHAR(40) NOT NULL,
+            zone VARCHAR(40),
+            description VARCHAR(200),
+            actif BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (warehouse_id, code)
+        )""",
+        """CREATE TABLE IF NOT EXISTS stock_quants (
+            id BIGSERIAL PRIMARY KEY,
+            materiau_id BIGINT NOT NULL REFERENCES materiaux(id) ON DELETE CASCADE,
+            warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+            bin_id INTEGER REFERENCES bins(id) ON DELETE SET NULL,
+            lot_number VARCHAR(100),
+            serial_number VARCHAR(100),
+            quantity DECIMAL(14,3) NOT NULL DEFAULT 0,
+            unit_cost DECIMAL(14,3) NOT NULL DEFAULT 0,
+            expires_at DATE,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (materiau_id, warehouse_id, bin_id, lot_number, serial_number)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_quants_materiau ON stock_quants(materiau_id)",
+        "CREATE INDEX IF NOT EXISTS idx_quants_wh ON stock_quants(warehouse_id)",
+        "CREATE INDEX IF NOT EXISTS idx_quants_bin ON stock_quants(bin_id)",
+        # ── Idempotent backfill (safe to run on every startup) ──
+        """INSERT INTO warehouses (code, nom, is_default)
+           SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE
+           WHERE NOT EXISTS (SELECT 1 FROM warehouses)""",
+        """INSERT INTO bins (warehouse_id, code, zone)
+           SELECT w.id, 'DEFAUT', 'GENERAL' FROM warehouses w
+           WHERE w.is_default = TRUE
+             AND NOT EXISTS (SELECT 1 FROM bins b WHERE b.warehouse_id = w.id AND b.code = 'DEFAUT')""",
+        """INSERT INTO stock_quants (materiau_id, warehouse_id, bin_id, quantity, unit_cost)
+           SELECT m.id, w.id, b.id, m.stock_actuel, COALESCE(m.prix_unitaire, 0)
+           FROM materiaux m
+           JOIN warehouses w ON w.is_default = TRUE
+           JOIN bins b ON b.warehouse_id = w.id AND b.code = 'DEFAUT'
+           WHERE COALESCE(m.stock_actuel, 0) <> 0
+             AND NOT EXISTS (SELECT 1 FROM stock_quants q WHERE q.materiau_id = m.id)""",
     ]
     for sql in migrations:
         try:
@@ -526,6 +583,7 @@ app.include_router(encaissements_router)
 app.include_router(echeanciers_router)
 app.include_router(authz_router)
 app.include_router(approvals_router)
+app.include_router(warehouses_router)
 
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")

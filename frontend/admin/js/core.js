@@ -249,11 +249,11 @@ const RBAC_CONFIG = {
   // 'analytics-*' is a wildcard handled by isPageVisibleForRole().
   CHEF_ATELIER: {
     label: 'Chef Atelier',
-    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'planning', 'machines', 'maintenance', 'bl', 'inventory', 'materials']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'planning', 'machines', 'maintenance', 'bl', 'inventory', 'warehouses', 'materials']
   },
   WAREHOUSE_MANAGER: {
     label: 'Chef Magasin',
-    pages: ['dashboard', 'inventory', 'materials', 'products', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl']
+    pages: ['dashboard', 'inventory', 'warehouses', 'materials', 'products', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl']
   },
   QUALITY_MANAGER: {
     label: 'Chef Qualité',

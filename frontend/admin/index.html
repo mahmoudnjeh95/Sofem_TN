@@ -81,6 +81,7 @@
   <div class="nav-group">
     <div class="nav-lbl">Stock</div>
     <div class="nav-item" data-p="inventory">📦 Inventaire</div>
+    <div class="nav-item" data-p="warehouses">🏬 Entrepôts</div>
     <div class="nav-item" data-p="materials">🧱 Matériaux</div>
     <div class="nav-item" data-p="products">⚙️ Produits</div>
   </div>
@@ -849,6 +850,15 @@
       <div id="tva-achats" class="mt"></div>
     </div>
   </div>
+</div>
+
+<!-- ENTREPÔTS / EMPLACEMENTS -->
+<div class="page" id="page-warehouses">
+  <div class="ph">
+    <div><div class="ph-title">ENTRE<span>PÔTS</span></div><div class="ph-sub">// EMPLACEMENTS & STOCK PAR LOCALISATION</div></div>
+    <button class="btn btn-ghost" onclick="loadWarehouses()">↺ Actualiser</button>
+  </div>
+  <div id="wh-body" style="margin-top:12px"></div>
 </div>
 
 <!-- APPROBATIONS -->
@@ -3498,6 +3508,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/echeanciers.js?v=1"></script>
 <script src="/admin/js/changelog.js?v=1"></script>
 <script src="/admin/js/approvals.js?v=1"></script>
+<script src="/admin/js/warehouses.js?v=1"></script>
 <script src="/admin/js/tva.js?v=3"></script>
 <script src="/admin/js/tresorerie.js?v=34"></script>
 <script src="/admin/js/users.js?v=32"></script>
