@@ -48,7 +48,10 @@ function renderFacturesStats(s) {
     card('FACTURES', `${s.total || 0}`, 'var(--blue)');
 }
 
+let _facRows = [];
+
 function renderFacturesTable(rows) {
+  _facRows = rows || [];
   const el = $('fac-table');
   if (!el) return;
   if (!rows.length) {
@@ -96,7 +99,7 @@ function facRow(f) {
     <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
     <td style="padding:8px;text-align:right;white-space:nowrap">
       ${f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : ''}
-      ${(f.statut !== 'ANNULEE' && f.statut !== 'PAYEE' && reste > 0.001)
+      ${(f.statut !== 'ANNULEE' && reste > 0.001)
         ? (f.client_id && typeof openEncaisser === 'function'
             ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${(f.client_name||'').replace(/'/g,"\\'")}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`
             : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
@@ -141,6 +144,21 @@ async function createFactureFromOF() {
 }
 
 async function setFactureStatut(id, statut) {
+  // "Payée" / "Partielle" are derived from recorded payments, not set by hand —
+  // route to the Encaisser flow so the method/date/reference are captured; the
+  // status then updates automatically once the payment is saved.
+  if (statut === 'PAYEE' || statut === 'PARTIELLE') {
+    const f = (_facRows || []).find(x => x.id === id) || {};
+    const reste = Number(f.reste_a_payer != null ? f.reste_a_payer : (f.montant_ttc - f.montant_paye)) || 0;
+    toast('Enregistrez le règlement (méthode, date) — le statut se mettra à jour', 'ok', 5000);
+    if (f.client_id && typeof openEncaisser === 'function') {
+      openEncaisser(f.client_id, f.client_name || '', id);
+    } else if (typeof openEspecesModal === 'function') {
+      openEspecesModal(id, f.numero, f.client_id || null, +reste.toFixed(3));
+    }
+    loadFactures();   // revert the dropdown to the real status (modal stays open)
+    return;
+  }
   try {
     await api(`/api/factures/${id}/statut`, 'PUT', { statut });
     toast('Statut mis à jour ✓');

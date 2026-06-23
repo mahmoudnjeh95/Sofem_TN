@@ -259,14 +259,27 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     statut = (data.get("statut") or "").upper()
     if statut not in VALID_STATUTS:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(sorted(VALID_STATUTS))}")
-    fac = q(db, "SELECT numero, statut, montant_ttc FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    fac = q(db, "SELECT numero, statut, montant_ttc, montant_paye FROM factures WHERE id=%s",
+            (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
-    # Value-level authorization: validating/issuing above the role's ceiling is parked
-    # as an approval request (409) until a manager approves; then the retry proceeds.
-    if statut in ("ENVOYEE", "PAYEE"):
+    paid = float(fac.get("montant_paye") or 0)
+    ttc = float(fac.get("montant_ttc") or 0)
+    # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
+    # by hand (that produced "PAYÉE with reste > 0"). Require matching encaissements;
+    # the payment flow then sets the status automatically via _recompute_facture_paid.
+    if statut == "PAYEE" and paid < ttc - 0.001:
+        raise HTTPException(400, f"Facture non soldée (reste {round(ttc - paid, 3)} TND). "
+                                 "Utilisez « Encaisser » pour enregistrer le règlement — "
+                                 "le statut passera à Payée automatiquement.")
+    if statut == "PARTIELLE" and not (0.001 < paid < ttc - 0.001):
+        raise HTTPException(400, "Le statut « Partielle » est déduit des encaissements. "
+                                 "Utilisez « Encaisser » pour saisir un paiement partiel.")
+    # Value-level authorization: issuing above the role's ceiling is parked as an
+    # approval request (409) until a manager approves; then the retry proceeds.
+    if statut == "ENVOYEE":
         require_or_request_approval(db, user, "FACTURE", facture_id, fac["numero"],
-                                    fac.get("montant_ttc"), f"STATUT:{statut}")
+                                    ttc, "STATUT:ENVOYEE")
     exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (statut, facture_id))
     log_activity(
