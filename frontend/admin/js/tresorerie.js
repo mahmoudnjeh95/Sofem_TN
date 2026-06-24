@@ -462,10 +462,14 @@ async function loadTresorerieList(queryString = '') {
       const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
       const canRevert = l.statut && ['SOUMIS', 'ENCAISSE'].includes(l.statut);
       const dueDate = calculateDueDate(l.date_recu, joursAvant);
-      // Show destination_name if SUPPLIER, otherwise show client_name or fournisseur_name
-      const expediteur = l.destination_type === 'SUPPLIER' && l.destination_name 
-        ? l.destination_name 
-        : (l.fournisseur_name || l.client_name || '—');
+      // Expéditeur/tireur: a SUPPLIER bill shows the supplier; a client bill (the
+      // échéancier case) shows the client. The backend COALESCEs missing names to
+      // 'Inconnu', so treat that as empty before falling back.
+      const _clean = (v) => (v && v !== 'Inconnu') ? v : '';
+      const _cli = _clean(l.client_name), _four = _clean(l.fournisseur_name);
+      const expediteur = (l.destination_type === 'SUPPLIER')
+        ? (l.destination_name || _four || _cli || '—')
+        : (_cli || _four || l.destination_name || '—');
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
