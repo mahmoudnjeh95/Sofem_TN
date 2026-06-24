@@ -192,6 +192,49 @@ def _refresh_plan_statut(db, plan_id):
         ("SOLDE" if soldé else "EN_COURS", plan_id))
 
 
+def _alloc_and_record(db, enc_id, montant, reste_map, order):
+    """Allocate `montant` across covered invoices (in-memory FIFO), recording the
+    affectations. reste_map is mutated so successive lines don't over-allocate."""
+    remaining = round(_money(montant), 3)
+    touched = []
+    for fid in order:
+        if remaining <= EPS:
+            break
+        avail = round(_money(reste_map.get(fid)), 3)
+        if avail <= EPS:
+            continue
+        a = round(min(remaining, avail), 3)
+        exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
+                   VALUES (%s,%s,%s)""", (enc_id, fid, a))
+        reste_map[fid] = round(avail - a, 3)
+        remaining = round(remaining - a, 3)
+        touched.append(fid)
+    return touched
+
+
+def _materialize_line(db, user, plan, ligne, statut, reste_map, order):
+    """Create the encaissement (+ Trésorerie mirror for chèque/traite) for one line
+    and allocate it FIFO. statut='EN_ATTENTE' = received but not yet counted as paid
+    (deferred); 'RECU' = counts immediately. Returns the encaissement id."""
+    methode = (ligne.get("instrument") or "TRAITE").upper()
+    montant = _money(ligne.get("montant"))
+    reference = (ligne.get("reference") or "").strip() or None
+    numero = _next_enc_numero(db)
+    enc = q(db, """
+        INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
+            date_echeance, banque, reference, statut, notes, created_by)
+        VALUES (%s,%s,%s,'TND',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (numero, methode, montant, plan.get("client_id"), datetime.now().date().isoformat(),
+          ligne.get("date_echeance"), ligne.get("banque"), reference, statut,
+          f"Échéancier {plan.get('numero')} — échéance {ligne.get('rang')}",
+          user.get("id")), fetch_one=True)
+    enc_id = enc["id"]
+    _mirror_to_tresorerie(db, enc_id, methode, enc)
+    for fid in _alloc_and_record(db, enc_id, montant, reste_map, order):
+        _recompute_facture_paid(db, fid)
+    return enc_id
+
+
 # ── Endpoints ──────────────────────────────────────────────────────────
 
 @router.get("/open-invoices", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -269,20 +312,32 @@ def create_plan(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
           _money(data.get("acompte")), data.get("notes"), user.get("id")), fetch_one=True)
     plan_id = plan["id"]
 
-    for l in clean:
-        exe(db, """INSERT INTO echeancier_lignes (echeancier_id, rang, date_echeance, montant,
-                      instrument, reference, banque, statut, notes)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,'PLANIFIE',%s)""",
-            (plan_id, l["rang"], l["date_echeance"], l["montant"], l["instrument"],
-             l["reference"] or None, l["banque"], l["notes"]))
-
-    # Covered invoices: explicit list, else all currently-open invoices.
-    fac_ids = data.get("facture_ids")
-    if not fac_ids:
-        fac_ids = [r["id"] for r in _client_open_invoices(db, client_id)]
-    for fid in dict.fromkeys(fac_ids):  # de-dup, keep order
+    # Covered invoices (explicit list or all open), with their current remaining.
+    req_ids = data.get("facture_ids")
+    open_invs = _client_open_invoices(db, client_id, req_ids or None)
+    order = [r["id"] for r in open_invs]
+    reste_map = {r["id"]: _money(r.get("reste")) for r in open_invs}
+    for fid in dict.fromkeys(order):
         exe(db, "INSERT INTO echeancier_factures (echeancier_id, facture_id) VALUES (%s,%s)",
             (plan_id, fid))
+
+    # Persist each line and materialise it into Trésorerie as a deferred (EN_ATTENTE)
+    # instrument: visible in Trésorerie + the client détail, but NOT counted as paid
+    # until "Encaissé". chèque/traite are mirrored; allocation is FIFO across invoices.
+    for l in clean:
+        lr = q(db, """INSERT INTO echeancier_lignes (echeancier_id, rang, date_echeance, montant,
+                      instrument, reference, banque, statut, notes)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,'PLACE',%s) RETURNING id""",
+            (plan_id, l["rang"], l["date_echeance"], l["montant"], l["instrument"],
+             l["reference"] or None, l["banque"], l["notes"]), fetch_one=True)
+        enc_id = _materialize_line(db, user, plan, l, "EN_ATTENTE", reste_map, order)
+        exe(db, "UPDATE echeancier_lignes SET encaissement_id=%s WHERE id=%s", (enc_id, lr["id"]))
+
+    # Mark covered invoices "en cours de règlement" (unless already paid/cancelled).
+    for fid in order:
+        exe(db, """UPDATE factures SET statut='EN_REGLEMENT', updated_at=CURRENT_TIMESTAMP
+                   WHERE id=%s AND statut NOT IN ('PAYEE','ANNULEE')
+                     AND (montant_ttc - montant_paye) > 0.001""", (fid,))
 
     log_activity(db, action="ECHEANCIER_CREATE", entity_type="ECHEANCIER", entity_id=plan_id,
                  entity_numero=numero, user_id=user.get("id"),
@@ -377,40 +432,29 @@ def encaisser_ligne(plan_id: int, ligne_id: int, data: dict = None,
 
     methode = (ligne.get("instrument") or "TRAITE").upper()
     montant = _money(ligne.get("montant"))
-    reference = (ligne.get("reference") or "").strip() or None
-    if methode in NEED_REF and not reference:
-        raise HTTPException(400, f"Numéro {methode.lower()} requis avant encaissement")
-    client_id = plan.get("client_id")
-    date_paiement = (data.get("date_paiement") or datetime.now().date().isoformat())
+    enc_id = ligne.get("encaissement_id")
 
-    numero = _next_enc_numero(db)
-    enc = q(db, """
-        INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
-            date_echeance, banque, reference, statut, notes, created_by)
-        VALUES (%s,%s,%s,'TND',%s,%s,%s,%s,%s,'RECU',%s,%s) RETURNING *
-    """, (numero, methode, montant, client_id, date_paiement, ligne.get("date_echeance"),
-          ligne.get("banque"), reference, f"Échéancier {plan.get('numero')} — échéance {ligne.get('rang')}",
-          user.get("id")), fetch_one=True)
-    enc_id = enc["id"]
-    _mirror_to_tresorerie(db, enc_id, methode, enc)
-
-    # FIFO allocation across the plan's open invoices.
-    fac_ids = [r["facture_id"] for r in _list(q(db,
-        "SELECT facture_id FROM echeancier_factures WHERE echeancier_id=%s", (plan_id,)))]
-    invoices = _client_open_invoices(db, client_id, fac_ids or None)
-    remaining, touched = montant, []
-    for inv in invoices:
-        if remaining <= EPS:
-            break
-        alloc = round(min(remaining, _money(inv.get("reste"))), 3)
-        if alloc <= 0:
-            continue
-        exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
-                   VALUES (%s,%s,%s)""", (enc_id, inv["id"], alloc))
-        remaining = round(remaining - alloc, 3)
-        touched.append(inv["id"])
-    for fid in touched:
-        _recompute_facture_paid(db, fid)
+    if enc_id:
+        # Confirm the deferred instrument created at plan time: it now counts as paid.
+        exe(db, "UPDATE encaissements SET statut='RECU', updated_at=CURRENT_TIMESTAMP "
+                "WHERE id=%s AND statut='EN_ATTENTE'", (enc_id,))
+        exe(db, "UPDATE cheques SET statut='RECU', updated_at=CURRENT_TIMESTAMP "
+                "WHERE encaissement_id=%s AND statut='A_SOUMETTRE'", (enc_id,))
+        exe(db, "UPDATE lettres_change SET statut='RECU', updated_at=CURRENT_TIMESTAMP "
+                "WHERE encaissement_id=%s AND statut='A_SOUMETTRE'", (enc_id,))
+        for r in _list(q(db, "SELECT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,))):
+            _recompute_facture_paid(db, r["facture_id"])
+    else:
+        # Legacy plan (no instrument materialised at creation): create one now (RECU).
+        ref = (ligne.get("reference") or "").strip() or None
+        if methode in NEED_REF and not ref:
+            raise HTTPException(400, f"Numéro {methode.lower()} requis avant encaissement")
+        fac_ids = [r["facture_id"] for r in _list(q(db,
+            "SELECT facture_id FROM echeancier_factures WHERE echeancier_id=%s", (plan_id,)))]
+        open_invs = _client_open_invoices(db, plan.get("client_id"), fac_ids or None)
+        order = [r["id"] for r in open_invs]
+        reste_map = {r["id"]: _money(r.get("reste")) for r in open_invs}
+        enc_id = _materialize_line(db, user, plan, ligne, "RECU", reste_map, order)
 
     exe(db, """UPDATE echeancier_lignes SET statut='ENCAISSE', encaissement_id=%s,
                    updated_at=CURRENT_TIMESTAMP WHERE id=%s""", (enc_id, ligne_id))
@@ -420,7 +464,7 @@ def encaisser_ligne(plan_id: int, ligne_id: int, data: dict = None,
                  entity_numero=plan.get("numero"), user_id=user.get("id"),
                  user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  user_role=user.get("role"),
-                 changes_summary=f"Échéance {ligne.get('rang')} encaissée — {methode} {montant} TND ({numero})")
+                 changes_summary=f"Échéance {ligne.get('rang')} encaissée — {methode} {montant} TND")
     return _plan_detail(db, plan_id)
 
 
@@ -431,9 +475,23 @@ def cancel_plan(plan_id: int, user=Depends(get_current_user), db=Depends(get_db)
     plan = q(db, "SELECT * FROM echeanciers WHERE id=%s", (plan_id,), fetch_one=True)
     if not plan:
         raise HTTPException(404, "Échéancier introuvable")
+    # Void the deferred instruments of not-yet-cashed lines (cashed ones stay acquired).
+    pending = _list(q(db, """SELECT encaissement_id FROM echeancier_lignes
+                             WHERE echeancier_id=%s AND statut<>'ENCAISSE' AND encaissement_id IS NOT NULL""",
+                      (plan_id,)))
+    for r in pending:
+        eid = r["encaissement_id"]
+        exe(db, "UPDATE encaissements SET statut='ANNULE', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (eid,))
+        exe(db, "UPDATE cheques SET statut='ANNULE' WHERE encaissement_id=%s", (eid,))
+        exe(db, "UPDATE lettres_change SET statut='ANNULE' WHERE encaissement_id=%s", (eid,))
     exe(db, "UPDATE echeancier_lignes SET statut='ANNULE', updated_at=CURRENT_TIMESTAMP "
-            "WHERE echeancier_id=%s AND statut='PLANIFIE'", (plan_id,))
+            "WHERE echeancier_id=%s AND statut<>'ENCAISSE'", (plan_id,))
     exe(db, "UPDATE echeanciers SET statut='ANNULE', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (plan_id,))
+    # Revert covered invoices out of EN_REGLEMENT, then recompute (cashed lines persist).
+    for r in _list(q(db, "SELECT facture_id FROM echeancier_factures WHERE echeancier_id=%s", (plan_id,))):
+        exe(db, "UPDATE factures SET statut='ENVOYEE', updated_at=CURRENT_TIMESTAMP "
+                "WHERE id=%s AND statut='EN_REGLEMENT'", (r["facture_id"],))
+        _recompute_facture_paid(db, r["facture_id"])
     log_activity(db, action="ECHEANCIER_ANNULER", entity_type="ECHEANCIER", entity_id=plan_id,
                  entity_numero=plan.get("numero"), user_id=user.get("id"),
                  user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),

@@ -198,16 +198,18 @@ async function echViewPlan(planId, btn) {
         <th style="padding:4px">#</th><th style="padding:4px">Échéance</th><th style="padding:4px;text-align:right">Montant</th>
         <th style="padding:4px">Instrument</th><th style="padding:4px">N°</th><th style="padding:4px">Statut</th><th></th></tr></thead>
       <tbody>${(p.lignes || []).map(l => {
-        const late = l.statut === 'PLANIFIE' && (l.date_echeance || '').slice(0, 10) < today;
+        const pending = (l.statut === 'PLANIFIE' || l.statut === 'PLACE');
+        const late = pending && (l.date_echeance || '').slice(0, 10) < today;
         const stc = l.statut === 'ENCAISSE' ? 'var(--green)' : l.statut === 'ANNULE' ? 'var(--muted)' : late ? 'var(--red)' : 'var(--accent)';
+        const lbl = { PLACE: 'À encaisser', PLANIFIE: 'Planifiée', ENCAISSE: 'Encaissée', ANNULE: 'Annulée' }[l.statut] || l.statut;
         return `<tr style="border-top:1px solid var(--border)">
           <td style="padding:4px">${l.rang}</td>
           <td style="padding:4px">${(l.date_echeance || '').slice(0, 10)}</td>
           <td style="padding:4px;text-align:right">${_echMoney(l.montant)}</td>
           <td style="padding:4px">${l.instrument}</td>
           <td style="padding:4px;font-family:'IBM Plex Mono',monospace">${l.reference || '—'}</td>
-          <td style="padding:4px;color:${stc}">${l.statut}${late ? ' (retard)' : ''}</td>
-          <td style="padding:4px;text-align:right">${l.statut === 'PLANIFIE'
+          <td style="padding:4px;color:${stc}">${lbl}${late ? ' (retard)' : ''}</td>
+          <td style="padding:4px;text-align:right">${pending
             ? `<button class="oc-act green" onclick="echEncaisser(${planId},${l.id})">💶 Encaisser</button>` : ''}</td>
         </tr>`;
       }).join('')}</tbody></table>`;

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/factures", tags=["factures"])
 FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 
 # Status lifecycle: BROUILLON -> ENVOYEE -> (PARTIELLE) -> PAYEE ; ANNULEE at any time
-VALID_STATUTS = {"BROUILLON", "ENVOYEE", "PARTIELLE", "PAYEE", "ANNULEE"}
+VALID_STATUTS = {"BROUILLON", "ENVOYEE", "EN_REGLEMENT", "PARTIELLE", "PAYEE", "ANNULEE"}
 
 
 def _rates(cfg: dict):

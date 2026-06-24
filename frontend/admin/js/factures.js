@@ -3,11 +3,12 @@
 // and payments, print the PDF. Foundation for Créances (AR) and TVA.
 
 const _FAC_STATUT = {
-  BROUILLON: { label: 'Brouillon', color: 'var(--muted)' },
-  ENVOYEE:   { label: 'Envoyée',   color: 'var(--blue)' },
-  PARTIELLE: { label: 'Partielle', color: '#F59E0B' },
-  PAYEE:     { label: 'Payée',     color: 'var(--green)' },
-  ANNULEE:   { label: 'Annulée',   color: 'var(--red)' },
+  BROUILLON:    { label: 'Brouillon',    color: 'var(--muted)' },
+  ENVOYEE:      { label: 'Envoyée',      color: 'var(--blue)' },
+  EN_REGLEMENT: { label: 'En règlement', color: '#0EA5E9' },
+  PARTIELLE:    { label: 'Partielle',    color: '#F59E0B' },
+  PAYEE:        { label: 'Payée',        color: 'var(--green)' },
+  ANNULEE:      { label: 'Annulée',      color: 'var(--red)' },
 };
 
 function _facMoney(v) {
