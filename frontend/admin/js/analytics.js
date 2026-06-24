@@ -1236,10 +1236,10 @@ async function loadAnalyticsCashflow() {
     const flux    = data.flux    || [];
 
     kpisEl.innerHTML =
-      anKpiCard('Total sorties', parseFloat(summary.total_sorties||0).toFixed(3) + ' DT', '90 jours (BCs/FAs)', 'r') +
-      anKpiCard('Total entrées', parseFloat(summary.total_entrees||0).toFixed(3) + ' DT', '90 jours (FAs payées)', 'g') +
-      anKpiCard('Solde net', parseFloat(summary.solde_net||0).toFixed(3) + ' DT', 'solde trésorerie', 'b') +
-      anKpiCard('En attente', parseFloat(summary.en_attente||0).toFixed(3) + ' DT', 'FAs à régler', 'o');
+      anKpiCard('Total sorties', parseFloat(summary.total_sorties||0).toFixed(3) + ' DT', 'paiements fournisseurs', 'r') +
+      anKpiCard('Total entrées', parseFloat(summary.total_entrees||0).toFixed(3) + ' DT', 'encaissements clients', 'g') +
+      anKpiCard('Solde net', parseFloat(summary.solde_net||0).toFixed(3) + ' DT', 'entrées − sorties', 'b') +
+      anKpiCard('En attente', parseFloat(summary.en_attente||0).toFixed(3) + ' DT', 'FAs/BCs à régler', 'o');
 
     // Chart.js cashflow bar chart
     if (chartEl && typeof Chart !== 'undefined') {

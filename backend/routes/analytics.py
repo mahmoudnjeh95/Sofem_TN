@@ -925,90 +925,73 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
     except Exception:
         days = 90
 
-    # BCs not yet received = future outflows
-    bc_outflows = []
+    # ── Actual inflows: client payments received in the period ──
+    # Unified encaissements (virement/chèque/espèces/traite), counted only when
+    # not still pending/bounced, + facture-level cash receipts.
+    entrees_rows = []
     try:
-        rows = q(db, f"""
-            SELECT
-                COALESCE(date_livraison_prevue, (created_at + INTERVAL '{days} days')::date)::date AS due_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur,
-                'BC' AS doc_type
-            FROM bons_commande
-            WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')
-            GROUP BY 1, fournisseur
-            ORDER BY due_date ASC
-            LIMIT 90
-        """)
-        bc_outflows = rows if rows else []
+        entrees_rows += q(db, f"""
+            SELECT DATE(date_paiement) AS d, SUM(COALESCE(montant,0)) AS m, COUNT(*) AS n
+            FROM encaissements
+            WHERE statut NOT IN ('EN_ATTENTE','REFUSE','ANNULE')
+              AND date_paiement >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(date_paiement)
+        """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow bc_outflows: {e}")
-
-    # FAs not yet paid = pending outflows
-    fa_outflows = []
+        logger.error(f"analytics_cashflow entrees (enc): {e}")
     try:
-        rows = q(db, f"""
-            SELECT
-                (created_at + INTERVAL '30 days')::date AS due_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur,
-                'FA' AS doc_type
+        entrees_rows += q(db, f"""
+            SELECT DATE(date_recu) AS d, SUM(COALESCE(montant,0)) AS m, COUNT(*) AS n
+            FROM encaissements_especes
+            WHERE date_recu >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(date_recu)
+        """) or []
+    except Exception as e:
+        logger.error(f"analytics_cashflow entrees (especes): {e}")
+
+    # ── Actual outflows: supplier invoices paid in the period ──
+    sorties_rows = []
+    try:
+        sorties_rows = q(db, f"""
+            SELECT DATE(updated_at) AS d, SUM(COALESCE(montant_ttc,0)) AS m, COUNT(*) AS n, fournisseur
             FROM factures_achat
-            WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')
-              AND created_at >= NOW() - INTERVAL '{days} days'
-            GROUP BY 1, fournisseur
-            ORDER BY due_date ASC
-        """)
-        fa_outflows = rows if rows else []
+            WHERE statut = 'PAYEE' AND updated_at >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(updated_at), fournisseur ORDER BY d ASC
+        """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow fa_outflows: {e}")
+        logger.error(f"analytics_cashflow sorties: {e}")
 
-    # FAs paid = inflows
-    inflows = []
+    # ── Pending outflows (commitments): open BCs + unpaid supplier invoices ──
+    pending = 0.0
     try:
-        rows = q(db, f"""
-            SELECT
-                DATE(updated_at) AS paid_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur
-            FROM factures_achat
-            WHERE statut = 'PAYEE'
-              AND updated_at >= NOW() - INTERVAL '{days} days'
-            GROUP BY DATE(updated_at), fournisseur
-            ORDER BY paid_date ASC
-        """)
-        inflows = rows if rows else []
+        r = q(db, """SELECT COALESCE(SUM(montant_total),0) AS m FROM bons_commande
+                     WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')""", fetch_one=True)
+        pending += float((r or {}).get("m") or 0)
     except Exception as e:
-        logger.error(f"analytics_cashflow inflows: {e}")
+        logger.error(f"analytics_cashflow pending bc: {e}")
+    try:
+        r = q(db, """SELECT COALESCE(SUM(montant_ttc),0) AS m FROM factures_achat
+                     WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')""", fetch_one=True)
+        pending += float((r or {}).get("m") or 0)
+    except Exception as e:
+        logger.error(f"analytics_cashflow pending fa: {e}")
 
-    all_outflows = bc_outflows + fa_outflows
-    total_sorties = sum(float(r.get("montant") or 0) for r in all_outflows)
-    total_entrees = sum(float(r.get("montant") or 0) for r in inflows)
-    en_attente    = sum(float(r.get("montant") or 0) for r in fa_outflows)
+    total_entrees = sum(float(r.get("m") or 0) for r in entrees_rows)
+    total_sorties = sum(float(r.get("m") or 0) for r in sorties_rows)
+    en_attente    = round(pending, 3)
 
     flux = []
-    for r in all_outflows:
+    for r in entrees_rows:
         flux.append({
-            "date":    str(r.get("due_date") or ""),
-            "type":    "SORTIE",
-            "numero":  r.get("doc_type") or "BC",
-            "tiers":   r.get("fournisseur") or "",
-            "montant": float(r.get("montant") or 0),
-            "statut":  "À régler",
-            "mois":    str(r.get("due_date") or "")[:7],
+            "date": str(r.get("d") or ""), "type": "ENTREE", "numero": "ENC",
+            "tiers": "Encaissement client", "montant": float(r.get("m") or 0),
+            "statut": "Reçu", "mois": str(r.get("d") or "")[:7],
         })
-    for r in inflows:
+    for r in sorties_rows:
         flux.append({
-            "date":    str(r.get("paid_date") or ""),
-            "type":    "ENTREE",
-            "numero":  "FA",
-            "tiers":   r.get("fournisseur") or "",
-            "montant": float(r.get("montant") or 0),
-            "statut":  "Payée",
-            "mois":    str(r.get("paid_date") or "")[:7],
+            "date": str(r.get("d") or ""), "type": "SORTIE", "numero": "FA",
+            "tiers": r.get("fournisseur") or "", "montant": float(r.get("m") or 0),
+            "statut": "Payée", "mois": str(r.get("d") or "")[:7],
         })
     flux.sort(key=lambda x: x["date"])
 
