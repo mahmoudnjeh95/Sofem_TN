@@ -1,6 +1,6 @@
 // ── CHANGE DOCUMENTS (per-entity field-level audit viewer) ───────────
 // Reusable everywhere: openChangeLog('FACTURE', 42, 'FAC-2026-001').
-// Reads /api/activity/entity/{type}/{id} (audit_log) and renders a timeline
+// Reads /api/notifications/activity/entity/{type}/{id} (audit_log) and renders a timeline
 // with field-level old → new diffs (who / when / why).
 
 const _CL_ACTION_LABEL = {
@@ -42,7 +42,7 @@ async function openChangeLog(entityType, entityId, numero) {
   $('changelog-body').innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px">Chargement…</div>';
   openModal('m-changelog');
   try {
-    const logs = await api(`/api/activity/entity/${encodeURIComponent(entityType)}/${entityId}`);
+    const logs = await api(`/api/notifications/activity/entity/${encodeURIComponent(entityType)}/${entityId}`);
     if (!logs || !logs.length) {
       $('changelog-body').innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px">Aucune modification enregistrée.</div>';
       return;
