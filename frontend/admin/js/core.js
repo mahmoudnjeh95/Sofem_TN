@@ -393,6 +393,12 @@ window.addEventListener('DOMContentLoaded', () => {
   } else {
     navigate('dashboard');
   }
+
+  // Live pending-approvals badge (refreshed on load + every 60s)
+  if (typeof refreshApprovalBadge === 'function') {
+    refreshApprovalBadge();
+    setInterval(refreshApprovalBadge, 60000);
+  }
 });
 
 // PDF URL helper — appends token for authenticated PDF endpoints
