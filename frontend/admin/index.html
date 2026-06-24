@@ -567,14 +567,20 @@
     <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS</div></div>
     <button class="btn" onclick="openModal('m-fa')">+ Facture Achat</button>
   </div>
-  <div class="sec">
-    <div style="background:var(--bg-alt);border:2px dashed var(--border);border-radius:8px;padding:2rem;text-align:center;min-height:300px;display:flex;align-items:center;justify-content:center">
-      <div>
-        <p style="font-size:24px;margin:0 0 1rem">🤖 AI Scan en cours de développement</p>
-        <p style="color:var(--muted);font-size:14px;margin:0">Cette section sera implémentée avec la reconnaissance IA des factures.</p>
-        <p style="color:var(--muted);font-size:14px;margin:0.5rem 0 0">Les données seront automatiquement insérées après un scan photo d'une facture.</p>
-      </div>
-    </div>
+  <div class="sec" style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:9px">
+          <th style="padding:8px">N° FACTURE</th>
+          <th style="padding:8px">FOURNISSEUR</th>
+          <th style="padding:8px">BON DE COMMANDE</th>
+          <th style="padding:8px">MONTANT</th>
+          <th style="padding:8px">NOTES</th>
+          <th style="padding:8px">ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody id="fa-tb"></tbody>
+    </table>
   </div>
 </div>
 
@@ -2220,8 +2226,8 @@
   <div class="modal">
     <div class="modal-h"><div class="modal-title">NOUVELLE FACTURE D'ACHAT</div><button class="x" onclick="closeModal('m-fa')">✕</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc"><option value="">— Sélectionner BC —</option></select></div>
-      <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four"></div>
+      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc" onchange="faBcChanged()"><option value="">— Sélectionner BC —</option></select></div>
+      <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four" placeholder="rempli depuis le BC"></div>
       <div class="fg"><label>Date Facture *</label><input type="date" id="fa-date"></div>
       <div class="fg"><label>Notes</label><textarea id="fa-notes" rows="1"></textarea></div>
     </div>
@@ -3673,7 +3679,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/products.js?v=32"></script>
 <script src="/admin/js/clients.js?v=34"></script>
 <script src="/admin/js/bl.js?v=33"></script>
-<script src="/admin/js/achats.js?v=33"></script>
+<script src="/admin/js/achats.js?v=34"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
 <script src="/admin/js/nc.js?v=33"></script>

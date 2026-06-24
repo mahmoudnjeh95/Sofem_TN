@@ -1140,6 +1140,15 @@ window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['da'] = () => { _achatsKpiData = null; loadDA(); _loadAchatsKPIs('da-kpis'); };
 window.pageLoaders['bc'] = () => { _achatsKpiData = null; loadBC(); _loadAchatsKPIs('bc-kpis'); };
 window.pageLoaders['br'] = () => { _achatsKpiData = null; loadBR(); _loadAchatsKPIs('br-kpis'); };
+window.pageLoaders['fa'] = () => { loadFA(); };
+
+// Auto-fill the supplier from the chosen BC in the Facture Achat modal
+function faBcChanged() {
+  const sel = document.getElementById('fa-bc');
+  const opt = sel && sel.options[sel.selectedIndex];
+  const four = opt && opt.getAttribute('data-four');
+  if (four && document.getElementById('fa-four')) document.getElementById('fa-four').value = four;
+}
 
 
 async function loadFA() {
@@ -1148,13 +1157,14 @@ async function loadFA() {
       api('/api/achats/fa'), api('/api/achats/bc')
     ]);
 
-    // Populate BC select  
+    // Populate BC select
     if (bcs && $('fa-bc')) {
       $('fa-bc').innerHTML = '<option value="">— Sélectionner BC —</option>' +
-        bcs.map(b => `<option value="${b.id}">${b.bc_numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
+        bcs.map(b => `<option value="${b.id}" data-four="${(b.fournisseur || '').replace(/"/g, '&quot;')}">${b.bc_numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
     }
 
-    $('fa-tb').innerHTML = (fas || []).length === 0 ? empty(5) : fas.map(fa => {
+    if (!$('fa-tb')) return;  // page not mounted
+    $('fa-tb').innerHTML = (fas || []).length === 0 ? empty(6) : fas.map(fa => {
       return `<tr>
         <td><span class="of-num">${fa.fa_numero}</span></td>
         <td>${fa.fournisseur || '—'}</td>
