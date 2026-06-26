@@ -133,12 +133,11 @@ _OF_AGG_SQL = """
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE o.statut IN ('APPROVED','IN_PROGRESS','COMPLETED')), 0)              AS qty_started,
             COALESCE(SUM(COALESCE((
-                SELECT CASE
-                         WHEN bl.statut = 'LIVRE'         THEN COALESCE(bl.quantite_livree, o.quantite)
+                SELECT COALESCE(SUM(CASE
+                         WHEN bl.statut = 'LIVRE'         THEN COALESCE(bl.quantite_livree, bl.quantite, o.quantite)
                          WHEN bl.statut = 'LIVRE_PARTIEL' THEN COALESCE(bl.quantite_livree, 0)
-                         ELSE 0 END
-                FROM bons_livraison bl WHERE bl.of_id = o.id
-                ORDER BY bl.id DESC LIMIT 1), 0)), 0)                                      AS qty_delivered,
+                         ELSE 0 END), 0)
+                FROM bons_livraison bl WHERE bl.of_id = o.id), 0)), 0)                     AS qty_delivered,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE EXISTS (SELECT 1 FROM factures f
                               WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced,
@@ -559,7 +558,8 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
         SELECT o.id, o.numero, o.statut, o.quantite,
                (SELECT bl.numero FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_numero,
                (SELECT bl.statut FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_statut,
-               (SELECT bl.quantite_livree FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS quantite_livree,
+               (SELECT COALESCE(SUM(COALESCE(bl.quantite_livree, 0)), 0) FROM bons_livraison bl
+                  WHERE bl.of_id = o.id AND bl.statut IN ('LIVRE','LIVRE_PARTIEL')) AS quantite_livree,
                (SELECT f.numero FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_numero,
                (SELECT f.statut FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_statut,
                EXISTS (SELECT 1 FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE') AS facture_emise

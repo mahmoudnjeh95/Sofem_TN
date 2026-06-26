@@ -65,8 +65,8 @@ function _initBlDT() {
               onclick="partagerDocument('bl',${bl.id},'${clientEmail}','${bl.bl_numero}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
-            ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
-              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ ${isPartiel ? 'Compléter' : 'Livrer'}</button>` : ''}
+            ${!isLivre && !isPartiel && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
+              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ Livrer</button>` : ''}
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
               onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
             <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique des modifications">📜</button>
@@ -173,7 +173,7 @@ function openLivrerModal(blId, blNum, dest, ordered, already) {
   if (qi) { qi.value = remaining || _blLivCtx.ordered || ''; qi.max = remaining || undefined; }
   const info = $('bl-livrer-qtyinfo');
   if (info) info.innerHTML = _blLivCtx.ordered
-    ? `Commandé: <b>${_blLivCtx.ordered}</b> · Déjà livré: <b>${_blLivCtx.already}</b> · Restant: <b style="color:var(--green)">${remaining}</b>` : '';
+    ? `Qté de ce BL: <b>${_blLivCtx.ordered}</b> · Reste à livrer: <b style="color:var(--green)">${remaining}</b><br><span style="font-size:9px;color:var(--muted)">Une livraison partielle clôture ce BL et crée un nouveau BL (brouillon) pour le reste.</span>` : '';
   onBLLivModeChange();
   openModal('m-bl-livrer');
 }
@@ -199,13 +199,12 @@ async function confirmLivraison() {
   if (mode === 'partielle') {
     const now = parseFloat($('bl-qte-liv').value);
     if (!(now > 0)) { toast('Quantité à livrer requise', 'err'); return; }
-    // Cumulative total delivered so far (already + this shipment), capped at ordered
-    const cumulative = _blLivCtx.already + now;
-    payload.quantite_livree = _blLivCtx.ordered ? Math.min(cumulative, _blLivCtx.ordered) : cumulative;
+    // Quantity delivered on THIS BL (capped at the BL's own qty)
+    payload.quantite_livree = _blLivCtx.ordered ? Math.min(now, _blLivCtx.ordered) : now;
   }
   try {
     const res = await api(`/api/bl/${id}/livrer`, 'PUT', payload);
-    toast(res?.statut === 'LIVRE_PARTIEL' ? 'Livraison partielle enregistrée ✓' : 'BL livré ✓');
+    toast(res?.message || (res?.statut === 'LIVRE_PARTIEL' ? 'Livraison partielle enregistrée ✓' : 'BL livré ✓'));
     closeModal('m-bl-livrer');
     const token = localStorage.getItem('token');
     window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');

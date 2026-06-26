@@ -422,10 +422,10 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         logger.debug(f"Auto-creating BL for OF {of_id}: dest={dest}, addr={addr}")
         
         bl_row = q(db, """
-            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
-            VALUES (%s,%s,%s,%s,'DRAFT')
+            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
+            VALUES (%s,%s,%s,%s,%s,'DRAFT')
             RETURNING id
-        """, (tmp_bl, of_id, dest, addr), fetch_one=True)
+        """, (tmp_bl, of_id, data.quantite, dest, addr), fetch_one=True)
         bl_id = bl_row["id"] if bl_row else None
         if bl_id:
             bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
@@ -850,10 +850,10 @@ def update_of(of_id: int, data: OFUpdate,
                 bl_tmp = temp_numero("BL", db)
                 of_numero = of.get("numero", of_id)
                 bl_row = q(db, """
-                    INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
-                    VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+                    INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
                     RETURNING id
-                """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
+                """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
                        f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
                 if bl_row:
                     bl_id = bl_row["id"]
@@ -988,9 +988,9 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
         logger.debug(f"Auto-creating BL for duplicated OF {new_id}")
         
         bl_id = exe(db, """
-            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
-            VALUES (%s,%s,%s,%s,'DRAFT')
-        """, (tmp_bl, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
+            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
+            VALUES (%s,%s,(SELECT quantite FROM ordres_fabrication WHERE id=%s),%s,%s,'DRAFT')
+        """, (tmp_bl, new_id, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
         finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
         logger.info(f"Auto-created BL for duplicated OF {new_id}")
     except Exception as e:

@@ -290,6 +290,9 @@ def _run_column_migrations():
         "CREATE INDEX IF NOT EXISTS idx_of_commande_id ON ordres_fabrication(commande_id)",
         # ── Partial delivery: quantity actually delivered on a BL ──
         "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS quantite_livree NUMERIC(15,3)",
+        # ── Split-on-partial: each BL carries its own target qty + link to the BL it split from ──
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS quantite NUMERIC(15,3)",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS parent_bl_id INTEGER REFERENCES bons_livraison(id) ON DELETE SET NULL",
         # ── Cash receipts (encaissements espèces) against sales invoices ──
         """CREATE TABLE IF NOT EXISTS encaissements_especes (
             id SERIAL PRIMARY KEY,

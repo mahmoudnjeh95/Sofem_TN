@@ -63,7 +63,7 @@ def list_bl(db=Depends(get_db)):
                COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
                COALESCE(o.statut, 'ERROR') of_statut,
                COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
-               o.quantite,
+               COALESCE(bl.quantite, o.quantite) AS quantite,
                c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
@@ -80,10 +80,10 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     if not data.of_id or data.of_id <= 0:
         raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
     
-    of = q(db, "SELECT id, numero FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
+    of = q(db, "SELECT id, numero, quantite FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, f"OF with ID {data.of_id} not found")
-    
+
     existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"BL already exists for OF {of['numero']}")
@@ -92,10 +92,10 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     tmp = temp_numero("BL", db)
     logger.info(f"Creating BL for OF {of['numero']} (id={data.of_id}, destinataire={data.destinataire})")
     bl_row = q(db, """
-        INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes)
-        VALUES (%s,%s,%s,%s,%s,%s)
+        INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes), fetch_one=True)
+    """, (tmp, data.of_id, of.get("quantite"), data.date_livraison, data.destinataire, data.adresse, data.notes), fetch_one=True)
     bl_id = bl_row["id"] if bl_row else None
     if not bl_id:
         raise ValueError("Failed to create BL record")
@@ -122,40 +122,75 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     bl = q(db, """
-        SELECT bl.id, bl.of_id, COALESCE(o.quantite, 0) AS ordered
+        SELECT bl.id, bl.of_id, bl.numero,
+               COALESCE(bl.quantite, o.quantite, 0) AS target
         FROM bons_livraison bl LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
         WHERE bl.id=%s
     """, (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
 
-    ordered = float(bl.get("ordered") or 0)
+    target = float(bl.get("target") or 0)
     eps = 0.001
     if data.quantite_livree is None:
-        # Full delivery
-        ql = ordered if ordered > 0 else None
+        # Full delivery of this BL's quantity
+        ql = target if target > 0 else None
         statut = 'LIVRE'
     else:
         ql = float(data.quantite_livree)
         if ql < 0:
             ql = 0
-        if ordered > 0:
-            ql = min(ql, ordered)
-        # Complete only when the full ordered quantity has been delivered
-        statut = 'LIVRE' if (ordered > 0 and ql >= ordered - eps) else 'LIVRE_PARTIEL'
+        if target > 0:
+            ql = min(ql, target)
+        # Complete only when the BL's full quantity has been delivered
+        statut = 'LIVRE' if (target > 0 and ql >= target - eps) else 'LIVRE_PARTIEL'
 
+    # Persist current BL — also freeze its own target quantity
     exe(db, """
         UPDATE bons_livraison SET
           statut=%s,
+          quantite=COALESCE(quantite, %s),
           quantite_livree=%s,
           date_livraison=%s,
           destinataire=%s,
           adresse=%s,
           notes=%s
         WHERE id=%s
-    """, (statut, ql, data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
-    msg = "BL marqué livré" if statut == 'LIVRE' else f"Livraison partielle enregistrée ({ql}/{ordered:g})"
-    return {"message": msg, "statut": statut, "quantite_livree": ql}
+    """, (statut, (target if target > 0 else None), ql,
+          data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
+
+    # ── Split-on-partial: close this BL, auto-create a DRAFT BL for the rest ──
+    nouveau_bl = None
+    if statut == 'LIVRE_PARTIEL' and target > 0:
+        reste = target - float(ql or 0)
+        if reste > eps:
+            year = datetime.now().year
+            tmp = temp_numero("BL", db)
+            child = q(db, """
+                INSERT INTO bons_livraison
+                    (numero, of_id, quantite, parent_bl_id, date_livraison,
+                     destinataire, adresse, notes, statut)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'DRAFT')
+                RETURNING id
+            """, (tmp, bl["of_id"], reste, bl_id, data.date_livraison,
+                  data.destinataire, data.adresse, f"Reliquat de {bl['numero']}"),
+                  fetch_one=True)
+            if child and child.get("id"):
+                child_num = finalize_number(db, "bons_livraison", "numero", child["id"], "BL", year)
+                nouveau_bl = {"id": child["id"], "numero": child_num, "quantite": reste}
+                logger.info(f"BL {bl['numero']} partiel ({ql:g}/{target:g}) → reliquat BL {child_num} ({reste:g})")
+
+    if statut == 'LIVRE':
+        msg = "BL marqué livré"
+    elif nouveau_bl:
+        msg = f"Livraison partielle ({ql:g}/{target:g}) · reliquat BL {nouveau_bl['numero']} créé ({nouveau_bl['quantite']:g})"
+    else:
+        msg = f"Livraison partielle enregistrée ({ql:g}/{target:g})"
+
+    resp = {"message": msg, "statut": statut, "quantite_livree": ql}
+    if nouveau_bl:
+        resp["nouveau_bl"] = nouveau_bl
+    return resp
 
 
 def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
@@ -323,7 +358,7 @@ def _get_bl_for_pdf(bl_id: int, db):
         SELECT bl.*,
                bl.numero AS bl_numero,
                COALESCE(o.numero, 'OF INCONNU') of_numero,
-               o.quantite, o.atelier, o.date_echeance, o.id of_id,
+               COALESCE(bl.quantite, o.quantite) AS quantite, o.atelier, o.date_echeance, o.id of_id,
                COALESCE(p.nom, 'PRODUIT INCONNU') produit_nom,
                COALESCE(p.code, '') produit_code,
                COALESCE(ois.produit_prix_unitaire, o.produit_prix_snapshot, p.prix_vente_ht, 0) produit_prix_unitaire,

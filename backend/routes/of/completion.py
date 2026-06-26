@@ -153,10 +153,10 @@ def complete_of(
             logger.info(f"Creating BL with temp_numero: {bl_tmp}")
             
             bl_row = q(db, """
-                INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
-                VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+                INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
                 RETURNING id
-            """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax', 
+            """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
                    f'Auto-créé à la fin de OF #{of["numero"]}'), fetch_one=True)
             bl_id = bl_row["id"] if bl_row else None
             if bl_id:
