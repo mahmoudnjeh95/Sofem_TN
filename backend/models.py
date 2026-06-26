@@ -192,6 +192,7 @@ class ProduitCreate(BaseModel):
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
     description: Optional[str] = None
+    unite: Optional[str] = None
     prix_vente_ht: Optional[float] = None
     famille: Optional[str] = None
 

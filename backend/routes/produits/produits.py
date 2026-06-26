@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, log_activity, log_price_change
+from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ProduitCreate, ProduitUpdate, DeactivateRequest
 
@@ -81,14 +81,34 @@ def create_produit(data: ProduitCreate, db=Depends(get_db)):
 
 
 @router.put("/{pid}", dependencies=[Depends(require_manager_or_admin)])
-def update_produit(pid: int, data: ProduitUpdate, db=Depends(get_db)):
+def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
+                   user=Depends(get_current_user), db=Depends(get_db)):
     _migrate(db)
+    before = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
+    if not before:
+        raise HTTPException(404, "Produit introuvable")
+    before = serialize(before)
+
+    changes = data.dict(exclude_none=True)
     fields, vals = [], []
-    for f, v in data.dict(exclude_none=True).items():
+    for f, v in changes.items():
         fields.append(f"{f}=%s"); vals.append(v)
     if not fields: raise HTTPException(400, "Aucune donnée")
     vals.append(pid)
     exe(db, f"UPDATE produits SET {','.join(fields)} WHERE id=%s", vals)
+
+    # ── Audit trail: keep history of every product modification ─────────────
+    try:
+        log_change(
+            db, user=user or {}, entity_type="PRODUIT", entity_id=pid,
+            entity_numero=before.get("code"),
+            before={k: before.get(k) for k in changes},
+            after=changes,
+            action="UPDATE", module="PRODUITS", request=request,
+        )
+    except Exception as e:
+        logger.warning(f"Failed to log product update {pid}: {e}")
+
     return {"message": "Produit mis à jour"}
 
 
