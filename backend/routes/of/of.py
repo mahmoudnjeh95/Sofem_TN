@@ -45,6 +45,8 @@ def get_of_full(db, of_id):
     of["operations"] = q(db, """
         SELECT op.id, op.of_id, op.ordre, op.nom as operation_nom, op.statut,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
+               COALESCE(op.mode_calcul_mo, 'AUTO') AS mode_calcul_mo,
+               op.montant_mo_pcs, op.montant_mo_heure,
                m.id machine_id, m.nom machine_nom, m.code machine_code,
                COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom) ORDER BY (o2.prenom || ' ' || o2.nom)), ', '), '') operateurs_noms
         FROM of_operations op
@@ -52,7 +54,8 @@ def get_of_full(db, of_id):
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
-        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut, op.debut, op.fin, op.duree_reelle, 
+        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut, op.debut, op.fin, op.duree_reelle,
+                 op.mode_calcul_mo, op.montant_mo_pcs, op.montant_mo_heure,
                  op.machine_id, m.id, m.nom, m.code
         ORDER BY op.ordre, op.id
     """, (of_id,))

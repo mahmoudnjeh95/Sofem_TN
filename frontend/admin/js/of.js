@@ -86,10 +86,7 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
             title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
         : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
             onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})"
-            title="Facture client">📄 Facture</button>`}
-      <button class="btn btn-ghost btn-sm" style="font-size:8px"
-        onclick="printFacture(${of.id},'interne')"
-        title="Rapport interne">🖨️ Interne</button>` : ''}
+            title="Facture client">📄 Facture</button>`}` : ''}
 
     ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
       <button class="btn btn-ghost btn-sm"

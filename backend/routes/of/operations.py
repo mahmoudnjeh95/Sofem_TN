@@ -1,10 +1,10 @@
 """SOFEM MES v6.0 — OF Operations (dynamic étapes)"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import List
 from datetime import datetime, date
 import logging
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, log_change
 from auth import require_any_role, require_manager_or_admin
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
@@ -64,8 +64,10 @@ def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
 
 @router.put("/{op_id}")
 def update_operation(of_id: int, op_id: int, data: OperationUpdate,
-                     user=Depends(require_any_role), db=Depends(get_db)):
+                     user=Depends(require_any_role), db=Depends(get_db),
+                     request: Request = None):
     op = _get_op(db, of_id, op_id)
+    before_op = serialize(dict(op))  # snapshot for the audit trail
 
     role = user.get("role") if user else None
 
@@ -161,6 +163,24 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                     SET taux_horaire=%s, type_taux='HORAIRE'
                     WHERE id=%s
                 """, (data.montant_mo_heure, oper_id))
+
+    # ── Audit trail: record field-level before/after on the OF history ──────
+    try:
+        _LOG_FIELDS = ["statut", "duree_reelle", "mode_calcul_mo",
+                       "montant_mo_pcs", "montant_mo_heure", "nom", "machine_id", "notes"]
+        after_op = serialize(_get_op(db, of_id, op_id))
+        before_subset = {f: before_op.get(f) for f in _LOG_FIELDS}
+        after_subset  = {f: after_op.get(f)  for f in _LOG_FIELDS}
+        of_row = q(db, "SELECT numero FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+        log_change(
+            db, user=user, entity_type="OF", entity_id=of_id,
+            entity_numero=(of_row or {}).get("numero"),
+            before=before_subset, after=after_subset,
+            action="UPDATE", module="OF_OPERATIONS", request=request,
+            reason=f"Opération « {op.get('nom','—')} »",
+        )
+    except Exception as e:
+        logger.warning(f"Failed to log operation change (of={of_id}, op={op_id}): {e}")
 
     # ── Sync OF status & snapshot after every operation save ────────────────
     _sync_of_after_op_change(db, of_id)

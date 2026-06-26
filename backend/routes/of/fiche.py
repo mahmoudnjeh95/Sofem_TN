@@ -55,6 +55,8 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     ops = q(db, """
         SELECT op.id, op.of_id, op.nom, op.machine_id, op.statut, op.duree_estimee_heures, op.duree_reelle_heures,
                op.duree_reelle, op.debut, op.fin, op.ordre, op.notes,
+               COALESCE(op.mode_calcul_mo, 'AUTO') AS mode_calcul_mo,
+               op.montant_mo_pcs, op.montant_mo_heure,
                op.nom AS operation_nom, m.id machine_id, m.nom machine_nom,
                COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom)), ', '), '') operateurs_noms,
                COALESCE(array_to_string(array_agg(DISTINCT o2.taux_horaire::text), ','), '') taux_horaires,
@@ -220,10 +222,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawString(12*mm, y_cur+2*mm, "DÉTAIL DES OPÉRATIONS")
 
     y_cur -= 6*mm
-    # Header row
-    cols_x = [12, 42, 82, 112, 137, 157, 182]  # mm
-    cols_w = [30, 40, 30, 25,  20,  25,  18]
-    headers = ["OPÉRATION","OPÉRATEUR","MACHINE","NB H/PÈC","QTÉ","TOTAL H","COÛT DT"]
+    # Header row — STATUT + BASE CALCUL reflect the live DÉTAIL OF edits
+    cols_x = [12, 48, 88, 116, 140, 180]  # mm
+    headers = ["OPÉRATION","OPÉRATEUR","MACHINE","STATUT","BASE CALCUL","COÛT DT"]
+    _ST_FR = {"COMPLETED": "Terminé", "IN_PROGRESS": "En cours", "PENDING": "En attente"}
     c.setFillColor(DARK); c.rect(12*mm, y_cur-5*mm, W-24*mm, 7*mm, fill=1, stroke=0)
     for i, h in enumerate(headers):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7)
@@ -235,16 +237,33 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         # Ensure op is a dict before calling .get()
         if not isinstance(op, dict):
             continue
-        dur = float(op.get("duree_reelle") or 0)  # minutes - convert to float
-        dur_h = dur / 60  # hours per piece (NB H/PÈC)
-        mult = 1.0 if "autocad" in str(op.get("operation_nom", "")).lower() else float(qte)
-        total_h = dur_h * mult  # total hours (TOTAL H)
-        
-        # COÛT DT = TOTAL H × Operator Hourly Rate
-        # Extract hourly rate from aggregated taux_horaires (comma-separated string)
-        taux_h_str = (op.get("taux_horaires") or "0").split(",")[0]
-        taux_h = float(taux_h_str) if taux_h_str else 0.0
-        cost = total_h * taux_h  # Cost in TND
+        dur = float(op.get("duree_reelle") or 0)  # minutes
+        dur_h = dur / 60  # hours
+        is_autocad = "autocad" in str(op.get("operation_nom", "")).lower()
+        mult = 1.0 if is_autocad else float(qte)
+        mode = op.get("mode_calcul_mo") or "AUTO"
+
+        # COÛT DT — honour the per-operation calc mode set in DÉTAIL OF
+        if mode == "MANUEL_PCS":
+            rate = float(op.get("montant_mo_pcs") or 0)
+            cost = rate * mult
+            base_str = f"{rate:g} DT/pc × {mult:g}"
+        elif mode == "MANUEL_HEURE":
+            rate = float(op.get("montant_mo_heure") or 0)
+            cost = rate * dur_h
+            base_str = f"{rate:g} DT/h × {dur_h:.2f}h"
+        else:  # AUTO — operator profile rate (piece or hour)
+            type_taux = (op.get("types_taux") or "").split(",")[0].strip()
+            taux_h_str = (op.get("taux_horaires") or "0").split(",")[0].strip()
+            taux_p_str = (op.get("taux_pieces") or "0").split(",")[0].strip()
+            taux_h = float(taux_h_str) if taux_h_str else 0.0
+            taux_p = float(taux_p_str) if taux_p_str else 0.0
+            if type_taux == "PIECE":
+                cost = taux_p if is_autocad else taux_p * mult
+                base_str = f"{taux_p:g} DT/pc" + ("" if is_autocad else f" × {mult:g}")
+            else:
+                cost = dur_h * taux_h
+                base_str = f"{taux_h:g} DT/h × {dur_h:.2f}h"
         total_mo_cost += cost
 
         bg = LIGHT if idx % 2 == 0 else WHITE
@@ -253,12 +272,11 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         vals = [
-            op.get("operation_nom", "—"),
-            (op.get("operateurs_noms") or "—")[:28],
-            (op.get("machine_nom") or "—")[:20],
-            f"{dur}min/p" if dur else "—",
-            str(mult),
-            f"{total_h:.2f}h" if dur else "—",
+            str(op.get("operation_nom", "—"))[:24],
+            (op.get("operateurs_noms") or "—")[:26],
+            (op.get("machine_nom") or "—")[:18],
+            _ST_FR.get(op.get("statut"), op.get("statut") or "—"),
+            base_str[:24],
             f"{cost:.2f}"
         ]
         for i, v in enumerate(vals):
