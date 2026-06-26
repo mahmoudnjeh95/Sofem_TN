@@ -162,153 +162,134 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                     WHERE id=%s
                 """, (data.montant_mo_heure, oper_id))
 
-    # Auto-update OF status
-    ops = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
-    statuts = [o["statut"] for o in ops]
-    
-    # Get settings before any transaction (to avoid "transaction aborted" errors)
-    settings = None
+    # ── Sync OF status & snapshot after every operation save ────────────────
+    _sync_of_after_op_change(db, of_id)
+
+    return {"message": f"Opération → {data.statut or 'mis à jour'}"}
+
+
+def _sync_of_after_op_change(db, of_id: int):
+    """Re-evaluate OF status and update snapshot/costs after any operation change."""
+    ops_all = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
+    statuts = [o["statut"] for o in (ops_all or [])]
+    if not statuts:
+        return
+
+    settings = {}
     try:
         settings = get_all_settings(db)
     except Exception as e:
         logger.warning(f"Failed to get settings: {e}")
-        settings = {}
-    
-    if statuts:
-        if all(s == "COMPLETED" for s in statuts):
-            exe(db, "UPDATE ordres_fabrication SET statut='COMPLETED' WHERE id=%s", (of_id,))
-            
-            # ─── CAPTURE SNAPSHOT ──────────────────────────────────
-            # Create immutable backup with all OF data when completion done
-            capture_of_snapshot(db, of_id, user_id=None)
-            
-            # Finalize invoice snapshot with actual costs (material + labor)
-            try:
-                # Get actual material cost from BOM (materials consumed)
-                bom_cost = q(db, """
-                    SELECT COALESCE(SUM(ob.quantite_requise * m.prix_unitaire), 0) as total
-                    FROM of_bom ob
-                    JOIN materiaux m ON m.id = ob.materiau_id
-                    WHERE ob.of_id = %s
-                """, (of_id,), fetch_one=True)
-                actual_material_cost = float(bom_cost.get("total") or 0)
-                
-                # Get actual labor cost from completed operations
-                ops_data = q(db, """
-                    SELECT o.id, o.nom AS operation_nom, o.duree_reelle,
-                           o.mode_calcul_mo, o.montant_mo_pcs, o.montant_mo_heure
-                    FROM of_operations o
-                    WHERE o.of_id = %s AND o.statut = 'COMPLETED'
-                    ORDER BY o.ordre, o.id
-                """, (of_id,))
 
-                if ops_data is None:
-                    ops_data = []
-                elif isinstance(ops_data, dict):
-                    ops_data = [ops_data]
-                elif not isinstance(ops_data, list):
-                    ops_data = []
+    if all(s == "COMPLETED" for s in statuts):
+        exe(db, "UPDATE ordres_fabrication SET statut='COMPLETED' WHERE id=%s", (of_id,))
+    elif any(s == "IN_PROGRESS" for s in statuts):
+        exe(db, "UPDATE ordres_fabrication SET statut='IN_PROGRESS' WHERE id=%s", (of_id,))
+    else:
+        # All PENDING — revert OF to approved/draft if it was completed
+        exe(db, """
+            UPDATE ordres_fabrication
+            SET statut = CASE WHEN statut='COMPLETED' THEN 'APPROVED' ELSE statut END
+            WHERE id=%s
+        """, (of_id,))
 
-                actual_labor_cost = 0
-                of_info = q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-                qty = float(of_info.get("quantite", 1)) if of_info else 1
+    # Always re-capture snapshot so fiche/intern PDFs reflect latest operation state
+    try:
+        capture_of_snapshot(db, of_id, user_id=None)
+    except Exception as e:
+        logger.warning(f"capture_of_snapshot failed for OF {of_id}: {e}")
 
-                for op_rec in ops_data:
-                    if not isinstance(op_rec, dict):
+    # Recompute actual costs from COMPLETED operations only
+    try:
+        bom_cost = q(db, """
+            SELECT COALESCE(SUM(ob.quantite_requise * m.prix_unitaire), 0) AS total
+            FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
+            WHERE ob.of_id = %s
+        """, (of_id,), fetch_one=True)
+        actual_material_cost = float(bom_cost.get("total") or 0)
+
+        ops_done = q(db, """
+            SELECT o.id, o.nom AS operation_nom, o.duree_reelle,
+                   o.mode_calcul_mo, o.montant_mo_pcs, o.montant_mo_heure
+            FROM of_operations o
+            WHERE o.of_id = %s AND o.statut = 'COMPLETED'
+            ORDER BY o.ordre, o.id
+        """, (of_id,))
+        ops_done = ops_done if isinstance(ops_done, list) else ([ops_done] if isinstance(ops_done, dict) else [])
+
+        of_info = q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+        qty = float((of_info or {}).get("quantite") or 1)
+        actual_labor_cost = 0.0
+
+        for op_rec in ops_done:
+            if not isinstance(op_rec, dict):
+                continue
+            mode = op_rec.get("mode_calcul_mo") or "AUTO"
+            if mode == "MANUEL_PCS":
+                actual_labor_cost += float(op_rec.get("montant_mo_pcs") or 0) * qty
+            elif mode == "MANUEL_HEURE":
+                dur_h = (float(op_rec.get("duree_reelle") or 60)) / 60
+                actual_labor_cost += float(op_rec.get("montant_mo_heure") or 0) * dur_h
+            else:
+                operateurs = q(db, """
+                    SELECT DISTINCT o.taux_horaire, o.taux_piece, o.type_taux
+                    FROM op_operateurs oo JOIN operateurs o ON o.id = oo.operateur_id
+                    WHERE oo.of_operation_id = %s
+                """, (op_rec["id"],))
+                operateurs = operateurs if isinstance(operateurs, list) else ([operateurs] if isinstance(operateurs, dict) else [])
+                is_autocad = "autocad" in str(op_rec.get("operation_nom", "")).lower()
+                for oper in operateurs:
+                    if not isinstance(oper, dict):
                         continue
-                    mode = op_rec.get("mode_calcul_mo") or "AUTO"
+                    if is_autocad:
+                        if oper.get("type_taux") == "PIECE":
+                            actual_labor_cost += float(oper.get("taux_piece") or 0)
+                    elif oper.get("type_taux") == "PIECE":
+                        actual_labor_cost += qty * float(oper.get("taux_piece") or 0)
+                    elif oper.get("type_taux") == "HORAIRE":
+                        dur_h = (float(op_rec.get("duree_reelle") or 60)) / 60
+                        actual_labor_cost += dur_h * float(oper.get("taux_horaire") or 0)
 
-                    if mode == "MANUEL_PCS":
-                        # Manual rate per piece × OF quantity
-                        rate = float(op_rec.get("montant_mo_pcs") or 0)
-                        actual_labor_cost += rate * qty
+        snap = q(db, """
+            SELECT montant_vente_ht, cost_sous_traitance
+            FROM of_invoice_snapshot WHERE of_id = %s
+        """, (of_id,), fetch_one=True)
+        montant_ht     = float((snap or {}).get("montant_vente_ht") or 0)
+        sous_traitance = float((snap or {}).get("cost_sous_traitance") or 0)
+        actual_total   = actual_material_cost + actual_labor_cost + sous_traitance
+        margin         = montant_ht - actual_total
+        margin_pct     = (margin / montant_ht * 100) if montant_ht > 0 else 0
 
-                    elif mode == "MANUEL_HEURE":
-                        # Manual rate per hour × actual duration
-                        rate = float(op_rec.get("montant_mo_heure") or 0)
-                        duration_hours = (float(op_rec.get("duree_reelle") or 60)) / 60
-                        actual_labor_cost += rate * duration_hours
+        exe(db, """
+            UPDATE of_invoice_snapshot
+            SET cost_materiel_reel       = %s,
+                cost_main_oeuvre_reel    = %s,
+                cost_total_reel          = %s,
+                marge_brute_reel         = %s,
+                marge_pourcentage_reel   = %s,
+                snapshot_at_completion   = NOW()
+            WHERE of_id = %s
+        """, (actual_material_cost, actual_labor_cost, actual_total, margin, margin_pct, of_id))
 
-                    else:
-                        # AUTO — use operator's configured taux (legacy behaviour)
-                        operateurs = q(db, """
-                            SELECT DISTINCT o.taux_horaire, o.taux_piece, o.type_taux
-                            FROM op_operateurs oo
-                            JOIN operateurs o ON o.id = oo.operateur_id
-                            WHERE oo.of_operation_id = %s
-                        """, (op_rec["id"],))
+        logger.info(f"OF {of_id} snapshot updated: mat={actual_material_cost:.3f} mo={actual_labor_cost:.3f} total={actual_total:.3f} marge={margin:.3f} ({margin_pct:.1f}%)")
+    except Exception as e:
+        logger.warning(f"Failed to update invoice snapshot for OF {of_id}: {e}")
+        import traceback; traceback.print_exc()
 
-                        if not operateurs:
-                            operateurs = []
-                        elif isinstance(operateurs, dict):
-                            operateurs = [operateurs]
-
-                        is_autocad = "autocad" in str(op_rec.get("operation_nom", "")).lower()
-                        for oper in operateurs:
-                            if not isinstance(oper, dict):
-                                continue
-                            if is_autocad:
-                                if oper.get("type_taux") == "PIECE":
-                                    actual_labor_cost += float(oper.get("taux_piece", 0))
-                            else:
-                                if oper.get("type_taux") == "PIECE":
-                                    actual_labor_cost += qty * float(oper.get("taux_piece", 0))
-                                elif oper.get("type_taux") == "HORAIRE":
-                                    duration_hours = (float(op_rec.get("duree_reelle") or 60)) / 60
-                                    actual_labor_cost += duration_hours * float(oper.get("taux_horaire", 0))
-                
-                # Get snapshot to calculate margins
-                snapshot = q(db, """
-                    SELECT montant_vente_ht, cost_sous_traitance, cost_main_oeuvre_estime
-                    FROM of_invoice_snapshot
-                    WHERE of_id = %s
-                """, (of_id,), fetch_one=True)
-                
-                montant_ht = float(snapshot.get("montant_vente_ht", 0)) if snapshot else 0
-                sous_traitance = float(snapshot.get("cost_sous_traitance", 0)) if snapshot else 0
-                
-                actual_total_cost = actual_material_cost + actual_labor_cost + sous_traitance
-                actual_margin = montant_ht - actual_total_cost
-                margin_pct = (actual_margin / montant_ht * 100) if montant_ht > 0 else 0
-                
-                # Update invoice snapshot with actual costs
+    # Auto-create quality ticket only once, only when fully completed
+    if all(s == "COMPLETED" for s in statuts) and settings.get("cq_auto_creation"):
+        try:
+            of_data = q(db, "SELECT id, numero, quantite, produit_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+            if of_data and not q(db, "SELECT id FROM controles_qualite WHERE of_id=%s", (of_id,), fetch_one=True):
+                count = q(db, "SELECT COUNT(*) AS c FROM controles_qualite", fetch_one=True)["c"]
+                cq_num = f"CQ-{date.today().year}-{count+1:04d}"
                 exe(db, """
-                    UPDATE of_invoice_snapshot
-                    SET cost_materiel_reel = %s,
-                        cost_main_oeuvre_reel = %s,
-                        cost_total_reel = %s,
-                        marge_brute_reel = %s,
-                        marge_pourcentage_reel = %s,
-                        snapshot_at_completion = NOW(),
-                        updated_by = %s
-                    WHERE of_id = %s
-                """, (actual_material_cost, actual_labor_cost, actual_total_cost, 
-                      actual_margin, margin_pct, None, of_id))
-                
-                logger.info(f"OF {of_id} completed: Material={actual_material_cost}, Labor={actual_labor_cost}, Total={actual_total_cost}, Margin={actual_margin} ({margin_pct:.1f}%)")
-            except Exception as e:
-                logger.warning(f"Failed to finalize invoice snapshot for OF {of_id}: {e}")
-                import traceback
-                traceback.print_exc()
-            
-            # Auto-create quality ticket if setting enabled
-            if settings.get("cq_auto_creation"):
-                try:
-                    of_data = q(db, "SELECT id, numero, quantite, produit_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-                    if of_data and not q(db, "SELECT id FROM controles_qualite WHERE of_id=%s", (of_id,), fetch_one=True):
-                        count = q(db, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
-                        cq_num = f"CQ-{date.today().year}-{count+1:04d}"
-                        exe(db, """
-                            INSERT INTO controles_qualite
-                            (cq_numero, of_id, type_controle, date_control, statut, quantite_controlée)
-                            VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
-                        """, (cq_num, of_id, date.today(), of_data["quantite"]))
-                except Exception as e:
-                    logger.warning(f"Failed to auto-create quality ticket for OF {of_id}: {e}")
-        elif any(s == "IN_PROGRESS" for s in statuts):
-            exe(db, "UPDATE ordres_fabrication SET statut='IN_PROGRESS' WHERE id=%s", (of_id,))
-
-    return {"message": f"Opération → {data.statut or 'mis à jour'}"}
+                    INSERT INTO controles_qualite
+                    (cq_numero, of_id, type_controle, date_control, statut, quantite_controlée)
+                    VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
+                """, (cq_num, of_id, date.today(), of_data["quantite"]))
+        except Exception as e:
+            logger.warning(f"Failed to auto-create quality ticket for OF {of_id}: {e}")
 
 
 @router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
