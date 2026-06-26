@@ -142,16 +142,26 @@ async function openDaFournisseurModal(daId, da) {
   $('da-fourn-new-section').style.display = 'none';
   $('da-fourn-select').disabled = false;
   ['da-fourn-new-nom','da-fourn-new-ville','da-fourn-new-tel'].forEach(id => $(id) && ($(id).value = ''));
-  try {
-    const fournisseurs = await api('/api/fournisseurs') || [];
-    $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
-      fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
-        `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
-      ).join('');
-  } catch(e) {
-    $('da-fourn-select').innerHTML = '<option value="">Erreur chargement</option>';
-  }
+  $('da-fourn-select').innerHTML = '<option value="">Chargement…</option>';
   openModal('m-da-fourn');
+
+  // Retry on transient failures (e.g. a stale pooled DB connection on first hit)
+  // so the user no longer has to close and reopen the modal to recover.
+  let fournisseurs = null, lastErr = null;
+  for (let attempt = 0; attempt < 3 && fournisseurs === null; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 350));
+    try { fournisseurs = await api('/api/fournisseurs') || []; }
+    catch (e) { lastErr = e; }
+  }
+  if (fournisseurs === null) {
+    $('da-fourn-select').innerHTML = '<option value="">Erreur chargement — réessayer</option>';
+    toast('Chargement fournisseurs échoué: ' + (lastErr?.message || 'réseau'), 'err');
+    return;
+  }
+  $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
+    fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
+      `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+    ).join('');
 }
 
 function _toggleNewFourn() {
