@@ -173,7 +173,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
-        bc = q(db, "SELECT id, montant_ttc, statut FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
+        bc = q(db, "SELECT id, montant_total, statut FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
         if not bc: raise HTTPException(404, "BC non trouvé")
 
         # ── 3-way match validation ────────────────────────
@@ -193,7 +193,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
             })
 
         # 2) FA amount must not exceed BC amount by more than 5%
-        bc_amount = float(bc.get("montant_ttc") or 0)
+        bc_amount = float(bc.get("montant_total") or 0)
         if bc_amount > 0 and data.montant_ttc:
             fa_amount = float(data.montant_ttc)
             variance = abs(fa_amount - bc_amount) / bc_amount * 100

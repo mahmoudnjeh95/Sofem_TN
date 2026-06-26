@@ -58,7 +58,9 @@ function _initBlDT() {
           const already = (+bl.quantite_livree || 0);
           return `<div style="display:flex;gap:4px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm"
-              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="Telecharger PDF">[PDF]</button>
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="PDF sans prix">[PDF]</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--green)"
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token='+encodeURIComponent(token),'_blank')" title="PDF avec montant TTC">[PDF+TTC]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="partagerDocument('bl',${bl.id},'${clientEmail}','${bl.bl_numero}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"

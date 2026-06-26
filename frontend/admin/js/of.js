@@ -1308,16 +1308,38 @@ function renderOFDetailOps() {
     }
   }
 
+  const ofQty = parseFloat(_ofdOf?.quantite || 1);
+
   $('ofd-ops-tb').innerHTML = ops.length === 0
-    ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem;font-size:11px">— Aucune opération —</td></tr>`
+    ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem;font-size:11px">— Aucune opération —</td></tr>`
     : ops.map((op, idx) => {
-      const dur    = _ofdOpsEdits[op.id]?.duree_reelle ?? (op.duree_reelle || '');
+      const edit   = _ofdOpsEdits[op.id] || {};
+      const dur    = edit.duree_reelle    ?? (op.duree_reelle || '');
+      const mode   = edit.mode_calcul_mo  ?? (op.mode_calcul_mo || 'AUTO');
+      const ratePcs  = edit.montant_mo_pcs   ?? (op.montant_mo_pcs  != null ? op.montant_mo_pcs  : '');
+      const rateHr   = edit.montant_mo_heure ?? (op.montant_mo_heure != null ? op.montant_mo_heure : '');
       const rowBg  = idx % 2 === 0 ? 'background:var(--bg3)' : '';
       const debut  = op.debut ? String(op.debut).slice(0,16).replace('T',' ') : '—';
       const fin    = op.fin   ? String(op.fin).slice(0,16).replace('T',' ')   : '—';
       const chips  = (op.operateurs_noms||'').split(',').map(n => n.trim()).filter(Boolean)
         .map(n => `<span style="display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:9px;white-space:nowrap">${escapeHtml(n)}</span>`)
         .join(' ') || '<span style="color:var(--muted)">—</span>';
+
+      // Live cost preview
+      const durH    = (parseFloat(dur) || 0) / 60;
+      const estPcs  = ratePcs !== '' ? (parseFloat(ratePcs) * ofQty).toFixed(3) : null;
+      const estHr   = rateHr  !== '' ? (parseFloat(rateHr)  * durH ).toFixed(3) : null;
+      let preview   = '';
+      if (mode === 'MANUEL_PCS' && estPcs !== null)
+        preview = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green);margin-top:3px">= ${estPcs} DT</div>`;
+      else if (mode === 'MANUEL_HEURE' && estHr !== null)
+        preview = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green);margin-top:3px">= ${estHr} DT</div>`;
+      else if (mode === 'AUTO')
+        preview = `<div style="font-size:8px;color:var(--muted);margin-top:2px">taux opérateur</div>`;
+
+      const pcsChecked  = mode === 'MANUEL_PCS'   ? 'checked' : '';
+      const hrChecked   = mode === 'MANUEL_HEURE' ? 'checked' : '';
+
       return `<tr style="${rowBg}">
         <td style="padding:7px 8px;font-weight:600;color:var(--text)">${escapeHtml(op.operation_nom)}</td>
         <td style="padding:5px 8px"><div style="display:flex;gap:3px;flex-wrap:wrap">${chips}</div></td>
@@ -1327,13 +1349,81 @@ function renderOFDetailOps() {
         </td>
         <td style="padding:4px 8px;text-align:center">
           <input type="number" min="0" value="${dur}"
-            style="width:70px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center"
-            oninput="_ofdOpsEdits[${op.id}] = _ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].duree_reelle=parseInt(this.value)||0">
+            style="width:65px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center"
+            oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].duree_reelle=parseInt(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+        </td>
+        <td style="padding:4px 8px" id="ofd-mo-cell-${op.id}">
+          <div style="display:flex;flex-direction:column;gap:4px;min-width:160px">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--muted)">
+              <input type="radio" name="mo-mode-${op.id}" value="MANUEL_PCS" ${pcsChecked}
+                onchange="_ofdOpSetMode(${op.id},'MANUEL_PCS')">
+              Par pcs
+              <input type="number" min="0" step="0.001" value="${ratePcs}"
+                id="ofd-mo-pcs-${op.id}"
+                placeholder="DT/pcs"
+                style="width:72px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;${mode!=='MANUEL_PCS'?'opacity:.4;pointer-events:none':''}"
+                oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].montant_mo_pcs=parseFloat(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--muted)">
+              <input type="radio" name="mo-mode-${op.id}" value="MANUEL_HEURE" ${hrChecked}
+                onchange="_ofdOpSetMode(${op.id},'MANUEL_HEURE')">
+              Par heure
+              <input type="number" min="0" step="0.001" value="${rateHr}"
+                id="ofd-mo-hr-${op.id}"
+                placeholder="DT/h"
+                style="width:72px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;${mode!=='MANUEL_HEURE'?'opacity:.4;pointer-events:none':''}"
+                oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].montant_mo_heure=parseFloat(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+            </label>
+            <div id="ofd-mo-preview-${op.id}">${preview}</div>
+          </div>
         </td>
         <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${debut}</td>
         <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${fin}</td>
       </tr>`;
     }).join('');
+}
+
+function _ofdOpSetMode(opId, mode) {
+  _ofdOpsEdits[opId] = _ofdOpsEdits[opId] || {};
+  _ofdOpsEdits[opId].mode_calcul_mo = mode;
+  // Enable/disable the two amount inputs
+  const pcsInput = document.getElementById(`ofd-mo-pcs-${opId}`);
+  const hrInput  = document.getElementById(`ofd-mo-hr-${opId}`);
+  if (pcsInput) {
+    const on = mode === 'MANUEL_PCS';
+    pcsInput.style.opacity = on ? '1' : '.4';
+    pcsInput.style.pointerEvents = on ? '' : 'none';
+  }
+  if (hrInput) {
+    const on = mode === 'MANUEL_HEURE';
+    hrInput.style.opacity = on ? '1' : '.4';
+    hrInput.style.pointerEvents = on ? '' : 'none';
+  }
+  _ofdOpRefreshPreview(opId);
+}
+
+function _ofdOpRefreshPreview(opId) {
+  const el = document.getElementById(`ofd-mo-preview-${opId}`);
+  if (!el) return;
+  const edit  = _ofdOpsEdits[opId] || {};
+  const op    = (_ofdOf?.operations || []).find(o => o.id === opId) || {};
+  const mode  = edit.mode_calcul_mo  ?? (op.mode_calcul_mo  || 'AUTO');
+  const ratePcs = edit.montant_mo_pcs   ?? op.montant_mo_pcs;
+  const rateHr  = edit.montant_mo_heure ?? op.montant_mo_heure;
+  const durMin  = edit.duree_reelle     ?? (op.duree_reelle || 0);
+  const ofQty   = parseFloat(_ofdOf?.quantite || 1);
+  let html = '';
+  if (mode === 'MANUEL_PCS' && ratePcs != null && ratePcs !== '') {
+    const cost = (parseFloat(ratePcs) * ofQty).toFixed(3);
+    html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${cost} DT <span style="color:var(--muted)">(${ratePcs} × ${ofQty} pcs)</span></div>`;
+  } else if (mode === 'MANUEL_HEURE' && rateHr != null && rateHr !== '') {
+    const durH = (parseFloat(durMin) || 0) / 60;
+    const cost = (parseFloat(rateHr) * durH).toFixed(3);
+    html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${cost} DT <span style="color:var(--muted)">(${rateHr} × ${durH.toFixed(2)}h)</span></div>`;
+  } else if (mode === 'AUTO') {
+    html = `<div style="font-size:8px;color:var(--muted)">taux opérateur</div>`;
+  }
+  el.innerHTML = html;
 }
 
 function renderOFDetailBOM() {

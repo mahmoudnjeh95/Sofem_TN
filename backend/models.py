@@ -177,6 +177,9 @@ class OperationUpdate(BaseModel):
     statut: Optional[str] = None
     duree_reelle: Optional[int] = None
     notes: Optional[str] = None
+    mode_calcul_mo: Optional[str] = None   # AUTO | MANUEL_PCS | MANUEL_HEURE
+    montant_mo_pcs: Optional[float] = None  # rate per piece (cost = rate × qty)
+    montant_mo_heure: Optional[float] = None  # rate per hour (cost = rate × hours)
 
 # ── PRODUITS ──────────────────────────────────────────────
 class ProduitCreate(BaseModel):

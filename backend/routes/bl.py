@@ -158,7 +158,7 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
     return {"message": msg, "statut": statut, "quantite_livree": ql}
 
 
-def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
+def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     S_NOM  = cfg.get("societe_nom",       "SOFEM")
     S_TAG  = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
@@ -168,6 +168,19 @@ def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
 
+    # Determine quantity: for partial deliveries use quantite_livree
+    is_partiel = bl.get("statut") == "LIVRE_PARTIEL"
+    if is_partiel and bl.get("quantite_livree"):
+        qty_display = float(bl.get("quantite_livree") or 0)
+    else:
+        qty_display = float(bl.get("quantite_livree") or bl.get("quantite") or 0)
+
+    # Price data for avec_prix mode
+    prix_ht  = float(bl.get("produit_prix_unitaire") or 0)
+    tva_pct  = float(bl.get("tva_pourcentage") or cfg.get("tva_pourcentage") or 19)
+    montant_ht  = qty_display * prix_ht
+    tva_montant = montant_ht * tva_pct / 100
+    montant_ttc = montant_ht + tva_montant
 
     W, H = A4
     buf = io.BytesIO()
@@ -214,38 +227,75 @@ def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
         for i, line in enumerate(str(sub or "").split("\n")):
             c.drawString(x, y+8*mm-i*4*mm, line[:40])
 
+    qte_label = f"Qté: {qty_display:g}" + (" (partielle)" if is_partiel else "")
     icol("OF", bl.get("of_numero", "—"), f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
-    icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\nQté: {str(float(bl.get('quantite') or 0))}", 75*mm)
+    icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\n{qte_label}", 75*mm)
     icol("Destinataire", bl.get("destinataire","—"), bl.get("adresse","—"), 145*mm)
 
-    # Items table
+    # Items table — wider columns when avec_prix to fit price columns
     y_cur = y - 15*mm
     c.setFillColor(RED); c.rect(15*mm, y_cur-0.5*mm, 3*mm, 5*mm, fill=1, stroke=0)
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "DÉSIGNATION")
     y_cur -= 10*mm
-    cols = [15*mm, 100*mm, 145*mm, 175*mm]
+
+    if avec_prix:
+        cols = [15*mm, 80*mm, 115*mm, 133*mm, 153*mm, 175*mm]
+        hdrs = ["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "QTÉ", "PU HT", "TVA", "TOTAL TTC"]
+    else:
+        cols = [15*mm, 100*mm, 145*mm, 175*mm]
+        hdrs = ["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "UNITÉ", "QUANTITÉ"]
+
     c.setFillColor(DARK); c.rect(15*mm, y_cur-6*mm, W-30*mm, 8*mm, fill=1, stroke=0)
-    for i, h in enumerate(["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "UNITÉ", "QUANTITÉ"]):
+    for i, h in enumerate(hdrs):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7); c.drawString(cols[i]+2*mm, y_cur-3*mm, h)
     y_cur -= 14*mm
     c.setFillColor(LIGHT); c.rect(15*mm, y_cur, W-30*mm, 8*mm, fill=1, stroke=0)
     c.setFillColor(DARK);  c.setFont("Helvetica", 8)
     try:
-        qty = float(bl.get("quantite") or 0)
         c.drawString(cols[0]+2*mm, y_cur+2.5*mm, str(bl.get("produit_nom") or "—")[:40])
-        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
-        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, str(qty))
+        if avec_prix:
+            c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(cols[2]+2*mm, y_cur+2.5*mm, f"{qty_display:g}")
+            c.setFont("Helvetica", 8)
+            c.drawString(cols[3]+2*mm, y_cur+2.5*mm, f"{prix_ht:,.3f}")
+            c.drawString(cols[4]+2*mm, y_cur+2.5*mm, f"{tva_pct:g}%")
+            c.setFont("Helvetica-Bold", 8)
+            c.setFillColor(RED)
+            c.drawString(cols[5]+2*mm, y_cur+2.5*mm, f"{montant_ttc:,.3f}")
+            c.setFillColor(DARK)
+        else:
+            c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
+            c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(cols[3]+2*mm, y_cur+2.5*mm, f"{qty_display:g}")
     except (ValueError, TypeError):
         c.drawString(cols[0]+2*mm, y_cur+2.5*mm, "—")
-        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, "—")
-        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
-        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, "—")
     c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm, y_cur, W-15*mm, y_cur)
 
+    # Amount summary block (avec_prix only)
+    if avec_prix and prix_ht > 0:
+        y_cur -= 10*mm
+        def _amt_row(label, value, bold=False, color=DARK):
+            nonlocal y_cur
+            c.setFillColor(GRAY); c.setFont("Helvetica", 7.5); c.drawRightString(W-50*mm, y_cur, label)
+            c.setFillColor(color)
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", 8 if bold else 7.5)
+            c.drawRightString(W-15*mm, y_cur, f"{value:,.3f} TND")
+            y_cur -= 5*mm
+        _amt_row("Montant HT :", montant_ht)
+        _amt_row(f"TVA ({tva_pct:g}%) :", tva_montant)
+        # separator line
+        c.setStrokeColor(BORDER); c.setLineWidth(0.4)
+        c.line(W-80*mm, y_cur+1*mm, W-15*mm, y_cur+1*mm)
+        y_cur -= 2*mm
+        _amt_row("TOTAL TTC :", montant_ttc, bold=True, color=RED)
+        y_cur -= 3*mm
+    else:
+        y_cur -= 8*mm
+
     # Signature
-    y_sig = y_cur - 30*mm
+    y_sig = y_cur - 12*mm
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)
     for label, sx in [("Expéditeur / SOFEM", 15*mm), ("Récepteur", W/2+5*mm)]:
         c.roundRect(sx, y_sig-28*mm, 85*mm, 28*mm, 3, fill=0, stroke=1)
@@ -276,12 +326,15 @@ def _get_bl_for_pdf(bl_id: int, db):
                o.quantite, o.atelier, o.date_echeance, o.id of_id,
                COALESCE(p.nom, 'PRODUIT INCONNU') produit_nom,
                COALESCE(p.code, '') produit_code,
+               COALESCE(ois.produit_prix_unitaire, o.produit_prix_snapshot, p.prix_vente_ht, 0) produit_prix_unitaire,
+               COALESCE(o.tva_pourcentage, 19) tva_pourcentage,
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.email client_email,
                c.adresse client_adresse, c.ville client_ville
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
+        LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON o.chef_projet_id = cp.id
         LEFT JOIN clients c ON c.id = o.client_id
         WHERE bl.id = %s
@@ -298,17 +351,18 @@ def _get_bl_for_pdf(bl_id: int, db):
 
 
 @router.get("/{bl_id}/pdf")
-def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depends(get_db)):
     bl = _get_bl_for_pdf(bl_id, db)
     if not bl.get("bl_numero"):
         raise HTTPException(500, "Numero BL manquant")
     cfg = get_all_settings(db)
-    pdf_bytes = _build_bl_pdf(bl, cfg)
+    pdf_bytes = _build_bl_pdf(bl, cfg, avec_prix=bool(avec_prix))
     fname = bl.get("bl_numero", f"BL-{bl_id}")
+    suffix = "_prix" if avec_prix else ""
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="BL_{fname}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="BL_{fname}{suffix}.pdf"'},
     )
 
 

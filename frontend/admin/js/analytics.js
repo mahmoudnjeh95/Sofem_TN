@@ -1645,8 +1645,30 @@ loadAnalyticsOperateurs = async function() { await _origLoadOps(); _appendMoMOpe
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['analytics-production']    = loadAnalyticsProduction;
 window.pageLoaders['analytics-achats']        = loadAnalyticsAchats;
+window.pageLoaders['analytics-operateurs']    = loadAnalyticsOperateurs;
+window.pageLoaders['analytics-qualite']       = loadAnalyticsQualite;
+window.pageLoaders['analytics-materiaux']     = loadAnalyticsMateriaux;
+window.pageLoaders['analytics-fournisseurs']  = loadAnalyticsFournisseurs;
+window.pageLoaders['analytics-cashflow']      = loadAnalyticsCashflow;
+window.pageLoaders['analytics-oee']          = loadAnalyticsOEE;
 window.pageLoaders['analytics-alerts']        = loadAnalyticsAlerts;
 window.pageLoaders['analytics-business']      = loadAnalyticsBusiness;
+
+// Auto-sync: reload the active analytics page when the browser tab regains focus
+(function _analyticsAutoSync() {
+  const ANALYTICS_PAGES = new Set([
+    'analytics-production','analytics-achats','analytics-operateurs','analytics-qualite',
+    'analytics-materiaux','analytics-fournisseurs','analytics-cashflow','analytics-oee',
+    'analytics-alerts','analytics-business',
+  ]);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+    if (activePage && ANALYTICS_PAGES.has(activePage) && window.pageLoaders[activePage]) {
+      window.pageLoaders[activePage]();
+    }
+  });
+})();
 
 // ══════════════════════════════════════════════════════════
 // DOCUMENT TRACEABILITY PANEL

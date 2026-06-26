@@ -574,6 +574,10 @@ def _run_column_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_pchar_produit ON product_characteristics(produit_id)",
         "CREATE INDEX IF NOT EXISTS idx_cval_char ON characteristic_values(characteristic_id)",
+        # ── Operation labor-cost override (mode + manual rates) ──
+        "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS mode_calcul_mo VARCHAR(20) DEFAULT 'AUTO'",
+        "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS montant_mo_pcs  NUMERIC(12,3)",
+        "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS montant_mo_heure NUMERIC(12,3)",
     ]
     for sql in migrations:
         try:

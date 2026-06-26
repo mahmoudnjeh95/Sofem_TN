@@ -25,7 +25,10 @@ def _get_op(db, of_id, op_id):
 @router.get("")
 def list_operations(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
     ops = q(db, """
-        SELECT op.*, m.nom machine_nom
+        SELECT op.*, m.nom machine_nom,
+               COALESCE(op.mode_calcul_mo, 'AUTO') AS mode_calcul_mo,
+               op.montant_mo_pcs,
+               op.montant_mo_heure
         FROM of_operations op
         LEFT JOIN machines m ON m.id = op.machine_id
         WHERE op.of_id = %s ORDER BY op.ordre, op.id
@@ -124,9 +127,40 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 except (TypeError, AttributeError) as e:
                     logger.warning(f"Error calculating operation duration: {e}")
 
+    # Manual labor-cost mode fields (non-OPERATOR roles only)
+    if role != "OPERATOR":
+        if data.mode_calcul_mo is not None:
+            fields.append("mode_calcul_mo=%s"); params.append(data.mode_calcul_mo)
+        if data.montant_mo_pcs is not None:
+            fields.append("montant_mo_pcs=%s"); params.append(data.montant_mo_pcs)
+        if data.montant_mo_heure is not None:
+            fields.append("montant_mo_heure=%s"); params.append(data.montant_mo_heure)
+
     if fields:
         params.append(op_id)
         exe(db, f"UPDATE of_operations SET {','.join(fields)} WHERE id=%s", params)
+
+    # Propagate manual rate back to operator profile(s) assigned to this operation
+    if role != "OPERATOR" and data.mode_calcul_mo in ("MANUEL_PCS", "MANUEL_HEURE"):
+        assigned_ops = q(db, """
+            SELECT operateur_id FROM op_operateurs WHERE of_operation_id=%s
+        """, (op_id,))
+        for row in (assigned_ops or []):
+            oper_id = row.get("operateur_id")
+            if not oper_id:
+                continue
+            if data.mode_calcul_mo == "MANUEL_PCS" and data.montant_mo_pcs is not None:
+                exe(db, """
+                    UPDATE operateurs
+                    SET taux_piece=%s, type_taux='PIECE'
+                    WHERE id=%s
+                """, (data.montant_mo_pcs, oper_id))
+            elif data.mode_calcul_mo == "MANUEL_HEURE" and data.montant_mo_heure is not None:
+                exe(db, """
+                    UPDATE operateurs
+                    SET taux_horaire=%s, type_taux='HORAIRE'
+                    WHERE id=%s
+                """, (data.montant_mo_heure, oper_id))
 
     # Auto-update OF status
     ops = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
@@ -161,58 +195,67 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 
                 # Get actual labor cost from completed operations
                 ops_data = q(db, """
-                    SELECT o.nom operation_nom, o.duree_reelle, string_agg(o.id::text, ',') as op_ids
+                    SELECT o.id, o.nom AS operation_nom, o.duree_reelle,
+                           o.mode_calcul_mo, o.montant_mo_pcs, o.montant_mo_heure
                     FROM of_operations o
                     WHERE o.of_id = %s AND o.statut = 'COMPLETED'
-                    GROUP BY o.nom, o.duree_reelle
+                    ORDER BY o.ordre, o.id
                 """, (of_id,))
-                
-                # Normalize ops_data to always be a list of dicts
+
                 if ops_data is None:
                     ops_data = []
                 elif isinstance(ops_data, dict):
                     ops_data = [ops_data]
                 elif not isinstance(ops_data, list):
                     ops_data = []
-                
+
                 actual_labor_cost = 0
                 of_info = q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
                 qty = float(of_info.get("quantite", 1)) if of_info else 1
-                
+
                 for op_rec in ops_data:
                     if not isinstance(op_rec, dict):
                         continue
-                    op_id_list = op_rec.get("op_ids", "").split(",")
-                    # Get operateurs for this operation
-                    operateurs = q(db, """
-                        SELECT DISTINCT o.taux_horaire, o.taux_piece, o.type_taux
-                        FROM op_operateurs oo
-                        JOIN operateurs o ON o.id = oo.operateur_id
-                        WHERE oo.of_operation_id IN ({})
-                    """.format(",".join(op_id_list)), ())
-                    
-                    # Normalize operateurs to always be a list of dicts
-                    if operateurs is None:
-                        operateurs = []
-                    elif isinstance(operateurs, dict):
-                        operateurs = [operateurs]
-                    elif not isinstance(operateurs, list):
-                        operateurs = []
-                    
-                    for oper in operateurs:
-                        if not isinstance(oper, dict):
-                            continue
-                        if op_rec.get("operation_nom") and "autocad" in str(op_rec.get("operation_nom", "")).lower():
-                            # AutoCAD - pay once per operation
-                            if oper.get("type_taux") == "PIECE":
-                                actual_labor_cost += float(oper.get("taux_piece", 0))
-                        else:
-                            # Regular operation - pay per quantity or hourly
-                            if oper.get("type_taux") == "PIECE":
-                                actual_labor_cost += qty * float(oper.get("taux_piece", 0))
-                            elif oper.get("type_taux") == "HORAIRE":
-                                duration_hours = (float(op_rec.get("duree_reelle", 0)) or 60) / 60
-                                actual_labor_cost += duration_hours * float(oper.get("taux_horaire", 0))
+                    mode = op_rec.get("mode_calcul_mo") or "AUTO"
+
+                    if mode == "MANUEL_PCS":
+                        # Manual rate per piece × OF quantity
+                        rate = float(op_rec.get("montant_mo_pcs") or 0)
+                        actual_labor_cost += rate * qty
+
+                    elif mode == "MANUEL_HEURE":
+                        # Manual rate per hour × actual duration
+                        rate = float(op_rec.get("montant_mo_heure") or 0)
+                        duration_hours = (float(op_rec.get("duree_reelle") or 60)) / 60
+                        actual_labor_cost += rate * duration_hours
+
+                    else:
+                        # AUTO — use operator's configured taux (legacy behaviour)
+                        operateurs = q(db, """
+                            SELECT DISTINCT o.taux_horaire, o.taux_piece, o.type_taux
+                            FROM op_operateurs oo
+                            JOIN operateurs o ON o.id = oo.operateur_id
+                            WHERE oo.of_operation_id = %s
+                        """, (op_rec["id"],))
+
+                        if not operateurs:
+                            operateurs = []
+                        elif isinstance(operateurs, dict):
+                            operateurs = [operateurs]
+
+                        is_autocad = "autocad" in str(op_rec.get("operation_nom", "")).lower()
+                        for oper in operateurs:
+                            if not isinstance(oper, dict):
+                                continue
+                            if is_autocad:
+                                if oper.get("type_taux") == "PIECE":
+                                    actual_labor_cost += float(oper.get("taux_piece", 0))
+                            else:
+                                if oper.get("type_taux") == "PIECE":
+                                    actual_labor_cost += qty * float(oper.get("taux_piece", 0))
+                                elif oper.get("type_taux") == "HORAIRE":
+                                    duration_hours = (float(op_rec.get("duree_reelle") or 60)) / 60
+                                    actual_labor_cost += duration_hours * float(oper.get("taux_horaire", 0))
                 
                 # Get snapshot to calculate margins
                 snapshot = q(db, """

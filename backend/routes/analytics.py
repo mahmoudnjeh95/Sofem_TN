@@ -72,30 +72,33 @@ def analytics_production(db=Depends(get_db)):
         GROUP BY atelier ORDER BY n DESC
     """)
 
-    # Price evolution per product (from invoice snapshots)
+    # Price evolution per product — all catalogue products, enriched with OF/snapshot history
     try:
         price_history = q(db, """
             SELECT
-                ois.produit_nom   AS nom,
-                ois.produit_code  AS code,
-                COUNT(*)          AS nb_ofs,
-                ROUND(MIN(ois.produit_prix_unitaire)::numeric, 3) AS prix_min,
-                ROUND(AVG(ois.produit_prix_unitaire)::numeric, 3) AS prix_moyen,
-                ROUND(MAX(ois.produit_prix_unitaire)::numeric, 3) AS prix_max,
-                (
-                    SELECT ois2.produit_prix_unitaire
-                    FROM of_invoice_snapshot ois2
-                    JOIN ordres_fabrication o2 ON o2.id = ois2.of_id
-                    WHERE ois2.produit_nom = ois.produit_nom
-                    ORDER BY o2.created_at DESC LIMIT 1
-                ) AS dernier_prix
-            FROM of_invoice_snapshot ois
-            JOIN ordres_fabrication o ON o.id = ois.of_id
-            WHERE ois.produit_prix_unitaire > 0
-              AND ois.produit_nom IS NOT NULL
-            GROUP BY ois.produit_nom, ois.produit_code
-            ORDER BY nb_ofs DESC
-            LIMIT 15
+                p.nom                                                  AS nom,
+                p.code                                                 AS code,
+                COUNT(ois.of_id)                                       AS nb_ofs,
+                ROUND(MIN(ois.produit_prix_unitaire)::numeric, 3)      AS prix_min,
+                ROUND(AVG(ois.produit_prix_unitaire)::numeric, 3)      AS prix_moyen,
+                ROUND(MAX(ois.produit_prix_unitaire)::numeric, 3)      AS prix_max,
+                COALESCE(
+                    (SELECT ois2.produit_prix_unitaire
+                     FROM of_invoice_snapshot ois2
+                     JOIN ordres_fabrication o2 ON o2.id = ois2.of_id
+                     WHERE ois2.produit_nom = p.nom
+                       AND ois2.produit_prix_unitaire > 0
+                     ORDER BY o2.created_at DESC LIMIT 1),
+                    p.prix_vente_ht
+                )                                                      AS dernier_prix
+            FROM produits p
+            LEFT JOIN of_invoice_snapshot ois
+                   ON ois.produit_nom = p.nom
+                  AND ois.produit_prix_unitaire > 0
+            WHERE p.actif IS DISTINCT FROM FALSE
+            GROUP BY p.id, p.nom, p.code, p.prix_vente_ht
+            ORDER BY nb_ofs DESC, p.nom ASC
+            LIMIT 30
         """)
     except Exception:
         price_history = []
