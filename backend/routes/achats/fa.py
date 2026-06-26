@@ -353,6 +353,14 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
     now = datetime.now().strftime("%d / %m / %Y")
+    # date_facture is a str after serialize() — handle both str and date objects
+    _df = fa.get("date_facture")
+    if hasattr(_df, "strftime"):
+        date_str = _df.strftime("%d/%m/%Y")
+    elif _df:
+        date_str = str(_df)[:10]
+    else:
+        date_str = now
 
     # Header
     c.setFillColor(LIGHT); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
@@ -366,7 +374,7 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 26); c.drawRightString(W-15*2.835, H-20*2.835, "FACTURE ACHAT")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-15*2.835, H-27*2.835, fa["fa_numero"])
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 8)
-    c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {fa['date_facture'].strftime('%d/%m/%Y') if fa.get('date_facture') else now}")
+    c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {date_str}")
 
     y = H - 63*mm
     c.setFillColor(LIGHT); c.rect(0, y, W, 18*mm, fill=1, stroke=0)
@@ -376,7 +384,7 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawString(15*mm, y+8*mm, str(fa.get("fournisseur", "—"))[:40])
     c.setFillColor(GRAY); c.setFont("Helvetica", 8);       c.drawString(15*mm, y+3*mm, f"BC réf: {fa.get('bc_numero', '—')}")
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawRightString(W-15*mm, y+14*mm, "MONTANT TTC")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, f"{fa.get('montant_ttc', 0):.2f} TND")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, f"{float(fa.get('montant_ttc') or 0):.2f} TND")
 
     # Footer
     c.setFillColor(GRAY); c.setFont("Helvetica", 7)
