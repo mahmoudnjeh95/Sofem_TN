@@ -512,6 +512,8 @@ def _run_column_migrations():
         "ALTER TABLE demandes_achat ADD COLUMN IF NOT EXISTS fournisseur_id INTEGER REFERENCES fournisseurs(id) ON DELETE SET NULL",
         # Purchase invoice stores the supplier name snapshot (create_fa writes it)
         "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS fournisseur VARCHAR(255)",
+        # fournisseur_id is meaningless for OF-based (sales) factures and may be NULL on the BC — relax NOT NULL
+        "ALTER TABLE factures_achat ALTER COLUMN fournisseur_id DROP NOT NULL",
         # ── Idempotent backfill (safe to run on every startup) ──
         """INSERT INTO warehouses (code, nom, is_default)
            SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE

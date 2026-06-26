@@ -173,7 +173,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
-        bc = q(db, "SELECT id, montant_total, statut FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
+        bc = q(db, "SELECT id, montant_total, statut, fournisseur_id, fournisseur FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
         if not bc: raise HTTPException(404, "BC non trouvé")
 
         # ── 3-way match validation ────────────────────────
@@ -231,12 +231,12 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         fa_row = q(db, """
             INSERT INTO factures_achat
-              (numero,bc_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
+              (numero,bc_id,fournisseur_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
                cost_locked_at,cost_locked_by,notes)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
-        """, (tmp, data.bc_id, data.fournisseur, data.date_facture, 
-              ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
+        """, (tmp, data.bc_id, bc.get("fournisseur_id"), data.fournisseur or bc.get("fournisseur"),
+              data.date_facture, ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
         fa_id = fa_row["id"] if fa_row else None
         if not fa_id:
             raise ValueError("Failed to create FA record")
