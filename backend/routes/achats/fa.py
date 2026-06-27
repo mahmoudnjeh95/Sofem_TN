@@ -1,14 +1,15 @@
 """SOFEM MES v6.0 — Factures Achat"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
-from models import FACreate
+from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
 from routes.settings import get_all_settings
 import logging
+import base64
 import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -27,9 +28,10 @@ router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 def get_fa_detail(fa_id: int, db=Depends(get_db)):
     """Get FA details with frozen prices from fa_lignes (backfill for legacy FAs)."""
     fa = q(db, """
-        SELECT fa.*, bc.bc_numero, bc.fournisseur
+        SELECT fa.*, bc.numero AS bc_numero,
+               COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
         FROM factures_achat fa
-        JOIN bons_commande bc ON fa.bc_id = bc.id
+        LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
     """, (fa_id,), fetch_one=True)
     if not fa:
@@ -94,9 +96,10 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
 def list_fa(db=Depends(get_db)):
     try:
         fas = serialize(q(db, """
-            SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero
+            SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
+                   COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
             FROM factures_achat fa
-            JOIN bons_commande bc ON fa.bc_id = bc.id
+            LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
             ORDER BY fa.created_at DESC
         """))
         
@@ -310,8 +313,55 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": f"Facture Ventes {numero} créée from OF {data.of_id}"}
     
+    # ── DIRECT PURCHASE INVOICE (no BC, no OF) — tools / services / expenses ──
     else:
-        raise HTTPException(400, "Either bc_id or of_id must be provided")
+        if not (data.fournisseur or data.fournisseur_id):
+            raise HTTPException(400, "Fournisseur requis pour une facture directe")
+
+        f_name = data.fournisseur
+        if data.fournisseur_id and not f_name:
+            frow = q(db, "SELECT nom FROM fournisseurs WHERE id=%s", (data.fournisseur_id,), fetch_one=True)
+            f_name = frow.get("nom") if frow else None
+
+        lignes_in = data.lignes or []
+        try:
+            ht = sum(float(l.quantite or 0) * float(l.prix_unitaire or 0) for l in lignes_in)
+        except (ValueError, TypeError):
+            ht = 0
+        tva = round(ht * TVA_RATE / 100, 3)
+        ttc = round(ht + tva, 3)
+
+        fa_row = q(db, """
+            INSERT INTO factures_achat
+              (numero, fournisseur_id, fournisseur, categorie, date_facture,
+               montant_ht, tva, montant_ttc, cost_locked_at, cost_locked_by, notes)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
+        """, (tmp, data.fournisseur_id, f_name, (data.categorie or "AUTRE"), data.date_facture,
+              ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
+        fa_id = fa_row["id"] if fa_row else None
+        if not fa_id:
+            raise ValueError("Failed to create FA record")
+
+        numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
+
+        for l in lignes_in:
+            try:
+                amount = float(l.quantite or 0) * float(l.prix_unitaire or 0)
+                exe(db, """
+                    INSERT INTO fa_lignes
+                    (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                    VALUES (%s, NULL, %s, %s, %s, %s, %s)
+                """, (fa_id, l.description, l.quantite, l.unite or "pcs", l.prix_unitaire, amount))
+            except (ValueError, TypeError):
+                pass
+
+        log_activity(db, "CREATE", "FA", fa_id, numero,
+                     user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                     new_value={"direct": True, "categorie": data.categorie or "AUTRE", "montant_ttc": ttc},
+                     changes_summary=f"FA directe {numero} — {data.categorie or 'AUTRE'} — TTC {ttc} TND")
+
+        return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": "Facture directe créée"}
 
 
 @router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
@@ -324,9 +374,10 @@ def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
 @router.get("/{fa_id}/pdf")
 def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     fa = q(db, """
-        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero, bc.fournisseur
+        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
+               COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
         FROM factures_achat fa
-        JOIN bons_commande bc ON fa.bc_id = bc.id
+        LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
     """, (fa_id,), fetch_one=True)
     if not fa:
@@ -381,8 +432,9 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)
     c.line(0, y, W, y); c.line(0, y+18*mm, W, y+18*mm)
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawString(15*mm, y+14*mm, "FOURNISSEUR")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawString(15*mm, y+8*mm, str(fa.get("fournisseur", "—"))[:40])
-    c.setFillColor(GRAY); c.setFont("Helvetica", 8);       c.drawString(15*mm, y+3*mm, f"BC réf: {fa.get('bc_numero', '—')}")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawString(15*mm, y+8*mm, str(fa.get("fournisseur") or "—")[:40])
+    _ref = f"BC réf: {fa['bc_numero']}" if fa.get("bc_numero") else f"Facture directe · {fa.get('categorie') or 'AUTRE'}"
+    c.setFillColor(GRAY); c.setFont("Helvetica", 8);       c.drawString(15*mm, y+3*mm, _ref)
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawRightString(W-15*mm, y+14*mm, "MONTANT TTC")
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, f"{float(fa.get('montant_ttc') or 0):.2f} TND")
 
@@ -394,3 +446,49 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=FA_{fa['fa_numero']}.pdf"})
+
+
+# ── FA attachments (scanned supplier invoice) ─────────────────────────────
+_FA_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp",
+                     "application/pdf", "image/tiff"}
+_FA_MAX_FILE = 5 * 1024 * 1024
+
+
+@router.post("/{fa_id}/files", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
+    if not q(db, "SELECT id FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True):
+        raise HTTPException(404, "FA introuvable")
+    if data.content_type not in _FA_ALLOWED_TYPES:
+        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
+    try:
+        raw_size = len(base64.b64decode(data.file_data))
+    except Exception:
+        raise HTTPException(400, "Données base64 invalides")
+    if raw_size > _FA_MAX_FILE:
+        raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
+    file_id = exe(db, """
+        INSERT INTO fa_files (fa_id, filename, content_type, file_data, file_size)
+        VALUES (%s,%s,%s,%s,%s)
+    """, (fa_id, data.filename, data.content_type, data.file_data, raw_size))
+    return {"id": file_id, "message": "Fichier ajouté"}
+
+
+@router.get("/{fa_id}/files", dependencies=[Depends(require_any_role)])
+def list_fa_files(fa_id: int, db=Depends(get_db)):
+    return serialize(q(db, """
+        SELECT id, filename, content_type, file_size, uploaded_at
+        FROM fa_files WHERE fa_id=%s ORDER BY uploaded_at DESC
+    """, (fa_id,)))
+
+
+@router.get("/{fa_id}/files/{file_id}")
+def download_fa_file(fa_id: int, file_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    row = q(db, "SELECT * FROM fa_files WHERE id=%s AND fa_id=%s", (file_id, fa_id), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Fichier introuvable")
+    try:
+        raw = base64.b64decode(row["file_data"])
+    except Exception:
+        raise HTTPException(500, "Fichier corrompu")
+    return Response(content=raw, media_type=row["content_type"],
+                    headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})

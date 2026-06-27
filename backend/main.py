@@ -514,6 +514,20 @@ def _run_column_migrations():
         "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS fournisseur VARCHAR(255)",
         # fournisseur_id is meaningless for OF-based (sales) factures and may be NULL on the BC — relax NOT NULL
         "ALTER TABLE factures_achat ALTER COLUMN fournisseur_id DROP NOT NULL",
+        # Direct (non-BC) purchase invoices: expense category + allow manual lines (no BC ligne)
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS categorie VARCHAR(50)",
+        "ALTER TABLE factures_achat ALTER COLUMN bc_id DROP NOT NULL",
+        "ALTER TABLE fa_lignes ALTER COLUMN bc_ligne_id DROP NOT NULL",
+        # Scanned supplier-invoice attachments for FAs
+        """CREATE TABLE IF NOT EXISTS fa_files (
+            id            SERIAL PRIMARY KEY,
+            fa_id         INTEGER NOT NULL REFERENCES factures_achat(id) ON DELETE CASCADE,
+            filename      TEXT    NOT NULL,
+            content_type  TEXT    NOT NULL DEFAULT 'application/octet-stream',
+            file_data     TEXT    NOT NULL,
+            file_size     INTEGER DEFAULT 0,
+            uploaded_at   TIMESTAMP DEFAULT NOW()
+        )""",
         # ── Idempotent backfill (safe to run on every startup) ──
         """INSERT INTO warehouses (code, nom, is_default)
            SELECT 'PRINCIPAL', 'Entrepôt principal', TRUE

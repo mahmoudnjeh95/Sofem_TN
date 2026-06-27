@@ -565,7 +565,7 @@
 <div class="page" id="page-fa">
   <div class="ph">
     <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS</div></div>
-    <button class="btn" onclick="openModal('m-fa')">+ Facture Achat</button>
+    <button class="btn" onclick="openFAModal()">+ Facture Achat</button>
   </div>
   <div class="sec" style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:11px">
@@ -2226,8 +2226,44 @@
   <div class="modal">
     <div class="modal-h"><div class="modal-title">NOUVELLE FACTURE D'ACHAT</div><button class="x" onclick="closeModal('m-fa')">✕</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc" onchange="faBcChanged()"><option value="">— Sélectionner BC —</option></select></div>
-      <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four" placeholder="rempli depuis le BC"></div>
+      <div class="fg"><label>Type de facture</label>
+        <div style="display:flex;gap:1.2rem">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="fa-type" value="bc" checked onchange="faTypeChanged()"> Depuis un BC</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="fa-type" value="directe" onchange="faTypeChanged()"> Directe (hors commande)</label>
+        </div>
+      </div>
+
+      <div id="fa-sec-bc">
+        <div class="fg"><label>Bon de Commande *</label><select id="fa-bc" onchange="faBcChanged()"><option value="">— Sélectionner BC —</option></select></div>
+        <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four" placeholder="rempli depuis le BC"></div>
+      </div>
+
+      <div id="fa-sec-direct" style="display:none">
+        <div class="fg"><label>Fournisseur *</label><select id="fa-d-four" onchange="faDirectFournChanged()"><option value="">— Choisir —</option></select></div>
+        <div class="fg" id="fa-d-four-new-wrap" style="display:none"><label>Nom du fournisseur *</label><input type="text" id="fa-d-four-new" placeholder="Raison sociale"></div>
+        <div class="fg"><label>Catégorie</label>
+          <select id="fa-d-cat">
+            <option value="OUTILLAGE">Outillage</option>
+            <option value="FOURNITURES">Fournitures</option>
+            <option value="SERVICES">Services</option>
+            <option value="MAINTENANCE">Maintenance</option>
+            <option value="AUTRE">Autre</option>
+          </select>
+        </div>
+        <div class="fg"><label>Lignes *</label>
+          <table style="width:100%;border-collapse:collapse;font-size:11px">
+            <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
+              <th style="padding:4px">DÉSIGNATION</th><th style="padding:4px;width:64px">QTÉ</th>
+              <th style="padding:4px;width:84px">PU HT</th><th style="padding:4px;width:84px">TOTAL</th><th style="width:28px"></th>
+            </tr></thead>
+            <tbody id="fa-d-lines"></tbody>
+          </table>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="faAddLine()">+ Ligne</button>
+          <div id="fa-d-totals" style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px"></div>
+        </div>
+        <div class="fg"><label>Pièce jointe (facture scannée)</label><input type="file" id="fa-d-file" accept="image/*,application/pdf"></div>
+      </div>
+
       <div class="fg"><label>Date Facture *</label><input type="date" id="fa-date"></div>
       <div class="fg"><label>Notes</label><textarea id="fa-notes" rows="1"></textarea></div>
     </div>

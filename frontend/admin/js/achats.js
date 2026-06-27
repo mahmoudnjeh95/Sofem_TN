@@ -1178,7 +1178,7 @@ async function loadFA() {
       return `<tr>
         <td><span class="of-num">${fa.fa_numero}</span></td>
         <td>${fa.fournisseur || '—'}</td>
-        <td style="font-size:10px;color:var(--accent)">${fa.bc_numero}</td>
+        <td style="font-size:10px;color:var(--accent)">${fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : ''))}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${fa.montant_ht} TND HT</td>
         <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
         <td style="display:flex;gap:4px;flex-wrap:wrap">
@@ -1190,21 +1190,149 @@ async function loadFA() {
   } catch (e) { toast('Erreur FA: ' + e.message, 'err'); }
 }
 
+// ── FA modal: reset + BC/Directe toggle ──────────────────────────────────
+function openFAModal() {
+  const bcRadio = document.querySelector('input[name="fa-type"][value="bc"]');
+  if (bcRadio) bcRadio.checked = true;
+  ['fa-four','fa-bc','fa-notes','fa-d-four-new'].forEach(id => $(id) && ($(id).value = ''));
+  if ($('fa-date')) $('fa-date').value = new Date().toISOString().split('T')[0];
+  if ($('fa-d-lines')) $('fa-d-lines').innerHTML = '';
+  if ($('fa-d-four-new-wrap')) $('fa-d-four-new-wrap').style.display = 'none';
+  if ($('fa-d-file')) $('fa-d-file').value = '';
+  if ($('fa-d-cat')) $('fa-d-cat').value = 'OUTILLAGE';
+  faTypeChanged();
+  openModal('m-fa');
+}
+
+function faTypeChanged() {
+  const type = document.querySelector('input[name="fa-type"]:checked')?.value || 'bc';
+  if ($('fa-sec-bc'))     $('fa-sec-bc').style.display     = type === 'bc' ? '' : 'none';
+  if ($('fa-sec-direct')) $('fa-sec-direct').style.display = type === 'directe' ? '' : 'none';
+  if (type === 'directe') {
+    _faLoadSuppliers();
+    if (!document.querySelector('#fa-d-lines tr')) faAddLine();
+  }
+}
+
+let _faSuppliersLoaded = false;
+async function _faLoadSuppliers(force) {
+  const sel = $('fa-d-four'); if (!sel) return;
+  if (_faSuppliersLoaded && !force) return;
+  try {
+    const sup = await api('/api/fournisseurs') || [];
+    sel.innerHTML = '<option value="">— Choisir —</option>' +
+      sup.filter(f => f.statut !== 'INACTIF').map(f =>
+        `<option value="${f.id}" data-nom="${(f.nom || '').replace(/"/g, '&quot;')}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+      ).join('') +
+      '<option value="__new__">— Autre (saisir le nom) —</option>';
+    _faSuppliersLoaded = true;
+  } catch (e) {
+    sel.innerHTML = '<option value="">— Choisir —</option><option value="__new__">— Autre (saisir le nom) —</option>';
+  }
+}
+
+function faDirectFournChanged() {
+  const v = $('fa-d-four')?.value;
+  if ($('fa-d-four-new-wrap')) $('fa-d-four-new-wrap').style.display = v === '__new__' ? '' : 'none';
+}
+
+const _FA_LINE_INPUT = "width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px 5px;color:var(--text);font-size:10px";
+function faAddLine() {
+  const tb = $('fa-d-lines'); if (!tb) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td style="padding:2px"><input class="fa-l-desc" type="text" placeholder="Désignation" style="${_FA_LINE_INPUT}"></td>
+    <td style="padding:2px"><input class="fa-l-qte" type="number" min="0" step="0.001" value="1" oninput="faRecalcLines()" style="${_FA_LINE_INPUT};text-align:right"></td>
+    <td style="padding:2px"><input class="fa-l-pu" type="number" min="0" step="0.001" value="0" oninput="faRecalcLines()" style="${_FA_LINE_INPUT};text-align:right"></td>
+    <td class="fa-l-total" style="padding:2px;text-align:right;font-family:'IBM Plex Mono',monospace">0.000</td>
+    <td style="padding:2px;text-align:center"><button type="button" class="fbtn" style="color:var(--red)" onclick="this.closest('tr').remove(); faRecalcLines()">✕</button></td>`;
+  tb.appendChild(tr);
+  faRecalcLines();
+}
+
+function faRecalcLines() {
+  let ht = 0;
+  document.querySelectorAll('#fa-d-lines tr').forEach(tr => {
+    const qte = parseFloat(tr.querySelector('.fa-l-qte')?.value) || 0;
+    const pu  = parseFloat(tr.querySelector('.fa-l-pu')?.value) || 0;
+    const tot = qte * pu;
+    const cell = tr.querySelector('.fa-l-total'); if (cell) cell.textContent = tot.toFixed(3);
+    ht += tot;
+  });
+  const tva = ht * 0.19;  // display estimate — backend recomputes from settings
+  const el = $('fa-d-totals');
+  if (el) el.innerHTML = `HT: <b>${ht.toFixed(3)}</b> · TVA(19%): ${tva.toFixed(3)} · TTC: <b style="color:var(--accent)">${(ht + tva).toFixed(3)}</b> TND`;
+}
+
+function _faFileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
 async function saveFA() {
-  const bcId = parseInt($('fa-bc')?.value);
-  const four = $('fa-four')?.value;
+  const type = document.querySelector('input[name="fa-type"]:checked')?.value || 'bc';
   const date = $('fa-date')?.value;
   const notes = $('fa-notes')?.value || null;
+  if (!date) { toast('Date requise', 'err'); return; }
 
-  if (!bcId || !four || !date) { toast('BC, Fournisseur et Date requis', 'err'); return; }
+  // ── From BC ──
+  if (type === 'bc') {
+    const bcId = parseInt($('fa-bc')?.value);
+    const four = $('fa-four')?.value;
+    if (!bcId || !four) { toast('BC et Fournisseur requis', 'err'); return; }
+    try {
+      const res = await api('/api/achats/fa', 'POST', { bc_id: bcId, fournisseur: four, date_facture: date, notes });
+      toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
+    } catch (e) { toast(e.message, 'err'); }
+    return;
+  }
+
+  // ── Directe (hors commande) ──
+  const fourSel = $('fa-d-four')?.value;
+  let fournisseur_id = null, fournisseur = null;
+  if (fourSel === '__new__') {
+    fournisseur = ($('fa-d-four-new')?.value || '').trim();
+    if (!fournisseur) { toast('Nom du fournisseur requis', 'err'); return; }
+  } else if (fourSel) {
+    fournisseur_id = parseInt(fourSel);
+    const opt = $('fa-d-four').options[$('fa-d-four').selectedIndex];
+    fournisseur = opt ? opt.getAttribute('data-nom') : null;
+  } else {
+    toast('Fournisseur requis', 'err'); return;
+  }
+
+  const lignes = [...document.querySelectorAll('#fa-d-lines tr')].map(tr => ({
+    description: (tr.querySelector('.fa-l-desc')?.value || '').trim(),
+    quantite: parseFloat(tr.querySelector('.fa-l-qte')?.value) || 0,
+    prix_unitaire: parseFloat(tr.querySelector('.fa-l-pu')?.value) || 0,
+    unite: 'pcs'
+  })).filter(l => l.description && l.quantite > 0);
+  if (!lignes.length) { toast('Ajoutez au moins une ligne valide', 'err'); return; }
 
   try {
     const res = await api('/api/achats/fa', 'POST', {
-      bc_id: bcId,
-      fournisseur: four,
-      date_facture: date,
-      notes: notes
+      fournisseur_id, fournisseur, categorie: $('fa-d-cat')?.value || 'AUTRE',
+      date_facture: date, notes, lignes
     });
+    // Optional scanned-invoice attachment
+    const fileInput = $('fa-d-file');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast('FA créée ✓ — fichier > 5 Mo non joint', 'err');
+      } else {
+        try {
+          const b64 = await _faFileToBase64(file);
+          await api(`/api/achats/fa/${res.id}/files`, 'POST', {
+            filename: file.name, content_type: file.type || 'application/octet-stream', file_data: b64
+          });
+        } catch (e) { toast('FA créée ✓ — échec pièce jointe: ' + e.message, 'err'); }
+      }
+    }
     toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
   } catch (e) { toast(e.message, 'err'); }
 }

@@ -303,6 +303,12 @@ class InventoryPurchaseOrderCreate(BaseModel):
     notes: Optional[str] = None
     lignes: List[InventoryPurchaseOrderLine] = []
 
+class FALigneIn(BaseModel):
+    description: str
+    quantite: float = 1
+    prix_unitaire: float = 0
+    unite: Optional[str] = "pcs"
+
 class FACreate(BaseModel):
     # For purchase invoices (materials)
     bc_id: Optional[int] = None
@@ -312,7 +318,11 @@ class FACreate(BaseModel):
     fournisseur: Optional[str] = None  # supplier for purchase, or "SOFEM" for sales
     date_facture: date
     notes: Optional[str] = None
-    
+    # ── Direct (non-BC) purchase invoices: tools/services/expenses ──
+    fournisseur_id: Optional[int] = None
+    categorie: Optional[str] = None      # OUTILLAGE | SERVICES | FOURNITURES | MAINTENANCE | AUTRE
+    lignes: Optional[List[FALigneIn]] = None
+
     class Config:
         validate_assignment = True
 
