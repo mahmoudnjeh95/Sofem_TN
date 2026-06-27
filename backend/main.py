@@ -516,6 +516,8 @@ def _run_column_migrations():
         "ALTER TABLE factures_achat ALTER COLUMN fournisseur_id DROP NOT NULL",
         # Direct (non-BC) purchase invoices: expense category + allow manual lines (no BC ligne)
         "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS categorie VARCHAR(50)",
+        # Cash-flow: actual payment date of a supplier invoice (stamped when marked PAYEE)
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS date_paiement DATE",
         "ALTER TABLE factures_achat ALTER COLUMN bc_id DROP NOT NULL",
         "ALTER TABLE fa_lignes ALTER COLUMN bc_ligne_id DROP NOT NULL",
         # Scanned supplier-invoice attachments for FAs

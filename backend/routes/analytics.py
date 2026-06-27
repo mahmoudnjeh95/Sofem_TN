@@ -952,17 +952,36 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
     except Exception as e:
         logger.error(f"analytics_cashflow entrees (especes): {e}")
 
-    # ── Actual outflows: supplier invoices paid in the period ──
+    # ── Actual outflows (décaissements) in the period ──
     sorties_rows = []
+    # (a) Supplier invoices actually paid (statut PAYEE, by real payment date)
     try:
-        sorties_rows = q(db, f"""
-            SELECT DATE(updated_at) AS d, SUM(COALESCE(montant_ttc,0)) AS m, COUNT(*) AS n, fournisseur
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(date_paiement, DATE(updated_at), date_facture) AS d,
+                   SUM(COALESCE(montant_ttc,0)) AS m, COUNT(*) AS n,
+                   COALESCE(fournisseur,'') AS tiers, 'FA' AS src
             FROM factures_achat
-            WHERE statut = 'PAYEE' AND updated_at >= NOW() - INTERVAL '{days} days'
-            GROUP BY DATE(updated_at), fournisseur ORDER BY d ASC
+            WHERE statut = 'PAYEE'
+              AND COALESCE(date_paiement, DATE(updated_at), date_facture) >= (NOW() - INTERVAL '{days} days')::date
+            GROUP BY COALESCE(date_paiement, DATE(updated_at), date_facture), fournisseur
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow sorties: {e}")
+        logger.error(f"analytics_cashflow sorties (fa): {e}")
+    # (b) Supplier bills of exchange (traites) honored — real cash out
+    try:
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(l.date_encaisse, l.date_recu) AS d,
+                   SUM(COALESCE(l.montant,0)) AS m, COUNT(*) AS n,
+                   COALESCE(f.nom,'') AS tiers, 'LC' AS src
+            FROM lettres_change l
+            LEFT JOIN fournisseurs f ON f.id = l.fournisseur_id
+            WHERE l.fournisseur_id IS NOT NULL
+              AND l.statut IN ('ENCAISSE','PAYEE')
+              AND COALESCE(l.date_encaisse, l.date_recu) >= (NOW() - INTERVAL '{days} days')::date
+            GROUP BY COALESCE(l.date_encaisse, l.date_recu), f.nom
+        """) or []
+    except Exception as e:
+        logger.error(f"analytics_cashflow sorties (lc): {e}")
 
     # ── Pending outflows (commitments): open BCs + unpaid supplier invoices ──
     pending = 0.0
@@ -992,8 +1011,8 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
         })
     for r in sorties_rows:
         flux.append({
-            "date": str(r.get("d") or ""), "type": "SORTIE", "numero": "FA",
-            "tiers": r.get("fournisseur") or "", "montant": float(r.get("m") or 0),
+            "date": str(r.get("d") or ""), "type": "SORTIE", "numero": r.get("src") or "FA",
+            "tiers": r.get("tiers") or "", "montant": float(r.get("m") or 0),
             "statut": "Payée", "mois": str(r.get("d") or "")[:7],
         })
     flux.sort(key=lambda x: x["date"])

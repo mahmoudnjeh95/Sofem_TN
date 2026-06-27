@@ -1181,13 +1181,27 @@ async function loadFA() {
         <td style="font-size:10px;color:var(--accent)">${fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : ''))}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${fa.montant_ht} TND HT</td>
         <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
-        <td style="display:flex;gap:4px;flex-wrap:wrap">
+        <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/fa/${fa.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
+          ${(fa.statut === 'PAYEE')
+            ? `<span style="font-size:9px;color:var(--green);font-weight:700">✓ Payée${fa.date_paiement ? ' · ' + String(fa.date_paiement).slice(0,10) : ''}</span>`
+            : (fa.statut === 'ANNULEE' || fa.statut === 'ANNULE')
+              ? `<span style="font-size:9px;color:var(--muted)">Annulée</span>`
+              : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${fa.fa_numero}')">✓ Payer</button>`}
           <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${fa.fa_numero}')" title="Traçabilité">🔗</button>
         </td>
       </tr>`;
     }).join('');
   } catch (e) { toast('Erreur FA: ' + e.message, 'err'); }
+}
+
+// Mark a supplier invoice as paid → records a cash outflow (treasury "sorties")
+async function payFA(id, numero) {
+  if (!confirm(`Marquer la facture ${numero} comme payée ?\n\nCela enregistre un décaissement (sortie de trésorerie) à la date du jour.`)) return;
+  try {
+    await api(`/api/achats/fa/${id}/payer`, 'PUT');
+    toast(`${numero} payée ✓`); loadFA();
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 // ── FA modal: reset + BC/Directe toggle ──────────────────────────────────

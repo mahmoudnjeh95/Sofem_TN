@@ -367,7 +367,9 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
 @router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
 @log_status_transition(entity_type="FA")
 def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
-    exe(db, "UPDATE factures_achat SET statut='PAYEE' WHERE id=%s", (fa_id,))
+    exe(db, """UPDATE factures_achat
+               SET statut='PAYEE', date_paiement=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
+               WHERE id=%s""", (fa_id,))
     return {"message": "Facture payée"}
 
 
