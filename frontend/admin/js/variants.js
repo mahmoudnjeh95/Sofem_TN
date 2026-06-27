@@ -10,7 +10,7 @@ function _vMoney(v) {
   return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
 
-function _renderCharBlock(c, pid) {
+function _renderCharBlock(c) {
   const vals = (c.values || []).map(v => `<tr style="border-top:1px solid var(--border)">
     <td style="padding:4px 8px;font-family:'IBM Plex Mono',monospace">${v.value}</td>
     <td style="padding:4px 8px">${v.label || ''}</td>
@@ -40,12 +40,12 @@ function _renderCharBlock(c, pid) {
 
 function _renderConfiguratorBlock(chars, pid) {
   if (!chars.length) return '';
-  return `<div class="sec" style="padding:14px;margin-top:6px">
+  return `<div class="sec" style="padding:14px;margin-top:6px;overflow:visible">
     <div style="font-weight:600;margin-bottom:.6rem">🧩 Configurateur</div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      ${chars.map(c => `<div class="fg" style="margin:0"><label>${c.label || c.code}</label>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;overflow:visible">
+      ${chars.map(c => `<div class="fg" style="margin:0;position:relative;z-index:10"><label>${c.label || c.code}</label>
         <select class="var-sel" data-code="${c.code}" data-pid="${pid}"
-          style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+          style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%;position:relative;z-index:20">
           ${c.required ? '' : '<option value="">—</option>'}
           ${(c.values || []).map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${_vMoney(v.price_delta)})` : ''}</option>`).join('')}
         </select></div>`).join('')}
@@ -63,7 +63,7 @@ function _renderConfiguratorBlock(chars, pid) {
 
 function _renderProductBlock(p) {
   const chars = p.characteristics || [];
-  const charsHtml = chars.map(c => _renderCharBlock(c, p.id)).join('') ||
+  const charsHtml = chars.map(c => _renderCharBlock(c)).join('') ||
     '<div style="padding:10px;color:var(--muted);font-size:12px">Aucune caractéristique — ajoutez-en une.</div>';
   return `<div class="sec var-prod-block" id="var-prod-${p.id}" style="padding:14px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
