@@ -27,6 +27,47 @@ def _list(rows):
     return [rows] if isinstance(rows, dict) else (rows if isinstance(rows, list) else [])
 
 
+@router.get("/all", dependencies=[Depends(require_any_role)])
+def all_configs(db=Depends(get_db)):
+    """All products with their characteristics + values (for the full-page view)."""
+    prods = _list(q(db, """
+        SELECT p.id, p.code, p.nom
+        FROM produits p
+        ORDER BY p.code
+    """))
+    chars_all = _list(q(db, """
+        SELECT pc.*, cv.id AS val_id, cv.value, cv.label AS val_label,
+               cv.price_delta, cv.materiau_id, cv.materiau_qty, cv.sequence AS val_seq
+        FROM product_characteristics pc
+        LEFT JOIN characteristic_values cv ON cv.characteristic_id = pc.id
+        ORDER BY pc.produit_id, pc.sequence, pc.id, cv.sequence, cv.id
+    """))
+    # group by produit_id → characteristic
+    from collections import defaultdict
+    char_map = defaultdict(lambda: defaultdict(dict))
+    char_order = defaultdict(list)
+    val_order = defaultdict(list)
+    for row in chars_all:
+        pid = row["produit_id"]
+        cid = row["id"]
+        if cid not in char_map[pid]:
+            char_map[pid][cid] = {k: row[k] for k in ("id","produit_id","code","label","sequence","required")}
+            char_map[pid][cid]["values"] = []
+            char_order[pid].append(cid)
+        if row.get("val_id"):
+            char_map[pid][cid]["values"].append({
+                "id": row["val_id"], "value": row["value"], "label": row["val_label"],
+                "price_delta": row["price_delta"], "materiau_id": row["materiau_id"],
+                "materiau_qty": row["materiau_qty"],
+            })
+    result = []
+    for p in prods:
+        pid = p["id"]
+        chars = [char_map[pid][cid] for cid in char_order.get(pid, [])]
+        result.append({"id": pid, "code": p["code"], "nom": p["nom"], "characteristics": chars})
+    return result
+
+
 @router.get("/product/{produit_id}/config", dependencies=[Depends(require_any_role)])
 def product_config(produit_id: int, db=Depends(get_db)):
     """Characteristics + their values for a product (drives the configurator UI)."""
