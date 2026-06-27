@@ -1206,6 +1206,27 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
             """, (entity_id, entity_id))
             links = rows if rows else []
 
+        elif entity_type == "FA":
+            rows = q(db, """
+                SELECT 'BC' AS type, bc.id, bc.numero, bc.statut, bc.created_at
+                FROM bons_commande bc
+                JOIN factures_achat fa ON fa.bc_id = bc.id
+                WHERE fa.id = %s
+                UNION ALL
+                SELECT 'BR', br.id, br.numero, br.statut, br.created_at
+                FROM bons_reception br
+                JOIN bons_commande bc ON br.bc_id = bc.id
+                JOIN factures_achat fa ON fa.bc_id = bc.id
+                WHERE fa.id = %s
+                UNION ALL
+                SELECT 'LC', lc.id, COALESCE(lc.reference, 'LC-' || lc.id::text),
+                       lc.statut, lc.created_at
+                FROM lettres_change lc
+                WHERE lc.fa_id = %s
+                ORDER BY created_at
+            """, (entity_id, entity_id, entity_id))
+            links = rows if rows else []
+
     except Exception as e:
         return {"links": [], "error": str(e)}
 

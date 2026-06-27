@@ -1696,8 +1696,8 @@ async function openTracePanel(entityType, entityId, entityNumero) {
       return;
     }
 
-    const TYPE_ICON = { OF:'🏭', DA:'📝', BC:'📄', BR:'📦', FA:'💰', BL:'🚚', NC:'⚠️', QC:'🎯' };
-    const TYPE_COLOR = { OF:'var(--accent)', DA:'var(--blue)', BC:'var(--green)', BR:'#F59E0B', FA:'var(--red)', BL:'var(--muted)', NC:'#F59E0B', QC:'var(--green)' };
+    const TYPE_ICON = { OF:'🏭', DA:'📝', BC:'📄', BR:'📦', FA:'💰', BL:'🚚', NC:'⚠️', QC:'🎯', LC:'🏦' };
+    const TYPE_COLOR = { OF:'var(--accent)', DA:'var(--blue)', BC:'var(--green)', BR:'#F59E0B', FA:'var(--red)', BL:'var(--muted)', NC:'#F59E0B', QC:'var(--green)', LC:'var(--blue)' };
 
     bodyEl.innerHTML = `
       <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.8px;margin-bottom:1rem;text-transform:uppercase">
