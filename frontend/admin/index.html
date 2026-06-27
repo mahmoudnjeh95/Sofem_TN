@@ -1085,6 +1085,13 @@
               <label style="font-size: 11px; color: var(--muted);">Nom du fournisseur / expéditeur</label>
               <input type="text" id="tres-letter-destination-name" placeholder="Nom du fournisseur / expéditeur" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
             </div>
+            <div id="tres-fa-wrap" style="display:none">
+              <label style="font-size: 11px; color: var(--muted);">Facture d'achat liée (optionnel)</label>
+              <select id="tres-fa" onchange="onTresFaChange()" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+                <option value="">— Aucune —</option>
+              </select>
+              <div style="font-size:9px;color:var(--muted);margin-top:2px">Lier la traite à une FA évite le double comptage en trésorerie (la FA ne sera pas recomptée).</div>
+            </div>
           </div>
           
           <input type="text" id="tres-numero" placeholder="Numéro de chèque/référence" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px;">

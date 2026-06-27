@@ -967,18 +967,21 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
         """) or []
     except Exception as e:
         logger.error(f"analytics_cashflow sorties (fa): {e}")
-    # (b) Supplier bills of exchange (traites) honored — real cash out
+    # (b) Supplier bills of exchange (traites) honored — real cash out.
+    #     A traite linked to an FA already marked PAYEE is skipped (FA counts it) → no double-count.
     try:
         sorties_rows += q(db, f"""
             SELECT COALESCE(l.date_encaisse, l.date_recu) AS d,
                    SUM(COALESCE(l.montant,0)) AS m, COUNT(*) AS n,
-                   COALESCE(f.nom,'') AS tiers, 'LC' AS src
+                   COALESCE(f.nom, l.destination_name, '') AS tiers, 'LC' AS src
             FROM lettres_change l
             LEFT JOIN fournisseurs f ON f.id = l.fournisseur_id
-            WHERE l.fournisseur_id IS NOT NULL
+            WHERE (l.fournisseur_id IS NOT NULL OR l.destination_type = 'SUPPLIER' OR l.fa_id IS NOT NULL)
               AND l.statut IN ('ENCAISSE','PAYEE')
               AND COALESCE(l.date_encaisse, l.date_recu) >= (NOW() - INTERVAL '{days} days')::date
-            GROUP BY COALESCE(l.date_encaisse, l.date_recu), f.nom
+              AND NOT (l.fa_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM factures_achat fa WHERE fa.id = l.fa_id AND fa.statut = 'PAYEE'))
+            GROUP BY COALESCE(l.date_encaisse, l.date_recu), COALESCE(f.nom, l.destination_name, '')
         """) or []
     except Exception as e:
         logger.error(f"analytics_cashflow sorties (lc): {e}")

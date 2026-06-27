@@ -518,6 +518,9 @@ def _run_column_migrations():
         "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS categorie VARCHAR(50)",
         # Cash-flow: actual payment date of a supplier invoice (stamped when marked PAYEE)
         "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS date_paiement DATE",
+        # Link a supplier bill-of-exchange (traite) to the FA it settles → avoids double-counting in cash-flow
+        "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS fa_id INTEGER REFERENCES factures_achat(id) ON DELETE SET NULL",
+        "CREATE INDEX IF NOT EXISTS idx_lettres_fa_id ON lettres_change(fa_id)",
         "ALTER TABLE factures_achat ALTER COLUMN bc_id DROP NOT NULL",
         "ALTER TABLE fa_lignes ALTER COLUMN bc_ligne_id DROP NOT NULL",
         # Scanned supplier-invoice attachments for FAs

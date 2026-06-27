@@ -398,10 +398,20 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         fournisseur_id = data.get('fournisseur_id')
         client_id = data.get('client_id')
         facture_id = data.get('facture_id')
+        fa_id = data.get('fa_id') or None  # linked supplier purchase invoice
         destination_type = (data.get('destination_type') or 'BANK').upper()
         destination_name = data.get('destination_name') or None
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
+
+        # When linked to a purchase invoice, inherit its supplier so cash-flow nets correctly
+        if fa_id:
+            fa = q(db, "SELECT fournisseur_id, fournisseur FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True)
+            if fa:
+                fournisseur_id = fournisseur_id or fa.get('fournisseur_id')
+                if not destination_name:
+                    destination_name = fa.get('fournisseur')
+                destination_type = 'SUPPLIER'
         statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
@@ -416,10 +426,10 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
             raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
         lettre = q(db, """
-            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, facture_id, destination_type, destination_name, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, facture_id, fa_id, destination_type, destination_name, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, fa_id, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
 
         _recompute_facture_paid(db, facture_id or None)
         _audit_tresorerie(db, user, "LETTRE_CREATE", numero, f"Lettre de change {numero} — {montant} {devise}")
@@ -480,6 +490,19 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
         _audit_tresorerie(db, user, "LETTRE_STATUT", (lettre or {}).get('numero'), f"Lettre → {data.get('statut')}")
         logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
+
+        # When a supplier traite linked to an FA is honored, settle that FA too
+        # (keeps cash-flow SORTIES and EN ATTENTE consistent; cash-flow nets the traite out)
+        if (lettre or {}).get('fa_id') and (data.get('statut') or '').upper() in ('ENCAISSE', 'PAYEE'):
+            try:
+                exe(db, """UPDATE factures_achat
+                           SET statut='PAYEE',
+                               date_paiement=COALESCE(date_paiement, %s, CURRENT_DATE),
+                               updated_at=CURRENT_TIMESTAMP
+                           WHERE id=%s AND statut <> 'PAYEE'""",
+                    (lettre.get('date_encaisse'), lettre.get('fa_id')))
+            except Exception as e:
+                logger.warning(f"Failed to settle FA {lettre.get('fa_id')} from lettre {lettre_id}: {e}")
 
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):
             _send_tresorerie_notif(db, 'LETTRE', lettre, data.get('statut'), user)
