@@ -291,6 +291,22 @@ async function loadAnalyticsProduction() {
       }
     }
 
+    // Variant breakdown table
+    if ($('anp-variants')) {
+      const vs = d.variants || [];
+      const fmt3 = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      $('anp-variants').innerHTML = vs.length
+        ? vs.map(v => `<tr>
+            <td style="font-weight:500">${v.produit_nom || '—'} <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${v.produit_code || ''}</span></td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${v.variant_key || '—'}</td>
+            <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${v.nb_ofs}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(v.qte_totale)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:${parseFloat(v.delta_moyen) >= 0 ? 'var(--muted)' : 'var(--red)'}">${parseFloat(v.delta_moyen) >= 0 ? '+' : ''}${fmt3(v.delta_moyen)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600">${fmt3(v.ca_estime)}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="6" class="empty">Aucune variante configurée sur les OFs</td></tr>`;
+    }
+
   } catch(e) { toast('Erreur analytics production: '+e.message,'err'); }
 }
 

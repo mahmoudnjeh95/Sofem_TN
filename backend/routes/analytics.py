@@ -103,6 +103,26 @@ def analytics_production(db=Depends(get_db)):
     except Exception:
         price_history = []
 
+    # Variant breakdown — production volume + estimated revenue per configured
+    # variant (configure-to-order snapshot on the OF).
+    try:
+        variants = q(db, """
+            SELECT p.nom AS produit_nom, p.code AS produit_code,
+                   o.variant_key,
+                   COUNT(o.id)        AS nb_ofs,
+                   SUM(o.quantite)    AS qte_totale,
+                   ROUND(AVG(o.variant_price_delta)::numeric, 3)            AS delta_moyen,
+                   ROUND(SUM(o.quantite * o.produit_prix_snapshot)::numeric, 3) AS ca_estime
+            FROM ordres_fabrication o
+            JOIN produits p ON p.id = o.produit_id
+            WHERE o.variant_key IS NOT NULL AND o.variant_key <> ''
+            GROUP BY p.id, p.nom, p.code, o.variant_key
+            ORDER BY nb_ofs DESC, qte_totale DESC
+            LIMIT 50
+        """)
+    except Exception:
+        variants = []
+
     return serialize({
         "par_mois": par_mois,
         "statuts": statuts,
@@ -110,6 +130,7 @@ def analytics_production(db=Depends(get_db)):
         "couts_produits": couts,
         "ateliers": ateliers,
         "price_history": price_history or [],
+        "variants": variants or [],
     })
 
 
