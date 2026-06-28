@@ -3,6 +3,7 @@ let allOFs = [];
 let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
+let _ofVariantChars = []; // characteristics+values for the selected configurable product
 let _ofSort    = '';
 let _ofView    = 'cards'; // 'cards' | 'compact' | 'kanban'
 
@@ -234,6 +235,7 @@ function orderCard(of) {
         </div>
 
         <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)" title="${escapeHtml(of.produit_nom || '')}">${hlEsc(of.produit_nom || '—')}</div>
+        ${of.variant_key ? `<div style="margin-top:.3rem"><span style="display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10px;background:rgba(74,222,128,.12);border:1px solid var(--green);color:var(--green);border-radius:4px;padding:1px 7px" title="Configuration variante">🧩 ${escapeHtml(of.variant_key)}${Number(of.variant_price_delta) ? ` · Δ ${Number(of.variant_price_delta) > 0 ? '+' : ''}${Number(of.variant_price_delta).toFixed(3)}` : ''}</span></div>` : ''}
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span title="${escapeHtml(of.client_nom || '')}">Client: ${hlEsc(of.client_nom || '—')}</span>
           <span title="${escapeHtml(of.chef_projet_nom || '')}">Chef: ${hlEsc(of.chef_projet_nom || '—')}</span>
@@ -778,7 +780,7 @@ async function openOFModal() {
   window._opTypesCache = opTypes || [];
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}">${p.code} — ${p.nom}</option>`
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}">${p.code} — ${p.nom}</option>`
   ).join('');
   window._clientsAlertCache = {};
   (clients||[]).forEach(c => {
@@ -832,8 +834,13 @@ function checkClientPaymentAlert(clientId) {
 function onOFProductChange() {
   const sel = $('of-prod');
   if (!sel?.options[sel.selectedIndex]) return;
-  try { _ofBomData = JSON.parse(sel.options[sel.selectedIndex].dataset.bom || '[]'); }
+  const opt = sel.options[sel.selectedIndex];
+  try { _ofBomData = JSON.parse(opt.dataset.bom || '[]'); }
   catch { _ofBomData = []; }
+
+  // Variant configurator — only for configurable products
+  if (opt.dataset.config === '1') loadOFVariantPicker(parseInt(opt.value));
+  else { _ofVariantChars = []; const b = $('of-variant-box'); if (b) b.style.display = 'none'; }
 
   const alertDiv = document.getElementById('of-prod-price-alert');
   if (alertDiv) {
@@ -855,6 +862,48 @@ function onOFProductChange() {
   }
 
   onOFQtyChange();
+}
+
+// ── VARIANT (configure-to-order) PICKER ──────────────────
+async function loadOFVariantPicker(pid) {
+  const box = $('of-variant-box'), fields = $('of-variant-fields');
+  if (!box || !fields) return;
+  try { _ofVariantChars = (await api(`/api/variants/product/${pid}/config`))?.characteristics || []; }
+  catch { _ofVariantChars = []; }
+  if (!_ofVariantChars.length) { box.style.display = 'none'; fields.innerHTML = ''; return; }
+  box.style.display = 'block';
+  fields.innerHTML = _ofVariantChars.map(c => {
+    const vals = c.values || [];
+    const opts = vals.length
+      ? (c.required ? '' : '<option value="">—</option>') +
+        vals.map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+      : '<option value="">— aucune valeur (ajoutez-en) —</option>';
+    return `<div class="fg" style="margin:0"><label style="font-size:10px">${c.label || c.code}${c.required ? ' *' : ''}</label>
+      <select class="of-var-sel" data-code="${c.code}" onchange="onOFVariantChange()"
+        style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-size:11px">${opts}</select></div>`;
+  }).join('');
+  onOFVariantChange();
+}
+
+function onOFVariantChange() {
+  let delta = 0; const parts = [];
+  document.querySelectorAll('#of-variant-fields .of-var-sel').forEach(s => {
+    if (!s.value) return;
+    parts.push(`${s.dataset.code}=${s.value}`);
+    const c = _ofVariantChars.find(x => x.code === s.dataset.code);
+    const v = c?.values?.find(v => String(v.value) === String(s.value));
+    if (v) delta += Number(v.price_delta) || 0;
+  });
+  const el = $('of-variant-summary');
+  if (el) el.innerHTML = parts.length
+    ? `Variante: <span style="font-family:'IBM Plex Mono',monospace;color:var(--text)">${parts.join(';')}</span> · Δ prix ${delta >= 0 ? '+' : ''}${delta.toFixed(3)}`
+    : '';
+}
+
+function getOFSelections() {
+  const sel = {};
+  document.querySelectorAll('#of-variant-fields .of-var-sel').forEach(s => { if (s.value) sel[s.dataset.code] = s.value; });
+  return sel;
 }
 
 function onOFQtyChange() {
@@ -968,6 +1017,8 @@ async function createOF() {
     operations:      _ofOpsData.filter(o => o.operation_nom.trim()),
     bom_overrides:   bom_overrides.filter(b => b.quantite_requise > 0)
   };
+  const _sel = getOFSelections();
+  if (Object.keys(_sel).length) payload.selections = _sel;
   try {
     const res = await api('/api/of', 'POST', payload);
     let msg = `${res.numero} créé ✓`;
@@ -993,7 +1044,7 @@ async function openEditOF(ofId) {
   window._editingOfId = ofId;
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}'
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}"
      ${p.id===of.produit_id?'selected':''}>${p.code} — ${p.nom}</option>`).join('');
   $('of-client').innerHTML = '<option value="">— Aucun client —</option>' +
     (clients||[]).map(c => `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${c.nom}</option>`).join('');

@@ -152,6 +152,10 @@ class OFCreate(BaseModel):
     sous_traitant_cout: float = 0
     operations: List[OperationIn] = []
     bom_overrides: List[BOMOverride] = []
+    # Configure-to-order: chosen option values for a configurable product.
+    # The OF stores the resolved variant_key + price delta + extra BOM snapshot.
+    selections: Optional[dict] = None
+    variant_key: Optional[str] = None
 
 class OFUpdate(BaseModel):
     statut: Optional[str] = None

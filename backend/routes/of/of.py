@@ -16,6 +16,7 @@ from activity_logger import log_database_operation, log_status_transition, log_f
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
+from routes.variants import resolve_variant
 
 logger = logging.getLogger("sofem-of")
 
@@ -341,6 +342,23 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0))
 
+    # ── Variant (configure-to-order) snapshot ──────────────────────────────
+    # Resolve the chosen options once: variant_key (ties to pricing), a price
+    # delta folded into the price snapshot, and option-driven extra components
+    # folded into the OF BOM below. The variant lives on this OF, not in product
+    # master data — no SKU explosion, no per-variant stock.
+    variant_key, variant_price_delta, variant_bom_extra = None, 0.0, []
+    if produit.get("is_configurable") and data.selections:
+        rv = resolve_variant(db, data.produit_id, data.selections)
+        variant_key = rv["variant_key"] or None
+        variant_price_delta = rv["price_delta"]
+        produit_prix_snapshot += variant_price_delta
+        variant_bom_extra = [(e["materiau_id"], float(e["quantity"]) * data.quantite)
+                             for e in rv["bom_extra"] if e.get("materiau_id")]
+    elif data.variant_key:
+        variant_key = data.variant_key
+    variant_selections_json = json.dumps(data.selections) if data.selections else None
+
     # ── Race-free OF numbering: check next ID, insert with auto-increment ──
     next_expected_id = get_next_id(db, "ordres_fabrication")
     _logger.debug(f"Creating OF: next expected ID = {next_expected_id}")
@@ -352,14 +370,16 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
            chef_projet_id, client_id, plan_numero,
            atelier, date_echeance, notes,
            sous_traitant, sous_traitant_op, sous_traitant_cout,
-           produit_prix_snapshot)
-        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           produit_prix_snapshot,
+           variant_key, variant_selections, variant_price_delta)
+        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
     """, (tmp, data.produit_id, data.quantite, data.priorite,
           data.chef_projet_id, data.client_id, data.plan_numero,
           data.atelier, data.date_echeance, data.notes,
           data.sous_traitant, data.sous_traitant_op, data.sous_traitant_cout,
-          produit_prix_snapshot), fetch_one=True)
+          produit_prix_snapshot,
+          variant_key, variant_selections_json, variant_price_delta), fetch_one=True)
     of_id = of_row["id"] if of_row else None
     if not of_id:
         raise ValueError("Failed to create OF record")
@@ -398,6 +418,17 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             materiau_id=b.materiau_id,
             quantite_requise=round(float(b.quantite_requise), 6)
         ) for b in bom_src]
+
+    # ── Fold variant option-driven components into the BOM (aggregate by materiau)
+    if variant_bom_extra:
+        agg = {}
+        for b in bom_src:
+            if b.materiau_id:
+                agg[b.materiau_id] = agg.get(b.materiau_id, 0.0) + float(b.quantite_requise)
+        for mid, qte in variant_bom_extra:
+            agg[mid] = agg.get(mid, 0.0) + qte
+        bom_src = [BOMOverride(materiau_id=mid, quantite_requise=round(qte, 6))
+                   for mid, qte in agg.items()]
 
     # ── SAVE BOM TO of_bom TABLE ──
     # This allows the detail modal to display materials correctly
@@ -443,18 +474,11 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     # Save immutable invoice snapshot for this OF
     # This data will be used when printing factures - never recalculated
     montant_vente_ht = data.quantite * produit_prix_snapshot
-    
-    # Calculate estimated material costs at OF creation
-    bom_src = data.bom_overrides if data.bom_overrides else []
-    if not bom_src:
-        raw = q(db, "SELECT materiau_id, quantite_par_unite*%s qr FROM bom WHERE produit_id=%s",
-                (data.quantite, data.produit_id))
-        try:
-            bom_src = [BOMOverride(materiau_id=r.get("materiau_id"),
-                                   quantite_requise=float(r.get("qr") or 0)) for r in raw]
-        except (ValueError, TypeError):
-            bom_src = []
-    
+
+    # Calculate estimated material costs at OF creation — reuse the merged BOM
+    # built above (product BOM/overrides + variant extras), so variant-driven
+    # components are reflected in the cost and margin snapshot.
+
     # Calculate material cost from BOM at creation time
     estimated_material_cost = 0
     for bom_item in bom_src:
