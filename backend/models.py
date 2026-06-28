@@ -185,6 +185,7 @@ class OperationUpdate(BaseModel):
 class ProduitCreate(BaseModel):
     nom: str
     description: Optional[str] = None
+    unite: Optional[str] = None
     prix_vente_ht: float = 0.0
     famille: Optional[str] = None
     code_manuel: Optional[str] = None  # used when code mode = MANUAL

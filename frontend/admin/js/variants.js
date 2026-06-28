@@ -43,12 +43,18 @@ function _renderConfiguratorBlock(chars, pid) {
   return `<div class="sec" style="padding:14px;margin-top:6px;overflow:visible">
     <div style="font-weight:600;margin-bottom:.6rem">🧩 Configurateur</div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;overflow:visible">
-      ${chars.map(c => `<div class="fg" style="margin:0;position:relative;z-index:10"><label>${c.label || c.code}</label>
-        <select class="var-sel" data-code="${c.code}" data-pid="${pid}"
+      ${chars.map(c => {
+        const vals = c.values || [];
+        const opts = vals.length
+          ? (c.required ? '' : '<option value="">—</option>') +
+            vals.map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${_vMoney(v.price_delta)})` : ''}</option>`).join('')
+          : '<option value="">— aucune valeur (ajoutez-en) —</option>';
+        return `<div class="fg" style="margin:0;position:relative;z-index:10"><label>${c.label || c.code}</label>
+        <select class="var-sel" data-code="${c.code}" data-pid="${pid}" data-required="${c.required ? 1 : 0}" data-novals="${vals.length ? 0 : 1}"
           style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%;position:relative;z-index:20">
-          ${c.required ? '' : '<option value="">—</option>'}
-          ${(c.values || []).map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${_vMoney(v.price_delta)})` : ''}</option>`).join('')}
-        </select></div>`).join('')}
+          ${opts}
+        </select></div>`;
+      }).join('')}
       <div class="fg" style="margin:0"><label>Prix de base</label>
         <input type="number" class="var-base-input" data-pid="${pid}" value="100" step="0.001"
           style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
@@ -189,6 +195,11 @@ async function deleteValue(vid) {
 }
 
 async function configureVariantFor(pid) {
+  const missing = [...document.querySelectorAll(`.var-sel[data-pid="${pid}"][data-required="1"][data-novals="1"]`)]
+    .map(s => s.dataset.code);
+  if (missing.length) {
+    return toast(`Ajoutez d'abord au moins une valeur pour : ${missing.join(', ')} (bouton « + Valeur »)`, 'err');
+  }
   const selections = {};
   document.querySelectorAll(`.var-sel[data-pid="${pid}"]`).forEach(s => {
     if (s.value) selections[s.dataset.code] = s.value;

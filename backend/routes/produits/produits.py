@@ -14,8 +14,21 @@ router = APIRouter(prefix="/api/produits", tags=["produits"])
 
 
 def _migrate(db):
-    """Idempotent: add famille + code columns if missing."""
+    """Idempotent: ensure famille + unite columns exist.
+
+    Some deployments shipped the produits table with an English 'unit' column,
+    but the frontend/models use the French 'unite' (like materiaux). Standardise
+    on 'unite': rename the legacy column if present, else create it.
+    """
     exe(db, "ALTER TABLE produits ADD COLUMN IF NOT EXISTS famille VARCHAR(100)")
+    cols = {r["column_name"] for r in q(db,
+        """SELECT column_name FROM information_schema.columns
+           WHERE table_name='produits' AND column_name IN ('unit','unite')""")}
+    if "unite" not in cols:
+        if "unit" in cols:
+            exe(db, "ALTER TABLE produits RENAME COLUMN unit TO unite")
+        else:
+            exe(db, "ALTER TABLE produits ADD COLUMN unite VARCHAR(50) DEFAULT 'pcs'")
 
 
 def next_code(db) -> str:
@@ -75,8 +88,8 @@ def create_produit(data: ProduitCreate, db=Depends(get_db)):
     else:
         code = next_code(db)
     pid = exe(db,
-        "INSERT INTO produits (code,nom,description,prix_vente_ht,famille) VALUES (%s,%s,%s,%s,%s)",
-        (code, data.nom, data.description, data.prix_vente_ht, data.famille))
+        "INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite) VALUES (%s,%s,%s,%s,%s,%s)",
+        (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs'))
     return {"id": pid, "code": code, "message": f"Produit créé — {code}"}
 
 
