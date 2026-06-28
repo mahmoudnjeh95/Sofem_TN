@@ -97,7 +97,7 @@ function _devClientOptions(selected) {
 function _devProduitOptions() {
   if (!_devProduits.length) return '<option value="">— Produit (optionnel) —</option>';
   return '<option value="">— Produit (optionnel) —</option>' +
-    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-nom="${(p.nom || '').replace(/"/g, '&quot;')}">${p.nom}${p.prix_vente_ht ? ' · ' + _devMoney(p.prix_vente_ht) : ''}</option>`).join('');
+    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-config="${p.is_configurable ? 1 : 0}" data-nom="${(p.nom || '').replace(/"/g, '&quot;')}">${p.nom}${p.prix_vente_ht ? ' · ' + _devMoney(p.prix_vente_ht) : ''}</option>`).join('');
 }
 
 function populateDevClientSelect() {
@@ -307,12 +307,74 @@ function devOnProduitChange(sel) {
   const opt = sel.options[sel.selectedIndex];
   const row = sel.closest('.dev-ligne');
   if (!opt || !row) return;
+  // Reset any prior variant state + sub-row on product change
+  row.dataset.variantKey = '';
+  row.dataset.variantSel = '';
+  row.dataset.variantDelta = '0';
+  row.dataset.basePu = '';
+  const prevSub = row.nextElementSibling;
+  if (prevSub && prevSub.classList.contains('dev-var-row')) prevSub.remove();
   if (opt.value) {
     const desig = row.querySelector('.dev-l-desig');
     const pu = row.querySelector('.dev-l-pu');
     if (desig && !desig.value) desig.value = opt.dataset.nom || '';
     if (pu) pu.value = opt.dataset.pu || 0;
+    row.dataset.basePu = String(opt.dataset.pu || 0);
+    if (opt.dataset.config === '1') devRenderLineVariant(row, parseInt(opt.value));
   }
+  devRecalcTotal();
+}
+
+// Per-line configure-to-order: render a variant sub-row under a devis line when
+// the chosen product is configurable. The PU becomes base + variant delta.
+async function devRenderLineVariant(row, pid) {
+  let chars = [];
+  try { chars = (await api(`/api/variants/product/${pid}/config`))?.characteristics || []; }
+  catch { chars = []; }
+  if (!chars.length) return;
+  const inp = 'padding:5px;border:1px solid var(--border);border-radius:5px;font-size:10px;background:var(--bg2);color:var(--text);width:100%';
+  const sub = document.createElement('div');
+  sub.className = 'dev-var-row';
+  sub.style.cssText = 'background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem;margin:-3px 0 7px';
+  sub.innerHTML = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.35rem">🧩 Configuration variante</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+      ${chars.map(c => {
+        const vals = c.values || [];
+        const opts = vals.length
+          ? (c.required ? '' : '<option value="">—</option>') +
+            vals.map(v => `<option value="${v.value}" data-delta="${v.price_delta || 0}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+          : '<option value="">— aucune valeur (ajoutez-en) —</option>';
+        return `<div><label style="font-size:9px;color:var(--muted)">${c.label || c.code}${c.required ? ' *' : ''}</label>
+          <select class="dev-var-sel" data-code="${c.code}" onchange="devOnLineVariantChange(this)" style="${inp}">${opts}</select></div>`;
+      }).join('')}
+    </div>
+    <div class="dev-var-summary" style="font-size:9px;color:var(--muted);margin-top:.35rem"></div>`;
+  row.after(sub);
+  devOnLineVariantChange(sub.querySelector('.dev-var-sel'));
+}
+
+function devOnLineVariantChange(el) {
+  const sub = el?.closest?.('.dev-var-row');
+  if (!sub) return;
+  const row = sub.previousElementSibling;
+  if (!row) return;
+  let delta = 0; const parts = []; const sel = {};
+  sub.querySelectorAll('.dev-var-sel').forEach(s => {
+    if (!s.value) return;
+    parts.push(`${s.dataset.code}=${s.value}`);
+    sel[s.dataset.code] = s.value;
+    delta += Number(s.options[s.selectedIndex]?.dataset.delta) || 0;
+  });
+  const basePu = parseFloat(row.dataset.basePu || '0') || 0;
+  row.dataset.variantKey = parts.join(';');
+  row.dataset.variantSel = JSON.stringify(sel);
+  row.dataset.variantDelta = String(delta);
+  const pu = row.querySelector('.dev-l-pu');
+  if (pu) pu.value = (basePu + delta).toFixed(3);
+  const sumEl = sub.querySelector('.dev-var-summary');
+  if (sumEl) sumEl.innerHTML = parts.length
+    ? `Δ prix ${delta >= 0 ? '+' : ''}${delta.toFixed(3)} · PU = base ${basePu.toFixed(3)} + Δ`
+    : '';
   devRecalcTotal();
 }
 
@@ -347,7 +409,15 @@ function _devCollectLignes() {
     const quantite = parseFloat(row.querySelector('.dev-l-qte')?.value) || 0;
     const prix_unitaire_ht = parseFloat(row.querySelector('.dev-l-pu')?.value) || 0;
     const produit_id = row.querySelector('.dev-l-prod')?.value || null;
-    if (designation && quantite > 0) lignes.push({ designation, quantite, prix_unitaire_ht, produit_id });
+    if (designation && quantite > 0) {
+      const ligne = { designation, quantite, prix_unitaire_ht, produit_id };
+      if (row.dataset.variantKey) {
+        ligne.variant_key = row.dataset.variantKey;
+        ligne.variant_price_delta = parseFloat(row.dataset.variantDelta || '0') || 0;
+        try { ligne.selections = JSON.parse(row.dataset.variantSel || '{}'); } catch { ligne.selections = null; }
+      }
+      lignes.push(ligne);
+    }
   });
   return lignes;
 }
@@ -434,10 +504,11 @@ async function showOFModal(devisId) {
     <div id="of-lignes-list">
     ${lignes.length ? lignes.map((l, i) => {
       const hasProd = !!l.produit_id;
+      const vSel = l.variant_selections ? encodeURIComponent(JSON.stringify(l.variant_selections)) : '';
       return `<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;border:1px solid var(--border);margin-bottom:6px;background:var(--bg2);cursor:${hasProd ? 'pointer' : 'default'};opacity:${hasProd ? '1' : '0.45'}">
-        <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${(l.designation||'').replace(/"/g,'&quot;')}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
+        <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${(l.designation||'').replace(/"/g,'&quot;')}" data-variant="${vSel}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
         <div style="flex:1">
-          <div style="font-size:12px;font-weight:600">${l.designation || '—'}</div>
+          <div style="font-size:12px;font-weight:600">${l.designation || '—'}${l.variant_key ? ` <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</div>
           <div style="font-size:10px;color:var(--muted)">Qté: ${l.quantite} · PU HT: ${_devMoney(l.prix_unitaire_ht)} TND${hasProd ? '' : ' · <span style="color:#F59E0B">Ligne manuelle — pas de produit lié</span>'}</div>
         </div>
       </label>`;
@@ -511,8 +582,10 @@ async function createOFsFromDevis(devisId) {
     const produitId = parseInt(cb.dataset.produitId);
     const qte       = Math.ceil(parseFloat(cb.dataset.qte) || 1);
     const nom       = cb.dataset.nom || '—';
+    let selections = null;
+    if (cb.dataset.variant) { try { selections = JSON.parse(decodeURIComponent(cb.dataset.variant)); } catch {} }
     try {
-      const of = await api('/api/of', 'POST', {
+      const ofPayload = {
         produit_id:    produitId,
         quantite:      qte,
         priorite,
@@ -521,7 +594,9 @@ async function createOFsFromDevis(devisId) {
         client_id:     clientId,
         commande_id:   commandeId,
         notes:         `Issu du devis — commande ${commande?.numero || ''} — ${nom}`,
-      });
+      };
+      if (selections && Object.keys(selections).length) ofPayload.selections = selections;
+      const of = await api('/api/of', 'POST', ofPayload);
       created.push(of.numero || `OF#${of.id}`);
     } catch (e) {
       errors.push(`${nom}: ${e.message}`);
@@ -715,7 +790,7 @@ async function showCommandeDetail(id) {
         <th style="padding:6px;text-align:right">PU HT</th><th style="padding:6px;text-align:right">MONTANT HT</th>
       </tr></thead>
       <tbody>${lignes.map(l => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${l.designation || '—'}</td>
+        <td style="padding:6px">${l.designation || '—'}${l.variant_key ? `<br><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</td>
         <td style="padding:6px;text-align:right">${l.quantite}</td>
         <td style="padding:6px;text-align:right">${_devMoney(l.prix_unitaire_ht)}</td>
         <td style="padding:6px;text-align:right;font-weight:600">${_devMoney(l.montant_ht)}</td>

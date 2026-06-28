@@ -10,6 +10,7 @@ Two routers are exported:
   • router_cmd  → /api/commandes-client  (sales orders)
 """
 import io
+import json
 import logging
 from datetime import datetime, timedelta, date
 
@@ -92,6 +93,10 @@ def _clean_lignes(raw):
             "quantite": qte,
             "prix_unitaire_ht": pu,
             "montant_ht": montant,
+            # Configure-to-order snapshot (pu already includes the variant delta).
+            "variant_key": (l.get("variant_key") or None),
+            "variant_selections": l.get("selections") or l.get("variant_selections") or None,
+            "variant_price_delta": float(l.get("variant_price_delta") or 0),
         })
     return out, round(total_ht, 3)
 
@@ -419,9 +424,13 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
         fetch_one=True)
     devis_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO devis_lignes (devis_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht)
-                   VALUES (%s,%s,%s,%s,%s,%s)""",
-            (devis_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"]))
+        exe(db, """INSERT INTO devis_lignes (devis_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                       variant_key, variant_selections, variant_price_delta)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (devis_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+             l.get("variant_key"),
+             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
+             l.get("variant_price_delta") or 0))
 
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_CREATE", entity_type="DEVIS", entity_id=devis_id,
@@ -493,9 +502,13 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
           data.get("notes", d.get("notes", "")), user.get("id")), fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht)
-                   VALUES (%s,%s,%s,%s,%s,%s)""",
-            (cmd_id, l.get("produit_id"), l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"]))
+        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                       variant_key, variant_selections, variant_price_delta)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (cmd_id, l.get("produit_id"), l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+             l.get("variant_key"),
+             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
+             l.get("variant_price_delta") or 0))
 
     exe(db, "UPDATE devis SET statut='CONVERTI', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (devis_id,))
     uid, unom, urole = _user_fields(user)
@@ -606,9 +619,13 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
         fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht)
-                   VALUES (%s,%s,%s,%s,%s,%s)""",
-            (cmd_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"]))
+        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                       variant_key, variant_selections, variant_price_delta)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (cmd_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+             l.get("variant_key"),
+             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
+             l.get("variant_price_delta") or 0))
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="COMMANDE_CREATE", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
                  entity_numero=numero, user_id=uid, user_nom=unom, user_role=urole,
