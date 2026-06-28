@@ -600,6 +600,20 @@ def _run_column_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_pchar_produit ON product_characteristics(produit_id)",
         "CREATE INDEX IF NOT EXISTS idx_cval_char ON characteristic_values(characteristic_id)",
+        # ── Variant snapshot on documents (configure-to-order) ──
+        # The chosen configuration is captured on the OF / devis line / commande line:
+        # variant_key (ties to pricing), the resolved price delta, and the raw
+        # selections (for re-display / analytics). No per-variant master data / stock.
+        "ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS variant_key TEXT",
+        "ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS variant_selections JSONB",
+        "ALTER TABLE ordres_fabrication ADD COLUMN IF NOT EXISTS variant_price_delta NUMERIC(14,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE devis_lignes ADD COLUMN IF NOT EXISTS variant_key TEXT",
+        "ALTER TABLE devis_lignes ADD COLUMN IF NOT EXISTS variant_selections JSONB",
+        "ALTER TABLE devis_lignes ADD COLUMN IF NOT EXISTS variant_price_delta NUMERIC(14,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE commande_client_lignes ADD COLUMN IF NOT EXISTS variant_key TEXT",
+        "ALTER TABLE commande_client_lignes ADD COLUMN IF NOT EXISTS variant_selections JSONB",
+        "ALTER TABLE commande_client_lignes ADD COLUMN IF NOT EXISTS variant_price_delta NUMERIC(14,3) NOT NULL DEFAULT 0",
+        "CREATE INDEX IF NOT EXISTS idx_of_variant_key ON ordres_fabrication(variant_key)",
         # ── Operation labor-cost override (mode + manual rates) ──
         "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS mode_calcul_mo VARCHAR(20) DEFAULT 'AUTO'",
         "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS montant_mo_pcs  NUMERIC(12,3)",

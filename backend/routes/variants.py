@@ -130,15 +130,15 @@ def delete_value(vid: int, db=Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/configure", dependencies=[Depends(require_any_role)])
-def configure(data: dict, db=Depends(get_db)):
-    """Resolve a configuration → variant_key + price_delta + extra BOM (+ price)."""
-    pid = data.get("produit_id")
-    selections = data.get("selections") or {}
-    if not pid:
-        raise HTTPException(400, "produit_id requis")
+def resolve_variant(db, produit_id, selections):
+    """Resolve option selections → {variant_key, price_delta, bom_extra}.
+
+    Single source of truth for the configurator UI, OF creation and devis/commande
+    lines. Raises HTTPException(400) on a missing-required or invalid value.
+    """
+    selections = selections or {}
     chars = _list(q(db, """SELECT * FROM product_characteristics
-                           WHERE produit_id=%s ORDER BY sequence, id""", (pid,)))
+                           WHERE produit_id=%s ORDER BY sequence, id""", (produit_id,)))
     parts, price_delta, bom_extra = [], 0.0, []
     for c in chars:
         chosen = selections.get(c["code"]) or selections.get(c["code"].lower())
@@ -156,17 +156,25 @@ def configure(data: dict, db=Depends(get_db)):
         price_delta += float(v.get("price_delta") or 0)
         if v.get("materiau_id"):
             bom_extra.append({"materiau_id": v["materiau_id"], "quantity": float(v.get("materiau_qty") or 0)})
-    variant_key = ";".join(parts)
-    result = {
-        "variant_key": variant_key,
+    return {
+        "variant_key": ";".join(parts),
         "price_delta": round(price_delta, 3),
         "bom_extra": bom_extra,
     }
+
+
+@router.post("/configure", dependencies=[Depends(require_any_role)])
+def configure(data: dict, db=Depends(get_db)):
+    """Resolve a configuration → variant_key + price_delta + extra BOM (+ price)."""
+    pid = data.get("produit_id")
+    if not pid:
+        raise HTTPException(400, "produit_id requis")
+    result = resolve_variant(db, pid, data.get("selections") or {})
     # End-to-end tie-in: if a base price is given, run the pricing engine.
     if data.get("base_price") is not None:
-        base = float(data.get("base_price") or 0) + price_delta
+        base = float(data.get("base_price") or 0) + result["price_delta"]
         result["pricing"] = compute_price(
             db, produit_id=pid, client_id=data.get("client_id"),
-            quantity=data.get("quantity") or 1, base_price=base, variant_key=variant_key,
+            quantity=data.get("quantity") or 1, base_price=base, variant_key=result["variant_key"],
         )
     return result
