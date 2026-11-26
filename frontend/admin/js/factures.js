@@ -32,6 +32,7 @@ async function loadFactures() {
     toast('Erreur factures: ' + e.message, 'err');
   }
   loadFactureEligibleOFs();
+  if (typeof vsLoadBLAFacturer === 'function') vsLoadBLAFacturer();
 }
 
 function renderFacturesStats(s) {
@@ -56,7 +57,7 @@ function renderFacturesTable(rows) {
   const el = $('fac-table');
   if (!el) return;
   if (!rows.length) {
-    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune facture. Créez-en une depuis un OF terminé ci-dessus.</div>';
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:12px">Aucune facture. Créez-en une depuis des BL livrés ou un OF terminé ci-dessus.</div>';
     return;
   }
   el.innerHTML = `
@@ -67,7 +68,7 @@ function renderFacturesTable(rows) {
           <th style="padding:8px">DATE</th>
           <th style="padding:8px">ÉCHÉANCE</th>
           <th style="padding:8px">CLIENT</th>
-          <th style="padding:8px">OF / COMMANDE</th>
+          <th style="padding:8px">OF / BL / COMMANDE</th>
           <th style="padding:8px;text-align:right">HT</th>
           <th style="padding:8px;text-align:right">TTC</th>
           <th style="padding:8px;text-align:right">PAYÉ</th>
@@ -92,14 +93,15 @@ function facRow(f) {
     <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
     <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
     <td style="padding:8px">${f.client_name || '—'}</td>
-    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.of_numero || '—'}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'BL' ? (f.bl_numeros || '—') : (f.of_numero || '—')}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
     <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
     <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>
     <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}</td>
     <td style="padding:8px;text-align:right;color:${reste > 0.001 ? 'var(--red)' : 'var(--muted)'}">${_facMoney(reste)}</td>
     <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
     <td style="padding:8px;text-align:right;white-space:nowrap">
-      ${f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : ''}
+      ${f.source === 'BL' ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="vsOpenFactureLignesPdf(${f.id})" title="Imprimer PDF">🖨</button>`
+        : (f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : '')}
       ${(f.statut !== 'ANNULEE' && reste > 0.001)
         ? (f.client_id && typeof openEncaisser === 'function'
             ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${(f.client_name||'').replace(/'/g,"\\'")}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`

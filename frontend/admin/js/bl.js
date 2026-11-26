@@ -23,8 +23,10 @@ function _initBlDT() {
         render: bl => `<span class="of-num">${bl.bl_numero}</span>`
       },
       {
-        key: 'of_numero', label: 'N° OF', sortable: true, width: '90px',
-        render: bl => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
+        key: 'of_numero', label: 'OF / Origine', sortable: true, width: '110px',
+        render: bl => bl.type_bl === 'STOCK'
+          ? `<span style="font-size:10px;color:var(--green)">📦 Stock</span><div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--blue)">${bl.commande_numero || 'Vente directe'}</div>${bl.facture_numero ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${bl.facture_numero}</div>` : ''}`
+          : `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
       },
       { key: 'produit_nom', label: 'Produit', sortable: true },
       {
@@ -46,6 +48,16 @@ function _initBlDT() {
       {
         key: '_actions', label: t('col.actions'), width: '160px',
         render: bl => {
+          if (bl.type_bl === 'STOCK') {
+            const tok = encodeURIComponent(localStorage.getItem('token') || '');
+            return `<div style="display:flex;gap:4px;flex-wrap:wrap">
+              <button class="btn btn-sm" style="font-size:9px;padding:3px 8px${bl.statut === 'DRAFT' ? ';background:var(--green)' : ''}"
+                onclick="vsOpenBLDetail(${bl.id})">${bl.statut === 'DRAFT' ? '✓ Livrer' : '👁 Détail'}</button>
+              <button class="btn btn-ghost btn-sm" onclick="window.open('/api/bl/${bl.id}/pdf?token=${tok}','_blank')" title="PDF sans prix">[PDF]</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token=${tok}','_blank')" title="PDF avec prix">[PDF+PRIX]</button>
+              <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique">📜</button>
+            </div>`;
+          }
           const dest  = (bl.destinataire || '').replace(/'/g, "\\'");
           const addr  = (bl.adresse || '').replace(/'/g, "\\'");
           const notes = (bl.notes || '').replace(/'/g, "\\'");

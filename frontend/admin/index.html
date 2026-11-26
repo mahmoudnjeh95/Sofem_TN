@@ -461,7 +461,7 @@
 <div class="page" id="page-products">
   <div class="ph">
     <div><div class="ph-title">GESTION <span>PRODUITS</span></div><div class="ph-sub">// CATALOGUE SOFEM · CODES AUTO-GÉNÉRÉS</div></div>
-    <button class="btn" onclick="openModal('m-prod')">+ Produit</button>
+    <button class="btn" onclick="vsFillMatSelects();openModal('m-prod')">+ Produit</button>
   </div>
   <div class="sec">
     <div id="prods-dt" class="mt"></div>
@@ -520,8 +520,11 @@
 <!-- BONS DE LIVRAISON -->
 <div class="page" id="page-bl">
   <div class="ph">
-    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// GÉNÉRÉS AUTOMATIQUEMENT À CHAQUE OF</div></div>
-    <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
+    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// LIVRAISON D'OF · VENTE DEPUIS LE STOCK (LOTS)</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn" onclick="vsOpenBLEditor()">+ Vente depuis le stock</button>
+      <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
+    </div>
   </div>
   <div class="sec">
     <div id="bl-dt" class="mt"></div>
@@ -711,6 +714,19 @@
     <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
   </div>
   <div id="fac-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
+  <div class="sec mt" id="fac-bl-box">
+    <div class="sec-h"><div class="sec-title">FACTURER DES <span class="ac">BONS DE LIVRAISON</span> (vente depuis le stock)</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
+      <select id="fac-bl-client" onchange="vsRenderBLAFacturer()" style="padding:8px;border:1px solid var(--border);border-radius:4px;min-width:340px;font-size:12px;background:var(--bg2);color:var(--text)">
+        <option value="">— Client avec des BL à facturer —</option>
+      </select>
+      <label style="font-size:11px;color:var(--muted)">Date <input type="date" id="fac-bl-date" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)"></label>
+      <label style="font-size:11px;color:var(--muted)">Échéance <input type="date" id="fac-bl-echeance" title="Vide = délai de paiement des paramètres" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)"></label>
+      <button class="btn" onclick="vsCreateFactureFromBLs()">+ Créer la facture</button>
+    </div>
+    <div id="fac-bl-list"></div>
+    <div id="fac-bl-estimate"></div>
+  </div>
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">NOUVELLE <span class="ac">FACTURE</span> (depuis un OF terminé)</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
@@ -2363,6 +2379,17 @@
         <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
         <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
       </div>
+      <div style="border-top:1px solid var(--border);margin-top:.5rem;padding-top:.5rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">Vente depuis le stock</div>
+        <div class="fg"><label>Article de stock (le BL sort le stock de cet article, par lot)</label>
+          <select id="prod-materiau" class="vs-mat-select"><option value="">— Aucun (produit fabriqué via OF) —</option></select></div>
+        <div class="row2">
+          <div class="fg"><label>TVA %</label>
+            <input type="number" id="prod-tva" min="0" max="100" step="0.001" placeholder="Défaut société (vide)"></div>
+          <div class="fg"><label>FODEC</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px"><input type="checkbox" id="prod-fodec" checked> Soumis au FODEC</label></div>
+        </div>
+      </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod')">Annuler</button>
@@ -2886,6 +2913,17 @@
           <input type="number" id="prod-edit-prix" step="0.001" value="0"></div>
         <div class="fg"><label>Description</label>
           <textarea id="prod-edit-desc" rows="2"></textarea></div>
+      </div>
+      <div style="border-top:1px solid var(--border);margin-top:.5rem;padding-top:.5rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">Vente depuis le stock</div>
+        <div class="fg"><label>Article de stock (le BL sort le stock de cet article, par lot)</label>
+          <select id="prod-edit-materiau" class="vs-mat-select"><option value="">— Aucun (produit fabriqué via OF) —</option></select></div>
+        <div class="row2">
+          <div class="fg"><label>TVA %</label>
+            <input type="number" id="prod-edit-tva" min="0" max="100" step="0.001" placeholder="Défaut société (vide)"></div>
+          <div class="fg"><label>FODEC</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px"><input type="checkbox" id="prod-edit-fodec" checked> Soumis au FODEC</label></div>
+        </div>
       </div>
     </div>
     <div class="modal-f">
@@ -3732,9 +3770,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=33"></script>
 <script src="/admin/js/operators.js?v=33"></script>
-<script src="/admin/js/products.js?v=32"></script>
+<script src="/admin/js/products.js?v=33"></script>
 <script src="/admin/js/clients.js?v=34"></script>
-<script src="/admin/js/bl.js?v=33"></script>
+<script src="/admin/js/bl.js?v=34"></script>
 <script src="/admin/js/achats.js?v=34"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
@@ -3743,8 +3781,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=16"></script>
-<script src="/admin/js/factures.js?v=7"></script>
+<script src="/admin/js/devis.js?v=17"></script>
+<script src="/admin/js/factures.js?v=8"></script>
+<script src="/admin/js/ventes_stock.js?v=1"></script>
 <script src="/admin/js/creances.js?v=12"></script>
 <script src="/admin/js/echeanciers.js?v=2"></script>
 <script src="/admin/js/changelog.js?v=2"></script>

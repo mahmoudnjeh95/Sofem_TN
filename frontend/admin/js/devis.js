@@ -708,6 +708,7 @@ function renderCommandesTable(rows) {
         <div class="oc-actions">
           <button class="oc-act" onclick="showCommandeDetail(${c.id})" title="Détail et traçabilité">👁 Détail</button>
           ${canLaunch ? `<button class="oc-act green" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Créer les ordres de fabrication">🏭 Lancer prod.</button>` : ''}
+          ${(c.of_count || 0) === 0 && (c.statut || '').toUpperCase() !== 'ANNULEE' && c.statut_production !== 'LIVRE' ? `<button class="oc-act" onclick="vsCreateBLFromCommande(${c.id},'${c.numero}')" title="Livrer depuis le stock (BL avec lots)">🚚 Livrer du stock</button>` : ''}
           ${needsPrice ? `<button class="oc-act amber" onclick="resyncCommandeAmount(${c.id},'${c.numero}')" title="Recalculer le montant depuis le prix de l'OF">€ Chiffrer</button>` : ''}
           <button class="oc-act" onclick="printCommande(${c.id})" title="Imprimer le PDF">🖨 PDF</button>
           <select class="oc-sel" onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande">
@@ -817,6 +818,23 @@ async function showCommandeDetail(id) {
             : '<span style="color:var(--muted)">—</span>'}</td>
       </tr>`).join('')}</tbody></table>`
       : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${c.numero}')">⚙ Lancer en production</button>` : ''}</div>`}
+
+    ${(c.bons_livraison && c.bons_livraison.length) || (c.restes || []).some(r => r.livre > 0 || r.prevu > 0) ? `
+    <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:16px 0 6px">LIVRAISONS DEPUIS LE STOCK</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:9px;text-align:left">
+        <th style="padding:6px">LIGNE</th><th style="padding:6px;text-align:right">COMMANDÉ</th><th style="padding:6px;text-align:right">LIVRÉ</th>
+        <th style="padding:6px;text-align:right">SUR BL BROUILLON</th><th style="padding:6px;text-align:right">RESTE</th>
+      </tr></thead>
+      <tbody>${(c.restes || []).map(r => `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px">${r.designation}</td><td style="padding:6px;text-align:right">${r.quantite}</td>
+        <td style="padding:6px;text-align:right;color:var(--green)">${r.livre}</td><td style="padding:6px;text-align:right">${r.prevu}</td>
+        <td style="padding:6px;text-align:right;font-weight:600;color:${r.reste > 0 ? '#F59E0B' : 'var(--muted)'}">${r.reste}</td></tr>`).join('')}</tbody>
+    </table>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(c.bons_livraison || []).map(b =>
+      `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="vsOpenBLDetail(${b.id})">${b.numero} · ${b.statut}${b.facture_numero ? ' · ' + b.facture_numero : ''}</button>`).join('')}
+      ${(c.restes || []).some(r => r.reste > 0) && (c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:10px;padding:3px 8px" onclick="closeCommandeDetail();vsCreateBLFromCommande(${c.id},'${c.numero}')">🚚 BL pour le reste</button>` : ''}
+    </div>` : ''}
 
     ${(c.encaissements && c.encaissements.length) ? `
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:16px 0 6px">ENCAISSEMENTS AFFECTÉS</div>
