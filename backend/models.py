@@ -291,13 +291,22 @@ class BRCreate(BaseModel):
     statut: str="COMPLET"; notes: Optional[str]=None
     lignes: List[BRLigne]=[]
 
+class BRConfirmLigne(BaseModel):
+    br_ligne_id: int
+    quantite_recue: float
+    prix_unitaire: Optional[float] = None
+    lot_numero: Optional[str] = None
+    date_expiration: Optional[date] = None
+
 class BRConfirm(BaseModel):
     """Request body for confirming BR reception with manual price input"""
-    quantite_recue: float
+    quantite_recue: float = 0
     prix_unitaire: float = 0  # Manually entered price at reception time
     notes: Optional[str] = None
     lot_numero: Optional[str] = None
     date_expiration: Optional[date] = None
+    # Per-line quantities/prices (a BC with several materials); overrides the single values
+    lignes: Optional[List[BRConfirmLigne]] = None
 
 class InventoryRequisitionCreate(BaseModel):
     materiau_id: Optional[int] = None
@@ -391,6 +400,10 @@ class FournisseurCreate(BaseModel):
     notes: Optional[str]=None
     mode_reglement: Optional[str]=None
     parametres_custom: Optional[Dict]={}
+    delai_paiement_jours: Optional[int]=None   # None = 30 days
+    tva_defaut: Optional[float]=None           # None = company rate
+    soumis_retenue: Optional[bool]=None        # SOFEM withholds tax on payments to this supplier
+    taux_retenue: Optional[float]=None         # None = settings rate
 
 class FournisseurUpdate(BaseModel):
     nom: Optional[str]=None; contact: Optional[str]=None
@@ -400,6 +413,10 @@ class FournisseurUpdate(BaseModel):
     statut: Optional[str]=None; notes: Optional[str]=None
     mode_reglement: Optional[str]=None
     parametres_custom: Optional[Dict]=None
+    delai_paiement_jours: Optional[int]=None
+    tva_defaut: Optional[float]=None
+    soumis_retenue: Optional[bool]=None
+    taux_retenue: Optional[float]=None
 
 class FournisseurFileCreate(BaseModel):
     filename: str

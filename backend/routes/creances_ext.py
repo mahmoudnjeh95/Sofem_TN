@@ -63,12 +63,12 @@ REMB_METHODES = {"ESPECES", "VIREMENT", "CHEQUE"}
 #  Helpers
 # ════════════════════════════════════════════════════════════════
 
-def next_numero(cur, table: str, prefix: str, day: Optional[date] = None) -> str:
+def next_numero(cur, table: str, prefix: str, day: Optional[date] = None, column: str = "numero") -> str:
     """PREFIX-YYYY-NNN, gap-free per year, safe against two users at once."""
     year = (day or date.today()).year
     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{table}:{prefix}:{year}",))
-    cur.execute(f"""SELECT COALESCE(MAX(CAST(SPLIT_PART(numero, '-', 3) AS INTEGER)), 0) + 1 AS n
-                    FROM {table} WHERE numero ~ %s""", (f"^{prefix}-{year}-[0-9]+$",))
+    cur.execute(f"""SELECT COALESCE(MAX(CAST(SPLIT_PART({column}, '-', 3) AS INTEGER)), 0) + 1 AS n
+                    FROM {table} WHERE {column} ~ %s""", (f"^{prefix}-{year}-[0-9]+$",))
     return f"{prefix}-{year}-{int(cur.fetchone()['n']):03d}"
 
 

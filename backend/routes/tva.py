@@ -87,11 +87,19 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
     try:
         achats_fa = q(db, """
             SELECT COALESCE(SUM(montant_ht), 0)                                AS base_ht,
-                   COALESCE(SUM(GREATEST(COALESCE(montant_ttc,0) - COALESCE(montant_ht,0), 0)), 0) AS tva,
+                   -- invoices from receptions carry their VAT (their TTC also holds the timbre)
+                   COALESCE(SUM(CASE WHEN COALESCE(source,'BC') = 'BR' THEN COALESCE(montant_tva,0) ELSE GREATEST(COALESCE(montant_ttc,0) - COALESCE(montant_ht,0), 0) END), 0) AS tva,
                    COUNT(*)                                                    AS nb
             FROM factures_achat
             WHERE COALESCE(statut,'') <> 'ANNULEE' AND date_facture BETWEEN %s AND %s
         """, (start, end), fetch_one=True) or {}
+        # Supplier credit notes of the month lower the deductible VAT
+        avf = q(db, """SELECT COALESCE(SUM(montant_ht),0) AS b, COALESCE(SUM(montant_tva),0) AS t
+                       FROM avoirs_fournisseurs WHERE statut='VALIDE' AND date_avoir BETWEEN %s AND %s""",
+                (start, end), fetch_one=True) or {}
+        achats_fa = dict(achats_fa)
+        achats_fa["base_ht"] = float(achats_fa.get("base_ht") or 0) - float(avf.get("b") or 0)
+        achats_fa["tva"] = float(achats_fa.get("tva") or 0) - float(avf.get("t") or 0)
     except Exception as e:
         logger.warning(f"TVA déductible (FA) query failed: {e}")
         try: db.rollback()
@@ -111,6 +119,7 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
                         FROM br_lignes brl WHERE brl.br_id = br.id) AS br_ht
                 FROM bons_reception br
                 WHERE br.date_reception BETWEEN %s AND %s
+                  AND br.fa_id IS NULL
                   AND NOT EXISTS (SELECT 1 FROM factures_achat fa
                                   WHERE fa.bc_id = br.bc_id AND COALESCE(fa.statut,'') <> 'ANNULEE')
             ) x
@@ -155,14 +164,20 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
             SELECT fa.numero, fa.date_facture,
                    COALESCE(f.nom, fa.fournisseur, '—') AS tiers,
                    fa.montant_ht,
-                   GREATEST(COALESCE(fa.montant_ttc,0) - COALESCE(fa.montant_ht,0), 0) AS montant_tva,
+                   CASE WHEN COALESCE(fa.source,'BC') = 'BR' THEN COALESCE(fa.montant_tva,0)
+                        ELSE GREATEST(COALESCE(fa.montant_ttc,0) - COALESCE(fa.montant_ht,0), 0) END AS montant_tva,
                    fa.montant_ttc,
                    'FACTURE' AS source
             FROM factures_achat fa
             LEFT JOIN fournisseurs f ON f.id = fa.fournisseur_id
             WHERE COALESCE(fa.statut,'') <> 'ANNULEE' AND fa.date_facture BETWEEN %s AND %s
-            ORDER BY fa.date_facture, fa.id
-        """, (start, end)))
+            UNION ALL
+            SELECT a.numero, a.date_avoir, COALESCE(f.nom, '—') || ' (avoir)', -a.montant_ht, -a.montant_tva,
+                   -a.montant_ttc, 'AVOIR' AS source
+            FROM avoirs_fournisseurs a LEFT JOIN fournisseurs f ON f.id = a.fournisseur_id
+            WHERE a.statut = 'VALIDE' AND a.date_avoir BETWEEN %s AND %s
+            ORDER BY 2, 1
+        """, (start, end, start, end)))
     except Exception as e:
         logger.warning(f"TVA détail achats (FA) failed: {e}")
         try: db.rollback()
@@ -186,6 +201,7 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
             ) v ON TRUE
             WHERE br.date_reception BETWEEN %s AND %s
               AND v.br_ht > 0
+              AND br.fa_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM factures_achat fa
                               WHERE fa.bc_id = br.bc_id AND COALESCE(fa.statut,'') <> 'ANNULEE')
             ORDER BY br.date_reception, br.id

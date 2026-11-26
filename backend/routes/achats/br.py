@@ -203,6 +203,20 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
     # Use manually entered quantity from frontend
     qte_recue = float(confirm_data.quantite_recue or 0)
     prix_unitaire = float(confirm_data.prix_unitaire or 0)
+    # Per-line values (one BC with several materials: each its own quantity and price)
+    per_line = {pl.br_ligne_id: pl for pl in (confirm_data.lignes or [])}
+    if per_line:
+        unknown = set(per_line) - {l.get("id") for l in lignes if isinstance(l, dict)}
+        if unknown:
+            raise HTTPException(400, f"Lignes inconnues pour ce BR: {sorted(unknown)}")
+
+    def _line_vals(l):
+        pl = per_line.get(l.get("id"))
+        if not pl:
+            return qte_recue, prix_unitaire, getattr(confirm_data, 'lot_numero', None), getattr(confirm_data, 'date_expiration', None)
+        pu = float(pl.prix_unitaire) if pl.prix_unitaire is not None else float(l.get("prix_unitaire") or prix_unitaire or 0)
+        return (float(pl.quantite_recue or 0), pu, pl.lot_numero or getattr(confirm_data, 'lot_numero', None),
+                pl.date_expiration or getattr(confirm_data, 'date_expiration', None))
 
     # Check if partial reception by comparing per-line quantities
     is_partial_reception = False
@@ -217,9 +231,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             bc_ligne_id = l.get("bc_ligne_id")
             qte_commandee_ligne = float(l.get("quantite_commandee") or 0)
             logger.info(f"[BR Confirm] [{i}] bc_ligne_id={bc_ligne_id}, qte_commandee={qte_commandee_ligne}, qte_recue={qte_recue}")
-            # Assume each line receives the same qte_recue for now (single entry form)
-            # In future, could allow per-line quantities
-            qte_recue_ligne = qte_recue
+            qte_recue_ligne = _line_vals(l)[0]
             
             if qte_recue_ligne < qte_commandee_ligne:
                 is_partial_reception = True
@@ -244,8 +256,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
             continue
         
         # Update br_lignes with manually entered price, quantity, and lot
-        lot_numero = getattr(confirm_data, 'lot_numero', None)
-        date_exp   = getattr(confirm_data, 'date_expiration', None)
+        qte_recue, prix_unitaire, lot_numero, date_exp = _line_vals(l)
         logger.info(f"[BR Confirm] BEFORE UPDATE br_lignes id={l['id']}: quantite_recue was {l.get('quantite_recue')}, will set to {qte_recue}")
         exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s, lot_numero=%s, date_expiration=%s WHERE id=%s",
             (qte_recue, prix_unitaire, lot_numero, date_exp, l["id"]))
@@ -354,7 +365,7 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                             exe(db, """
                                 INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
                                 VALUES (%s, %s, %s, %s, %s, %s)
-                            """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, prix_unitaire, prix_unitaire))
+                            """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, _line_vals(l)[1], _line_vals(l)[1]))
                             # Verify insertion
                             inserted = q(db, "SELECT id, br_id, bc_ligne_id, quantite_commandee, quantite_recue FROM br_lignes WHERE br_id=%s AND bc_ligne_id=%s ORDER BY id DESC LIMIT 1", 
                                         (new_br_id, bc_ligne_id), fetch_one=True)

@@ -105,6 +105,9 @@ def list_fa(db=Depends(get_db)):
         
         # Ensure each FA has frozen prices calculated
         for fa in fas:
+            if fa.get("source") == "BR":
+                fa["tva"] = fa.get("montant_tva")
+                continue
             try:
                 fa_id = fa["id"]
                 # Get or create fa_lignes
@@ -207,6 +210,15 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
                     "bc_amount": bc_amount, "fa_amount": fa_amount, "variance_pct": round(variance, 1)
                 })
 
+        # 3b) Receptions of this BC already invoiced (invoice from several BR)
+        br_inv = q(db, """SELECT br.numero, fa.numero AS fa_numero FROM bons_reception br
+                          JOIN factures_achat fa ON fa.id = br.fa_id
+                          WHERE br.bc_id=%s AND COALESCE(fa.statut,'') NOT IN ('ANNULEE','ANNULE') LIMIT 1""",
+                   (data.bc_id,), fetch_one=True)
+        if br_inv:
+            raise HTTPException(409, {"ok": False, "code": "BR_INVOICED",
+                                      "error": f"{br_inv['numero']} est déjà sur la facture {br_inv['fa_numero']}"})
+
         # 3) Block duplicate FA for same BC
         existing_fa = q(db, "SELECT id, numero FROM factures_achat WHERE bc_id=%s AND statut != 'ANNULEE' LIMIT 1",
                         (data.bc_id,), fetch_one=True)
@@ -245,6 +257,10 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
             raise ValueError("Failed to create FA record")
         
         numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
+        # Due date from the supplier's payment terms (default 30 days)
+        exe(db, """UPDATE factures_achat fa SET date_echeance = COALESCE(fa.date_facture, CURRENT_DATE)
+                       + COALESCE((SELECT delai_paiement_jours FROM fournisseurs WHERE id = fa.fournisseur_id), 30)
+                   WHERE fa.id=%s AND fa.date_echeance IS NULL""", (fa_id,))
         
         # Create fa_lignes with frozen prices (immutable history)
         for l in lignes:
@@ -366,11 +382,28 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
 
 @router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
 @log_status_transition(entity_type="FA")
-def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
-    exe(db, """UPDATE factures_achat
-               SET statut='PAYEE', date_paiement=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
-               WHERE id=%s""", (fa_id,))
-    return {"message": "Facture payée"}
+def payer_fa(fa_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    """Pay what is left on the invoice in one go (default: virement). Recorded as a
+    supplier payment so cash flow, balances and statements see it."""
+    from routes.achats_finance import create_paiement, PaiementIn, PFLigne, PFAffect
+    data = data or {}
+    fa = q(db, "SELECT id, fournisseur_id, montant_ttc, montant_paye, statut FROM factures_achat WHERE id=%s",
+           (fa_id,), fetch_one=True)
+    if not fa:
+        raise HTTPException(404, "Facture introuvable")
+    reste = round(float(fa["montant_ttc"] or 0) - float(fa.get("montant_paye") or 0), 3)
+    if reste <= 0.0005:
+        return {"message": "Facture déjà soldée"}
+    if not fa.get("fournisseur_id"):
+        exe(db, """UPDATE factures_achat SET statut='PAYEE', date_paiement=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
+                   WHERE id=%s""", (fa_id,))
+        return {"message": "Facture payée"}
+    p = create_paiement(PaiementIn(
+        fournisseur_id=fa["fournisseur_id"], auto=False, confirmer_especes=bool(data.get("confirmer_especes")),
+        lignes=[PFLigne(methode=(data.get("methode") or "VIREMENT").upper(), montant=reste,
+                        reference=data.get("reference"), date_echeance=data.get("date_echeance"))],
+        affectations=[PFAffect(fa_id=fa_id, montant=reste)]), request, user, db)
+    return {"message": f"Facture payée — règlement {p['numero']}", "paiement": p}
 
 
 @router.get("/{fa_id}/pdf")

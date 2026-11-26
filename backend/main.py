@@ -38,6 +38,8 @@ from routes.devis        import router as devis_router, router_cmd as commandes_
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.ventes_stock import router as ventes_stock_router
+from routes.achats_finance import router as achats_finance_router
+from routes.demandes_prix import router as demandes_prix_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
@@ -816,6 +818,159 @@ def _run_column_migrations():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
         "CREATE INDEX IF NOT EXISTS idx_remb_client ON remboursements_clients(client_id)",
+        # ── Supplier side (step 3) ──
+        # Supplier terms: payment delay, default VAT, withholding SOFEM makes on its payments
+        "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS matricule_fiscal VARCHAR(50)",
+        "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS delai_paiement_jours INTEGER",
+        "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS tva_defaut NUMERIC(6,3)",
+        "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS soumis_retenue BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS taux_retenue NUMERIC(6,3)",
+        # Supplier invoices: millimes, due date, the supplier's own number and paper total,
+        # what settles them (payments, credit notes, withholding)
+        "ALTER TABLE factures_achat ALTER COLUMN montant_ht TYPE NUMERIC(15,3)",
+        "ALTER TABLE factures_achat ALTER COLUMN montant_tva TYPE NUMERIC(15,3)",
+        "ALTER TABLE factures_achat ALTER COLUMN montant_ttc TYPE NUMERIC(15,3)",
+        "ALTER TABLE fa_lignes ALTER COLUMN montant TYPE NUMERIC(15,3)",
+        "ALTER TABLE fa_lignes ALTER COLUMN quantite TYPE NUMERIC(15,3)",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS source VARCHAR(10) NOT NULL DEFAULT 'BC'",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS date_echeance DATE",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS numero_fournisseur VARCHAR(80)",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS montant_papier NUMERIC(15,3)",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS timbre NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS montant_paye NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS montant_avoir NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS montant_retenue NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE fa_lignes ADD COLUMN IF NOT EXISTS br_ligne_id BIGINT",
+        "ALTER TABLE fa_lignes ADD COLUMN IF NOT EXISTS materiau_id BIGINT",
+        "ALTER TABLE fa_lignes ADD COLUMN IF NOT EXISTS taux_tva NUMERIC(6,3)",
+        "ALTER TABLE fa_lignes ADD COLUMN IF NOT EXISTS montant_tva NUMERIC(15,3)",
+        # A reception is invoiced at most once; a contested one is not invoiced
+        "ALTER TABLE bons_reception ADD COLUMN IF NOT EXISTS fa_id BIGINT REFERENCES factures_achat(id) ON DELETE SET NULL",
+        "ALTER TABLE bons_reception ADD COLUMN IF NOT EXISTS litige BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE bons_reception ADD COLUMN IF NOT EXISTS litige_motif TEXT",
+        "ALTER TABLE bons_reception ADD COLUMN IF NOT EXISTS litige_le TIMESTAMP",
+        "CREATE INDEX IF NOT EXISTS idx_br_fa ON bons_reception(fa_id)",
+        # Supplier payments: several means, split over several invoices
+        """CREATE TABLE IF NOT EXISTS paiements_fournisseurs (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            fournisseur_id BIGINT REFERENCES fournisseurs(id) ON DELETE SET NULL,
+            date_paiement DATE NOT NULL DEFAULT CURRENT_DATE,
+            montant_total NUMERIC(15,3) NOT NULL,
+            statut VARCHAR(20) NOT NULL DEFAULT 'VALIDE',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            annule_motif TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_pf_fournisseur ON paiements_fournisseurs(fournisseur_id)",
+        """CREATE TABLE IF NOT EXISTS paiement_fournisseur_lignes (
+            id SERIAL PRIMARY KEY,
+            paiement_id INTEGER NOT NULL REFERENCES paiements_fournisseurs(id) ON DELETE CASCADE,
+            methode VARCHAR(20) NOT NULL,
+            montant NUMERIC(15,3) NOT NULL,
+            reference VARCHAR(160),
+            banque VARCHAR(160),
+            date_echeance DATE,
+            -- effets (CHEQUE/TRAITE): EMIS → DEBITE | REJETE ; others DEBITE ; RETENUE RETENU
+            statut VARCHAR(20) NOT NULL DEFAULT 'DEBITE',
+            date_debit DATE,
+            motif_rejet TEXT,
+            montant_rejete NUMERIC(15,3) NOT NULL DEFAULT 0,
+            -- RETENUE: withholding made by SOFEM on this supplier invoice
+            fa_id BIGINT REFERENCES factures_achat(id) ON DELETE SET NULL,
+            taux NUMERIC(6,3),
+            base NUMERIC(15,3),
+            numero_certificat VARCHAR(50)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_pfl_paiement ON paiement_fournisseur_lignes(paiement_id)",
+        """CREATE TABLE IF NOT EXISTS paiement_fournisseur_affectations (
+            id SERIAL PRIMARY KEY,
+            paiement_id INTEGER NOT NULL REFERENCES paiements_fournisseurs(id) ON DELETE CASCADE,
+            fa_id BIGINT NOT NULL REFERENCES factures_achat(id) ON DELETE CASCADE,
+            montant NUMERIC(15,3) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_pfa_fa ON paiement_fournisseur_affectations(fa_id)",
+        # Supplier credit notes (returns / price reductions)
+        """CREATE TABLE IF NOT EXISTS avoirs_fournisseurs (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            fournisseur_id BIGINT REFERENCES fournisseurs(id) ON DELETE SET NULL,
+            fa_id BIGINT REFERENCES factures_achat(id) ON DELETE SET NULL,
+            reference_fournisseur VARCHAR(80),
+            date_avoir DATE NOT NULL DEFAULT CURRENT_DATE,
+            motif TEXT NOT NULL,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'VALIDE',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            annule_motif TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS avoir_fournisseur_lignes (
+            id SERIAL PRIMARY KEY,
+            avoir_id INTEGER NOT NULL REFERENCES avoirs_fournisseurs(id) ON DELETE CASCADE,
+            materiau_id BIGINT REFERENCES materiaux(id) ON DELETE SET NULL,
+            description VARCHAR(500) NOT NULL,
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 0,
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 0,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            action_stock VARCHAR(10) NOT NULL DEFAULT 'AUCUN',
+            lot_numero VARCHAR(64),
+            unit_cost NUMERIC(15,4)
+        )""",
+        """CREATE TABLE IF NOT EXISTS avoir_fournisseur_affectations (
+            id SERIAL PRIMARY KEY,
+            avoir_id INTEGER NOT NULL REFERENCES avoirs_fournisseurs(id) ON DELETE CASCADE,
+            fa_id BIGINT NOT NULL REFERENCES factures_achat(id) ON DELETE CASCADE,
+            montant NUMERIC(15,3) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_afa_fa ON avoir_fournisseur_affectations(fa_id)",
+        # Price requests to several suppliers (RFQ) → offers compared → BCs
+        """CREATE TABLE IF NOT EXISTS demandes_prix (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            objet VARCHAR(300),
+            date_demande DATE NOT NULL DEFAULT CURRENT_DATE,
+            date_limite DATE,
+            statut VARCHAR(20) NOT NULL DEFAULT 'OUVERTE',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS demande_prix_lignes (
+            id SERIAL PRIMARY KEY,
+            dp_id INTEGER NOT NULL REFERENCES demandes_prix(id) ON DELETE CASCADE,
+            materiau_id BIGINT REFERENCES materiaux(id) ON DELETE SET NULL,
+            description VARCHAR(500) NOT NULL,
+            quantite NUMERIC(15,3) NOT NULL,
+            unite VARCHAR(20)
+        )""",
+        """CREATE TABLE IF NOT EXISTS demande_prix_fournisseurs (
+            id SERIAL PRIMARY KEY,
+            dp_id INTEGER NOT NULL REFERENCES demandes_prix(id) ON DELETE CASCADE,
+            fournisseur_id BIGINT NOT NULL REFERENCES fournisseurs(id),
+            date_reponse DATE,
+            notes TEXT,
+            UNIQUE (dp_id, fournisseur_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS offres_prix (
+            id SERIAL PRIMARY KEY,
+            dp_id INTEGER NOT NULL REFERENCES demandes_prix(id) ON DELETE CASCADE,
+            ligne_id INTEGER NOT NULL REFERENCES demande_prix_lignes(id) ON DELETE CASCADE,
+            fournisseur_id BIGINT NOT NULL REFERENCES fournisseurs(id),
+            prix_unitaire NUMERIC(15,3) NOT NULL,
+            delai_jours INTEGER,
+            notes VARCHAR(300),
+            UNIQUE (ligne_id, fournisseur_id)
+        )""",
+        "ALTER TABLE bons_commande ADD COLUMN IF NOT EXISTS demande_prix_id INTEGER REFERENCES demandes_prix(id) ON DELETE SET NULL",
     ]
     for sql in migrations:
         try:
@@ -864,6 +1019,8 @@ app.include_router(produits_router)
 app.include_router(produits_bom_router)
 
 # Achats module
+app.include_router(achats_finance_router)
+app.include_router(demandes_prix_router)
 app.include_router(da_router)
 app.include_router(bc_router)
 app.include_router(br_router)

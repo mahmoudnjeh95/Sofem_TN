@@ -21,6 +21,7 @@ SUPPLIER_DB_FIELDS = {
     "code", "nom", "contact", "telephone", "email", "adresse",
     "ville", "matricule_fiscal", "statut", "notes",
     "mode_reglement", "parametres_custom",
+    "delai_paiement_jours", "tva_defaut", "soumis_retenue", "taux_retenue",
 }
 
 
@@ -105,8 +106,10 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
         payload["parametres_custom"] = json.dumps(payload["parametres_custom"])
     columns = ",".join(payload.keys())
     placeholders = ",".join(["%s"] * len(payload))
-    fid = exe(conn, f"INSERT INTO fournisseurs ({columns}) VALUES ({placeholders})",
-              tuple(payload.values()))
+    row = q(conn, f"INSERT INTO fournisseurs ({columns}) VALUES ({placeholders}) RETURNING id",
+            tuple(payload.values()), fetch_one=True)
+    conn.commit()
+    fid = row["id"] if row else None
     return {"id": fid, "message": "Fournisseur créé"}
 
 
@@ -115,7 +118,11 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
 def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     _migrate(conn)
     fields, vals = [], []
-    for f, v in data.dict(exclude_none=True).items():
+    changes = data.dict(exclude_none=True)
+    for k in ("delai_paiement_jours", "tva_defaut", "taux_retenue"):   # may be cleared (null = default)
+        if k in data.__fields_set__:
+            changes[k] = getattr(data, k)
+    for f, v in changes.items():
         if f not in SUPPLIER_DB_FIELDS:
             continue
         if f == "parametres_custom" and isinstance(v, dict):

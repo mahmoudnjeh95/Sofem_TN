@@ -981,13 +981,33 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             SELECT COALESCE(date_paiement, DATE(updated_at), date_facture) AS d,
                    SUM(COALESCE(montant_ttc,0)) AS m, COUNT(*) AS n,
                    COALESCE(fournisseur,'') AS tiers, 'FA' AS src
-            FROM factures_achat
+            FROM factures_achat fa
             WHERE statut = 'PAYEE'
               AND COALESCE(date_paiement, DATE(updated_at), date_facture) >= (NOW() - INTERVAL '{days} days')::date
+              -- invoices settled through recorded supplier payments are counted by (c)
+              AND NOT EXISTS (SELECT 1 FROM paiement_fournisseur_affectations a WHERE a.fa_id = fa.id)
+              AND NOT EXISTS (SELECT 1 FROM avoir_fournisseur_affectations a WHERE a.fa_id = fa.id)
             GROUP BY COALESCE(date_paiement, DATE(updated_at), date_facture), fournisseur
         """) or []
     except Exception as e:
         logger.error(f"analytics_cashflow sorties (fa): {e}")
+        try: db.rollback()
+        except Exception: pass
+    # (c) Supplier payments actually out: cash/transfer on the payment day, cheques and
+    #     traites when the bank debited them. Withholding (RETENUE) goes to the tax office, not here.
+    try:
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(l.date_debit, p.date_paiement) AS d, SUM(l.montant - l.montant_rejete) AS m, COUNT(*) AS n,
+                   COALESCE(f.nom, '') AS tiers, 'PF' AS src
+            FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+            LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+            WHERE p.statut = 'VALIDE' AND l.methode IN ('ESPECES','VIREMENT','CHEQUE','TRAITE')
+              AND l.statut = 'DEBITE'
+              AND COALESCE(l.date_debit, p.date_paiement) >= (NOW() - INTERVAL '{days} days')::date
+            GROUP BY COALESCE(l.date_debit, p.date_paiement), f.nom
+        """) or []
+    except Exception as e:
+        logger.error(f"analytics_cashflow sorties (paiements fournisseurs): {e}")
     # (b) Supplier bills of exchange (traites) honored — real cash out.
     #     A traite linked to an FA already marked PAYEE is skipped (FA counts it) → no double-count.
     try:
@@ -1016,8 +1036,13 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
     except Exception as e:
         logger.error(f"analytics_cashflow pending bc: {e}")
     try:
-        r = q(db, """SELECT COALESCE(SUM(montant_ttc),0) AS m FROM factures_achat
+        r = q(db, """SELECT COALESCE(SUM(montant_ttc - COALESCE(montant_paye,0)),0) AS m FROM factures_achat
                      WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')""", fetch_one=True)
+        # + cheques/traites issued but not debited yet
+        r2 = q(db, """SELECT COALESCE(SUM(l.montant),0) AS m FROM paiement_fournisseur_lignes l
+                      JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+                      WHERE p.statut='VALIDE' AND l.statut='EMIS'""", fetch_one=True)
+        pending += float((r2 or {}).get("m") or 0)
         pending += float((r or {}).get("m") or 0)
     except Exception as e:
         logger.error(f"analytics_cashflow pending fa: {e}")
