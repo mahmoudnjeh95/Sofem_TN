@@ -87,10 +87,22 @@ def create_produit(data: ProduitCreate, db=Depends(get_db)):
             raise HTTPException(400, f"Code {code} déjà utilisé")
     else:
         code = next_code(db)
-    pid = exe(db,
-        "INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite) VALUES (%s,%s,%s,%s,%s,%s)",
-        (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs'))
-    return {"id": pid, "code": code, "message": f"Produit créé — {code}"}
+    _check_sale_fields(db, data.materiau_id, data.taux_tva)
+    row = q(db,
+        """INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite,materiau_id,taux_tva,soumis_fodec)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs',
+         data.materiau_id, data.taux_tva, True if data.soumis_fodec is None else data.soumis_fodec),
+        fetch_one=True)
+    db.commit()
+    return {"id": row["id"] if row else None, "code": code, "message": f"Produit créé — {code}"}
+
+
+def _check_sale_fields(db, materiau_id, taux_tva):
+    if materiau_id is not None and not q(db, "SELECT 1 FROM materiaux WHERE id=%s", (materiau_id,), fetch_one=True):
+        raise HTTPException(400, "Article de stock introuvable")
+    if taux_tva is not None and not (0 <= float(taux_tva) <= 100):
+        raise HTTPException(400, "Taux de TVA invalide")
 
 
 @router.put("/{pid}", dependencies=[Depends(require_manager_or_admin)])
@@ -103,6 +115,11 @@ def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
     before = serialize(before)
 
     changes = data.dict(exclude_none=True)
+    # These two may be cleared on purpose (null = no stock article / company VAT)
+    for k in ("materiau_id", "taux_tva"):
+        if k in data.__fields_set__:
+            changes[k] = getattr(data, k)
+    _check_sale_fields(db, changes.get("materiau_id"), changes.get("taux_tva"))
     fields, vals = [], []
     for f, v in changes.items():
         fields.append(f"{f}=%s"); vals.append(v)

@@ -161,12 +161,44 @@ _OF_AGG_SQL = """
         SELECT COALESCE(SUM(cl.quantite), 0) AS qty_ordered
         FROM commande_client_lignes cl WHERE cl.commande_id = cc.id
     ) ord ON TRUE
+    LEFT JOIN LATERAL (
+        -- Sales from stock: BL lines delivered, and the invoice lines made from them.
+        -- invoiced_ttc excludes the timbre (once per invoice, which may span orders);
+        -- paid_amount is each invoice's payment spread pro rata over its lines.
+        SELECT
+            (SELECT COUNT(*) FROM bons_livraison bl
+              WHERE bl.commande_id = cc.id AND bl.type_bl = 'STOCK' AND bl.statut <> 'ANNULE')      AS bl_count,
+            (SELECT COALESCE(SUM(bll.quantite_livree), 0) FROM bl_lignes bll
+               JOIN bons_livraison bl ON bl.id = bll.bl_id
+              WHERE bl.commande_id = cc.id AND bl.type_bl = 'STOCK'
+                AND bl.statut IN ('LIVRE','LIVRE_PARTIEL'))                                         AS qty_delivered,
+            (SELECT MAX(bl.date_livraison) FROM bons_livraison bl
+              WHERE bl.commande_id = cc.id AND bl.type_bl = 'STOCK'
+                AND bl.statut IN ('LIVRE','LIVRE_PARTIEL'))                                         AS date_livraison_reelle,
+            fx.qty_invoiced, fx.invoiced_ttc, fx.paid_amount, fx.date_facturation
+        FROM (
+            SELECT COALESCE(SUM(fl.quantite), 0)                                                    AS qty_invoiced,
+                   COALESCE(SUM(fl.montant_ttc), 0)                                                 AS invoiced_ttc,
+                   COALESCE(SUM(fl.montant_ttc / NULLIF(f.montant_ttc, 0) * f.montant_paye), 0)     AS paid_amount,
+                   MAX(f.date_facture)                                                              AS date_facturation
+            FROM facture_lignes fl
+            JOIN bons_livraison bl ON bl.id = fl.bl_id
+            JOIN factures f ON f.id = fl.facture_id
+            WHERE bl.commande_id = cc.id AND f.statut <> 'ANNULEE'
+        ) fx
+    ) stk ON TRUE
 """
 # qty_ordered is the customer-ordered quantity (denominator); the rest comes
 # from the linked OFs. An order is LIVRE/FACTURE only when the *ordered* quantity
 # is fully delivered/invoiced — so launching only some lines never looks complete.
-_OF_AGG_COLS = ("agg.of_count, ord.qty_ordered, agg.qty_started, agg.qty_delivered, agg.qty_invoiced, "
-                "agg.invoiced_ttc, agg.paid_amount, agg.date_livraison_reelle, agg.date_facturation")
+_OF_AGG_COLS = ("agg.of_count, stk.bl_count, ord.qty_ordered, "
+                "(agg.qty_started + stk.qty_delivered) AS qty_started, "
+                "(agg.qty_delivered + stk.qty_delivered) AS qty_delivered, "
+                "(agg.qty_invoiced + stk.qty_invoiced) AS qty_invoiced, "
+                "(agg.invoiced_ttc + stk.invoiced_ttc) AS invoiced_ttc, "
+                "(agg.paid_amount + stk.paid_amount) AS paid_amount, "
+                "GREATEST(agg.date_livraison_reelle, stk.date_livraison_reelle) AS date_livraison_reelle, "
+                "GREATEST(agg.date_facturation, stk.date_facturation) AS date_facturation")
 
 
 def _derive_statuses(stored_statut, row):
@@ -587,10 +619,28 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
         FROM encaissement_affectations a
         JOIN encaissements e ON e.id = a.encaissement_id
         JOIN factures f ON f.id = a.facture_id
-        JOIN ordres_fabrication o ON o.id = f.of_id
-        WHERE o.commande_id = %s AND e.statut NOT IN ('REFUSE','ANNULE')
+        WHERE e.statut NOT IN ('REFUSE','ANNULE')
+          AND (f.of_id IN (SELECT o.id FROM ordres_fabrication o WHERE o.commande_id = %s)
+               OR f.id IN (SELECT bl.facture_id FROM bons_livraison bl WHERE bl.commande_id = %s))
         ORDER BY e.date_paiement DESC, e.id DESC
+    """, (cmd_id, cmd_id)))
+    # Sales from stock: the order's BLs (with their invoice) and what is left to deliver
+    cc["bons_livraison"] = _serialize_list(q(db, """
+        SELECT bl.id, bl.numero, bl.statut, bl.date_livraison, bl.montant_ht, bl.montant_ttc,
+               f.numero AS facture_numero, f.statut AS facture_statut
+        FROM bons_livraison bl
+        LEFT JOIN factures f ON f.id = bl.facture_id AND f.statut <> 'ANNULEE'
+        WHERE bl.commande_id = %s AND bl.type_bl = 'STOCK'
+        ORDER BY bl.id
     """, (cmd_id,)))
+    try:
+        from routes.ventes_stock import commande_restes
+        cc["restes"] = [{"id": r["id"], "designation": r["designation"], "quantite": float(r["quantite"]),
+                         "livre": float(r["livre"]), "prevu": float(r["prevu"]), "reste": float(r["reste"])}
+                        for r in commande_restes(db, cmd_id)]
+    except Exception as e:
+        logger.warning(f"restes commande {cmd_id}: {e}")
+        cc["restes"] = []
     return cc
 
 

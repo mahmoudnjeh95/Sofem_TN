@@ -193,6 +193,11 @@ class ProduitCreate(BaseModel):
     prix_vente_ht: float = 0.0
     famille: Optional[str] = None
     code_manuel: Optional[str] = None  # used when code mode = MANUAL
+    # Sales from stock: the stocked article this product draws from, VAT % (None =
+    # company default) and FODEC flag.
+    materiau_id: Optional[int] = None
+    taux_tva: Optional[float] = None
+    soumis_fodec: Optional[bool] = None
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
@@ -200,6 +205,9 @@ class ProduitUpdate(BaseModel):
     unite: Optional[str] = None
     prix_vente_ht: Optional[float] = None
     famille: Optional[str] = None
+    materiau_id: Optional[int] = None   # send null to unlink
+    taux_tva: Optional[float] = None    # send null for the company default
+    soumis_fodec: Optional[bool] = None
 
 class BOMLine(BaseModel):
     materiau_id: int

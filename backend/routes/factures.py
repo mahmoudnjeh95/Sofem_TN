@@ -98,7 +98,9 @@ def list_factures(
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               o.numero AS of_numero, cc.numero AS commande_numero
+               o.numero AS of_numero, cc.numero AS commande_numero,
+               (SELECT string_agg(bl.numero, ', ' ORDER BY bl.id) FROM bons_livraison bl
+                 WHERE bl.facture_id = f.id) AS bl_numeros
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
@@ -187,7 +189,11 @@ def get_facture(facture_id: int, db=Depends(get_db)):
     """, (facture_id,), fetch_one=True)
     if not row:
         raise HTTPException(404, "Facture introuvable")
-    return serialize(row)
+    row = serialize(row)
+    # Invoices built from BLs carry lines (VAT per line) and a VAT recap
+    from routes.factures_bl import facture_lignes_and_recap
+    row["lignes"], row["tva_recap"], row["bls"] = facture_lignes_and_recap(db, facture_id)
+    return row
 
 
 # ── CREATE FROM OF ─────────────────────────────────────────────
@@ -311,6 +317,8 @@ def delete_facture(facture_id: int, request: Request,
         exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (facture_id,))
         action, summary = "FACTURE_ANNULEE", f"Facture {fac['numero']} annulée"
+    # Its BLs can be invoiced again (a deleted draft frees them through ON DELETE SET NULL)
+    exe(db, "UPDATE bons_livraison SET facture_id=NULL WHERE facture_id=%s", (facture_id,))
     log_activity(
         db, action=action, entity_type="FACTURE",
         entity_id=facture_id, entity_numero=fac["numero"],

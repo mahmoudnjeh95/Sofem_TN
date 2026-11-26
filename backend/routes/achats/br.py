@@ -275,11 +275,13 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
                     exe(db, """
                         INSERT INTO mouvements_stock
                           (materiau_id, type, quantite, stock_avant, stock_apres, motif,
-                           document_type, document_id, reference, unit_cost, lot_numero)
-                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                           document_type, document_id, reference, unit_cost, lot_numero,
+                           date_expiration)
+                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """, (l.get("materiau_id"), qte_recue, avant, apres,
                           f"Reception {br.get('numero', '—')}",
-                          'BR', br_id, br.get('numero', '—'), prix_unitaire, lot_numero))
+                          'BR', br_id, br.get('numero', '—'), prix_unitaire, lot_numero,
+                          date_exp))
                 stock_updates.append({
                     "materiau": l.get("materiau_nom", "—"),
                     "quantite": qte_recue,

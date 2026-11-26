@@ -37,6 +37,8 @@ from routes.tva          import router as tva_router
 from routes.devis        import router as devis_router, router_cmd as commandes_client_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
+from routes.ventes_stock import router as ventes_stock_router
+from routes.factures_bl  import router as factures_bl_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
 from routes.achats_list  import router as achats_list_router
@@ -618,6 +620,87 @@ def _run_column_migrations():
         "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS mode_calcul_mo VARCHAR(20) DEFAULT 'AUTO'",
         "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS montant_mo_pcs  NUMERIC(12,3)",
         "ALTER TABLE of_operations ADD COLUMN IF NOT EXISTS montant_mo_heure NUMERIC(12,3)",
+        # ── Sales from stock (négoce / distribution) ──
+        # A product sold from stock points to the stocked article (materiau) it
+        # draws from. VAT and FODEC are per product (NULL VAT = company default).
+        "ALTER TABLE produits ADD COLUMN IF NOT EXISTS materiau_id BIGINT REFERENCES materiaux(id) ON DELETE SET NULL",
+        "ALTER TABLE produits ADD COLUMN IF NOT EXISTS taux_tva NUMERIC(6,3)",
+        "ALTER TABLE produits ADD COLUMN IF NOT EXISTS soumis_fodec BOOLEAN NOT NULL DEFAULT TRUE",
+        # Lot ledger columns read by FEFO (some deployments lack them)
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_number VARCHAR(100)",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(14,4)",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS document_type VARCHAR(30)",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS document_id BIGINT",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS reference VARCHAR(120)",
+        "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS date_expiration DATE",
+        # A BL is either the delivery of an OF ('OF', legacy) or a sale from stock ('STOCK')
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS type_bl VARCHAR(10) NOT NULL DEFAULT 'OF'",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS commande_id INTEGER REFERENCES commandes_client(id) ON DELETE SET NULL",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS facture_id INTEGER REFERENCES factures(id) ON DELETE SET NULL",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS montant_ht NUMERIC(15,3)",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS montant_tva NUMERIC(15,3)",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS montant_ttc NUMERIC(15,3)",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS cout_total NUMERIC(15,3)",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS valide_le TIMESTAMP",
+        "ALTER TABLE bons_livraison ADD COLUMN IF NOT EXISTS valide_par INTEGER",
+        "CREATE INDEX IF NOT EXISTS idx_bl_commande ON bons_livraison(commande_id)",
+        "CREATE INDEX IF NOT EXISTS idx_bl_facture ON bons_livraison(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_bl_client ON bons_livraison(client_id)",
+        """CREATE TABLE IF NOT EXISTS bl_lignes (
+            id SERIAL PRIMARY KEY,
+            bl_id BIGINT NOT NULL REFERENCES bons_livraison(id) ON DELETE CASCADE,
+            commande_ligne_id INTEGER REFERENCES commande_client_lignes(id) ON DELETE SET NULL,
+            produit_id BIGINT REFERENCES produits(id) ON DELETE SET NULL,
+            materiau_id BIGINT REFERENCES materiaux(id) ON DELETE SET NULL,
+            designation VARCHAR(500) NOT NULL,
+            unite VARCHAR(20),
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 0,
+            quantite_livree NUMERIC(15,3),
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            remise_pct NUMERIC(6,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 19,
+            soumis_fodec BOOLEAN NOT NULL DEFAULT TRUE,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            cout_unitaire NUMERIC(15,4),
+            cout_total NUMERIC(15,3),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_bll_bl ON bl_lignes(bl_id)",
+        "CREATE INDEX IF NOT EXISTS idx_bll_cmd_ligne ON bl_lignes(commande_ligne_id)",
+        # Lots picked for a delivered BL line (FEFO or chosen); one stock movement each
+        """CREATE TABLE IF NOT EXISTS bl_ligne_lots (
+            id SERIAL PRIMARY KEY,
+            bl_ligne_id INTEGER NOT NULL REFERENCES bl_lignes(id) ON DELETE CASCADE,
+            materiau_id BIGINT NOT NULL REFERENCES materiaux(id),
+            lot_numero VARCHAR(64),
+            date_expiration DATE,
+            quantite NUMERIC(15,3) NOT NULL,
+            unit_cost NUMERIC(15,4) NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_blll_ligne ON bl_ligne_lots(bl_ligne_id)",
+        # Invoice lines (an invoice built from one or several BLs; VAT per line)
+        "ALTER TABLE factures ADD COLUMN IF NOT EXISTS source VARCHAR(10) NOT NULL DEFAULT 'OF'",
+        """CREATE TABLE IF NOT EXISTS facture_lignes (
+            id SERIAL PRIMARY KEY,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE,
+            bl_id BIGINT REFERENCES bons_livraison(id) ON DELETE SET NULL,
+            bl_ligne_id INTEGER REFERENCES bl_lignes(id) ON DELETE SET NULL,
+            produit_id BIGINT REFERENCES produits(id) ON DELETE SET NULL,
+            designation VARCHAR(500) NOT NULL,
+            unite VARCHAR(20),
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 0,
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            remise_pct NUMERIC(6,3) NOT NULL DEFAULT 0,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            soumis_fodec BOOLEAN NOT NULL DEFAULT TRUE,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 19,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_facl_facture ON facture_lignes(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_facl_bl ON facture_lignes(bl_id)",
     ]
     for sql in migrations:
         try:
@@ -677,6 +760,9 @@ app.include_router(op_types_router)
 app.include_router(settings_router)
 app.include_router(admin_backup_router)
 app.include_router(facture_router)
+# Before factures_router / bl_router: their "/{id}" routes would catch these paths
+app.include_router(factures_bl_router)
+app.include_router(ventes_stock_router)
 app.include_router(factures_router)
 app.include_router(creances_router)
 app.include_router(tva_router)

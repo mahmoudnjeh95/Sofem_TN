@@ -37,7 +37,8 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 def list_bl(db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
-    bad_bls = q(db, """SELECT id, numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
+    bad_bls = q(db, """SELECT id, numero FROM bons_livraison
+                       WHERE COALESCE(type_bl, 'OF') = 'OF' AND (of_id IS NULL OR of_id = 0)""", ())
     if bad_bls:
         logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['numero'] for b in bad_bls]}")
     
@@ -57,18 +58,30 @@ def list_bl(db=Depends(get_db)):
             except Exception as e:
                 logger.error(f"✗ Failed to generate BL numero for id={bl_id}: {e}")
     
+    # Two kinds of BL: delivery of an OF (legacy) and sale from stock (lines, lots).
     return serialize(q(db, """
         SELECT bl.*,
                bl.numero AS bl_numero,
-               COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
-               COALESCE(o.statut, 'ERROR') of_statut,
-               COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
-               COALESCE(bl.quantite, o.quantite) AS quantite,
-               c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email
+               COALESCE(bl.type_bl, 'OF') AS type_bl,
+               CASE WHEN bl.type_bl = 'STOCK' THEN NULL
+                    ELSE COALESCE(o.numero, 'ERROR: OF NOT FOUND') END of_numero,
+               CASE WHEN bl.type_bl = 'STOCK' THEN NULL ELSE COALESCE(o.statut, 'ERROR') END of_statut,
+               CASE WHEN bl.type_bl = 'STOCK' THEN
+                      (SELECT CASE WHEN COUNT(*) = 1 THEN MAX(bll.designation)
+                                   ELSE MIN(bll.designation) || ' + ' || (COUNT(*) - 1) || ' autre(s)' END
+                       FROM bl_lignes bll WHERE bll.bl_id = bl.id)
+                    ELSE COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') END produit_nom,
+               CASE WHEN bl.type_bl = 'STOCK' THEN
+                      (SELECT SUM(bll.quantite) FROM bl_lignes bll WHERE bll.bl_id = bl.id)
+                    ELSE COALESCE(bl.quantite, o.quantite) END AS quantite,
+               c.id client_ref_id, c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email,
+               cc.numero AS commande_numero, f.numero AS facture_numero, f.statut AS facture_statut
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
+        LEFT JOIN commandes_client cc ON cc.id = bl.commande_id
+        LEFT JOIN factures f ON f.id = bl.facture_id AND f.statut <> 'ANNULEE'
         ORDER BY bl.created_at DESC
     """))
 
@@ -121,6 +134,9 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 @router.post("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
+    kind = q(db, "SELECT type_bl FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
+    if kind and kind.get("type_bl") == "STOCK":
+        raise HTTPException(400, "BL de stock: utilisez « Valider la livraison » (sortie de stock par lot)")
     bl = q(db, """
         SELECT bl.id, bl.of_id, bl.numero,
                COALESCE(bl.quantite, o.quantite, 0) AS target
@@ -371,7 +387,7 @@ def _get_bl_for_pdf(bl_id: int, db):
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON o.chef_projet_id = cp.id
-        LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
         WHERE bl.id = %s
     """, (bl_id,), fetch_one=True)
     if not bl:
@@ -387,6 +403,12 @@ def _get_bl_for_pdf(bl_id: int, db):
 
 @router.get("/{bl_id}/pdf")
 def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depends(get_db)):
+    kind = q(db, "SELECT type_bl, numero FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
+    if kind and kind.get("type_bl") == "STOCK":
+        from routes.ventes_stock import build_bl_stock_pdf
+        return StreamingResponse(io.BytesIO(build_bl_stock_pdf(db, bl_id, bool(avec_prix))),
+                                 media_type="application/pdf",
+                                 headers={"Content-Disposition": f'inline; filename="BL_{kind["numero"]}.pdf"'})
     bl = _get_bl_for_pdf(bl_id, db)
     if not bl.get("bl_numero"):
         raise HTTPException(500, "Numero BL manquant")
@@ -405,7 +427,11 @@ def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depe
 def email_bl(bl_id: int, data: EmailRequest, db=Depends(get_db)):
     bl  = _get_bl_for_pdf(bl_id, db)
     cfg = get_all_settings(db)
-    pdf_bytes = _build_bl_pdf(bl, cfg)
+    if bl.get("type_bl") == "STOCK":
+        from routes.ventes_stock import build_bl_stock_pdf
+        pdf_bytes = build_bl_stock_pdf(db, bl_id)
+    else:
+        pdf_bytes = _build_bl_pdf(bl, cfg)
     fname     = bl.get("bl_numero", f"BL-{bl_id}")
     subject   = data.subject or f"Bon de Livraison {fname} — {cfg.get('societe_nom','SOFEM')}"
     body      = data.message or (
@@ -444,6 +470,10 @@ def cancel_bl(
     bl = q(db, "SELECT * FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
+    if bl.get("type_bl") == "STOCK":
+        from routes.ventes_stock import cancel_stock_bl
+        cancel_stock_bl(db, bl_id, data.reason, user)
+        return {"message": f"BL {bl['numero']} annulé", "numero": bl["numero"]}
     if bl["statut"] == "ANNULE":
         raise HTTPException(400, "BL déjà annulé")
     if bl["statut"] in ("LIVRE", "LIVRE_PARTIEL"):
