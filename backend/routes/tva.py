@@ -53,8 +53,21 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
                COALESCE(SUM(montant_tva), 0) AS tva,
                COUNT(*)                      AS nb
         FROM factures
-        WHERE statut <> 'ANNULEE' AND date_facture BETWEEN %s AND %s
+        WHERE statut <> 'ANNULEE' AND COALESCE(source, 'OF') <> 'OUVERTURE'
+          AND date_facture BETWEEN %s AND %s
     """, (start, end), fetch_one=True) or {}
+    # Credit notes of the month lower the VAT collected
+    try:
+        av = q(db, """SELECT COALESCE(SUM(montant_ht + montant_fodec), 0) AS base_ht,
+                             COALESCE(SUM(montant_tva), 0) AS tva, COUNT(*) AS nb
+                      FROM avoirs WHERE statut = 'VALIDE' AND date_avoir BETWEEN %s AND %s""",
+               (start, end), fetch_one=True) or {}
+        ventes = dict(ventes)
+        ventes["base_ht"] = float(ventes.get("base_ht") or 0) - float(av.get("base_ht") or 0)
+        ventes["tva"] = float(ventes.get("tva") or 0) - float(av.get("tva") or 0)
+    except Exception as e:
+        logger.warning(f"TVA avoirs failed: {e}")
+        av = {}
 
     def _f(d, k):
         try:
@@ -127,9 +140,15 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
                f.montant_ht, f.montant_tva, f.montant_ttc
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
-        WHERE f.statut <> 'ANNULEE' AND f.date_facture BETWEEN %s AND %s
-        ORDER BY f.date_facture, f.id
-    """, (start, end)))
+        WHERE f.statut <> 'ANNULEE' AND COALESCE(f.source, 'OF') <> 'OUVERTURE'
+          AND f.date_facture BETWEEN %s AND %s
+        UNION ALL
+        SELECT av.numero, av.date_avoir, COALESCE(c.nom, 'Inconnu') || ' (avoir)',
+               -(av.montant_ht + av.montant_fodec), -av.montant_tva, -av.montant_ttc
+        FROM avoirs av LEFT JOIN clients c ON c.id = av.client_id
+        WHERE av.statut = 'VALIDE' AND av.date_avoir BETWEEN %s AND %s
+        ORDER BY 2, 1
+    """, (start, end, start, end)))
 
     try:
         detail_achats = _serialize_list(q(db, """

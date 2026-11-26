@@ -59,21 +59,41 @@ def _recompute_facture_paid(db, facture_id):
                           AND e.statut NOT IN ('REFUSE','ANNULE')
                           AND (e.statut <> 'EN_ATTENTE' OR e.rapproche = TRUE)), 0) AS paid
         """, (facture_id, facture_id, facture_id, facture_id), fetch_one=True)
-        paid = float((row or {}).get('paid') or 0)
+        cash = float((row or {}).get('paid') or 0)
+        # Non-cash settlements: credit notes allocated, withholding made by the
+        # customer (expected or certificate received), write-offs. montant_paye is
+        # the total settled, so every "reste = TTC - payé" reader stays right.
+        other = q(db, """
+            SELECT
+              COALESCE((SELECT SUM(aa.montant) FROM avoir_affectations aa
+                        JOIN avoirs av ON av.id = aa.avoir_id
+                        WHERE aa.facture_id=%s AND av.statut = 'VALIDE'), 0) AS avoir,
+              COALESCE((SELECT SUM(montant) FROM retenues_clients
+                        WHERE facture_id=%s AND statut <> 'ANNULE'), 0) AS retenue,
+              COALESCE((SELECT SUM(montant) FROM abandons_creances
+                        WHERE facture_id=%s AND statut = 'VALIDE'), 0) AS abandon
+        """, (facture_id, facture_id, facture_id), fetch_one=True) or {}
+        avoir = float(other.get('avoir') or 0)
+        retenue = float(other.get('retenue') or 0)
+        abandon = float(other.get('abandon') or 0)
+        paid = round(cash + avoir + retenue + abandon, 3)
         fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
         if not fac:
             return
         ttc = float(fac.get('montant_ttc') or 0)
         statut = fac.get('statut')
-        if statut != 'ANNULEE':
+        if statut == 'BROUILLON' and cash <= 0.001:
+            pass  # a draft is not issued yet: an expected withholding doesn't settle it
+        elif statut != 'ANNULEE':
             if ttc > 0 and paid >= ttc - 0.001:
                 statut = 'PAYEE'
             elif paid > 0.001:
                 statut = 'PARTIELLE'
             elif statut in ('PAYEE', 'PARTIELLE'):
                 statut = 'ENVOYEE'  # payment removed → revert from a paid state
-        exe(db, "UPDATE factures SET montant_paye=%s, statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
-            (paid, statut, facture_id))
+        exe(db, """UPDATE factures SET montant_paye=%s, statut=%s, montant_avoir=%s, montant_retenue=%s,
+                          montant_abandon=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+            (paid, statut, avoir, retenue, abandon, facture_id))
     except Exception as e:
         logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
 

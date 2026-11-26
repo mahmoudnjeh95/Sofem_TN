@@ -76,6 +76,9 @@ class ClientCreate(BaseModel):
     mode_reglement: Optional[str] = None
     notes: Optional[str] = None
     parametres_custom: Optional[Dict] = {}
+    plafond_credit: Optional[float] = None        # None = no limit
+    soumis_retenue: Optional[bool] = False         # customer withholds tax at source
+    delai_paiement_jours: Optional[int] = None     # None = company default
 
 class ClientUpdate(BaseModel):
     nom: Optional[str] = None
@@ -92,6 +95,9 @@ class ClientUpdate(BaseModel):
     actif: Optional[bool] = None
     alerte_paiement: Optional[bool] = None
     alerte_paiement_motif: Optional[str] = None
+    plafond_credit: Optional[float] = None        # send null to remove the limit
+    soumis_retenue: Optional[bool] = None
+    delai_paiement_jours: Optional[int] = None    # send null for the company default
 
 class ClientFileCreate(BaseModel):
     filename: str

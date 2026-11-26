@@ -143,7 +143,12 @@ def factures_stats(db=Depends(get_db)):
             COUNT(*) FILTER (WHERE statut IN ('PARTIELLE'))            AS partielle,
             COUNT(*) FILTER (WHERE statut='PAYEE')                     AS payee,
             COALESCE(SUM(montant_ttc) FILTER (WHERE statut<>'ANNULEE'), 0)                      AS total_ttc,
-            COALESCE(SUM(montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)                     AS total_paye,
+            -- cash only (montant_paye also holds credit notes, withholding, write-offs)
+            COALESCE(SUM(montant_paye - montant_avoir - montant_retenue - montant_abandon)
+                     FILTER (WHERE statut<>'ANNULEE'), 0)                                       AS total_paye,
+            COALESCE(SUM(montant_avoir) FILTER (WHERE statut<>'ANNULEE'), 0)                    AS total_avoir,
+            COALESCE(SUM(montant_retenue) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_retenue,
+            COALESCE(SUM(montant_abandon) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_abandon,
             COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du
         FROM factures
     """, fetch_one=True)
@@ -254,6 +259,8 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         ip_address=request.client.host if request.client else None,
         changes_summary=f"Facture {numero} créée depuis {of.get('numero')} — {totals['montant_ttc']:.3f} TND TTC",
     )
+    from routes.creances_ext import auto_retenue
+    auto_retenue(db, row["id"], user)
     return serialize(row)
 
 
@@ -288,6 +295,10 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
                                     ttc, "STATUT:ENVOYEE")
     exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (statut, facture_id))
+    if statut == "ENVOYEE":
+        # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
+        from routes.tresorerie import _recompute_facture_paid
+        _recompute_facture_paid(db, facture_id)
     log_activity(
         db, action="FACTURE_STATUT", entity_type="FACTURE",
         entity_id=facture_id, entity_numero=fac["numero"],
@@ -310,6 +321,12 @@ def delete_facture(facture_id: int, request: Request,
     fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
+    busy = q(db, """SELECT (SELECT COUNT(*) FROM avoirs WHERE facture_id=%s AND statut='VALIDE')
+                         + (SELECT COUNT(*) FROM abandons_creances WHERE facture_id=%s AND statut='VALIDE') AS n""",
+             (facture_id, facture_id), fetch_one=True)
+    if busy and int(busy.get("n") or 0) > 0:
+        raise HTTPException(409, "Cette facture a des avoirs ou un abandon: annulez-les d'abord")
+    exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
     if fac["statut"] == "BROUILLON":
         exe(db, "DELETE FROM factures WHERE id=%s", (facture_id,))
         action, summary = "FACTURE_DELETE", f"Facture brouillon {fac['numero']} supprimée"

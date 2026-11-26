@@ -136,11 +136,18 @@ def creances_client(client_id: int, db=Depends(get_db)):
         FROM relances r LEFT JOIN factures f ON f.id = r.facture_id
         WHERE r.client_id = %s ORDER BY r.date_relance DESC, r.id DESC
     """, (client_id,)))
+    # Non-cash settlements and customer credit (credit notes, withholding, write-offs, refunds)
+    from routes.creances_ext import list_avoirs, list_retenues, list_abandons, list_remboursements, client_situation
     return {
         "client": serialize(client) if client else {"id": client_id, "nom": "Inconnu"},
         "factures": factures,
         "paiements": paiements,
         "relances": relances,
+        "avoirs": list_avoirs(client_id=client_id, facture_id=None, db=db),
+        "retenues": list_retenues(statut=None, client_id=client_id, db=db),
+        "abandons": list_abandons(client_id=client_id, db=db),
+        "remboursements": list_remboursements(client_id=client_id, db=db),
+        "situation": client_situation(client_id, db=db) if client else None,
     }
 
 

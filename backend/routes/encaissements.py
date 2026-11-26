@@ -139,7 +139,9 @@ def list_encaissements(client_id: int = None, methode: str = None, statut: str =
                COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
                          WHERE a.encaissement_id = e.id), 0) AS montant_affecte,
                e.montant - COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
-                         WHERE a.encaissement_id = e.id), 0) AS montant_avance
+                         WHERE a.encaissement_id = e.id), 0)
+                         - COALESCE((SELECT SUM(r.montant) FROM remboursements_clients r
+                         WHERE r.encaissement_id = e.id AND r.statut = 'VALIDE'), 0) AS montant_avance
         FROM encaissements e
         LEFT JOIN clients c ON c.id = e.client_id
         WHERE 1=1
@@ -192,8 +194,11 @@ def get_encaissement(enc_id: int, db=Depends(get_db)):
         WHERE a.encaissement_id=%s ORDER BY a.id
     """, (enc_id,)))
     allocated = sum(float(x.get("montant_affecte") or 0) for x in e["affectations"])
+    rb = q(db, """SELECT COALESCE(SUM(montant),0) AS s FROM remboursements_clients
+                  WHERE encaissement_id=%s AND statut='VALIDE'""", (enc_id,), fetch_one=True) or {}
+    e["montant_rembourse"] = round(float(rb.get("s") or 0), 3)
     e["montant_affecte"] = round(allocated, 3)
-    e["montant_avance"] = round(float(e.get("montant") or 0) - allocated, 3)
+    e["montant_avance"] = round(float(e.get("montant") or 0) - allocated - e["montant_rembourse"], 3)
     return e
 
 
@@ -320,6 +325,9 @@ def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user
     already = q(db, "SELECT COALESCE(SUM(montant_affecte),0) AS s FROM encaissement_affectations WHERE encaissement_id=%s",
                 (enc_id,), fetch_one=True)
     already = float((already or {}).get("s") or 0)
+    rb = q(db, """SELECT COALESCE(SUM(montant),0) AS s FROM remboursements_clients
+                  WHERE encaissement_id=%s AND statut='VALIDE'""", (enc_id,), fetch_one=True) or {}
+    already += float(rb.get("s") or 0)  # refunded money can't be allocated
     affectations, total_alloc = _clean_affectations(data.get("affectations"))
     if already + total_alloc - montant > EPS:
         raise HTTPException(400, f"Affectation ({already + total_alloc}) dépasse le montant ({montant})")

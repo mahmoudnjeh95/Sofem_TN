@@ -166,8 +166,10 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         bls = _load_bls(cur, data.bl_ids, lock=True)
         lignes, tot, recap = _build_lines(cur, bls, cfg)
         client_id = bls[0]["client_id"]
-        cur.execute("SELECT nom FROM clients WHERE id=%s", (client_id,))
+        cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
         client = cur.fetchone() or {}
+        if not data.date_echeance and client.get("delai_paiement_jours") is not None:
+            date_echeance = date_facture + timedelta(days=int(client["delai_paiement_jours"]))
         numero = temp_numero("FAC", db)
         # Header rate: the only rate, or the highest one when the invoice mixes rates
         # (the per-rate breakdown is in facture_lignes / the PDF recap).
@@ -200,6 +202,8 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
                      changes_summary=f"Facture {numero} créée depuis {bl_nums} — {float(tot['montant_ttc']):.3f} TND TTC")
     except Exception as e:
         logger.warning(f"log_activity failed for facture {numero}: {e}")
+    from routes.creances_ext import auto_retenue
+    auto_retenue(db, fid, user)
     return facture_detail(db, fid)
 
 
@@ -236,6 +240,8 @@ def facture_detail(db, facture_id: int):
         raise HTTPException(404, "Facture introuvable")
     f = serialize(f)
     f["lignes"], f["tva_recap"], f["bls"] = facture_lignes_and_recap(db, facture_id)
+    f["retenue"] = serialize(q(db, """SELECT * FROM retenues_clients WHERE facture_id=%s AND statut<>'ANNULE'
+                                      ORDER BY id DESC LIMIT 1""", (facture_id,), fetch_one=True))
     return f
 
 
@@ -340,6 +346,16 @@ def facture_pdf(facture_id: int, user=Depends(get_pdf_user), db=Depends(get_db))
         c.drawString(bx + 3 * mm, y_cur - rh + 2.5 * mm, lbl)
         c.drawRightString(W - 17 * mm, y_cur - rh + 2.5 * mm, f"{float(val or 0):.3f} TND")
         y_cur -= rh
+    ret = f.get("retenue")
+    if ret:
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
+        c.drawString(bx + 3 * mm, y_cur - 5 * mm, f"Retenue à la source ({float(ret['taux']):g} %)")
+        c.drawRightString(W - 17 * mm, y_cur - 5 * mm, f"- {float(ret['montant']):.3f} TND")
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
+        c.drawString(bx + 3 * mm, y_cur - 11 * mm, "NET À PAYER")
+        c.drawRightString(W - 17 * mm, y_cur - 11 * mm,
+                          f"{float(f['montant_ttc'] or 0) - float(ret['montant']):.3f} TND")
+        y_cur -= 13 * mm
     y_cur = min(y_cur, y_left) - 8 * mm
     try:
         c.setFont("Helvetica-Bold", 8.5)

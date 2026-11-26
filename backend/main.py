@@ -38,6 +38,8 @@ from routes.devis        import router as devis_router, router_cmd as commandes_
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.ventes_stock import router as ventes_stock_router
+from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
+                                 router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
@@ -701,6 +703,119 @@ def _run_column_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_facl_facture ON facture_lignes(facture_id)",
         "CREATE INDEX IF NOT EXISTS idx_facl_bl ON facture_lignes(bl_id)",
+        # ── Customer side: credit limit, withholding, terms; invoice settlement breakdown ──
+        "ALTER TABLE clients ADD COLUMN IF NOT EXISTS plafond_credit NUMERIC(15,3)",
+        "ALTER TABLE clients ADD COLUMN IF NOT EXISTS soumis_retenue BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE clients ADD COLUMN IF NOT EXISTS delai_paiement_jours INTEGER",
+        # montant_paye = everything that settles the invoice (payments + credit notes +
+        # withholding + write-offs); these columns say how much of it is not cash.
+        "ALTER TABLE factures ADD COLUMN IF NOT EXISTS montant_avoir NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE factures ADD COLUMN IF NOT EXISTS montant_retenue NUMERIC(15,3) NOT NULL DEFAULT 0",
+        "ALTER TABLE factures ADD COLUMN IF NOT EXISTS montant_abandon NUMERIC(15,3) NOT NULL DEFAULT 0",
+        # Credit notes (avoirs clients)
+        """CREATE TABLE IF NOT EXISTS avoirs (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            facture_id INTEGER NOT NULL REFERENCES factures(id),
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            date_avoir DATE NOT NULL DEFAULT CURRENT_DATE,
+            motif TEXT NOT NULL,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(20) NOT NULL DEFAULT 'VALIDE',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            annule_le TIMESTAMP, annule_par INTEGER, annule_motif TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_avoirs_facture ON avoirs(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_avoirs_client ON avoirs(client_id)",
+        """CREATE TABLE IF NOT EXISTS avoir_lignes (
+            id SERIAL PRIMARY KEY,
+            avoir_id INTEGER NOT NULL REFERENCES avoirs(id) ON DELETE CASCADE,
+            facture_ligne_id INTEGER REFERENCES facture_lignes(id) ON DELETE SET NULL,
+            produit_id BIGINT, materiau_id BIGINT,
+            designation VARCHAR(500) NOT NULL,
+            unite VARCHAR(20),
+            quantite NUMERIC(15,3) NOT NULL DEFAULT 0,
+            prix_unitaire_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            remise_pct NUMERIC(6,3) NOT NULL DEFAULT 0,
+            soumis_fodec BOOLEAN NOT NULL DEFAULT FALSE,
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_fodec NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 0,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            action_stock VARCHAR(10) NOT NULL DEFAULT 'AUCUN',
+            cout_total NUMERIC(15,3)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_avl_avoir ON avoir_lignes(avoir_id)",
+        "CREATE INDEX IF NOT EXISTS idx_avl_fl ON avoir_lignes(facture_ligne_id)",
+        """CREATE TABLE IF NOT EXISTS avoir_ligne_lots (
+            id SERIAL PRIMARY KEY,
+            avoir_ligne_id INTEGER NOT NULL REFERENCES avoir_lignes(id) ON DELETE CASCADE,
+            materiau_id BIGINT NOT NULL,
+            lot_numero VARCHAR(64),
+            date_expiration DATE,
+            quantite NUMERIC(15,3) NOT NULL,
+            unit_cost NUMERIC(15,4) NOT NULL DEFAULT 0
+        )""",
+        """CREATE TABLE IF NOT EXISTS avoir_affectations (
+            id SERIAL PRIMARY KEY,
+            avoir_id INTEGER NOT NULL REFERENCES avoirs(id) ON DELETE CASCADE,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE,
+            montant NUMERIC(15,3) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_avaff_facture ON avoir_affectations(facture_id)",
+        "CREATE INDEX IF NOT EXISTS idx_avaff_avoir ON avoir_affectations(avoir_id)",
+        # Withholding tax made by the customer (retenue à la source) + its certificate
+        """CREATE TABLE IF NOT EXISTS retenues_clients (
+            id SERIAL PRIMARY KEY,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            taux NUMERIC(6,3) NOT NULL,
+            base NUMERIC(15,3) NOT NULL,
+            montant NUMERIC(15,3) NOT NULL,
+            numero_certificat VARCHAR(80),
+            date_certificat DATE,
+            statut VARCHAR(20) NOT NULL DEFAULT 'ATTENDU',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_ret_facture ON retenues_clients(facture_id)",
+        # Write-off of what is left on an invoice (abandon de créance), with its reason
+        """CREATE TABLE IF NOT EXISTS abandons_creances (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            facture_id INTEGER NOT NULL REFERENCES factures(id) ON DELETE CASCADE,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            montant NUMERIC(15,3) NOT NULL,
+            motif TEXT NOT NULL,
+            statut VARCHAR(20) NOT NULL DEFAULT 'VALIDE',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_aband_facture ON abandons_creances(facture_id)",
+        # Money given back to a customer from a credit note or an advance
+        """CREATE TABLE IF NOT EXISTS remboursements_clients (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            avoir_id INTEGER REFERENCES avoirs(id),
+            encaissement_id INTEGER REFERENCES encaissements(id),
+            montant NUMERIC(15,3) NOT NULL,
+            methode VARCHAR(20) NOT NULL DEFAULT 'VIREMENT',
+            date_remboursement DATE NOT NULL DEFAULT CURRENT_DATE,
+            reference VARCHAR(160),
+            notes TEXT,
+            statut VARCHAR(20) NOT NULL DEFAULT 'VALIDE',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_remb_client ON remboursements_clients(client_id)",
     ]
     for sql in migrations:
         try:
@@ -762,6 +877,10 @@ app.include_router(admin_backup_router)
 app.include_router(facture_router)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
 app.include_router(factures_bl_router)
+app.include_router(creances_ext_router)
+app.include_router(avoirs_router)
+app.include_router(retenues_router)
+app.include_router(remboursements_router)
 app.include_router(ventes_stock_router)
 app.include_router(factures_router)
 app.include_router(creances_router)

@@ -323,6 +323,8 @@ class LigneLivree(BaseModel):
 
 class BLValider(BaseModel):
     date_livraison: Optional[date] = None
+    # ADMIN/MANAGER only: deliver even above the customer's credit limit
+    forcer: bool = False
     # Omitted ⇒ every line delivered in full (its BL quantity)
     lignes: Optional[List[LigneLivree]] = None
 
@@ -615,7 +617,7 @@ def get_bl_detail(bl_id: int, db=Depends(get_db)):
 #  Validate = deliver: stock out by lot, in one transaction
 # ════════════════════════════════════════════════════════════════
 
-def _post_movement(cur, materiau_id, sens, qte, lot, exp, cost, motif, bl_id, numero):
+def _post_movement(cur, materiau_id, sens, qte, lot, exp, cost, motif, doc_id, numero, doc_type="BL"):
     """Change the article's book stock and write the ledger line. Caller holds the row lock."""
     cur.execute("SELECT stock_actuel FROM materiaux WHERE id=%s", (materiau_id,))
     avant = D(cur.fetchone()["stock_actuel"])
@@ -627,8 +629,8 @@ def _post_movement(cur, materiau_id, sens, qte, lot, exp, cost, motif, bl_id, nu
         INSERT INTO mouvements_stock (materiau_id, type, quantite, stock_avant, stock_apres, motif,
                                       document_type, document_id, reference, unit_cost, lot_numero,
                                       date_expiration)
-        VALUES (%s,%s,%s,%s,%s,%s,'BL',%s,%s,%s,%s,%s)
-    """, (materiau_id, sens, qte, avant, apres, motif, bl_id, numero, cost, lot, exp))
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (materiau_id, sens, qte, avant, apres, motif, doc_type, doc_id, numero, cost, lot, exp))
 
 
 @router.post("/{bl_id}/valider", dependencies=[Depends(require_roles_decorator(BL_WRITE_ROLES))])
@@ -656,6 +658,14 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
         mat_ids = sorted({int(l["materiau_id"]) for l in lignes if l.get("materiau_id")})
         for mid in mat_ids:
             cur.execute("SELECT id FROM materiaux WHERE id=%s FOR UPDATE", (mid,))
+
+        # Credit limit, checked on the server before any goods leave
+        _, fodec_rate0, _ = company_rates(cfg)
+        projected = sum((line_amounts(D(asked[l["id"]].quantite_livree) if l["id"] in asked else D(l["quantite"]),
+                                      l["prix_unitaire_ht"], l["remise_pct"], l["taux_tva"], l["soumis_fodec"],
+                                      fodec_rate0)["montant_ttc"] for l in lignes), Decimal(0))
+        from routes.creances_ext import check_plafond
+        plafond_msg = check_plafond(cur, bl["client_id"], projected, data.forcer, user)
 
         partiel, total_livre = False, Decimal(0)
         for l in lignes:
@@ -698,7 +708,8 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
                     (statut, day, user.get("id"), total_livre, bl_id))
         _recompute_bl_totals(cur, bl_id, cfg, delivered=True)
     _log(db, user, request, "LIVRER", bl_id, bl["numero"],
-         f"BL {bl['numero']} livré ({'partiel' if partiel else 'complet'}) — sortie de stock par lot")
+         f"BL {bl['numero']} livré ({'partiel' if partiel else 'complet'}) — sortie de stock par lot"
+         + (f" — PLAFOND FORCÉ: {plafond_msg}" if plafond_msg else ""))
     return {"ok": True, "statut": statut, "message": f"BL {bl['numero']} validé — stock mis à jour",
             "bl": bl_detail(db, bl_id)}
 
