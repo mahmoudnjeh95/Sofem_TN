@@ -53,7 +53,7 @@ Vente directe  ──┘
 
 ## Next steps (from the gap analysis against Seafood_distrubion)
 
-2. Customer side: credit notes (avoirs) with a stock choice, withholding tax, payments with several
+2. ~~Customer side~~ — done, see `CLIENTS_FINANCE.md`. (Was: credit notes, withholding tax, payments with several
    means, credit limit, write-offs and refunds, opening balances.
 3. Supplier side: FA from several BRs with a due date, supplier payments and schedule, supplier credit
    notes and returns, supplier balance, BR contest and revisions, price requests, cash purchases.

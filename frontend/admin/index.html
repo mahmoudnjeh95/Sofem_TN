@@ -710,8 +710,11 @@
 <!-- FACTURES DE VENTE -->
 <div class="page" id="page-factures">
   <div class="ph">
-    <div><div class="ph-title">FACTURES <span>VENTE</span></div><div class="ph-sub">// REGISTRE DES FACTURES CLIENTS</div></div>
-    <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
+    <div><div class="ph-title">FACTURES <span>VENTE</span></div><div class="ph-sub">// REGISTRE DES FACTURES CLIENTS · AVOIRS · RETENUES</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="cfOpenOuverture()" title="Ce qu'un client devait avant SOFEM">+ Solde d'ouverture</button>
+      <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
+    </div>
   </div>
   <div id="fac-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
   <div class="sec mt" id="fac-bl-box">
@@ -738,6 +741,10 @@
   </div>
   <div class="sec mt">
     <div id="fac-table" class="mt"></div>
+  </div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">AVOIRS · <span class="ac">RETENUES À LA SOURCE</span> · REMBOURSEMENTS</div></div>
+    <div id="cf-panel" style="padding:8px 0"></div>
   </div>
 </div>
 
@@ -1955,6 +1962,15 @@
             <option value="Autre">Autre</option>
           </select></div>
       </div>
+
+      <!-- Crédit client: plafond, délai, retenue à la source -->
+      <div class="row2">
+        <div class="fg"><label>Plafond de crédit (TND)</label>
+          <input type="number" id="client-plafond" min="0" step="0.001" placeholder="Vide = pas de limite"></div>
+        <div class="fg"><label>Délai de paiement (jours)</label>
+          <input type="number" id="client-delai" min="0" step="1" placeholder="Vide = délai de la société"></div>
+      </div>
+      <div class="fg"><label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="client-retenue" style="width:auto"> Le client retient l'impôt à la source (retenue sur les factures de 1 000 DT et plus)</label></div>
 
       <!-- Ville + Pays + Statut -->
       <div class="row2">
@@ -3771,7 +3787,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/inventory.js?v=33"></script>
 <script src="/admin/js/operators.js?v=33"></script>
 <script src="/admin/js/products.js?v=33"></script>
-<script src="/admin/js/clients.js?v=34"></script>
+<script src="/admin/js/clients.js?v=35"></script>
 <script src="/admin/js/bl.js?v=34"></script>
 <script src="/admin/js/achats.js?v=34"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
@@ -3782,9 +3798,10 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
 <script src="/admin/js/devis.js?v=17"></script>
-<script src="/admin/js/factures.js?v=8"></script>
-<script src="/admin/js/ventes_stock.js?v=1"></script>
-<script src="/admin/js/creances.js?v=12"></script>
+<script src="/admin/js/factures.js?v=9"></script>
+<script src="/admin/js/ventes_stock.js?v=2"></script>
+<script src="/admin/js/clients_finance.js?v=1"></script>
+<script src="/admin/js/creances.js?v=13"></script>
 <script src="/admin/js/echeanciers.js?v=2"></script>
 <script src="/admin/js/changelog.js?v=2"></script>
 <script src="/admin/js/approvals.js?v=1"></script>

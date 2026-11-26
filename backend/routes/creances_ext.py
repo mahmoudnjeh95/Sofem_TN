@@ -230,8 +230,9 @@ def avoir_preparation(facture_id: int, db=Depends(get_db)):
         f = cur.fetchone()
         if not f:
             raise HTTPException(404, "Facture introuvable")
-        cur.execute("""SELECT fl.*, bll.materiau_id, bll.cout_unitaire
+        cur.execute("""SELECT fl.*, bll.materiau_id, bll.cout_unitaire, bl.numero AS bl_numero
                        FROM facture_lignes fl LEFT JOIN bl_lignes bll ON bll.id = fl.bl_ligne_id
+                       LEFT JOIN bons_livraison bl ON bl.id = fl.bl_id
                        WHERE fl.facture_id=%s ORDER BY fl.id""", (facture_id,))
         lignes = cur.fetchall()
         done = _credited_by_line(cur, facture_id)

@@ -140,7 +140,8 @@ async function showCreanceDetail(clientId) {
           <td style="padding:6px">${(a.date_paiement||'').slice(0,10)}</td>
           <td style="padding:6px">${_payLabel(a.methode)}</td>
           <td style="padding:6px;text-align:right;color:var(--accent);font-weight:600">${_crMoney(a.montant_avance)} TND</td>
-          <td style="padding:6px;text-align:right"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;color:var(--green)" onclick="openAffecterAvance(${a.id},${clientId},'${clientNomEsc}',${(+a.montant_avance||0).toFixed(3)})">Affecter</button></td>
+          <td style="padding:6px;text-align:right"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;color:var(--green)" onclick="openAffecterAvance(${a.id},${clientId},'${clientNomEsc}',${(+a.montant_avance||0).toFixed(3)})">Affecter</button>
+            ${typeof cfRembourser === 'function' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="cfRembourser(${clientId},'avance',${a.id},${(+a.montant_avance||0).toFixed(3)},'${a.numero}')">Rembourser</button>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table>` : '';
     const today = new Date().toISOString().slice(0, 10);
@@ -184,6 +185,9 @@ async function showCreanceDetail(clientId) {
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px" onclick="openChangeLog('CLIENT',${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">📜 Historique</button>
           </div>
         </div>
+        ${typeof cfSituationHtml === 'function' ? await cfSituationHtml(clientId) : ''}
+        ${(d.avoirs || []).some(a => a.disponible > 0.001) ? `<div style="font-size:10px;color:var(--accent);margin:6px 0">↩ Avoirs avec crédit disponible : ${(d.avoirs || []).filter(a => a.disponible > 0.001).map(a =>
+          `${a.numero} (${_crMoney(a.disponible)}) <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfAffecterAvoir(${a.id},${clientId},${a.disponible})">Affecter</button> <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfRembourser(${clientId},'avoir',${a.id},${a.disponible},'${a.numero}')">Rembourser</button>`).join(' · ')}</div>` : ''}
         <div style="font-size:10px;color:var(--muted);margin:8px 0 4px">FACTURES OUVERTES</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:right">

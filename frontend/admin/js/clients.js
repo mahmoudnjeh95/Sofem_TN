@@ -341,6 +341,9 @@ async function saveClient() {
     adresse:          $('client-adresse').value.trim()   || null,
     notes:            $('client-notes').value.trim()     || null,
     mode_reglement:   $('client-reglement').value        || null,
+    plafond_credit:   $('client-plafond')?.value === '' ? null : parseFloat($('client-plafond').value),
+    delai_paiement_jours: $('client-delai')?.value === '' ? null : parseInt($('client-delai').value, 10),
+    soumis_retenue:   !!$('client-retenue')?.checked,
     actif:            $('client-status')?.value === 'true',
     parametres_custom: params,
     alerte_paiement:       !!document.getElementById('client-alerte-check')?.checked,
@@ -380,6 +383,9 @@ async function editClient(id) {
     $('client-adresse').value          = c.adresse || '';
     $('client-notes').value            = c.notes || '';
     $('client-reglement').value        = c.mode_reglement || '';
+    if ($('client-plafond')) $('client-plafond').value = c.plafond_credit == null ? '' : c.plafond_credit;
+    if ($('client-delai'))   $('client-delai').value   = c.delai_paiement_jours == null ? '' : c.delai_paiement_jours;
+    if ($('client-retenue')) $('client-retenue').checked = !!c.soumis_retenue;
     if ($('client-status')) $('client-status').value = c.actif ? 'true' : 'false';
 
     // Code preview (existing code)

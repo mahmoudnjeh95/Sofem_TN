@@ -33,6 +33,7 @@ async function loadFactures() {
   }
   loadFactureEligibleOFs();
   if (typeof vsLoadBLAFacturer === 'function') vsLoadBLAFacturer();
+  if (typeof cfLoadPanel === 'function') cfLoadPanel();
 }
 
 function renderFacturesStats(s) {
@@ -45,7 +46,10 @@ function renderFacturesStats(s) {
     </div>`;
   el.innerHTML =
     card('TOTAL FACTURÉ TTC', _facMoney(s.total_ttc) + ' TND') +
-    card('TOTAL ENCAISSÉ', _facMoney(s.total_paye) + ' TND', 'var(--green)') +
+    card('TOTAL ENCAISSÉ', _facMoney(s.total_paye) + ' TND' +
+      ((+s.total_avoir || +s.total_retenue || +s.total_abandon)
+        ? `<div style="font-size:10px;font-weight:400;color:var(--muted)">+ avoirs ${_facMoney(s.total_avoir)} · RS ${_facMoney(s.total_retenue)} · abandons ${_facMoney(s.total_abandon)}</div>` : ''),
+      'var(--green)') +
     card('RESTE À ENCAISSER', _facMoney(s.total_du) + ' TND', 'var(--red)') +
     card('FACTURES', `${s.total || 0}`, 'var(--blue)');
 }
@@ -93,10 +97,11 @@ function facRow(f) {
     <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
     <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
     <td style="padding:8px">${f.client_name || '—'}</td>
-    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'BL' ? (f.bl_numeros || '—') : (f.of_numero || '—')}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'OUVERTURE' ? "Solde d'ouverture" : (f.source === 'BL' ? (f.bl_numeros || '—') : (f.of_numero || '—'))}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
     <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
     <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>
-    <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}</td>
+    <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}${(+f.montant_avoir || +f.montant_retenue || +f.montant_abandon)
+      ? `<div style="font-size:9px;color:var(--muted);white-space:nowrap">${+f.montant_avoir ? 'avoir ' + _facMoney(f.montant_avoir) : ''}${+f.montant_retenue ? ' RS ' + _facMoney(f.montant_retenue) : ''}${+f.montant_abandon ? ' abandon ' + _facMoney(f.montant_abandon) : ''}</div>` : ''}</td>
     <td style="padding:8px;text-align:right;color:${reste > 0.001 ? 'var(--red)' : 'var(--muted)'}">${_facMoney(reste)}</td>
     <td style="padding:8px">${_facStatutBadge(f.statut)}</td>
     <td style="padding:8px;text-align:right;white-space:nowrap">
@@ -107,6 +112,10 @@ function facRow(f) {
             ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${(f.client_name||'').replace(/'/g,"\\'")}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`
             : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
         : ''}
+      ${(f.statut !== 'BROUILLON' && f.statut !== 'ANNULEE' && typeof cfOpenAvoir === 'function')
+        ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="cfOpenAvoir(${f.id})" title="Avoir (retour, remise, correction)">↩</button>` : ''}
+      ${(f.statut !== 'BROUILLON' && f.statut !== 'ANNULEE' && reste > 0.001 && typeof cfIsChief === 'function' && cfIsChief())
+        ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--muted)" onclick="cfAbandon(${f.id},'${f.numero}',${reste.toFixed(3)})" title="Abandon de créance (écart, client disparu)">✂</button>` : ''}
       ${facStatutSelect(f)}
       <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openChangeLog('FACTURE',${f.id},'${f.numero}')" title="Historique des modifications">📜</button>
       <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
@@ -116,7 +125,9 @@ function facRow(f) {
 
 function facStatutSelect(f) {
   if (f.statut === 'ANNULEE') return '';
-  const opts = ['BROUILLON', 'ENVOYEE', 'PAYEE'].map(s =>
+  const base = ['BROUILLON', 'ENVOYEE', 'PAYEE'];
+  if (!base.includes(f.statut) && _FAC_STATUT[f.statut]) base.splice(2, 0, f.statut);  // e.g. PARTIELLE
+  const opts = base.map(s =>
     `<option value="${s}" ${f.statut === s ? 'selected' : ''}>${_FAC_STATUT[s].label}</option>`).join('');
   return `<select onchange="setFactureStatut(${f.id}, this.value)" style="font-size:10px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">${opts}</select>`;
 }

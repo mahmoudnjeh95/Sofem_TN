@@ -73,6 +73,7 @@ function _vsEnsureModals() {
         <div class="fg"><label>Destinataire</label><input type="text" id="vs-bl-dest" placeholder="Nom du client par défaut"></div>
         <div class="fg"><label>Adresse de livraison</label><input type="text" id="vs-bl-addr" placeholder="Adresse du client par défaut"></div>
       </div>
+      <div id="vs-bl-situation"></div>
       <div style="overflow-x:auto;margin-top:.5rem">
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:left;border-bottom:1px solid var(--border)">
@@ -120,6 +121,7 @@ async function vsOpenBLEditor(blId = null) {
   $('vs-bl-addr').value = '';
   $('vs-bl-date').value = new Date().toISOString().slice(0, 10);
   $('vs-bl-client').disabled = false;
+  if ($('vs-bl-situation')) $('vs-bl-situation').innerHTML = '';
   if (blId) {
     const bl = await api(`/api/bl/${blId}/detail`);
     $('vs-bl-title').textContent = `✎ BL ${bl.numero} (brouillon)`;
@@ -141,8 +143,10 @@ async function vsOpenBLEditor(blId = null) {
   openModal('m-vs-bl');
 }
 
-function vsOnClientChange() {
+async function vsOnClientChange() {
   const c = (_vs.clients || []).find(x => String(x.id) === $('vs-bl-client').value);
+  const box = $('vs-bl-situation');
+  if (box) box.innerHTML = c && typeof cfSituationHtml === 'function' ? await cfSituationHtml(c.id) : '';
   if (c && !$('vs-bl-dest').value) $('vs-bl-dest').value = c.nom || '';
   if (c && !$('vs-bl-addr').value) $('vs-bl-addr').value = [c.adresse, c.ville].filter(Boolean).join(', ');
 }
@@ -351,7 +355,7 @@ async function _vsFillDetailDispo() {
   }
 }
 
-async function vsValiderBL() {
+async function vsValiderBL(forcer = false) {
   const bl = _vs.bl;
   if (!bl) return;
   const lignes = [...document.querySelectorAll('#vs-d-body .vs-d-liv')].map(i => ({
@@ -359,14 +363,20 @@ async function vsValiderBL() {
   }));
   const total = lignes.reduce((s, l) => s + l.quantite_livree, 0);
   if (!(total > 0)) { toast('Rien n\'est livré. Pour un BL non livré, annulez-le.', 'err'); return; }
-  if (!confirm(`Valider la livraison du BL ${bl.numero} ?\nLe stock sera sorti lot par lot. Un BL validé n'est plus modifiable.`)) return;
+  if (!forcer && !confirm(`Valider la livraison du BL ${bl.numero} ?\nLe stock sera sorti lot par lot. Un BL validé n'est plus modifiable.`)) return;
   try {
-    const r = await api(`/api/bl/${bl.id}/valider`, 'POST', { date_livraison: $('vs-d-date')?.value || null, lignes });
+    const r = await api(`/api/bl/${bl.id}/valider`, 'POST', { date_livraison: $('vs-d-date')?.value || null, lignes, forcer });
     _vsInvalidate();
     toast(r.message + ' ✓', 'ok', 5000);
     if (typeof loadBL === 'function') loadBL();
     vsOpenBLDetail(bl.id);
-  } catch (e) { toast('Erreur: ' + e.message, 'err', 7000); }
+  } catch (e) {
+    if (!forcer && /Plafond de crédit/.test(e.message) && typeof cfIsChief === 'function' && cfIsChief()) {
+      if (confirm(e.message + '\n\nVous êtes responsable : forcer la livraison quand même ? (sera tracé)')) return vsValiderBL(true);
+      return;
+    }
+    toast('Erreur: ' + e.message, 'err', 8000);
+  }
 }
 
 async function vsCancelBL(id, numero, delivered) {
