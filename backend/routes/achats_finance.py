@@ -398,8 +398,11 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
         # Allocation of the money (withholding lines are already bound to their invoice)
         money = total - sum(alloc.values(), Decimal(0))
         if data.affectations:
+            # An amount typed on an invoice is what this payment settles on it, the
+            # withholding included: only the rest is money allocated.
             for a in data.affectations:
-                alloc[a.fa_id] = alloc.get(a.fa_id, Decimal(0)) + r3(D(a.montant))
+                rs_here = alloc.get(a.fa_id, Decimal(0))
+                alloc[a.fa_id] = rs_here + max(Decimal(0), r3(D(a.montant)) - rs_here)
         elif data.auto:
             reste_money = money
             for fa in _open_fas(cur, f["id"]):
@@ -941,7 +944,9 @@ def get_situation_fournisseur(fid: int, db=Depends(get_db)):
           (fid,), fetch_one=True)
     if not f:
         raise HTTPException(404, "Fournisseur introuvable")
-    return {"fournisseur": serialize(f), **situation_fournisseur(db, fid)}
+    f = serialize(f)
+    f["taux_retenue_effectif"] = float(retenue_fournisseur_taux(get_all_settings(db), f))
+    return {"fournisseur": f, **situation_fournisseur(db, fid)}
 
 
 @router.get("/api/fournisseurs/{fid}/releve", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])

@@ -981,12 +981,14 @@ function _initBrDT() {
           return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</span>`;
         }
       },
-      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>${r.litige ? `<div style="font-size:9px;color:#F59E0B" title="${(r.litige_motif || '').replace(/"/g, '&quot;')}">⚠ litige</div>` : ''}${r.fa_id ? '<div style="font-size:9px;color:var(--green)">facturé</div>' : ''}` },
       { key: 'date_reception', label: 'Date Réception', sortable: true, type: 'date', width: '110px', render: r => `<span style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
         key: '_actions', label: t('col.actions'), width: '130px',
         render: r => `<div style="display:flex;gap:3px;flex-wrap:wrap">
           ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+          ${['COMPLET','PARTIEL'].includes(r.statut) && !r.fa_id && typeof afLitige === 'function'
+            ? `<button class="fbtn" style="color:${r.litige ? 'var(--green)' : '#F59E0B'}" onclick="afLitige(${r.id},'${r.numero}',${!!r.litige})" title="${r.litige ? 'Lever le litige' : 'Contester auprès du fournisseur'}">${r.litige ? '✓ Lever litige' : '⚠ Contester'}</button>` : ''}
           ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}
           ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
@@ -1174,12 +1176,20 @@ async function loadFA() {
     }
 
     if (!$('fa-tb')) return;  // page not mounted
+    if (typeof afLoadBRAFacturer === 'function') afLoadBRAFacturer();
+    const _m = v => (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const today = new Date().toISOString().slice(0, 10);
     $('fa-tb').innerHTML = (fas || []).length === 0 ? empty(6) : fas.map(fa => {
+      const reste = (+fa.montant_ttc || 0) - (+fa.montant_paye || 0);
+      const late = reste > 0.0005 && fa.date_echeance && String(fa.date_echeance).slice(0, 10) < today && !['PAYEE','ANNULEE','ANNULE'].includes(fa.statut);
       return `<tr>
-        <td><span class="of-num">${fa.fa_numero}</span></td>
+        <td><span class="of-num">${fa.fa_numero}</span>${fa.numero_fournisseur ? `<div style="font-size:9px;color:var(--muted)">${fa.numero_fournisseur}</div>` : ''}</td>
         <td>${fa.fournisseur || '—'}</td>
-        <td style="font-size:10px;color:var(--accent)">${fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : ''))}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${fa.montant_ht} TND HT</td>
+        <td style="font-size:10px;color:var(--accent)">${fa.source === 'BR' ? 'Réceptions' : (fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : '')))}
+          ${fa.date_echeance ? `<div style="font-size:9px;color:${late ? 'var(--red)' : 'var(--muted)'}">échéance ${String(fa.date_echeance).slice(0, 10)}${late ? ' ⚠' : ''}</div>` : ''}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${_m(fa.montant_ht)} HT<div style="font-weight:700">${_m(fa.montant_ttc)} TTC</div>
+          ${(+fa.montant_paye || 0) > 0.0005 && fa.statut !== 'PAYEE' ? `<div style="font-size:9px;color:var(--red)">reste ${_m(reste)}</div>` : ''}
+          ${+fa.montant_avoir ? `<div style="font-size:9px;color:var(--muted)">avoir ${_m(fa.montant_avoir)}</div>` : ''}${+fa.montant_retenue ? `<div style="font-size:9px;color:var(--muted)">RS ${_m(fa.montant_retenue)}</div>` : ''}</td>
         <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
         <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/fa/${fa.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
@@ -1187,7 +1197,11 @@ async function loadFA() {
             ? `<span style="font-size:9px;color:var(--green);font-weight:700">✓ Payée${fa.date_paiement ? ' · ' + String(fa.date_paiement).slice(0,10) : ''}</span>`
             : (fa.statut === 'ANNULEE' || fa.statut === 'ANNULE')
               ? `<span style="font-size:9px;color:var(--muted)">Annulée</span>`
-              : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${fa.fa_numero}')">✓ Payer</button>`}
+              : (fa.fournisseur_id && typeof afOpenPaiement === 'function'
+                  ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="afOpenPaiement(${fa.fournisseur_id},${fa.id})" title="Régler (virement, chèque, traite, espèces, retenue)">💶 Régler${fa.statut === 'PARTIELLE' ? ' le reste' : ''}</button>`
+                  : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${fa.fa_numero}')">✓ Payer</button>`)}
+          ${fa.fournisseur_id && !['ANNULEE','ANNULE'].includes(fa.statut) && typeof afOpenAvoir === 'function'
+              ? `<button class="fbtn" onclick="afOpenAvoir(${fa.fournisseur_id},${fa.id})" title="Avoir / retour fournisseur">↩</button>` : ''}
           <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${fa.fa_numero}')" title="Traçabilité">🔗</button>
         </td>
       </tr>`;

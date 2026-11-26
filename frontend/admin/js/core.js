@@ -253,7 +253,7 @@ const RBAC_CONFIG = {
   },
   WAREHOUSE_MANAGER: {
     label: 'Chef Magasin',
-    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl']
+    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl', 'demandes-prix']
   },
   QUALITY_MANAGER: {
     label: 'Chef Qualité',
@@ -261,7 +261,7 @@ const RBAC_CONFIG = {
   },
   FINANCE: {
     label: 'Finance',
-    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
+    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'fa', 'reglements-fournisseurs', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
   },
   OPERATOR: {
     label: 'Opérateur',

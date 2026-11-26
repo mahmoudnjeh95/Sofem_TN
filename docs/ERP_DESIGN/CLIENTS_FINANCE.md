@@ -81,8 +81,7 @@ and credit notes can settle; no VAT; left out of the VAT return. `POST /api/fact
 
 ## Next steps
 
-3. Supplier side: FA from several BRs with a due date, supplier payments and schedule, supplier credit
-   notes and returns, supplier balance, BR contest and revisions, price requests, cash purchases.
+3. Supplier side — done, see `ACHATS_FINANCE.md`.
 4. Trésorerie: bank list, cash and bank accounts, movement ledger, transfers, cash count, journals,
    échéancier both ways, period lock.
 5. Charges: expenses and salaries feeding the treasury ledger; month closing.

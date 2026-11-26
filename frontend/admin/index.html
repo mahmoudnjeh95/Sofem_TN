@@ -77,7 +77,9 @@
     <div class="nav-item" data-p="da">📝 Demandes Achat</div>
     <div class="nav-item" data-p="bc">🛒 Bons Commande</div>
     <div class="nav-item" data-p="br">📥 Bons Réception</div>
+    <div class="nav-item" data-p="demandes-prix">📨 Demandes de prix</div>
     <div class="nav-item" data-p="fa">💳 Factures Achat</div>
+    <div class="nav-item" data-p="reglements-fournisseurs">💶 Règlements Fourn.</div>
     <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
   </div>
   <div class="nav-group">
@@ -567,8 +569,24 @@
 <!-- FACTURES D'ACHAT -->
 <div class="page" id="page-fa">
   <div class="ph">
-    <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS</div></div>
-    <button class="btn" onclick="openFAModal()">+ Facture Achat</button>
+    <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS · RÈGLEMENTS · AVOIRS</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="afOpenAvoir()">↩ Avoir fournisseur</button>
+      <button class="btn btn-ghost" onclick="afOpenPaiement()">💶 Régler</button>
+      <button class="btn" onclick="openFAModal()">+ Facture Achat</button>
+    </div>
+  </div>
+  <div class="sec mt" id="af-fa-br">
+    <div class="sec-h"><div class="sec-title">FACTURER DES <span class="ac">RÉCEPTIONS</span> (une facture fournisseur pour un ou plusieurs BR)</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
+      <select id="af-fa-f" onchange="afRenderBRAFacturer()" style="padding:8px;border:1px solid var(--border);border-radius:4px;min-width:320px;font-size:12px;background:var(--bg2);color:var(--text)"></select>
+      <input type="text" id="af-fa-num" placeholder="N° facture fournisseur" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:170px">
+      <input type="date" id="af-fa-date" title="Date de la facture" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+      <input type="number" id="af-fa-papier" step="0.001" placeholder="Total TTC sur le papier" title="Pour vérifier l'écart avec le calcul" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:170px">
+      <input type="number" id="af-fa-tva" step="0.001" placeholder="TVA % (défaut)" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:120px">
+      <button class="btn" onclick="afCreateFAFromBRs()">+ Créer la facture</button>
+    </div>
+    <div id="af-fa-list"></div>
   </div>
   <div class="sec" style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:11px">
@@ -746,6 +764,30 @@
     <div class="sec-h"><div class="sec-title">AVOIRS · <span class="ac">RETENUES À LA SOURCE</span> · REMBOURSEMENTS</div></div>
     <div id="cf-panel" style="padding:8px 0"></div>
   </div>
+</div>
+
+<!-- RÈGLEMENTS FOURNISSEURS -->
+<div class="page" id="page-reglements-fournisseurs">
+  <div class="ph">
+    <div><div class="ph-title">RÈGLEMENTS <span>FOURNISSEURS</span></div><div class="ph-sub">// ÉCHÉANCIER · EFFETS ÉMIS · AVOIRS · RETENUES À LA SOURCE · BALANCE</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="afOpenAvoir()">↩ Avoir fournisseur</button>
+      <button class="btn" onclick="afOpenPaiement()">💶 Nouveau règlement</button>
+    </div>
+  </div>
+  <div class="sec mt">
+    <div id="af-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div id="af-page-body"></div>
+  </div>
+</div>
+
+<!-- DEMANDES DE PRIX -->
+<div class="page" id="page-demandes-prix">
+  <div class="ph">
+    <div><div class="ph-title">DEMANDES <span>DE PRIX</span></div><div class="ph-sub">// CONSULTER PLUSIEURS FOURNISSEURS · COMPARER · COMMANDER LE MEILLEUR</div></div>
+    <button class="btn" onclick="afNewDP()">+ Demande de prix</button>
+  </div>
+  <div class="sec mt"><div id="af-dp-list"></div></div>
 </div>
 
 <!-- DEVIS -->
@@ -3629,6 +3671,14 @@
             <option value="Autre">Autre</option>
           </select></div>
       </div>
+      <div class="row2">
+        <div class="fg"><label>Délai de paiement (jours)</label><input id="f-delai" type="number" min="0" step="1" placeholder="Vide = 30 jours"></div>
+        <div class="fg"><label>TVA par défaut (%)</label><input id="f-tva" type="number" min="0" step="0.001" placeholder="Vide = taux de la société"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label style="display:flex;align-items:center;gap:6px;font-size:12px"><input id="f-retenue" type="checkbox" style="width:auto"> Retenue à la source sur nos paiements</label></div>
+        <div class="fg"><label>Taux de retenue (%)</label><input id="f-taux-ret" type="number" min="0" step="0.001" placeholder="Vide = taux des paramètres"></div>
+      </div>
 
       <!-- Ville + Pays -->
       <div class="row2">
@@ -3772,7 +3822,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
-<script src="/admin/js/core.js?v=35"></script>
+<script src="/admin/js/core.js?v=36"></script>
 <script src="/admin/js/pickers.js?v=1"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
@@ -3789,7 +3839,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/products.js?v=33"></script>
 <script src="/admin/js/clients.js?v=35"></script>
 <script src="/admin/js/bl.js?v=34"></script>
-<script src="/admin/js/achats.js?v=34"></script>
+<script src="/admin/js/achats.js?v=35"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
 <script src="/admin/js/nc.js?v=33"></script>
@@ -3797,6 +3847,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
+<script src="/admin/js/achats_finance.js?v=1"></script>
 <script src="/admin/js/devis.js?v=17"></script>
 <script src="/admin/js/factures.js?v=9"></script>
 <script src="/admin/js/ventes_stock.js?v=2"></script>
