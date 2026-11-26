@@ -53,6 +53,12 @@ def _seed_defaults(db):
         ("usine_duree_pause_min",  "60",          "number", "Planification",  "Durée pauses totales (minutes/jour)"),
         ("capacite_journaliere_h", "8",           "number", "Planification",  "Capacité journalière (heures)"),
         ("usine_jours_travail",    "1,2,3,4,5",   "text",   "Planification",  "Jours ouvrés (1=Lun … 7=Dim)"),
+        # Finance (clients, fournisseurs, trésorerie) — taux à confirmer avec le comptable
+        ("retenue_source_taux",    "1",           "number", "Finance",        "Retenue à la source faite par nos clients (%)"),
+        ("retenue_source_seuil",   "1000",        "number", "Finance",        "Seuil de la retenue client: facture TTC hors timbre ≥ (TND)"),
+        ("retenue_fournisseur_taux", "1",         "number", "Finance",        "Retenue à la source sur nos paiements fournisseurs (%) — défaut si non défini sur le fournisseur"),
+        ("plafond_especes_fournisseur", "5000",   "number", "Finance",        "Paiement fournisseur en espèces: confirmation à partir de (TND)"),
+        ("delai_paiement_fournisseur_jours", "30", "number", "Finance",       "Délai de paiement fournisseur par défaut (jours)"),
     ]
     for cle, valeur, typ, groupe, description in defaults:
         exe(db, """

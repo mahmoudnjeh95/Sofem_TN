@@ -95,11 +95,11 @@ def _create_one_payment(db, user, client_id, date_paiement, ligne):
     numero = _next_enc_numero(db)
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
-            date_echeance, banque, reference, statut, notes, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+            date_echeance, banque, reference, statut, notes, created_by, compte_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (numero, methode, montant, ligne.get("devise", "TND"), client_id, date_paiement,
           ligne.get("echeance") or None, ligne.get("banque"), ligne.get("reference"),
-          statut, ligne.get("notes"), user.get("id")), fetch_one=True)
+          statut, ligne.get("notes"), user.get("id"), ligne.get("compte_id") or None), fetch_one=True)
     _mirror_to_tresorerie(db, enc["id"], methode, enc)
     return enc, (statut != "EN_ATTENTE")
 
@@ -221,6 +221,8 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
 
     client_id = data.get("client_id") or None
     date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_paiement, "L'encaissement")
     # Virement/Espèces are immediate cash → counted right away. Chèque/Traite are
     # deferred instruments → pending until confirmed (Reçu/Encaissé) or rapproché.
     statut = (data.get("statut") or ("EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU")).upper()
@@ -232,10 +234,11 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
 
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
-            banque, reference, statut, notes, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+            banque, reference, statut, notes, created_by, compte_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (numero, methode, montant, data.get("devise", "TND"), client_id, date_paiement,
-          data.get("banque"), data.get("reference"), statut, data.get("notes"), user.get("id")),
+          data.get("banque"), data.get("reference"), statut, data.get("notes"), user.get("id"),
+          data.get("compte_id") or None),
         fetch_one=True)
     enc_id = enc["id"]
     for fid, m in affectations:
@@ -270,6 +273,8 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
     Unallocated total = avance."""
     client_id = data.get("client_id") or None
     date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_paiement, "Le règlement")
     lignes = [l for l in (data.get("lignes") or []) if l]
     if not lignes:
         raise HTTPException(400, "Au moins une ligne de règlement est requise")

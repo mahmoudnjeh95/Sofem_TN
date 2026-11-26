@@ -190,6 +190,8 @@ def fa_from_brs(data: FAFromBRs, request: Request, user=Depends(get_current_user
     cfg = get_all_settings(db)
     tva_co, _, timbre_co = company_rates(cfg)
     day = data.date_facture or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "La facture fournisseur")
     with tx(db) as cur:
         cur.execute(f"""SELECT br.*, bc.fournisseur_id, bc.numero AS bc_numero, bc.fournisseur
                         {_BR_OPEN} AND br.id = ANY(%s) ORDER BY br.id FOR UPDATE OF br""", (ids,))
@@ -315,6 +317,7 @@ class PFLigne(BaseModel):
     date_echeance: Optional[date] = None
     fa_id: Optional[int] = None      # RETENUE: the invoice the withholding is on
     taux: Optional[float] = None     # RETENUE rate (default: supplier's, else settings)
+    compte_id: Optional[int] = None  # treasury account paid from (default: caisse / banque)
 
 
 class PFAffect(BaseModel):
@@ -351,6 +354,8 @@ def _open_fas(cur, fournisseur_id):
 def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     cfg = get_all_settings(db)
     day = data.date_paiement or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "Le règlement")
     with tx(db) as cur:
         f = _supplier(cur, data.fournisseur_id)
         lignes, total, cash = [], Decimal(0), Decimal(0)
@@ -360,7 +365,8 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
             if m not in METHODES:
                 raise HTTPException(400, f"Ligne {i}: moyen invalide ({', '.join(sorted(METHODES))})")
             rec = {"methode": m, "reference": (l.reference or "").strip() or None, "banque": l.banque,
-                   "date_echeance": l.date_echeance, "fa_id": None, "taux": None, "base": None}
+                   "date_echeance": l.date_echeance, "fa_id": None, "taux": None, "base": None,
+                   "compte_id": l.compte_id}
             if m == "RETENUE":
                 if not l.fa_id:
                     raise HTTPException(400, f"Ligne {i}: la retenue à la source porte sur une facture (fa_id)")
@@ -431,11 +437,11 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
             cert = (next_numero(cur, "paiement_fournisseur_lignes", "RS", day, column="numero_certificat")
                     if rec["methode"] == "RETENUE" else None)
             cur.execute("""INSERT INTO paiement_fournisseur_lignes (paiement_id, methode, montant, reference, banque,
-                               date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                               date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat, compte_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                         (pid, rec["methode"], rec["montant"], rec["reference"], rec["banque"], rec["date_echeance"],
                          rec["statut"], day if rec["statut"] == "DEBITE" else None, rec["fa_id"], rec["taux"],
-                         rec["base"], cert))
+                         rec["base"], cert, rec["compte_id"] if rec["methode"] != "RETENUE" else None))
         for fa_id, m in alloc.items():
             if m > EPS:
                 cur.execute("INSERT INTO paiement_fournisseur_affectations (paiement_id, fa_id, montant) VALUES (%s,%s,%s)",
@@ -702,6 +708,8 @@ def create_avoir_fournisseur(data: AvoirFournIn, request: Request, user=Depends(
     cfg = get_all_settings(db)
     tva_co, _, _ = company_rates(cfg)
     day = data.date_avoir or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "L'avoir fournisseur")
     with tx(db) as cur:
         f = _supplier(cur, data.fournisseur_id)
         fa = None

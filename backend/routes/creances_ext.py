@@ -298,6 +298,8 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
     cfg = get_all_settings(db)
     _, fodec_rate, _ = company_rates(cfg)
     day = data.date_avoir or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "L'avoir")
     with tx(db) as cur:
         cur.execute("SELECT * FROM factures WHERE id=%s FOR UPDATE", (data.facture_id,))
         f = cur.fetchone()
@@ -744,6 +746,8 @@ def abandon_creance(facture_id: int, data: AbandonIn, request: Request,
     motif = (data.motif or "").strip()
     if len(motif) < 3:
         raise HTTPException(400, "Motif obligatoire")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date.today(), "L'abandon")
     with tx(db) as cur:
         cur.execute("SELECT * FROM factures WHERE id=%s FOR UPDATE", (facture_id,))
         f = cur.fetchone()
@@ -800,6 +804,7 @@ class RemboursementIn(BaseModel):
     date_remboursement: Optional[date] = None
     reference: Optional[str] = None
     notes: Optional[str] = None
+    compte_id: Optional[int] = None    # treasury account the money left (default: caisse / banque)
 
 
 @router_remb.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -823,6 +828,8 @@ def create_remboursement(data: RemboursementIn, request: Request, user=Depends(g
     m = r3(D(data.montant))
     if m <= 0:
         raise HTTPException(400, "Montant invalide")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, data.date_remboursement or date.today(), "Le remboursement")
     with tx(db) as cur:
         if data.avoir_id:
             cur.execute("SELECT id, client_id, numero FROM avoirs WHERE id=%s FOR UPDATE", (data.avoir_id,))
@@ -838,10 +845,10 @@ def create_remboursement(data: RemboursementIn, request: Request, user=Depends(g
             raise HTTPException(409, f"Montant > disponible ({r3(dispo)} TND)")
         numero = next_numero(cur, "remboursements_clients", "RB", data.date_remboursement)
         cur.execute("""INSERT INTO remboursements_clients (numero, client_id, avoir_id, encaissement_id, montant,
-                           methode, date_remboursement, reference, notes, created_by)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                           methode, date_remboursement, reference, notes, created_by, compte_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                     (numero, data.client_id, data.avoir_id, data.encaissement_id, m, methode,
-                     data.date_remboursement or date.today(), data.reference, data.notes, user.get("id")))
+                     data.date_remboursement or date.today(), data.reference, data.notes, user.get("id"), data.compte_id))
         rid = cur.fetchone()["id"]
     _audit(db, user, request, "REMBOURSEMENT", "CLIENT", data.client_id, numero,
            f"{numero}: {m} TND remboursés ({methode}) depuis {src['numero']}")
@@ -880,6 +887,8 @@ def create_ouverture(data: OuvertureIn, request: Request, user=Depends(get_curre
     if m <= 0:
         raise HTTPException(400, "Montant invalide")
     day = data.date_facture or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "Le solde d'ouverture")
     with tx(db) as cur:
         cur.execute("SELECT nom FROM clients WHERE id=%s", (data.client_id,))
         c = cur.fetchone()

@@ -308,6 +308,8 @@ def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)
     facture_id = data.get('facture_id') or None
     client_id = data.get('client_id') or None
     date_recu = data.get('date_recu') or datetime.now().date().isoformat()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_recu, "L'encaissement espèces")
     devise = data.get('devise', 'TND')
     notes = data.get('notes', '')
 
@@ -696,10 +698,10 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
         # Generate batch number
         tmp = temp_numero("BATCH", db)
         batch = q(db, """
-            INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE')
+            INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut, compte_id)
+            VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE', %s)
             RETURNING id
-        """, (tmp, date_soumis, montant_total, devise, notes, user.get('id')), fetch_one=True)
+        """, (tmp, date_soumis, montant_total, devise, notes, user.get('id'), data.get('compte_id') or None), fetch_one=True)
         
         batch_id = batch['id']
         

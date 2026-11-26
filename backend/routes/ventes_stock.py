@@ -641,6 +641,8 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
     (the rest stays to deliver on the commande)."""
     cfg = get_all_settings(db)
     day = data.date_livraison or date.today()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, day, "La livraison")
     with tx(db) as cur:
         bl = _get_bl_for_update(cur, bl_id)
         if bl["statut"] != "DRAFT":

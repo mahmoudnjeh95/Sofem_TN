@@ -162,6 +162,8 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
     date_echeance = data.date_echeance or (date_facture + timedelta(days=delai))
     if date_echeance < date_facture:
         raise HTTPException(400, "L'échéance est avant la date de facture")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_facture, "La facture")
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids, lock=True)
         lignes, tot, recap = _build_lines(cur, bls, cfg)

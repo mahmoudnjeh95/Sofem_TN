@@ -40,6 +40,7 @@ from routes.operator_dashboard import router as operator_dashboard_router
 from routes.ventes_stock import router as ventes_stock_router
 from routes.achats_finance import router as achats_finance_router
 from routes.demandes_prix import router as demandes_prix_router
+from routes.tresorerie_comptes import router as tresorerie_comptes_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
@@ -971,6 +972,112 @@ def _run_column_migrations():
             UNIQUE (ligne_id, fournisseur_id)
         )""",
         "ALTER TABLE bons_commande ADD COLUMN IF NOT EXISTS demande_prix_id INTEGER REFERENCES demandes_prix(id) ON DELETE SET NULL",
+        # ── Trésorerie (step 4): banks, cash and bank accounts, movement ledger ──
+        """CREATE TABLE IF NOT EXISTS banques (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(20) NOT NULL UNIQUE,
+            nom VARCHAR(160) NOT NULL,
+            actif BOOLEAN NOT NULL DEFAULT TRUE
+        )""",
+        """INSERT INTO banques (code, nom) VALUES
+            ('BIAT','Banque Internationale Arabe de Tunisie'), ('STB','Société Tunisienne de Banque'),
+            ('BNA','Banque Nationale Agricole'), ('AMEN','Amen Bank'), ('ATTIJARI','Attijari Bank'),
+            ('BH','BH Bank'), ('UIB','Union Internationale de Banques'), ('UBCI','UBCI'),
+            ('BT','Banque de Tunisie'), ('ATB','Arab Tunisian Bank'), ('ZITOUNA','Banque Zitouna'),
+            ('QNB','QNB Tunis'), ('BTK','BTK Bank'), ('WIFAK','Wifak Bank'), ('ALBARAKA','Al Baraka Bank'),
+            ('BTE','Banque de Tunisie et des Emirats'), ('CITIBANK','Citibank Tunis'), ('POSTE','La Poste Tunisienne (CCP)')
+           ON CONFLICT (code) DO NOTHING""",
+        """CREATE TABLE IF NOT EXISTS comptes_tresorerie (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(30) NOT NULL UNIQUE,
+            nom VARCHAR(160) NOT NULL,
+            type VARCHAR(10) NOT NULL,             -- CAISSE | BANQUE
+            banque_id INTEGER REFERENCES banques(id) ON DELETE SET NULL,
+            rib VARCHAR(40),
+            solde_initial NUMERIC(15,3) NOT NULL DEFAULT 0,
+            date_ouverture DATE NOT NULL DEFAULT CURRENT_DATE,
+            par_defaut BOOLEAN NOT NULL DEFAULT FALSE,  -- default account of its type
+            actif BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """INSERT INTO comptes_tresorerie (code, nom, type, par_defaut)
+           SELECT 'CAISSE', 'Caisse principale', 'CAISSE', TRUE
+           WHERE NOT EXISTS (SELECT 1 FROM comptes_tresorerie WHERE type='CAISSE')""",
+        """INSERT INTO comptes_tresorerie (code, nom, type, par_defaut)
+           SELECT 'BANQUE', 'Banque principale', 'BANQUE', TRUE
+           WHERE NOT EXISTS (SELECT 1 FROM comptes_tresorerie WHERE type='BANQUE')""",
+        # Append-only ledger. Movements derived from payments carry (source_type, source_id, nature):
+        # ORIG when money moved, ANNUL for the reversal when the source is cancelled/rejected.
+        """CREATE TABLE IF NOT EXISTS mouvements_tresorerie (
+            id SERIAL PRIMARY KEY,
+            compte_id INTEGER NOT NULL REFERENCES comptes_tresorerie(id),
+            date_mvt DATE NOT NULL,
+            sens VARCHAR(7) NOT NULL,              -- ENTREE | SORTIE
+            montant NUMERIC(15,3) NOT NULL CHECK (montant >= 0),
+            libelle VARCHAR(300),
+            tiers VARCHAR(200),
+            reference VARCHAR(120),
+            categorie VARCHAR(30),                 -- REGLEMENT_CLIENT, REGLEMENT_FOURNISSEUR, VIREMENT, FRAIS_BANCAIRES, ECART_CAISSE…
+            source_type VARCHAR(30),
+            source_id INTEGER,
+            nature VARCHAR(5) NOT NULL DEFAULT 'ORIG',
+            contrepasse_de INTEGER REFERENCES mouvements_tresorerie(id),
+            rapproche BOOLEAN NOT NULL DEFAULT FALSE,
+            date_rapprochement DATE,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_mvt_source ON mouvements_tresorerie(source_type, source_id, nature) WHERE source_type IS NOT NULL",
+        "CREATE INDEX IF NOT EXISTS idx_mvt_compte_date ON mouvements_tresorerie(compte_id, date_mvt)",
+        # The account money went to/came from, when known at entry (else the default of its type)
+        "ALTER TABLE encaissements ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE encaissements_especes ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE cheques ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE lettres_change ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE batch_soumissions ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE remboursements_clients ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        "ALTER TABLE paiement_fournisseur_lignes ADD COLUMN IF NOT EXISTS compte_id INTEGER REFERENCES comptes_tresorerie(id)",
+        """CREATE TABLE IF NOT EXISTS virements_internes (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            type VARCHAR(12) NOT NULL,             -- VERSEMENT (caisse→banque) | RETRAIT | VIREMENT
+            compte_source_id INTEGER NOT NULL REFERENCES comptes_tresorerie(id),
+            compte_dest_id INTEGER NOT NULL REFERENCES comptes_tresorerie(id),
+            montant NUMERIC(15,3) NOT NULL,
+            date_virement DATE NOT NULL,
+            reference VARCHAR(120),
+            libelle VARCHAR(300),
+            statut VARCHAR(10) NOT NULL DEFAULT 'VALIDE',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        # Cash count (arrêté de caisse): counted vs book balance; the gap is posted
+        """CREATE TABLE IF NOT EXISTS arretes_caisse (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            compte_id INTEGER NOT NULL REFERENCES comptes_tresorerie(id),
+            date_arrete DATE NOT NULL,
+            solde_theorique NUMERIC(15,3) NOT NULL,
+            montant_compte NUMERIC(15,3) NOT NULL,
+            ecart NUMERIC(15,3) NOT NULL,
+            billetage JSONB,
+            justification TEXT,
+            mouvement_id INTEGER REFERENCES mouvements_tresorerie(id),
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        # Bank statement lines imported for matching (rapprochement bancaire)
+        """CREATE TABLE IF NOT EXISTS releve_bancaire_lignes (
+            id SERIAL PRIMARY KEY,
+            compte_id INTEGER NOT NULL REFERENCES comptes_tresorerie(id),
+            date_operation DATE NOT NULL,
+            libelle VARCHAR(300),
+            montant NUMERIC(15,3) NOT NULL,        -- + credit, − debit
+            mouvement_id INTEGER REFERENCES mouvements_tresorerie(id),
+            import_lot VARCHAR(40),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_rbl_compte ON releve_bancaire_lignes(compte_id, date_operation)",
     ]
     for sql in migrations:
         try:
@@ -1061,6 +1168,7 @@ app.include_router(analytics_router)
 app.include_router(shifts_router)
 app.include_router(notifications_router)
 app.include_router(dossier_router)
+app.include_router(tresorerie_comptes_router)
 app.include_router(tresorerie_router)
 app.include_router(encaissements_router)
 app.include_router(echeanciers_router)
