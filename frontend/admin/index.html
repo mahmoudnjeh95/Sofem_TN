@@ -98,6 +98,7 @@
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Finance</div>
+    <div class="nav-item" data-p="comptes-tresorerie">🏦 Comptes &amp; Caisse</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
     <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
   </div>
@@ -763,6 +764,18 @@
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">AVOIRS · <span class="ac">RETENUES À LA SOURCE</span> · REMBOURSEMENTS</div></div>
     <div id="cf-panel" style="padding:8px 0"></div>
+  </div>
+</div>
+
+<!-- COMPTES & CAISSE -->
+<div class="page" id="page-comptes-tresorerie">
+  <div class="ph">
+    <div><div class="ph-title">COMPTES <span>&amp; CAISSE</span></div><div class="ph-sub">// SOLDES · JOURNAL · VIREMENTS · ARRÊTÉS DE CAISSE · RAPPROCHEMENT · ÉCHÉANCIER</div></div>
+    <button class="btn btn-ghost" onclick="tcLoadPage()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt">
+    <div id="tc-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div id="tc-body"></div>
   </div>
 </div>
 
@@ -3822,7 +3835,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
-<script src="/admin/js/core.js?v=36"></script>
+<script src="/admin/js/core.js?v=37"></script>
 <script src="/admin/js/pickers.js?v=1"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
@@ -3847,7 +3860,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/achats_finance.js?v=1"></script>
+<script src="/admin/js/achats_finance.js?v=2"></script>
+<script src="/admin/js/tresorerie_comptes.js?v=1"></script>
 <script src="/admin/js/devis.js?v=17"></script>
 <script src="/admin/js/factures.js?v=9"></script>
 <script src="/admin/js/ventes_stock.js?v=2"></script>

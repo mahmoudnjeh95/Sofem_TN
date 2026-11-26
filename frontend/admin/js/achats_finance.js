@@ -251,6 +251,7 @@ let _afPayFas = [];
 async function afOpenPaiement(fournisseurId = null, faId = null) {
   _afEnsureModals();
   await _afFourns(true);
+  try { _af.comptes = (await api('/api/tresorerie/comptes') || {}).comptes || []; } catch (e) { _af.comptes = []; }
   $('af-pay-f').innerHTML = _afFournOpts(fournisseurId);
   $('af-pay-date').value = new Date().toISOString().slice(0, 10);
   $('af-pay-notes').value = '';
@@ -264,12 +265,14 @@ async function afOpenPaiement(fournisseurId = null, faId = null) {
 function afPayAddLine(m = 'VIREMENT', montant = '') {
   const d = document.createElement('div');
   d.className = 'af-pl';
-  d.style.cssText = 'display:grid;grid-template-columns:150px 110px 1fr 1fr 130px 28px;gap:6px;margin-bottom:4px';
+  d.style.cssText = 'display:grid;grid-template-columns:140px 105px 1fr 1fr 125px 150px 28px;gap:6px;margin-bottom:4px';
   d.innerHTML = `<select class="af-pl-m" ${_afInp} onchange="afPayLineMode(this)">${_AF_METH.map(([k, l]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <input type="number" class="af-pl-a" min="0" step="0.001" placeholder="Montant" value="${montant}" ${_afInp} oninput="this.dataset.touched=1;afPayTotal()">
     <input type="text" class="af-pl-r" placeholder="N° chèque / traite / virement" ${_afInp}>
     <input type="text" class="af-pl-b" placeholder="Banque" ${_afInp}>
     <input type="date" class="af-pl-e" title="Échéance (chèque, traite)" ${_afInp}>
+    <select class="af-pl-c" title="Compte de trésorerie débité" ${_afInp}><option value="">— compte par défaut —</option>${(_af.comptes || []).filter(c => c.actif)
+      .map(c => `<option value="${c.id}" data-t="${c.type}">${c.type === 'CAISSE' ? '💵' : '🏦'} ${_afEsc(c.nom)}</option>`).join('')}</select>
     <button class="fbtn" style="color:var(--red)" onclick="this.parentNode.remove();afPayTotal()">✕</button>`;
   $('af-pay-lines').appendChild(d);
   afPayLineMode(d.querySelector('.af-pl-m'));
@@ -287,6 +290,12 @@ function afPayLineMode(sel) {
     r.outerHTML = `<input type="text" class="af-pl-r" placeholder="N° chèque / traite / virement" ${_afInp}>`;
   }
   row.querySelector('.af-pl-b').style.visibility = ret ? 'hidden' : '';
+  const cs = row.querySelector('.af-pl-c');
+  if (cs) {
+    cs.style.visibility = ret ? 'hidden' : '';
+    [...cs.options].forEach(o => { if (o.dataset.t) o.hidden = (sel.value === 'ESPECES') !== (o.dataset.t === 'CAISSE'); });
+    if (cs.selectedOptions[0] && cs.selectedOptions[0].hidden) cs.value = '';
+  }
   row.querySelector('.af-pl-e').style.visibility = ['CHEQUE', 'TRAITE'].includes(sel.value) ? '' : 'hidden';
 }
 
@@ -361,7 +370,8 @@ async function afPaySave(confirmerEspeces = false) {
     return m === 'RETENUE'
       ? { methode: m, fa_id: parseInt(ref.value, 10), montant: a === '' ? null : parseFloat(a) }
       : { methode: m, montant: parseFloat(a) || 0, reference: ref.value.trim() || null,
-          banque: r.querySelector('.af-pl-b').value.trim() || null, date_echeance: r.querySelector('.af-pl-e').value || null };
+          banque: r.querySelector('.af-pl-b').value.trim() || null, date_echeance: r.querySelector('.af-pl-e').value || null,
+          compte_id: r.querySelector('.af-pl-c') && r.querySelector('.af-pl-c').value ? parseInt(r.querySelector('.af-pl-c').value, 10) : null };
   }).filter(l => l.methode === 'RETENUE' ? l.fa_id : l.montant > 0);
   if (!lignes.length) { toast('Saisissez au moins un moyen de paiement', 'err'); return; }
   const aff = [...document.querySelectorAll('.af-pf-a')].filter(i => parseFloat(i.value) > 0)

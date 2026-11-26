@@ -232,7 +232,7 @@ def sync_ledger(db) -> dict:
                                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'ANNUL',%s)""",
                             (m["compte_id"], max(date.today(), m["date_mvt"]), "SORTIE" if m["sens"] == "ENTREE" else "ENTREE",
                              m["montant"], "Contrepassation: " + (m["libelle"] or "")
-                             + (" (impayé / rejet)" if s is not None else " (document supprimé)"),
+                             + (" (annulé, impayé ou rejeté)" if s is not None else " (document supprimé)"),
                              m["tiers"], m["reference"], m["categorie"], stype, sid, m["id"]))
                 stats["contrepasses"] += 1
     return stats

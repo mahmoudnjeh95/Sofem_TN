@@ -52,6 +52,5 @@ Demande de prix (DP-) ──► offres ──► BC (prix convenus) ──► BR
 
 ## Next steps
 
-4. Trésorerie: bank list, cash and bank accounts, movement ledger (customer and supplier payments feed it),
-   transfers, cash count, bank and cash journals, échéancier both ways, period lock.
+4. Trésorerie — done, see `TRESORERIE.md`.
 5. Charges: expenses and salaries feeding the treasury ledger; month closing.
