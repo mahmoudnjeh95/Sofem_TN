@@ -1,0 +1,14 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt pytest pgserver "httpx<0.28"
+      - name: Unit tests
+        run: cd backend && SECRET_KEY=test DATABASE_URL=postgresql://u:p@localhost/db python -m pytest tests -q
+      - name: Integration checks (throwaway embedded PostgreSQL)
+        run: python backend/tests/integration_check.py
