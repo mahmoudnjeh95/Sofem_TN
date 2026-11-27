@@ -1,0 +1,44 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { ThemeProvider } from '../lib/theme'
+import { setLang } from '../i18n'
+import { Shell } from './Shell'
+
+const mount = () =>
+  render(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={['/sales/quotes']}>
+        <Routes>
+          <Route element={<Shell role="admin" userName="Sami" />}>
+            <Route path="/sales/quotes" element={<p>page devis</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </ThemeProvider>,
+  )
+beforeEach(() => { localStorage.clear(); setLang('fr') })
+
+test('renders the routed page inside the shell', () => {
+  mount()
+  expect(screen.getByText('page devis')).toBeInTheDocument()
+})
+test('Ctrl+K opens the command palette', async () => {
+  const u = userEvent.setup()
+  mount()
+  await u.keyboard('{Control>}k{/Control}')
+  expect(screen.getByPlaceholderText('Aller à une page ou une action…')).toBeInTheDocument()
+})
+test('theme toggle flips data-theme', async () => {
+  const u = userEvent.setup()
+  mount()
+  const before = document.documentElement.getAttribute('data-theme')
+  await u.click(screen.getByRole('button', { name: /Sombre|Clair/ }))
+  expect(document.documentElement.getAttribute('data-theme')).not.toBe(before)
+})
+test('language switch changes menu labels', async () => {
+  const u = userEvent.setup()
+  mount()
+  await u.click(screen.getByRole('button', { name: 'EN' }))
+  expect(await screen.findByRole('button', { name: 'Sales' })).toBeInTheDocument()
+})

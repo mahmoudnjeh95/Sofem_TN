@@ -18,7 +18,8 @@ test('hides admin items for operators', () => {
 test('pinning adds a favorite that persists', async () => {
   const u = userEvent.setup()
   mount()
-  await u.click(screen.getAllByRole('button', { name: 'Épingler aux favoris' })[0])
+  const row = screen.getByRole('link', { name: 'Devis' }).closest('li')!
+  await u.click(within(row).getByRole('button', { name: 'Épingler aux favoris' }))
   const fav = screen.getByRole('region', { name: 'Favoris' })
   expect(within(fav).getByRole('link', { name: 'Devis' })).toBeInTheDocument()
   expect(JSON.parse(localStorage.getItem('sofem-fav')!)).toEqual(['quotes'])
