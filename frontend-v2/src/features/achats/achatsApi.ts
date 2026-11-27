@@ -22,3 +22,16 @@ export function useCancelBC(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/bc/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
 }
+
+export type BRLigne = { id: number; bc_ligne_id: number; description: string; unite?: string | null; materiau_id?: number | null; materiau_nom?: string | null; quantite_commandee: number; quantite_recue?: number | null; prix_unitaire?: number | null; prix_wac?: number | null }
+export type BR = { id: number; numero: string; bc_id: number; bc_numero?: string; fournisseur?: string; statut: string; date_reception?: string | null; posted_to_stock?: boolean; montant_ht?: number | null; lignes: BRLigne[] }
+export type BRConfirmBody = { quantite_recue: number; prix_unitaire: number; notes: string | null; lignes: { br_ligne_id: number; quantite_recue: number; prix_unitaire: number; lot_numero?: string; date_expiration?: string }[] }
+export const useBRList = () => useQuery({ queryKey: ['br'], queryFn: () => api<BR[]>('/api/achats/br') })
+export function useConfirmBR(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: BRConfirmBody) => api(`/api/achats/br/${id}/confirmer`, { method: 'PUT', body: b }), onSuccess: () => refresh(qc) })
+}
+export function useCancelBR(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (reason: string) => api(`/api/achats/br/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
+}
