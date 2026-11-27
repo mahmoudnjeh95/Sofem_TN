@@ -35,6 +35,7 @@ export function Dashboard() {
   ]
   return (
     <div className="mx-auto max-w-6xl">
+      <p role="note" className="mb-4 rounded-md bg-warning-bg px-4 py-2 text-warning">{t('dash.sample')}</p>
       <p className="text-sm text-muted first-letter:uppercase">{today}</p>
       <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('dash.title')}</h1>
 

@@ -285,5 +285,6 @@
   "status.paiement.NON_PAYE": "Non payé",
   "status.paiement.PARTIELLEMENT_PAYE": "Partiellement payé",
   "status.paiement.PAYE": "Payé",
-  "status.paiement.ANNULEE": "Annulée"
+  "status.paiement.ANNULEE": "Annulée",
+  "dash.sample": "Données d’exemple : le tableau de bord réel arrive bientôt. Ces chiffres ne reflètent pas votre activité."
 }

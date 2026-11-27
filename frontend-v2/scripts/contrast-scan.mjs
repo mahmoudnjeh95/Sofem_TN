@@ -57,6 +57,7 @@ const SAMPLE = {
 }
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' })
 let failures = 0
+let viewCount = 0
 for (const theme of ['dark', 'light']) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme })
   await ctx.addInitScript((t) => {
@@ -78,6 +79,7 @@ for (const theme of ['dark', 'light']) {
   states.push(['/sales/orders/40', async () => {}])
   states.push(['/sales/customers (drawer open)', async (p) => { await p.getByText('Delta Mécanique').click() }])
   states.push(['/sales/customers (new drawer, name error)', async (p) => { await p.getByRole('button', { name: /Nouveau client|New customer/ }).click(); await p.getByRole('button', { name: /Enregistrer|Save/ }).click() }])
+  viewCount = states.length
   for (const [label, act] of states) {
     const path = label.split(' ')[0]
     await page.goto(BASE + (path === '/' ? '/' : path), { waitUntil: 'networkidle' })
@@ -92,5 +94,5 @@ for (const theme of ['dark', 'light']) {
   await ctx.close()
 }
 await browser.close()
-console.log(failures ? `\n${failures} contrast failure(s)` : `\nOK: ${routes.length + 2} views x 2 themes, no contrast failures`)
+console.log(failures ? `\n${failures} contrast failure(s)` : `\nOK: ${viewCount} views x 2 themes, no contrast failures`)
 process.exit(failures ? 1 : 0)
