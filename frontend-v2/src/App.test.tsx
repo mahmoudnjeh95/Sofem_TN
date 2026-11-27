@@ -24,11 +24,20 @@ test('unbuilt modules show the coming-soon page, not a blank screen', () => {
   render(<App />)
   expect(screen.getByText('Cette page arrive bientôt')).toBeInTheDocument()
 })
-test('quote form is routed', () => {
+test('quote routes: list, new form, detail', async () => {
   signIn()
+  mockApi({ 'GET /api/devis': [], 'GET /api/clients': [], 'GET /api/produits': [], 'GET /api/settings/flat': {}, 'GET /api/devis/9': { id: 9, numero: 'DEV-0009', statut: 'BROUILLON', date_devis: '2026-11-01', montant_ht: 0, montant_fodec: 0, taux_tva: 19, montant_tva: 0, timbre: 1, montant_ttc: 1, lignes: [] } })
   window.history.pushState({}, '', '/app/sales/quotes')
-  render(<App />)
+  const { unmount } = render(<App />)
+  expect(screen.getByRole('heading', { level: 1, name: 'Devis' })).toBeInTheDocument()
+  unmount()
+  window.history.pushState({}, '', '/app/sales/quotes/new')
+  const second = render(<App />)
   expect(screen.getByRole('heading', { name: 'Nouveau devis' })).toBeInTheDocument()
+  second.unmount()
+  window.history.pushState({}, '', '/app/sales/quotes/9')
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: /DEV-0009/ })).toBeInTheDocument()
 })
 test('logout returns to the login page', async () => {
   signIn()

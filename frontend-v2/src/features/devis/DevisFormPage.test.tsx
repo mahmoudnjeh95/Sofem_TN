@@ -1,0 +1,183 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { addDays, isoToday } from '../../lib/dates'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { DevisFormPage } from './DevisFormPage'
+
+const CLIENTS = [
+  { id: 5, code: 'C001', nom: 'Delta Mécanique', ville: 'Sfax', adresse: 'Route de Gabès km 4', mode_reglement: 'Virement', delai_paiement_jours: 30, plafond_credit: 5000, actif: true },
+  { id: 6, code: 'C002', nom: 'Tunisie Câbles', ville: 'Tunis', actif: true },
+]
+const PRODUITS = [
+  { id: 1, code: 'AX-120', nom: 'Axe transmission Ø120', unite: 'pièce', prix_vente_ht: 125, famille: 'Arbres' },
+  { id: 2, code: 'PL-S355', nom: 'Plaque acier S355', unite: 'm²', prix_vente_ht: 96, famille: 'Tôlerie' },
+]
+const SETTINGS = { tva_rate: '19', fodec_rate: '1', timbre_montant: '1' }
+const base = { 'GET /api/clients': CLIENTS, 'GET /api/produits': PRODUITS, 'GET /api/settings/flat': SETTINGS }
+
+const Where = () => <span data-testid="loc">{useLocation().pathname}</span>
+const mount = () =>
+  renderWithProviders(<><Routes><Route path="/sales/quotes/new" element={<DevisFormPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes><Where /></>, '/sales/quotes/new')
+
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+
+const row = () => screen.getAllByRole('row')[1]
+async function pickClient(u: ReturnType<typeof userEvent.setup>, name: string) {
+  await u.click(screen.getByLabelText('Client'))
+  await u.keyboard(name)
+  await u.click(screen.getByRole('option', { name: new RegExp('^' + name) }))
+}
+async function pickItem(u: ReturnType<typeof userEvent.setup>, r: HTMLElement, text: string) {
+  await u.click(within(r).getByLabelText('Article'))
+  await u.keyboard(text)
+  await u.click(screen.getByRole('option', { name: new RegExp(text, 'i') }))
+}
+
+test('picking an item auto-fills designation and price; totals follow the server formula', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  expect(within(row()).getByLabelText('Désignation')).toHaveValue('Axe transmission Ø120')
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue(125)
+  await u.clear(within(row()).getByLabelText('Qté'))
+  await u.type(within(row()).getByLabelText('Qté'), '2')
+  await waitFor(() => expect(screen.getByTestId('total-ht').textContent).toMatch(/250[,.]000/))
+  expect(screen.getByTestId('total-fodec').textContent).toMatch(/2[,.]500/)
+  expect(screen.getByTestId('total-tva').textContent).toMatch(/47[,.]975/)
+  expect(screen.getByTestId('total-ttc').textContent).toMatch(/301[,.]475/)
+})
+test('totals use the VAT rate from settings, not a hard-coded 19', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'GET /api/settings/flat': { tva_rate: '7', fodec_rate: '0', timbre_montant: '0' } })
+  mount()
+  await pickItem(u, row(), 'axe')
+  await waitFor(() => expect(screen.getByTestId('total-ttc').textContent).toMatch(/133[,.]750/))
+})
+test('a hand-edited price survives choosing another item, the description follows the item', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  const price = within(row()).getByLabelText('Prix unitaire HT')
+  await u.clear(price)
+  await u.type(price, '99')
+  await pickItem(u, row(), 'plaque')
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue(99)
+  expect(within(row()).getByLabelText('Désignation')).toHaveValue('Plaque acier S355')
+})
+test('choosing a customer shows its payment details', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await pickClient(u, 'Delta')
+  const card = await screen.findByRole('region', { name: 'Fiche client' })
+  expect(card).toHaveTextContent('Route de Gabès km 4')
+  expect(card).toHaveTextContent('Virement')
+  expect(card).toHaveTextContent('30 jours')
+})
+test('a customer with no payment details leaves the card honest, not blank', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await pickClient(u, 'Tunisie')
+  expect(await screen.findByRole('region', { name: 'Fiche client' })).toHaveTextContent('Non renseigné')
+})
+test('validity date follows the quote date (+30 days) until edited by hand', async () => {
+  mockApi(base)
+  mount()
+  const date = await screen.findByLabelText('Date')
+  const valid = screen.getByLabelText('Valable jusqu’au')
+  expect(valid).toHaveValue(addDays(isoToday(), 30))
+  await userEvent.setup().clear(date)
+  await userEvent.setup().type(date, '2027-01-10')
+  await waitFor(() => expect(valid).toHaveValue('2027-02-09'))
+})
+test('saves with the exact API body and opens the new quote', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/devis': { id: 12, numero: 'DEV-0012' } })
+  mount()
+  await screen.findByLabelText('Client')
+  await pickClient(u, 'Delta')
+  await pickItem(u, row(), 'axe')
+  await u.clear(within(row()).getByLabelText('Qté'))
+  await u.type(within(row()).getByLabelText('Qté'), '2')
+  await u.type(screen.getByLabelText('Notes'), 'Livraison sous 15 j')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/quotes/12'))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+    client_id: 5, client_nom: null, date_devis: isoToday(), date_validite: addDays(isoToday(), 30), notes: 'Livraison sous 15 j',
+    lignes: [{ produit_id: 1, designation: 'Axe transmission Ø120', quantite: 2, prix_unitaire_ht: 125 }],
+  })
+})
+test('a prospect typed in the customer box is sent as client_nom without client_id', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/devis': { id: 13 } })
+  mount()
+  await screen.findByLabelText('Client')
+  await u.click(screen.getByLabelText('Client'))
+  await u.keyboard('Prospect Zed')
+  await u.click(screen.getByRole('option', { name: /Créer « Prospect Zed »/ }))
+  await pickItem(u, row(), 'axe')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ client_id: null, client_nom: 'Prospect Zed' })
+})
+test('free-text lines work without a catalogue item (produit_id null)', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/devis': { id: 14 } })
+  mount()
+  await screen.findByLabelText('Client')
+  await u.type(within(row()).getByLabelText('Désignation'), 'Prestation sur plan')
+  await u.type(within(row()).getByLabelText('Prix unitaire HT'), '300')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body.lignes).toEqual([{ produit_id: null, designation: 'Prestation sur plan', quantite: 1, prix_unitaire_ht: 300 }])
+})
+test('without a described line nothing is posted and the user is told why', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ajoutez au moins une ligne avec une désignation.')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+test('blank extra lines are ignored on save', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/devis': { id: 15 } })
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  await u.click(screen.getByRole('button', { name: 'Ajouter une ligne' }))
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body.lignes).toHaveLength(1)
+})
+test('lines can be removed but the last one stays', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  mount()
+  await screen.findByLabelText('Client')
+  await u.click(screen.getByRole('button', { name: 'Ajouter une ligne' }))
+  expect(screen.getAllByRole('row').length).toBe(3)
+  await u.click(screen.getAllByRole('button', { name: 'Supprimer la ligne' })[0])
+  await u.click(screen.getAllByRole('button', { name: 'Supprimer la ligne' })[0])
+  expect(screen.getAllByRole('row').length).toBe(2)
+})
+test('a server error is shown and the form is kept', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'POST /api/devis': () => fail(400, 'Au moins une ligne est requise') })
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Au moins une ligne est requise')
+  expect(screen.getByTestId('loc').textContent).toBe('/sales/quotes/new')
+})

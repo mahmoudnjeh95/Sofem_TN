@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { createQueryClient } from './lib/queryClient'
@@ -8,11 +9,12 @@ import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
 import { allItems } from './app/nav'
 import { Dashboard } from './pages/mock/Dashboard'
-import { DevisForm } from './pages/mock/DevisForm'
+import { DevisListPage } from './features/devis/DevisListPage'
+import { DevisFormPage } from './features/devis/DevisFormPage'
+import { DevisDetailPage } from './features/devis/DevisDetailPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const queryClient = createQueryClient()
 const BUILT = new Set(['/', '/sales/quotes', '/sales/customers'])
 
 function AuthedShell() {
@@ -21,6 +23,7 @@ function AuthedShell() {
 }
 
 export default function App() {
+  const [queryClient] = useState(() => createQueryClient())
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
@@ -31,7 +34,9 @@ export default function App() {
           <Route element={<RequireAuth />}>
           <Route element={<AuthedShell />}>
             <Route path="/" element={<Dashboard />} />
-            <Route path="/sales/quotes" element={<DevisForm />} />
+            <Route path="/sales/quotes" element={<DevisListPage />} />
+            <Route path="/sales/quotes/new" element={<DevisFormPage />} />
+            <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
             <Route path="/sales/customers" element={<ClientsPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />

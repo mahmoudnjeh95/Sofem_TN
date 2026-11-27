@@ -84,3 +84,13 @@ test('loading shows a busy table instead of the empty message', () => {
   expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true')
   expect(screen.queryByText('Aucune ligne à afficher')).toBeNull()
 })
+
+test('facet options can be shown with a display format', async () => {
+  const u = userEvent.setup()
+  const fmt: (Facet<R> & { label: string; format?: (v: string | number) => string })[] = [{ id: 'city', label: 'Ville', accessor: (r) => r.city, format: (v) => `Ville ${v}` }]
+  mount({ facets: fmt })
+  await u.click(screen.getByLabelText('Ville'))
+  expect(screen.getByRole('option', { name: 'Ville Tunis' })).toBeInTheDocument()
+  await u.click(screen.getByRole('option', { name: 'Ville Tunis' }))
+  expect(screen.getByText('30 lignes')).toBeInTheDocument()
+})

@@ -10,7 +10,7 @@ type Props<T> = {
   rows: T[]
   columns: Col<T>[]
   getRowId: (row: T) => string | number
-  facets?: (Facet<T> & { label: string })[]
+  facets?: (Facet<T> & { label: string; format?: (v: string | number) => string })[]
   onRowClick?: (row: T) => void
   loading?: boolean
   pageSize?: number
@@ -73,10 +73,10 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
     a.click()
     URL.revokeObjectURL(url)
   }
-  const facetOptions = (f: Facet<T>) =>
+  const facetOptions = (f: Facet<T> & { format?: (v: string | number) => string }) =>
     [...new Set(rows.map(f.accessor).filter((v): v is string | number => v !== null && v !== undefined && v !== ''))]
       .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
-      .map((v) => ({ value: v, label: String(v) }))
+      .map((v) => ({ value: v, label: f.format ? f.format(v) : String(v) }))
 
   return (
     <div className="rounded-xl border border-line bg-surface">
