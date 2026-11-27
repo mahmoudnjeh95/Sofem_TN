@@ -20,7 +20,7 @@ export function DevisDetailPage() {
   const statut = useDevisStatut(id)
   const convert = useConvertDevis(id)
   const del = useDeleteDevis(id)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ text: string; orderId: number } | null>(null)
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
@@ -43,7 +43,7 @@ export function DevisDetailPage() {
   const change = (s: DevisStatut) => run(() => statut.mutateAsync(s))
   const doConvert = () => run(async () => {
     const o = await convert.mutateAsync()
-    setMsg(t(d.statut === 'CONVERTI' ? 'quotes.order' : 'quotes.converted', { numero: o.numero }))
+    setMsg({ text: t(d.statut === 'CONVERTI' ? 'quotes.order' : 'quotes.converted', { numero: o.numero }), orderId: o.id })
   })
 
   return (
@@ -72,7 +72,12 @@ export function DevisDetailPage() {
         <span>{t('quotes.validUntil')} : <span className="num text-fg">{d.date_validite ?? '—'}</span></span>
       </div>
 
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      {msg && (
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-success-bg px-4 py-3 text-success">
+          {msg.text}
+          <Link to={`/sales/orders/${msg.orderId}`} className="font-semibold underline">{t('quotes.openOrderLink')}</Link>
+        </p>
+      )}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       <section className="rounded-xl border border-line bg-surface p-5">

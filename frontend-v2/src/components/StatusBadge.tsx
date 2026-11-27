@@ -12,6 +12,9 @@ const TONES: Record<Tone, string> = {
 const MAP: Record<string, Record<string, Tone>> = {
   devis: { BROUILLON: 'neutral', ENVOYE: 'info', ACCEPTE: 'success', REFUSE: 'danger', EXPIRE: 'warning', CONVERTI: 'success' },
   commande: { CONFIRMEE: 'info', EN_PRODUCTION: 'warning', LIVREE: 'success', FACTUREE: 'success', PAYEE: 'success', ANNULEE: 'danger' },
+  production: { NON_PRODUIT: 'neutral', EN_PRODUCTION: 'warning', PARTIELLEMENT_LIVRE: 'info', LIVRE: 'success', ANNULEE: 'danger' },
+  facturation: { NON_FACTURE: 'neutral', PARTIELLEMENT_FACTURE: 'info', FACTURE: 'success' },
+  paiement: { NON_PAYE: 'neutral', PARTIELLEMENT_PAYE: 'warning', PAYE: 'success', ANNULEE: 'danger' },
   facture: {},
   client: { ACTIF: 'success', INACTIF: 'neutral' },
   bl: {},

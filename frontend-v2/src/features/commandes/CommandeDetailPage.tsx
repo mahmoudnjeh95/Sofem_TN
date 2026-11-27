@@ -1,0 +1,173 @@
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { FileDown, Factory, Trash2 } from 'lucide-react'
+import { useT } from '../../i18n'
+import { PageHeader } from '../../components/PageHeader'
+import { QueryError } from '../../components/QueryState'
+import { StatusBadge } from '../../components/StatusBadge'
+import { ApiError, openDocument } from '../../lib/api'
+import { money } from '../../lib/format'
+import { useCommande, useCommandeStatut, useDeleteCommande, useLaunchProduction } from './commandesApi'
+
+const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+const primary = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
+const th = 'pb-2 font-medium'
+
+function Section({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section aria-label={label} className="mt-4 rounded-xl border border-line bg-surface p-5">
+      <h2 className="mb-3 text-base font-semibold">{label}</h2>
+      {children}
+    </section>
+  )
+}
+
+export function CommandeDetailPage() {
+  const { t, i18n } = useT()
+  const id = Number(useParams().id)
+  const navigate = useNavigate()
+  const { data: c, isLoading, error, refetch } = useCommande(id)
+  const launch = useLaunchProduction(id)
+  const statut = useCommandeStatut(id)
+  const del = useDeleteCommande(id)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
+  const fmt = (n: number | undefined) => money(Number(n) || 0, 'TND', i18n.language)
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn() } catch (e) { setErr((e as Error).message) } }
+
+  if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
+  if (error instanceof ApiError && error.status === 404)
+    return (
+      <div className="mt-12 text-center">
+        <p className="mb-3 font-medium">{t('orders.notFound')}</p>
+        <Link to="/sales/orders" className="text-accent hover:underline">{t('orders.backToList')}</Link>
+      </div>
+    )
+  if (error || !c) return <QueryError error={error} onRetry={() => refetch()} />
+
+  const cancelled = c.statut === 'ANNULEE'
+  const canLaunch = !cancelled && c.ordres_fabrication.length === 0 && c.lignes.length > 0
+  const doLaunch = () => run(async () => {
+    const r = await launch.mutateAsync()
+    setMsg(t('orders.launched', { count: r.count }) + (r.skipped.length ? ` — ${t('orders.skipped', { names: r.skipped.join(', ') })}` : ''))
+  })
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        title={`${t('nav.i.orders')} ${c.numero}`}
+        subtitle={c.client_name}
+        actions={
+          <>
+            {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => openDocument(`/api/commandes-client/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
+          </>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
+        <StatusBadge kind="commande" value={c.statut_global} />
+        <span>{t('orders.production')} <StatusBadge kind="production" value={c.statut_production} /></span>
+        <span>{t('orders.invoicing')} <StatusBadge kind="facturation" value={c.statut_facturation} /></span>
+        <span>{t('orders.payment')} <StatusBadge kind="paiement" value={c.statut_paiement} /></span>
+        {c.devis_id && <Link to={`/sales/quotes/${c.devis_id}`} className="text-accent hover:underline">{t('orders.fromQuote', { numero: c.devis_numero })}</Link>}
+        <span>{t('orders.date')} : <span className="num text-fg">{c.date_commande}</span></span>
+        {c.date_livraison_prevue && <span>{t('orders.delivery')} : <span className="num text-fg">{c.date_livraison_prevue}</span></span>}
+      </div>
+
+      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+
+      <Section label={t('orders.lines')}>
+        <table className="w-full text-left">
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('quotes.designation')}</th><th className={`${th} text-right`}>{t('quotes.qty')}</th><th className={`${th} text-right`}>{t('quotes.unitPrice')}</th><th className={`${th} text-right`}>{t('quotes.lineTotal')}</th></tr></thead>
+          <tbody>
+            {c.lignes.map((l, i) => (
+              <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+          <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(c.montant_ht)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('quotes.fodec')}</dt><dd className="num">{fmt(c.montant_fodec)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('quotes.vat')} ({c.taux_tva} %)</dt><dd className="num">{fmt(c.montant_tva)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('quotes.stamp')}</dt><dd className="num">{fmt(c.timbre)}</dd></div>
+          <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(c.montant_ttc)}</dd></div>
+          {(c.montant_facture ?? 0) > 0 && <div className="flex justify-between text-sm"><dt className="text-muted">{t('orders.invoiced')}</dt><dd className="num">{fmt(c.montant_facture)}</dd></div>}
+          {(c.montant_paye_total ?? 0) > 0 && <div className="flex justify-between text-sm"><dt className="text-muted">{t('orders.paid')}</dt><dd className="num">{fmt(c.montant_paye_total)}</dd></div>}
+        </dl>
+      </Section>
+
+      {c.ordres_fabrication.length > 0 && (
+        <Section label={t('orders.ofs')}>
+          <table className="w-full text-left">
+            <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.of.number')}</th><th className={th}>{t('orders.status')}</th><th className={`${th} text-right`}>{t('orders.of.qty')}</th><th className={`${th} text-right`}>{t('orders.of.delivered')}</th><th className={th}>{t('orders.of.bl')}</th><th className={th}>{t('orders.of.invoice')}</th></tr></thead>
+            <tbody>
+              {c.ordres_fabrication.map((o) => (
+                <tr key={o.id} className="border-t border-line"><td className="num py-2 font-medium">{o.numero}</td><td className="py-2">{o.statut}</td><td className="num py-2 text-right">{o.quantite}</td><td className="num py-2 text-right">{o.quantite_livree ?? 0}</td><td className="num py-2">{o.bl_numero ?? '—'}</td><td className="num py-2">{o.facture_numero ?? '—'}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
+      {c.bons_livraison.length > 0 && (
+        <Section label={t('orders.deliveries')}>
+          <ul className="divide-y divide-line">
+            {c.bons_livraison.map((b) => (
+              <li key={b.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{b.numero}</span><span className="text-muted">{b.date_livraison ?? ''}</span><span className="num">{fmt(b.montant_ttc)}</span><span className="num text-muted">{b.facture_numero ?? '—'}</span></li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {c.restes.length > 0 && (
+        <Section label={t('orders.remaining')}>
+          <table className="w-full text-left">
+            <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.remaining.line')}</th><th className={`${th} text-right`}>{t('orders.remaining.ordered')}</th><th className={`${th} text-right`}>{t('orders.remaining.delivered')}</th><th className={`${th} text-right`}>{t('orders.remaining.planned')}</th><th className={`${th} text-right`}>{t('orders.remaining.left')}</th></tr></thead>
+            <tbody>
+              {c.restes.map((r) => (
+                <tr key={r.id} className="border-t border-line"><td className="py-2">{r.designation}</td><td className="num py-2 text-right">{r.quantite}</td><td className="num py-2 text-right">{r.livre}</td><td className="num py-2 text-right">{r.prevu}</td><td className="num py-2 text-right font-medium">{r.reste}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
+      {c.encaissements.length > 0 && (
+        <Section label={t('orders.payments')}>
+          <ul className="divide-y divide-line">
+            {c.encaissements.map((e) => (
+              <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{e.numero}</span><span className="text-muted">{e.methode} · {e.date_paiement}</span><span className="num">{fmt(e.montant_affecte ?? e.montant)}</span></li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {c.notes && <Section label={t('quotes.notes')}><p>{c.notes}</p></Section>}
+
+      <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+        {asking === null && (
+          <>
+            {!cancelled && <button type="button" onClick={() => setAsking('cancel')} className={btn}>{t('orders.cancel')}</button>}
+            <button type="button" onClick={() => setAsking('delete')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>
+          </>
+        )}
+        {asking === 'cancel' && (
+          <>
+            <p>{t('orders.cancelAsk')}</p>
+            <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await statut.mutateAsync('ANNULEE'); setAsking(null) })}>{t('orders.confirmCancel')}</button>
+            <button type="button" className={btn} onClick={() => setAsking(null)}>{t('common.cancel')}</button>
+          </>
+        )}
+        {asking === 'delete' && (
+          <>
+            <p>{t('orders.deleteAsk')}</p>
+            <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await del.mutateAsync(); navigate('/sales/orders') })}>{t('orders.confirmDelete')}</button>
+            <button type="button" className={btn} onClick={() => setAsking(null)}>{t('common.cancel')}</button>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}

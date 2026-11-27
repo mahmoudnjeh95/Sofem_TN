@@ -1,0 +1,39 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+
+export type CommandeLigne = { id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number }
+export type Commande = {
+  id: number; numero: string; devis_id?: number | null; devis_numero?: string | null; client_id: number | null; client_name?: string
+  date_commande: string; date_livraison_prevue?: string | null; montant_ht: number; montant_fodec: number; taux_tva: number
+  montant_tva: number; timbre: number; montant_ttc: number; statut: string; statut_global: string; statut_production: string
+  statut_facturation: string; statut_paiement: string; montant_facture?: number; montant_paye_total?: number; notes?: string | null
+}
+export type CommandeDetail = Commande & {
+  lignes: CommandeLigne[]
+  ordres_fabrication: { id: number; numero: string; statut: string; quantite: number; quantite_livree?: number; bl_numero?: string | null; bl_statut?: string | null; facture_numero?: string | null; facture_statut?: string | null }[]
+  bons_livraison: { id: number; numero: string; statut: string; date_livraison?: string | null; montant_ttc?: number; facture_numero?: string | null }[]
+  encaissements: { id: number; numero: string; methode?: string; montant: number; date_paiement?: string; statut?: string; montant_affecte?: number }[]
+  restes: { id: number; designation: string; quantite: number; livre: number; prevu: number; reste: number }[]
+}
+export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
+
+export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client') })
+export const useCommande = (id: number) => useQuery({ queryKey: ['commandes', id], queryFn: () => api<CommandeDetail>(`/api/commandes-client/${id}`), enabled: Number.isFinite(id) })
+
+const inv = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ queryKey: ['commandes'] })
+
+export function useLaunchProduction(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<{ created: string[]; skipped: string[]; count: number }>(`/api/commandes-client/${id}/create-ofs`, { method: 'POST', body: {} }),
+    onSuccess: () => inv(qc),
+  })
+}
+export function useCommandeStatut(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (statut: string) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: { statut } }), onSuccess: () => inv(qc) })
+}
+export function useDeleteCommande(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: () => api(`/api/commandes-client/${id}`, { method: 'DELETE' }), onSuccess: () => inv(qc) })
+}

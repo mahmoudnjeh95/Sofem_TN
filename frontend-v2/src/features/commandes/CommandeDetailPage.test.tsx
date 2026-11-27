@@ -1,0 +1,99 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { CMD_DETAIL, CMD_RICH } from './commandesFixtures'
+import { CommandeDetailPage } from './CommandeDetailPage'
+
+const Where = () => <span data-testid="loc">{useLocation().pathname}</span>
+const mount = () => renderWithProviders(<><Routes><Route path="/sales/orders/:id" element={<CommandeDetailPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes><Where /></>, '/sales/orders/40')
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+
+test('shows lines, totals, quote link and the four status dimensions', async () => {
+  mockApi({ 'GET /api/commandes-client/40': CMD_RICH })
+  mount()
+  expect(await screen.findByRole('heading', { name: /CMD-0040/ })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Lignes' })).getByText('Axe transmission Ø120')).toBeInTheDocument()
+  expect(screen.getByTestId('total-ttc').textContent).toMatch(/301[,.]475/)
+  expect(screen.getByRole('link', { name: /DEV-0003/ })).toHaveAttribute('href', '/sales/quotes/3')
+  expect(screen.getByText('En production')).toBeInTheDocument()
+  expect(screen.getByText('Partiellement livré')).toBeInTheDocument()
+  expect(screen.getByText('Partiellement facturé')).toBeInTheDocument()
+  expect(screen.getByText('Partiellement payé')).toBeInTheDocument()
+})
+test('shows production orders, stock deliveries, payments and what is left to deliver', async () => {
+  mockApi({ 'GET /api/commandes-client/40': CMD_RICH })
+  mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.getByText('OF-0007')).toBeInTheDocument()
+  expect(screen.getByText('BL-0010')).toBeInTheDocument()
+  expect(screen.getByText('ENC-0001')).toBeInTheDocument()
+  const left = screen.getByRole('region', { name: 'Reste à livrer' })
+  expect(left).toHaveTextContent('Axe transmission Ø120')
+})
+test('empty traceability sections are not shown', async () => {
+  mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL })
+  mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.queryByRole('region', { name: 'Ordres de fabrication' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Encaissements' })).toBeNull()
+})
+test('production can be launched when no work order exists yet', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'POST /api/commandes-client/40/create-ofs': { created: ['OF-1', 'OF-2'], skipped: [], count: 2 } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Lancer la production' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('2 ordre(s) de fabrication créé(s)')
+  expect(calls.filter((c) => c.method === 'POST').length).toBe(1)
+})
+test('lines skipped by the server (no catalogue item) are called out', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'POST /api/commandes-client/40/create-ofs': { created: ['OF-1'], skipped: ['Prestation sur plan'], count: 1 } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Lancer la production' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Prestation sur plan')
+})
+test('no launch button once work orders exist or when the order is cancelled', async () => {
+  mockApi({ 'GET /api/commandes-client/40': CMD_RICH })
+  const { unmount } = mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.queryByRole('button', { name: 'Lancer la production' })).toBeNull()
+  unmount()
+  mockApi({ 'GET /api/commandes-client/40': { ...CMD_DETAIL, statut: 'ANNULEE', statut_global: 'ANNULEE' } })
+  mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.queryByRole('button', { name: 'Lancer la production' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Annuler la commande' })).toBeNull()
+})
+test('a server refusal to launch is shown', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'POST /api/commandes-client/40/create-ofs': () => fail(400, 'Des ordres de fabrication existent déjà pour cette commande') })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Lancer la production' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('existent déjà')
+})
+test('cancelling needs confirmation and sends ANNULEE', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'PUT /api/commandes-client/40/statut': { ok: true } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Annuler la commande' }))
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await u.click(screen.getByRole('button', { name: 'Confirmer l’annulation' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ statut: 'ANNULEE' }))
+})
+test('deleting needs confirmation and returns to the list', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'DELETE /api/commandes-client/40': { ok: true } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Supprimer la commande' }))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  await u.click(screen.getByRole('button', { name: 'Confirmer la suppression' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/orders'))
+})
+test('a missing order says so with a way back', async () => {
+  mockApi({ 'GET /api/commandes-client/40': () => fail(404, 'Commande introuvable') })
+  mount()
+  expect(await screen.findByText('Commande introuvable')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Retour aux commandes' })).toHaveAttribute('href', '/sales/orders')
+})

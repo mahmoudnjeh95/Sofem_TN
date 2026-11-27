@@ -45,6 +45,7 @@ test('an accepted quote converts to an order and tells the user which one', asyn
   mount()
   await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Commande CMD-0040 créée')
+  expect(screen.getByRole('link', { name: 'Voir la commande' })).toHaveAttribute('href', '/sales/orders/40')
   expect(calls.filter((c) => c.method === 'POST').length).toBe(1)
 })
 test('an already converted quote reopens the existing order instead of creating another', async () => {

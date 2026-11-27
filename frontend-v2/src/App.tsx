@@ -13,9 +13,11 @@ import { DevisListPage } from './features/devis/DevisListPage'
 import { DevisFormPage } from './features/devis/DevisFormPage'
 import { DevisDetailPage } from './features/devis/DevisDetailPage'
 import { ComingSoon } from './pages/ComingSoon'
+import { CommandesListPage } from './features/commandes/CommandesListPage'
+import { CommandeDetailPage } from './features/commandes/CommandeDetailPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -38,6 +40,8 @@ export default function App() {
             <Route path="/sales/quotes/new" element={<DevisFormPage />} />
             <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
             <Route path="/sales/customers" element={<ClientsPage />} />
+            <Route path="/sales/orders" element={<CommandesListPage />} />
+            <Route path="/sales/orders/:id" element={<CommandeDetailPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />
           </Route>
