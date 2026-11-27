@@ -1,0 +1,124 @@
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useT } from '../../i18n'
+import { AutoInput, Field, inputCls } from '../../components/Field'
+import { LineGrid, type GridCol } from '../../components/line-grid'
+import { PageHeader } from '../../components/PageHeader'
+import { SmartSelect, type Option } from '../../components/smart-select'
+import { reduceAuto, type AutoState } from '../../lib/autofill'
+import { isoToday } from '../../lib/dates'
+import { money } from '../../lib/format'
+import { useClients, useProduits } from '../../lib/queries'
+import { useCommandes } from '../commandes/commandesApi'
+import { useCreateBLStock, type BLStockPayload } from './blApi'
+import { headRules, lineRules, type Head, type Line } from './blRules'
+
+const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
+const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 - (l.remise_pct ?? 0) / 100)
+
+export function BLFormPage() {
+  const { t, i18n } = useT()
+  const navigate = useNavigate()
+  const { data: clients = [] } = useClients()
+  const { data: produits = [] } = useProduits()
+  const { data: commandes = [] } = useCommandes()
+  const create = useCreateBLStock()
+  const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
+  const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
+  const [error, setError] = useState('')
+  const h = head.values
+
+  const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, headRules, { clients }))
+  const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>
+    setLines((ls) => ls.map((s, j) => (j === i ? reduceAuto(s, k, v, true, lineRules, { produits }) : s)))
+
+  const clientOptions = useMemo<Option[]>(() => clients.map((c) => ({ value: c.id, label: c.nom, hint: c.ville ?? c.code ?? undefined, keywords: [c.code ?? ''] })), [clients])
+  const orderOptions = useMemo<Option[]>(
+    () => commandes.filter((c) => c.client_id === h.client_id && c.statut_global !== 'ANNULEE' && c.statut !== 'ANNULEE').map((c) => ({ value: c.id, label: c.numero, hint: c.date_commande })),
+    [commandes, h.client_id],
+  )
+  const produitOptions = useMemo<Option[]>(() => produits.map((p) => ({ value: p.id, label: p.nom, hint: p.code ?? undefined, group: p.famille ?? undefined, keywords: [p.code ?? ''] })), [produits])
+  const fmt = (n: number) => money(n, 'TND', i18n.language)
+
+  const gridCols: GridCol<Line>[] = [
+    { id: 'produit_id', header: t('delivery.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, ariaLabel: t('delivery.item'), placeholder: t('delivery.itemPlaceholder'), storageKey: 'bl-item' },
+    { id: 'designation', header: t('delivery.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('delivery.designation') },
+    { id: 'unite', header: t('delivery.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
+    { id: 'quantite', header: t('delivery.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('delivery.qty') },
+    { id: 'prix_unitaire_ht', header: t('delivery.unitPrice'), kind: 'number', align: 'right', width: 'w-40', value: (l) => l.prix_unitaire_ht, ariaLabel: t('delivery.unitPrice') },
+    { id: 'remise_pct', header: t('delivery.discount'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.remise_pct, ariaLabel: t('delivery.discount') },
+    { id: 'total', header: t('delivery.lineTotal'), kind: 'readonly', align: 'right', width: 'w-36', value: (l) => lineHt(l), render: (l) => fmt(lineHt(l)) },
+  ]
+
+  const valid = lines.filter((l) => l.values.produit_id != null && (l.values.quantite ?? 0) > 0)
+  const estimate = valid.reduce((s, l) => s + lineHt(l.values), 0)
+
+  async function save() {
+    setError('')
+    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (valid.length === 0) return setError(t('delivery.needLine'))
+    const body: BLStockPayload = {
+      client_id: h.client_id, commande_id: h.commande_id, date_livraison: h.date_livraison || isoToday(),
+      destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null,
+      lignes: valid.map(({ values: l, touched }) => ({
+        produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
+        // Only a price typed by the user is sent; otherwise the server applies the customer's pricing.
+        ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
+      })),
+    }
+    try {
+      const res = await create.mutateAsync(body)
+      navigate(`/sales/delivery/${res.id}`)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader title={t('delivery.new')} />
+      <div className="mx-auto max-w-5xl space-y-6">
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('delivery.customer')} htmlFor="bl-client">
+              <SmartSelect id="bl-client" options={clientOptions} value={h.client_id} clearable
+                onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null) }} />
+            </Field>
+            <Field label={t('delivery.order')} htmlFor="bl-commande">
+              <SmartSelect id="bl-commande" options={orderOptions} value={h.commande_id} placeholder={t('delivery.orderNone')} clearable disabled={h.client_id == null}
+                onChange={(v) => setH('commande_id', v === null ? null : Number(v))} />
+            </Field>
+            <Field label={t('delivery.recipient')} htmlFor="bl-dest"><AutoInput id="bl-dest" value={h.destinataire} auto={head.auto.has('destinataire')} onChange={(e) => setH('destinataire', e.target.value)} /></Field>
+            <Field label={t('delivery.date')} htmlFor="bl-date"><input id="bl-date" type="date" value={h.date_livraison} onChange={(e) => setH('date_livraison', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('delivery.address')} htmlFor="bl-adresse" className="sm:col-span-2"><AutoInput id="bl-adresse" value={h.adresse} auto={head.auto.has('adresse')} onChange={(e) => setH('adresse', e.target.value)} /></Field>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <h2 className="mb-3 text-base font-semibold">{t('delivery.lines')}</h2>
+          <LineGrid
+            rows={lines.map((l) => l.values)}
+            columns={gridCols}
+            isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
+            addLabel={t('delivery.addLine')}
+            removeLabel={t('delivery.removeLine')}
+            onAdd={() => setLines((ls) => [...ls, newLine()])}
+            onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
+            onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
+          />
+          <p className="mt-3 text-sm text-muted">{t('delivery.priceHint')}</p>
+        </section>
+
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <Field label={t('delivery.notes')} htmlFor="bl-notes"><textarea id="bl-notes" rows={3} value={h.notes} onChange={(e) => setH('notes', e.target.value)} className={inputCls} /></Field>
+        </section>
+        {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
+      </div>
+
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-6 py-3">
+        <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
+        <button type="button" onClick={save} disabled={create.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
+      </div>
+    </div>
+  )
+}

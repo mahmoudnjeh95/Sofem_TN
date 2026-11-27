@@ -97,3 +97,18 @@ test('a missing order says so with a way back', async () => {
   expect(await screen.findByText('Commande introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux commandes' })).toHaveAttribute('href', '/sales/orders')
 })
+
+test('a delivery note can be created from the order and opened', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'POST /api/bl/from-commande/40': { id: 77 } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Créer un BL' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/delivery/77'))
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
+test('a cancelled order cannot create a delivery note', async () => {
+  mockApi({ 'GET /api/commandes-client/40': { ...CMD_DETAIL, statut: 'ANNULEE', statut_global: 'ANNULEE' } })
+  mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.queryByRole('button', { name: 'Créer un BL' })).toBeNull()
+})

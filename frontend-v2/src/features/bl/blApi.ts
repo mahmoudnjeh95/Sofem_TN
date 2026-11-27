@@ -1,0 +1,42 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+
+export type BL = {
+  id: number; numero: string; type_bl: 'STOCK' | 'OF' | string; statut: string; client_id?: number | null; client_nom?: string | null
+  commande_numero?: string | null; of_numero?: string | null; produit_nom?: string | null; quantite?: number | null
+  date_livraison?: string | null; destinataire?: string | null; adresse?: string | null; montant_ht?: number | null
+  montant_ttc?: number | null; facture_numero?: string | null; marge?: number | null
+}
+export type BLLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
+export type BLDetail = BL & { lignes: BLLigne[] }
+
+/** Body of POST /api/bl/stock. `prix_unitaire_ht` is only sent when the user typed it (otherwise the server prices the line). */
+export type BLStockPayload = {
+  client_id: number; commande_id: number | null; date_livraison: string; destinataire: string | null; adresse: string | null; notes: string | null
+  lignes: { produit_id: number; designation: string; quantite: number; remise_pct: number; prix_unitaire_ht?: number }[]
+}
+
+export const useBLList = () => useQuery({ queryKey: ['bl'], queryFn: () => api<BL[]>('/api/bl') })
+export const useBL = (id: number) => useQuery({ queryKey: ['bl', id], queryFn: () => api<BLDetail>(`/api/bl/${id}/detail`), enabled: Number.isFinite(id) })
+
+const refresh = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ['bl'] })
+  qc.invalidateQueries({ queryKey: ['commandes'] })
+}
+
+export function useCreateBLStock() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: BLStockPayload) => api<{ id: number }>('/api/bl/stock', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })
+}
+export function useValiderBL(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (forcer: boolean) => api(`/api/bl/${id}/valider`, { method: 'POST', body: forcer ? { forcer: true } : {} }), onSuccess: () => refresh(qc) })
+}
+export function useAnnulerBL(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (reason: string) => api(`/api/bl/${id}/annuler-stock`, { method: 'POST', body: { reason } }), onSuccess: () => refresh(qc) })
+}
+export function useBLFromCommande() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (commandeId: number) => api<{ id: number }>(`/api/bl/from-commande/${commandeId}`, { method: 'POST', body: {} }), onSuccess: () => refresh(qc) })
+}

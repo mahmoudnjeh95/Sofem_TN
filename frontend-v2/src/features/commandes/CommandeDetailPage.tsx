@@ -7,6 +7,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, openDocument } from '../../lib/api'
 import { money } from '../../lib/format'
+import { useBLFromCommande } from '../bl/blApi'
 import { useCommande, useCommandeStatut, useDeleteCommande, useLaunchProduction } from './commandesApi'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -30,6 +31,7 @@ export function CommandeDetailPage() {
   const launch = useLaunchProduction(id)
   const statut = useCommandeStatut(id)
   const del = useDeleteCommande(id)
+  const makeBL = useBLFromCommande()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
@@ -60,6 +62,7 @@ export function CommandeDetailPage() {
         subtitle={c.client_name}
         actions={
           <>
+            {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => openDocument(`/api/commandes-client/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
           </>

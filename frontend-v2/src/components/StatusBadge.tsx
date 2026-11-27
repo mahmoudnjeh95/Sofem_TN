@@ -17,7 +17,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   paiement: { NON_PAYE: 'neutral', PARTIELLEMENT_PAYE: 'warning', PAYE: 'success', ANNULEE: 'danger' },
   facture: {},
   client: { ACTIF: 'success', INACTIF: 'neutral' },
-  bl: {},
+  bl: { DRAFT: 'neutral', LIVRE: 'success', LIVRE_PARTIEL: 'warning', ANNULE: 'danger' },
 }
 
 /** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */

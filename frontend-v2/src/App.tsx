@@ -15,9 +15,12 @@ import { DevisDetailPage } from './features/devis/DevisDetailPage'
 import { ComingSoon } from './pages/ComingSoon'
 import { CommandesListPage } from './features/commandes/CommandesListPage'
 import { CommandeDetailPage } from './features/commandes/CommandeDetailPage'
+import { BLListPage } from './features/bl/BLListPage'
+import { BLFormPage } from './features/bl/BLFormPage'
+import { BLDetailPage } from './features/bl/BLDetailPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -40,6 +43,9 @@ export default function App() {
             <Route path="/sales/quotes/new" element={<DevisFormPage />} />
             <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
             <Route path="/sales/customers" element={<ClientsPage />} />
+            <Route path="/sales/delivery" element={<BLListPage />} />
+            <Route path="/sales/delivery/new" element={<BLFormPage />} />
+            <Route path="/sales/delivery/:id" element={<BLDetailPage />} />
             <Route path="/sales/orders" element={<CommandesListPage />} />
             <Route path="/sales/orders/:id" element={<CommandeDetailPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
