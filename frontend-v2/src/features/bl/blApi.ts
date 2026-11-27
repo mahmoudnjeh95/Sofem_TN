@@ -40,3 +40,12 @@ export function useBLFromCommande() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (commandeId: number) => api<{ id: number }>(`/api/bl/from-commande/${commandeId}`, { method: 'POST', body: {} }), onSuccess: () => refresh(qc) })
 }
+
+export type LivrerBody = { destinataire: string; adresse: string; date_livraison: string; notes: string | null; quantite_livree: number | null }
+export function useLivrerOF(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: LivrerBody) => api<{ message?: string; nouveau_bl?: { id: number; numero: string; quantite: number } | null }>(`/api/bl/${id}/livrer`, { method: 'POST', body: b }),
+    onSuccess: () => refresh(qc),
+  })
+}

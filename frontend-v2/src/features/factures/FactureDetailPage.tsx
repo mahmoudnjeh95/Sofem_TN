@@ -7,6 +7,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, openDocument } from '../../lib/api'
 import { money } from '../../lib/format'
+import { AvoirDrawer } from './AvoirDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -23,6 +24,7 @@ export function FactureDetailPage() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
+  const [creditOpen, setCreditOpen] = useState(false)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
 
@@ -38,6 +40,7 @@ export function FactureDetailPage() {
 
   const draft = f.statut === 'BROUILLON'
   const canCancel = !draft && f.statut !== 'ANNULEE' && f.statut !== 'PAYEE'
+  const canCredit = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE'].includes(f.statut)
   const collecting = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE'].includes(f.statut)
 
   return (
@@ -48,6 +51,7 @@ export function FactureDetailPage() {
         actions={
           <>
             {draft && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) setMsg(t('invoices.issued')) }}>{t('invoices.issue')}</button>}
+            {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
             <button type="button" className={btn} onClick={() => run(() => openDocument(`/api/factures/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
           </>
         }
@@ -112,6 +116,7 @@ export function FactureDetailPage() {
           )}
         </section>
       )}
+      <AvoirDrawer factureId={id} open={creditOpen} onOpenChange={setCreditOpen} onCreated={(n) => { setErr(''); setMsg(n ? `${t('credit.created')} ${n}` : t('credit.created')) }} />
     </div>
   )
 }

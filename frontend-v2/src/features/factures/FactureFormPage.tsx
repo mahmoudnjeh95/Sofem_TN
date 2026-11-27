@@ -7,7 +7,7 @@ import { SmartSelect, type Option } from '../../components/smart-select'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useSettingsFlat } from '../../lib/queries'
-import { useBLsAFacturer, useCreateFromBLs, useEstimate } from './facturesApi'
+import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate } from './facturesApi'
 
 export function FactureFormPage() {
   const { t, i18n } = useT()
@@ -23,23 +23,38 @@ export function FactureFormPage() {
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const create = useCreateFromBLs()
+  const createOF = useCreateFromOF()
+  const [source, setSource] = useState<'bl' | 'of'>('bl')
+  const [ofId, setOfId] = useState<number | null>(null)
+  const ofs = useEligibleOFs(source === 'of')
+  const selectedOf = (ofs.data ?? []).find((o) => o.id === ofId)
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
   useEffect(() => { setSelected(bls.map((b) => b.id)) }, [clientId, mine.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const est = useEstimate(selected)
 
   const delay = useMemo(() => {
-    const c = clients.find((x) => x.id === clientId)
+    const c = clients.find((x) => x.id === (source === 'bl' ? clientId : selectedOf?.client_id))
     const fallback = Number(settings?.delai_paiement_jours)
     return c?.delai_paiement_jours ?? (Number.isFinite(fallback) ? fallback : 30)
-  }, [clients, clientId, settings])
+  }, [clients, clientId, settings, source, selectedOf])
   const due = dueOverride ?? addDays(dateFacture, delay)
+  const ofOptions = useMemo<Option[]>(() => (ofs.data ?? []).map((o) => ({ value: o.id, label: o.numero, hint: o.client_nom, group: o.client_nom, keywords: [o.client_nom ?? '', o.produit_nom ?? ''] })), [ofs.data])
   const clientOptions = useMemo<Option[]>(() => (all.data?.clients ?? []).map((c) => ({ value: c.client_id, label: c.client_nom, hint: `${c.nb_bl} BL` })), [all.data])
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
   async function save() {
     setError('')
+    if (source === 'of') {
+      if (ofId == null) return setError(t('invoices.needOf'))
+      if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
+      try {
+        const r = await createOF.mutateAsync({ ofId, body: { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null } })
+        navigate(`/sales/invoices/${r.id}`)
+      } catch (e) { setError((e as Error).message) }
+      return
+    }
     if (clientId == null) return setError(t('invoices.needCustomer'))
     if (selected.length === 0) return setError(t('invoices.needBl'))
     if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
@@ -57,17 +72,33 @@ export function FactureFormPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label={t('invoices.pickCustomer')} htmlFor="f-client" className="sm:col-span-3">
-              <SmartSelect id="f-client" options={clientOptions} value={clientId} clearable onChange={(v) => { setClientId(v === null ? null : Number(v)); setDueOverride(null) }} />
-            </Field>
+            <div role="group" className="flex gap-2 sm:col-span-3">
+              {(['bl', 'of'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={source === k} onClick={() => { setSource(k); setError(''); setDueOverride(null) }}
+                  className={`rounded-md border px-3 py-1.5 text-sm font-medium ${source === k ? 'border-accent bg-accent-bg text-accent' : 'border-line text-muted hover:text-fg'}`}>{t(`invoices.source.${k}`)}</button>
+              ))}
+            </div>
+            {source === 'bl' ? (
+              <Field label={t('invoices.pickCustomer')} htmlFor="f-client" className="sm:col-span-3">
+                <SmartSelect id="f-client" options={clientOptions} value={clientId} clearable onChange={(v) => { setClientId(v === null ? null : Number(v)); setDueOverride(null) }} />
+              </Field>
+            ) : (
+              <div className="sm:col-span-3">
+                <Field label={t('invoices.pickOf')} htmlFor="f-of">
+                  <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null) }} />
+                </Field>
+                {selectedOf && <p className="mt-2 text-muted">{t('invoices.ofSummary', { product: selectedOf.produit_nom, qty: selectedOf.quantite })}</p>}
+                {ofs.data && ofs.data.length === 0 && <p className="mt-2 text-muted">{t('invoices.noOf')}</p>}
+              </div>
+            )}
             <Field label={t('invoices.date')} htmlFor="f-date"><input id="f-date" type="date" value={dateFacture} onChange={(e) => setDateFacture(e.target.value)} className={inputCls} /></Field>
             <Field label={t('invoices.due')} htmlFor="f-due">
-              <AutoInput id="f-due" type="date" value={due} auto={dueOverride === null && clientId !== null} title={t('invoices.dueAuto')} onChange={(e) => setDueOverride(e.target.value)} />
+              <AutoInput id="f-due" type="date" value={due} auto={dueOverride === null && (source === 'bl' ? clientId !== null : selectedOf != null)} title={t('invoices.dueAuto')} onChange={(e) => setDueOverride(e.target.value)} />
             </Field>
           </div>
         </section>
 
-        {clientId !== null && (
+        {source === 'bl' && clientId !== null && (
           <section aria-label={t('invoices.toInvoice')} className="rounded-xl border border-line bg-surface p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-semibold">{t('invoices.toInvoice')}</h2>
@@ -93,7 +124,7 @@ export function FactureFormPage() {
           </section>
         )}
 
-        {est.data && selected.length > 0 && (
+        {source === 'bl' && est.data && selected.length > 0 && (
           <section aria-label={t('invoices.estimate')} className="rounded-xl border border-line bg-surface p-5">
             <h2 className="mb-2 text-base font-semibold">{t('invoices.estimate')}</h2>
             <dl className="ml-auto w-full max-w-xs space-y-1">
@@ -113,7 +144,7 @@ export function FactureFormPage() {
       </div>
 
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end border-t border-line bg-surface px-6 py-3">
-        <button type="button" onClick={save} disabled={create.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('invoices.create')}</button>
+        <button type="button" onClick={save} disabled={create.isPending || createOF.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('invoices.create')}</button>
       </div>
     </div>
   )

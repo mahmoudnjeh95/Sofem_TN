@@ -8,3 +8,4 @@ export const BL_LIST = [
   { ...BL_STOCK, produit_nom: 'Axe transmission Ø120', quantite: 2 },
   { ...BL_OF },
 ]
+export const BL_OF_OPEN = { ...BL_OF, statut: 'DRAFT', destinataire: 'Tunisie Câbles', adresse: 'Zone industrielle, Tunis', date_livraison: null }

@@ -117,3 +117,52 @@ test('a customer with nothing to invoice says so', async () => {
   expect(await screen.findByText('Aucun BL livré à facturer pour ce client.')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'BL livrés à facturer' })).queryAllByRole('checkbox')).toHaveLength(0)
 })
+
+const OFS = [
+  { id: 7, numero: 'OF-0007', quantite: 10, client_id: 5, client_nom: 'Delta Mécanique', produit_nom: 'Bague bronze Ø45' },
+  { id: 8, numero: 'OF-0008', quantite: 4, client_id: 6, client_nom: 'Tunisie Câbles', produit_nom: 'Axe Ø120' },
+]
+const ofBase = (extra = {}) => ({ ...base(), 'GET /api/factures/eligible-ofs': OFS, ...extra })
+
+test('a production order can be invoiced instead of delivery notes', async () => {
+  const u = userEvent.setup()
+  mockApi(ofBase())
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  expect(await screen.findByRole('option', { name: /OF-0007/ })).toHaveTextContent('Delta Mécanique')
+  expect(screen.getByRole('option', { name: /OF-0008/ })).toHaveTextContent('Tunisie Câbles')
+})
+test('choosing an order shows what is invoiced and derives the due date from the customer', async () => {
+  const u = userEvent.setup()
+  mockApi(ofBase())
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
+  expect(screen.getByText('Bague bronze Ø45 × 10')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(addDays(isoToday(), 45)))
+})
+test('creates from the order with the exact body and opens the invoice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(ofBase({ 'POST /api/factures/from-of/7': { id: 31 } }))
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
+  await u.type(screen.getByLabelText('Notes'), 'Série A')
+  await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/31'))
+  expect(calls.find((c) => c.path === '/api/factures/from-of/7')!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 45), notes: 'Série A' })
+  expect(calls.some((c) => c.path === '/api/factures/from-bls')).toBe(false)
+})
+test('an order must be chosen, and an empty list is explained', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(ofBase({ 'GET /api/factures/eligible-ofs': [] }))
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  expect(await screen.findByText('Aucun ordre de fabrication terminé à facturer.')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choisissez un ordre de fabrication.')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})

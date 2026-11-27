@@ -7,7 +7,10 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession, openDocument } from '../../lib/api'
 import { money } from '../../lib/format'
-import { useAnnulerBL, useBL, useValiderBL } from './blApi'
+import { Field, inputCls } from '../../components/Field'
+import { parseNumber } from '../../components/line-grid/gridLogic'
+import { isoToday } from '../../lib/dates'
+import { useAnnulerBL, useBL, useLivrerOF, useValiderBL, type BLDetail } from './blApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -106,7 +109,7 @@ export function BLDetailPage() {
         ) : (
           <>
             <p className="font-medium">{b.produit_nom} <span className="num text-muted">× {b.quantite}</span></p>
-            <p className="mt-3 text-sm text-muted">{t('delivery.legacyOf')} <a href="/admin/" className="text-accent hover:underline">{t('soon.legacy')}</a></p>
+            {!['LIVRE', 'LIVRE_PARTIEL', 'ANNULE'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
           </>
         )}
       </section>
@@ -127,6 +130,36 @@ export function BLDetailPage() {
           )}
         </section>
       )}
+    </div>
+  )
+}
+
+function OfDeliveryForm({ b, onDone, onFail }: { b: BLDetail; onDone: (m: string) => void; onFail: (m: string) => void }) {
+  const { t } = useT()
+  const livrer = useLivrerOF(b.id)
+  const [date, setDate] = useState(isoToday())
+  const [dest, setDest] = useState(b.destinataire ?? '')
+  const [adr, setAdr] = useState(b.adresse ?? '')
+  const [notes, setNotes] = useState('')
+  const [qty, setQty] = useState('')
+  async function submit() {
+    if (!dest.trim() || !adr.trim()) return onFail(t('delivery.of.needRecipient'))
+    const q = qty.trim() === '' ? null : parseNumber(qty) ?? null
+    if (q !== null && b.quantite != null && q > Number(b.quantite)) return onFail(t('delivery.of.qtyTooHigh', { max: b.quantite }))
+    try {
+      const r = await livrer.mutateAsync({ destinataire: dest.trim(), adresse: adr.trim(), date_livraison: date || isoToday(), notes: notes.trim() || null, quantite_livree: q })
+      onDone(r.nouveau_bl ? t('delivery.of.partial', { numero: r.nouveau_bl.numero, qty: r.nouveau_bl.quantite }) : t('delivery.of.done'))
+    } catch (e) { onFail((e as Error).message) }
+  }
+  return (
+    <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+      <h3 className="font-semibold sm:col-span-2">{t('delivery.of.title')}</h3>
+      <Field label={t('delivery.recipient')} htmlFor="of-dest"><input id="of-dest" value={dest} onChange={(e) => setDest(e.target.value)} className={inputCls} /></Field>
+      <Field label={t('delivery.date')} htmlFor="of-date"><input id="of-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+      <Field label={t('delivery.address')} htmlFor="of-adr" className="sm:col-span-2"><input id="of-adr" value={adr} onChange={(e) => setAdr(e.target.value)} className={inputCls} /></Field>
+      <Field label={t('delivery.of.qtyDelivered')} htmlFor="of-qty"><input id="of-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} /></Field>
+      <Field label={t('delivery.notes')} htmlFor="of-notes"><input id="of-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
+      <div className="sm:col-span-2"><button type="button" onClick={submit} disabled={livrer.isPending} className={primary}>{t('delivery.of.deliver')}</button></div>
     </div>
   )
 }

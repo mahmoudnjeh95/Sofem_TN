@@ -40,3 +40,26 @@ export function useCreateFromBLs() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: FromBLsBody) => api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })
 }
+
+export type EligibleOF = { id: number; numero: string; quantite: number; client_id?: number | null; client_nom?: string; produit_nom?: string }
+export const useEligibleOFs = (enabled: boolean) =>
+  useQuery({ queryKey: ['eligible-ofs'], queryFn: () => api<EligibleOF[]>('/api/factures/eligible-ofs'), enabled })
+export type FromOFBody = { date_facture: string; date_echeance: string; notes: string | null }
+export function useCreateFromOF() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })
+}
+
+export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; stockable: boolean }
+export type AvoirPrep = { lignes: PrepLigne[]; ttc_max: number; avoirs_ttc_deja: number }
+export type AvoirBody = {
+  facture_id: number; motif: string; date_avoir: string
+  lignes?: { facture_ligne_id: number; quantite: number; action_stock: string; prix_unitaire_ht?: number }[]
+  montant_ht?: number; taux_tva?: number; designation?: string
+}
+export const useAvoirPrep = (factureId: number, enabled: boolean) =>
+  useQuery({ queryKey: ['avoir-prep', factureId], queryFn: () => api<AvoirPrep>(`/api/avoirs/preparation/${factureId}`), enabled, gcTime: 0 })
+export function useCreateAvoir() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: AvoirBody) => api<{ id: number; numero?: string }>('/api/avoirs', { method: 'POST', body: b }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['creances'] }) } })
+}

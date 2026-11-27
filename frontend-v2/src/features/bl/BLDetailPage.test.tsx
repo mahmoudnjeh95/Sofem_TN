@@ -1,8 +1,9 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
+import { isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
-import { BL_OF, BL_STOCK } from './blFixtures'
+import { BL_OF, BL_OF_OPEN, BL_STOCK } from './blFixtures'
 import { BLDetailPage } from './BLDetailPage'
 
 const mount = (id = 10) => renderWithProviders(<Routes><Route path="/sales/delivery/:id" element={<BLDetailPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes>, `/sales/delivery/${id}`)
@@ -65,13 +66,45 @@ test('cancelling needs a reason and sends it', async () => {
   await u.click(screen.getByRole('button', { name: 'Confirmer l’annulation' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'erreur de client' }))
 })
-test('a production delivery note is read-only here and points to the legacy flow', async () => {
+test('a delivered production note shows its summary and no delivery form', async () => {
   mockApi({ 'GET /api/bl/11/detail': BL_OF })
   mount(11)
   expect(await screen.findByRole('heading', { name: /BL-0011/ })).toBeInTheDocument()
   expect(screen.getByText('OF-0007')).toBeInTheDocument()
-  expect(screen.getByText(/BL de production/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Marquer comme livré' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Valider la livraison' })).toBeNull()
+})
+test('an open production note is delivered from a prefilled form with the exact body', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/11/detail': BL_OF_OPEN, 'POST /api/bl/11/livrer': { message: 'BL marqué livré' } })
+  mount(11)
+  expect(await screen.findByLabelText('Destinataire')).toHaveValue('Tunisie Câbles')
+  expect(screen.getByLabelText('Adresse de livraison')).toHaveValue('Zone industrielle, Tunis')
+  await u.click(screen.getByRole('button', { name: 'Marquer comme livré' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('BL marqué livré')
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ destinataire: 'Tunisie Câbles', adresse: 'Zone industrielle, Tunis', date_livraison: isoToday(), notes: null, quantite_livree: null })
+})
+test('a partial quantity is sent and the remainder note is announced', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/11/detail': BL_OF_OPEN, 'POST /api/bl/11/livrer': { message: 'BL partiel', nouveau_bl: { id: 12, numero: 'BL-0012', quantite: 6 } } })
+  mount(11)
+  await u.type(await screen.findByLabelText('Quantité livrée (vide = tout)'), '4')
+  await u.click(screen.getByRole('button', { name: 'Marquer comme livré' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('reliquat créé (BL-0012, 6)')
+  expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ quantite_livree: 4 })
+})
+test('recipient and address are required, a quantity above the note is refused, nothing is posted', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/11/detail': { ...BL_OF_OPEN, destinataire: '', adresse: '' } })
+  mount(11)
+  await u.click(await screen.findByRole('button', { name: 'Marquer comme livré' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Indiquez le destinataire et l’adresse.')
+  await u.type(screen.getByLabelText('Destinataire'), 'X')
+  await u.type(screen.getByLabelText('Adresse de livraison'), 'Y')
+  await u.type(screen.getByLabelText('Quantité livrée (vide = tout)'), '99')
+  await u.click(screen.getByRole('button', { name: 'Marquer comme livré' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('dépasse la quantité du BL (10)')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 test('PDF with prices uses the stock endpoint and an Authorization header', async () => {
   const u = userEvent.setup()
