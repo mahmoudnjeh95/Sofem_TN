@@ -119,5 +119,15 @@
   "dash.activity": "Activité récente",
   "soon.title": "Cette page arrive bientôt",
   "soon.body": "Le module est en cours de reconstruction. L’ancienne version reste disponible.",
-  "soon.legacy": "Ouvrir l’ancienne version"
+  "soon.legacy": "Ouvrir l’ancienne version",
+  "login.title": "Connexion",
+  "login.subtitle": "Saisissez votre code PIN",
+  "login.username": "Identifiant (facultatif)",
+  "login.mfa": "Code d’authentification",
+  "login.submit": "Se connecter",
+  "login.wrongPin": "Code PIN incorrect",
+  "login.retryIn": "Trop de tentatives. Réessayez dans {{s}} s",
+  "login.delete": "Effacer le dernier chiffre",
+  "login.digit": "Chiffre {{n}}",
+  "login.useUsername": "Se connecter avec un identifiant"
 }

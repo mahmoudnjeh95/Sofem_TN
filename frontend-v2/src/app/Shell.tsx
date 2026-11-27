@@ -6,7 +6,7 @@ import { CommandPalette } from './CommandPalette'
 import { allItems } from './nav'
 import { recordRecent } from './useNavState'
 
-export function Shell({ role, userName }: { role: string; userName?: string }) {
+export function Shell({ role, userName, onLogout }: { role: string; userName?: string; onLogout?: () => void }) {
   const [palette, setPalette] = useState(false)
   const { pathname } = useLocation()
 
@@ -30,7 +30,7 @@ export function Shell({ role, userName }: { role: string; userName?: string }) {
     <div className="flex h-full bg-bg text-fg" data-testid="app-root">
       <Sidebar role={role} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar userName={userName} onOpenPalette={() => setPalette(true)} />
+        <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
           <Outlet />
         </main>

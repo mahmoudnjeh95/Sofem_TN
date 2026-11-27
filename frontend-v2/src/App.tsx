@@ -1,6 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ThemeProvider } from './lib/theme'
 import { Shell } from './app/Shell'
+import { AuthProvider, useAuth } from './auth/AuthProvider'
+import { LoginPage } from './auth/LoginPage'
+import { RequireAuth } from './auth/RequireAuth'
 import { allItems } from './app/nav'
 import { Dashboard } from './pages/mock/Dashboard'
 import { DevisForm } from './pages/mock/DevisForm'
@@ -8,19 +11,29 @@ import { ComingSoon } from './pages/ComingSoon'
 
 const BUILT = new Set(['/', '/sales/quotes'])
 
+function AuthedShell() {
+  const { session, signOut } = useAuth()
+  return <Shell role={(session?.role ?? '').toLowerCase()} userName={session?.prenom || session?.nom} onLogout={signOut} />
+}
+
 export default function App() {
   return (
     <ThemeProvider>
+      <AuthProvider>
       <BrowserRouter basename="/app">
         <Routes>
-          <Route element={<Shell role="admin" userName="Sami" />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+          <Route element={<AuthedShell />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/sales/quotes" element={<DevisForm />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />
           </Route>
+          </Route>
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </ThemeProvider>
   )
 }

@@ -1,8 +1,8 @@
-import { Moon, Search, Sun } from 'lucide-react'
+import { LogOut, Moon, Search, Sun } from 'lucide-react'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/theme'
 
-export function Topbar({ userName, onOpenPalette }: { userName?: string; onOpenPalette: () => void }) {
+export function Topbar({ userName, onOpenPalette, onLogout }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void }) {
   const { t, i18n } = useT()
   const { resolved, setTheme } = useTheme()
   const lang = i18n.language
@@ -40,6 +40,9 @@ export function Topbar({ userName, onOpenPalette }: { userName?: string; onOpenP
           {resolved === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
         {userName && <span className="rounded-full bg-accent-bg px-3 py-1 text-sm font-medium text-accent">{userName}</span>}
+        {onLogout && (
+          <button type="button" aria-label={t('common.logout')} title={t('common.logout')} onClick={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg"><LogOut size={16} /></button>
+        )}
       </div>
     </header>
   )

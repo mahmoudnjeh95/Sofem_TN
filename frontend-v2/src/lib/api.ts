@@ -1,0 +1,140 @@
+// API client. Shares localStorage keys (token, role, nom, prenom, operateur_id) with the legacy UI so a
+// login in either UI works in both.
+
+export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null }
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  mfaRequired = false
+  retryAfter?: number
+  body: unknown
+  constructor(message: string, status: number, body: unknown) {
+    super(message)
+    this.status = status
+    this.body = body
+  }
+}
+
+const KEYS = ['token', 'role', 'nom', 'prenom', 'operateur_id'] as const
+
+export function getSession(): Session | null {
+  const token = localStorage.getItem('token')
+  if (!token) return null
+  return {
+    token,
+    role: localStorage.getItem('role') ?? '',
+    nom: localStorage.getItem('nom') ?? '',
+    prenom: localStorage.getItem('prenom') ?? '',
+    operateur_id: localStorage.getItem('operateur_id') || null,
+  }
+}
+export function saveSession(s: Session) {
+  for (const k of KEYS) localStorage.setItem(k, String(s[k] ?? ''))
+}
+export function clearSession() {
+  for (const k of KEYS) localStorage.removeItem(k)
+}
+
+type Listener = () => void
+const listeners = new Set<Listener>()
+/** Subscribe to "session expired" events. Returns an unsubscribe function. */
+export function onUnauthorized(fn: Listener): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+type Opts = {
+  method?: string
+  body?: unknown
+  params?: Record<string, string | number | boolean | null | undefined>
+  /** Wrong credentials are 401 too; skip the session-expired handling. */
+  noAuthRedirect?: boolean
+  signal?: AbortSignal
+}
+
+function messageOf(body: any, fallback: string): string {
+  if (!body || typeof body !== 'object') return fallback
+  if (typeof body.error === 'string' && body.error) return body.error
+  if (typeof body.detail === 'string' && body.detail) return body.detail
+  if (body.detail && typeof body.detail.message === 'string') return body.detail.message
+  if (Array.isArray(body.detail) && body.detail[0]?.msg) return String(body.detail[0].msg)
+  return fallback
+}
+
+function expire() {
+  clearSession()
+  const here = window.location.pathname.replace(/^\/app/, '') + window.location.search
+  if (!here.startsWith('/login')) sessionStorage.setItem('sofem-return-to', here || '/')
+  listeners.forEach((l) => l())
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => null)
+  const e = new ApiError(messageOf(body, `Erreur ${res.status}`), res.status, body)
+  e.code = (body as any)?.code
+  e.mfaRequired = !!(body as any)?.detail?.mfa_required
+  const ra = res.headers.get('Retry-After')
+  if (ra) e.retryAfter = Number(ra)
+  return e
+}
+
+export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+  let url = path
+  if (opts.params) {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(opts.params)) if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+    const s = qs.toString()
+    if (s) url += (url.includes('?') ? '&' : '?') + s
+  }
+  const headers: Record<string, string> = {}
+  const token = localStorage.getItem('token')
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url, {
+    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+  })
+  if (!res.ok) {
+    if (res.status === 401 && !opts.noAuthRedirect) expire()
+    throw await toError(res)
+  }
+  if (res.status === 204) return undefined as T
+  return (await res.json().catch(() => undefined)) as T
+}
+
+export async function login(pin: string, extra: { username?: string; mfaCode?: string } = {}): Promise<Session> {
+  const r = await api<Session & { operateur_id: number | null }>('/api/auth/login', {
+    method: 'POST',
+    noAuthRedirect: true,
+    body: { pin, username: extra.username || null, mfa_code: extra.mfaCode || null },
+  })
+  const s: Session = { token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id }
+  saveSession(s)
+  return s
+}
+
+export function logout() {
+  clearSession()
+  listeners.forEach((l) => l())
+}
+
+/** Open a PDF/CSV from an authenticated endpoint. The token travels in a header, never in the URL. */
+export async function openDocument(url: string, target = '_blank'): Promise<void> {
+  const win = window.open('', target) // opened synchronously so popup blockers allow it
+  win?.document.write('<p style="font-family:sans-serif">…</p>')
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) throw await toError(res)
+    const href = URL.createObjectURL(await res.blob())
+    if (win) win.location.href = href
+    else window.open(href, target)
+    setTimeout(() => URL.revokeObjectURL(href), 120_000)
+  } catch (e) {
+    win?.close()
+    throw e
+  }
+}

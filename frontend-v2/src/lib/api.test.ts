@@ -1,0 +1,94 @@
+import { ApiError, api, login, onUnauthorized, openDocument, getSession, saveSession } from './api'
+
+const err = async (p: Promise<unknown>) => (await p.then(() => { throw new Error('expected rejection') }, (x: unknown) => x)) as ApiError
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+let fetchMock: ReturnType<typeof vi.fn>
+beforeEach(() => {
+  localStorage.clear()
+  fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+test('sends bearer token and JSON body, returns parsed JSON', async () => {
+  localStorage.setItem('token', 'T0K')
+  fetchMock.mockResolvedValue(json(200, { id: 7 }))
+  const r = await api<{ id: number }>('/api/clients', { method: 'POST', body: { nom: 'X' } })
+  expect(r.id).toBe(7)
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('/api/clients')
+  expect(init.headers.Authorization).toBe('Bearer T0K')
+  expect(init.headers['Content-Type']).toBe('application/json')
+  expect(init.body).toBe('{"nom":"X"}')
+})
+test('builds a query string and skips empty params', async () => {
+  fetchMock.mockResolvedValue(json(200, []))
+  await api('/api/devis', { params: { statut: 'envoye', q: '', page: 2 } })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/devis?statut=envoye&page=2')
+})
+test('throws ApiError using the new error body shape', async () => {
+  fetchMock.mockResolvedValue(json(422, { ok: false, error: 'Client requis', detail: 'x', code: 'VALIDATION' }))
+  const e = await err(api('/api/devis', { method: 'POST', body: {} }))
+  expect(e).toBeInstanceOf(ApiError)
+  expect(e.message).toBe('Client requis')
+  expect(e.status).toBe(422)
+  expect(e.code).toBe('VALIDATION')
+})
+test('falls back to string detail, then detail.message', async () => {
+  fetchMock.mockResolvedValueOnce(json(400, { detail: 'Mauvais' }))
+  expect((await err(api('/a'))).message).toBe('Mauvais')
+  fetchMock.mockResolvedValueOnce(json(400, { detail: { message: 'Objet' } }))
+  expect((await err(api('/a'))).message).toBe('Objet')
+})
+test('401 clears the session, remembers the route and notifies', async () => {
+  saveSession({ token: 'T', role: 'ADMIN', nom: 'A', prenom: 'B', operateur_id: '' })
+  const spy = vi.fn()
+  const off = onUnauthorized(spy)
+  window.history.pushState({}, '', '/app/sales/quotes?x=1')
+  fetchMock.mockResolvedValue(json(401, { detail: 'expired' }))
+  await api('/api/devis').catch(() => {})
+  expect(getSession()).toBeNull()
+  expect(sessionStorage.getItem('sofem-return-to')).toBe('/sales/quotes?x=1')
+  expect(spy).toHaveBeenCalledOnce()
+  off()
+})
+test('login does not treat a wrong PIN 401 as an expired session', async () => {
+  const spy = vi.fn()
+  const off = onUnauthorized(spy)
+  fetchMock.mockResolvedValue(json(401, { detail: 'PIN incorrect' }))
+  await login('0000').catch(() => {})
+  expect(spy).not.toHaveBeenCalled()
+  off()
+})
+test('login stores the session on success', async () => {
+  fetchMock.mockResolvedValue(json(200, { token: 'abc', role: 'ADMIN', nom: 'Ben', prenom: 'Sami', operateur_id: null }))
+  const s = await login('1234')
+  expect(s.token).toBe('abc')
+  expect(getSession()?.role).toBe('ADMIN')
+  expect(localStorage.getItem('token')).toBe('abc')
+})
+test('login flags MFA-required errors', async () => {
+  fetchMock.mockResolvedValue(json(401, { detail: { message: 'MFA requise', mfa_required: true, mfa_token: 'm' } }))
+  const e = await err(login('1234'))
+  expect(e).toBeInstanceOf(ApiError)
+  expect(e.mfaRequired).toBe(true)
+  expect(e.message).toBe('MFA requise')
+})
+test('429 exposes Retry-After seconds', async () => {
+  fetchMock.mockResolvedValue(new Response('{"detail":"Trop de tentatives"}', { status: 429, headers: { 'Retry-After': '42' } }))
+  const e = await err(login('1234'))
+  expect(e.retryAfter).toBe(42)
+})
+test('openDocument fetches with the Authorization header and opens a blob, never a token URL', async () => {
+  localStorage.setItem('token', 'T0K')
+  fetchMock.mockResolvedValue(new Response(new Blob(['%PDF']), { status: 200 }))
+  const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
+  const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+  URL.createObjectURL = vi.fn(() => 'blob:xyz')
+  await openDocument('/api/devis/3/pdf')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/devis/3/pdf')
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer T0K')
+  expect(String(fetchMock.mock.calls[0][0])).not.toMatch(/token=/)
+  expect(win.location.href).toBe('blob:xyz')
+  open.mockRestore()
+})

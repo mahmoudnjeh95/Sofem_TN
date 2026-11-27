@@ -119,5 +119,15 @@
   "dash.activity": "Recent activity",
   "soon.title": "This page is coming soon",
   "soon.body": "This module is being rebuilt. The previous version stays available.",
-  "soon.legacy": "Open the previous version"
+  "soon.legacy": "Open the previous version",
+  "login.title": "Sign in",
+  "login.subtitle": "Enter your PIN",
+  "login.username": "Username (optional)",
+  "login.mfa": "Authentication code",
+  "login.submit": "Sign in",
+  "login.wrongPin": "Wrong PIN",
+  "login.retryIn": "Too many attempts. Try again in {{s}} s",
+  "login.delete": "Delete last digit",
+  "login.digit": "Digit {{n}}",
+  "login.useUsername": "Sign in with a username"
 }
