@@ -9,6 +9,9 @@ type Props = {
   value: Value | null
   onChange: (v: Value | null) => void
   id?: string
+  /** Key for remembering recent choices; defaults to id. Use when several instances share one list. */
+  storageKey?: string
+  ariaLabel?: string
   placeholder?: string
   clearable?: boolean
   disabled?: boolean
@@ -36,12 +39,12 @@ const loadRecents = (id?: string): Value[] => {
   }
 }
 
-export function SmartSelect({ options, value, onChange, id, placeholder, clearable, disabled, loading, auto, onCreate, className }: Props) {
+export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabel, placeholder, clearable, disabled, loading, auto, onCreate, className }: Props) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [recents, setRecents] = useState<Value[]>(() => loadRecents(id))
+  const [recents, setRecents] = useState<Value[]>(() => loadRecents(storageKey ?? id))
   const wrap = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const uid = useRef('ss-' + Math.random().toString(36).slice(2, 8)).current
@@ -78,10 +81,11 @@ export function SmartSelect({ options, value, onChange, id, placeholder, clearab
   function choose(row: Row) {
     if (row.kind === 'opt') {
       onChange(row.opt.value)
-      if (id) {
+      const rk = storageKey ?? id
+      if (rk) {
         const next = [row.opt.value, ...recents.filter((v) => v !== row.opt.value)].slice(0, MAX_RECENTS)
         setRecents(next)
-        localStorage.setItem('sofem-recent:' + id, JSON.stringify(next))
+        localStorage.setItem('sofem-recent:' + rk, JSON.stringify(next))
       }
     } else if (row.kind === 'create') onCreate?.(row.query)
     close()
@@ -151,6 +155,7 @@ export function SmartSelect({ options, value, onChange, id, placeholder, clearab
       <div className={`flex items-center rounded-md border bg-surface ${auto ? 'border-accent' : 'border-line'} focus-within:border-accent ${disabled ? 'opacity-70' : ''}`}>
         <input
           id={id}
+          aria-label={ariaLabel}
           role="combobox"
           aria-expanded={open}
           aria-controls={uid + '-list'}

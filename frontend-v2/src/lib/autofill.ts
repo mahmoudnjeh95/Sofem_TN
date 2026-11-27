@@ -71,3 +71,26 @@ export function useLastUsed(key: string): [string | null, (v: string) => void] {
   )
   return [v, set]
 }
+
+export type AutoState<T> = { values: T; touched: Set<keyof T>; auto: Set<keyof T> }
+
+/** Pure reducer: set one field (manual edit or programmatic) and run auto-fill rules. */
+export function reduceAuto<T extends object>(
+  s: AutoState<T>,
+  key: keyof T,
+  value: unknown,
+  manual: boolean,
+  rules: AutoRule<T>[],
+  ctx: unknown,
+): AutoState<T> {
+  const values = { ...s.values, [key]: value } as T
+  const touched = new Set(s.touched)
+  const auto = new Set(s.auto)
+  if (manual) {
+    auto.delete(key)
+    if (isEmpty(value)) touched.delete(key)
+    else touched.add(key)
+  }
+  const r = applyAutofill(values, touched, key, rules, ctx, auto)
+  return { values: r.next, touched, auto: r.auto }
+}

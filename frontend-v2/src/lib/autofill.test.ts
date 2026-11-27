@@ -1,4 +1,4 @@
-import { applyAutofill, type AutoRule } from './autofill'
+import { applyAutofill, reduceAuto, type AutoRule } from './autofill'
 
 type F = { client?: string; terms?: string; tva?: number; due?: string; note?: string }
 const ctx = { days: { '30j': 30 } as Record<string, number> }
@@ -41,4 +41,27 @@ test('does not mutate the input state', () => {
   const state: F = { client: 'ACME' }
   applyAutofill<F>(state, new Set(), 'client', rules, ctx)
   expect(state).toEqual({ client: 'ACME' })
+})
+
+describe('reduceAuto', () => {
+  const start = { values: {} as F, touched: new Set<keyof F>(), auto: new Set<keyof F>() }
+  test('manual edit marks the field touched and not auto', () => {
+    const s = reduceAuto(start, 'terms', 'custom', true, rules, ctx)
+    expect(s.touched.has('terms')).toBe(true)
+    expect(s.auto.has('terms')).toBe(false)
+  })
+  test('auto-filled values are flagged and survive later source clears only if touched', () => {
+    let s = reduceAuto(start, 'client', 'ACME', true, rules, ctx)
+    expect(s.auto.has('tva')).toBe(true)
+    s = reduceAuto(s, 'client', undefined, true, rules, ctx)
+    expect(s.values.tva).toBeUndefined()
+    expect(s.auto.size).toBe(0)
+  })
+  test('manually emptying a field makes it eligible for auto-fill again', () => {
+    let s = reduceAuto(start, 'terms', 'custom', true, rules, ctx)
+    s = reduceAuto(s, 'terms', '', true, rules, ctx)
+    expect(s.touched.has('terms')).toBe(false)
+    s = reduceAuto(s, 'client', 'ACME', true, rules, ctx)
+    expect(s.values.terms).toBe('30j')
+  })
 })
