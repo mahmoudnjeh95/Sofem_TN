@@ -99,6 +99,9 @@
   <div class="nav-group">
     <div class="nav-lbl">Finance</div>
     <div class="nav-item" data-p="comptes-tresorerie">🏦 Comptes &amp; Caisse</div>
+    <div class="nav-item" data-p="charges">🧾 Charges</div>
+    <div class="nav-item" data-p="paie">👥 Paie</div>
+    <div class="nav-item" data-p="cloture">🔒 Clôture mensuelle</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
     <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
   </div>
@@ -765,6 +768,33 @@
     <div class="sec-h"><div class="sec-title">AVOIRS · <span class="ac">RETENUES À LA SOURCE</span> · REMBOURSEMENTS</div></div>
     <div id="cf-panel" style="padding:8px 0"></div>
   </div>
+</div>
+
+<!-- CHARGES -->
+<div class="page" id="page-charges">
+  <div class="ph">
+    <div><div class="ph-title">CHARGES <span>&amp; DÉPENSES</span></div><div class="ph-sub">// SAISIE · APPROBATION · PAIEMENT · PAR CATÉGORIE · RÉCURRENTES</div></div>
+    <button class="btn" onclick="cpNewCharge()">+ Charge</button>
+  </div>
+  <div class="sec mt"><div id="cp-ch-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><div id="cp-ch-body"></div></div>
+</div>
+
+<!-- PAIE -->
+<div class="page" id="page-paie">
+  <div class="ph">
+    <div><div class="ph-title">PAIE <span>&amp; SALAIRES</span></div><div class="ph-sub">// FICHES DU MOIS · EMPLOYÉS · AVANCES</div></div>
+    <button class="btn btn-ghost" onclick="cpLoadPaie()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt"><div id="cp-paie-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><div id="cp-paie-body"></div></div>
+</div>
+
+<!-- CLÔTURE MENSUELLE -->
+<div class="page" id="page-cloture">
+  <div class="ph">
+    <div><div class="ph-title">CLÔTURE <span>MENSUELLE</span></div><div class="ph-sub">// RÉSULTAT DU MOIS · CONTRÔLES · VERROUILLAGE</div></div>
+    <button class="btn btn-ghost" onclick="cpLoadCloture()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt"><div id="cp-cl-body"></div></div>
 </div>
 
 <!-- COMPTES & CAISSE -->
@@ -3835,7 +3865,7 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
-<script src="/admin/js/core.js?v=37"></script>
+<script src="/admin/js/core.js?v=38"></script>
 <script src="/admin/js/pickers.js?v=1"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
@@ -3860,8 +3890,9 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/achats_finance.js?v=2"></script>
-<script src="/admin/js/tresorerie_comptes.js?v=1"></script>
+<script src="/admin/js/achats_finance.js?v=3"></script>
+<script src="/admin/js/tresorerie_comptes.js?v=2"></script>
+<script src="/admin/js/charges_paie.js?v=2"></script>
 <script src="/admin/js/devis.js?v=17"></script>
 <script src="/admin/js/factures.js?v=9"></script>
 <script src="/admin/js/ventes_stock.js?v=2"></script>

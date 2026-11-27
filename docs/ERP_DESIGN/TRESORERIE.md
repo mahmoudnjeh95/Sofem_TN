@@ -53,4 +53,5 @@ The withholding rates, threshold, cash-payment limit and supplier terms of steps
 
 ## Next step
 
-5. Charges: expenses (with approval) and salaries feeding the treasury ledger; month closing.
+5. Charges, paie, clôture — done, see `CHARGES_PAIE_CLOTURE.md` (paid expenses, salary advances and salaries also feed
+   the ledger; approved unpaid expenses and unpaid salaries appear in the échéancier).

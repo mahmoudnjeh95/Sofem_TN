@@ -9,7 +9,8 @@ const _tc = { tab: 'comptes', comptes: [], compte: null, du: null, au: null };
 function _tcEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function _tcN(v) { return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
 function _tcD(v) { return v ? String(v).slice(0, 10) : '—'; }
-const _tcInp = 'style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px"';
+const _tcInpS = (x = '') => `style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px;${x}"`;
+const _tcInp = _tcInpS();
 const _tcTH = (x = '') => `style="padding:6px;text-align:left;color:var(--muted);font-size:9px;${x}"`;
 const _tcTD = (x = '') => `style="padding:6px;${x}"`;
 function _tcChief() { return typeof cfIsChief === 'function' ? cfIsChief() : true; }
@@ -233,7 +234,7 @@ async function _tcArretes() {
         <span>Solde théorique aujourd'hui : <b>${_tcN(c.solde)}</b> TND</span></div>
       <div style="font-size:10px;color:var(--muted);margin-bottom:4px">Billetage (nombre de billets / pièces) — ou saisissez directement le total compté</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${_TC_BILLETS.map(b => `<label style="font-size:10px;display:flex;flex-direction:column;align-items:center">${b} DT
-        <input type="number" min="0" step="1" class="tc-bill" data-v="${b}" oninput="tcBillet(${+c.solde || 0})" ${_tcInp} style="width:64px"></label>`).join('')}</div>
+        <input type="number" min="0" step="1" class="tc-bill" data-v="${b}" oninput="tcBillet(${+c.solde || 0})" ${_tcInpS('width:64px')}></label>`).join('')}</div>
       <div style="display:grid;grid-template-columns:160px 1fr auto;gap:8px;align-items:end;margin-top:8px">
         <div class="fg" style="margin:0"><label>Total compté</label><input id="tc-a-m" type="number" step="0.001" oninput="tcBillet(${+c.solde || 0}, true)" ${_tcInp}></div>
         <div class="fg" style="margin:0"><label>Justification (obligatoire s'il y a un écart)</label><input id="tc-a-j" ${_tcInp}></div>
@@ -280,7 +281,7 @@ async function _tcRappro() {
       <div style="font-size:10px;color:var(--muted);margin-bottom:4px">Importer le relevé de la banque (export CSV/Excel) : colonnes <b>date;libellé;montant</b> (− débit, + crédit) ou <b>date;libellé;débit;crédit</b>.
         Les lignes sont rapprochées automatiquement avec les mouvements de même montant et même sens à ±7 jours ; un relevé déjà importé est ignoré.</div>
       <input type="file" accept=".csv,.txt" onchange="tcImportFile(this, ${cid})" style="font-size:11px">
-      <textarea id="tc-r-csv" rows="3" placeholder="…ou collez les lignes ici" ${_tcInp} style="width:100%;margin-top:6px"></textarea>
+      <textarea id="tc-r-csv" rows="3" placeholder="…ou collez les lignes ici" ${_tcInpS('width:100%;margin-top:6px')}></textarea>
       <button class="btn btn-sm" style="margin-top:4px" onclick="tcImport(${cid}, $('tc-r-csv').value)">⬆ Importer et rapprocher</button></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div><div style="font-size:10px;color:var(--muted);margin-bottom:4px">LIGNES DU RELEVÉ SANS MOUVEMENT (${r.lignes_non_rapprochees.length})</div>

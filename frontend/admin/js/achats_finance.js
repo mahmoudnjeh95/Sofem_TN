@@ -19,7 +19,8 @@ function _afInvalidate() {
   }
 }
 function _afChief() { return typeof cfIsChief === 'function' ? cfIsChief() : true; }
-const _afInp = 'style="width:100%;padding:5px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px"';
+const _afInpS = (x = '') => `style="width:100%;padding:5px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px;${x}"`;
+const _afInp = _afInpS();
 const _afTH = (x = '') => `style="padding:6px;text-align:left;color:var(--muted);font-size:9px;${x}"`;
 const _afTD = (x = '') => `style="padding:6px;${x}"`;
 
@@ -427,7 +428,7 @@ function afAvoirAddLine() {
   const tr = document.createElement('tr');
   tr.style.borderBottom = '1px solid var(--border)';
   tr.innerHTML = `<td ${_afTD()}><select class="af-avl-m" ${_afInp}><option value="">— Désignation libre —</option>${(_af.mats || []).map(m => `<option value="${m.id}">${_afEsc(m.code)} · ${_afEsc(m.nom)}</option>`).join('')}</select>
-      <input type="text" class="af-avl-d" placeholder="Désignation (si libre)" ${_afInp} style="margin-top:3px"></td>
+      <input type="text" class="af-avl-d" placeholder="Désignation (si libre)" ${_afInpS('margin-top:3px')}></td>
     <td ${_afTD()}><input type="number" class="af-avl-q" min="0" step="0.001" ${_afInp}></td>
     <td ${_afTD()}><input type="number" class="af-avl-p" min="0" step="0.001" ${_afInp}></td>
     <td ${_afTD()}><input type="number" class="af-avl-t" min="0" step="0.001" placeholder="défaut" ${_afInp}></td>
@@ -532,7 +533,7 @@ async function afLoadPage() {
       const d = new Date();
       const r = await api(`/api/achats/retenues?year=${_af.rsY || d.getFullYear()}&month=${_af.rsM || d.getMonth() + 1}`);
       h = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:11px">Mois
-          <input type="month" value="${_af.rsY || d.getFullYear()}-${String(_af.rsM || d.getMonth() + 1).padStart(2, '0')}" onchange="const [y,m]=this.value.split('-');_af.rsY=+y;_af.rsM=+m;afLoadPage()" ${_afInp} style="width:160px">
+          <input type="month" value="${_af.rsY || d.getFullYear()}-${String(_af.rsM || d.getMonth() + 1).padStart(2, '0')}" onchange="const [y,m]=this.value.split('-');_af.rsY=+y;_af.rsM=+m;afLoadPage()" ${_afInpS('width:160px')}>
           <b>Total à déclarer : ${_afN(r.total)} TND</b></div>` +
         tbl(`<th ${_afTH()}>CERTIFICAT</th><th ${_afTH()}>DATE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>MF</th><th ${_afTH()}>FACTURE</th><th ${_afTH('text-align:right')}>BASE</th><th ${_afTH()}>TAUX</th><th ${_afTH('text-align:right')}>RETENUE</th><th ${_afTH()}></th>`,
           r.retenues.map(x => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace")}>${x.numero_certificat}</td><td ${_afTD()}>${_afD(x.date_paiement)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td>
@@ -691,8 +692,8 @@ async function afOpenDP(id) {
     <tbody>${d.lignes.map(l => `<tr style="border-bottom:1px solid var(--border)"><td ${_afTD()}>${_afEsc(l.description)}</td><td ${_afTD()}>${_afQ(l.quantite)} ${_afEsc(l.unite || '')}</td>
       ${fs.map(f => { const o = l.offres[String(f.fournisseur_id)]; const best = +l.meilleur_fournisseur_id === +f.fournisseur_id;
         return `<td ${_afTD(`text-align:center;${best ? 'background:rgba(34,197,94,.12)' : ''}`)}>${open
-          ? `<input type="number" class="af-of" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="0.001" value="${o ? +o.prix_unitaire : ''}" placeholder="P.U." ${_afInp} style="width:90px">
-             <input type="number" class="af-of-d" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="1" value="${o && o.delai_jours != null ? o.delai_jours : ''}" placeholder="délai j" ${_afInp} style="width:70px;margin-top:2px">`
+          ? `<input type="number" class="af-of" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="0.001" value="${o ? +o.prix_unitaire : ''}" placeholder="P.U." ${_afInpS('width:90px')}>
+             <input type="number" class="af-of-d" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="1" value="${o && o.delai_jours != null ? o.delai_jours : ''}" placeholder="délai j" ${_afInpS('width:70px;margin-top:2px')}>`
           : (o ? `${_afN(o.prix_unitaire)}${o.delai_jours != null ? `<div style="font-size:9px;color:var(--muted)">${o.delai_jours} j</div>` : ''}` : '—')}</td>`; }).join('')}
       <td ${_afTD('color:var(--muted)')}>${l.dernier_prix_min != null ? _afN(l.dernier_prix_min) : '—'}</td>
       ${open ? `<td ${_afTD()}><select class="af-ch" data-l="${l.id}" ${_afInp}><option value="">— meilleur —</option>${fs.map(f => `<option value="${f.fournisseur_id}">${_afEsc(f.nom)}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}

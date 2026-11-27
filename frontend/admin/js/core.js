@@ -249,11 +249,11 @@ const RBAC_CONFIG = {
   // 'analytics-*' is a wildcard handled by isPageVisibleForRole().
   CHEF_ATELIER: {
     label: 'Chef Atelier',
-    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'planning', 'machines', 'maintenance', 'bl', 'inventory', 'warehouses', 'atp', 'mrp', 'materials']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'planning', 'machines', 'maintenance', 'bl', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'charges']
   },
   WAREHOUSE_MANAGER: {
     label: 'Chef Magasin',
-    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl', 'demandes-prix']
+    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl', 'demandes-prix', 'charges']
   },
   QUALITY_MANAGER: {
     label: 'Chef Qualité',
@@ -261,7 +261,7 @@ const RBAC_CONFIG = {
   },
   FINANCE: {
     label: 'Finance',
-    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'comptes-tresorerie', 'fa', 'reglements-fournisseurs', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
+    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'comptes-tresorerie', 'charges', 'paie', 'cloture', 'fa', 'reglements-fournisseurs', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
   },
   OPERATOR: {
     label: 'Opérateur',
@@ -270,7 +270,7 @@ const RBAC_CONFIG = {
   ,
   SUPERVISOR: {
     label: 'Superviseur',
-    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'bl', 'inventory', 'materials', 'qualite', 'nc', 'approvals']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'bl', 'inventory', 'materials', 'qualite', 'nc', 'approvals', 'charges']
   }
 };
 
