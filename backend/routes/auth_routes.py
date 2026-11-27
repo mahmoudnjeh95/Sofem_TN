@@ -18,7 +18,8 @@ from auth import (
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
     create_signed_state, verify_signed_state,
 )
-from rate_limit import client_ip, check_login_allowed, record_login_failure, reset_login_failures
+from rate_limit import (client_ip, check_login_allowed, record_login_failure,
+                        reset_login_failures, global_delay_seconds)
 from models import PINLogin, UserCreate, UserUpdate
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
@@ -34,6 +35,10 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
     ip = client_ip(request)
     username_in = (data.username or "").strip() or None
     check_login_allowed(ip, username_in)
+    _delay = global_delay_seconds()      # slows a distributed attack; never rejects valid users
+    if _delay:
+        import time as _t
+        _t.sleep(_delay)
 
     if username_in:
         users = q(db, "SELECT * FROM users WHERE actif=TRUE AND LOWER(username)=%s", (username_in.lower(),))

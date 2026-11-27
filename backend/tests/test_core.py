@@ -34,8 +34,28 @@ def test_login_rate_limit_locks_after_failures():
         rl.check_login_allowed("1.2.3.4")
     assert e.value.status_code == 429
     rl.check_login_allowed("5.6.7.8")          # other IPs unaffected
-    rl.reset_login_failures("1.2.3.4")
-    rl.check_login_allowed("1.2.3.4")
+
+
+def test_global_failures_never_block_valid_users_only_slow_them():
+    import rate_limit as rl
+    rl._failures.clear()
+    for i in range(rl.GLOBAL_SLOWDOWN_AFTER + 5):          # many different IPs, none over its own limit
+        rl.record_login_failure(f"10.0.{i // 250}.{i % 250}")
+    rl.check_login_allowed("203.0.113.9")                  # a fresh IP is NOT rejected
+    assert rl.global_delay_seconds() > 0                   # ...but logins are slowed down
+
+
+def test_successful_login_does_not_reset_ip_counter():
+    import rate_limit as rl
+    rl._failures.clear()
+    for _ in range(rl.LIMITS["ip"] - 1):
+        rl.record_login_failure("9.9.9.9", "attacker")
+    rl.reset_login_failures("9.9.9.9", "attacker")         # attacker logs into their OWN account
+    assert len(rl._failures["ip:9.9.9.9"]) == rl.LIMITS["ip"] - 2   # only ONE failure forgiven
+    assert "user:attacker" not in rl._failures                       # that account's counter cleared
+    rl.record_login_failure("9.9.9.9"); rl.record_login_failure("9.9.9.9")
+    with pytest.raises(HTTPException):
+        rl.check_login_allowed("9.9.9.9")                  # still locked despite the "reset"
 
 
 PUBLIC = {("POST", "/login"), ("GET", "/sso/config"), ("GET", "/sso/login"),
