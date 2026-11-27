@@ -286,5 +286,6 @@
   "status.paiement.PARTIELLEMENT_PAYE": "Partly paid",
   "status.paiement.PAYE": "Paid",
   "status.paiement.ANNULEE": "Cancelled",
-  "dash.sample": "Sample data: the real dashboard is coming soon. These figures do not reflect your business."
+  "dash.sample": "Sample data: the real dashboard is coming soon. These figures do not reflect your business.",
+  "quotes.unit": "Unit"
 }

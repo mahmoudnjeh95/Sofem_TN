@@ -86,3 +86,19 @@ test('selected option is remembered as recent for next open', async () => {
   await u.click(screen.getByRole('combobox'))
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Gamma')
 })
+
+test('cell variant renders its list outside clipping containers so grids cannot cut it off', async () => {
+  const u = userEvent.setup()
+  const onChange = vi.fn()
+  render(
+    <div style={{ overflow: 'hidden', height: 20 }}>
+      <SmartSelect variant="cell" ariaLabel="x" options={options} value={null} onChange={onChange} />
+    </div>,
+  )
+  await u.click(screen.getByRole('combobox'))
+  const list = screen.getByRole('listbox')
+  expect(list.closest('[style*="overflow"]')).toBeNull()
+  expect(list).toHaveStyle({ position: 'fixed' })
+  await u.click(screen.getByRole('option', { name: 'Beta' }))
+  expect(onChange).toHaveBeenCalledWith(2)
+})

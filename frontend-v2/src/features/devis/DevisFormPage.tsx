@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
+import { LineGrid, type GridCol } from '../../components/line-grid'
 import { SmartSelect, type Option } from '../../components/smart-select'
 import { reduceAuto, type AutoState } from '../../lib/autofill'
 import { addDays, isoToday } from '../../lib/dates'
@@ -14,7 +14,6 @@ import { useCreateDevis, type DevisPayload } from './devisApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
 
 const PROSPECT = 'prospect'
-const num = (v: string) => (v === '' ? undefined : Number(v))
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1 }, touched: new Set(), auto: new Set() })
 
 function initialHead(): AutoState<Head> {
@@ -55,6 +54,15 @@ export function DevisFormPage() {
   const validLines = lines.map((l) => l.values).filter((l) => l.designation.trim() !== '')
   const totals = computeTotals(validLines.reduce((s, l) => s + (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), 0), rates)
   const fmt = (n: number) => money(n, 'TND', i18n.language)
+
+  const gridCols: GridCol<Line>[] = [
+    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item' },
+    { id: 'designation', header: t('quotes.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('quotes.designation') },
+    { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
+    { id: 'quantite', header: t('quotes.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('quotes.qty') },
+    { id: 'prix_unitaire_ht', header: t('quotes.unitPrice'), kind: 'number', align: 'right', width: 'w-40', value: (l) => l.prix_unitaire_ht, ariaLabel: t('quotes.unitPrice') },
+    { id: 'total', header: t('quotes.lineTotal'), kind: 'readonly', align: 'right', width: 'w-40', value: (l) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), render: (l) => fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)) },
+  ]
 
   async function save() {
     setError('')
@@ -106,34 +114,16 @@ export function DevisFormPage() {
 
         <section className="rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-3 text-base font-semibold">{t('quotes.lines')}</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-y-2 text-left">
-              <colgroup><col className="w-64" /><col /><col className="w-28" /><col className="w-44" /><col className="w-36" /><col className="w-10" /></colgroup>
-              <thead>
-                <tr className="text-sm text-muted">
-                  <th className="pr-2 font-medium">{t('quotes.item')}</th><th className="pr-2 font-medium">{t('quotes.designation')}</th>
-                  <th className="pr-2 font-medium">{t('quotes.qty')}</th><th className="pr-2 font-medium">{t('quotes.unitPrice')}</th>
-                  <th className="text-right font-medium">{t('quotes.lineTotal')}</th><th />
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map(({ values: l, auto }, i) => (
-                  <tr key={i} className="align-top">
-                    <td className="pr-2"><SmartSelect ariaLabel={t('quotes.item')} storageKey="devis-item" options={produitOptions} value={l.produit_id} onChange={(v) => setL(i, 'produit_id', v === null ? null : Number(v))} placeholder={t('quotes.itemPlaceholder')} clearable /></td>
-                    <td className="pr-2"><AutoInput aria-label={t('quotes.designation')} value={l.designation} auto={auto.has('designation')} onChange={(e) => setL(i, 'designation', e.target.value)} /></td>
-                    <td className="pr-2">
-                      <input aria-label={t('quotes.qty')} type="number" min={0} step="any" value={l.quantite ?? ''} onChange={(e) => setL(i, 'quantite', num(e.target.value))} className={`${inputCls} num`} />
-                      {l.unite && <span className="mt-1 block text-xs text-muted">{l.unite}</span>}
-                    </td>
-                    <td className="pr-2"><AutoInput aria-label={t('quotes.unitPrice')} type="number" min={0} step="any" value={l.prix_unitaire_ht ?? ''} auto={auto.has('prix_unitaire_ht')} onChange={(e) => setL(i, 'prix_unitaire_ht', num(e.target.value))} className="num" /></td>
-                    <td className="num whitespace-nowrap pt-2 text-right font-medium">{fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0))}</td>
-                    <td className="pt-1 pl-2"><button type="button" aria-label={t('quotes.removeLine')} onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))} className="rounded p-2 text-muted hover:bg-danger-bg hover:text-danger"><Trash2 size={16} /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button type="button" onClick={() => setLines((ls) => [...ls, newLine()])} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{t('quotes.addLine')}</button>
+          <LineGrid
+            rows={lines.map((l) => l.values)}
+            columns={gridCols}
+            isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
+            addLabel={t('quotes.addLine')}
+            removeLabel={t('quotes.removeLine')}
+            onAdd={() => setLines((ls) => [...ls, newLine()])}
+            onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
+            onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
+          />
           <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')}</p>
         </section>
 
