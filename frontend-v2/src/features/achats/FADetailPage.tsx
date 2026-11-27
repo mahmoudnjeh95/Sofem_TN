@@ -1,0 +1,53 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { FileDown } from 'lucide-react'
+import { useT } from '../../i18n'
+import { PageHeader } from '../../components/PageHeader'
+import { QueryError } from '../../components/QueryState'
+import { StatusBadge } from '../../components/StatusBadge'
+import { ApiError, openDocument } from '../../lib/api'
+import { money } from '../../lib/format'
+import { useFA } from './achatsApi'
+
+const th = 'pb-2 font-medium'
+
+export function FADetailPage() {
+  const { t, i18n } = useT()
+  const id = Number(useParams().id)
+  const { data: f, isLoading, error, refetch } = useFA(id)
+  const [err, setErr] = useState('')
+  const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
+  if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
+  if (error instanceof ApiError && error.status === 404) return <div className="mt-12 text-center"><p className="mb-3 font-medium">{t('pinv.notFound')}</p><Link to="/purchasing/invoices" className="text-accent hover:underline">{t('pinv.backToList')}</Link></div>
+  if (error || !f) return <QueryError error={error} onRetry={() => refetch()} />
+  const reste = Number(f.montant_ttc) - Number(f.montant_paye ?? 0)
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader title={`${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}`} subtitle={f.fournisseur}
+        actions={<button type="button" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent" onClick={async () => { setErr(''); try { await openDocument(`/api/achats/fa/${id}/pdf`) } catch (e) { setErr((e as Error).message) } }}><FileDown size={16} aria-hidden />{t('pinv.pdf')}</button>} />
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
+        <StatusBadge kind="fa" value={f.statut} />
+        {f.numero_fournisseur && <span>{t('pinv.supplierNumber')} : <span className="num text-fg">{f.numero_fournisseur}</span></span>}
+        <span>{t('pinv.date')} : <span className="num text-fg">{f.date_facture}</span></span>
+        {f.date_echeance && <span>{t('pinv.due')} : <span className="num text-fg">{f.date_echeance}</span></span>}
+        {f.bc_numero && <span>{t('po.number')} : <span className="num text-fg">{f.bc_numero}</span></span>}
+      </div>
+      {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+      <section aria-label={t('pinv.lines')} className="rounded-xl border border-line bg-surface p-5">
+        <table className="w-full text-left">
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('pinv.description')}</th><th className={`${th} text-right`}>{t('pinv.qty')}</th><th className={`${th} text-right`}>{t('pinv.unitPrice')}</th><th className={`${th} text-right`}>{t('pinv.vatRate')}</th><th className={`${th} text-right`}>{t('pinv.lineTotal')}</th></tr></thead>
+          <tbody>{(f.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_snapshot)}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant)}</td></tr>)}</tbody>
+        </table>
+        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+          <div className="flex justify-between"><dt className="text-muted">{t('pinv.ht')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('pinv.vat')}</dt><dd className="num">{fmt(f.montant_tva)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('pinv.stamp')}</dt><dd className="num">{fmt(f.timbre)}</dd></div>
+          <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('pinv.ttc')}</dt><dd data-testid="total-ttc" className="num">{fmt(f.montant_ttc)}</dd></div>
+          <div className="flex justify-between text-sm"><dt className="text-muted">{t('pinv.paid')}</dt><dd className="num">{fmt(f.montant_paye)}</dd></div>
+          <div className="flex justify-between font-semibold"><dt>{t('pinv.remaining')}</dt><dd data-testid="remaining" className="num">{fmt(reste)}</dd></div>
+        </dl>
+      </section>
+      {reste > 0.001 && f.statut !== 'ANNULEE' && <p className="mt-4 text-sm text-muted">{t('pinv.payHint')}</p>}
+    </div>
+  )
+}

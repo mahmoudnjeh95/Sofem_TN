@@ -35,3 +35,19 @@ export function useCancelBR(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/br/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
 }
+
+export type FA = { id: number; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null }
+export type FALigne = { id?: number; description: string; quantite: number; unite?: string | null; prix_unitaire_snapshot?: number | null; montant?: number | null; taux_tva?: number | null; montant_tva?: number | null }
+export type FADetail = FA & { lignes?: FALigne[] }
+export type BRAFacturer = { id: number; numero: string; date_reception?: string; bc_numero?: string; fournisseur_id: number; fournisseur_nom?: string; montant_ht: number }
+export type FAFromBRsBody = { br_ids: number[]; numero_fournisseur?: string; date_facture: string; date_echeance: string; montant_papier?: number; taux_tva: number; notes: string | null }
+export const useFAList = () => useQuery({ queryKey: ['fa'], queryFn: () => api<FA[]>('/api/achats/fa') })
+export const useFA = (id: number) => useQuery({ queryKey: ['fa', id], queryFn: () => api<FADetail>(`/api/achats/fa/${id}`), enabled: Number.isFinite(id) })
+export const useBRsAFacturer = () => useQuery({ queryKey: ['br-a-facturer'], queryFn: () => api<{ brs: BRAFacturer[]; litiges: { id: number; numero: string; litige_motif?: string; fournisseur_id: number }[] }>('/api/achats/br-a-facturer') })
+export function useCreateFAFromBRs() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: FAFromBRsBody) => api<{ id: number; numero: string; ecart_papier?: number | null }>('/api/achats/fa/from-brs', { method: 'POST', body: b }),
+    onSuccess: () => { for (const k of ['fa', 'br-a-facturer', 'br', 'supplier-balance']) qc.invalidateQueries({ queryKey: [k] }) },
+  })
+}
