@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
@@ -10,7 +10,7 @@ import { money } from '../../lib/format'
 import { Field, inputCls } from '../../components/Field'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { isoToday } from '../../lib/dates'
-import { useAnnulerBL, useBL, useLivrerOF, useValiderBL, type BLDetail } from './blApi'
+import { useAnnulerBL, useBL, useLivrerOF, useStockDisponible, useValiderBL, type BLDetail, type BLLigne, type LigneLivree, type StockDisponible } from './blApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -27,6 +27,8 @@ export function BLDetailPage() {
   const [creditBlocked, setCreditBlocked] = useState(false)
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
+  const [picker, setPicker] = useState(false)
+  const [pendingLignes, setPendingLignes] = useState<LigneLivree[] | undefined>(undefined)
   const role = getSession()?.role ?? ''
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn() } catch (e) { setErr((e as Error).message); return false } return true }
@@ -46,10 +48,11 @@ export function BLDetailPage() {
   const canCancel = stock && b.statut !== 'ANNULE' && ['ADMIN', 'MANAGER', 'FINANCE'].includes(role)
   const pdf = (prices: boolean) => openDocument(`/api/bl/${id}/${stock ? 'pdf-stock' : 'pdf'}?avec_prix=${prices ? 1 : 0}`)
 
-  const deliver = async (force: boolean) => {
+  const deliver = async (force: boolean, lignes?: LigneLivree[]) => {
     setCreditBlocked(false)
-    const ok = await run(() => valider.mutateAsync(force))
-    if (ok) setMsg(t('delivery.validated'))
+    setPendingLignes(lignes)
+    const ok = await run(() => valider.mutateAsync({ forcer: force, lignes }))
+    if (ok) { setMsg(t('delivery.validated')); setPicker(false) }
     else setCreditBlocked(true)
   }
   const cancel = async () => {
@@ -64,6 +67,8 @@ export function BLDetailPage() {
         subtitle={b.client_nom ?? undefined}
         actions={
           <>
+            {stock && b.statut === 'DRAFT' && <Link to={`/sales/delivery/${id}/edit`} className={btn}>{t('delivery.editBtn')}</Link>}
+            {stock && b.statut === 'DRAFT' && <button type="button" className={btn} onClick={() => setPicker((o) => !o)}>{t('delivery.detailed')}</button>}
             {stock && b.statut === 'DRAFT' && <button type="button" className={primary} onClick={() => deliver(false)}>{t('delivery.validate')}</button>}
             <button type="button" className={btn} onClick={() => run(() => pdf(false))}><FileDown size={16} aria-hidden />{t('delivery.pdf')}</button>
             <button type="button" className={btn} onClick={() => run(() => pdf(true))}>{t('delivery.pdfPrices')}</button>
@@ -84,10 +89,12 @@ export function BLDetailPage() {
         <div role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">
           <p>{err}</p>
           {creditBlocked && canForce && /plafond/i.test(err) && (
-            <button type="button" onClick={() => deliver(true)} className="mt-2 rounded-md border border-danger px-3 py-1.5 font-medium">{t('delivery.force')}</button>
+            <button type="button" onClick={() => deliver(true, pendingLignes)} className="mt-2 rounded-md border border-danger px-3 py-1.5 font-medium">{t('delivery.force')}</button>
           )}
         </div>
       )}
+
+      {picker && stock && b.statut === 'DRAFT' && <LotPicker lignes={b.lignes} onSubmit={(l) => deliver(false, l)} onFail={(m) => { setMsg(''); setErr(m) }} />}
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <p className="mb-3 text-sm text-muted">{[b.destinataire, b.adresse].filter(Boolean).join(' — ')}</p>
@@ -161,5 +168,77 @@ function OfDeliveryForm({ b, onDone, onFail }: { b: BLDetail; onDone: (m: string
       <Field label={t('delivery.notes')} htmlFor="of-notes"><input id="of-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
       <div className="sm:col-span-2"><button type="button" onClick={submit} disabled={livrer.isPending} className={primary}>{t('delivery.of.deliver')}</button></div>
     </div>
+  )
+}
+
+function LineLots({ l, qty, setQty, picks, setPicks, onData }: { l: BLLigne; qty: string; setQty: (v: string) => void; picks: Record<string, string>; setPicks: (p: Record<string, string>) => void; onData: (d: StockDisponible) => void }) {
+  const { t } = useT()
+  const q = useStockDisponible(l.produit_id)
+  useEffect(() => { if (q.data) onData(q.data) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="font-medium">{l.designation}</p>
+        <Field label={t('delivery.lots.deliver')} htmlFor={`lq-${l.id}`} className="w-32"><input id={`lq-${l.id}`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} /></Field>
+      </div>
+      {q.data && !q.data.stocke && <p className="mt-2 text-sm text-warning">{t('delivery.lots.noStock')}</p>}
+      {q.data?.stocke && q.data.lots.length === 0 && <p className="mt-2 text-sm text-muted">{t('delivery.lots.none')}</p>}
+      {q.data?.stocke && q.data.lots.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {q.data.lots.map((lot) => {
+            const key = lot.lot_numero ?? ''
+            const name = lot.lot_numero ?? t('delivery.lots.noLot')
+            return (
+              <li key={key} className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="num w-28 font-medium">{name}</span>
+                <span className="text-muted">{t('delivery.lots.available', { qty: lot.quantite })}</span>
+                {lot.date_expiration && <span className="text-muted">{t('delivery.lots.expires', { date: lot.date_expiration })}</span>}
+                <input aria-label={t('delivery.lots.take', { lot: name })} inputMode="decimal" value={picks[key] ?? ''} onChange={(e) => setPicks({ ...picks, [key]: e.target.value })} className={`${inputCls} num ml-auto w-28`} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function LotPicker({ lignes, onSubmit, onFail }: { lignes: BLLigne[]; onSubmit: (l: LigneLivree[]) => void; onFail: (m: string) => void }) {
+  const { t } = useT()
+  const [qty, setQty] = useState<Record<number, string>>(() => Object.fromEntries(lignes.map((l) => [l.id, String(l.quantite)])))
+  const [picks, setPicks] = useState<Record<number, Record<string, string>>>({})
+  const data = useRef<Record<number, StockDisponible>>({})
+
+  function submit() {
+    const out: LigneLivree[] = []
+    for (const l of lignes) {
+      const livre = parseNumber(qty[l.id] ?? '') ?? Number(l.quantite)
+      if (livre < 0) return onFail(t('delivery.lots.negative', { name: l.designation }))
+      const chosen = Object.entries(picks[l.id] ?? {}).map(([k, v]) => ({ key: k, q: parseNumber(v) ?? 0 })).filter((x) => x.q > 0)
+      const entry: LigneLivree = { id: l.id, quantite_livree: livre }
+      if (chosen.length > 0) {
+        const sum = Math.round(chosen.reduce((s, x) => s + x.q, 0) * 1000) / 1000
+        if (Math.abs(sum - livre) > 0.001) return onFail(t('delivery.lots.mismatch', { name: l.designation, sum, qty: livre }))
+        for (const c of chosen) {
+          const lot = data.current[l.id]?.lots.find((x) => (x.lot_numero ?? '') === c.key)
+          if (lot && c.q > Number(lot.quantite) + 0.0001) return onFail(t('delivery.lots.over', { name: l.designation, lot: lot.lot_numero ?? t('delivery.lots.noLot'), max: lot.quantite }))
+        }
+        entry.lots = chosen.map((c) => ({ lot_numero: c.key === '' ? null : c.key, quantite: c.q }))
+      }
+      out.push(entry)
+    }
+    onSubmit(out)
+  }
+
+  return (
+    <section className="mb-4 rounded-xl border border-line bg-surface p-5">
+      <ul className="divide-y divide-line">
+        {lignes.map((l) => (
+          <LineLots key={l.id} l={l} qty={qty[l.id] ?? ''} setQty={(v) => setQty((s) => ({ ...s, [l.id]: v }))} picks={picks[l.id] ?? {}} setPicks={(p) => setPicks((s) => ({ ...s, [l.id]: p }))} onData={(d) => { data.current[l.id] = d }} />
+        ))}
+      </ul>
+      <p className="mt-3 text-sm text-muted">{t('delivery.lots.fefo')}</p>
+      <button type="button" onClick={submit} className={`${primary} mt-3`}>{t('delivery.lots.confirm')}</button>
+    </section>
   )
 }

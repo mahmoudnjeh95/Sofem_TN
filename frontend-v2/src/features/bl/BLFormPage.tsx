@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
@@ -10,7 +10,7 @@ import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits } from '../../lib/queries'
 import { useCommandes } from '../commandes/commandesApi'
-import { useCreateBLStock, type BLStockPayload } from './blApi'
+import { useBL, useCreateBLStock, useUpdateBLLignes, type BLStockPayload } from './blApi'
 import { headRules, lineRules, type Head, type Line } from './blRules'
 
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
@@ -23,10 +23,26 @@ export function BLFormPage() {
   const { data: produits = [] } = useProduits()
   const { data: commandes = [] } = useCommandes()
   const create = useCreateBLStock()
+  const editId = useParams().id ? Number(useParams().id) : null
+  const detail = useBL(editId ?? NaN)
+  const update = useUpdateBLLignes(editId ?? 0)
+  const hydrated = useRef(false)
   const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const h = head.values
+
+  useEffect(() => {
+    const d = detail.data
+    if (!editId || !d || hydrated.current || d.statut !== 'DRAFT') return
+    hydrated.current = true
+    setHead({ values: { client_id: d.client_id ?? null, commande_id: null, date_livraison: d.date_livraison ?? isoToday(), destinataire: d.destinataire ?? '', adresse: d.adresse ?? '', notes: '' }, touched: new Set(), auto: new Set() })
+    // Existing lines keep their server-computed price: mark it as "typed" so it is sent back unchanged.
+    setLines(d.lignes.map((l) => ({
+      values: { produit_id: l.produit_id ?? null, designation: l.designation, unite: l.unite ?? undefined, quantite: Number(l.quantite), prix_unitaire_ht: l.prix_unitaire_ht == null ? undefined : Number(l.prix_unitaire_ht), remise_pct: Number(l.remise_pct ?? 0) },
+      touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(),
+    })))
+  }, [detail.data, editId])
 
   const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, headRules, { clients }))
   const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>
@@ -57,14 +73,22 @@ export function BLFormPage() {
     setError('')
     if (h.client_id == null) return setError(t('delivery.needCustomer'))
     if (valid.length === 0) return setError(t('delivery.needLine'))
+    const lignesBody = valid.map(({ values: l, touched }) => ({
+      produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
+      // Only a price typed by the user is sent; otherwise the server applies the customer's pricing.
+      ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
+    }))
+    if (editId) {
+      try {
+        await update.mutateAsync({ date_livraison: h.date_livraison || isoToday(), destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null, lignes: lignesBody })
+        navigate(`/sales/delivery/${editId}`)
+      } catch (e) { setError((e as Error).message) }
+      return
+    }
     const body: BLStockPayload = {
       client_id: h.client_id, commande_id: h.commande_id, date_livraison: h.date_livraison || isoToday(),
       destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null,
-      lignes: valid.map(({ values: l, touched }) => ({
-        produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
-        // Only a price typed by the user is sent; otherwise the server applies the customer's pricing.
-        ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
-      })),
+      lignes: lignesBody,
     }
     try {
       const res = await create.mutateAsync(body)
@@ -74,18 +98,27 @@ export function BLFormPage() {
     }
   }
 
+  if (editId && detail.isLoading) return <p className="text-muted">{t('delivery.loading')}</p>
+  if (editId && detail.data && detail.data.statut !== 'DRAFT')
+    return (
+      <div className="mt-12 text-center">
+        <p className="mb-3 font-medium">{t('delivery.draftOnly')}</p>
+        <Link to={`/sales/delivery/${editId}`} className="text-accent hover:underline">{t('delivery.backToList')}</Link>
+      </div>
+    )
+
   return (
     <div>
-      <PageHeader title={t('delivery.new')} />
+      <PageHeader title={editId ? t('delivery.edit') : t('delivery.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('delivery.customer')} htmlFor="bl-client">
-              <SmartSelect id="bl-client" options={clientOptions} value={h.client_id} clearable
+              <SmartSelect id="bl-client" options={clientOptions} value={h.client_id} clearable disabled={editId != null}
                 onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null) }} />
             </Field>
             <Field label={t('delivery.order')} htmlFor="bl-commande">
-              <SmartSelect id="bl-commande" options={orderOptions} value={h.commande_id} placeholder={t('delivery.orderNone')} clearable disabled={h.client_id == null}
+              <SmartSelect id="bl-commande" options={orderOptions} value={h.commande_id} placeholder={t('delivery.orderNone')} clearable disabled={h.client_id == null || editId != null}
                 onChange={(v) => setH('commande_id', v === null ? null : Number(v))} />
             </Field>
             <Field label={t('delivery.recipient')} htmlFor="bl-dest"><AutoInput id="bl-dest" value={h.destinataire} auto={head.auto.has('destinataire')} onChange={(e) => setH('destinataire', e.target.value)} /></Field>
@@ -117,7 +150,7 @@ export function BLFormPage() {
 
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-6 py-3">
         <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
-        <button type="button" onClick={save} disabled={create.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
+        <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ export type BL = {
   date_livraison?: string | null; destinataire?: string | null; adresse?: string | null; montant_ht?: number | null
   montant_ttc?: number | null; facture_numero?: string | null; marge?: number | null
 }
-export type BLLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
+export type BLLigne = { id: number; produit_id?: number | null; remise_pct?: number | null; unite?: string | null; designation: string; quantite: number; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
 export type BLDetail = BL & { lignes: BLLigne[] }
 
 /** Body of POST /api/bl/stock. `prix_unitaire_ht` is only sent when the user typed it (otherwise the server prices the line). */
@@ -30,7 +30,10 @@ export function useCreateBLStock() {
 }
 export function useValiderBL(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (forcer: boolean) => api(`/api/bl/${id}/valider`, { method: 'POST', body: forcer ? { forcer: true } : {} }), onSuccess: () => refresh(qc) })
+  return useMutation({
+    mutationFn: ({ forcer, lignes }: { forcer: boolean; lignes?: LigneLivree[] }) => api(`/api/bl/${id}/valider`, { method: 'POST', body: { ...(forcer ? { forcer: true } : {}), ...(lignes ? { lignes } : {}) } }),
+    onSuccess: () => refresh(qc),
+  })
 }
 export function useAnnulerBL(id: number) {
   const qc = useQueryClient()
@@ -49,3 +52,15 @@ export function useLivrerOF(id: number) {
     onSuccess: () => refresh(qc),
   })
 }
+
+export type BLEditBody = { date_livraison: string; destinataire: string | null; adresse: string | null; notes: string | null; lignes: BLStockPayload['lignes'] }
+export function useUpdateBLLignes(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: BLEditBody) => api(`/api/bl/${id}/lignes`, { method: 'PUT', body: b }), onSuccess: () => refresh(qc) })
+}
+
+export type LigneLivree = { id: number; quantite_livree: number; lots?: { lot_numero: string | null; quantite: number }[] }
+export type StockLot = { lot_numero: string | null; quantite: number; unit_cost?: number; date_expiration?: string | null }
+export type StockDisponible = { stocke: boolean; disponible: number; lots: StockLot[] }
+export const useStockDisponible = (produitId: number | null | undefined) =>
+  useQuery({ queryKey: ['stock-disponible', produitId], enabled: produitId != null, queryFn: () => api<StockDisponible>('/api/bl/stock/disponible', { params: { produit_id: produitId } }) })

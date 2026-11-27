@@ -34,6 +34,8 @@ type Props<L> = {
   removeLabel: string
   /** No adding or removing rows (e.g. allocating a payment over a fixed list of invoices). */
   fixedRows?: boolean
+  /** Tailwind min-width class for the table (default fits full-page grids; use a smaller one inside drawers). */
+  minWidth?: string
 }
 
 const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placeholder:text-placeholder'
@@ -43,7 +45,7 @@ const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placehold
  * Enter / arrows move between rows, Ctrl+Delete removes a row, and blocks pasted from Excel fill cells
  * right and down (adding rows as needed).
  */
-export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, addLabel, removeLabel, fixedRows }: Props<L>) {
+export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
   const table = useRef<HTMLTableElement>(null)
   const pending = useRef<{ r: number; col: string } | null>(null)
   const editable = columns.filter((c) => c.kind !== 'readonly')
@@ -122,7 +124,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
   return (
     <div>
       <div className="overflow-x-auto rounded-md border border-line">
-        <table ref={table} onKeyDown={onKeyDown} onPaste={onPaste} className="w-full min-w-[820px] table-fixed border-collapse text-left">
+        <table ref={table} onKeyDown={onKeyDown} onPaste={onPaste} className={`w-full ${minWidth} table-fixed border-collapse text-left`}>
           <colgroup>
             <col className="w-14" />
             {columns.map((c) => <col key={c.id} className={c.width} />)}

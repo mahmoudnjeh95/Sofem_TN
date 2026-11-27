@@ -127,7 +127,7 @@ function PaymentForm({ clientId, factures, onDone, onBack, fmt }: { clientId: nu
       <section>
         <h3 className="mb-2 font-semibold">{t('receivables.allocation')}</h3>
         <LineGrid
-          fixedRows rows={factures} columns={cols} addLabel="" removeLabel="" onAdd={() => {}} onRemove={() => {}}
+          fixedRows minWidth="min-w-[480px]" rows={factures} columns={cols} addLabel="" removeLabel="" onAdd={() => {}} onRemove={() => {}}
           isAuto={(i, c) => c === 'affecte' && locked[factures[i].id] === undefined && total > 0}
           onCell={(i, _c, v) => setLocked((l) => { const next = { ...l }; next[factures[i].id] = v === undefined || v === null || v === '' ? 0 : Number(v); return next })}
         />

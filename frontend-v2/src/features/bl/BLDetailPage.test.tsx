@@ -125,3 +125,83 @@ test('a missing note says so with a way back', async () => {
   expect(await screen.findByText('Bon de livraison introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux bons de livraison' })).toHaveAttribute('href', '/sales/delivery')
 })
+
+test('a draft stock note links to the line editor, a delivered one does not', async () => {
+  mockApi({ 'GET /api/bl/10/detail': BL_STOCK })
+  const { unmount } = mount()
+  expect(await screen.findByRole('link', { name: 'Modifier les lignes' })).toHaveAttribute('href', '/sales/delivery/10/edit')
+  unmount()
+  mockApi({ 'GET /api/bl/10/detail': { ...BL_STOCK, statut: 'LIVRE' } })
+  mount()
+  await screen.findByRole('heading', { name: /BL-0010/ })
+  expect(screen.queryByRole('link', { name: 'Modifier les lignes' })).toBeNull()
+})
+
+const LOTS = { materiau_id: 3, stocke: true, disponible: 10, lots: [{ lot_numero: 'L1', quantite: 1.5, unit_cost: 9, date_expiration: '2027-01-31' }, { lot_numero: 'L2', quantite: 8.5, unit_cost: 10, date_expiration: '2027-06-30' }] }
+async function openPicker(extra: Record<string, unknown> = {}) {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/stock/disponible': LOTS, 'POST /api/bl/10/valider': { ok: true }, ...extra })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Choisir les quantités et les lots' }))
+  await screen.findByText('Disponible : 1.5')
+  return { u, calls }
+}
+
+test('the lot panel lists each line’s available lots with expiry and the FEFO default', async () => {
+  const { calls } = await openPicker()
+  expect(screen.getByText('Disponible : 8.5')).toBeInTheDocument()
+  expect(screen.getByText('expire le 2027-01-31')).toBeInTheDocument()
+  expect(screen.getByLabelText('Quantité livrée')).toHaveValue('2')
+  expect(screen.getByText(/lots les plus proches de l’expiration/)).toBeInTheDocument()
+  expect(calls.find((c) => c.path === '/api/bl/stock/disponible')!.url).toContain('produit_id=1')
+})
+test('chosen lots are sent with the delivered quantity', async () => {
+  const { u, calls } = await openPicker()
+  await u.type(screen.getByLabelText('Quantité prélevée dans le lot L1'), '1')
+  await u.type(screen.getByLabelText('Quantité prélevée dans le lot L2'), '1')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Livraison validée')
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ lignes: [{ id: 1, quantite_livree: 2, lots: [{ lot_numero: 'L1', quantite: 1 }, { lot_numero: 'L2', quantite: 1 }] }] })
+})
+test('a partial delivery with no lot choice leaves lots to the server', async () => {
+  const { u, calls } = await openPicker()
+  const q = screen.getByLabelText('Quantité livrée')
+  await u.clear(q)
+  await u.type(q, '1')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ lignes: [{ id: 1, quantite_livree: 1 }] })
+})
+test('lots that do not add up to the delivered quantity are refused', async () => {
+  const { u, calls } = await openPicker()
+  await u.type(screen.getByLabelText('Quantité prélevée dans le lot L1'), '1')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('les lots choisis (1) ne couvrent pas la quantité livrée (2)')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+test('taking more than a lot holds is refused', async () => {
+  const { u, calls } = await openPicker()
+  await u.type(screen.getByLabelText('Quantité prélevée dans le lot L1'), '2')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('le lot L1 n’a que 1.5 de disponible')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+test('a line with no stock item is flagged', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/stock/disponible': { stocke: false, disponible: 0, lots: [] } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Choisir les quantités et les lots' }))
+  expect(await screen.findByText('Pas d’article de stock lié à cette ligne.')).toBeInTheDocument()
+})
+test('the credit-limit refusal and force option also work from the lot panel', async () => {
+  let n = 0
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/stock/disponible': LOTS, 'POST /api/bl/10/valider': () => (++n === 1 ? fail(409, 'Plafond de crédit dépassé') : { ok: true }) })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Choisir les quantités et les lots' }))
+  await screen.findByText('Disponible : 1.5')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  await u.click(await screen.findByRole('button', { name: 'Livrer malgré le plafond de crédit' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+  expect(calls.filter((c) => c.method === 'POST')[1].body).toEqual({ forcer: true, lignes: [{ id: 1, quantite_livree: 2 }] })
+})

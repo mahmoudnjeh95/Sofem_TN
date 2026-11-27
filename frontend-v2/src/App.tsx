@@ -50,6 +50,7 @@ export default function App() {
             <Route path="/sales/customers" element={<ClientsPage />} />
             <Route path="/sales/delivery" element={<BLListPage />} />
             <Route path="/sales/delivery/new" element={<BLFormPage />} />
+            <Route path="/sales/delivery/:id/edit" element={<BLFormPage />} />
             <Route path="/sales/delivery/:id" element={<BLDetailPage />} />
             <Route path="/sales/invoices" element={<FacturesListPage />} />
             <Route path="/sales/invoices/new" element={<FactureFormPage />} />

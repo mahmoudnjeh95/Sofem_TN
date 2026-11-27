@@ -113,3 +113,46 @@ test('the server message is shown when saving fails', async () => {
   await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('n’est pas celui de la commande')
 })
+
+import { BL_STOCK } from './blFixtures'
+const mountEdit = (id = 10) => renderWithProviders(<><Routes><Route path="/sales/delivery/:id/edit" element={<BLFormPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes><Where /></>, `/sales/delivery/${id}/edit`)
+const editBase = { ...base, 'GET /api/bl/10/detail': BL_STOCK }
+
+test('edit mode loads the draft: customer is fixed, lines and address are prefilled', async () => {
+  mockApi(editBase)
+  mountEdit()
+  expect(await screen.findByLabelText('Désignation')).toHaveValue('Axe transmission Ø120')
+  expect(screen.getByRole('heading', { name: 'Modifier le bon de livraison' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Client')).toBeDisabled()
+  expect(screen.getByLabelText('Adresse de livraison')).toHaveValue('Route de Gabès')
+  expect(within(screen.getAllByRole('row')[1]).getByLabelText('Qté')).toHaveValue(2)
+})
+test('saving sends a PUT with the full replacement lines (prices kept) and opens the note', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...editBase, 'PUT /api/bl/10/lignes': { ok: true } })
+  mountEdit()
+  const qty = await screen.findByLabelText('Qté')
+  await u.clear(qty)
+  await u.type(qty, '5')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/delivery/10'))
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({
+    date_livraison: '2026-11-20', destinataire: 'Delta Mécanique', adresse: 'Route de Gabès', notes: null,
+    lignes: [{ produit_id: 1, designation: 'Axe transmission Ø120', quantite: 5, remise_pct: 0, prix_unitaire_ht: 125 }],
+  })
+})
+test('only a draft can be edited', async () => {
+  const calls = mockApi({ ...base, 'GET /api/bl/10/detail': { ...BL_STOCK, statut: 'LIVRE' } })
+  mountEdit()
+  expect(await screen.findByText('Seul un BL brouillon peut être modifié.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Enregistrer le brouillon' })).toBeNull()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+})
+test('a server refusal on save is shown', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...editBase, 'PUT /api/bl/10/lignes': () => fail(409, 'Seul un BL brouillon peut être modifié') })
+  mountEdit()
+  await screen.findByLabelText('Qté')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('brouillon')
+})

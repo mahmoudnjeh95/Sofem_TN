@@ -154,3 +154,9 @@ test('fixed rows: no add or remove controls, Enter at the last row does not crea
   await u.keyboard('{Control>}{Delete}{/Control}')
   expect(screen.getAllByRole('row')).toHaveLength(3)
 })
+
+test('the table minimum width can be lowered for narrow containers such as drawers', () => {
+  render(<LineGrid rows={[blank()]} columns={cols} addLabel="a" removeLabel="r" minWidth="min-w-[480px]" onAdd={() => {}} onRemove={() => {}} onCell={() => {}} />)
+  expect(screen.getByRole('table').className).toContain('min-w-[480px]')
+  expect(screen.getByRole('table').className).not.toContain('min-w-[820px]')
+})
