@@ -10,6 +10,7 @@ services:
     
     buildCommand: |
       pip install -r backend/requirements.txt
+      cd frontend-v2 && npm ci && npm run build
     
     startCommand: |
       cd backend && \

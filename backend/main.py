@@ -1379,3 +1379,7 @@ if admin_pages.exists():
 images_dir = FRONTEND_DIR / "images"
 if images_dir.exists():
     app.mount("/images", StaticFiles(directory=str(images_dir)), name="images")
+
+# New React frontend (frontend-v2 builds to frontend/app) — served at /app with SPA fallback
+from spa import register_spa
+register_spa(app, FRONTEND_DIR / "app")

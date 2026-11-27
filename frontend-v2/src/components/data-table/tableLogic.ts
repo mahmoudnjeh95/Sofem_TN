@@ -39,11 +39,16 @@ export function applyFacets<T>(rows: T[], facets: Facet<T>[], selected: Record<s
   return rows.filter((r) => facets.every((f) => isNil(selected[f.id]) || f.accessor(r) === selected[f.id]))
 }
 
+// A string a spreadsheet could execute as a formula: starts (after optional whitespace/control
+// characters) with = + - @, or starts with a tab / carriage return.
+const FORMULA = /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r]/
+
 const cell = (v: unknown): string => {
   if (isNil(v)) return ''
   let s = String(v)
-  if (/^[=+\-@]/.test(s) && typeof v === 'string') s = "'" + s // spreadsheet formula injection
-  return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  const defused = typeof v === 'string' && FORMULA.test(s)
+  if (defused) s = "'" + s // the apostrophe makes Excel/Sheets treat the cell as text
+  return defused || /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 /** Excel-FR friendly CSV: semicolon separated, UTF-8 BOM. */

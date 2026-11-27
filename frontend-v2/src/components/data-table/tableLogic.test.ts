@@ -49,4 +49,16 @@ describe('toCsv', () => {
   test('neutralises spreadsheet formulas', () => {
     expect(toCsv([{ ...rows[0], name: '=SUM(A1)' }], cols)).toContain("'=SUM(A1)")
   })
+  test.each([['tab', '\t=1+1'], ['carriage return', '\r=1+1'], ['leading space', '  =HYPERLINK("x")'], ['plus', '+1'], ['at', '@SUM(1)'], ['minus', '-2+3']])(
+    'neutralises formulas hidden behind %s',
+    (_n, evil) => {
+      const csv = toCsv([{ ...rows[0], name: evil }], cols)
+      const first = csv.slice(csv.indexOf('\r\n', 1) + 2) // body line (header has no CR inside)
+      // the first field must start with an apostrophe (inside quotes when it holds special characters)
+      expect(first.replace(/^"/, '')).toMatch(/^'/)
+    },
+  )
+  test('keeps real numbers untouched', () => {
+    expect(toCsv([{ ...rows[0], amount: -5 }], cols)).toContain(';-5;')
+  })
 })
