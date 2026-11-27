@@ -1,0 +1,73 @@
+import { useCallback, useState } from 'react'
+
+export type AutoRule<T> = {
+  source: keyof T
+  /** Values to fill when the source has a value. */
+  fills: (srcValue: unknown, ctx: any) => Partial<T>
+  /** Fields reset when the source is emptied (only if they were auto-filled and not touched). */
+  clears?: (keyof T)[]
+}
+
+const isEmpty = (v: unknown) => v === undefined || v === null || v === ''
+
+/**
+ * Apply auto-fill rules after `changed` was edited.
+ * - fields in `touched` (user-edited) are never overwritten or cleared
+ * - emptying a source clears only fields in `prevAuto`
+ * - filled fields trigger their own rules (chains), cycle-safe
+ * Returns a new state and the updated set of auto-filled fields.
+ */
+export function applyAutofill<T extends object>(
+  state: T,
+  touched: Set<keyof T>,
+  changed: keyof T,
+  rules: AutoRule<T>[],
+  ctx: unknown,
+  prevAuto: Set<keyof T> = new Set(),
+): { next: T; auto: Set<keyof T> } {
+  const next: any = { ...state }
+  const auto = new Set(prevAuto)
+  const queue: (keyof T)[] = [changed]
+  const visited = new Set<keyof T>()
+
+  while (queue.length) {
+    const field = queue.shift()!
+    if (visited.has(field)) continue
+    visited.add(field)
+    const value = next[field]
+    for (const rule of rules.filter((r) => r.source === field)) {
+      if (isEmpty(value)) {
+        for (const k of rule.clears ?? []) {
+          if (auto.has(k) && !touched.has(k)) {
+            next[k] = undefined
+            auto.delete(k)
+            queue.push(k)
+          }
+        }
+      } else {
+        for (const [k, v] of Object.entries(rule.fills(value, ctx)) as [keyof T, unknown][]) {
+          if (touched.has(k)) continue
+          next[k] = v
+          auto.add(k)
+          queue.push(k)
+        }
+      }
+    }
+  }
+  return { next, auto }
+}
+
+const KEY = (k: string) => 'sofem-last:' + k
+
+/** Remember the last value a user chose for a field (e.g. default warehouse). */
+export function useLastUsed(key: string): [string | null, (v: string) => void] {
+  const [v, setV] = useState<string | null>(() => localStorage.getItem(KEY(key)))
+  const set = useCallback(
+    (val: string) => {
+      localStorage.setItem(KEY(key), val)
+      setV(val)
+    },
+    [key],
+  )
+  return [v, set]
+}

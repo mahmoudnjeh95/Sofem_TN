@@ -57,3 +57,4 @@ backend/temp/
 # frontend v2
 frontend/app/
 frontend-v2/node_modules
+!frontend-v2/src/lib/
