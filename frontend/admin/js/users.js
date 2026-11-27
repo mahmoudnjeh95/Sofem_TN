@@ -6,7 +6,7 @@ function _initUsersDT() {
   const ROLE_CLS = { ADMIN:'b-admin', MANAGER:'b-manager', OPERATOR:'b-operator', SUPERVISOR:'b-supervisor' };
   _usersDT = new DataTable('users-dt', {
     columns: [
-      { key: 'nom',    label: 'Nom',    sortable: true, render: u => `<span style="font-weight:500">${u.nom}</span>` },
+      { key: 'nom',    label: 'Nom',    sortable: true, render: u => `<span style="font-weight:500">${escapeHtml(u.nom)}</span>` },
       { key: 'prenom', label: 'Prénom', sortable: true },
       {
         key: 'role', label: 'Rôle', sortable: true,
@@ -22,7 +22,7 @@ function _initUsersDT() {
       },
       {
         key: 'mfa_enabled', label: t('col.mfa'), width: '80px',
-        render: u => u.mfa_enabled
+        render: u => escapeHtml(u.mfa_enabled)
           ? '<span class="badge b-completed">MFA ON</span>'
           : '<span class="badge b-draft">MFA OFF</span>'
       },
@@ -40,7 +40,7 @@ function _initUsersDT() {
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--orange)"
             onclick="deactivateUser(${u.id})" title="Désactiver">${u.actif ? '⏸ Désactiver' : '▶ Activer'}</button>
           <button class="btn btn-sm btn-ghost" style="padding:4px 8px;font-size:11px;color:var(--red)"
-            onclick="deleteUser(${u.id}, '${u.nom} ${u.prenom}')" title="Supprimer définitivement">🗑</button>
+            onclick="deleteUser(${u.id}, '${escapeJs(u.nom)} ${escapeJs(u.prenom)}')" title="Supprimer définitivement">🗑</button>
         </div>`
       },
     ],
@@ -89,7 +89,7 @@ async function loadRoles(selectedRole = null) {
     const opts = sorted.map(([k,v]) => {
       const icon = ROLE_ICONS[k] ? `${ROLE_ICONS[k]} ` : '';
       const label = v.label ? v.label : k;
-      return `<option value="${k}" ${k===selectedRole? 'selected' : ''}>${icon}${k} - ${label}</option>`;
+      return `<option value="${escapeHtml(k)}" ${k===selectedRole? 'selected' : ''}>${escapeHtml(icon)}${escapeHtml(k)} - ${escapeHtml(label)}</option>`;
     }).join('');
     const editSel = $('edit-usr-role');
     const createSel = $('usr-role');
@@ -114,8 +114,8 @@ async function editUserModal(userId) {
     let optypeCheckboxes = (optypes||[]).map(op => `
       <label style="display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;font-size:11px;background:var(--bg);border-radius:4px;margin-bottom:4px;border:1px solid var(--border)">
         <input type="checkbox" value="${op.id}" ${user_ops.includes(op.id) ? 'checked' : ''} class="edit-optype-cb" style="cursor:pointer">
-        <strong>${op.nom}</strong>
-        ${op.description ? `<span style="color:var(--muted);font-size:10px">(${op.description})</span>` : ''}
+        <strong>${escapeHtml(op.nom)}</strong>
+        ${op.description ? `<span style="color:var(--muted);font-size:10px">(${escapeHtml(op.description)})</span>` : ''}
       </label>
     `).join('');
     
@@ -125,12 +125,12 @@ async function editUserModal(userId) {
         
         <div style="margin-bottom:12px">
           <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Nom</label>
-          <input type="text" id="edit-usr-nom" value="${user.nom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
+          <input type="text" id="edit-usr-nom" value="${escapeHtml(user.nom)}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
         </div>
         
         <div style="margin-bottom:12px">
           <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">Prénom</label>
-          <input type="text" id="edit-usr-prenom" value="${user.prenom}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
+          <input type="text" id="edit-usr-prenom" value="${escapeHtml(user.prenom)}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
         </div>
         
         <div style="margin-bottom:12px">
@@ -141,8 +141,8 @@ async function editUserModal(userId) {
           <div style="margin-bottom:12px">
             <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">MFA</label>
             <select id="edit-usr-mfa" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>${t('mfa.disabled')}</option>
-              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>${t('mfa.enabled')}</option>
+              <option value="false" ${escapeHtml(!user.mfa_enabled ? 'selected' : '')}>${t('mfa.disabled')}</option>
+              <option value="true" ${escapeHtml(user.mfa_enabled ? 'selected' : '')}>${t('mfa.enabled')}</option>
             </select>
           </div>
         

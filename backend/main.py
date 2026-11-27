@@ -84,7 +84,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 # ── CORS Configuration ─────────────────────────────────────
 # Allow specific origins from environment or use defaults
 ALLOWED_ORIGINS = os.environ.get("ALLOWED_ORIGINS", 
-    "http://localhost:3000,http://localhost:5173,https://sofem-mes-production.up.railway.app"
+    "http://localhost:3000,http://localhost:5173,https://sofem-tn.onrender.com"
 ).split(",")
 
 app = FastAPI(title="SOFEM MES API v6.0", version="6.0.0",
@@ -111,6 +111,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        # Report-Only first: the UI still uses inline handlers/styles. Watch the
+        # browser console, then tighten and switch to Content-Security-Policy.
+        response.headers["Content-Security-Policy-Report-Only"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
+            "connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -143,21 +152,23 @@ app.add_middleware(TimeoutMiddleware)
 # ── Global error handler — consistent JSON responses ───────
 from fastapi import Request as FARequest
 from fastapi.exceptions import RequestValidationError
+from fastapi.encoders import jsonable_encoder
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: FARequest, exc: StarletteHTTPException):
     return JSONResponse(
         status_code=exc.status_code,
-        content={"ok": False, "error": exc.detail, "code": f"HTTP_{exc.status_code}"}
+        content={"ok": False, "error": exc.detail, "detail": exc.detail, "code": f"HTTP_{exc.status_code}"},
+        headers=getattr(exc, "headers", None),
     )
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: FARequest, exc: RequestValidationError):
     return JSONResponse(
         status_code=422,
-        content={"ok": False, "error": "Données invalides", "code": "VALIDATION_ERROR",
-                 "details": exc.errors()}
+        content={"ok": False, "error": "Données invalides", "detail": "Données invalides",
+                 "code": "VALIDATION_ERROR", "details": jsonable_encoder(exc.errors())}
     )
 
 @app.exception_handler(Exception)
@@ -165,7 +176,7 @@ async def generic_exception_handler(request: FARequest, exc: Exception):
     logger.error(f"Unhandled exception on {request.url.path}: {exc}", exc_info=True)
     return JSONResponse(
         status_code=500,
-        content={"ok": False, "error": "Erreur interne du serveur", "code": "INTERNAL_ERROR"}
+        content={"ok": False, "error": "Erreur interne du serveur", "detail": "Erreur interne du serveur", "code": "INTERNAL_ERROR"}
     )
 
 

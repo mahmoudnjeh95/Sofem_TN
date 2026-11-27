@@ -59,7 +59,7 @@ function renderCreancesTable(clients, totals) {
   const cell = (v, color) => `<td style="text-align:right;${color ? 'color:' + color : ''}">${_crMoney(v)}</td>`;
   const body = clients.map(c => `
     <tr>
-      <td style="font-weight:600">${c.client_nom || '—'}${(c.niveau_relance > 0) ? `<div style="margin-top:4px">${_relanceBadge(c.niveau_relance)}${c.derniere_relance_date ? `<span style="font-size:10px;color:var(--muted);margin-left:6px">dernière: ${c.derniere_relance_date} (N${c.derniere_relance_niveau})</span>` : ''}</div>` : ''}</td>
+      <td style="font-weight:600">${escapeHtml(c.client_nom || '—')}${(c.niveau_relance > 0) ? `<div style="margin-top:4px">${_relanceBadge(c.niveau_relance)}${c.derniere_relance_date ? `<span style="font-size:10px;color:var(--muted);margin-left:6px">dernière: ${c.derniere_relance_date} (N${c.derniere_relance_niveau})</span>` : ''}</div>` : ''}</td>
       <td style="text-align:center;color:var(--muted)">${c.nb_factures || 0}</td>
       ${cell(c.total_facture)}
       ${cell(c.total_paye, 'var(--green)')}
@@ -71,9 +71,9 @@ function renderCreancesTable(clients, totals) {
       ${cell(c.j_90_plus, 'var(--red)')}
       <td>
         <div class="oc-actions">
-          <button class="oc-act green" onclick="openEncaisser(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Encaisser un paiement">💶 Encaisser</button>
-          <button class="oc-act" onclick="openEcheancier(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}')" title="Plan de paiement (échéancier)">🗓 Échéancier</button>
-          ${(c.niveau_relance > 0) ? `<button class="oc-act amber" onclick="openRelance(${c.client_id},'${(c.client_nom||'').replace(/'/g,"\\'")}',${c.niveau_relance})" title="Relancer le client">📨 Relancer</button>` : ''}
+          <button class="oc-act green" onclick="openEncaisser(${c.client_id},'${escapeJs((c.client_nom||''))}')" title="Encaisser un paiement">💶 Encaisser</button>
+          <button class="oc-act" onclick="openEcheancier(${c.client_id},'${escapeJs((c.client_nom||''))}')" title="Plan de paiement (échéancier)">🗓 Échéancier</button>
+          ${(c.niveau_relance > 0) ? `<button class="oc-act amber" onclick="openRelance(${c.client_id},'${escapeJs((c.client_nom||''))}',${escapeHtml(c.niveau_relance)})" title="Relancer le client">📨 Relancer</button>` : ''}
           <button class="oc-act" onclick="showCreanceDetail(${c.client_id})">👁 Détail</button>
         </div>
       </td>
@@ -127,7 +127,7 @@ async function showCreanceDetail(clientId) {
     let avances = [];
     try { avances = await api(`/api/encaissements?client_id=${clientId}&avances_only=true`); } catch (e) { avances = []; }
     avances = Array.isArray(avances) ? avances : [];
-    const clientNomEsc = (d.client?.nom || '').replace(/'/g, "\\'");
+    const clientNomEsc = escapeJs(d.client?.nom || '');
     const avancesHtml = avances.length ? `
       <div style="font-size:10px;color:var(--accent);margin:14px 0 4px">💰 AVANCES DISPONIBLES (sur compte)</div>
       <table style="width:100%;border-collapse:collapse;font-size:11px">
@@ -136,22 +136,22 @@ async function showCreanceDetail(clientId) {
           <th style="padding:6px;text-align:right">DISPONIBLE</th><th style="padding:6px"></th>
         </tr></thead>
         <tbody>${avances.map(a => `<tr style="border-bottom:1px solid var(--border)">
-          <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${a.numero}</td>
-          <td style="padding:6px">${(a.date_paiement||'').slice(0,10)}</td>
+          <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(a.numero)}</td>
+          <td style="padding:6px">${escapeHtml((a.date_paiement||'').slice(0,10))}</td>
           <td style="padding:6px">${_payLabel(a.methode)}</td>
           <td style="padding:6px;text-align:right;color:var(--accent);font-weight:600">${_crMoney(a.montant_avance)} TND</td>
           <td style="padding:6px;text-align:right"><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;color:var(--green)" onclick="openAffecterAvance(${a.id},${clientId},'${clientNomEsc}',${(+a.montant_avance||0).toFixed(3)})">Affecter</button>
-            ${typeof cfRembourser === 'function' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="cfRembourser(${clientId},'avance',${a.id},${(+a.montant_avance||0).toFixed(3)},'${a.numero}')">Rembourser</button>` : ''}</td>
+            ${typeof cfRembourser === 'function' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="cfRembourser(${clientId},'avance',${a.id},${(+a.montant_avance||0).toFixed(3)},'${escapeJs(a.numero)}')">Rembourser</button>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table>` : '';
     const today = new Date().toISOString().slice(0, 10);
     const factures = (d.factures || []).map(f => {
       const retard = Number(f.jours_retard) || 0;
       return `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${f.numero}</td>
-        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--blue)">${f.commande_numero || f.of_numero || '—'}</td>
-        <td style="padding:6px">${(f.date_facture || '').slice(0, 10)}</td>
-        <td style="padding:6px;color:${retard > 0 ? 'var(--red)' : 'inherit'}">${(f.date_echeance || '—').slice(0, 10)}${retard > 0 ? ` (${retard}j)` : ''}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(f.numero)}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--blue)">${escapeHtml(f.commande_numero || f.of_numero || '—')}</td>
+        <td style="padding:6px">${escapeHtml((f.date_facture || '').slice(0, 10))}</td>
+        <td style="padding:6px;color:${retard > 0 ? 'var(--red)' : 'inherit'}">${escapeHtml((f.date_echeance || '—').slice(0, 10))}${retard > 0 ? ` (${retard}j)` : ''}</td>
         <td style="padding:6px;text-align:right">${_crMoney(f.montant_ttc)}</td>
         <td style="padding:6px;text-align:right;color:var(--green)">${_crMoney(f.montant_paye)}</td>
         <td style="padding:6px;text-align:right;color:var(--red);font-weight:600">${_crMoney(f.reste)}</td>
@@ -160,24 +160,24 @@ async function showCreanceDetail(clientId) {
     const paiements = (d.paiements || []).map(p => `
       <tr style="border-bottom:1px solid var(--border)">
         <td style="padding:6px">${_payLabel(p.type)}</td>
-        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${p.numero}</td>
-        <td style="padding:6px">${(p.date_paiement || '').slice(0, 10)}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(p.numero)}</td>
+        <td style="padding:6px">${escapeHtml((p.date_paiement || '').slice(0, 10))}</td>
         <td style="padding:6px;text-align:right">${_crMoney(p.montant)}</td>
         <td style="padding:6px">${_encStatutBadge(p.statut)}</td>
-        <td style="padding:6px;text-align:right"><button class="oc-act red" onclick="deletePaiement('${p.source}',${p.id},'${(p.numero||'').replace(/'/g,"\\'")}')" title="Supprimer ce paiement (saisi par erreur)">🗑 Supprimer</button></td>
+        <td style="padding:6px;text-align:right"><button class="oc-act red" onclick="deletePaiement('${p.source}',${p.id},'${escapeJs((p.numero||''))}')" title="Supprimer ce paiement (saisi par erreur)">🗑 Supprimer</button></td>
       </tr>`).join('');
     const relances = (d.relances || []).map(r => `
       <tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${(r.date_relance || '').slice(0, 10)}</td>
+        <td style="padding:6px">${escapeHtml((r.date_relance || '').slice(0, 10))}</td>
         <td style="padding:6px">${_relanceBadge(r.niveau)}</td>
-        <td style="padding:6px">${r.canal || '—'}</td>
-        <td style="padding:6px;color:var(--muted)">${r.facture_numero || '—'}</td>
-        <td style="padding:6px;color:var(--muted)">${r.notes || ''}</td>
+        <td style="padding:6px">${escapeHtml(r.canal || '—')}</td>
+        <td style="padding:6px;color:var(--muted)">${escapeHtml(r.facture_numero || '—')}</td>
+        <td style="padding:6px;color:var(--muted)">${escapeHtml(r.notes || '')}</td>
       </tr>`).join('');
     panel.innerHTML = `
       <div class="sec mt">
         <div class="sec-h" style="display:flex;justify-content:space-between;align-items:center">
-          <div class="sec-title">DÉTAIL — <span class="ac">${d.client?.nom || 'Client'}</span></div>
+          <div class="sec-title">DÉTAIL — <span class="ac">${escapeHtml(d.client?.nom || 'Client')}</span></div>
           <div>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px;color:var(--green)" onclick="openEncaisser(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">💶 Encaisser</button>
             <button class="btn btn-ghost" style="font-size:10px;padding:4px 9px" onclick="openEcheancier(${clientId},'${(d.client?.nom||'').replace(/'/g,"\\'")}')">🗓 Échéancier</button>
@@ -187,7 +187,7 @@ async function showCreanceDetail(clientId) {
         </div>
         ${typeof cfSituationHtml === 'function' ? await cfSituationHtml(clientId) : ''}
         ${(d.avoirs || []).some(a => a.disponible > 0.001) ? `<div style="font-size:10px;color:var(--accent);margin:6px 0">↩ Avoirs avec crédit disponible : ${(d.avoirs || []).filter(a => a.disponible > 0.001).map(a =>
-          `${a.numero} (${_crMoney(a.disponible)}) <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfAffecterAvoir(${a.id},${clientId},${a.disponible})">Affecter</button> <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfRembourser(${clientId},'avoir',${a.id},${a.disponible},'${a.numero}')">Rembourser</button>`).join(' · ')}</div>` : ''}
+          `${escapeHtml(a.numero)} (${_crMoney(a.disponible)}) <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfAffecterAvoir(${a.id},${clientId},${escapeHtml(a.disponible)})">Affecter</button> <button class="btn btn-ghost" style="font-size:9px;padding:2px 6px" onclick="cfRembourser(${clientId},'avoir',${a.id},${escapeHtml(a.disponible)},'${escapeJs(a.numero)}')">Rembourser</button>`).join(' · ')}</div>` : ''}
         <div style="font-size:10px;color:var(--muted);margin:8px 0 4px">FACTURES OUVERTES</div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">
           <thead><tr style="color:var(--muted);font-size:9px;text-align:right">
@@ -314,8 +314,8 @@ function renderEncInvoices(presetFactureId) {
     const preset = presetFactureId && f.id === presetFactureId ? reste.toFixed(3) : '';
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border)">
       <div style="flex:1;min-width:0">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600">${f.numero}</div>
-        <div style="font-size:10px;color:var(--muted)">Éch: ${(f.date_echeance||'—').slice(0,10)} · Reste ${_crMoney(reste)} TND</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600">${escapeHtml(f.numero)}</div>
+        <div style="font-size:10px;color:var(--muted)">Éch: ${escapeHtml((f.date_echeance||'—').slice(0,10))} · Reste ${_crMoney(reste)} TND</div>
       </div>
       <input type="number" class="enc-alloc" data-fid="${f.id}" data-reste="${reste}" min="0" step="0.001" value="${preset}"
         oninput="encRefreshAvance()" placeholder="0.000"
@@ -476,7 +476,7 @@ const _ENC_STATUT = {
 };
 function _encStatutBadge(s) {
   const cfg = _ENC_STATUT[s] || { l: s || '—', c: 'var(--muted)' };
-  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${cfg.l}</span>`;
+  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${escapeHtml(cfg.l)}</span>`;
 }
 
 async function loadEncaissements() {
@@ -493,21 +493,21 @@ async function loadEncaissements() {
     const av = +e.montant_avance || 0;
     const pending = e.statut === 'EN_ATTENTE';
     return `<tr>
-      <td style="font-family:'IBM Plex Mono',monospace;font-weight:600">${e.numero}</td>
-      <td style="white-space:nowrap">${(e.date_paiement || '').slice(0, 10)}</td>
-      <td style="white-space:nowrap">${_ENC_METHODE[e.methode] || e.methode}</td>
-      <td style="font-weight:600">${e.client_nom || '—'}</td>
-      <td style="color:var(--muted)">${e.reference || e.banque || '—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(e.numero)}</td>
+      <td style="white-space:nowrap">${escapeHtml((e.date_paiement || '').slice(0, 10))}</td>
+      <td style="white-space:nowrap">${escapeHtml(_ENC_METHODE[e.methode] || e.methode)}</td>
+      <td style="font-weight:600">${escapeHtml(e.client_nom || '—')}</td>
+      <td style="color:var(--muted)">${escapeHtml(e.reference || e.banque || '—')}</td>
       <td style="text-align:right;font-weight:700;white-space:nowrap">${_crMoney(e.montant)} <span style="font-size:10px;color:var(--muted);font-weight:400">TND</span></td>
       <td>${_encStatutBadge(e.statut)}</td>
       <td style="text-align:right;color:${av > 0.001 ? 'var(--accent)' : 'var(--muted)'};white-space:nowrap">${_crMoney(av)}</td>
       <td style="text-align:center">
         <div class="oc-actions" style="justify-content:center">
           ${pending ? `<button class="oc-act green" onclick="confirmEncaissementRecu(${e.id})" title="Confirmer la réception — le montant sera marqué payé">✓ Confirmer reçu</button>` : ''}
-          <button class="oc-act ${e.rapproche ? 'green' : ''}"
-            onclick="toggleRapproche(${e.id}, ${e.rapproche ? 'true' : 'false'})"
+          <button class="oc-act ${escapeHtml(e.rapproche ? 'green' : '')}"
+            onclick="toggleRapproche(${e.id}, ${escapeHtml(e.rapproche ? 'true' : 'false')})"
             title="${e.rapproche ? 'Rapproché — cliquer pour annuler' : 'Marquer rapproché (confirme aussi le paiement)'}">
-            ${e.rapproche ? '✓ Rapproché' : '○ À rapprocher'}</button>
+            ${escapeHtml(e.rapproche ? '✓ Rapproché' : '○ À rapprocher')}</button>
         </div>
       </td>
     </tr>`;

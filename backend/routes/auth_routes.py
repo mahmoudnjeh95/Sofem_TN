@@ -18,6 +18,8 @@ from auth import (
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
     create_signed_state, verify_signed_state,
 )
+from rate_limit import (client_ip, check_login_allowed, record_login_failure,
+                        reset_login_failures, global_delay_seconds)
 from models import PINLogin, UserCreate, UserUpdate
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
@@ -30,28 +32,34 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 @router.post("/login")
 @log_function_call(action="LOGIN")
 def login(data: PINLogin, db=Depends(get_db), request: Request = None):
-    users = q(db, "SELECT * FROM users WHERE actif=TRUE")
-    logger.info("Login attempt received")
-    logger.debug(f"Active users count: {len(users) if users else 0}")
-    
+    ip = client_ip(request)
+    username_in = (data.username or "").strip() or None
+    check_login_allowed(ip, username_in)
+    _delay = global_delay_seconds()      # slows a distributed attack; never rejects valid users
+    if _delay:
+        import time as _t
+        _t.sleep(_delay)
+
+    if username_in:
+        users = q(db, "SELECT * FROM users WHERE actif=TRUE AND LOWER(username)=%s", (username_in.lower(),))
+    else:
+        users = q(db, "SELECT * FROM users WHERE actif=TRUE")
+
     matched = None
     should_rehash = False
-    
+
     for u in users:
-        username = u.get("username", "unknown")
         pin_hash = u.get("pin_hash")
-        logger.debug(f"Checking user '{username}': has_pin_hash={bool(pin_hash)}")
-        
         if pin_hash:
             is_valid, needs_rehash = verify_pin(data.pin, pin_hash)
             if is_valid:
                 matched = u
                 should_rehash = needs_rehash
-                logger.info(f"✅ PIN matched for user '{username}' (rehash_needed={needs_rehash})")
                 break
-    
+
     if not matched:
-        logger.error(f"❌ PIN incorrect - no user matched")
+        record_login_failure(ip, username_in)
+        logger.warning("Login failed from %s", ip)
         raise HTTPException(401, "PIN incorrect")
 
     # ── Transparently upgrade/repair corrupted hashes ──
@@ -90,6 +98,7 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
                 exe(db, "UPDATE users SET mfa_backup_codes=%s WHERE id=%s", (json.dumps(backup_codes), matched["id"]))
                 mfa_ok = True
         if not mfa_ok:
+            record_login_failure(ip, username_in)
             raise HTTPException(401, "Code MFA invalide")
 
     # If OPERATOR but operateur_id not linked, resolve by name from operateurs table
@@ -108,6 +117,7 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         except Exception as e:
             logger.warning(f"Could not auto-resolve operateur_id: {e}")
 
+    reset_login_failures(ip, username_in)
     token = create_token(
         user_id=matched["id"],
         role=matched["role"],
@@ -353,9 +363,9 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
             },
             changes_summary=f"Utilisateur {data.nom} créé avec rôle {data.role}"
         )
-        print(f"✓ [Auth] Activity logged for user creation: {data.nom}")
+        logger.info(f"✓ [Auth] Activity logged for user creation: {data.nom}")
     except Exception as log_err:
-        print(f"⚠️  [Auth] Failed to log user creation: {log_err}")
+        logger.warning(f"⚠️  [Auth] Failed to log user creation: {log_err}")
     
     return {"id": uid, "message": "Utilisateur créé"}
 
@@ -397,9 +407,9 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
             new_value=data.dict(exclude_none=True),
             changes_summary=f"Utilisateur {old_user.get('nom')} mis à jour"
         )
-        print(f"✓ [Auth] Activity logged for user update: uid={uid}")
+        logger.info(f"✓ [Auth] Activity logged for user update: uid={uid}")
     except Exception as log_err:
-        print(f"⚠️  [Auth] Failed to log user update: {log_err}")
+        logger.warning(f"⚠️  [Auth] Failed to log user update: {log_err}")
     
     return {"message": "Utilisateur mis à jour"}
 
@@ -445,7 +455,7 @@ def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), reque
             changes_summary=summary
         )
     except Exception as log_err:
-        print(f"⚠️  [Auth] Failed to log user deletion: {log_err}")
+        logger.warning(f"⚠️  [Auth] Failed to log user deletion: {log_err}")
 
     if hard_deleted:
         return {"message": "Utilisateur supprimé définitivement"}

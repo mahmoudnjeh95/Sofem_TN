@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change
+from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change, atomic
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ProduitCreate, ProduitUpdate, DeactivateRequest
 
@@ -143,6 +143,7 @@ def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
 
 
 @router.delete("/{pid}", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None,
                    request: Request = None, user=Depends(get_current_user),
                    db=Depends(get_db)):

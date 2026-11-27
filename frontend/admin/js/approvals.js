@@ -51,15 +51,15 @@ async function renderApprList() {
       const actions = r.statut === 'PENDING'
         ? `<button class="oc-act green" onclick="approveRequest(${r.id})">✓ Approuver</button>
            <button class="oc-act red" onclick="rejectRequest(${r.id})">✕ Refuser</button>`
-        : (r.motif ? `<span style="font-size:10px;color:var(--muted)">${r.motif}</span>` : '');
+        : (r.motif ? `<span style="font-size:10px;color:var(--muted)">${escapeHtml(r.motif)}</span>` : '');
       return `<tr style="border-top:1px solid var(--border)">
-        <td style="padding:8px"><b style="font-family:'IBM Plex Mono',monospace">${r.document_numero || (r.document_type + '#' + r.document_id)}</b>
+        <td style="padding:8px"><b style="font-family:'IBM Plex Mono',monospace">${escapeHtml(r.document_numero || (r.document_type + '#' + r.document_id))}</b>
           <div style="font-size:10px;color:var(--muted)">${r.document_type}</div></td>
-        <td style="padding:8px">${r.action || '—'}</td>
+        <td style="padding:8px">${escapeHtml(r.action || '—')}</td>
         <td style="padding:8px;text-align:right">${_apprMoney(r.amount)} TND</td>
-        <td style="padding:8px">${r.requested_by_nom || '—'}<div style="font-size:10px;color:var(--muted)">${r.requested_role || ''}</div></td>
+        <td style="padding:8px">${escapeHtml(r.requested_by_nom || '—')}<div style="font-size:10px;color:var(--muted)">${r.requested_role || ''}</div></td>
         <td style="padding:8px;font-size:11px;color:var(--muted)">${when}</td>
-        <td style="padding:8px;color:${st.c};font-weight:600">${st.l}${r.decided_by_nom ? `<div style="font-size:10px;color:var(--muted)">par ${r.decided_by_nom}</div>` : ''}</td>
+        <td style="padding:8px;color:${st.c};font-weight:600">${escapeHtml(st.l)}${r.decided_by_nom ? `<div style="font-size:10px;color:var(--muted)">par ${escapeHtml(r.decided_by_nom)}</div>` : ''}</td>
         <td style="padding:8px;text-align:right;white-space:nowrap">${actions}</td>
       </tr>`;
     }).join('');

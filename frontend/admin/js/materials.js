@@ -9,11 +9,11 @@ function _matsColumns() {
   return [
     {
       key: 'code', label: 'Code', sortable: true, width: '90px',
-      render: m => `<span class="of-num">${m.code}</span>`
+      render: m => `<span class="of-num">${escapeHtml(m.code)}</span>`
     },
     {
       key: 'nom', label: 'Matériau', sortable: true,
-      render: m => `<strong>${m.nom}</strong>`
+      render: m => `<strong>${escapeHtml(m.nom)}</strong>`
     },
     {
       key: 'stock_actuel', label: 'Stock', sortable: true, type: 'number', width: '80px',
@@ -26,7 +26,7 @@ function _matsColumns() {
     },
     {
       key: 'unite', label: 'Unité', sortable: true, width: '70px',
-      render: m => `<span style="color:var(--muted)">${m.unite}</span>`
+      render: m => `<span style="color:var(--muted)">${escapeHtml(m.unite)}</span>`
     },
     {
       key: 'prix_unitaire', label: 'Prix/u (DT)', sortable: true, type: 'number',
@@ -40,7 +40,7 @@ function _matsColumns() {
     },
     {
       key: 'fournisseur', label: 'Fournisseur', sortable: true,
-      render: m => `<span style="font-size:12px;color:var(--muted)">${m.fournisseur || '—'}</span>`
+      render: m => `<span style="font-size:12px;color:var(--muted)">${escapeHtml(m.fournisseur || '—')}</span>`
     },
     {
       key: 'pct_stock', label: 'Niveau', sortable: true, type: 'number', width: '100px',
@@ -53,9 +53,9 @@ function _matsColumns() {
     {
       key: '_actions', label: t('col.actions'), width: '72px',
       render: m => {
-        const nomEsc   = m.nom.replace(/"/g, '&quot;');
-        const nomSafe  = m.nom.replace(/'/g, "\\'");
-        const fourEsc  = (m.fournisseur || '').replace(/"/g, '&quot;');
+        const nomEsc   =escapeHtml(m.nom || '');
+        const nomSafe  = escapeJs(m.nom);
+        const fourEsc  = escapeHtml(m.fournisseur || '');
         const prix     = parseFloat(m.prix_unitaire || 0);
         const needsReorder = parseFloat(m.stock_actuel || 0) <= parseFloat(m.reorder_point || m.stock_minimum || 0)
                           && parseFloat(m.reorder_point || m.stock_minimum || 0) > 0;
@@ -64,10 +64,10 @@ function _matsColumns() {
             onclick="reorderMateriau(${m.id},'${nomSafe}',${m.reorder_qty || m.stock_minimum || 1})"
             title="Creer une DA de reapprovisionnement">DA+</button>` : ''}
           <button class="fbtn"
-            data-id="${m.id}" data-nom="${nomEsc}" data-unite="${m.unite}"
+            data-id="${m.id}" data-nom="${nomEsc}" data-unite="${escapeHtml(m.unite)}"
             data-min="${m.stock_minimum}" data-prix="${prix}" data-four="${fourEsc}"
             data-lot="${m.lot_enabled ? 1 : 0}" data-serial="${m.serial_enabled ? 1 : 0}"
-            data-valuation="${m.valuation_method || 'WAC'}"
+            data-valuation="${escapeHtml(m.valuation_method || 'WAC')}"
             data-reorder-point="${m.reorder_point || 0}" data-reorder-qty="${m.reorder_qty || 0}"
             onclick="openEditMateriauBtn(this)" title="Modifier">&#9998;</button>
           <button class="fbtn" style="color:var(--red)"
@@ -106,11 +106,11 @@ function _mvtColumns() {
     },
     {
       key: 'of_numero', label: 'OF', width: '90px',
-      render: m => m.of_numero ? `<span class="of-num">${m.of_numero}</span>` : '<span style="color:var(--muted)">—</span>'
+      render: m => m.of_numero ? `<span class="of-num">${escapeHtml(m.of_numero)}</span>` : '<span style="color:var(--muted)">—</span>'
     },
     {
       key: 'motif', label: 'Motif',
-      render: m => `<span style="font-size:11px;color:var(--muted)">${m.motif || '—'}</span>`
+      render: m => `<span style="font-size:11px;color:var(--muted)">${escapeHtml(m.motif || '—')}</span>`
     },
   ];
 }
@@ -185,7 +185,7 @@ function _renderMaterialsKPIs(mats) {
   el.innerHTML = kpis.map(k => `<div class="kpi-card" style="min-width:130px">
     <div class="kpi-icon">${k.icon}</div>
     <div class="kpi-value" style="color:${k.color}">${k.value}</div>
-    <div class="kpi-label">${k.label}</div>
+    <div class="kpi-label">${escapeHtml(k.label)}</div>
   </div>`).join('');
 }
 
@@ -223,8 +223,8 @@ async function loadMaterials(filterParams = '') {
 
     // Populate form selects
     const fourOpts = '<option value="">— Aucun —</option>' +
-      _fournisseursList.map(f => `<option value="${f.nom}">${f.nom}</option>`).join('');
-    if ($('mv-mat'))             $('mv-mat').innerHTML = (mats).map(m => `<option value="${m.id}">${m.nom} (${m.stock_actuel} ${m.unite})</option>`).join('');
+      _fournisseursList.map(f => `<option value="${escapeHtml(f.nom)}">${escapeHtml(f.nom)}</option>`).join('');
+    if ($('mv-mat'))             $('mv-mat').innerHTML = (mats).map(m => `<option value="${m.id}">${escapeHtml(m.nom)} (${m.stock_actuel} ${escapeHtml(m.unite)})</option>`).join('');
     if ($('mat-fourn-sel'))      $('mat-fourn-sel').innerHTML = fourOpts;
     if ($('mat-edit-four-sel'))  $('mat-edit-four-sel').innerHTML = fourOpts;
 

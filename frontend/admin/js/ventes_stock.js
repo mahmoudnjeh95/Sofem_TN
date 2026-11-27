@@ -191,7 +191,7 @@ async function _vsShowDispo(tr, produitId) {
     const exp = s.expire_qte > 0 ? `<div style="color:var(--red);font-size:9px">${_vsQ(s.expire_qte)} expiré</div>` : '';
     const first = (s.lots || []).find(x => !x.expire);
     cell.innerHTML = `<b style="color:${s.disponible > 0 ? 'var(--green)' : 'var(--red)'}">${_vsQ(s.disponible)}</b>${exp}` +
-      (first ? `<div style="font-size:9px;color:var(--muted)">1er lot ${_vsEsc(first.lot_numero)}${first.date_expiration ? ' · DLC ' + first.date_expiration.slice(0, 10) : ''}</div>` : '');
+      (first ? `<div style="font-size:9px;color:var(--muted)">1er lot ${_vsEsc(first.lot_numero)}${escapeHtml(first.date_expiration ? ' · DLC ' + first.date_expiration.slice(0, 10) : '')}</div>` : '');
   } catch (e) { cell.textContent = '?'; }
 }
 
@@ -285,14 +285,14 @@ async function vsOpenBLDetail(id) {
   const head = `
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:11px;margin-bottom:10px">
       <div><div style="color:var(--muted);font-size:9px">CLIENT</div><b>${_vsEsc(bl.client_nom || bl.destinataire || '—')}</b></div>
-      <div><div style="color:var(--muted);font-size:9px">DATE</div>${(bl.date_livraison || '').slice(0, 10)}</div>
+      <div><div style="color:var(--muted);font-size:9px">DATE</div>${escapeHtml((bl.date_livraison || '').slice(0, 10))}</div>
       <div><div style="color:var(--muted);font-size:9px">COMMANDE</div>${_vsEsc(bl.commande_numero || 'Vente directe')}</div>
       <div><div style="color:var(--muted);font-size:9px">FACTURE</div>${bl.facture_numero && bl.facture_statut !== 'ANNULEE' ? _vsEsc(bl.facture_numero) : '—'}</div>
     </div>`;
 
   const rows = bl.lignes.map(l => {
     const lots = (l.lots || []).map(x =>
-      `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin:1px;display:inline-block">${_vsEsc(x.lot_numero || 'sans lot')} · ${_vsQ(x.quantite)}${x.date_expiration ? ' · DLC ' + x.date_expiration.slice(0, 10) : ''}</span>`).join('');
+      `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin:1px;display:inline-block">${_vsEsc(x.lot_numero || 'sans lot')} · ${_vsQ(x.quantite)}${escapeHtml(x.date_expiration ? ' · DLC ' + x.date_expiration.slice(0, 10) : '')}</span>`).join('');
     const livreCell = draft
       ? `<input type="number" class="vs-d-liv" data-id="${l.id}" min="0" step="0.001" value="${+l.quantite}" style="width:80px;padding:4px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text)">`
       : (l.quantite_livree != null ? _vsQ(l.quantite_livree) : '—');
@@ -410,7 +410,7 @@ async function vsLoadBLAFacturer() {
   } catch (e) { box.innerHTML = `<div style="color:var(--red);font-size:11px">${_vsEsc(e.message)}</div>`; return; }
   const sel = $('fac-bl-client');
   const pre = _vs.preselect;
-  sel.innerHTML = `<option value="">— Client avec des BL à facturer (${_vsAF.clients.length}) —</option>` +
+  sel.innerHTML = `<option value="">— Client avec des BL à facturer (${escapeHtml(_vsAF.clients.length)}) —</option>` +
     _vsAF.clients.map(c => `<option value="${c.client_id}">${_vsEsc(c.client_nom)} — ${c.nb_bl} BL · ${_vsN(c.montant_ttc)} TND</option>`).join('');
   if (pre && pre.clientId) sel.value = String(pre.clientId);
   vsRenderBLAFacturer();
@@ -431,7 +431,7 @@ function vsRenderBLAFacturer() {
     <tbody>${bls.map(b => `<tr style="border-bottom:1px solid var(--border)">
       <td style="padding:6px"><input type="checkbox" class="vs-af-cb" value="${b.id}" ${!pre || !pre.blId || +pre.blId === +b.id ? 'checked' : ''} onchange="vsEstimate()"></td>
       <td style="padding:6px;font-family:'IBM Plex Mono',monospace"><a href="#" style="color:var(--red);text-decoration:none;font-weight:600" onclick="vsOpenBLDetail(${b.id});return false">${_vsEsc(b.numero)}</a></td>
-      <td style="padding:6px">${(b.date_livraison || '').slice(0, 10)}</td>
+      <td style="padding:6px">${escapeHtml((b.date_livraison || '').slice(0, 10))}</td>
       <td style="padding:6px">${_vsEsc(b.commande_numero || 'Vente directe')}</td>
       <td style="padding:6px">${b.statut === 'LIVRE_PARTIEL' ? 'Livré en partie' : 'Livré'}</td>
       <td style="padding:6px;text-align:right">${_vsN(b.montant_ht)}</td>

@@ -8,7 +8,7 @@ This module is read + master-data CRUD for now (no movement re-posting yet).
 """
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import require_any_role, require_manager_or_admin, get_current_user
 
 logger = logging.getLogger("sofem-warehouses")
@@ -99,6 +99,7 @@ EPS = 0.001
 
 
 @router.post("/quants/transfer", dependencies=[Depends(require_any_role)], status_code=201)
+@atomic
 def transfer_quant(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Move quantity from one quant to another location/lot (total-neutral relocation).
 

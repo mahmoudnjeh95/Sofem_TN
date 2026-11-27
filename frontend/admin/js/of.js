@@ -83,7 +83,7 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
         title="Fiche Résumé Production">📋 Fiche</button>
       ${ofEffectivePrix(of) <= 0
         ? `<button class="btn btn-ghost btn-sm" style="font-size:8px;color:#ca8a04;border-color:#ca8a04"
-            onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})"
+            onclick="openSetOFPrix(${of.id},'${escapeJs(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})"
             title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
         : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
             onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})"
@@ -154,9 +154,9 @@ function orderRow(of) {
   const created = of.created_at
     ? new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'})
     : '—';
-  const ofNumeroSafe = escapeHtml(of.numero || '');
-  const ofStatutSafe = escapeHtml(of.statut || '');
-  const prodNomSafe  = escapeHtml(of.produit_nom || '');
+  const ofNumeroSafe = escapeJs(of.numero || '');
+  const ofStatutSafe = escapeJs(of.statut || '');
+  const prodNomSafe  = escapeJs(of.produit_nom || '');
   return `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;
     background:var(--bg2);border:1px solid var(--border);border-radius:6px;
     font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap;${odBorder}">
@@ -167,7 +167,7 @@ function orderRow(of) {
     <span style="min-width:28px;text-align:right;color:var(--text)">${fmtNum(of.quantite)}</span>
     <span style="color:${prioClr[of.priorite]||'var(--muted)'};font-size:9px;min-width:50px">${of.priorite||'—'}</span>
     ${['COMPLETED','CANCELLED'].includes(of.statut)
-      ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${_OF_STATUS_LABELS[of.statut]||of.statut}</span>`
+      ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${escapeHtml(_OF_STATUS_LABELS[of.statut]||of.statut)}</span>`
       : `<select data-prev="${of.statut}" onchange="updateOFStatusInline(${of.id},this.value,this)"
            style="font-size:8px;border:1px solid var(--border);border-radius:4px;padding:2px 4px;
                   background:var(--bg3);color:var(--text);cursor:pointer;font-family:'IBM Plex Mono',monospace">
@@ -183,7 +183,7 @@ function orderRow(of) {
         ? `<button class="fbtn" style="padding:2px 6px;color:var(--accent)" onclick="openEditOF(${of.id})" title="Modifier">✎</button>`:''}
       ${of.statut==='COMPLETED'
         ? (ofEffectivePrix(of) <= 0
-            ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:#ca8a04" onclick="openSetOFPrix(${of.id},'${escapeHtml(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})" title="Définir prix">⚠</button>`
+            ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:#ca8a04" onclick="openSetOFPrix(${of.id},'${escapeJs(of.produit_nom||'')}',${parseFloat(of.produit_prix_actuel||0)})" title="Définir prix">⚠</button>`
             : `<button class="fbtn" style="padding:2px 6px;font-size:9px" onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})" title="Facture">📄</button>`)
         : ''}
       <button class="fbtn" style="padding:2px 6px;color:var(--blue)" onclick="duplicateOF(${of.id})" title="Dupliquer">⎘</button>
@@ -203,9 +203,9 @@ function orderCard(of) {
       ? '<span class="badge b-approved" style="font-size:8px">ÉMIS</span>'
       : '';
 
-  const prodNomSafe = escapeHtml(of.produit_nom || '');
-  const ofNumeroSafe = escapeHtml(of.numero || '');
-  const ofStatutSafe = escapeHtml(of.statut || '');
+  const prodNomSafe = escapeJs(of.produit_nom || '');
+  const ofNumeroSafe = escapeJs(of.numero || '');
+  const ofStatutSafe = escapeJs(of.statut || '');
   const cancelled = of.statut === 'CANCELLED';
   const overdue   = isOverdue(of);
   const rowStyle  = cancelled
@@ -295,7 +295,7 @@ async function initClientFilter() {
     const dropdown = $('filter-client');
     if (dropdown) {
       dropdown.innerHTML = '<option value="">— Client: Tous —</option>' +
-        clients.map(c => `<option value="${c.id}">${c.nom}</option>`).join('');
+        clients.map(c => `<option value="${c.id}">${escapeHtml(c.nom)}</option>`).join('');
     }
   } catch(e) { console.error('Error loading clients:', e); }
 }
@@ -545,7 +545,7 @@ function renderKanban(ofs) {
     const canDrop = _KB_COLS.some(c => _KB_TRANSITIONS[c.key]?.includes(col.key));
     return `<div style="flex:1;min-width:180px;max-width:240px">
       <div style="background:${col.bg};border:1px solid ${col.color}44;border-radius:8px;padding:.65rem .75rem;margin-bottom:.5rem;display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:10px;font-weight:700;color:${col.color};font-family:'IBM Plex Mono',monospace;letter-spacing:1px">${col.label}</span>
+        <span style="font-size:10px;font-weight:700;color:${col.color};font-family:'IBM Plex Mono',monospace;letter-spacing:1px">${escapeHtml(col.label)}</span>
         <span style="font-size:10px;font-weight:700;color:${col.color};background:${col.color}22;padding:1px 7px;border-radius:10px">${items.length}</span>
       </div>
       <div class="kb-col" data-statut="${col.key}"
@@ -677,7 +677,7 @@ function showStockWarning(shortfalls, das, pendingDas) {
   } else {
     $('stock-warning-list').innerHTML = (shortfalls||[]).map(s =>
       `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:11px">
-        <span><strong>${s.materiau}</strong></span>
+        <span><strong>${escapeHtml(s.materiau)}</strong></span>
         <span style="font-family:'IBM Plex Mono',monospace;color:var(--red)">
           Stock: ${s.stock} ${s.unite} | Requis: ${s.requis} | Manque: ${s.manque}
         </span>
@@ -685,7 +685,7 @@ function showStockWarning(shortfalls, das, pendingDas) {
     if (das && das.length > 0) {
       $('stock-das-created').style.display = 'block';
       $('stock-das-list').innerHTML = das.map(d =>
-        `<div style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--green)">✓ ${d.da_numero} — ${d.materiau} (${d.quantite})</div>`
+        `<div style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--green)">✓ ${escapeHtml(d.da_numero)} — ${escapeHtml(d.materiau)} (${d.quantite})</div>`
       ).join('');
     } else {
       $('stock-das-created').style.display = 'none';
@@ -755,10 +755,10 @@ async function printGroupedInvoice() {
 
   try {
     const token = localStorage.getItem('token');
-    const url = `/api/facture/grouped?token=${encodeURIComponent(token)}`;
+    const url = `/api/facture/grouped`;
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type':'application/json' },
+      headers: { 'Content-Type':'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify({ of_ids: ids })
     });
     if (!res.ok) { const e = await res.json(); throw new Error(e.detail); }
@@ -780,7 +780,7 @@ async function openOFModal() {
   window._opTypesCache = opTypes || [];
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}">${p.code} — ${p.nom}</option>`
+    `<option value="${p.id}" data-bom='${escapeHtml(JSON.stringify(p.bom||[]))}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}">${escapeHtml(p.code)} — ${escapeHtml(p.nom)}</option>`
   ).join('');
   window._clientsAlertCache = {};
   (clients||[]).forEach(c => {
@@ -788,15 +788,15 @@ async function openOFModal() {
   });
   $('of-client').innerHTML = '<option value="">— Aucun client —</option>' +
     (clients||[]).map(c => {
-      const alerte = c.alerte_paiement ? ` data-alerte="1" data-motif="${(c.alerte_paiement_motif||'').replace(/"/g,'&quot;')}"` : '';
-      return `<option value="${c.id}"${alerte}>${c.nom} (${c.code})</option>`;
+      const alerte = c.alerte_paiement ? ` data-alerte="1" data-motif="${escapeHtml(c.alerte_paiement_motif || '')}"` : '';
+      return `<option value="${c.id}"${alerte}>${escapeHtml(c.nom)} (${escapeHtml(c.code)})</option>`;
     }).join('');
   // Reset any previous alert banner
   const alertDiv = document.getElementById('of-client-alert');
   if (alertDiv) { alertDiv.style.display = 'none'; alertDiv.innerHTML = ''; }
   $('of-chef').innerHTML = '<option value="">— Non assigné —</option>' +
     (chefs?.length
-      ? chefs.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('')
+      ? chefs.map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</option>`).join('')
       : '<option value="" disabled>— Aucun chef atelier actif —</option>'
     );
   if (!chefs?.length) {
@@ -876,10 +876,10 @@ async function loadOFVariantPicker(pid) {
     const vals = c.values || [];
     const opts = vals.length
       ? (c.required ? '' : '<option value="">—</option>') +
-        vals.map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+        vals.map(v => `<option value="${v.value}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${escapeHtml(v.price_delta > 0 ? '+' : '')}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
       : '<option value="">— aucune valeur (ajoutez-en) —</option>';
-    return `<div class="fg" style="margin:0"><label style="font-size:10px">${c.label || c.code}${c.required ? ' *' : ''}</label>
-      <select class="of-var-sel" data-code="${c.code}" onchange="onOFVariantChange()"
+    return `<div class="fg" style="margin:0"><label style="font-size:10px">${escapeHtml(c.label || c.code)}${escapeHtml(c.required ? ' *' : '')}</label>
+      <select class="of-var-sel" data-code="${escapeHtml(c.code)}" onchange="onOFVariantChange()"
         style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-size:11px">${opts}</select></div>`;
   }).join('');
   onOFVariantChange();
@@ -920,11 +920,11 @@ function onOFQtyChange() {
     const ok = stock >= needed;
     if (!ok) shortfalls++;
     return `<div style="display:flex;align-items:center;gap:.5rem;padding:3px 0;border-bottom:1px solid var(--border)">
-      <span style="flex:1;font-size:11px">${b.materiau_nom}</span>
+      <span style="flex:1;font-size:11px">${escapeHtml(b.materiau_nom)}</span>
       <input type="number" value="${needed.toFixed(3)}" step="0.001" min="0.001"
         style="width:75px;background:var(--bg3);border:1px solid ${ok?'var(--border)':'var(--red)'};border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px"
         onchange="_ofBomData[${i}].quantite_override=parseFloat(this.value)">
-      <span style="font-size:9px;color:var(--muted)">${b.unite}</span>
+      <span style="font-size:9px;color:var(--muted)">${escapeHtml(b.unite)}</span>
       <span style="font-size:9px;color:${ok?'var(--green)':'var(--red)'}">${ok?'✓':'⚠'} ${stock}</span>
     </div>`;
   }).join('');
@@ -949,12 +949,12 @@ function renderOFOpsBuilder() {
           <select onchange="_ofOpsData[${i}].operation_nom=this.value"
             style="flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 8px;color:var(--text);font-size:11px">
             <option value="">— Sélectionner opération —</option>
-            ${types.map(t => `<option value="${t.nom}" ${op.operation_nom===t.nom?'selected':''}>${t.nom}</option>`).join('')}
+            ${types.map(t => `<option value="${escapeHtml(t.nom)}" ${escapeHtml(op.operation_nom===t.nom?'selected':'')}>${escapeHtml(t.nom)}</option>`).join('')}
           </select>
           <select onchange="_ofOpsData[${i}].machine_id=this.value?parseInt(this.value):null"
             style="flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 8px;color:var(--text);font-size:11px">
             <option value="">— Machine —</option>
-            ${machOperationnelles.map(m => `<option value="${m.id}" ${op.machine_id===m.id?'selected':''}>${m.nom}</option>`).join('')}
+            ${machOperationnelles.map(m => `<option value="${m.id}" ${op.machine_id===m.id?'selected':''}>${escapeHtml(m.nom)}</option>`).join('')}
             ${machOperationnelles.length === 0 ? '<option disabled style="color:var(--muted)">⚠ Aucune machine opérationnelle</option>' : ''}
           </select>
           <button class="fbtn" style="color:var(--red)" onclick="_ofOpsData.splice(${i},1);renderOFOpsBuilder()">✕</button>
@@ -967,7 +967,7 @@ function renderOFOpsBuilder() {
               <input type="checkbox" ${checked?'checked':''} style="accent-color:var(--red)"
                 onchange="toggleOpOnOp(${i},${o.id},this.checked)">
               ${o.prenom} ${o.nom}
-              <span style="font-size:8px;color:var(--muted);margin-left:2px">(${o.specialite||''})</span>
+              <span style="font-size:8px;color:var(--muted);margin-left:2px">(${escapeHtml(o.specialite||'')})</span>
             </label>`;
           }).join('')}
         </div>
@@ -1044,13 +1044,13 @@ async function openEditOF(ofId) {
   window._editingOfId = ofId;
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}"
-     ${p.id===of.produit_id?'selected':''}>${p.code} — ${p.nom}</option>`).join('');
+    `<option value="${p.id}" data-bom='${escapeHtml(JSON.stringify(p.bom||[]))}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}"
+     ${p.id===of.produit_id?'selected':''}>${escapeHtml(p.code)} — ${escapeHtml(p.nom)}</option>`).join('');
   $('of-client').innerHTML = '<option value="">— Aucun client —</option>' +
-    (clients||[]).map(c => `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${c.nom}</option>`).join('');
+    (clients||[]).map(c => `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${escapeHtml(c.nom)}</option>`).join('');
   $('of-chef').innerHTML = '<option value="">— Non assigné —</option>' +
     (chefs?.length
-      ? chefs.map(o => `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${o.prenom} ${o.nom}</option>`).join('')
+      ? chefs.map(o => `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</option>`).join('')
       : '<option value="" disabled>— Aucun chef atelier actif —</option>'
     );
   $('of-prio').value        = of.priorite || 'NORMAL';
@@ -1142,12 +1142,12 @@ async function duplicateOF(id) {
 
     $('dup-client').innerHTML = '<option value="">— Aucun —</option>' +
       (clients||[]).map(c =>
-        `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${c.nom}</option>`
+        `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${escapeHtml(c.nom)}</option>`
       ).join('');
 
     $('dup-chef').innerHTML = '<option value="">— Non assigné —</option>' +
       (chefs||[]).map(o =>
-        `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${o.prenom} ${o.nom}</option>`
+        `<option value="${o.id}" ${o.id===of.chef_projet_id?'selected':''}>${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</option>`
       ).join('');
 
     const opCount  = (of.operations||[]).length;
@@ -1156,10 +1156,10 @@ async function duplicateOF(id) {
       <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;text-transform:uppercase;
         letter-spacing:1px;color:var(--muted);margin-bottom:.4rem">Sera copié :</div>
       <div style="display:flex;gap:1.5rem">
-        <span>📋 Produit : <strong style="color:var(--text)">${of.produit_nom}</strong></span>
+        <span>📋 Produit : <strong style="color:var(--text)">${escapeHtml(of.produit_nom)}</strong></span>
         <span>⚙️ ${opCount} opération${opCount>1?'s':''}</span>
         <span>📦 ${bomCount} matériau${bomCount>1?'x':''} BOM</span>
-        ${of.sous_traitant?`<span>🔧 Sous-traitance : ${of.sous_traitant}</span>`:''}
+        ${of.sous_traitant?`<span>🔧 Sous-traitance : ${escapeHtml(of.sous_traitant)}</span>`:''}
       </div>`;
 
     openModal('m-of-dup');
@@ -1508,10 +1508,10 @@ function renderOFDetailBOM() {
       const total = (parseFloat(qte) * prix).toFixed(3);
       const rowBg = idx % 2 === 0 ? 'background:var(--bg3)' : '';
       return `<tr style="${rowBg}">
-        <td style="padding:7px 8px;font-weight:600">${b.materiau_nom}</td>
-        <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${b.materiau_code||'—'}</td>
+        <td style="padding:7px 8px;font-weight:600">${escapeHtml(b.materiau_nom)}</td>
+        <td style="padding:7px 8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(b.materiau_code||'—')}</td>
         <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--accent)">${b.quantite_requise}</td>
-        <td style="padding:7px 8px;text-align:center;color:var(--muted)">${b.unite}</td>
+        <td style="padding:7px 8px;text-align:center;color:var(--muted)">${escapeHtml(b.unite)}</td>
         <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:10px">${prix.toFixed(3)} DT</td>
         <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">${total} DT</td>
         <td style="padding:4px 8px;text-align:center">
@@ -1654,8 +1654,8 @@ async function openQuickTime(ofId, ofNumero) {
         <div style="display:flex;align-items:center;gap:.75rem;padding:.5rem 0;
           border-bottom:1px solid var(--border)">
           <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;min-width:16px">${idx+1}</span>
-          <span style="flex:1;font-size:12px;font-weight:600">${op.operation_nom}</span>
-          <span style="font-size:10px;color:var(--muted);min-width:80px">${op.operateurs_noms||'—'}</span>
+          <span style="flex:1;font-size:12px;font-weight:600">${escapeHtml(op.operation_nom)}</span>
+          <span style="font-size:10px;color:var(--muted);min-width:80px">${escapeHtml(op.operateurs_noms||'—')}</span>
           <span class="badge ${stCls}" style="font-size:8px;min-width:20px;text-align:center">${stLbl}</span>
           <div style="display:flex;align-items:center;gap:4px">
             <div style="display:flex;flex-direction:column;align-items:center">
@@ -1766,7 +1766,7 @@ async function renderOFDetailDocs() {
         <span style="font-size:18px;flex-shrink:0">${d.content_type==='application/pdf'?'📄':'🖼️'}</span>
         <div style="flex:1;min-width:0">
           <div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.filename)}</div>
-          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${fmtSize(d.file_size||0)} · ${d.uploaded_by||'—'} · ${String(d.uploaded_at||'').slice(0,10)}</div>
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${fmtSize(d.file_size||0)} · ${escapeHtml(d.uploaded_by||'—')} · ${String(d.uploaded_at||'').slice(0,10)}</div>
         </div>
         <a href="/api/of/${_ofdOfId}/documents/${d.id}/download" target="_blank"
           style="font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);text-decoration:none;flex-shrink:0">⬇️</a>

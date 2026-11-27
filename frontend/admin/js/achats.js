@@ -11,19 +11,19 @@ async function _oldLoadDA_DEPRECATED() {
 
     // Populate modal selects
     if (mats) $('da-mat').innerHTML = '<option value="">— Aucun —</option>' +
-      mats.map(m => `<option value="${m.id}">${m.nom} (stock: ${m.stock_actuel} ${m.unite})</option>`).join('');
+      mats.map(m => `<option value="${m.id}">${escapeHtml(m.nom)} (stock: ${m.stock_actuel} ${escapeHtml(m.unite)})</option>`).join('');
 
     if (ofs) {
       const daOfEl = $('da-of');
       if (daOfEl) daOfEl.innerHTML = '<option value="">— Aucun —</option>' +
-        ofs.map(o => `<option value="${o.id}">${o.numero} — ${o.produit_nom}</option>`).join('');
+        ofs.map(o => `<option value="${o.id}">${escapeHtml(o.numero)} — ${escapeHtml(o.produit_nom)}</option>`).join('');
     }
 
     // Populate demandeur from operateurs
     const demEl = $('da-demandeur');
     if (demEl && ops) {
       demEl.innerHTML = '<option value="">— Aucun —</option>' +
-        ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('');
+        ops.map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</option>`).join('');
     }
 
     $('da-tb').innerHTML = (das || []).length === 0 ? empty(10) : das.map(da => {
@@ -56,32 +56,32 @@ async function _oldLoadDA_DEPRECATED() {
               : '';
         bcBrCell = `<div style="display:flex;flex-direction:column;gap:2px">
           <div style="display:flex;align-items:center;gap:3px">
-            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent)">${bc.bc_numero}</span>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent)">${escapeHtml(bc.bc_numero)}</span>
             <button class="btn btn-ghost btn-sm" style="font-size:8px;padding:1px 5px"
               onclick="const token = localStorage.getItem('token'); window.open('/api/achats/bc/${bc.id}/pdf?token=' + encodeURIComponent(token), '_blank')" title="PDF">[PDF]</button>
             <button class="btn btn-ghost btn-sm" style="font-size:8px;padding:1px 5px;color:var(--accent)"
-              onclick="partagerDocument('bc',${bc.id},'','${bc.bc_numero}')" title="Partager">[PARTAGER]</button>
+              onclick="partagerDocument('bc',${bc.id},'','${escapeJs(bc.bc_numero)}')" title="Partager">[PARTAGER]</button>
           </div>
           <div style="display:flex;align-items:center;gap:3px">
-            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${bc.br_numero || '—'}</span>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${escapeHtml(bc.br_numero || '—')}</span>
             ${brBadge}
           </div>
         </div>`;
       }
 
       return `<tr>
-        <td><span class="of-num">${da.da_numero}</span></td>
-        <td style="font-size:11px;max-width:160px">${da.description}</td>
-        <td style="font-size:11px">${da.materiau_nom || '—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${da.quantite} ${da.unite}</td>
+        <td><span class="of-num">${escapeHtml(da.da_numero)}</span></td>
+        <td style="font-size:11px;max-width:160px">${escapeHtml(da.description)}</td>
+        <td style="font-size:11px">${escapeHtml(da.materiau_nom || '—')}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${da.quantite} ${escapeHtml(da.unite)}</td>
         <td><span class="badge ${da.urgence === 'URGENT' ? 'b-urgent' : 'b-normal'}">${da.urgence}</span></td>
         <td><span class="badge ${badge}">${statutLabel}</span></td>
-        <td style="font-size:10px;color:var(--muted)">${da.of_numero || '—'}</td>
+        <td style="font-size:10px;color:var(--muted)">${escapeHtml(da.of_numero || '—')}</td>
         <td>${bcBrCell}</td>
         <td style="display:flex;gap:3px;flex-wrap:wrap">
           ${(() => {
             const disabled = ['RECEIVED','RECU','ORDERED','CANCELLED'].includes(da.statut);
-            return `<button class="fbtn" style="color:var(--blue)" ${disabled? 'disabled title="DA reçue — modification désactivée"' : `onclick="openEditDA(${da.id},'${(da.da_numero||'').replace(/'/g,"\\'")}','${(da.description||'').replace(/'/g,"\\'")}',${da.quantite},'${da.unite||'pcs'}')" title="Modifier Qté"`} >✎ Qté</button>`
+            return `<button class="fbtn" style="color:var(--blue)" ${disabled? 'disabled title="DA reçue — modification désactivée"' : `onclick="openEditDA(${da.id},'${escapeJs((da.da_numero||''))}','${escapeJs((da.description||''))}',${da.quantite},'${escapeJs(da.unite||'pcs')}')" title="Modifier Qté"`} >✎ Qté</button>`
           })()}
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/da/${da.id}/ba?token=' + encodeURIComponent(token), '_blank')" title="BA PDF">📋 BA</button>
           ${da.statut === 'PENDING'
@@ -89,7 +89,7 @@ async function _oldLoadDA_DEPRECATED() {
                <button class="fbtn" style="color:var(--red)" onclick="updateDA(${da.id},'REJECTED')" title="Rejeter">✕</button>`
             : ''}
           ${!['CANCELLED', 'RECEIVED', 'ORDERED'].includes(da.statut)
-            ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${da.id},'${da.da_numero}','${(da.description || '').replace(/'/g, "\\'")}','${da.statut}')" title="Annuler">✕ Annuler</button>`
+            ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${da.id},'${escapeJs(da.da_numero)}','${escapeJs((da.description || ''))}','${da.statut}')" title="Annuler">✕ Annuler</button>`
             : ''}
         </td>
       </tr>`;
@@ -160,7 +160,7 @@ async function openDaFournisseurModal(daId, da) {
   }
   $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
     fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
-      `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+      `<option value="${f.id}">${escapeHtml(f.nom)}${f.ville ? ' · ' + escapeHtml(f.ville) : ''}</option>`
     ).join('');
 }
 
@@ -243,8 +243,8 @@ async function confirmerReception(brId, brNumero) {
     $('br-confirm-info').innerHTML = `
       <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
         <span>📦 <strong style="color:var(--text)">${mat}</strong></span>
-        <span>🏭 Fournisseur: <strong style="color:var(--text)">${br.fournisseur}</strong></span>
-        <span>📋 BC: <strong style="color:var(--accent)">${br.bc_numero}</strong></span>
+        <span>🏭 Fournisseur: <strong style="color:var(--text)">${escapeHtml(br.fournisseur)}</strong></span>
+        <span>📋 BC: <strong style="color:var(--accent)">${escapeHtml(br.bc_numero)}</strong></span>
         <span>Unité: <strong style="color:var(--text)">${unite}</strong></span>
       </div>`;
 
@@ -412,14 +412,14 @@ async function _oldLoadBC_DEPRECATED() {
     // Populate fournisseur dropdown
     if (fourns && $('bc-four')) {
       $('bc-four').innerHTML = '<option value="">— Sélectionner fournisseur —</option>' +
-        fourns.map(f => `<option value="${f.nom}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`).join('');
+        fourns.map(f => `<option value="${escapeHtml(f.nom)}">${escapeHtml(f.nom)}${f.ville ? ' · ' + escapeHtml(f.ville) : ''}</option>`).join('');
     }
 
     // Populate DA — only APPROVED
     if (das && $('bc-da')) {
       $('bc-da').innerHTML = '<option value="">— DA liée (optionnel) —</option>' +
         das.filter(d => d.statut === 'APPROVED')
-           .map(d => `<option value="${d.id}">${d.da_numero} — ${d.description.slice(0, 30)} (${d.quantite} ${d.unite})</option>`)
+           .map(d => `<option value="${d.id}">${escapeHtml(d.da_numero)} — ${escapeHtml(d.description.slice(0, 30))} (${d.quantite} ${escapeHtml(d.unite)})</option>`)
            .join('');
     }
 
@@ -431,9 +431,9 @@ async function _oldLoadBC_DEPRECATED() {
       }[bc.statut] || 'b-draft';
 
       return `<tr>
-        <td><span class="of-num">${bc.bc_numero}</span></td>
-        <td>${bc.fournisseur}</td>
-        <td style="font-size:10px;color:var(--muted)">${bc.da_numero || '—'}</td>
+        <td><span class="of-num">${escapeHtml(bc.bc_numero)}</span></td>
+        <td>${escapeHtml(bc.fournisseur)}</td>
+        <td style="font-size:10px;color:var(--muted)">${escapeHtml(bc.da_numero || '—')}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${bc.montant_ht || 0} TND HT</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${bc.montant_ttc || 0} TND TTC</td>
         <td><span class="badge ${badge}">${bc.statut}</span></td>
@@ -483,7 +483,7 @@ function addBCLine() {
     const sel = document.querySelector(`#bcline-${lineId} .bc-materiau-sel`);
     if (sel && mats) {
       sel.innerHTML = '<option value="">— Sélectionner matériau —</option>' +
-        mats.map(m => `<option value="${m.id}|${m.nom}|${m.unite}">${m.nom} (${m.unite})</option>`).join('');
+        mats.map(m => `<option value="${m.id}|${escapeHtml(m.nom)}|${escapeHtml(m.unite)}">${escapeHtml(m.nom)} (${escapeHtml(m.unite)})</option>`).join('');
       sel.addEventListener('change', function() {
         if (this.value) {
           const [id, nom, unite] = this.value.split('|');
@@ -513,7 +513,7 @@ async function initBCModal() {
   // Populate fournisseur dropdown
   if (fourns && $('bc-four')) {
     $('bc-four').innerHTML = '<option value="">— Sélectionner fournisseur —</option>' +
-      fourns.map(f => `<option value="${f.nom}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`).join('');
+      fourns.map(f => `<option value="${escapeHtml(f.nom)}">${escapeHtml(f.nom)}${f.ville ? ' · ' + escapeHtml(f.ville) : ''}</option>`).join('');
   }
 
   // Populate DA dropdown - only APPROVED DAs
@@ -521,7 +521,7 @@ async function initBCModal() {
     $('bc-da').innerHTML = '<option value="">— Aucun —</option>' +
       (das || [])
         .filter(d => d.statut === 'APPROVED')
-        .map(d => `<option value="${d.id}">${d.numero} — ${d.description.slice(0, 30)} (${d.quantite} ${d.unite})</option>`)
+        .map(d => `<option value="${d.id}">${escapeHtml(d.numero)} — ${escapeHtml(d.description.slice(0, 30))} (${d.quantite} ${escapeHtml(d.unite)})</option>`)
         .join('');
   }
 }
@@ -537,19 +537,19 @@ async function initDAModal() {
   // Populate materiau dropdown
   if (mats && $('da-mat')) {
     $('da-mat').innerHTML = '<option value="">— Aucun —</option>' +
-      mats.map(m => `<option value="${m.id}">${m.nom} (stock: ${m.stock_actuel} ${m.unite})</option>`).join('');
+      mats.map(m => `<option value="${m.id}">${escapeHtml(m.nom)} (stock: ${m.stock_actuel} ${escapeHtml(m.unite)})</option>`).join('');
   }
 
   // Populate OF dropdown
   if (ofs && $('da-of')) {
     $('da-of').innerHTML = '<option value="">— Aucun —</option>' +
-      ofs.map(o => `<option value="${o.id}">${o.numero} — ${o.produit_nom}</option>`).join('');
+      ofs.map(o => `<option value="${o.id}">${escapeHtml(o.numero)} — ${escapeHtml(o.produit_nom)}</option>`).join('');
   }
 
   // Populate demandeur dropdown
   if (ops && $('da-demandeur')) {
     $('da-demandeur').innerHTML = '<option value="">— Aucun —</option>' +
-      ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}</option>`).join('');
+      ops.map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</option>`).join('');
   }
 }
 
@@ -560,7 +560,7 @@ async function initBRModal() {
   // Populate BC dropdown
   if (bcs && $('br-bc')) {
     $('br-bc').innerHTML = '<option value="">— Sélectionner BC —</option>' +
-      (bcs || []).map(b => `<option value="${b.id}">${b.numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
+      (bcs || []).map(b => `<option value="${b.id}">${escapeHtml(b.numero)} — ${escapeHtml(b.fournisseur)} (${b.statut})</option>`).join('');
     
     // Attach change handler to load BC lines
     $('br-bc').onchange = () => loadBCLines();
@@ -663,15 +663,15 @@ async function _oldLoadBR_DEPRECATED() {
       }[br.statut] || br.statut;
 
       return `<tr>
-        <td><span class="of-num">${br.br_numero}</span></td>
-        <td style="font-size:10px;color:var(--accent)">${br.bc_numero || '—'}</td>
-        <td>${br.fournisseur || '—'}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${br.quantite_recue || 0} / ${br.quantite_commandee || 0} ${br.unite || ''}</td>
+        <td><span class="of-num">${escapeHtml(br.br_numero)}</span></td>
+        <td style="font-size:10px;color:var(--accent)">${escapeHtml(br.bc_numero || '—')}</td>
+        <td>${escapeHtml(br.fournisseur || '—')}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${br.quantite_recue || 0} / ${br.quantite_commandee || 0} ${escapeHtml(br.unite || '')}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${br.montant_total || 0} TND</td>
         <td><span class="badge ${badge}">${statutLabel}</span></td>
         <td style="display:flex;gap:3px">
           ${br.statut !== 'COMPLET' && br.statut !== 'ANNULE'
-            ? `<button class="btn btn-ghost btn-sm" onclick="confirmerReception(${br.id},'${br.br_numero}')" title="Confirmer réception">✓ Réceptionner</button>`
+            ? `<button class="btn btn-ghost btn-sm" onclick="confirmerReception(${br.id},'${escapeJs(br.br_numero)}')" title="Confirmer réception">✓ Réceptionner</button>`
             : ''}
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/br/${br.id}/pdf?token=' + encodeURIComponent(token), '_blank')" title="Imprimer BR">🖨️</button>
         </td>
@@ -695,13 +695,13 @@ function loadBCLines() {
       return;
     }
 
-    const html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:1px">Lignes du BC — ${bc.bc_numero}</div>
+    const html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:1px">Lignes du BC — ${escapeHtml(bc.bc_numero)}</div>
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:.5rem">
         ${bc.lignes.map((ligne, idx) => `
           <div class="br-line-item" data-ligne-idx="${idx}" style="display:flex;gap:.5rem;margin-bottom:.5rem;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem">
             <div style="flex:1">
               <div style="font-size:10px;color:var(--muted);margin-bottom:2px">Matériau / Description</div>
-              <div style="font-size:11px;color:var(--text);font-weight:600">${ligne.materiau_nom || ligne.description || '—'}</div>
+              <div style="font-size:11px;color:var(--text);font-weight:600">${escapeHtml(ligne.materiau_nom || ligne.description || '—')}</div>
             </div>
             <div style="width:80px">
               <div style="font-size:10px;color:var(--muted);margin-bottom:2px">Qté cmd</div>
@@ -812,19 +812,19 @@ function _initDaDT() {
   if (_daDT) return;
   _daDT = new DataTable('da-dt', {
     columns: [
-      { key: 'numero', label: 'N° DA', sortable: true, width: '100px', render: d => `<span class="of-num">${d.numero}</span>` },
+      { key: 'numero', label: 'N° DA', sortable: true, width: '100px', render: d => `<span class="of-num">${escapeHtml(d.numero)}</span>` },
       { key: 'description', label: 'Description', sortable: true },
-      { key: 'materiau_nom', label: 'Matériau', sortable: true, render: d => d.materiau_nom || '—' },
+      { key: 'materiau_nom', label: 'Matériau', sortable: true, render: d => escapeHtml(d.materiau_nom || '—') },
       { key: 'quantite', label: 'Qté', sortable: true, type: 'number', width: '60px', render: d => `<span style="text-align:right;display:block">${d.quantite}</span>` },
       { key: 'urgence', label: 'Urgence', sortable: true, width: '80px', render: d => d.urgence === 'URGENT' ? '<span class="badge b-urgent">URGENT</span>' : '<span class="badge b-draft">NORMAL</span>' },
-      { key: 'statut', label: 'Statut', sortable: true, width: '100px', render: d => `<span class="badge ${DA_BADGE[d.statut] || 'b-draft'}">${_DA_STATUT_LABEL[d.statut] || d.statut}</span>` },
-      { key: 'demandeur_name', label: 'Demandeur', sortable: true, render: d => d.demandeur_name || '—' },
+      { key: 'statut', label: 'Statut', sortable: true, width: '100px', render: d => `<span class="badge ${DA_BADGE[d.statut] || 'b-draft'}">${escapeHtml(_DA_STATUT_LABEL[d.statut] || d.statut)}</span>` },
+      { key: 'demandeur_name', label: 'Demandeur', sortable: true, render: d => escapeHtml(d.demandeur_name || '—') },
       { key: 'date_demande', label: 'Date', sortable: true, type: 'date', width: '90px', render: d => `<span style="font-size:10px">${d.date_demande ? new Date(d.date_demande).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
         key: '_actions', label: '', width: '100px',
         render: d => `<div style="display:flex;gap:3px;flex-wrap:wrap">
           ${['DRAFT','PENDING','CREATION','SOUMIS'].includes(d.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateDA(${d.id},'APPROVED')" title="Approuver">✓</button><button class="fbtn" style="color:var(--red)" onclick="updateDA(${d.id},'REJECTED')" title="Rejeter">✕</button>` : ''}
-          ${!['CANCELLED','RECEIVED','ORDERED','APPROVED','APPROUVE','REJECTED','REFUSE','ANNULE'].includes(d.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${d.numero}','${(d.description||'').replaceAll("'","\\'")}','${d.statut}')" title="Annuler">◌</button>` : ''}
+          ${!['CANCELLED','RECEIVED','ORDERED','APPROVED','APPROUVE','REJECTED','REFUSE','ANNULE'].includes(d.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelDA(${d.id},'${escapeJs(d.numero)}','${escapeJs((d.description||''))}','${d.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="editDA(${d.id})" title="Éditer">✎</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteDA(${d.id})" title="Supprimer">🗑</button>
         </div>`
@@ -844,29 +844,29 @@ function _initDaDT() {
       return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.25rem">
         <div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">DÉTAILS</div>
-          ${d.materiau_nom ? `<div style="font-size:11px;margin-bottom:4px">📦 ${d.materiau_nom} — <strong>${d.quantite} ${d.unite||'pcs'}</strong></div>` : ''}
-          ${d.of_numero    ? `<div style="font-size:11px;margin-bottom:4px">🏭 OF: <span style="font-family:'IBM Plex Mono',monospace">${d.of_numero}</span></div>` : ''}
-          ${d.demandeur_name ? `<div style="font-size:11px;margin-bottom:4px">👤 ${d.demandeur_name}</div>` : ''}
-          ${d.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${d.notes}</div>` : ''}
+          ${d.materiau_nom ? `<div style="font-size:11px;margin-bottom:4px">📦 ${escapeHtml(d.materiau_nom)} — <strong>${d.quantite} ${escapeHtml(d.unite||'pcs')}</strong></div>` : ''}
+          ${d.of_numero    ? `<div style="font-size:11px;margin-bottom:4px">🏭 OF: <span style="font-family:'IBM Plex Mono',monospace">${escapeHtml(d.of_numero)}</span></div>` : ''}
+          ${d.demandeur_name ? `<div style="font-size:11px;margin-bottom:4px">👤 ${escapeHtml(d.demandeur_name)}</div>` : ''}
+          ${d.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${escapeHtml(d.notes)}</div>` : ''}
         </div>
         <div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">CHAÎNE D'ACHAT</div>
           <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
             <div style="display:flex;flex-direction:column;align-items:center;gap:3px">
               <span style="font-size:9px;color:var(--muted)">DA</span>
-              <span class="of-num" style="font-size:9px">${d.numero}</span>
-              <span class="badge ${DA_BADGE[d.statut]||'b-draft'}" style="font-size:8px">${_DA_STATUT_LABEL[d.statut]||d.statut}</span>
+              <span class="of-num" style="font-size:9px">${escapeHtml(d.numero)}</span>
+              <span class="badge ${DA_BADGE[d.statut]||'b-draft'}" style="font-size:8px">${escapeHtml(_DA_STATUT_LABEL[d.statut]||d.statut)}</span>
             </div>
             <span style="color:var(--muted);font-size:14px">→</span>
             <div style="display:flex;flex-direction:column;align-items:center;gap:3px">
               <span style="font-size:9px;color:var(--muted)">BC</span>
-              <span class="of-num" style="font-size:9px">${hasBc ? bc.bc_numero : '—'}</span>
-              ${hasBc ? `<span class="badge ${BC_BADGE[bc.statut]||'b-draft'}" style="font-size:8px">${_BC_STATUT_LABEL[bc.statut]||bc.statut}</span>` : '<span style="font-size:9px;color:var(--muted)">Non créé</span>'}
+              <span class="of-num" style="font-size:9px">${hasBc ? escapeHtml(bc.bc_numero) : '—'}</span>
+              ${hasBc ? `<span class="badge ${BC_BADGE[bc.statut]||'b-draft'}" style="font-size:8px">${escapeHtml(_BC_STATUT_LABEL[bc.statut]||bc.statut)}</span>` : '<span style="font-size:9px;color:var(--muted)">Non créé</span>'}
             </div>
             <span style="color:var(--muted);font-size:14px">→</span>
             <div style="display:flex;flex-direction:column;align-items:center;gap:3px">
               <span style="font-size:9px;color:var(--muted)">BR</span>
-              <span class="of-num" style="font-size:9px">${bc.br_numero || '—'}</span>
+              <span class="of-num" style="font-size:9px">${escapeHtml(bc.br_numero || '—')}</span>
               ${bc.br_statut ? `<span class="badge ${BR_BADGE[bc.br_statut]||'b-draft'}" style="font-size:8px">${_BR_STATUT_LABEL[bc.br_statut]||bc.br_statut}</span>` : '<span style="font-size:9px;color:var(--muted)">Non créé</span>'}
             </div>
           </div>
@@ -883,11 +883,11 @@ function _initBcDT() {
   if (_bcDT) return;
   _bcDT = new DataTable('bc-dt', {
     columns: [
-      { key: 'numero', label: 'N° BC', sortable: true, width: '100px', render: b => `<span class="of-num">${b.numero}</span>` },
+      { key: 'numero', label: 'N° BC', sortable: true, width: '100px', render: b => `<span class="of-num">${escapeHtml(b.numero)}</span>` },
       { key: 'fournisseur', label: 'Fournisseur', sortable: true },
       { key: 'montant_ht', label: 'Montant HT', sortable: true, type: 'number', width: '100px', render: b => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${parseFloat(b.montant_ht||0).toFixed(3)}</span>` },
       { key: 'total_ttc', label: 'Total TTC', sortable: true, type: 'number', width: '100px', render: b => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600">${parseFloat(b.total_ttc||0).toFixed(3)}</span>` },
-      { key: 'statut', label: 'Statut', sortable: true, width: '100px', render: b => `<span class="badge ${BC_BADGE[b.statut] || 'b-draft'}">${_BC_STATUT_LABEL[b.statut]||b.statut}</span>` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '100px', render: b => `<span class="badge ${BC_BADGE[b.statut] || 'b-draft'}">${escapeHtml(_BC_STATUT_LABEL[b.statut]||b.statut)}</span>` },
       {
         key: 'date_livraison_prevue', label: 'Livraison', sortable: true, type: 'date', width: '100px',
         render: b => {
@@ -900,16 +900,16 @@ function _initBcDT() {
           return `<span style="font-size:10px;color:${isOverdue ? 'var(--red)' : diff <= 3 && !['RECU','ANNULE'].includes(b.statut) ? 'var(--yellow,#f59e0b)' : 'var(--muted)'}">${due.toLocaleDateString('fr-FR')}<br><span style="font-size:9px">${label}</span></span>`;
         }
       },
-      { key: 'da_numero', label: 'DA', width: '75px', render: b => b.da_numero ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:9px">${b.da_numero}</span>` : '—' },
+      { key: 'da_numero', label: 'DA', width: '75px', render: b => b.da_numero ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:9px">${escapeHtml(b.da_numero)}</span>` : '—' },
       { key: 'date_commande', label: 'Commandé', sortable: true, type: 'date', width: '85px', render: b => `<span style="font-size:10px">${b.date_commande ? new Date(b.date_commande).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
         key: '_actions', label: '', width: '115px',
         render: b => `<div style="display:flex;gap:3px;flex-wrap:wrap">
           ${['DRAFT','PENDING','CREATION','SOUMIS'].includes(b.statut) ? `<button class="fbtn" style="color:var(--green)" onclick="updateBC(${b.id},'ENVOYE')" title="Envoyer">✓ Envoyer</button>` : ''}
-          ${!['CANCELLED','RECEIVED','RECEP_COMPLETE','ANNULE'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${b.numero}','${(b.fournisseur||'').replaceAll("'","\\'")}','${b.statut}')" title="Annuler">◌</button>` : ''}
-          <button class="fbtn" onclick="printBC(${b.id},'${b.numero}')" title="Imprimer">🖨</button>
+          ${!['CANCELLED','RECEIVED','RECEP_COMPLETE','ANNULE'].includes(b.statut) ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBC(${b.id},'${escapeJs(b.numero)}','${escapeJs((b.fournisseur||''))}','${b.statut}')" title="Annuler">◌</button>` : ''}
+          <button class="fbtn" onclick="printBC(${b.id},'${escapeJs(b.numero)}')" title="Imprimer">🖨</button>
           <button class="fbtn" onclick="editBC(${b.id})" title="Éditer">✎</button>
-          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BC',${b.id},'${b.numero}')" title="Traçabilité">🔗</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BC',${b.id},'${escapeJs(b.numero)}')" title="Traçabilité">🔗</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteBC(${b.id})" title="Supprimer">🗑</button>
         </div>`
       },
@@ -933,9 +933,9 @@ function _initBcDT() {
                 <th style="text-align:left;padding:2px 4px;font-weight:600">Unité</th>
               </tr></thead>
               <tbody>${lignes.map(l => `<tr style="border-bottom:1px solid var(--border)">
-                <td style="padding:3px 4px">${l.description || l.materiau_nom || '—'}</td>
+                <td style="padding:3px 4px">${escapeHtml(l.description || l.materiau_nom || '—')}</td>
                 <td style="padding:3px 4px;text-align:right;font-family:'IBM Plex Mono',monospace">${l.quantite}</td>
-                <td style="padding:3px 4px;color:var(--muted)">${l.unite||'pcs'}</td>
+                <td style="padding:3px 4px;color:var(--muted)">${escapeHtml(l.unite||'pcs')}</td>
               </tr>`).join('')}</tbody>
             </table>`
           }
@@ -943,21 +943,21 @@ function _initBcDT() {
         <div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">INFORMATIONS</div>
           <div style="font-size:11px;display:flex;flex-direction:column;gap:.3rem">
-            <div>🏢 <strong>${b.fournisseur}</strong></div>
-            ${b.da_numero ? `<div style="font-size:10px">📋 DA: <span style="font-family:'IBM Plex Mono',monospace">${b.da_numero}</span></div>` : ''}
+            <div>🏢 <strong>${escapeHtml(b.fournisseur)}</strong></div>
+            ${b.da_numero ? `<div style="font-size:10px">📋 DA: <span style="font-family:'IBM Plex Mono',monospace">${escapeHtml(b.da_numero)}</span></div>` : ''}
             ${due ? `<div style="font-size:10px;color:${isOverdue ? 'var(--red)' : diff <= 3 ? 'var(--yellow,#f59e0b)' : 'inherit'}">
               ${isOverdue ? '⚠' : '📅'} Livraison prévue: <strong>${due.toLocaleDateString('fr-FR')}</strong>
               ${isOverdue ? ` — <span style="color:var(--red)">${Math.abs(diff)} jour(s) de retard</span>` : diff === 0 ? ' — <strong>Aujourd\'hui</strong>' : ` — dans ${diff} jour(s)`}
             </div>` : ''}
             <div style="margin-top:.3rem">
-              <span class="badge ${BC_BADGE[b.statut]||'b-draft'}">${_BC_STATUT_LABEL[b.statut]||b.statut}</span>
+              <span class="badge ${BC_BADGE[b.statut]||'b-draft'}">${escapeHtml(_BC_STATUT_LABEL[b.statut]||b.statut)}</span>
               ${isOverdue ? '<span class="badge b-urgent" style="margin-left:4px">EN RETARD</span>' : ''}
             </div>
-            ${b.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;font-style:italic">${b.notes}</div>` : ''}
+            ${b.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;font-style:italic">${escapeHtml(b.notes)}</div>` : ''}
           </div>
           <div style="margin-top:.75rem;display:flex;gap:.4rem">
             <button class="btn" onclick="editBC(${b.id})" style="font-size:11px;padding:.3rem .7rem">✎ Modifier</button>
-            <button class="btn btn-ghost" onclick="printBC(${b.id},'${b.numero}')" style="font-size:11px;padding:.3rem .7rem">🖨 Imprimer</button>
+            <button class="btn btn-ghost" onclick="printBC(${b.id},'${escapeJs(b.numero)}')" style="font-size:11px;padding:.3rem .7rem">🖨 Imprimer</button>
           </div>
         </div>
       </div>`;
@@ -969,8 +969,8 @@ function _initBrDT() {
   if (_brDT) return;
   _brDT = new DataTable('br-dt', {
     columns: [
-      { key: 'numero', label: 'N° BR', sortable: true, width: '100px', render: r => `<span class="of-num">${r.numero}</span>` },
-      { key: 'bc_numero', label: 'BC lié', sortable: true, width: '90px', render: r => r.bc_numero || '—' },
+      { key: 'numero', label: 'N° BR', sortable: true, width: '100px', render: r => `<span class="of-num">${escapeHtml(r.numero)}</span>` },
+      { key: 'bc_numero', label: 'BC lié', sortable: true, width: '90px', render: r => escapeHtml(r.bc_numero || '—') },
       { key: 'fournisseur', label: 'Fournisseur', sortable: true },
       {
         key: '_qte', label: 'Qté reçue / cmd', width: '120px',
@@ -981,18 +981,18 @@ function _initBrDT() {
           return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</span>`;
         }
       },
-      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>${r.litige ? `<div style="font-size:9px;color:#F59E0B" title="${(r.litige_motif || '').replace(/"/g, '&quot;')}">⚠ litige</div>` : ''}${r.fa_id ? '<div style="font-size:9px;color:var(--green)">facturé</div>' : ''}` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>${r.litige ? `<div style="font-size:9px;color:#F59E0B" title="${escapeHtml(r.litige_motif || '')}">⚠ litige</div>` : ''}${r.fa_id ? '<div style="font-size:9px;color:var(--green)">facturé</div>' : ''}` },
       { key: 'date_reception', label: 'Date Réception', sortable: true, type: 'date', width: '110px', render: r => `<span style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
         key: '_actions', label: t('col.actions'), width: '130px',
         render: r => `<div style="display:flex;gap:3px;flex-wrap:wrap">
-          ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+          ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${escapeJs(r.numero)}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
           ${['COMPLET','PARTIEL'].includes(r.statut) && !r.fa_id && typeof afLitige === 'function'
-            ? `<button class="fbtn" style="color:${r.litige ? 'var(--green)' : '#F59E0B'}" onclick="afLitige(${r.id},'${r.numero}',${!!r.litige})" title="${r.litige ? 'Lever le litige' : 'Contester auprès du fournisseur'}">${r.litige ? '✓ Lever litige' : '⚠ Contester'}</button>` : ''}
+            ? `<button class="fbtn" style="color:${r.litige ? 'var(--green)' : '#F59E0B'}" onclick="afLitige(${r.id},'${escapeJs(r.numero)}',${escapeHtml(!!r.litige)})" title="${escapeHtml(r.litige ? 'Lever le litige' : 'Contester auprès du fournisseur')}">${escapeHtml(r.litige ? '✓ Lever litige' : '⚠ Contester')}</button>` : ''}
           ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}
-          ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌</button>` : ''}
+          ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${escapeJs(r.numero)}','${r.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
-          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BR',${r.id},'${r.numero}')" title="Traçabilité">🔗</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('BR',${r.id},'${escapeJs(r.numero)}')" title="Traçabilité">🔗</button>
           <button class="fbtn" style="color:var(--red)" onclick="deleteBR(${r.id})" title="Supprimer">🗑</button>
         </div>`
       },
@@ -1142,7 +1142,7 @@ async function _loadAchatsKPIs(containerId) {
   el.innerHTML = items.map(k => `<div class="kpi-card" style="min-width:120px">
     <div class="kpi-icon">${k.icon}</div>
     <div class="kpi-value" style="color:${k.color}">${k.value}</div>
-    <div class="kpi-label">${k.label}</div>
+    <div class="kpi-label">${escapeHtml(k.label)}</div>
   </div>`).join('');
 }
 
@@ -1172,7 +1172,7 @@ async function loadFA() {
     // Populate BC select
     if (bcs && $('fa-bc')) {
       $('fa-bc').innerHTML = '<option value="">— Sélectionner BC —</option>' +
-        bcs.map(b => `<option value="${b.id}" data-four="${(b.fournisseur || '').replace(/"/g, '&quot;')}">${b.bc_numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
+        bcs.map(b => `<option value="${b.id}" data-four="${escapeHtml(b.fournisseur || '')}">${escapeHtml(b.bc_numero)} — ${escapeHtml(b.fournisseur)} (${b.statut})</option>`).join('');
     }
 
     if (!$('fa-tb')) return;  // page not mounted
@@ -1183,14 +1183,14 @@ async function loadFA() {
       const reste = (+fa.montant_ttc || 0) - (+fa.montant_paye || 0);
       const late = reste > 0.0005 && fa.date_echeance && String(fa.date_echeance).slice(0, 10) < today && !['PAYEE','ANNULEE','ANNULE'].includes(fa.statut);
       return `<tr>
-        <td><span class="of-num">${fa.fa_numero}</span>${fa.numero_fournisseur ? `<div style="font-size:9px;color:var(--muted)">${fa.numero_fournisseur}</div>` : ''}</td>
-        <td>${fa.fournisseur || '—'}</td>
-        <td style="font-size:10px;color:var(--accent)">${fa.source === 'BR' ? 'Réceptions' : (fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : '')))}
+        <td><span class="of-num">${escapeHtml(fa.fa_numero)}</span>${fa.numero_fournisseur ? `<div style="font-size:9px;color:var(--muted)">${escapeHtml(fa.numero_fournisseur)}</div>` : ''}</td>
+        <td>${escapeHtml(fa.fournisseur || '—')}</td>
+        <td style="font-size:10px;color:var(--accent)">${fa.source === 'BR' ? 'Réceptions' : (escapeHtml(fa.bc_numero || '') || ('Directe' + (fa.categorie ? ' · ' + escapeHtml(fa.categorie) : '')))}
           ${fa.date_echeance ? `<div style="font-size:9px;color:${late ? 'var(--red)' : 'var(--muted)'}">échéance ${String(fa.date_echeance).slice(0, 10)}${late ? ' ⚠' : ''}</div>` : ''}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${_m(fa.montant_ht)} HT<div style="font-weight:700">${_m(fa.montant_ttc)} TTC</div>
           ${(+fa.montant_paye || 0) > 0.0005 && fa.statut !== 'PAYEE' ? `<div style="font-size:9px;color:var(--red)">reste ${_m(reste)}</div>` : ''}
           ${+fa.montant_avoir ? `<div style="font-size:9px;color:var(--muted)">avoir ${_m(fa.montant_avoir)}</div>` : ''}${+fa.montant_retenue ? `<div style="font-size:9px;color:var(--muted)">RS ${_m(fa.montant_retenue)}</div>` : ''}</td>
-        <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
+        <td style="font-size:9px;color:var(--muted)">${escapeHtml(fa.notes || '—')}</td>
         <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/fa/${fa.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
           ${(fa.statut === 'PAYEE')
@@ -1199,10 +1199,10 @@ async function loadFA() {
               ? `<span style="font-size:9px;color:var(--muted)">Annulée</span>`
               : (fa.fournisseur_id && typeof afOpenPaiement === 'function'
                   ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="afOpenPaiement(${fa.fournisseur_id},${fa.id})" title="Régler (virement, chèque, traite, espèces, retenue)">💶 Régler${fa.statut === 'PARTIELLE' ? ' le reste' : ''}</button>`
-                  : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${fa.fa_numero}')">✓ Payer</button>`)}
+                  : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${escapeJs(fa.fa_numero)}')">✓ Payer</button>`)}
           ${fa.fournisseur_id && !['ANNULEE','ANNULE'].includes(fa.statut) && typeof afOpenAvoir === 'function'
               ? `<button class="fbtn" onclick="afOpenAvoir(${fa.fournisseur_id},${fa.id})" title="Avoir / retour fournisseur">↩</button>` : ''}
-          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${fa.fa_numero}')" title="Traçabilité">🔗</button>
+          <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${escapeJs(fa.fa_numero)}')" title="Traçabilité">🔗</button>
         </td>
       </tr>`;
     }).join('');
@@ -1250,7 +1250,7 @@ async function _faLoadSuppliers(force) {
     const sup = await api('/api/fournisseurs') || [];
     sel.innerHTML = '<option value="">— Choisir —</option>' +
       sup.filter(f => f.statut !== 'INACTIF').map(f =>
-        `<option value="${f.id}" data-nom="${(f.nom || '').replace(/"/g, '&quot;')}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+        `<option value="${f.id}" data-nom="${escapeHtml(f.nom || '')}">${escapeHtml(f.nom)}${f.ville ? ' · ' + escapeHtml(f.ville) : ''}</option>`
       ).join('') +
       '<option value="__new__">— Autre (saisir le nom) —</option>';
     _faSuppliersLoaded = true;

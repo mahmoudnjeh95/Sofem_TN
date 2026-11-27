@@ -69,14 +69,14 @@ function renderActivityLogs(data) {
     table.innerHTML = rows.map(log => `<tr>
         <td style="font-size:11px;color:var(--muted)">${new Date(log.created_at).toLocaleString('fr-FR')}</td>
         <td>
-            <span class="badge" style="background-color:${actionColors[log.action] || '#6c757d'};color:white;padding:4px 8px;border-radius:3px">
+            <span class="badge" style="background-color:${escapeHtml(actionColors[log.action] || '#6c757d')};color:white;padding:4px 8px;border-radius:3px">
                 ${log.action}
             </span>
         </td>
         <td style="font-size:11px">${log.entity_type || '—'}</td>
-        <td style="font-family:monospace;font-size:10px">${log.document_numero || 'ID:' + log.entity_id}</td>
-        <td style="font-size:11px">${log.user_nom || 'Système'}</td>
-        <td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${log.changes_summary || '—'}</td>
+        <td style="font-family:monospace;font-size:10px">${escapeHtml(log.document_numero || 'ID:' + log.entity_id)}</td>
+        <td style="font-size:11px">${escapeHtml(log.user_nom || 'Système')}</td>
+        <td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${escapeHtml(log.changes_summary || '—')}</td>
         <td>
             <button class="btn-sm" onclick="showActivityDetail(${log.id})" style="padding:4px 8px;font-size:11px">
                 📋 Détails
@@ -117,7 +117,7 @@ function showActivityDetail(logId) {
             </tr>
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Action</td>
-                <td style="padding:8px;border:1px solid #ddd">${log.action}</td>
+                <td style="padding:8px;border:1px solid #ddd">${escapeHtml(log.action)}</td>
             </tr>
             <tr style="background:#f5f5f5">
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Entité</td>
@@ -125,11 +125,11 @@ function showActivityDetail(logId) {
             </tr>
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Document</td>
-                <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${log.document_numero || 'ID:' + log.entity_id}</td>
+                <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${escapeHtml(log.document_numero || 'ID:' + log.entity_id)}</td>
             </tr>
             <tr style="background:#f5f5f5">
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Utilisateur</td>
-                <td style="padding:8px;border:1px solid #ddd">${log.user_nom || 'Système'}</td>
+                <td style="padding:8px;border:1px solid #ddd">${escapeHtml(log.user_nom || 'Système')}</td>
             </tr>
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Anciennes valeurs</td>
@@ -140,7 +140,7 @@ function showActivityDetail(logId) {
                 <td style="padding:8px;border:1px solid #ddd"><pre style="margin:0;font-size:10px;overflow-x:auto">${newVal}</pre></td>
             </tr>
             <tr>
-                <td colspan="2" style="padding:8px;border:1px solid #ddd;font-style:italic;color:var(--muted)">${log.changes_summary}</td>
+                <td colspan="2" style="padding:8px;border:1px solid #ddd;font-style:italic;color:var(--muted)">${escapeHtml(log.changes_summary)}</td>
             </tr>
         </table>
     `;
@@ -312,7 +312,7 @@ function renderActivityStats(stats) {
     if (stats.top_active_users && stats.top_active_users.length > 0) {
         html += '<h4>Utilisateurs les plus actifs</h4><div>';
         stats.top_active_users.forEach(user => {
-            html += `<div style="margin:0.5rem 0"><strong>${user.user_nom}</strong>: ${user.activity_count} action(s)</div>`;
+            html += `<div style="margin:0.5rem 0"><strong>${escapeHtml(user.user_nom)}</strong>: ${user.activity_count} action(s)</div>`;
         });
         html += '</div>';
     }

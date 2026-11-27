@@ -138,7 +138,7 @@ class DataTable {
           <div class="dt-bulk-bar" id="${id}-bulk" style="display:none">
             <span class="dt-sel-count" id="${id}-sel-count">0 sélectionné(s)</span>
             ${this.o.bulkActions.map(a =>
-              `<button class="dt-bulk-btn ${a.cls || 'dt-bulk-btn-default'}" data-action="${a.key}">${a.label}</button>`
+              `<button class="dt-bulk-btn ${escapeHtml(a.cls || 'dt-bulk-btn-default')}" data-action="${a.key}">${escapeHtml(a.label)}</button>`
             ).join('')}
             <button class="dt-bulk-btn dt-bulk-btn-default" data-action="_clear" style="background:var(--border,#e5e7eb);color:var(--text,#374151)">✕</button>
           </div>
@@ -334,18 +334,18 @@ class DataTable {
 
     const cells = [
       this.o.selectable
-        ? `<th class="dt-th-check"><input type="checkbox" id="${this.cid}-chk-all" title="Tout sélectionner"></th>`
+        ? `<th class="dt-th-check"><input type="checkbox" id="${escapeHtml(this.cid)}-chk-all" title="Tout sélectionner"></th>`
         : '',
       ...cols.map(col => {
         const sc = this._sortCols.find(s => s.key === col.key);
         const scIdx = this._sortCols.indexOf(sc);
         const icon = col.sortable
-          ? `<span class="dt-sort-icon">${sc ? (sc.dir === 'asc' ? '↑' : '↓') : '⇅'}</span>`
+          ? `<span class="dt-sort-icon">${escapeHtml(sc ? (sc.dir === 'asc' ? '↑' : '↓') : '⇅')}</span>`
           : '';
         const badge = sc && this._sortCols.length > 1
           ? `<span class="dt-sort-badge">${scIdx + 1}</span>`
           : '';
-        return `<th class="dt-th${col.sortable ? ' dt-sortable' : ''}${sc ? ' dt-sorted' : ''}"
+        return `<th class="dt-th${escapeHtml(col.sortable ? ' dt-sortable' : '')}${sc ? ' dt-sorted' : ''}"
                     data-key="${col.key}"
                     ${col.width ? `style="width:${col.width}"` : ''}>
                   ${col.label}${icon}${badge}
@@ -444,7 +444,7 @@ class DataTable {
         return `<td style="padding:2px 4px">
           <input type="text" class="dt-col-filter-input"
             data-col="${col.key}"
-            value="${val.replace(/"/g,'&quot;')}"
+            value="${escapeHtml(val || '')}"
             placeholder="▾ ${col.label || ''}..."
             style="width:100%;font-size:10px;padding:3px 5px;background:var(--bg3);
                    border:1px solid var(--border);border-radius:3px;color:var(--text);
@@ -584,7 +584,7 @@ class DataTable {
     const col   = this.o.columns.find(c => c.key === key);
     const orig  = td.innerHTML;
 
-    const rawEsc = raw.replace(/"/g, '&quot;');
+    const rawEsc = escapeHtml(raw || '');
     td.innerHTML = `<input class="dt-edit-input" type="${col?.inputType || 'text'}" value="${rawEsc}">`;
     const inp = td.querySelector('input');
     inp.focus();
@@ -672,7 +672,7 @@ class DataTable {
 
   _print() {
     const cols    = this._visCols();
-    const headers = cols.map(c => `<th>${c.label}</th>`).join('');
+    const headers = cols.map(c => `<th>${escapeHtml(c.label)}</th>`).join('');
     const rows    = this._filtered.map(row => {
       const cells = cols.map(col => {
         const raw = row[col.key];

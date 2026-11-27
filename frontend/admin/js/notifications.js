@@ -149,11 +149,11 @@ function renderNotifPanel() {
       background:${c.bg};border-left:3px solid ${c.border};transition:filter .15s"
       onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter='none'">
       <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;font-weight:700;
-        color:${c.text};flex-shrink:0;margin-top:2px;min-width:32px">${icon}</span>
+        color:${escapeHtml(c.text)};flex-shrink:0;margin-top:2px;min-width:32px">${icon}</span>
       <div style="flex:1;min-width:0">
-        <div style="font-size:11px;font-weight:600;color:${c.text};margin-bottom:2px">${n.title}</div>
+        <div style="font-size:11px;font-weight:600;color:${escapeHtml(c.text)};margin-bottom:2px">${escapeHtml(n.title)}</div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;
-          white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.detail}</div>
+          white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(n.detail)}</div>
       </div>
       <span style="font-size:10px;color:var(--muted);flex-shrink:0;margin-top:2px">&#8594;</span>
     </div>`;

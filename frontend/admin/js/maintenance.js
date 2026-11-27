@@ -14,7 +14,7 @@ function _initMaintenanceDT() {
     columns: [
       {
         key: 'om_numero', label: 'N°', sortable: true, width: '100px',
-        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.om_numero || '?'}</span>`
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(o.om_numero || '?')}</span>`
       },
       {
         key: 'type_maintenance', label: 'Type', sortable: true, width: '110px',
@@ -23,15 +23,15 @@ function _initMaintenanceDT() {
       { key: 'titre', label: 'Titre', sortable: true },
       {
         key: 'machine_nom', label: 'Machine', sortable: true,
-        render: o => `<span style="font-size:11px">${o.machine_nom || '—'}</span>`
+        render: o => `<span style="font-size:11px">${escapeHtml(o.machine_nom || '—')}</span>`
       },
       {
         key: '_tech', label: 'Technicien',
-        render: o => `<span style="font-size:11px">${o.technicien_prenom ? o.technicien_prenom + ' ' + (o.technicien_nom || '') : '—'}</span>`
+        render: o => `<span style="font-size:11px">${escapeHtml(o.technicien_prenom ? o.technicien_prenom + ' ' + (o.technicien_nom || '') : '—')}</span>`
       },
       {
         key: 'date_planifiee', label: 'Date', sortable: true, width: '110px',
-        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.date_planifiee || '—'}</span>`
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(o.date_planifiee || '—')}</span>`
       },
       {
         key: 'priorite', label: 'Priorité', sortable: true, width: '90px',
@@ -44,10 +44,10 @@ function _initMaintenanceDT() {
       {
         key: '_actions', label: t('col.actions'), width: '150px',
         render: o => {
-          const titre = (o.titre || '').replace(/'/g, "\\'");
+          const titre = escapeJs(o.titre || '');
           const cancelBtn = o.statut !== 'TERMINE' && o.statut !== 'ANNULE'
             ? `<button class="fbtn" style="color:var(--accent)"
-                onclick="cancelMaintenance(${o.id},'${o.om_numero}','${titre}','${o.statut}')"
+                onclick="cancelMaintenance(${o.id},'${escapeJs(o.om_numero)}','${titre}','${o.statut}')"
                 title="Annuler">✕</button>`
             : '';
           return `<div style="display:flex;gap:4px;align-items:center">
@@ -98,7 +98,7 @@ async function populateMaintenanceForm() {
         machines.map(m => {
           const statut = m.statut || 'INCONNUE';
           const icon = statut === 'OPERATIONNELLE' ? '✓' : '⚠';
-          return `<option value="${m.id}">${m.nom || '?'} · ${m.atelier || '?'} (${icon} ${statut.replace(/_/g, ' ')})</option>`;
+          return `<option value="${m.id}">${escapeHtml(m.nom || '?')} · ${escapeHtml(m.atelier || '?')} (${icon} ${statut.replace(/_/g, ' ')})</option>`;
         }).join('');
     }
     
@@ -107,8 +107,8 @@ async function populateMaintenanceForm() {
     if (omTech && ops && Array.isArray(ops)) {
       omTech.innerHTML = '<option value="">— Aucun —</option>' +
         ops.map(o => {
-          const spec = o.specialite ? ` · ${o.specialite}` : '';
-          return `<option value="${o.id}">${o.prenom || ''} ${o.nom || ''}${spec}</option>`;
+          const spec = o.specialite ? ` · ${escapeHtml(o.specialite)}` : '';
+          return `<option value="${o.id}">${escapeHtml(o.prenom || '')} ${escapeHtml(o.nom || '')}${spec}</option>`;
         }).join('');
     }
   } catch(e) {
@@ -142,9 +142,9 @@ async function loadMaintenance(queryString = ''){
     if (statsValid) {
       $('maintenance-kpis').innerHTML=`
         <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${statsValid.total}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${statsValid.en_cours}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${statsValid.planifies}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${statsValid.urgences}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${escapeHtml(statsValid.en_cours)}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${escapeHtml(statsValid.planifies)}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${escapeHtml(statsValid.urgences)}</div></div>
         <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(statsValid.cout_total || 0).toFixed(3)}</div></div>
       `;
     } else {

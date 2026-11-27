@@ -20,13 +20,13 @@ function _initBlDT() {
     columns: [
       {
         key: 'bl_numero', label: 'N° BL', sortable: true, width: '100px',
-        render: bl => `<span class="of-num">${bl.bl_numero}</span>`
+        render: bl => `<span class="of-num">${escapeHtml(bl.bl_numero)}</span>`
       },
       {
         key: 'of_numero', label: 'OF / Origine', sortable: true, width: '110px',
         render: bl => bl.type_bl === 'STOCK'
-          ? `<span style="font-size:10px;color:var(--green)">📦 Stock</span><div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--blue)">${bl.commande_numero || 'Vente directe'}</div>${bl.facture_numero ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${bl.facture_numero}</div>` : ''}`
-          : `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
+          ? `<span style="font-size:10px;color:var(--green)">📦 Stock</span><div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--blue)">${escapeHtml(bl.commande_numero || 'Vente directe')}</div>${bl.facture_numero ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${escapeHtml(bl.facture_numero)}</div>` : ''}`
+          : `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${escapeHtml(bl.of_numero || '—')}</span>`
       },
       { key: 'produit_nom', label: 'Produit', sortable: true },
       {
@@ -42,7 +42,7 @@ function _initBlDT() {
         key: 'date_livraison', label: 'Date Livraison', sortable: true, type: 'date', width: '120px',
         render: bl => {
           const d = bl.date_livraison_reelle || bl.date_livraison || '—';
-          return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${d}</span>`;
+          return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(d)}</span>`;
         }
       },
       {
@@ -55,12 +55,12 @@ function _initBlDT() {
                 onclick="vsOpenBLDetail(${bl.id})">${bl.statut === 'DRAFT' ? '✓ Livrer' : '👁 Détail'}</button>
               <button class="btn btn-ghost btn-sm" onclick="window.open('/api/bl/${bl.id}/pdf?token=${tok}','_blank')" title="PDF sans prix">[PDF]</button>
               <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token=${tok}','_blank')" title="PDF avec prix">[PDF+PRIX]</button>
-              <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique">📜</button>
+              <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${escapeJs(bl.bl_numero)}')" title="Historique">📜</button>
             </div>`;
           }
-          const dest  = (bl.destinataire || '').replace(/'/g, "\\'");
-          const addr  = (bl.adresse || '').replace(/'/g, "\\'");
-          const notes = (bl.notes || '').replace(/'/g, "\\'");
+          const dest  = escapeJs(bl.destinataire || '');
+          const addr  = escapeJs(bl.adresse || '');
+          const notes = escapeJs(bl.notes || '');
           const ofSt  = bl.of_statut || '';
           const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
           const isPartiel = bl.statut === 'LIVRE_PARTIEL';
@@ -74,14 +74,14 @@ function _initBlDT() {
             <button class="btn btn-ghost btn-sm" style="color:var(--green)"
               onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token='+encodeURIComponent(token),'_blank')" title="PDF avec montant TTC">[PDF+TTC]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="partagerDocument('bl',${bl.id},'${clientEmail}','${bl.bl_numero}')" title="Partager">[PARTAGER]</button>
+              onclick="partagerDocument('bl',${bl.id},'${escapeJs(clientEmail)}','${escapeJs(bl.bl_numero)}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
+              onclick="openBLEdit(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(dest)}','${escapeJs(addr)}','${notes}')">&#9998;</button>
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
-              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ Livrer</button>` : ''}
+              onclick="openLivrerBL(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(dest)}','${escapeJs(ofSt)}',${ordered},${already})">✓ Livrer</button>` : ''}
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
-              onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
-            <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique des modifications">📜</button>
+              onclick="cancelBL(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(bl.of_numero || '')}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+            <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${escapeJs(bl.bl_numero)}')" title="Historique des modifications">📜</button>
           </div>`;
         }
       },
@@ -185,7 +185,7 @@ function openLivrerModal(blId, blNum, dest, ordered, already) {
   if (qi) { qi.value = remaining || _blLivCtx.ordered || ''; qi.max = remaining || undefined; }
   const info = $('bl-livrer-qtyinfo');
   if (info) info.innerHTML = _blLivCtx.ordered
-    ? `Qté de ce BL: <b>${_blLivCtx.ordered}</b> · Reste à livrer: <b style="color:var(--green)">${remaining}</b><br><span style="font-size:9px;color:var(--muted)">Une livraison partielle clôture ce BL et crée un nouveau BL (brouillon) pour le reste.</span>` : '';
+    ? `Qté de ce BL: <b>${escapeHtml(_blLivCtx.ordered)}</b> · Reste à livrer: <b style="color:var(--green)">${remaining}</b><br><span style="font-size:9px;color:var(--muted)">Une livraison partielle clôture ce BL et crée un nouveau BL (brouillon) pour le reste.</span>` : '';
   onBLLivModeChange();
   openModal('m-bl-livrer');
 }

@@ -10,22 +10,22 @@ function _initProdsDT() {
     columns: [
       {
         key: 'code', label: 'Code', sortable: true, width: '100px',
-        render: p => `<span class="of-num">${p.code}</span>`
+        render: p => `<span class="of-num">${escapeHtml(p.code)}</span>`
       },
-      { key: 'nom', label: 'Libellé', sortable: true, render: p => `<strong>${p.nom}</strong>` },
+      { key: 'nom', label: 'Libellé', sortable: true, render: p => `<strong>${escapeHtml(p.nom)}</strong>` },
       {
         key: 'famille', label: 'Famille', sortable: true, width: '110px',
-        render: p => p.famille
-          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${p.famille}</span>`
+        render: p => escapeHtml(p.famille)
+          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${escapeHtml(p.famille)}</span>`
           : `<span style="color:var(--muted)">—</span>`
       },
       {
         key: 'description', label: 'Description',
-        render: p => `<span style="color:var(--muted);font-size:10px">${p.description || '—'}</span>`
+        render: p => `<span style="color:var(--muted);font-size:10px">${escapeHtml(p.description || '—')}</span>`
       },
       {
         key: 'unite', label: 'Unité', sortable: true, width: '70px',
-        render: p => `<span style="color:var(--muted)">${p.unite}</span>`
+        render: p => `<span style="color:var(--muted)">${escapeHtml(p.unite)}</span>`
       },
       {
         key: 'prix_vente_ht', label: 'Prix Vente HT', sortable: true, type: 'number', width: '110px',
@@ -39,31 +39,31 @@ function _initProdsDT() {
       {
         key: 'materiau_id', label: 'Stock / TVA', width: '120px',
         render: p => p.materiau_id
-          ? `<span style="font-size:10px;color:var(--green)">📦 en stock</span><div style="font-size:9px;color:var(--muted)">TVA ${p.taux_tva == null ? 'défaut' : (+p.taux_tva === 0 ? 'exo.' : (+p.taux_tva) + ' %')}${p.soumis_fodec === false ? ' · sans FODEC' : ''}</div>`
+          ? `<span style="font-size:10px;color:var(--green)">📦 en stock</span><div style="font-size:9px;color:var(--muted)">TVA ${p.taux_tva == null ? 'défaut' : (+p.taux_tva === 0 ? 'exo.' : (+p.taux_tva) + ' %')}${escapeHtml(p.soumis_fodec === false ? ' · sans FODEC' : '')}</div>`
           : `<span style="font-size:10px;color:var(--muted)">OF</span>`
       },
       {
         key: '_bom', label: 'BOM (Matériaux)',
         render: p => {
           const pills = (p.bom || []).map(b =>
-            `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3,#374151);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${b.materiau_nom} × ${b.quantite_par_unite}</span>`
+            `<span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:var(--bg3,#374151);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:3px">${escapeHtml(b.materiau_nom)} × ${b.quantite_par_unite}</span>`
           ).join('');
           return `${pills || '<span style="font-size:10px;color:var(--muted)">— Aucun —</span>'}
             <button class="fbtn" style="color:var(--accent);margin-left:4px"
-              onclick="openBOMEditor(${p.id},'${p.nom.replace(/'/g,"\\'")}')">✎ BOM</button>`;
+              onclick="openBOMEditor(${p.id},'${escapeJs(p.nom)}')">✎ BOM</button>`;
         }
       },
       {
         key: '_actions', label: '', width: '60px',
         render: p => {
-          const nomEsc  = p.nom.replace(/"/g, '&quot;');
-          const codeSafe = p.code.replace(/'/g, "\\'");
-          const nomSafe  = p.nom.replace(/'/g, "\\'");
-          const famSafe  = (p.famille||'').replace(/"/g,'&quot;');
+          const nomEsc  =escapeHtml(p.nom || '');
+          const codeSafe = escapeJs(p.code);
+          const nomSafe  = escapeJs(p.nom);
+          const famSafe  = escapeHtml(p.famille || '');
           return `<div style="display:flex;gap:3px">
             <button class="fbtn"
-              data-id="${p.id}" data-nom="${nomEsc}" data-unite="${p.unite}"
-              data-prix="${parseFloat(p.prix_vente_ht||0)}" data-desc="${(p.description||'').replace(/"/g,'&quot;')}"
+              data-id="${p.id}" data-nom="${nomEsc}" data-unite="${escapeHtml(p.unite)}"
+              data-prix="${parseFloat(p.prix_vente_ht||0)}" data-desc="${escapeHtml(p.description || '')}"
               data-famille="${famSafe}"
               data-materiau="${p.materiau_id || ''}" data-tva="${p.taux_tva ?? ''}" data-fodec="${p.soumis_fodec === false ? '0' : '1'}"
               onclick="openEditProduitBtn(this)">✎</button>
@@ -287,16 +287,16 @@ function renderBOMEditor() {
   $('bom-lines-body').innerHTML = _bomLines.length === 0
     ? `<tr><td colspan="4" style="color:var(--muted);font-size:11px;text-align:center;padding:1rem">— Cliquez + Ajouter —</td></tr>`
     : _bomLines.map((l, i) => `<tr>
-        <td>${l.materiau_nom}</td>
+        <td>${escapeHtml(l.materiau_nom)}</td>
         <td><input type="number" value="${l.quantite_par_unite}" min="0.001" step="0.001"
           style="width:75px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px"
           onchange="_bomLines[${i}].quantite_par_unite=parseFloat(this.value)||0"></td>
-        <td style="font-size:10px;color:var(--muted)">${l.unite}</td>
+        <td style="font-size:10px;color:var(--muted)">${escapeHtml(l.unite)}</td>
         <td><button class="fbtn" style="color:var(--red)" onclick="_bomLines.splice(${i},1);renderBOMEditor()">✕</button></td>
       </tr>`).join('');
   $('bom-add-mat').innerHTML = '<option value="">— Ajouter matériau —</option>' +
     _allMats.filter(m => !_bomLines.find(l => l.materiau_id===m.id))
-            .map(m => `<option value="${m.id}" data-nom="${m.nom}" data-unite="${m.unite}">${m.nom} (${m.unite})</option>`).join('');
+            .map(m => `<option value="${m.id}" data-nom="${escapeHtml(m.nom)}" data-unite="${escapeHtml(m.unite)}">${escapeHtml(m.nom)} (${escapeHtml(m.unite)})</option>`).join('');
 }
 
 function bomAddLine() {

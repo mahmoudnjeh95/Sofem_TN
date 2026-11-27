@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, transaction, atomic
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user
 from models import BRCreate, BRConfirm
 from activity_logger import log_database_operation, log_status_transition, log_with_data
@@ -99,6 +99,7 @@ def list_br(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="BR")
+@atomic
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
     tmp = temp_numero("BR", db)
@@ -163,6 +164,13 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
 @router.put("/{br_id}/confirmer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BR")
 def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    """Confirm a BR atomically: stock, WAC, statuses and split-BR all commit or none do."""
+    _run_br_migrations(db)   # DDL must run outside the transaction
+    with transaction(db):
+        return _confirmer_reception_impl(br_id, confirm_data, user, db, request)
+
+
+def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, request: Request = None):
     """
     Confirm reception of an auto-generated BR (EN_ATTENTE).
     If Quantité reçue < Quantité commandée:
@@ -553,6 +561,7 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 
 @router.put("/{br_id}/cancel", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BR")
+@atomic
 def cancel_br(br_id: int, cancel_data: dict, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
     Cancel a BR (Bon de Réception)

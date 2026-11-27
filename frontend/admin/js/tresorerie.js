@@ -348,8 +348,8 @@ const tresorerieNotifications = {
         background: ${colors.bg}; border-left: 3px solid ${colors.border};">
         <span style="font-size: 14px; flex-shrink: 0; margin-top: 2px;">${item.icon}</span>
         <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 11px; color: ${colors.text}; font-weight: 600; margin-bottom: 2px;">${item.message}</div>
-          <div style="font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace;">${item.time}</div>
+          <div style="font-size: 11px; color: ${escapeHtml(colors.text)}; font-weight: 600; margin-bottom: 2px;">${item.message}</div>
+          <div style="font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace;">${escapeHtml(item.time)}</div>
         </div>
       </div>`;
     }).join('');
@@ -441,11 +441,11 @@ async function loadTresorerieList(queryString = '') {
       rows.push(`
         <tr>
           <td style="padding: 8px;">🏦 Chèque</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${c.numero}</td>
-          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${escapeHtml(c.numero)}</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${escapeHtml(c.devise)}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.client_name || '—'}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.banque || '—'}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.client_name || '—')}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
             ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('cheque', ${c.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
@@ -473,11 +473,11 @@ async function loadTresorerieList(queryString = '') {
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${l.numero}</td>
-          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">${escapeHtml(l.numero)}</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${escapeHtml(l.devise)}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
           <td style="padding: 8px; font-size: 10px;">${expediteur}</td>
-          <td style="padding: 8px; font-size: 10px;">${l.banque || '—'}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(l.banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
             ${canSubmit ? `<button class="fbtn" onclick="submitTresorerieItem('lettre', ${l.id})" title="Soumettre" style="color: var(--green); font-size: 11px;">✈️</button>` : ''}
@@ -602,7 +602,7 @@ async function _tresLoadFAs(force) {
       fas.map(fa => {
         const ttc = (fa.montant_ttc != null ? fa.montant_ttc : (fa.montant_ht || 0));
         const paid = fa.statut === 'PAYEE' ? ' · payée' : '';
-        return `<option value="${fa.id}" data-four="${(fa.fournisseur || '').replace(/"/g, '&quot;')}" data-ttc="${ttc}">${fa.fa_numero} — ${fa.fournisseur || '?'} (${ttc} TND)${paid}</option>`;
+        return `<option value="${fa.id}" data-four="${escapeHtml(fa.fournisseur || '')}" data-ttc="${ttc}">${escapeHtml(fa.fa_numero)} — ${escapeHtml(fa.fournisseur || '?')} (${ttc} TND)${paid}</option>`;
       }).join('');
     _tresFAsLoaded = true;
   } catch (e) { /* leave the default option */ }
@@ -955,11 +955,11 @@ async function loadTresorerieBatches() {
     (cheques || []).forEach(c => {
       rows.push(`
         <tr>
-          <td style="padding: 8px; font-family: monospace; font-size: 11px;">🏦 ${c.numero}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">🏦 ${escapeHtml(c.numero)}</td>
           <td style="padding: 8px; font-size: 10px;">Chèque</td>
-          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.date_soumis || '—'}</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${c.reference_banque || '—'}</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${escapeHtml(c.devise)}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.date_soumis || '—')}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${escapeHtml(c.reference_banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
             <button class="fbtn" onclick="markItemAsReceived('cheque', ${c.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
@@ -972,11 +972,11 @@ async function loadTresorerieBatches() {
     (lettres || []).forEach(l => {
       rows.push(`
         <tr>
-          <td style="padding: 8px; font-family: monospace; font-size: 11px;">📜 ${l.numero}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 11px;">📜 ${escapeHtml(l.numero)}</td>
           <td style="padding: 8px; font-size: 10px;">Lettre</td>
-          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${l.date_soumis || '—'}</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${l.reference_banque || '—'}</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${escapeHtml(l.devise)}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(l.date_soumis || '—')}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${escapeHtml(l.reference_banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
             <button class="fbtn" onclick="markItemAsReceived('lettre', ${l.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
@@ -1127,7 +1127,7 @@ async function loadTresorerieHistory() {
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${docNum}</td>
         <td style="font-size:11px">${user}</td>
         <td style="font-size:9px"><span class="badge b-draft">${role}</span></td>
-        <td style="font-size:10px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${a.detail || ''}">${detail}</td>
+        <td style="font-size:10px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(a.detail || '')}">${detail}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${ip}</td>
       </tr>`;
     }).join('');
@@ -1237,7 +1237,7 @@ async function onTresClientChange() {
     facSel.innerHTML = '<option value="">— Aucune (paiement non affecté) —</option>' +
       list.map(f => {
         const reste = Number(f.reste_a_payer != null ? f.reste_a_payer : (f.montant_ttc - f.montant_paye)) || 0;
-        return `<option value="${f.id}">${f.numero} · reste ${reste.toFixed(3)} TND</option>`;
+        return `<option value="${f.id}">${escapeHtml(f.numero)} · reste ${reste.toFixed(3)} TND</option>`;
       }).join('');
     facSel.disabled = false;
   } catch (e) {

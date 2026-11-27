@@ -1,0 +1,282 @@
+"""Integration checks against a THROWAWAY embedded PostgreSQL (pgserver).
+
+Never touches Neon/production: it starts its own server in a temp dir and
+deletes it afterwards.  Run:   python backend/tests/integration_check.py
+Requires:  pip install pgserver
+"""
+import glob
+import os
+import shutil
+import sys
+import tempfile
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BACKEND = os.path.join(ROOT, "backend")
+sys.path.insert(0, BACKEND)
+os.chdir(BACKEND)
+
+import pgserver  # noqa: E402
+
+tmp = tempfile.mkdtemp(prefix="sofem_pg_")
+srv = pgserver.get_server(tmp, cleanup_mode="delete")
+uri = srv.get_uri()
+os.environ["DATABASE_URL"] = uri
+os.environ.setdefault("SECRET_KEY", "integration-test-secret")
+os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
+print("embedded postgres:", uri.split("@")[-1])
+
+import psycopg2  # noqa: E402
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append(name)
+    print(("  PASS " if cond else "  FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))
+
+
+def apply_sql_files():
+    """Best-effort: the repo has no single canonical schema, so load the full
+    PostgreSQL dump first, then every PG-compatible migration; skip MySQL/legacy files."""
+    first = ["DEPLOY_POSTGRESQL14_COMPLETE_WITH_DATA.sql"]
+    others = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "sql", "*.sql")))
+    skip = ("CLEANUP", "IMPORT_", "TEST_", "FIX_", "DEPLOY_", "UPDATE_",
+            "schema.sql", "schema_v2", "schema_v3", "schema_v4", "schema_v6", "schema_v7", "schema_v8",
+            "schema_v9_of_completed_snapshot.sql", "schema_postgresql14_base")
+    for f in first + [o for o in others if o not in first and not o.startswith(skip) and o not in skip]:
+        conn = psycopg2.connect(uri)
+        conn.autocommit = True
+        try:
+            conn.cursor().execute(open(os.path.join(ROOT, "sql", f), encoding="utf-8").read())
+            print("  applied", f)
+        except Exception as e:
+            print("  skipped", f, "->", str(e).splitlines()[0][:90])
+        finally:
+            conn.close()
+
+
+def db_one(sql, params=None):
+    c = psycopg2.connect(uri)
+    try:
+        cur = c.cursor()
+        cur.execute(sql, params)
+        r = cur.fetchone()
+        return r[0] if r else None
+    finally:
+        c.close()
+
+
+def boom(*a, **k):
+    raise RuntimeError("forced failure (integration check)")
+
+
+def run_checks():
+    from fastapi.testclient import TestClient
+    import auth
+    import main
+
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        # ---- bootstrap an admin -------------------------------------------------
+        c0 = psycopg2.connect(uri)
+        c0.autocommit = True
+        cur0 = c0.cursor()
+        cur0.execute("UPDATE users SET actif=FALSE")
+        cur0.execute("SELECT count(*) FROM users WHERE username='admin'")
+        if cur0.fetchone()[0]:
+            cur0.execute("UPDATE users SET pin_hash=%s, role='ADMIN', actif=TRUE, mfa_enabled=FALSE WHERE username='admin'",
+                         (auth.hash_pin("4821"),))
+        else:
+            cur0.execute("INSERT INTO users (username,nom,prenom,role,pin_hash,actif) VALUES ('admin','Adm','In','ADMIN',%s,TRUE)",
+                         (auth.hash_pin("4821"),))
+        c0.close()
+
+        print("== auth / security")
+        import rate_limit as rl
+        r = c.post("/api/auth/login", json={"pin": "0000"})
+        check("wrong PIN -> 401 with detail", r.status_code == 401 and "detail" in r.json(), r.text[:120])
+        for _ in range(rl.LIMITS["ip"] + 1):
+            r = c.post("/api/auth/login", json={"pin": "0000"})
+        check("brute force -> 429 after repeated failures", r.status_code == 429, str(r.status_code))
+        r = c.post("/api/auth/login", json={"pin": "4821"})
+        check("locked IP cannot log in even with the right PIN", r.status_code == 429, str(r.status_code))
+        rl._failures.clear()
+        r = c.post("/api/auth/login", json={"pin": "4821", "username": "admin"})
+        check("login with username + PIN works", r.status_code == 200 and "token" in r.json(), r.text[:120])
+        rl._failures.clear()
+        r = c.post("/api/auth/login", json={"pin": "4821"})
+        check("legacy PIN-only login still works", r.status_code == 200, r.text[:120])
+        H = {"Authorization": "Bearer " + r.json()["token"]}
+        check("GET /api/operateurs without token rejected", c.get("/api/operateurs").status_code in (401, 403))
+        check("GET /api/operateurs with token ok", c.get("/api/operateurs", headers=H).status_code == 200)
+        check("GET /api/achats/fa without token rejected", c.get("/api/achats/fa").status_code in (401, 403))
+        r = c.get("/api/achats/bc/999999", headers=H)
+        check("404 body exposes detail (frontend contract)", r.status_code == 404 and r.json().get("detail"), r.text[:120])
+
+        print("== purchasing: BC -> BR confirm (@atomic)")
+        r = c.post("/api/fournisseurs", headers=H, json={"nom": "F Test"})
+        check("create fournisseur", r.status_code in (200, 201), r.text[:150])
+        r = c.post("/api/materiaux", headers=H, json={"nom": "Acier", "unite": "kg", "stock_actuel": 10})
+        check("create materiau", r.status_code in (200, 201), r.text[:150])
+        mat_id = db_one("select id from materiaux where nom='Acier'")
+        r = c.post("/api/achats/bc", headers=H, json={"fournisseur": "F Test", "lignes": [
+            {"materiau_id": mat_id, "description": "Acier", "quantite": 10, "unite": "kg"}]})
+        check("create BC", r.status_code == 201, r.text[:150])
+        bc_id = r.json().get("id")
+        r = c.put(f"/api/achats/bc/{bc_id}/statut?statut=ENVOYE", headers=H)
+        check("BC -> ENVOYE auto-creates BR", r.status_code == 200 and r.json().get("br_created"), r.text[:150])
+        br_id = db_one("select id from bons_reception where bc_id=%s", (bc_id,))
+        stock = lambda: float(db_one("select stock_actuel from materiaux where id=%s", (mat_id,)))
+        movs = lambda: db_one("select count(*) from mouvements_stock where materiau_id=%s", (mat_id,))
+        n_br = lambda: db_one("select count(*) from bons_reception where bc_id=%s", (bc_id,))
+
+        import routes.achats.br as brmod
+        real_log = brmod.log_activity
+        before = (stock(), movs(), n_br())
+        brmod.log_activity = boom
+        r = c.put(f"/api/achats/br/{br_id}/confirmer", headers=H, json={"quantite_recue": 4, "prix_unitaire": 5})
+        brmod.log_activity = real_log
+        after = (stock(), movs(), n_br())
+        st = db_one("select statut from bons_reception where id=%s", (br_id,))
+        check("forced failure during confirm -> 500", r.status_code == 500, str(r.status_code))
+        check("...and NOTHING was written (stock/movements/BRs/status unchanged)",
+              before == after and st == "EN_ATTENTE", f"before={before} after={after} statut={st}")
+
+        r = c.put(f"/api/achats/br/{br_id}/confirmer", headers=H, json={"quantite_recue": 4, "prix_unitaire": 5})
+        check("partial confirm (4 of 10) succeeds", r.status_code == 200, r.text[:200])
+        check("stock increased by 4", stock() == 14.0, str(stock()))
+        check("split BR created for the remaining 6", n_br() == 2, str(n_br()))
+        br2 = db_one("select id from bons_reception where bc_id=%s and id<>%s", (bc_id, br_id))
+        r = c.put(f"/api/achats/br/{br2}/confirmer", headers=H, json={"quantite_recue": 6, "prix_unitaire": 5})
+        check("confirm remaining 6", r.status_code == 200, r.text[:200])
+        check("stock now 20 and BC RECU",
+              stock() == 20.0 and db_one("select statut from bons_commande where id=%s", (bc_id,)) == "RECU",
+              f"{stock()} {db_one('select statut from bons_commande where id=%s', (bc_id,))}")
+
+        print("== purchasing: create_br (@atomic) forced failure")
+        r = c.post("/api/achats/bc", headers=H, json={"fournisseur": "F Test", "lignes": [
+            {"materiau_id": mat_id, "description": "Acier", "quantite": 5, "unite": "kg"}]})
+        bc2 = r.json().get("id")
+        lg = db_one("select id from bc_lignes where bc_id=%s", (bc2,))
+        before = (stock(), movs(), db_one("select count(*) from bons_reception"))
+        brmod.log_activity = boom
+        r = c.post("/api/achats/br", headers=H, json={"bc_id": bc2, "date_reception": "2026-01-01", "lignes": [
+            {"bc_ligne_id": lg, "quantite_recue": 5, "prix_unitaire": 2}]})
+        brmod.log_activity = real_log
+        after = (stock(), movs(), db_one("select count(*) from bons_reception"))
+        check("forced failure in create_br -> 500, nothing written", r.status_code == 500 and before == after,
+              f"{r.status_code} before={before} after={after}")
+        r = c.post("/api/achats/br", headers=H, json={"bc_id": bc2, "date_reception": "2026-01-01", "lignes": [
+            {"bc_ligne_id": lg, "quantite_recue": 5, "prix_unitaire": 2}]})
+        check("create_br succeeds normally and updates stock", r.status_code == 201 and stock() == 25.0,
+              f"{r.status_code} {r.text[:120]} stock={stock()}")
+
+        print("== ids returned by create endpoints match the database")
+        def ids_match(label, path, payload, table, where_sql, where_params, key="id"):
+            r = c.post(path, headers=H, json=payload)
+            real = db_one(f"select max(id) from {table}")
+            got = r.json().get(key) if r.headers.get("content-type", "").startswith("application/json") else None
+            check(f"{label}: response id == DB id", r.status_code in (200, 201) and got == real,
+                  f"status={r.status_code} returned={got} db={real} body={r.text[:100]}")
+        ids_match("create materiau", "/api/materiaux", {"nom": "Cuivre", "unite": "kg"}, "materiaux", None, None)
+        ids_match("create machine", "/api/machines", {"nom": "Tour 1", "type": "TOUR"}, "machines", None, None)
+        ids_match("create operation-type", "/api/operation-types", {"nom": "Op Integration", "description": "t", "ordre": 99}, "operation_types", None, None)
+        ids_match("create operateur", "/api/operateurs", {"nom": "Ben", "prenom": "Ali", "specialite": "Soudeur",
+                  "role": "OPERATOR", "taux_horaire": 5, "type_taux": "HORAIRE"}, "operateurs", None, None)
+        ids_match("create client", "/api/clients", {"nom": "Client Z"}, "clients", None, None)
+
+        mach = db_one("select max(id) from machines")
+        some_of = db_one("select min(id) from ordres_fabrication")
+        ids_match("create maintenance order", "/api/maintenance", {"machine_id": mach, "titre": "Graissage", "type_maintenance": "PREVENTIVE"}, "ordres_maintenance", None, None)
+        ids_match("create planning slot", "/api/planning", {"of_id": some_of, "titre": "Slot", "date_debut": "2026-12-01", "date_fin": "2026-12-02"}, "planning_production", None, None)
+        ids_match("create quality control", "/api/qualite/controles", {"of_id": some_of, "type_controle": "FINAL", "date_controle": "2026-12-01"}, "controles_qualite", None, None)
+        ids_match("create non-conformity", "/api/qualite/nc", {"of_id": some_of, "type_defaut": "Rayure", "description": "t"}, "non_conformites", None, None)
+        admin_id = db_one("select id from users where username='admin'")
+        who = db_one("select user_id from audit_log where entity_type='OPERATEUR' order by id desc limit 1")
+        check("audit log records WHO (user_id == logged-in admin, not NULL)", who == admin_id, f"audit user_id={who} admin={admin_id}")
+        who_br = db_one("select received_by from bons_reception where id=(select max(id) from bons_reception where posted_to_stock)")
+        check("BR received_by is the logged-in user", who_br == admin_id, f"received_by={who_br} admin={admin_id}")
+
+        print("== production: OF create / duplicate (@atomic)")
+        r = c.post("/api/produits", headers=H, json={"nom": "Pièce X", "prix_vente_ht": 100})
+        check("create produit", r.status_code in (200, 201), r.text[:150])
+        pid = db_one("select id from produits where nom='Pièce X'")
+        import routes.of.of as ofmod
+        n_of = lambda: db_one("select count(*) from ordres_fabrication")
+        n_cmd = lambda: db_one("select count(*) from commandes_client")
+        before = (n_of(), n_cmd())
+        real_ofl = ofmod.log_activity
+        ofmod.log_activity = boom
+        r = c.post("/api/of", headers=H, json={"produit_id": pid, "quantite": 3, "date_echeance": "2026-12-31"})
+        ofmod.log_activity = real_ofl
+        after = (n_of(), n_cmd())
+        check("forced failure in create_of -> 500, no orphan OF / commande", r.status_code == 500 and before == after,
+              f"{r.status_code} before={before} after={after}")
+        r = c.post("/api/of", headers=H, json={"produit_id": pid, "quantite": 3, "date_echeance": "2026-12-31"})
+        check("create_of succeeds normally", r.status_code in (200, 201), r.text[:200])
+        of_id = db_one("select max(id) from ordres_fabrication")
+        check("create_of linked the OF to an auto-created commande client (traceability)",
+              db_one("select commande_id from ordres_fabrication where id=%s", (of_id,)) is not None
+              and n_cmd() == before[1] + 1,
+              f"commande_id={db_one('select commande_id from ordres_fabrication where id=%s', (of_id,))} n_cmd={n_cmd()} before={before}")
+        r = c.post(f"/api/of/{of_id}/duplicate", headers=H, json={})
+        check("duplicate_of succeeds", r.status_code in (200, 201), r.text[:200])
+        before = (n_of(), n_cmd())
+        real_q = ofmod.q   # fail late (copying the BOM), after the new OF row + operations were inserted
+        ofmod.q = lambda db, query, *a, **k: boom() if "FROM of_bom" in query else real_q(db, query, *a, **k)
+        r = c.post(f"/api/of/{of_id}/duplicate", headers=H, json={})
+        ofmod.q = real_q
+        check("forced failure in duplicate_of -> nothing written (OF + commande)",
+              r.status_code == 500 and (n_of(), n_cmd()) == before, f"{r.status_code} {before} -> {(n_of(), n_cmd())}")
+
+        print("== forced deletes are atomic (produit / fournisseur)")
+        import routes.produits.produits as prodmod
+        import routes.fournisseurs as fourmod
+        prod_of = db_one("select produit_id from ordres_fabrication where id=%s", (of_id,))
+        real_pl = prodmod.log_activity
+        prodmod.log_activity = boom
+        r = c.delete(f"/api/produits/{prod_of}?force=true", headers=H)
+        prodmod.log_activity = real_pl
+        check("forced failure in delete_produit -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...produit still exists and OF still linked (rolled back)",
+              db_one("select count(*) from produits where id=%s", (prod_of,)) == 1
+              and db_one("select produit_id from ordres_fabrication where id=%s", (of_id,)) == prod_of)
+        r = c.delete(f"/api/produits/{prod_of}?force=true", headers=H)
+        check("forced delete_produit succeeds", r.status_code in (200, 204), f"{r.status_code} {r.text[:100]}")
+        check("...produit gone, OF kept with NULL produit_id",
+              db_one("select count(*) from produits where id=%s", (prod_of,)) == 0
+              and db_one("select produit_id from ordres_fabrication where id=%s", (of_id,)) is None)
+
+        fid = db_one("select id from fournisseurs where nom='F Test'")
+        real_fl = fourmod.log_activity
+        fourmod.log_activity = boom
+        r = c.delete(f"/api/fournisseurs/{fid}?force=true", headers=H)
+        fourmod.log_activity = real_fl
+        check("forced failure in delete_fournisseur -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...fournisseur exists and BCs still linked (rolled back)",
+              db_one("select count(*) from fournisseurs where id=%s", (fid,)) == 1
+              and db_one("select count(*) from bons_commande where fournisseur_id=%s", (fid,)) >= 2)
+        r = c.delete(f"/api/fournisseurs/{fid}?force=true", headers=H)
+        check("forced delete_fournisseur succeeds", r.status_code in (200, 204), f"{r.status_code} {r.text[:100]}")
+        check("...fournisseur gone, BCs kept with NULL fournisseur_id",
+              db_one("select count(*) from fournisseurs where id=%s", (fid,)) == 0
+              and db_one("select count(*) from bons_commande where id=%s and fournisseur_id is null", (bc_id,)) == 1)
+
+
+try:
+    print("== loading schema")
+    apply_sql_files()
+    run_checks()
+finally:
+    srv.cleanup()
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
+for f in FAIL:
+    print("  FAILED:", f)
+sys.exit(1 if FAIL else 0)

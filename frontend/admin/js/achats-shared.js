@@ -47,7 +47,7 @@ function renderDATable(das) {
             <td><span class="of-num">${escHtml(d.da_numero||d.numero||'—')}</span></td>
             <td style="font-size:11px;max-width:160px">${escHtml(d.description)}</td>
             <td style="font-size:11px">${escHtml(d.materiau_nom||'—')}</td>
-            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${d.quantite} ${d.unite}</td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${d.quantite} ${escapeHtml(d.unite)}</td>
             <td><span class="badge ${d.urgence==='URGENT'?'b-urgent':'b-normal'}">${d.urgence}</span></td>
             <td><span class="badge ${badge}">${statutLabel}</span></td>
             <td style="font-size:10px;color:var(--muted)">${escHtml(d.of_numero||'—')}</td>
@@ -63,7 +63,7 @@ function renderDATable(das) {
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
             <div style="flex:1;min-width:300px">
               <div style="font-size:11px;font-weight:500">${escHtml(d.da_numero||d.numero||'DA-?')} · ${escHtml(d.description)}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${d.quantite} ${d.unite} · ${d.urgence} · Demandeur: ${escHtml(d.demandeur_name||'—')} · ${escHtml(d.materiau_nom||'—')}</div>
+              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${d.quantite} ${escapeHtml(d.unite)} · ${d.urgence} · Demandeur: ${escHtml(d.demandeur_name||'—')} · ${escHtml(d.materiau_nom||'—')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <span class="badge ${badge}">${statutLabel}</span>
@@ -197,7 +197,7 @@ function renderBCTable(bcs) {
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
             <div style="flex:1;min-width:300px">
               <div style="font-size:11px;font-weight:500">${escHtml(b.bc_numero||b.numero||'BC-?')} · ${escHtml(b.fournisseur)}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${b.montant_ht||0} TND HT · ${b.montant_ttc||0} TND TTC ${b.da_numero ? '· DA: ' + b.da_numero : ''}</div>
+              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${b.montant_ht||0} TND HT · ${b.montant_ttc||0} TND TTC ${escapeHtml(b.da_numero ? '· DA: ' + b.da_numero : '')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <span class="badge ${badge}">${b.statut}</span>
@@ -275,7 +275,7 @@ function renderBRTable(brs) {
             <td><span class="of-num">${escHtml(r.br_numero||r.numero||'—')}</span></td>
             <td>${escHtml(r.bc_numero||'—')}</td>
             <td>${escHtml(r.fournisseur||'—')}</td>
-            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${r.unite || ''}</td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${escapeHtml(r.unite || '')}</td>
             <td><span class="badge ${badge}">${r.statut}</span></td>
             <td style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</td>
             <td style="display:flex;gap:3px;flex-wrap:wrap">
@@ -289,7 +289,7 @@ function renderBRTable(brs) {
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
             <div style="flex:1;min-width:300px">
               <div style="font-size:11px;font-weight:500">${escHtml(r.br_numero||r.numero||'BR-?')} · ${escHtml(r.fournisseur||'—')}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${qteRecue}/${qteCmd} ${r.unite||''} · ${escHtml(r.bc_numero||'—')}</div>
+              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${qteRecue}/${qteCmd} ${escapeHtml(r.unite||'')} · ${escHtml(r.bc_numero||'—')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <span class="badge ${badge}">${r.statut}</span>

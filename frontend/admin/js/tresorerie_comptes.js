@@ -53,11 +53,11 @@ async function tcLoadPage() {
 function _tcComptes(r) {
   const card = c => `<div class="sec" style="padding:12px;min-width:230px;flex:1;${c.actif ? '' : 'opacity:.5'}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div><div style="font-size:9px;color:var(--muted);letter-spacing:.5px">${c.type === 'CAISSE' ? '💵 CAISSE' : '🏦 ' + _tcEsc(c.banque_nom || 'BANQUE')}${c.par_defaut ? ' · par défaut' : ''}</div>
+        <div><div style="font-size:9px;color:var(--muted);letter-spacing:.5px">${c.type === 'CAISSE' ? '💵 CAISSE' : '🏦 ' + _tcEsc(c.banque_nom || 'BANQUE')}${escapeHtml(c.par_defaut ? ' · par défaut' : '')}</div>
           <div style="font-weight:700;margin-top:2px">${_tcEsc(c.nom)}</div>${c.rib ? `<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">RIB ${_tcEsc(c.rib)}</div>` : ''}</div>
         ${_tcChief() ? `<button class="fbtn" onclick="tcEditCompte(${c.id})" title="Modifier">✎</button>` : ''}</div>
       <div style="font-size:20px;font-weight:700;margin-top:8px;color:${+c.solde < 0 ? 'var(--red)' : 'var(--text)'}">${_tcN(c.solde)} <span style="font-size:11px;font-weight:400;color:var(--muted)">TND</span></div>
-      <div style="font-size:9px;color:var(--muted)">ouvert le ${_tcD(c.date_ouverture)} à ${_tcN(c.solde_initial)}${c.type === 'BANQUE' ? ` · ${c.non_rapproches} non rapproché(s)` : (c.dernier_arrete ? ` · dernier arrêté ${_tcD(c.dernier_arrete)}` : ' · aucun arrêté')}</div>
+      <div style="font-size:9px;color:var(--muted)">ouvert le ${_tcD(c.date_ouverture)} à ${_tcN(c.solde_initial)}${c.type === 'BANQUE' ? ` · ${escapeHtml(c.non_rapproches)} non rapproché(s)` : (c.dernier_arrete ? ` · dernier arrêté ${_tcD(c.dernier_arrete)}` : ' · aucun arrêté')}</div>
       <div style="margin-top:8px;display:flex;gap:4px;flex-wrap:wrap">
         <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="_tc.compte=${c.id};tcSetTab('journal')">Journal</button>
         ${c.type === 'CAISSE' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="_tc.compte=${c.id};tcSetTab('arretes')">Arrêté</button>`
@@ -67,7 +67,7 @@ function _tcComptes(r) {
       <div class="sec" style="padding:12px;min-width:200px"><div style="font-size:9px;color:var(--muted)">TOTAL DISPONIBLE</div>
         <div style="font-size:22px;font-weight:700;color:var(--green)">${_tcN(r.total)}</div>
         <div style="font-size:10px;color:var(--muted)">banques ${_tcN(r.total_banque)} · caisses ${_tcN(r.total_caisse)}</div>
-        ${r.periode_cloturee_au ? `<div style="font-size:10px;color:#F59E0B;margin-top:4px">🔒 Clôturé jusqu'au ${r.periode_cloturee_au}</div>` : ''}</div>
+        ${r.periode_cloturee_au ? `<div style="font-size:10px;color:#F59E0B;margin-top:4px">🔒 Clôturé jusqu'au ${escapeHtml(r.periode_cloturee_au)}</div>` : ''}</div>
       ${_tc.comptes.map(card).join('')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       ${_tcChief() ? `<button class="btn" onclick="tcEditCompte()">+ Compte (caisse ou banque)</button>
@@ -90,7 +90,7 @@ async function tcEditCompte(id = null) {
       <div class="fg"><label>RIB</label><input id="tc-c-rib" value="${_tcEsc(c.rib || '')}" ${_tcInp}></div></div>
     <div class="row2"><div class="fg"><label>Solde d'ouverture (TND)</label><input id="tc-c-solde" type="number" step="0.001" value="${+c.solde_initial || 0}" ${_tcInp}></div>
       <div class="fg"><label>Date d'ouverture</label><input id="tc-c-date" type="date" value="${_tcD(c.date_ouverture)}" ${_tcInp}></div></div>
-    <label style="font-size:11px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tc-c-def" ${c.par_defaut ? 'checked' : ''} style="width:auto"> Compte par défaut de son type (reçoit les règlements sans compte précisé)</label>
+    <label style="font-size:11px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="tc-c-def" ${escapeHtml(c.par_defaut ? 'checked' : '')} style="width:auto"> Compte par défaut de son type (reçoit les règlements sans compte précisé)</label>
     <label style="font-size:11px;display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="tc-c-actif" ${c.actif !== false ? 'checked' : ''} style="width:auto"> Actif</label>
     <div style="font-size:10px;color:var(--muted);margin-top:6px">Le solde d'ouverture est le solde réel à la date d'ouverture ; seuls les mouvements datés de ce jour ou après comptent.</div>`,
     `<button class="btn" onclick="tcSaveCompte(${id || 'null'})">💾 Enregistrer</button>`);
@@ -150,13 +150,13 @@ async function _tcJournal() {
       <th ${_tcTH()}>DATE</th><th ${_tcTH()}>LIBELLÉ</th><th ${_tcTH()}>TIERS</th><th ${_tcTH()}>RÉF.</th><th ${_tcTH()}>ORIGINE</th>
       <th ${_tcTH('text-align:right')}>ENTRÉE</th><th ${_tcTH('text-align:right')}>SORTIE</th><th ${_tcTH('text-align:right')}>SOLDE</th><th ${_tcTH()}>RAPPR.</th><th></th></tr></thead>
     <tbody>${r.mouvements.map(m => `<tr style="border-bottom:1px solid var(--border);${m.nature === 'ANNUL' || m.contrepasse_de ? 'color:var(--muted)' : ''}">
-      <td ${_tcTD()}>${_tcD(m.date_mvt)}</td><td ${_tcTD()}>${_tcEsc(m.libelle)}<div style="font-size:9px;color:var(--muted)">${_TC_CAT[m.categorie] || ''}</div></td>
+      <td ${_tcTD()}>${_tcD(m.date_mvt)}</td><td ${_tcTD()}>${_tcEsc(m.libelle)}<div style="font-size:9px;color:var(--muted)">${escapeHtml(_TC_CAT[m.categorie] || '')}</div></td>
       <td ${_tcTD()}>${_tcEsc(m.tiers || '')}</td><td ${_tcTD("font-family:'IBM Plex Mono',monospace;font-size:10px")}>${_tcEsc(m.reference || '')}</td>
       <td ${_tcTD('font-size:10px')}>${src[m.source_type] || ''}</td>
       <td ${_tcTD('text-align:right;color:var(--green)')}>${m.sens === 'ENTREE' ? _tcN(m.montant) : ''}</td>
       <td ${_tcTD('text-align:right;color:var(--red)')}>${m.sens === 'SORTIE' ? _tcN(m.montant) : ''}</td>
       <td ${_tcTD('text-align:right;font-weight:600')}>${_tcN(m.solde)}</td>
-      <td ${_tcTD()}><input type="checkbox" ${m.rapproche ? 'checked' : ''} style="width:auto" title="Rapproché avec le relevé" onchange="tcRappro(${m.id},this.checked)"></td>
+      <td ${_tcTD()}><input type="checkbox" ${escapeHtml(m.rapproche ? 'checked' : '')} style="width:auto" title="Rapproché avec le relevé" onchange="tcRappro(${m.id},this.checked)"></td>
       <td ${_tcTD('white-space:nowrap')}>${!m.rapproche && m.source_type && !['VIR', 'ARR', 'MAN'].includes(m.source_type) && m.nature === 'ORIG'
         ? `<button class="fbtn" title="Changer de compte" onclick="tcChangeCompte(${m.id})">⇄</button>` : ''}
         ${m.source_type === 'MAN' && m.nature === 'ORIG' && _tcChief() ? `<button class="fbtn" style="color:var(--red)" title="Contrepasser" onclick="tcAnnulerMvt(${m.id})">◌</button>` : ''}</td></tr>`).join('')
@@ -199,7 +199,7 @@ async function _tcVirements() {
     <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_tcTH()}>N°</th><th ${_tcTH()}>DATE</th><th ${_tcTH()}>TYPE</th><th ${_tcTH()}>DE</th><th ${_tcTH()}>VERS</th><th ${_tcTH()}>RÉF.</th><th ${_tcTH('text-align:right')}>MONTANT</th><th></th></tr></thead>
     <tbody>${rows.map(v => `<tr style="border-bottom:1px solid var(--border);${v.statut !== 'VALIDE' ? 'opacity:.5' : ''}">
-      <td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${v.numero}</td><td ${_tcTD()}>${_tcD(v.date_virement)}</td><td ${_tcTD()}>${tl[v.type] || v.type}</td>
+      <td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(v.numero)}</td><td ${_tcTD()}>${_tcD(v.date_virement)}</td><td ${_tcTD()}>${escapeHtml(tl[v.type] || v.type)}</td>
       <td ${_tcTD()}>${_tcEsc(v.source_nom)}</td><td ${_tcTD()}>${_tcEsc(v.dest_nom)}</td><td ${_tcTD()}>${_tcEsc(v.reference || '')}</td>
       <td ${_tcTD('text-align:right;font-weight:600')}>${_tcN(v.montant)}</td>
       <td ${_tcTD()}>${v.statut === 'VALIDE' && _tcChief() ? `<button class="fbtn" style="color:var(--red)" onclick="tcAnnulerVir(${v.id})">◌</button>` : (v.statut !== 'VALIDE' ? 'Annulé' : '')}</td></tr>`).join('')
@@ -242,7 +242,7 @@ async function _tcArretes() {
       <div id="tc-a-ecart" style="font-size:12px;margin-top:6px"></div></div>
     <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_tcTH()}>N°</th><th ${_tcTH()}>DATE</th><th ${_tcTH()}>CAISSE</th><th ${_tcTH('text-align:right')}>THÉORIQUE</th><th ${_tcTH('text-align:right')}>COMPTÉ</th><th ${_tcTH('text-align:right')}>ÉCART</th><th ${_tcTH()}>JUSTIFICATION</th></tr></thead>
-    <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${a.numero}</td><td ${_tcTD()}>${_tcD(a.date_arrete)}</td>
+    <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(a.numero)}</td><td ${_tcTD()}>${_tcD(a.date_arrete)}</td>
       <td ${_tcTD()}>${_tcEsc(a.compte_nom)}</td><td ${_tcTD('text-align:right')}>${_tcN(a.solde_theorique)}</td><td ${_tcTD('text-align:right')}>${_tcN(a.montant_compte)}</td>
       <td ${_tcTD(`text-align:right;font-weight:600;color:${Math.abs(+a.ecart) > 0.0005 ? 'var(--red)' : 'var(--green)'}`)}>${_tcN(a.ecart)}</td><td ${_tcTD()}>${_tcEsc(a.justification || '')}</td></tr>`).join('')
       || '<tr><td colspan="7" style="padding:12px;color:var(--muted)">Aucun arrêté de caisse.</td></tr>'}</tbody></table>`;
@@ -276,7 +276,7 @@ async function _tcRappro() {
   const r = await api(`/api/tresorerie/comptes/${cid}/rapprochement`);
   return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:11px;margin-bottom:8px">
       <select ${_tcInp} onchange="_tc.compte=+this.value;tcLoadPage()">${_tcCompteOpts(cid, 'BANQUE')}</select>
-      <span>Dernier relevé importé : <b>${r.dernier_releve || '—'}</b></span></div>
+      <span>Dernier relevé importé : <b>${escapeHtml(r.dernier_releve || '—')}</b></span></div>
     <div class="sec" style="padding:10px;margin-bottom:10px">
       <div style="font-size:10px;color:var(--muted);margin-bottom:4px">Importer le relevé de la banque (export CSV/Excel) : colonnes <b>date;libellé;montant</b> (− débit, + crédit) ou <b>date;libellé;débit;crédit</b>.
         Les lignes sont rapprochées automatiquement avec les mouvements de même montant et même sens à ±7 jours ; un relevé déjà importé est ignoré.</div>
@@ -284,15 +284,15 @@ async function _tcRappro() {
       <textarea id="tc-r-csv" rows="3" placeholder="…ou collez les lignes ici" ${_tcInpS('width:100%;margin-top:6px')}></textarea>
       <button class="btn btn-sm" style="margin-top:4px" onclick="tcImport(${cid}, $('tc-r-csv').value)">⬆ Importer et rapprocher</button></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div><div style="font-size:10px;color:var(--muted);margin-bottom:4px">LIGNES DU RELEVÉ SANS MOUVEMENT (${r.lignes_non_rapprochees.length})</div>
+      <div><div style="font-size:10px;color:var(--muted);margin-bottom:4px">LIGNES DU RELEVÉ SANS MOUVEMENT (${escapeHtml(r.lignes_non_rapprochees.length)})</div>
         ${r.lignes_non_rapprochees.map(l => `<div style="display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--border);padding:5px 0;font-size:11px">
           <span>${_tcD(l.date_operation)} · ${_tcEsc(l.libelle || '')}</span><b style="color:${+l.montant < 0 ? 'var(--red)' : 'var(--green)'}">${_tcN(l.montant)}</b>
           <span style="white-space:nowrap"><button class="fbtn" title="Associer à un mouvement" onclick="tcMatch(${l.id}, ${l.montant}, ${cid})">🔗</button>
           ${_tcChief() ? `<button class="fbtn" title="Créer le mouvement (frais, agios…)" onclick="tcCreerDepuis(${l.id})">+</button>` : ''}</span></div>`).join('') || '<div style="font-size:11px;color:var(--green)">Tout est rapproché ✓</div>'}</div>
-      <div><div style="font-size:10px;color:var(--muted);margin-bottom:4px">MOUVEMENTS PAS ENCORE VUS SUR LE RELEVÉ (${r.mouvements_non_rapproches.length})</div>
+      <div><div style="font-size:10px;color:var(--muted);margin-bottom:4px">MOUVEMENTS PAS ENCORE VUS SUR LE RELEVÉ (${escapeHtml(r.mouvements_non_rapproches.length)})</div>
         ${r.mouvements_non_rapproches.map(m => `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:5px 0;font-size:11px">
           <span>${_tcD(m.date_mvt)} · ${_tcEsc(m.libelle || '')} ${m.tiers ? '· ' + _tcEsc(m.tiers) : ''}</span>
-          <b style="color:${m.sens === 'SORTIE' ? 'var(--red)' : 'var(--green)'}">${m.sens === 'SORTIE' ? '−' : ''}${_tcN(m.montant)}</b></div>`).join('') || '<div style="font-size:11px;color:var(--muted)">—</div>'}</div></div>`;
+          <b style="color:${m.sens === 'SORTIE' ? 'var(--red)' : 'var(--green)'}">${escapeHtml(m.sens === 'SORTIE' ? '−' : '')}${_tcN(m.montant)}</b></div>`).join('') || '<div style="font-size:11px;color:var(--muted)">—</div>'}</div></div>`;
 }
 
 function tcImportFile(input, cid) {
@@ -338,14 +338,14 @@ async function _tcEcheancier() {
   const tl = { FACTURE_CLIENT: 'Facture client', CHEQUE_CLIENT: 'Chèque client', TRAITE_CLIENT: 'Traite client', FACTURE_FOURNISSEUR: 'Facture fournisseur', EFFET_EMIS: 'Effet émis', TRAITE_FOURNISSEUR: 'Traite fournisseur' };
   const max = Math.max(1, ...e.semaines.map(s => Math.max(s.entrees, s.sorties)));
   const list = (rows, color) => rows.map(r => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD(r.echeance < new Date().toISOString().slice(0, 10) ? 'color:var(--red)' : '')}>${_tcD(r.echeance)}</td>
-    <td ${_tcTD()}>${tl[r.type] || r.type}</td><td ${_tcTD()}>${_tcEsc(r.tiers || '')}</td><td ${_tcTD("font-family:'IBM Plex Mono',monospace;font-size:10px")}>${_tcEsc(r.ref || '')}</td>
+    <td ${_tcTD()}>${escapeHtml(tl[r.type] || r.type)}</td><td ${_tcTD()}>${_tcEsc(r.tiers || '')}</td><td ${_tcTD("font-family:'IBM Plex Mono',monospace;font-size:10px")}>${_tcEsc(r.ref || '')}</td>
     <td ${_tcTD(`text-align:right;color:${color};font-weight:600`)}>${_tcN(r.montant)}</td></tr>`).join('');
   return `<div style="display:flex;gap:10px;align-items:center;font-size:11px;margin-bottom:8px">Horizon
       <select ${_tcInp} onchange="_tc.jours=+this.value;tcLoadPage()">${[30, 60, 90, 180].map(d => `<option value="${d}" ${d === j ? 'selected' : ''}>${d} jours</option>`).join('')}</select>
       <span>Disponible aujourd'hui <b>${_tcN(e.solde_actuel)}</b> · à encaisser <b style="color:var(--green)">${_tcN(e.total_entrees)}</b> · à payer <b style="color:var(--red)">${_tcN(e.total_sorties)}</b></span></div>
     <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:12px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_tcTH()}>SEMAINE</th><th ${_tcTH()}>ENCAISSEMENTS ATTENDUS</th><th ${_tcTH()}>DÉCAISSEMENTS PRÉVUS</th><th ${_tcTH('text-align:right')}>SOLDE PROJETÉ</th></tr></thead>
-    <tbody>${e.semaines.map(s => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD(s.semaine === 'EN_RETARD' ? 'color:var(--red);font-weight:600' : '')}>${s.semaine === 'EN_RETARD' ? 'En retard' : 'Semaine du ' + s.semaine}</td>
+    <tbody>${e.semaines.map(s => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD(s.semaine === 'EN_RETARD' ? 'color:var(--red);font-weight:600' : '')}>${escapeHtml(s.semaine === 'EN_RETARD' ? 'En retard' : 'Semaine du ' + s.semaine)}</td>
       <td ${_tcTD()}><div style="display:flex;align-items:center;gap:6px"><div style="height:8px;width:${Math.round(s.entrees / max * 160)}px;background:var(--green);border-radius:2px"></div>${_tcN(s.entrees)}</div></td>
       <td ${_tcTD()}><div style="display:flex;align-items:center;gap:6px"><div style="height:8px;width:${Math.round(s.sorties / max * 160)}px;background:var(--red);border-radius:2px"></div>${_tcN(s.sorties)}</div></td>
       <td ${_tcTD(`text-align:right;font-weight:700;color:${s.solde_projete < 0 ? 'var(--red)' : 'var(--text)'}`)}>${_tcN(s.solde_projete)}${s.solde_projete < 0 ? ' ⚠' : ''}</td></tr>`).join('')
@@ -360,10 +360,10 @@ async function _tcPeriode() {
   const p = await api('/api/tresorerie/periode');
   const admin = (typeof _cfRole === 'function' ? _cfRole() : '') === 'ADMIN';
   return `<div class="sec" style="padding:12px;max-width:640px">
-    <div style="font-size:13px;margin-bottom:6px">${p.cloturee_au ? `🔒 Comptes clôturés jusqu'au <b>${p.cloturee_au}</b>` : '🔓 Aucune période clôturée'}</div>
+    <div style="font-size:13px;margin-bottom:6px">${p.cloturee_au ? `🔒 Comptes clôturés jusqu'au <b>${escapeHtml(p.cloturee_au)}</b>` : '🔓 Aucune période clôturée'}</div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Une fois la période clôturée (déclaration TVA déposée, mois vérifié par le comptable), plus aucune facture, avoir,
       livraison, encaissement, règlement, virement ou mouvement daté de cette période ne peut être saisi. Les corrections se font à une date ouverte.</div>
-    ${admin ? `<div style="display:flex;gap:8px;align-items:center"><input type="date" id="tc-p-d" value="${p.cloturee_au || ''}" ${_tcInp}>
+    ${admin ? `<div style="display:flex;gap:8px;align-items:center"><input type="date" id="tc-p-d" value="${escapeHtml(p.cloturee_au || '')}" ${_tcInp}>
       <button class="btn" onclick="tcSetPeriode()">🔒 Clôturer jusqu'à cette date</button>
       ${p.cloturee_au ? '<button class="btn btn-ghost" onclick="tcSetPeriode(true)">Rouvrir</button>' : ''}</div>`
       : '<div style="font-size:11px;color:var(--muted)">Seul un administrateur peut clôturer ou rouvrir une période.</div>'}</div>`;

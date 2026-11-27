@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -332,6 +332,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="CREATE", entity_type="OF")
+@atomic
 def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
 
@@ -950,6 +951,7 @@ class DuplicateOverride(BaseModel):
 
 @router.post("/{of_id}/duplicate", dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="DUPLICATE", entity_type="OF")
+@atomic
 def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db), request: Request = None):
     src = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
     if not src:
@@ -1014,10 +1016,11 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
             raise ValueError(f"Invalid duplicated OF ID: {new_id}")
         logger.debug(f"Auto-creating BL for duplicated OF {new_id}")
         
-        bl_id = exe(db, """
+        bl_id = q(db, """
             INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
             VALUES (%s,%s,(SELECT quantite FROM ordres_fabrication WHERE id=%s),%s,%s,'DRAFT')
-        """, (tmp_bl, new_id, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
+            RETURNING id
+        """, (tmp_bl, new_id, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"), fetch_one=True)["id"]
         finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
         logger.info(f"Auto-created BL for duplicated OF {new_id}")
     except Exception as e:
@@ -1312,6 +1315,7 @@ def delete_of(of_id: int, data: CancelRequest,
 
 @router.put("/{of_id}/full")
 @log_with_data(action="UPDATE", entity_type="OF", entity_id_param="of_id")
+@atomic
 def update_of_full(of_id: int, data: OFCreate,
                    user=Depends(require_manager_or_admin), db=Depends(get_db), request: Request = None):
     """Full edit of an OF — header + operations + BOM."""
@@ -1372,6 +1376,7 @@ def update_of_full(of_id: int, data: OFCreate,
 
 
 @router.put("/{of_id}/prix-snapshot", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user), db=Depends(get_db)):
     """
     Set the invoice price for a specific completed OF whose snapshot price is 0.
@@ -1481,7 +1486,7 @@ def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
     if raw_size > _OF_DOC_MAX:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
     uploader = f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip() or None
-    fid = exe(db, """
+    fid = exe_id(db, """
         INSERT INTO of_documents (of_id, filename, content_type, file_data, file_size, uploaded_by)
         VALUES (%s,%s,%s,%s,%s,%s)
     """, (of_id, data.filename, data.content_type, data.file_data, raw_size, uploader))

@@ -3,6 +3,66 @@
 
 const API = window.location.origin;
 
+
+// ── Secure window.open for authenticated documents ───────────────────────
+// Many call sites open "/api/...?token=<JWT>" (PDF, CSV). Putting the session
+// JWT in a URL leaks it into server/proxy logs, history and Referer headers.
+// This shim intercepts those calls, strips the token from the URL, fetches the
+// document with an Authorization header and opens the resulting blob instead.
+(function () {
+  const _open = window.open.bind(window);
+  window.open = function (url, target, features) {
+    try {
+      if (typeof url === 'string' && /[?&]token=/.test(url)) {
+        const u = new URL(url, window.location.origin);
+        if (u.origin === window.location.origin && u.pathname.startsWith('/api/')) {
+          const tok = u.searchParams.get('token') || localStorage.getItem('token');
+          u.searchParams.delete('token');
+          const win = _open('', target || '_blank');   // open synchronously (popup blockers)
+          if (win) win.document.write('<p style="font-family:sans-serif">Chargement…</p>');
+          fetch(u.pathname + u.search, { headers: { Authorization: `Bearer ${tok}` } })
+            .then(async r => {
+              if (!r.ok) {
+                const e = await r.json().catch(() => ({}));
+                throw new Error(e.detail || e.error || `Erreur ${r.status}`);
+              }
+              return r.blob();
+            })
+            .then(blob => {
+              const href = URL.createObjectURL(blob);
+              if (win) win.location.href = href; else _open(href, '_blank');
+              setTimeout(() => URL.revokeObjectURL(href), 120000);
+            })
+            .catch(err => {
+              if (win) win.close();
+              if (typeof toast === 'function') toast(err.message || 'Erreur document', 'err');
+            });
+          return win;
+        }
+      }
+    } catch (e) { /* fall through to native open */ }
+    return _open(url, target, features);
+  };
+})();
+
+// HTML-escape any value before putting it into an innerHTML template.
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+const escHtml = escapeHtml;
+
+// Escape a value for use INSIDE a single-quoted JS string that sits inside an HTML
+// attribute, e.g.  onclick="open('${escapeJs(x.nom)}')".  JS-escape first, then
+// HTML-escape (the browser HTML-decodes the attribute before the JS runs).
+function escapeJs(value) {
+  return escapeHtml(String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r?\n/g, '\\n'));
+}
+
 // DOM helper
 const $ = id => document.getElementById(id);
 
@@ -86,7 +146,15 @@ function _getToastContainer() {
 function toast(msg, type = 'ok', duration = 3500) {
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
-  t.innerHTML = `<span class="toast-msg">${msg}</span><span class="toast-x" onclick="this.closest('.toast').remove()">✕</span>`;
+  // msg is rendered as TEXT: callers pass server error messages that can echo user input.
+  const m = document.createElement('span');
+  m.className = 'toast-msg';
+  m.textContent = String(msg ?? '');
+  const x = document.createElement('span');
+  x.className = 'toast-x';
+  x.textContent = '✕';
+  x.addEventListener('click', () => t.remove());
+  t.append(m, x);
   _getToastContainer().appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, duration);

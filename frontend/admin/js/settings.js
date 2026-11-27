@@ -298,8 +298,8 @@ function renderSystemeGroup(groupe, meta) {
       <div class="scard-head">
         <div class="scard-icon">${meta.icon}</div>
         <div>
-          <div class="scard-title">${meta.label}</div>
-          <div class="scard-desc">${meta.desc}</div>
+          <div class="scard-title">${escapeHtml(meta.label)}</div>
+          <div class="scard-desc">${escapeHtml(meta.desc)}</div>
         </div>
         <button class="btn btn-ghost scard-save" onclick="saveGroup('${groupe}')">💾 Sauvegarder</button>
       </div>
@@ -342,7 +342,7 @@ function renderSystemField(f) {
   if (f.type === 'boolean') {
     const checked = val === true || val === 'true' || val === 1;
     return `<div class="stoggle ${fullClass}">
-      <label for="${id}" style="cursor:pointer">${f.label}</label>
+      <label for="${id}" style="cursor:pointer">${escapeHtml(f.label)}</label>
       <div class="toggle-wrap">
         <label class="toggle-track">
           <input type="checkbox" id="${id}" ${checked?'checked':''}
@@ -355,24 +355,24 @@ function renderSystemField(f) {
 
   if (f.type === 'select') {
     return `<div class="sfield ${fullClass}">
-      <label>${f.label}</label>
+      <label>${escapeHtml(f.label)}</label>
       <select id="${id}" onchange="updateSettingLocal('${f.cle}',this.value)">
         ${(f.options||[]).map(o => `<option value="${o}" ${val===o?'selected':''}>${o}</option>`).join('')}
       </select>
-      ${f.description ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">${f.description}</div>` : ''}
+      ${f.description ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">${escapeHtml(f.description)}</div>` : ''}
     </div>`;
   }
 
   if (f.type === 'textarea') {
     return `<div class="sfield ${fullClass}">
-      <label>${f.label}</label>
+      <label>${escapeHtml(f.label)}</label>
       <textarea id="${id}" rows="2" onchange="updateSettingLocal('${f.cle}',this.value)">${val}</textarea>
     </div>`;
   }
 
   return `<div class="sfield ${fullClass}">
-    <label>${f.label}</label>
-    <input type="${f.type}" id="${id}" value="${val}" ${f.step?`step="${f.step}"`:''}
+    <label>${escapeHtml(f.label)}</label>
+    <input type="${f.type}" id="${id}" value="${val}" ${f.step?`step="${escapeHtml(f.step)}"`:''}
       onchange="updateSettingLocal('${f.cle}',this.value)">
   </div>`;
 }
@@ -409,9 +409,9 @@ function renderAffichageTab() {
         <div class="sfield">
           <label>Format de date</label>
           <select id="d-date-format" onchange="_displaySettings.date_format=this.value;updateDatePreview()">
-            <option value="DD/MM/YYYY"  ${d.date_format==='DD/MM/YYYY' ?'selected':''}>DD/MM/YYYY (19/03/2026)</option>
-            <option value="YYYY-MM-DD"  ${d.date_format==='YYYY-MM-DD' ?'selected':''}>YYYY-MM-DD (2026-03-19)</option>
-            <option value="DD MMM YYYY" ${d.date_format==='DD MMM YYYY'?'selected':''}>DD MMM YYYY (19 Mars 2026)</option>
+            <option value="DD/MM/YYYY"  ${escapeHtml(d.date_format==='DD/MM/YYYY' ?'selected':'')}>DD/MM/YYYY (19/03/2026)</option>
+            <option value="YYYY-MM-DD"  ${escapeHtml(d.date_format==='YYYY-MM-DD' ?'selected':'')}>YYYY-MM-DD (2026-03-19)</option>
+            <option value="DD MMM YYYY" ${escapeHtml(d.date_format==='DD MMM YYYY'?'selected':'')}>DD MMM YYYY (19 Mars 2026)</option>
           </select>
           <div id="date-preview" style="margin-top:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
             Aperçu: ${formatDate(new Date(), d.date_format)}
@@ -420,8 +420,8 @@ function renderAffichageTab() {
         <div class="sfield">
           <label>Format des nombres</label>
           <select id="d-number-format" onchange="_displaySettings.number_format=this.value;updateNumberPreview()">
-            <option value="FR" ${d.number_format==='FR'?'selected':''}>Français — 1 234,56</option>
-            <option value="EN" ${d.number_format==='EN'?'selected':''}>International — 1,234.56</option>
+            <option value="FR" ${escapeHtml(d.number_format==='FR'?'selected':'')}>Français — 1 234,56</option>
+            <option value="EN" ${escapeHtml(d.number_format==='EN'?'selected':'')}>International — 1,234.56</option>
           </select>
           <div id="number-preview" style="margin-top:6px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">
             Aperçu: ${formatNumber(1234.567, d.number_format)} TND
@@ -430,8 +430,8 @@ function renderAffichageTab() {
         <div class="sfield">
           <label>Position devise</label>
           <select id="d-currency-pos" onchange="_displaySettings.currency_position=this.value">
-            <option value="after"  ${d.currency_position==='after' ?'selected':''}>Après — 1 500 TND</option>
-            <option value="before" ${d.currency_position==='before'?'selected':''}>Avant — TND 1 500</option>
+            <option value="after"  ${escapeHtml(d.currency_position==='after' ?'selected':'')}>Après — 1 500 TND</option>
+            <option value="before" ${escapeHtml(d.currency_position==='before'?'selected':'')}>Avant — TND 1 500</option>
           </select>
         </div>
       </div>
@@ -454,11 +454,11 @@ function renderAffichageTab() {
         </div>
         <div class="sfield">
           <label>Auto-actualisation monitoring (secondes)</label>
-          <input type="range" id="d-refresh" min="0" max="60" step="5" value="${d.auto_refresh_sec}"
+          <input type="range" id="d-refresh" min="0" max="60" step="5" value="${escapeHtml(d.auto_refresh_sec)}"
             oninput="$('refresh-val').textContent=this.value==0?'Désactivé':this.value+'s';_displaySettings.auto_refresh_sec=parseInt(this.value)"
             style="width:100%;accent-color:var(--red);margin-top:8px">
           <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px">
-            <span>Off</span><span id="refresh-val" style="color:var(--red);font-weight:600">${d.auto_refresh_sec===0?'Désactivé':d.auto_refresh_sec+'s'}</span><span>60s</span>
+            <span>Off</span><span id="refresh-val" style="color:var(--red);font-weight:600">${escapeHtml(d.auto_refresh_sec===0?'Désactivé':d.auto_refresh_sec+'s')}</span><span>60s</span>
           </div>
         </div>
         <div class="sfield">
@@ -469,11 +469,11 @@ function renderAffichageTab() {
         </div>
         <div class="sfield">
           <label>Durée des notifications (secondes)</label>
-          <input type="range" id="d-toast" min="1" max="10" value="${d.toast_duration}"
+          <input type="range" id="d-toast" min="1" max="10" value="${escapeHtml(d.toast_duration)}"
             oninput="$('toast-val').textContent=this.value+'s';_displaySettings.toast_duration=parseInt(this.value)"
             style="width:100%;accent-color:var(--red);margin-top:8px">
           <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px">
-            <span>1s</span><span id="toast-val" style="color:var(--red);font-weight:600">${d.toast_duration}s</span><span>10s</span>
+            <span>1s</span><span id="toast-val" style="color:var(--red);font-weight:600">${escapeHtml(d.toast_duration)}s</span><span>10s</span>
           </div>
         </div>
       </div>
@@ -1062,12 +1062,12 @@ function renderAuditTable() {
     return `<tr>
       <td style="white-space:nowrap;font-size:11px;color:var(--muted)">${dt}</td>
       <td><span style="font-size:9px;padding:2px 8px;border-radius:4px;font-weight:700;
-        letter-spacing:1px;font-family:'IBM Plex Mono',monospace;${s}">${r.action||'?'}</span></td>
+        letter-spacing:1px;font-family:'IBM Plex Mono',monospace;${s}">${escapeHtml(r.action||'?')}</span></td>
       <td style="font-size:11px;color:var(--muted)">${r.entity_type||'—'}</td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${r.document_numero||'—'}</td>
-      <td style="font-size:11px">${r.user_nom||'—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${escapeHtml(r.document_numero||'—')}</td>
+      <td style="font-size:11px">${escapeHtml(r.user_nom||'—')}</td>
       <td style="font-size:11px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
-        title="${(r.changes_summary||'').replace(/"/g,"'")}">${sum}</td>
+        title="${escapeHtml((r.changes_summary||'').replace(/"/g,"'"))}">${sum}</td>
     </tr>`;
   }).join('');
 
@@ -1228,8 +1228,8 @@ async function loadSettingsUsers() {
         <label style="display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;
           font-size:11px;background:var(--bg);border-radius:4px;margin-bottom:4px;border:1px solid var(--border)">
           <input type="checkbox" value="${op.id}" class="su-opts-cb" style="cursor:pointer">
-          <strong>${op.nom}</strong>
-          ${op.description?`<span style="color:var(--muted);font-size:10px">(${op.description})</span>`:''}
+          <strong>${escapeHtml(op.nom)}</strong>
+          ${op.description?`<span style="color:var(--muted);font-size:10px">(${escapeHtml(op.description)})</span>`:''}
         </label>`).join('');
     }
 
@@ -1252,7 +1252,7 @@ async function loadSettingsUsers() {
                 <div style="width:28px;height:28px;border-radius:50%;background:var(--red-g);border:1px solid var(--red);
                   display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;
                   color:var(--red);flex-shrink:0">${init}</div>
-                <div style="font-size:12px;font-weight:500">${u.prenom} ${u.nom}</div>
+                <div style="font-size:12px;font-weight:500">${escapeHtml(u.prenom)} ${escapeHtml(u.nom)}</div>
               </div>
             </td>
             <td>
@@ -1269,7 +1269,7 @@ async function loadSettingsUsers() {
                 <span style="font-size:11px;color:var(--muted);max-width:140px;overflow:hidden;
                   text-overflow:ellipsis;white-space:nowrap" title="${opNames}">${opNames||'—'}</span>
                 <button class="fbtn" title="Modifier opérations"
-                  onclick="editUserOps(${u.id},'${u.prenom} ${u.nom}')" style="color:var(--accent)">✏️</button>
+                  onclick="editUserOps(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')" style="color:var(--accent)">✏️</button>
               </div>
             </td>
             <td>${u.actif
@@ -1278,14 +1278,14 @@ async function loadSettingsUsers() {
             <td style="font-size:11px;color:var(--muted);white-space:nowrap">${lastLog}</td>
             <td id="pin-cell-${u.id}">
               <button class="fbtn" style="color:var(--accent)"
-                onclick="changePinInline(${u.id},'${u.prenom} ${u.nom}')">🔑 Modifier</button>
+                onclick="changePinInline(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')">🔑 Modifier</button>
             </td>
             <td style="display:flex;gap:4px;align-items:center">
               ${u.actif
                 ? `<button class="fbtn" style="color:var(--red)" onclick="toggleUserActive(${u.id},false)">Désactiver</button>`
                 : `<button class="fbtn" style="color:var(--green)" onclick="toggleUserActive(${u.id},true)">Activer</button>
                    <button class="fbtn" style="color:var(--red)" title="Supprimer définitivement"
-                     onclick="deleteUser(${u.id},'${u.prenom} ${u.nom}')">🗑</button>`
+                     onclick="deleteUser(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')">🗑</button>`
               }
             </td>
           </tr>`;
@@ -1409,8 +1409,8 @@ function editUserOps(userId, userName) {
       font-size:11px;background:var(--bg);border-radius:4px;border:1px solid var(--border)">
       <input type="checkbox" value="${op.id}" class="ops-modal-cb"
         ${currentOps.includes(op.id)?'checked':''} style="cursor:pointer">
-      <strong>${op.nom}</strong>
-      ${op.description?`<span style="color:var(--muted);font-size:10px"> — ${op.description}</span>`:''}
+      <strong>${escapeHtml(op.nom)}</strong>
+      ${op.description?`<span style="color:var(--muted);font-size:10px"> — ${escapeHtml(op.description)}</span>`:''}
     </label>`).join('');
 
   modal.style.display = 'flex';

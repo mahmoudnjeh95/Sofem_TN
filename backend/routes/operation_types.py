@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, exe_id
 from auth import require_roles_decorator, require_manager_or_admin
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -42,7 +42,7 @@ def create_op_type(data: OpTypeCreate, db=Depends(get_db), request: Request = No
     existing = q(db, "SELECT id FROM operation_types WHERE nom=%s", (data.nom,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"Opération '{data.nom}' existe déjà")
-    oid = exe(db, """
+    oid = exe_id(db, """
         INSERT INTO operation_types (nom, description, ordre)
         VALUES (%s, %s, %s)
     """, (data.nom, data.description, data.ordre))

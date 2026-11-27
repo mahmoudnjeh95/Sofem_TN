@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import List
 from datetime import datetime, date
 import logging
-from database import get_db, q, exe, serialize, log_change
+from database import get_db, q, exe, serialize, log_change, atomic
 from auth import require_any_role, require_manager_or_admin
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
@@ -63,6 +63,7 @@ def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
 
 
 @router.put("/{op_id}")
+@atomic
 def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      user=Depends(require_any_role), db=Depends(get_db),
                      request: Request = None):

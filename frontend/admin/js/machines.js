@@ -7,34 +7,34 @@ function _initMachinesDT() {
     columns: [
       {
         key: 'code', label: 'Code', sortable: true, width: '90px',
-        render: m => `<span class="of-num" style="font-size:9px">${m.code || '—'}</span>`
+        render: m => `<span class="of-num" style="font-size:9px">${escapeHtml(m.code || '—')}</span>`
       },
-      { key: 'nom', label: 'Nom', sortable: true, render: m => `<strong>${m.nom}</strong>` },
+      { key: 'nom', label: 'Nom', sortable: true, render: m => `<strong>${escapeHtml(m.nom)}</strong>` },
       {
         key: 'type', label: 'Type', sortable: true,
-        render: m => `<span style="color:var(--muted);font-size:11px">${m.type || '—'}</span>`
+        render: m => `<span style="color:var(--muted);font-size:11px">${escapeHtml(m.type || '—')}</span>`
       },
       {
         key: 'atelier', label: 'Atelier', sortable: true,
-        render: m => `<span style="color:var(--muted);font-size:11px">${m.atelier || '—'}</span>`
+        render: m => `<span style="color:var(--muted);font-size:11px">${escapeHtml(m.atelier || '—')}</span>`
       },
       {
         key: 'marque', label: 'Marque / Modèle',
-        render: m => `<span style="font-size:11px">${[m.marque, m.modele].filter(Boolean).join(' / ') || '—'}</span>`
+        render: m => `<span style="font-size:11px">${escapeHtml([m.marque, m.modele].filter(Boolean).join(' / ') || '—')}</span>`
       },
       {
         key: 'statut', label: 'Statut', sortable: true, width: '130px',
         render: m => {
           const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
-          return `<span class="badge ${st.cls}">${st.label}</span>`;
+          return `<span class="badge ${escapeHtml(st.cls)}">${escapeHtml(st.label)}</span>`;
         }
       },
       {
         key: '_actions', label: t('col.actions'), width: '110px',
         render: m => {
-          const nomSafe = m.nom.replace(/'/g, "\\'");
+          const nomSafe = escapeJs(m.nom);
           const statusOpts = Object.entries(MACHINE_STATUS)
-            .map(([k,v]) => `<option value="${k}" ${m.statut===k?'disabled':''}>${v.label}</option>`)
+            .map(([k,v]) => `<option value="${k}" ${m.statut===k?'disabled':''}>${escapeHtml(v.label)}</option>`)
             .join('');
           return `<div style="display:flex;gap:4px;align-items:center">
             <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
@@ -135,7 +135,7 @@ async function loadMachines(queryString = '') {
     // Populate machine select in maintenance modal
     const mSel = $('om-machine');
     if (mSel) mSel.innerHTML = '<option value="">— Machine —</option>' +
-      machines.map(m => `<option value="${m.id}">${m.nom} (${m.atelier})</option>`).join('');
+      machines.map(m => `<option value="${m.id}">${escapeHtml(m.nom)} (${escapeHtml(m.atelier)})</option>`).join('');
 
   } catch(e) { toast('Erreur machines: ' + e.message, 'err'); }
 }
@@ -226,22 +226,22 @@ function initMachinesFilterBar() { /* no-op — filter bar removed */ }
       ${filtered.map(m => {
         const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
         return `<tr>
-          <td><span class="of-num" style="font-size:9px">${m.code||'—'}</span></td>
-          <td><strong>${m.nom}</strong></td>
+          <td><span class="of-num" style="font-size:9px">${escapeHtml(m.code||'—')}</span></td>
+          <td><strong>${escapeHtml(m.nom)}</strong></td>
           <td style="color:var(--muted);font-size:11px">${m.type||'—'}</td>
-          <td style="color:var(--muted);font-size:11px">${m.atelier||'—'}</td>
+          <td style="color:var(--muted);font-size:11px">${escapeHtml(m.atelier||'—')}</td>
           <td style="font-size:11px">${[m.marque,m.modele].filter(Boolean).join(' / ')||'—'}</td>
-          <td><span class="badge ${st.cls}">${st.label}</span></td>
+          <td><span class="badge ${escapeHtml(st.cls)}">${escapeHtml(st.label)}</span></td>
           <td style="display:flex;gap:4px">
             <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
               style="font-size:10px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">
               <option value="">Statut ▾</option>
               ${Object.entries(MACHINE_STATUS).map(([k,v]) =>
-                `<option value="${k}" ${m.statut===k?'disabled':''}>${v.label}</option>`
+                `<option value="${k}" ${m.statut===k?'disabled':''}>${escapeHtml(v.label)}</option>`
               ).join('')}
             </select>
             <button class="fbtn" onclick="openEditMachine(${m.id})" title="Modifier">✎</button>
-            <button class="fbtn" style="color:var(--red)" onclick="deleteMachine(${m.id},'${m.nom.replace(/'/g,"\\'")}')">🗑</button>
+            <button class="fbtn" style="color:var(--red)" onclick="deleteMachine(${m.id},'${escapeJs(m.nom)}')">🗑</button>
           </td>
         </tr>`;
       }).join('')}

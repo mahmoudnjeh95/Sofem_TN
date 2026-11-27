@@ -4,7 +4,7 @@ SMARTMOVE · Mahmoud Njeh
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, exe_id
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user, require_any_role
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
@@ -52,7 +52,7 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
 def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     cq_num = f"CQ-{date.today().year}-{count+1:04d}"
-    cid = exe(conn, """
+    cid = exe_id(conn, """
         INSERT INTO controles_qualite
         (cq_numero,of_id,type_controle,operateur_id,date_control,statut,
          quantite_controlée,quantite_conforme,quantite_rebut,notes)
@@ -241,7 +241,7 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
     count = q(conn, "SELECT COUNT(*) as c FROM non_conformites", fetch_one=True)["c"]
     nc_num = f"NC-{date.today().year}-{count+1:04d}"
     description = data.description if data.description else data.type_defaut
-    nid = exe(conn, f"""
+    nid = exe_id(conn, f"""
         INSERT INTO non_conformites
         (nc_numero,cq_id,of_id,type_defaut,description,{severity_col},{status_col},action_corrective,responsable_id)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)

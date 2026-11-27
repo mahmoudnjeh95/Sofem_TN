@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from auth import get_current_user, require_roles_decorator, require_manager_or_admin
-from database import exe, finalize_number, get_db, log_activity, q, serialize, temp_numero
+from database import exe, finalize_number, get_db, log_activity, q, serialize, temp_numero, atomic
 from models import InventoryPurchaseOrderCreate, InventoryRequisitionCreate
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory-procurement"])
@@ -203,6 +203,7 @@ def create_inventory_purchase_order(
 
 
 @router.post("/receipts/{br_id}/post", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def post_inventory_receipt(
     br_id: int,
     payload: dict,

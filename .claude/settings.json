@@ -27,7 +27,10 @@
       "Bash(git commit -m 'fix\\(auth\\): auto-resolve operateur_id at login for unlinked OPERATOR users *)",
       "Bash(git commit -m 'fix\\(operations\\): resolve operateur_id from DB when missing from JWT *)",
       "Bash(git commit -m 'fix\\(operator/tasks\\): show only own ops in Mes Taches + Modifier on completed ops *)",
-      "Bash(xargs grep -l \"loadUsers\\\\|users-dt\\\\|Utilisateurs\")"
+      "Bash(xargs grep -l \"loadUsers\\\\|users-dt\\\\|Utilisateurs\")",
+      "Bash(pip install pgserver)",
+      "Bash(pip install -q pgserver)",
+      "Bash(python backend/tests/integration_check.py)"
     ]
   }
 }

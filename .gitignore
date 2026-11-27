@@ -58,3 +58,10 @@ backend/temp/
 frontend/app/
 frontend-v2/node_modules
 !frontend-v2/src/lib/
+
+# Misc
+New folder/
+SOFEM-SFAX
+
+# Local tooling
+.playwright-mcp/

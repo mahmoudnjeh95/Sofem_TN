@@ -169,8 +169,8 @@
       <div class="gs-item${i===0?' gs-active':''}" data-idx="${i}" onclick="_gsItemClick(${i})">
         <span class="gs-item-icon">${item.icon}</span>
         <div class="gs-item-text">
-          <div class="gs-item-title">${item.title}</div>
-          <div class="gs-item-sub">${item.sub}</div>
+          <div class="gs-item-title">${escapeHtml(item.title)}</div>
+          <div class="gs-item-sub">${escapeHtml(item.sub)}</div>
         </div>
         <span class="gs-item-badge">${item.type}</span>
       </div>`).join('');

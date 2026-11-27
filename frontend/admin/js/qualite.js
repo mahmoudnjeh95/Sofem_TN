@@ -26,10 +26,10 @@ function cqCompactRow(c) {
     background:var(--bg2);border:1px solid var(--border);border-radius:6px;
     font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
     <span class="cq-num" style="min-width:100px;font-size:11px;cursor:pointer"
-      onclick="viewCQHistory(${c.id},'${c.cq_numero}')">${c.cq_numero}</span>
-    <span style="min-width:90px;color:var(--muted)">OF: ${c.of_numero||'—'}</span>
-    <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${c.produit_nom||'—'}</span>
-    <span style="min-width:60px;color:var(--muted);font-size:10px">${(c.date_controle||'').slice(0,10)||'—'}</span>
+      onclick="viewCQHistory(${c.id},'${escapeJs(c.cq_numero)}')">${escapeHtml(c.cq_numero)}</span>
+    <span style="min-width:90px;color:var(--muted)">OF: ${escapeHtml(c.of_numero||'—')}</span>
+    <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${escapeHtml(c.produit_nom||'—')}</span>
+    <span style="min-width:60px;color:var(--muted);font-size:10px">${escapeHtml((c.date_controle||'').slice(0,10)||'—')}</span>
     <span style="min-width:55px;text-align:center">
       <span style="font-size:10px;color:var(--muted)">Ctrl </span><strong>${c.quantite_controlée||0}</strong>
     </span>
@@ -51,7 +51,7 @@ function cqCompactRow(c) {
       </select>
       ${c.statut === 'NON_CONFORME'
         ? `<button class="fbtn" style="padding:2px 6px;font-size:9px;color:var(--red)"
-             onclick="createNCFromCQ(${c.id},'${c.of_numero||''}','${c.cq_numero}')">+NC</button>` : ''}
+             onclick="createNCFromCQ(${c.id},'${escapeJs(c.of_numero||'')}','${escapeJs(c.cq_numero)}')">+NC</button>` : ''}
     </div>
   </div>`;
 }
@@ -134,13 +134,13 @@ async function loadQualite(queryString = '') {
     if (cqOf && ofs) {
       const active = (ofs||[]).filter(o => ['IN_PROGRESS','COMPLETED'].includes(o.statut));
       cqOf.innerHTML = '<option value="">— Aucun —</option>' +
-        active.map(o => `<option value="${o.id}">${o.numero} · ${o.produit_nom}</option>`).join('');
+        active.map(o => `<option value="${o.id}">${escapeHtml(o.numero)} · ${escapeHtml(o.produit_nom)}</option>`).join('');
     }
     // Populate operators
     const cqOp = $('cq-op');
     if (cqOp && ops) {
       cqOp.innerHTML = '<option value="">— Aucun —</option>' +
-        (ops||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom} (${o.specialite||''})</option>`).join('');
+        (ops||[]).map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)} (${escapeHtml(o.specialite||'')})</option>`).join('');
     }
     // Default date = today
     if ($('cq-date') && !$('cq-date').value) {
@@ -165,17 +165,17 @@ async function loadQualite(queryString = '') {
               <div class="cq-card">
                 <div class="cq-head">
                   <div>
-                    <div class="cq-num" onclick="viewCQHistory(${c.id},'${c.cq_numero}')">${c.cq_numero}</div>
-                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${c.of_numero||''}')">${c.of_numero||'—'}</span> · ${c.produit_nom||'—'}</div>
+                    <div class="cq-num" onclick="viewCQHistory(${c.id},'${escapeJs(c.cq_numero)}')">${escapeHtml(c.cq_numero)}</div>
+                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${escapeJs(c.of_numero||'')}')">${escapeHtml(c.of_numero||'—')}</span> · ${escapeHtml(c.produit_nom||'—')}</div>
                   </div>
                   <div style="text-align:right">
                     <div class="badge ${sMap[c.statut]||'b-draft'}">${(c.statut||'').replace('_',' ')}</div>
-                    <div style="margin-top:6px" class="badge-small" title="SLA">${c.sla_age_days||0}/${c.sla_target_days||0}j${c.sla_overdue? ' ⚠':''}</div>
+                    <div style="margin-top:6px" class="badge-small" title="SLA">${escapeHtml(c.sla_age_days||0)}/${escapeHtml(c.sla_target_days||0)}j${escapeHtml(c.sla_overdue? ' ⚠':'')}</div>
                   </div>
                 </div>
                 <div class="cq-body">
                   <div class="cq-info">
-                    <div style="font-size:12px;color:var(--muted)">Date: ${(c.date_controle||'').slice(0,10)} · Contrôleur: ${c.operateur_nom||'—'}</div>
+                    <div style="font-size:12px;color:var(--muted)">Date: ${escapeHtml((c.date_controle||'').slice(0,10))} · Contrôleur: ${escapeHtml(c.operateur_nom||'—')}</div>
                     <div style="margin-top:8px">${c.type_controle || ''}</div>
                   </div>
                   <div class="cq-stats">
@@ -197,8 +197,8 @@ async function loadQualite(queryString = '') {
                     <option value="NON_CONFORME">✗ Non Conforme</option>
                     <option value="EN_ATTENTE">⏳ En Attente</option>
                   </select>
-                  ${c.statut === 'NON_CONFORME' ? `<button class="fbtn" onclick="createNCFromCQ(${c.id},'${c.of_numero||''}','${c.cq_numero}')">+NC</button>` : ''}
-                  <button class="fbtn" onclick="viewCQHistory(${c.id},'${c.cq_numero}')">Voir historique</button>
+                  ${c.statut === 'NON_CONFORME' ? `<button class="fbtn" onclick="createNCFromCQ(${c.id},'${escapeJs(c.of_numero||'')}','${escapeJs(c.cq_numero)}')">+NC</button>` : ''}
+                  <button class="fbtn" onclick="viewCQHistory(${c.id},'${escapeJs(c.cq_numero)}')">Voir historique</button>
                 </div>
               </div>
             `);
@@ -372,11 +372,11 @@ async function viewCQHistory(cqId, cqNum) {
           <thead><tr><th style="text-align:left">N° NC</th><th style="text-align:left">Défaut</th><th style="text-align:left">Sévérité</th><th style="text-align:left">Statut</th><th style="text-align:left">Âge SLA</th></tr></thead>
           <tbody>
             ${ncs.map(nc => `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:4px 0;cursor:pointer;color:var(--link)" onclick="viewNCTimeline(${nc.id},'${nc.nc_numero}')"><strong>${nc.nc_numero}</strong></td>
-              <td style="padding:4px 0">${nc.type_defaut}</td>
+              <td style="padding:4px 0;cursor:pointer;color:var(--link)" onclick="viewNCTimeline(${nc.id},'${escapeJs(nc.nc_numero)}')"><strong>${escapeHtml(nc.nc_numero)}</strong></td>
+              <td style="padding:4px 0">${escapeHtml(nc.type_defaut)}</td>
               <td style="padding:4px 0"><span class="badge b-${nc.gravite==='CRITIQUE'?'urgent':nc.gravite==='MAJEURE'?'inprogress':'draft'}">${nc.gravite}</span></td>
               <td style="padding:4px 0"><span class="badge b-${ncMap[nc.statut]||'draft'}">${nc.statut}</span></td>
-              <td style="padding:4px 0;color:${nc.sla_overdue?'var(--red)':'var(--text)'}"><strong>${nc.sla_age_days}/${nc.sla_target_days}j</strong></td>
+              <td style="padding:4px 0;color:${nc.sla_overdue?'var(--red)':'var(--text)'}"><strong>${escapeHtml(nc.sla_age_days)}/${escapeHtml(nc.sla_target_days)}j</strong></td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -393,9 +393,9 @@ async function viewCQHistory(cqId, cqNum) {
           const icon = a.action_type === 'STATUS_CHANGED' ? '→' : a.action_type === 'CREATE' ? '✚' : '✎';
           return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
             <div style="color:var(--muted)">${icon} ${ts}</div>
-            <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
-            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${a.user_nom}</div>` : ''}
-            ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
+            <div style="color:var(--text);font-weight:500">${escapeHtml(a.changes_summary || a.action_type)}</div>
+            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${escapeHtml(a.user_nom)}</div>` : ''}
+            ${a.reason ? `<div style="color:var(--muted)">Motif: ${escapeHtml(a.reason)}</div>` : ''}
           </div>`;
         }).join('')}
       </div>`;
@@ -405,12 +405,12 @@ async function viewCQHistory(cqId, cqNum) {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
           <div>
             <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Contrôle Qualité</strong>
-            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${cq.cq_numero || cqNum}</div>
+            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${escapeHtml(cq.cq_numero || cqNum)}</div>
             <div style="font-size:11px;color:var(--muted)">
-              <div>OF: ${cq.of_numero || '—'}</div>
-              <div>Produit: ${cq.produit_nom || '—'}</div>
-              <div>Date: ${(cq.date_controle || '').slice(0, 10)}</div>
-              <div>Contrôleur: ${cq.operateur_nom || '—'}</div>
+              <div>OF: ${escapeHtml(cq.of_numero || '—')}</div>
+              <div>Produit: ${escapeHtml(cq.produit_nom || '—')}</div>
+              <div>Date: ${escapeHtml((cq.date_controle || '').slice(0, 10))}</div>
+              <div>Contrôleur: ${escapeHtml(cq.operateur_nom || '—')}</div>
               <div style="margin-top:6px"><span class="badge ${sMap[cq.statut]||'b-draft'}">${(cq.statut||'').replace('_',' ')}</span></div>
             </div>
           </div>

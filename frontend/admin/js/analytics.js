@@ -231,11 +231,11 @@ async function loadAnalyticsProduction() {
       $('anp-retards').innerHTML = !d.retards?.length
         ? `<tr><td colspan="5" class="empty" style="color:var(--green)">✓ Aucun OF en retard</td></tr>`
         : d.retards.map(r=>`<tr>
-            <td><span class="of-num">${r.numero}</span></td>
-            <td>${r.produit_nom}</td>
-            <td style="color:var(--muted)">${r.client_nom||'—'}</td>
+            <td><span class="of-num">${escapeHtml(r.numero)}</span></td>
+            <td>${escapeHtml(r.produit_nom)}</td>
+            <td style="color:var(--muted)">${escapeHtml(r.client_nom||'—')}</td>
             <td><span class="badge b-inprogress">${r.statut}</span></td>
-            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--red)">+${r.jours_retard}j</span></td>
+            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--red)">+${escapeHtml(r.jours_retard)}j</span></td>
           </tr>`).join('');
     }
 
@@ -269,8 +269,8 @@ async function loadAnalyticsProduction() {
             : `<span style="color:var(--muted);font-size:16px">→</span>`;
           const nomSafe = encodeURIComponent(p.nom || '');
           return `<tr>
-            <td style="font-weight:500">${p.nom || '—'}</td>
-            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${p.code || '—'}</td>
+            <td style="font-weight:500">${escapeHtml(p.nom || '—')}</td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(p.code || '—')}</td>
             <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${p.nb_ofs}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:var(--green)">${fmt3(p.prix_min)}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(moy)}</td>
@@ -297,8 +297,8 @@ async function loadAnalyticsProduction() {
       const fmt3 = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
       $('anp-variants').innerHTML = vs.length
         ? vs.map(v => `<tr>
-            <td style="font-weight:500">${v.produit_nom || '—'} <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${v.produit_code || ''}</span></td>
-            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${v.variant_key || '—'}</td>
+            <td style="font-weight:500">${escapeHtml(v.produit_nom || '—')} <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(v.produit_code || '')}</span></td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${escapeHtml(v.variant_key || '—')}</td>
             <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${v.nb_ofs}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(v.qte_totale)}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:${parseFloat(v.delta_moyen) >= 0 ? 'var(--muted)' : 'var(--red)'}">${parseFloat(v.delta_moyen) >= 0 ? '+' : ''}${fmt3(v.delta_moyen)}</td>
@@ -510,8 +510,8 @@ async function loadAnalyticsAchats() {
           const netColor = net >= 0 ? 'var(--green)' : 'var(--red)';
           return `<div class="report-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;gap:.75rem;flex-wrap:wrap">
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${row.period_label}</div>
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${row.mouvements} mouv. · ${row.materiaux} mat.</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${escapeHtml(row.period_label)}</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(row.mouvements)} mouv. · ${escapeHtml(row.materiaux)} mat.</div>
             </div>
             <div style="display:grid;gap:.5rem">
               <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
@@ -550,14 +550,14 @@ async function loadAnalyticsAchats() {
           return `<div class="mat-item">
             <div style="flex:1;min-width:0">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-                <span class="mat-name">${m.nom}</span>
+                <span class="mat-name">${escapeHtml(m.nom)}</span>
                 <div style="display:flex;align-items:center;gap:6px">${badge}
                   <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${color};font-weight:600">${pct}%</span>
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:.5rem">
                 <div class="bar-w"><div class="bar-f ${pct<=100?'d':pct<150?'w':'ok'}" style="width:${Math.min(pct/2,100)}%"></div></div>
-                <span class="mat-ref">${m.stock_actuel} / ${m.stock_minimum} ${m.unite}</span>
+                <span class="mat-ref">${m.stock_actuel} / ${m.stock_minimum} ${escapeHtml(m.unite)}</span>
               </div>
             </div>
           </div>`;
@@ -604,7 +604,7 @@ async function loadAnalyticsAchats() {
           const val = parseFloat(r.montant||0);
           const pct = Math.max(Math.round(val/maxD*100), 2);
           return `<div style="display:grid;grid-template-columns:60px 1fr 100px;gap:.5rem;align-items:center;margin-bottom:.35rem">
-            <span style="font-size:10px;color:var(--muted)">${r.mois}</span>
+            <span style="font-size:10px;color:var(--muted)">${escapeHtml(r.mois)}</span>
             <div class="bar-w"><div class="bar-f ok" style="width:${pct}%"></div></div>
             <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent);text-align:right">${fmtTND(val)} TND</span>
           </div>`;
@@ -618,11 +618,11 @@ async function loadAnalyticsAchats() {
         ? `<tr><td colspan="7" class="empty">Aucun mouvement</td></tr>`
         : d.mouvements.map(mv=>`<tr>
             <td>${typeBadge(mv.type)}</td>
-            <td>${mv.materiau_nom}</td>
-            <td style="font-family:'IBM Plex Mono',monospace">${mv.quantite} ${mv.unite}</td>
+            <td>${escapeHtml(mv.materiau_nom)}</td>
+            <td style="font-family:'IBM Plex Mono',monospace">${mv.quantite} ${escapeHtml(mv.unite)}</td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${mv.stock_avant}</td>
             <td style="font-family:'IBM Plex Mono',monospace">${mv.stock_apres}</td>
-            <td style="color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${mv.motif||'—'}</td>
+            <td style="color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(mv.motif||'—')}</td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${String(mv.created_at||'').slice(0,10)}</td>
           </tr>`).join('');
     }
@@ -667,13 +667,13 @@ async function loadAnalyticsOperateurs() {
           return `<tr>
             <td><div class="op-item" style="padding:0;border:none">
               <div class="op-av">${init}</div>
-              <div><div style="font-size:12px;font-weight:500">${o.prenom} ${o.nom}</div></div>
+              <div><div style="font-size:12px;font-weight:500">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}</div></div>
             </div></td>
             <td><span class="badge ${roleCls[o.role]||'b-draft'}">${roleLabels[o.role]||'Opérateur'}</span></td>
-            <td><span class="badge b-draft">${o.specialite||'—'}</span></td>
-            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--green)">${o.ops_terminees}</span></td>
+            <td><span class="badge b-draft">${escapeHtml(o.specialite||'—')}</span></td>
+            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--green)">${escapeHtml(o.ops_terminees)}</span></td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${durStr}</td>
-            <td style="font-family:'IBM Plex Mono',monospace">${o.ofs_impliques}</td>
+            <td style="font-family:'IBM Plex Mono',monospace">${escapeHtml(o.ofs_impliques)}</td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${taux}</td>
           </tr>`;
         }).join('');
@@ -874,18 +874,18 @@ async function loadAnalyticsQualite() {
           const ageColor = overdue ? 'var(--red)' : age > sla * 0.7 ? '#F59E0B' : 'var(--muted)';
           const slaIcon  = overdue ? '🔴' : age > sla * 0.7 ? '🟡' : '🟢';
           return `<tr>
-            <td><span class="of-num">${nc.nc_numero || '—'}</span></td>
-            <td style="color:var(--muted)">${nc.of_numero || '—'}</td>
-            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.produit_nom || '—'}</td>
-            <td style="font-size:10px">${nc.type_defaut || '—'}</td>
+            <td><span class="of-num">${escapeHtml(nc.nc_numero || '—')}</span></td>
+            <td style="color:var(--muted)">${escapeHtml(nc.of_numero || '—')}</td>
+            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(nc.produit_nom || '—')}</td>
+            <td style="font-size:10px">${escapeHtml(nc.type_defaut || '—')}</td>
             <td>${gravBadge(nc.gravite)}</td>
-            <td style="color:var(--muted);font-size:10px">${nc.resp_prenom ? nc.resp_prenom + ' ' + nc.resp_nom : '—'}</td>
+            <td style="color:var(--muted);font-size:10px">${escapeHtml(nc.resp_prenom ? nc.resp_prenom + ' ' + nc.resp_nom : '—')}</td>
             <td>
               ${slaIcon}
               <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${ageColor};font-weight:600">${age}j</span>
               <span style="font-size:8px;color:var(--muted)">/ ${sla}j</span>
             </td>
-            <td style="color:var(--muted);font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.action_corrective || '—'}</td>
+            <td style="color:var(--muted);font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(nc.action_corrective || '—')}</td>
           </tr>`;
         }).join('');
       }
@@ -905,7 +905,7 @@ async function loadAnalyticsMateriaux() {
   if (sel) {
     const cur = sel.value;
     sel.innerHTML = '<option value="">— Sélectionner un matériau —</option>' +
-      _anMats.map(m => `<option value="${m.id}">${m.code ? m.code + ' — ' : ''}${m.nom} (${m.unite})</option>`).join('');
+      _anMats.map(m => `<option value="${m.id}">${m.code ? m.code + ' — ' : ''}${escapeHtml(m.nom)} (${escapeHtml(m.unite)})</option>`).join('');
     if (cur) sel.value = cur;
   }
   const kpisEl = $('amat-kpis');
@@ -995,7 +995,7 @@ async function _loadMatData(id) {
             <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${mv.wac > 0 ? mv.wac.toFixed(4) + ' DT' : '—'}</td>
             <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text)">${mv.stock}</td>
             <td style="padding:.3rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${mv.stock_value.toFixed(2)} DT</td>
-            <td style="padding:.3rem .6rem;font-size:10px;color:var(--muted)">${mv.reference || mv.motif || '—'}</td>
+            <td style="padding:.3rem .6rem;font-size:10px;color:var(--muted)">${escapeHtml(mv.reference || mv.motif || '—')}</td>
           </tr>`;
         }).join('')}
       </tbody>
@@ -1115,9 +1115,9 @@ async function loadAnalyticsFournisseurs() {
       const score = parseFloat(r.score || r.taux_livraison_pct || 0).toFixed(0);
       const color = SCORE_COLOR(parseFloat(score));
       const varPrix = parseFloat(r.variance_prix_pct || 0);
-      const fname = (r.fournisseur || '').replace(/'/g, "\\'");
+      const fname = escapeJs(r.fournisseur || '');
       return `<tr style="cursor:pointer" onclick="openFourPanel('${fname}')" title="Voir les BCs de ce fournisseur">
-        <td><strong style="color:var(--accent)">${r.fournisseur || '—'}</strong> <span style="font-size:9px;color:var(--muted)">↗</span></td>
+        <td><strong style="color:var(--accent)">${escapeHtml(r.fournisseur || '—')}</strong> <span style="font-size:9px;color:var(--muted)">↗</span></td>
         <td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;color:${color}">${score}%</span></td>
         <td><span style="color:${SCORE_COLOR(parseFloat(r.taux_livraison_pct||0))}">${parseFloat(r.taux_livraison_pct||0).toFixed(1)}%</span></td>
         <td style="font-family:'IBM Plex Mono',monospace">${parseFloat(r.delai_moyen_jours||0).toFixed(1)} j</td>
@@ -1200,7 +1200,7 @@ async function openFourPanel(fournisseur) {
       const recsHtml = receptions.map(r =>
         `<div style="font-size:10px;color:var(--muted);display:flex;gap:.5rem">
            <span class="badge ${STATUT_BADGE[r.statut] || 'b-draft'}" style="font-size:8px">${r.statut}</span>
-           <span>${r.numero}</span>
+           <span>${escapeHtml(r.numero)}</span>
            <span>${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>
          </div>`
       ).join('');
@@ -1208,7 +1208,7 @@ async function openFourPanel(fournisseur) {
       return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.75rem;margin-bottom:.75rem">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem">
           <div>
-            <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12px">${bc.bc_numero}</span>
+            <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12px">${escapeHtml(bc.bc_numero)}</span>
             <span class="badge ${STATUT_BADGE[bc.bc_statut] || 'b-draft'}" style="margin-left:.5rem;font-size:9px">${bc.bc_statut}</span>
           </div>
           <span style="font-size:10px;color:var(--muted)">${bc.created_at ? new Date(bc.created_at).toLocaleDateString('fr-FR') : '—'}</span>
@@ -1294,8 +1294,8 @@ async function loadAnalyticsCashflow() {
     </tr></thead><tbody>${flux.map(f => `<tr>
       <td style="font-size:10px">${f.date ? new Date(f.date).toLocaleDateString('fr-FR') : '—'}</td>
       <td>${f.type === 'SORTIE' ? '<span class="badge b-urgent">↓ SORTIE</span>' : '<span class="badge b-completed">↑ ENTRÉE</span>'}</td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${f.numero || '—'}</td>
-      <td style="font-size:11px">${f.tiers || '—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(f.numero || '—')}</td>
+      <td style="font-size:11px">${escapeHtml(f.tiers || '—')}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-weight:600;color:${f.type==='SORTIE'?'var(--red)':'var(--green)'}">
         ${f.type==='SORTIE'?'−':'+'}${parseFloat(f.montant||0).toFixed(3)}
       </td>
@@ -1339,7 +1339,7 @@ async function loadAnalyticsOEE() {
       const oee   = parseFloat(r.oee_pct || r.disponibilite_pct || 0);
       const dispo = parseFloat(r.disponibilite_pct || 0);
       return `<tr>
-        <td><strong>${r.machine_nom || r.nom || '—'}</strong></td>
+        <td><strong>${escapeHtml(r.machine_nom || r.nom || '—')}</strong></td>
         <td>
           <div style="display:flex;align-items:center;gap:.5rem">
             <div style="flex:1;height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;min-width:60px">
@@ -1349,9 +1349,9 @@ async function loadAnalyticsOEE() {
           </div>
         </td>
         <td style="font-family:'IBM Plex Mono',monospace;color:${OEE_COLOR(dispo)}">${dispo.toFixed(1)}%</td>
-        <td style="font-family:'IBM Plex Mono',monospace;color:${parseInt(r.pannes||0)>5?'var(--red)':'var(--muted)'}">${r.pannes || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${parseInt(r.pannes||0)>5?'var(--red)':'var(--muted)'}">${escapeHtml(r.pannes || 0)}</td>
         <td style="font-family:'IBM Plex Mono',monospace">${r.nb_maintenances || 0}</td>
-        <td style="font-family:'IBM Plex Mono',monospace">${r.ops_completes || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace">${escapeHtml(r.ops_completes || 0)}</td>
       </tr>`;
     }).join('')}</tbody></table>`;
   } catch(e) {
@@ -1390,7 +1390,7 @@ function renderMoMStrip(elId, items) {
       const abs = Math.abs(it.delta);
       const display = it.unit === 'pts' ? `${abs} pts` : `${abs}%`;
       return `<span style="font-size:10px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-family:'IBM Plex Mono',monospace">
-        <span style="color:var(--muted);font-size:9px">${it.label}: </span>
+        <span style="color:var(--muted);font-size:9px">${escapeHtml(it.label)}: </span>
         <span style="color:${color};font-weight:700">${arrow} ${display}</span>
       </span>`;
     }).filter(Boolean).join('')}
@@ -1483,7 +1483,7 @@ async function loadAnalyticsBusiness() {
           const mgColor = mg >= 20 ? 'var(--green)' : mg >= 10 ? '#F59E0B' : 'var(--red)';
           return `<div style="padding:.55rem 1rem;border-bottom:1px solid var(--border)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-              <span style="font-size:11px;font-weight:500;color:var(--text)">${p.nom}</span>
+              <span style="font-size:11px;font-weight:500;color:var(--text)">${escapeHtml(p.nom)}</span>
               <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${mgColor};font-weight:700">${mg.toFixed(1)}% marge</span>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem">
@@ -1522,9 +1522,9 @@ async function loadAnalyticsAlerts() {
     // KPI strip
     if (kpisEl) {
       kpisEl.innerHTML =
-        `<div class="kpi ${d.critique > 0 ? '' : 'g'}"><div class="kpi-lbl">Critiques</div><div class="kpi-val" style="color:var(--red)">${d.critique}</div><div class="kpi-det">Action immédiate</div></div>` +
-        `<div class="kpi ${d.attention > 0 ? 'a' : 'g'}"><div class="kpi-lbl">Attention</div><div class="kpi-val" style="color:#F59E0B">${d.attention}</div><div class="kpi-det">À surveiller</div></div>` +
-        `<div class="kpi b"><div class="kpi-lbl">Info</div><div class="kpi-val">${d.info || 0}</div><div class="kpi-det">Informatif</div></div>` +
+        `<div class="kpi ${escapeHtml(d.critique > 0 ? '' : 'g')}"><div class="kpi-lbl">Critiques</div><div class="kpi-val" style="color:var(--red)">${escapeHtml(d.critique)}</div><div class="kpi-det">Action immédiate</div></div>` +
+        `<div class="kpi ${escapeHtml(d.attention > 0 ? 'a' : 'g')}"><div class="kpi-lbl">Attention</div><div class="kpi-val" style="color:#F59E0B">${escapeHtml(d.attention)}</div><div class="kpi-det">À surveiller</div></div>` +
+        `<div class="kpi b"><div class="kpi-lbl">Info</div><div class="kpi-val">${escapeHtml(d.info || 0)}</div><div class="kpi-det">Informatif</div></div>` +
         `<div class="kpi ${d.total === 0 ? 'g' : ''}"><div class="kpi-lbl">Total alertes</div><div class="kpi-val">${d.total}</div><div class="kpi-det">Tous modules</div></div>`;
     }
 
@@ -1541,11 +1541,11 @@ async function loadAnalyticsAlerts() {
           <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:3px;flex-wrap:wrap">
             <span>${icon}</span>
             <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:${color};font-weight:700;background:${color}22;padding:1px 6px;border-radius:3px">${a.level}</span>
-            <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${a.category}</span>
+            <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${escapeHtml(a.category)}</span>
             <button class="btn btn-ghost" style="margin-left:auto;font-size:9px;padding:2px 8px;color:var(--accent)"
-              onclick="navigate('${a.action_link}')">${a.action} →</button>
+              onclick="navigate('${a.action_link}')">${escapeHtml(a.action)} →</button>
           </div>
-          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">${a.title}</div>
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">${escapeHtml(a.title)}</div>
           <div style="font-size:10px;color:var(--muted)">${a.message}</div>
         </div>`;
       }).join('');
@@ -1573,16 +1573,16 @@ async function loadAnalyticsAlerts() {
             const stockPct = stockMin > 0 ? Math.min(Math.round(stockAct / stockMin * 100), 200) : 100;
             const barColor = stockPct <= 100 ? 'var(--red)' : stockPct < 150 ? '#F59E0B' : 'var(--green)';
             return `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:.4rem .6rem;color:var(--text);font-weight:500">${p.nom}</td>
+              <td style="padding:.4rem .6rem;color:var(--text);font-weight:500">${escapeHtml(p.nom)}</td>
               <td style="padding:.4rem .6rem">
                 <div style="display:flex;align-items:center;gap:.4rem">
                   <div style="width:40px;height:4px;background:var(--bg3);border-radius:2px">
                     <div style="width:${Math.min(stockPct/2,100)}%;height:100%;background:${barColor};border-radius:2px"></div>
                   </div>
-                  <span style="font-family:'IBM Plex Mono',monospace;font-size:9px">${stockAct} ${p.unite}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace;font-size:9px">${stockAct} ${escapeHtml(p.unite)}</span>
                 </div>
               </td>
-              <td style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${stockMin} ${p.unite}</td>
+              <td style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${stockMin} ${escapeHtml(p.unite)}</td>
               <td style="padding:.4rem .6rem;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${conso > 0 ? conso.toFixed(2) : '—'}</td>
               <td style="padding:.4rem .6rem">
                 <span style="font-family:'IBM Plex Mono',monospace;font-weight:700;color:${color};font-size:12px">${daysLabel}</span>
@@ -1727,7 +1727,7 @@ async function openTracePanel(entityType, entityId, entityNumero) {
             onmouseenter="this.style.borderColor=color" onmouseleave="this.style.borderColor='var(--border)'">
           <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.3rem">
             <span style="font-size:16px">${icon}</span>
-            <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:${color}">${l.numero || l.id}</span>
+            <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:${color}">${escapeHtml(l.numero || l.id)}</span>
             <span style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-left:auto;
               background:var(--bg3);border:1px solid var(--border);padding:1px 6px;border-radius:3px">${(l.type||'').toUpperCase()}</span>
           </div>
@@ -1735,9 +1735,9 @@ async function openTracePanel(entityType, entityId, entityNumero) {
             ${l.statut ? `<span>Statut: <strong style="color:var(--text)">${l.statut}</strong></span>` : ''}
             ${l.date   ? `<span>${new Date(l.date).toLocaleDateString('fr-FR')}</span>` : ''}
             ${l.montant ? `<span style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${parseFloat(l.montant).toFixed(3)} DT</span>` : ''}
-            ${l.tiers  ? `<span>${l.tiers}</span>` : ''}
+            ${l.tiers  ? `<span>${escapeHtml(l.tiers)}</span>` : ''}
           </div>
-          ${l.description ? `<div style="font-size:10px;color:var(--muted);margin-top:.3rem;font-style:italic">${l.description}</div>` : ''}
+          ${l.description ? `<div style="font-size:10px;color:var(--muted);margin-top:.3rem;font-style:italic">${escapeHtml(l.description)}</div>` : ''}
         </div>`;
       }).join('')}
     `;

@@ -17,9 +17,8 @@ services:
       uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 200 --timeout-notify 200
     
     # Environment variables (set in Render dashboard)
-    # Database options:
-    # - Option A (MySQL): Set MYSQLHOST, MYSQLPORT, MYSQLUSER, MYSQLPASSWORD, MYSQLDATABASE
-    # - Option B (PostgreSQL/Neon): Set DATABASE_URL
+    # Required (set in Render dashboard): DATABASE_URL (PostgreSQL/Neon), SECRET_KEY,
+    # ALLOWED_ORIGINS, ALLOWED_HOSTS
     envVars:
       - key: API_ENV
         value: production

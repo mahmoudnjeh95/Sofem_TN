@@ -21,18 +21,18 @@ async function loadMrp() {
     const rows = d.rows || [];
     _mrpRows = rows;
     const body = rows.map(r => `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace">${r.code || ''}</td>
-      <td style="padding:6px 8px">${r.nom || ''}</td>
+      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace">${escapeHtml(r.code || '')}</td>
+      <td style="padding:6px 8px">${escapeHtml(r.nom || '')}</td>
       <td style="padding:6px 8px;text-align:right">${_mrpNum(r.on_hand)}</td>
       <td style="padding:6px 8px;text-align:right;color:var(--muted)">${_mrpNum(r.reserved)}</td>
       <td style="padding:6px 8px;text-align:right;color:var(--accent)">${_mrpNum(r.incoming)}</td>
       <td style="padding:6px 8px;text-align:right">${_mrpNum(r.reorder_point)}</td>
       <td style="padding:6px 8px;text-align:right;font-weight:600">${_mrpNum(r.net, true)}</td>
       <td style="padding:6px 8px;text-align:right">${r.action
-        ? `<b style="color:var(--green)">${_mrpNum(r.suggested_qty)}</b> ${r.unite || ''}`
+        ? `<b style="color:var(--green)">${_mrpNum(r.suggested_qty)}</b> ${escapeHtml(r.unite || '')}`
         : '<span style="color:var(--muted)">—</span>'}</td>
       <td style="padding:6px 8px;white-space:nowrap">${r.action
-        ? `<button class="oc-act green" onclick="openMrpDa(${r.id},'${(r.nom || '').replace(/'/g, "\\'")}',${r.suggested_qty})" title="Créer une demande d'achat">🛒 DA</button>`
+        ? `<button class="oc-act green" onclick="openMrpDa(${r.id},'${escapeJs((r.nom || ''))}',${r.suggested_qty})" title="Créer une demande d'achat">🛒 DA</button>`
         : '<span style="font-size:9px;color:var(--muted)">OK</span>'}</td>
     </tr>`).join('') || '<tr><td colspan="9" style="padding:20px;text-align:center;color:var(--muted)">Aucun besoin. 🎉</td></tr>';
     host.innerHTML = `

@@ -4,7 +4,7 @@ Types: PRODUCTION · MAINTENANCE · LIVRAISON · ACHAT · QUALITE · AUTRE
 """
 
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, exe_id
 from auth import require_roles_decorator
 from models import PlanningCreate, PlanningUpdate
 
@@ -81,7 +81,7 @@ def create_planning(data: PlanningCreate, conn=Depends(get_db)):
         if conflict:
             raise HTTPException(409, "Conflit: machine déjà occupée sur ce créneau")
 
-    pid = exe(conn, """
+    pid = exe_id(conn, """
         INSERT INTO planning_production
           (type, titre, priorite, of_id, machine_id, operateur_id,
            maintenance_id, bl_id, bc_id,
