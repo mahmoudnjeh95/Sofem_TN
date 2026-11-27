@@ -203,7 +203,7 @@ async function afLoadBRAFacturer() {
 function afRenderBRAFacturer() {
   const fid = $('af-fa-f').value;
   const list = $('af-fa-list');
-  if (!fid) { list.innerHTML = _afBRs.litiges.length ? `<div style="font-size:10px;color:#F59E0B">⚠ ${_afBRs.litiges.length} réception(s) en litige, non facturables : ${_afBRs.litiges.map(l => _afEsc(l.numero)).join(', ')}</div>` : ''; return; }
+  if (!fid) { list.innerHTML = _afBRs.litiges.length ? `<div style="font-size:10px;color:#F59E0B">⚠ ${escapeHtml(_afBRs.litiges.length)} réception(s) en litige, non facturables : ${_afBRs.litiges.map(l => _afEsc(l.numero)).join(', ')}</div>` : ''; return; }
   const brs = _afBRs.brs.filter(b => String(b.fournisseur_id) === fid);
   const lit = _afBRs.litiges.filter(b => String(b.fournisseur_id) === fid);
   list.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
@@ -315,7 +315,7 @@ async function afPayLoadFactures() {
       <span>Dû <b>${_afN(sit.du)}</b></span><span style="color:${sit.echu > 0 ? 'var(--red)' : 'inherit'}">Échu <b>${_afN(sit.echu)}</b></span>
       <span>Effets en circulation <b>${_afN(sit.effets_en_circulation)}</b></span>
       ${sit.avances + sit.avoirs_disponibles > 0.001 ? `<span style="color:var(--accent)">Crédit chez le fournisseur <b>${_afN(sit.avances + sit.avoirs_disponibles)}</b></span>` : ''}
-      ${sit.fournisseur.soumis_retenue ? `<span style="color:#F59E0B">Retenue à la source ${+sit.fournisseur.taux_retenue_effectif} % — le virement proposé est le net</span>` : ''}</div>`;
+      ${sit.fournisseur.soumis_retenue ? `<span style="color:#F59E0B">Retenue à la source ${escapeHtml(+sit.fournisseur.taux_retenue_effectif)} % — le virement proposé est le net</span>` : ''}</div>`;
     if (sit.fournisseur.soumis_retenue && _af.payFa && !document.querySelector('.af-pl-m option:checked[value="RETENUE"]')) {
       afPayAddLine('RETENUE');
     }
@@ -486,7 +486,7 @@ async function afLoadPage() {
     if (_af.tab === 'echeancier') {
       const e = await api('/api/achats/echeancier?jours=90');
       h = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${e.semaines.map(s => `<div class="sec" style="padding:8px 12px;min-width:150px">
-          <div style="font-size:9px;color:${s.semaine === 'En retard' ? 'var(--red)' : 'var(--muted)'}">${s.semaine === 'En retard' ? 'EN RETARD' : 'SEMAINE DU ' + s.semaine}</div>
+          <div style="font-size:9px;color:${s.semaine === 'En retard' ? 'var(--red)' : 'var(--muted)'}">${escapeHtml(s.semaine === 'En retard' ? 'EN RETARD' : 'SEMAINE DU ' + s.semaine)}</div>
           <div style="font-weight:700">${_afN(s.factures + s.effets)}</div><div style="font-size:9px;color:var(--muted)">factures ${_afN(s.factures)} · effets ${_afN(s.effets)}</div></div>`).join('')}</div>
         <div style="font-size:10px;color:var(--muted);margin:6px 0">FACTURES À PAYER (90 jours) — total ${_afN(e.total_factures)}</div>` +
         tbl(`<th ${_afTH()}>ÉCHÉANCE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>FACTURE</th><th ${_afTH()}>N° FOURN.</th><th ${_afTH('text-align:right')}>RESTE</th><th ${_afTH()}></th>`,
@@ -497,7 +497,7 @@ async function afLoadPage() {
           'Rien à payer dans les 90 prochains jours.') +
         `<div style="font-size:10px;color:var(--muted);margin:12px 0 6px">CHÈQUES ET TRAITES ÉMIS À DÉBITER — total ${_afN(e.total_effets)}</div>` +
         tbl(`<th ${_afTH()}>ÉCHÉANCE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>MOYEN</th><th ${_afTH()}>N°</th><th ${_afTH()}>BANQUE</th><th ${_afTH('text-align:right')}>MONTANT</th>`,
-          e.effets.map(x => tr(`<td ${_afTD()}>${_afD(x.echeance)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td><td ${_afTD()}>${x.methode}</td><td ${_afTD()}>${_afEsc(x.reference)}</td><td ${_afTD()}>${_afEsc(x.banque || '')}</td><td ${_afTD('text-align:right')}>${_afN(x.montant)}</td>`)),
+          e.effets.map(x => tr(`<td ${_afTD()}>${_afD(x.echeance)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td><td ${_afTD()}>${escapeHtml(x.methode)}</td><td ${_afTD()}>${_afEsc(x.reference)}</td><td ${_afTD()}>${_afEsc(x.banque || '')}</td><td ${_afTD('text-align:right')}>${_afN(x.montant)}</td>`)),
           'Aucun effet à débiter.');
     } else if (_af.tab === 'reglements') {
       const rows = await api('/api/achats/paiements') || [];
@@ -506,14 +506,14 @@ async function afLoadPage() {
           <td ${_afTD()}>${_afEsc(p.fournisseur_nom)}</td><td ${_afTD('font-size:10px')}>${_afEsc(p.moyens || '')}</td><td ${_afTD('font-size:10px')}>${_afEsc(p.factures || '—')}</td>
           <td ${_afTD('text-align:right;font-weight:600')}>${_afN(p.montant_total)}</td>
           <td ${_afTD(`text-align:right;color:${+p.disponible > 0.001 ? 'var(--accent)' : 'var(--muted)'}`)}>${p.statut === 'VALIDE' ? _afN(p.disponible) : 'Annulé'}</td>
-          <td ${_afTD('white-space:nowrap;text-align:right')}>${p.statut === 'VALIDE' && +p.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${p.id},${p.fournisseur_id},${p.disponible},'paiement')">Affecter</button>` : ''}
+          <td ${_afTD('white-space:nowrap;text-align:right')}>${p.statut === 'VALIDE' && +p.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${p.id},${p.fournisseur_id},${escapeHtml(p.disponible)},'paiement')">Affecter</button>` : ''}
             ${p.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/paiements/${p.id}/annuler','le règlement ${escapeJs(p.numero)}')">◌</button>` : ''}</td>`, p.statut !== 'VALIDE')),
         'Aucun règlement fournisseur.');
     } else if (_af.tab === 'effets') {
       const rows = await api('/api/achats/effets?statut=') || [];
       const lbl = { EMIS: ['À débiter', '#F59E0B'], DEBITE: ['Débité', 'var(--green)'], REJETE: ['Rejeté', 'var(--red)'] };
       h = tbl(`<th ${_afTH()}>ÉCHÉANCE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>MOYEN</th><th ${_afTH()}>N°</th><th ${_afTH()}>BANQUE</th><th ${_afTH('text-align:right')}>MONTANT</th><th ${_afTH()}>ÉTAT</th><th ${_afTH()}></th>`,
-        rows.map(x => tr(`<td ${_afTD()}>${_afD(x.date_echeance)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td><td ${_afTD()}>${x.methode}</td><td ${_afTD()}>${_afEsc(x.reference)}</td>
+        rows.map(x => tr(`<td ${_afTD()}>${_afD(x.date_echeance)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td><td ${_afTD()}>${escapeHtml(x.methode)}</td><td ${_afTD()}>${_afEsc(x.reference)}</td>
           <td ${_afTD()}>${_afEsc(x.banque || '')}</td><td ${_afTD('text-align:right;font-weight:600')}>${_afN(x.montant)}</td>
           <td ${_afTD(`color:${(lbl[x.statut] || [])[1]}`)}>${(lbl[x.statut] || [x.statut])[0]}${x.motif_rejet ? ` — ${_afEsc(x.motif_rejet)}` : ''}</td>
           <td ${_afTD('white-space:nowrap;text-align:right')}>${x.statut === 'EMIS' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--green)" onclick="afEffet(${x.id},'DEBITE')">Débité</button>
@@ -524,9 +524,9 @@ async function afLoadPage() {
       h = tbl(`<th ${_afTH()}>N°</th><th ${_afTH()}>DATE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>RÉF. FOURN.</th><th ${_afTH()}>FACTURE</th><th ${_afTH()}>MOTIF</th><th ${_afTH('text-align:right')}>TTC</th><th ${_afTH('text-align:right')}>CRÉDIT DISPO</th><th ${_afTH()}></th>`,
         rows.map(a => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${escapeHtml(a.numero)}</td><td ${_afTD()}>${_afD(a.date_avoir)}</td><td ${_afTD()}>${_afEsc(a.fournisseur_nom)}</td>
           <td ${_afTD()}>${_afEsc(a.reference_fournisseur || '—')}</td><td ${_afTD()}>${_afEsc(a.fa_numero || '—')}</td>
-          <td ${_afTD()}>${_afEsc(a.motif)}<div style="font-size:9px;color:var(--muted)">${(a.actions || '').replace('RETOURNER', 'renvoyé au fournisseur').replace('AUCUN', 'prix')}</div></td>
+          <td ${_afTD()}>${_afEsc(a.motif)}<div style="font-size:9px;color:var(--muted)">${escapeHtml((a.actions || '').replace('RETOURNER', 'renvoyé au fournisseur').replace('AUCUN', 'prix'))}</div></td>
           <td ${_afTD('text-align:right;font-weight:600')}>${_afN(a.montant_ttc)}</td><td ${_afTD(`text-align:right;color:${+a.disponible > 0.001 ? 'var(--accent)' : 'var(--muted)'}`)}>${a.statut === 'VALIDE' ? _afN(a.disponible) : 'Annulé'}</td>
-          <td ${_afTD('white-space:nowrap;text-align:right')}>${a.statut === 'VALIDE' && +a.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${a.id},${a.fournisseur_id},${a.disponible},'avoir')">Affecter</button>` : ''}
+          <td ${_afTD('white-space:nowrap;text-align:right')}>${a.statut === 'VALIDE' && +a.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${a.id},${a.fournisseur_id},${escapeHtml(a.disponible)},'avoir')">Affecter</button>` : ''}
             ${a.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/avoirs/${a.id}/annuler','l\\'avoir ${escapeJs(a.numero)}')">◌</button>` : ''}</td>`, a.statut !== 'VALIDE')),
         'Aucun avoir fournisseur.');
     } else if (_af.tab === 'retenues') {
@@ -536,7 +536,7 @@ async function afLoadPage() {
           <input type="month" value="${_af.rsY || d.getFullYear()}-${String(_af.rsM || d.getMonth() + 1).padStart(2, '0')}" onchange="const [y,m]=this.value.split('-');_af.rsY=+y;_af.rsM=+m;afLoadPage()" ${_afInpS('width:160px')}>
           <b>Total à déclarer : ${_afN(r.total)} TND</b></div>` +
         tbl(`<th ${_afTH()}>CERTIFICAT</th><th ${_afTH()}>DATE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>MF</th><th ${_afTH()}>FACTURE</th><th ${_afTH('text-align:right')}>BASE</th><th ${_afTH()}>TAUX</th><th ${_afTH('text-align:right')}>RETENUE</th><th ${_afTH()}></th>`,
-          r.retenues.map(x => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace")}>${x.numero_certificat}</td><td ${_afTD()}>${_afD(x.date_paiement)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td>
+          r.retenues.map(x => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(x.numero_certificat)}</td><td ${_afTD()}>${_afD(x.date_paiement)}</td><td ${_afTD()}>${_afEsc(x.fournisseur_nom)}</td>
             <td ${_afTD()}>${_afEsc(x.matricule_fiscal || '—')}</td><td ${_afTD()}>${_afEsc(x.numero_fournisseur || x.fa_numero)}</td><td ${_afTD('text-align:right')}>${_afN(x.base)}</td>
             <td ${_afTD()}>${+x.taux} %</td><td ${_afTD('text-align:right;font-weight:600')}>${_afN(x.montant)}</td>
             <td ${_afTD()}><button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="_afPdf('/api/achats/retenues/${x.id}/certificat')">🖨 Certificat</button></td>`)),
@@ -693,8 +693,8 @@ async function afOpenDP(id) {
       ${fs.map(f => { const o = l.offres[String(f.fournisseur_id)]; const best = +l.meilleur_fournisseur_id === +f.fournisseur_id;
         return `<td ${_afTD(`text-align:center;${best ? 'background:rgba(34,197,94,.12)' : ''}`)}>${open
           ? `<input type="number" class="af-of" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="0.001" value="${o ? +o.prix_unitaire : ''}" placeholder="P.U." ${_afInpS('width:90px')}>
-             <input type="number" class="af-of-d" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="1" value="${o && o.delai_jours != null ? o.delai_jours : ''}" placeholder="délai j" ${_afInpS('width:70px;margin-top:2px')}>`
-          : (o ? `${_afN(o.prix_unitaire)}${o.delai_jours != null ? `<div style="font-size:9px;color:var(--muted)">${o.delai_jours} j</div>` : ''}` : '—')}</td>`; }).join('')}
+             <input type="number" class="af-of-d" data-l="${l.id}" data-f="${f.fournisseur_id}" min="0" step="1" value="${escapeHtml(o && o.delai_jours != null ? o.delai_jours : '')}" placeholder="délai j" ${_afInpS('width:70px;margin-top:2px')}>`
+          : (o ? `${_afN(o.prix_unitaire)}${o.delai_jours != null ? `<div style="font-size:9px;color:var(--muted)">${escapeHtml(o.delai_jours)} j</div>` : ''}` : '—')}</td>`; }).join('')}
       <td ${_afTD('color:var(--muted)')}>${l.dernier_prix_min != null ? _afN(l.dernier_prix_min) : '—'}</td>
       ${open ? `<td ${_afTD()}><select class="af-ch" data-l="${l.id}" ${_afInp}><option value="">— meilleur —</option>${fs.map(f => `<option value="${f.fournisseur_id}">${_afEsc(f.nom)}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}
       <tr><td ${_afTD('font-weight:700')}>TOTAL</td><td></td>${fs.map(f => `<td ${_afTD('text-align:center;font-weight:600')}>${f.nb_lignes_offertes ? _afN(f.total_offre) + (f.complet ? '' : '<div style="font-size:9px;color:var(--muted)">partiel</div>') : '—'}</td>`).join('')}

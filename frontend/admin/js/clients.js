@@ -16,7 +16,7 @@ function _initClientsDT() {
         render: c => {
           const pCount = Object.keys(c.parametres_custom || {}).length;
           const alerteBadge = c.alerte_paiement
-            ? `<span title="${(c.alerte_paiement_motif||'Paiement restreint').replace(/"/g,'&quot;')}" style="margin-left:5px;font-size:9px;background:var(--red);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle;cursor:default">ESPECES</span>`
+            ? `<span title="${escapeHtml((c.alerte_paiement_motif||'Paiement restreint').replace(/"/g,'&quot;'))}" style="margin-left:5px;font-size:9px;background:var(--red);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle;cursor:default">ESPECES</span>`
             : '';
           return `<strong>${escapeHtml(c.nom)}</strong>${alerteBadge}${pCount > 0
             ? `<span title="${pCount} paramètre(s)" style="margin-left:5px;font-size:9px;background:var(--accent);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle">${pCount}p</span>`
@@ -37,8 +37,8 @@ function _initClientsDT() {
       },
       {
         key: 'mode_reglement', label: 'Règlement', width: '110px',
-        render: c => c.mode_reglement
-          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${c.mode_reglement}</span>`
+        render: c => escapeHtml(c.mode_reglement)
+          ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${escapeHtml(c.mode_reglement)}</span>`
           : `<span style="color:var(--muted)">—</span>`
       },
       {
@@ -76,7 +76,7 @@ function _initClientsDT() {
               c.telephone ? `<div style="font-size:11px;margin-bottom:4px">📞 ${escapeHtml(c.telephone)}</div>` : '',
               c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${escapeHtml(c.adresse)}</div>` : '',
               (c.ville||c.pays) ? `<div style="font-size:11px;margin-bottom:4px;color:var(--muted)">${[c.ville,c.pays].filter(Boolean).join(', ')}</div>` : '',
-              c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">&#x1F4B3; ${c.mode_reglement}</div>` : '',
+              c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">&#x1F4B3; ${escapeHtml(c.mode_reglement)}</div>` : '',
               c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${escapeHtml(c.notes)}</div>` : '',
             ].join('') || '<span style="font-size:11px;color:var(--muted)">—</span>'}
           </div>
@@ -85,7 +85,7 @@ function _initClientsDT() {
             <span style="font-size:16px;line-height:1">&#9888;</span>
             <div>
               <div style="font-size:11px;font-weight:700;color:var(--red);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">Especes uniquement</div>
-              ${c.alerte_paiement_motif ? `<div style="font-size:10px;color:var(--red);margin-top:2px;opacity:.85">${c.alerte_paiement_motif}</div>` : ''}
+              ${c.alerte_paiement_motif ? `<div style="font-size:10px;color:var(--red);margin-top:2px;opacity:.85">${escapeHtml(c.alerte_paiement_motif)}</div>` : ''}
             </div>
           </div>` : ''}
           ${paramEntries.length > 0 ? `

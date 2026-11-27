@@ -330,9 +330,9 @@ function renderOperatorDashboard(user, ofs, perf, opId) {
       <div class="kpi"><div class="kpi-lbl">Mes tâches actives</div>
         <div class="kpi-val r">${myOFs.length}</div><div class="kpi-det">À traiter</div></div>
       <div class="kpi g"><div class="kpi-lbl">OFs terminés</div>
-        <div class="kpi-val g">${perf?.ofs_termines||0}</div><div class="kpi-det">Total cumulé</div></div>
+        <div class="kpi-val g">${escapeHtml(perf?.ofs_termines||0)}</div><div class="kpi-det">Total cumulé</div></div>
       <div class="kpi b"><div class="kpi-lbl">Performance</div>
-        <div class="kpi-val b">${perf?.performance||0}%</div><div class="kpi-det">Taux complétion</div></div>
+        <div class="kpi-val b">${escapeHtml(perf?.performance||0)}%</div><div class="kpi-det">Taux complétion</div></div>
     </div>
 
     <div class="sec">
@@ -363,7 +363,7 @@ function renderOperatorDashboard(user, ofs, perf, opId) {
               ${ops.slice(0,2).map(op => `<div style="display:flex;align-items:center;gap:.4rem;padding:3px 0">
                 <div class="sd ${op.statut==='IN_PROGRESS'?'in_progress':'pending'}"></div>
                 <span style="font-size:10px;color:var(--muted)">${escapeHtml(op.operation_nom)}</span>
-                ${op.operateurs_noms?`<span style="font-size:9px;color:var(--muted);margin-left:auto">${op.operateurs_noms}</span>`:''}
+                ${op.operateurs_noms?`<span style="font-size:9px;color:var(--muted);margin-left:auto">${escapeHtml(op.operateurs_noms)}</span>`:''}
               </div>`).join('')}
             </div>`;
           }).join('')}

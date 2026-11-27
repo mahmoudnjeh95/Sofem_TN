@@ -49,13 +49,13 @@ const _CMD_PAIE = {
 
 function _badge(map, s) {
   const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
-  return `<span class="badge" style="font-size:8px;background:${cfg.c}20;color:${cfg.c};padding:3px 7px;border-radius:4px;font-weight:600">${cfg.l}</span>`;
+  return `<span class="badge" style="font-size:8px;background:${cfg.c}20;color:${cfg.c};padding:3px 7px;border-radius:4px;font-weight:600">${escapeHtml(cfg.l)}</span>`;
 }
 
 // Larger, readable status badge for the order-to-cash views
 function _badgeBig(map, s) {
   const cfg = map[s] || { l: s || '—', c: 'var(--muted)' };
-  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${cfg.l}</span>`;
+  return `<span class="oc-badge" style="background:${cfg.c}22;color:${cfg.c}">${escapeHtml(cfg.l)}</span>`;
 }
 
 function _devNormalizeList(resp) {
@@ -267,9 +267,9 @@ function renderDevisTable(rows) {
     </tr></thead>
     <tbody>${rows.map(d => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
       <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(d.numero)}</td>
-      <td style="padding:9px 8px">${(d.date_devis || '').slice(0, 10)}</td>
-      <td style="padding:9px 8px">${(d.date_validite || '—').slice(0, 10)}</td>
-      <td style="padding:9px 8px">${d.client_name || '—'}</td>
+      <td style="padding:9px 8px">${escapeHtml((d.date_devis || '').slice(0, 10))}</td>
+      <td style="padding:9px 8px">${escapeHtml((d.date_validite || '—').slice(0, 10))}</td>
+      <td style="padding:9px 8px">${escapeHtml(d.client_name || '—')}</td>
       <td style="padding:9px 8px;text-align:right;font-weight:600">${_devMoney(d.montant_ttc)} <span style="color:var(--muted);font-size:9px">TND</span></td>
       <td style="padding:9px 8px">${_badge(_DEV_STATUT, d.statut)}</td>
       <td style="padding:9px 8px;text-align:right;white-space:nowrap">
@@ -342,9 +342,9 @@ async function devRenderLineVariant(row, pid) {
         const vals = c.values || [];
         const opts = vals.length
           ? (c.required ? '' : '<option value="">—</option>') +
-            vals.map(v => `<option value="${v.value}" data-delta="${v.price_delta || 0}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+            vals.map(v => `<option value="${v.value}" data-delta="${escapeHtml(v.price_delta || 0)}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${escapeHtml(v.price_delta > 0 ? '+' : '')}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
           : '<option value="">— aucune valeur (ajoutez-en) —</option>';
-        return `<div><label style="font-size:9px;color:var(--muted)">${escapeHtml(c.label || c.code)}${c.required ? ' *' : ''}</label>
+        return `<div><label style="font-size:9px;color:var(--muted)">${escapeHtml(c.label || c.code)}${escapeHtml(c.required ? ' *' : '')}</label>
           <select class="dev-var-sel" data-code="${escapeHtml(c.code)}" onchange="devOnLineVariantChange(this)" style="${inp}">${opts}</select></div>`;
       }).join('')}
     </div>
@@ -498,7 +498,7 @@ async function showOFModal(devisId) {
 
   body.innerHTML = `
     <div style="font-size:13px;font-weight:700;margin-bottom:4px">Devis ${escapeHtml(devis.numero)}</div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Client: ${devis.client_name || devis.client_nom || '—'}</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Client: ${escapeHtml(devis.client_name || devis.client_nom || '—')}</div>
 
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:8px">SÉLECTIONNEZ LES LIGNES À LANCER EN PRODUCTION</div>
     <div id="of-lignes-list">
@@ -508,7 +508,7 @@ async function showOFModal(devisId) {
       return `<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;border:1px solid var(--border);margin-bottom:6px;background:var(--bg2);cursor:${hasProd ? 'pointer' : 'default'};opacity:${hasProd ? '1' : '0.45'}">
         <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${escapeHtml(l.designation || '')}" data-variant="${vSel}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
         <div style="flex:1">
-          <div style="font-size:12px;font-weight:600">${escapeHtml(l.designation || '—')}${l.variant_key ? ` <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</div>
+          <div style="font-size:12px;font-weight:600">${escapeHtml(l.designation || '—')}${l.variant_key ? ` <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${escapeHtml(l.variant_key)}</span>` : ''}</div>
           <div style="font-size:10px;color:var(--muted)">Qté: ${l.quantite} · PU HT: ${_devMoney(l.prix_unitaire_ht)} TND${hasProd ? '' : ' · <span style="color:#F59E0B">Ligne manuelle — pas de produit lié</span>'}</div>
         </div>
       </label>`;
@@ -695,8 +695,8 @@ function renderCommandesTable(rows) {
         <span class="oc-num" onclick="showCommandeDetail(${c.id})">${escapeHtml(c.numero)}</span>
         ${c.devis_numero ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">Devis ${escapeHtml(c.devis_numero)}</div>` : ''}
       </td>
-      <td style="white-space:nowrap">${(c.date_commande || '').slice(0, 10)}</td>
-      <td style="font-weight:600">${c.client_name || '—'}</td>
+      <td style="white-space:nowrap">${escapeHtml((c.date_commande || '').slice(0, 10))}</td>
+      <td style="font-weight:600">${escapeHtml(c.client_name || '—')}</td>
       <td style="text-align:center"><span style="display:inline-block;min-width:24px;font-weight:700">${c.of_count || 0}</span></td>
       <td style="text-align:right;font-weight:700;white-space:nowrap">${needsPrice
           ? '<span class="oc-badge" style="background:#F59E0B22;color:#F59E0B">À chiffrer</span>'
@@ -758,7 +758,7 @@ async function showCommandeDetail(id) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;gap:8px">
       <div>
         <div style="font-size:15px;font-weight:700;font-family:'IBM Plex Mono',monospace">${escapeHtml(c.numero)}</div>
-        <div style="font-size:11px;color:var(--muted)">Client: ${c.client_name || c.client_nom || '—'}${c.devis_numero ? ' · Devis ' + c.devis_numero : ''}</div>
+        <div style="font-size:11px;color:var(--muted)">Client: ${escapeHtml(c.client_name || c.client_nom || '—')}${escapeHtml(c.devis_numero ? ' · Devis ' + c.devis_numero : '')}</div>
       </div>
       <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end">
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${_badgeBig(_CMD_PROD, c.statut_production)}${_badgeBig(_CMD_FACT, c.statut_facturation)}${_badgeBig(_CMD_PAIE, c.statut_paiement)}</div>
@@ -791,7 +791,7 @@ async function showCommandeDetail(id) {
         <th style="padding:6px;text-align:right">PU HT</th><th style="padding:6px;text-align:right">MONTANT HT</th>
       </tr></thead>
       <tbody>${lignes.map(l => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${escapeHtml(l.designation || '—')}${l.variant_key ? `<br><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</td>
+        <td style="padding:6px">${escapeHtml(l.designation || '—')}${l.variant_key ? `<br><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${escapeHtml(l.variant_key)}</span>` : ''}</td>
         <td style="padding:6px;text-align:right">${l.quantite}</td>
         <td style="padding:6px;text-align:right">${_devMoney(l.prix_unitaire_ht)}</td>
         <td style="padding:6px;text-align:right;font-weight:600">${_devMoney(l.montant_ht)}</td>
@@ -828,11 +828,11 @@ async function showCommandeDetail(id) {
       </tr></thead>
       <tbody>${(c.restes || []).map(r => `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:6px">${escapeHtml(r.designation)}</td><td style="padding:6px;text-align:right">${r.quantite}</td>
-        <td style="padding:6px;text-align:right;color:var(--green)">${r.livre}</td><td style="padding:6px;text-align:right">${r.prevu}</td>
-        <td style="padding:6px;text-align:right;font-weight:600;color:${r.reste > 0 ? '#F59E0B' : 'var(--muted)'}">${r.reste}</td></tr>`).join('')}</tbody>
+        <td style="padding:6px;text-align:right;color:var(--green)">${escapeHtml(r.livre)}</td><td style="padding:6px;text-align:right">${escapeHtml(r.prevu)}</td>
+        <td style="padding:6px;text-align:right;font-weight:600;color:${r.reste > 0 ? '#F59E0B' : 'var(--muted)'}">${escapeHtml(r.reste)}</td></tr>`).join('')}</tbody>
     </table>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(c.bons_livraison || []).map(b =>
-      `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="vsOpenBLDetail(${b.id})">${escapeHtml(b.numero)} · ${b.statut}${b.facture_numero ? ' · ' + b.facture_numero : ''}</button>`).join('')}
+      `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="vsOpenBLDetail(${b.id})">${escapeHtml(b.numero)} · ${b.statut}${escapeHtml(b.facture_numero ? ' · ' + b.facture_numero : '')}</button>`).join('')}
       ${(c.restes || []).some(r => r.reste > 0) && (c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:10px;padding:3px 8px" onclick="closeCommandeDetail();vsCreateBLFromCommande(${c.id},'${escapeJs(c.numero)}')">🚚 BL pour le reste</button>` : ''}
     </div>` : ''}
 
@@ -845,8 +845,8 @@ async function showCommandeDetail(id) {
       </tr></thead>
       <tbody>${c.encaissements.map(e => `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(e.numero)}</td>
-        <td style="padding:6px">${(e.date_paiement||'').slice(0,10)}</td>
-        <td style="padding:6px">${e.methode}</td>
+        <td style="padding:6px">${escapeHtml((e.date_paiement||'').slice(0,10))}</td>
+        <td style="padding:6px">${escapeHtml(e.methode)}</td>
         <td style="padding:6px;text-align:right;color:var(--green);font-weight:600">${_devMoney(e.montant_affecte)} TND</td>
       </tr>`).join('')}</tbody>
     </table>` : ''}

@@ -73,8 +73,8 @@ function renderTvaDetail(containerId, rows, emptyMsg) {
     </tr></thead>
     <tbody>${rows.map(r => `<tr style="border-bottom:1px solid var(--border)">
       <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(r.numero || '—')}${r.source === 'RECEPTION' ? ' <span style="font-family:inherit;font-size:8px;background:#F59E0B22;color:#F59E0B;padding:1px 5px;border-radius:4px;font-weight:600">réception</span>' : ''}</td>
-      <td style="padding:6px">${(r.date_facture || '').slice(0, 10)}</td>
-      <td style="padding:6px">${r.tiers || '—'}</td>
+      <td style="padding:6px">${escapeHtml((r.date_facture || '').slice(0, 10))}</td>
+      <td style="padding:6px">${escapeHtml(r.tiers || '—')}</td>
       <td style="padding:6px;text-align:right">${_tvaMoney(r.montant_ht)}</td>
       <td style="padding:6px;text-align:right;font-weight:600">${_tvaMoney(r.montant_tva)}</td>
       <td style="padding:6px;text-align:right">${_tvaMoney(r.montant_ttc)}</td>

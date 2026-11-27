@@ -365,7 +365,7 @@ function _renderWeek() {
             background:${doc.color}18;color:${doc.color};border-left:2px solid ${doc.color};
             white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
             font-family:'IBM Plex Mono',monospace"
-          title="${doc.num} — ${doc.title}">${doc.short} ${doc.num}</div>`).join('')}
+          title="${escapeHtml(doc.num)} — ${escapeHtml(doc.title)}">${escapeHtml(doc.short)} ${escapeHtml(doc.num)}</div>`).join('')}
       ${docs.length > 3 ? `<div style="font-size:7px;color:var(--muted)">+${docs.length - 3}</div>` : ''}
     </div>`;
   });
@@ -399,7 +399,7 @@ function _renderWeek() {
             background:${DOC_TYPES.slot.color}28;border:1px solid ${DOC_TYPES.slot.color};border-radius:2px;
             overflow:hidden;padding:1px 3px;cursor:pointer;z-index:2"
             title="${s.of_numero}${s.machine_nom ? ' · ' + s.machine_nom : ''}">
-            <div style="font-size:7px;color:${DOC_TYPES.slot.color};font-family:'IBM Plex Mono',monospace;
+            <div style="font-size:7px;color:${escapeHtml(DOC_TYPES.slot.color)};font-family:'IBM Plex Mono',monospace;
               white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">
               ${s.of_numero || 'PL'}${s.machine_nom ? ' · ' + s.machine_nom : ''}
             </div>
@@ -453,9 +453,9 @@ function _renderDay() {
           style="display:flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;
             background:${doc.color}18;border:1px solid ${doc.color}44;cursor:pointer">
           <span style="width:6px;height:6px;border-radius:50%;background:${doc.color}"></span>
-          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${doc.color};font-weight:700">${doc.short}</span>
-          <span style="font-size:10px;color:var(--text)">${doc.num}</span>
-          <span style="font-size:10px;color:var(--muted)">— ${doc.title}</span>
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${doc.color};font-weight:700">${escapeHtml(doc.short)}</span>
+          <span style="font-size:10px;color:var(--text)">${escapeHtml(doc.num)}</span>
+          <span style="font-size:10px;color:var(--muted)">— ${escapeHtml(doc.title)}</span>
           ${doc.status ? `<span style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${doc.status}</span>` : ''}
         </div>`).join('')}
     </div>`;
@@ -472,13 +472,13 @@ function _renderDay() {
       <div onclick="calQuickCreate(event,'${ds}',${h})"
         style="border-top:1px solid var(--border);min-height:48px;padding:3px 8px;position:relative;cursor:crosshair">
         ${hSlots.map(s => `
-          <div style="background:${DOC_TYPES.slot.color}20;border-left:3px solid ${DOC_TYPES.slot.color};
+          <div style="background:${escapeHtml(DOC_TYPES.slot.color)}20;border-left:3px solid ${escapeHtml(DOC_TYPES.slot.color)};
             border-radius:3px;padding:3px 8px;margin-bottom:3px">
-            <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${DOC_TYPES.slot.color};font-weight:700">
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${escapeHtml(DOC_TYPES.slot.color)};font-weight:700">
               PL — ${s.raw.of_numero || ''}
             </div>
-            <div style="font-size:10px;color:var(--text)">${escapeHtml(s.raw.machine_nom || '')} ${s.raw.operateur_prenom || ''} ${escapeHtml(s.raw.operateur_nom || '')}</div>
-            <div style="font-size:9px;color:var(--muted)">${(s.raw.date_debut || '').slice(11,16)} → ${(s.raw.date_fin || '').slice(11,16)}</div>
+            <div style="font-size:10px;color:var(--text)">${escapeHtml(s.raw.machine_nom || '')} ${escapeHtml(s.raw.operateur_prenom || '')} ${escapeHtml(s.raw.operateur_nom || '')}</div>
+            <div style="font-size:9px;color:var(--muted)">${escapeHtml((s.raw.date_debut || '').slice(11,16))} → ${escapeHtml((s.raw.date_fin || '').slice(11,16))}</div>
           </div>`).join('')}
         ${isToday && h === nowH
           ? `<div style="position:absolute;left:0;right:0;top:${nowM / 60 * 48}px;height:1.5px;background:var(--red);z-index:5">
@@ -573,9 +573,9 @@ function _renderList() {
                 border-radius:4px;margin-bottom:3px;cursor:pointer;transition:background .1s"
               onmouseover="this.style.background='var(--bg3)'"
               onmouseout="this.style.background='var(--bg2)'">
-              <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${doc.color};min-width:20px;font-weight:700">${doc.short}</span>
-              <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${doc.color};min-width:90px">${doc.num}</span>
-              <span style="font-size:11px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${doc.title}</span>
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${doc.color};min-width:20px;font-weight:700">${escapeHtml(doc.short)}</span>
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${doc.color};min-width:90px">${escapeHtml(doc.num)}</span>
+              <span style="font-size:11px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(doc.title)}</span>
               ${doc.status ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);background:var(--bg3);padding:1px 6px;border-radius:8px;white-space:nowrap">${doc.status}</span>` : ''}
             </div>`).join('')}
         </div>
@@ -648,12 +648,12 @@ function _renderSidebar(dateStr) {
                 onmouseover="this.style.background='${doc.color}22'"
                 onmouseout="this.style.background='${doc.color}0e'">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:.25rem">
-                  <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${doc.color};font-weight:700">${doc.num}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${doc.color};font-weight:700">${escapeHtml(doc.num)}</span>
                   ${doc.status ? `<span style="font-size:7px;color:var(--muted);background:var(--bg3);padding:1px 4px;border-radius:4px;font-family:'IBM Plex Mono',monospace">${doc.status}</span>` : ''}
                 </div>
                 <div style="font-size:10px;color:var(--text);margin-top:1px;
-                  white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${doc.title}</div>
-                ${doc.extra ? `<div style="font-size:9px;color:var(--muted);margin-top:1px">${doc.extra}</div>` : ''}
+                  white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(doc.title)}</div>
+                ${doc.extra ? `<div style="font-size:9px;color:var(--muted);margin-top:1px">${escapeHtml(doc.extra)}</div>` : ''}
                 ${doc.quantite != null ? `<div style="font-size:9px;color:var(--muted)">Qté: ${doc.quantite}${doc.priorite ? ' · ' + doc.priorite : ''}</div>` : ''}
               </div>`).join('')}
           </div>`).join('')}

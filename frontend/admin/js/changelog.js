@@ -54,8 +54,8 @@ async function openChangeLog(entityType, entityId, numero) {
       const who = l.user_nom || l.user_email || `User #${l.user_id || '?'}`;
       const role = l.user_role ? ` <span style="color:var(--muted)">(${l.user_role})</span>` : '';
       const diff = _clDiff(l.old_value, l.new_value);
-      const summary = (!diff && l.detail) ? `<div style="font-size:11px;color:var(--text);margin-top:2px">${l.detail}</div>` : '';
-      const why = l.reason ? `<div style="font-size:11px;color:var(--accent);margin-top:2px">Motif : ${l.reason}</div>` : '';
+      const summary = (!diff && l.detail) ? `<div style="font-size:11px;color:var(--text);margin-top:2px">${escapeHtml(l.detail)}</div>` : '';
+      const why = l.reason ? `<div style="font-size:11px;color:var(--accent);margin-top:2px">Motif : ${escapeHtml(l.reason)}</div>` : '';
       return `<div style="border-left:2px solid var(--border);padding:6px 0 10px 12px;margin-left:6px;position:relative">
         <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px">
           <b>${label}</b>

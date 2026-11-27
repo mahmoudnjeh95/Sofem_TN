@@ -22,7 +22,7 @@ function _initUsersDT() {
       },
       {
         key: 'mfa_enabled', label: t('col.mfa'), width: '80px',
-        render: u => u.mfa_enabled
+        render: u => escapeHtml(u.mfa_enabled)
           ? '<span class="badge b-completed">MFA ON</span>'
           : '<span class="badge b-draft">MFA OFF</span>'
       },
@@ -89,7 +89,7 @@ async function loadRoles(selectedRole = null) {
     const opts = sorted.map(([k,v]) => {
       const icon = ROLE_ICONS[k] ? `${ROLE_ICONS[k]} ` : '';
       const label = v.label ? v.label : k;
-      return `<option value="${k}" ${k===selectedRole? 'selected' : ''}>${icon}${k} - ${label}</option>`;
+      return `<option value="${escapeHtml(k)}" ${k===selectedRole? 'selected' : ''}>${escapeHtml(icon)}${escapeHtml(k)} - ${escapeHtml(label)}</option>`;
     }).join('');
     const editSel = $('edit-usr-role');
     const createSel = $('usr-role');
@@ -141,8 +141,8 @@ async function editUserModal(userId) {
           <div style="margin-bottom:12px">
             <label style="display:block;font-size:11px;font-weight:600;color:var(--text);margin-bottom:4px;text-transform:uppercase">MFA</label>
             <select id="edit-usr-mfa" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;font-size:12px;background:var(--bg-alt)">
-              <option value="false" ${!user.mfa_enabled ? 'selected' : ''}>${t('mfa.disabled')}</option>
-              <option value="true" ${user.mfa_enabled ? 'selected' : ''}>${t('mfa.enabled')}</option>
+              <option value="false" ${escapeHtml(!user.mfa_enabled ? 'selected' : '')}>${t('mfa.disabled')}</option>
+              <option value="true" ${escapeHtml(user.mfa_enabled ? 'selected' : '')}>${t('mfa.enabled')}</option>
             </select>
           </div>
         

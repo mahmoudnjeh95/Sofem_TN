@@ -15,7 +15,7 @@ function _initProdsDT() {
       { key: 'nom', label: 'Libellé', sortable: true, render: p => `<strong>${escapeHtml(p.nom)}</strong>` },
       {
         key: 'famille', label: 'Famille', sortable: true, width: '110px',
-        render: p => p.famille
+        render: p => escapeHtml(p.famille)
           ? `<span style="font-size:10px;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px">${escapeHtml(p.famille)}</span>`
           : `<span style="color:var(--muted)">—</span>`
       },
@@ -39,7 +39,7 @@ function _initProdsDT() {
       {
         key: 'materiau_id', label: 'Stock / TVA', width: '120px',
         render: p => p.materiau_id
-          ? `<span style="font-size:10px;color:var(--green)">📦 en stock</span><div style="font-size:9px;color:var(--muted)">TVA ${p.taux_tva == null ? 'défaut' : (+p.taux_tva === 0 ? 'exo.' : (+p.taux_tva) + ' %')}${p.soumis_fodec === false ? ' · sans FODEC' : ''}</div>`
+          ? `<span style="font-size:10px;color:var(--green)">📦 en stock</span><div style="font-size:9px;color:var(--muted)">TVA ${p.taux_tva == null ? 'défaut' : (+p.taux_tva === 0 ? 'exo.' : (+p.taux_tva) + ' %')}${escapeHtml(p.soumis_fodec === false ? ' · sans FODEC' : '')}</div>`
           : `<span style="font-size:10px;color:var(--muted)">OF</span>`
       },
       {

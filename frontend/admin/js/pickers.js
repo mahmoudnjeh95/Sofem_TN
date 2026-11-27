@@ -46,7 +46,7 @@ function entityPickerHTML(type, idField, opts) {
   const vl = escapeHtml(opts.valueLabel || '');
   return `<div style="position:relative">
     <input type="hidden" id="${idField}" value="${opts.value || ''}">
-    <input type="text" id="${idField}-q" autocomplete="off" placeholder="${opts.placeholder || 'Rechercher…'}" value="${vl}"
+    <input type="text" id="${idField}-q" autocomplete="off" placeholder="${escapeHtml(opts.placeholder || 'Rechercher…')}" value="${vl}"
       oninput="pickerInput('${type}','${idField}',this)" onfocus="pickerInput('${type}','${idField}',this)"
       onblur="setTimeout(function(){pickerClose('${idField}')},150)" style="${inp}">
     <div id="${idField}-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:220px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>

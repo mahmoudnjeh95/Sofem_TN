@@ -59,11 +59,11 @@ async function cpLoadCharges() {
       const r = await api(`/api/charges?mois=${_cp.mois}${_cp.statut ? '&statut=' + _cp.statut : ''}`);
       const tok = encodeURIComponent(localStorage.getItem('token') || '');
       body.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:11px">
-          Mois <input type="month" value="${_cp.mois}" onchange="_cp.mois=this.value;cpLoadCharges()" ${_cpW('150px', '')}>
+          Mois <input type="month" value="${escapeHtml(_cp.mois)}" onchange="_cp.mois=this.value;cpLoadCharges()" ${_cpW('150px', '')}>
           <select onchange="_cp.statut=this.value;cpLoadCharges()" ${_cpW('200px', '')}><option value="">Tous les statuts</option>
             ${Object.entries(_CP_ST).map(([k, v]) => `<option value="${k}" ${_cp.statut === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
           <span>Engagé <b>${_cpN(r.total_engage)}</b> · payé <b style="color:var(--green)">${_cpN(r.total_paye)}</b>
-            ${r.a_approuver ? ` · <b style="color:#F59E0B">${r.a_approuver} à approuver</b>` : ''} · approbation au-dessus de ${_cpN(r.seuil_approbation)} TTC</span></div>
+            ${r.a_approuver ? ` · <b style="color:#F59E0B">${escapeHtml(r.a_approuver)} à approuver</b>` : ''} · approbation au-dessus de ${_cpN(r.seuil_approbation)} TTC</span></div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
           <th ${_cpTH()}>N°</th><th ${_cpTH()}>DATE</th><th ${_cpTH()}>CATÉGORIE</th><th ${_cpTH()}>LIBELLÉ / FOURNISSEUR</th><th ${_cpTH()}>IMPUTATION</th>
           <th ${_cpTH('text-align:right')}>HT</th><th ${_cpTH('text-align:right')}>TTC</th><th ${_cpTH()}>STATUT</th><th></th></tr></thead>
@@ -74,7 +74,7 @@ async function cpLoadCharges() {
           <td ${_cpTD()}>${_cpEsc(c.libelle)}<div style="font-size:9px;color:var(--muted)">${_cpEsc(c.fournisseur_nom || '')}${c.numero_piece ? ' · ' + _cpEsc(c.numero_piece) : ''}</div></td>
           <td ${_cpTD('font-size:10px')}>${c.of_numero ? 'OF ' + _cpEsc(c.of_numero) : ''}${c.machine_nom ? '⚙ ' + _cpEsc(c.machine_nom) : ''}</td>
           <td ${_cpTD('text-align:right')}>${_cpN(c.montant_ht)}</td><td ${_cpTD('text-align:right;font-weight:600')}>${_cpN(c.montant_ttc)}</td>
-          <td ${_cpTD(`color:${st[1]}`)}>${st[0]}${c.statut === 'PAYEE' ? `<div style="font-size:9px;color:var(--muted)">${_cpD(c.date_paiement)} · ${(c.mode_paiement || '').toLowerCase()}</div>` : ''}
+          <td ${_cpTD(`color:${st[1]}`)}>${st[0]}${c.statut === 'PAYEE' ? `<div style="font-size:9px;color:var(--muted)">${_cpD(c.date_paiement)} · ${escapeHtml((c.mode_paiement || '').toLowerCase())}</div>` : ''}
             ${c.statut === 'APPROUVEE' && c.date_echeance ? `<div style="font-size:9px;color:var(--muted)">échéance ${_cpD(c.date_echeance)}</div>` : ''}${c.motif_rejet ? `<div style="font-size:9px">${_cpEsc(c.motif_rejet)}</div>` : ''}</td>
           <td ${_cpTD('white-space:nowrap;text-align:right')}>
             ${c.a_justificatif ? `<button class="fbtn" title="Justificatif" onclick="window.open('/api/charges/${c.id}/justificatif?token=${tok}','_blank')">📎</button>` : ''}
@@ -89,7 +89,7 @@ async function cpLoadCharges() {
       const last = new Date(+y, +m, 0).getDate();
       const r = await api(`/api/charges/par-categorie?du=${_cp.mois}-01&au=${_cp.mois}-${last}`);
       const max = Math.max(1, ...r.categories.map(c => +c.ht));
-      body.innerHTML = `<div style="font-size:11px;margin-bottom:8px">Mois <input type="month" value="${_cp.mois}" onchange="_cp.mois=this.value;cpLoadCharges()" ${_cpW('150px', 'display:inline-block')}>
+      body.innerHTML = `<div style="font-size:11px;margin-bottom:8px">Mois <input type="month" value="${escapeHtml(_cp.mois)}" onchange="_cp.mois=this.value;cpLoadCharges()" ${_cpW('150px', 'display:inline-block')}>
           Total HT <b>${_cpN(r.total_ht)}</b></div>
         <table style="width:100%;border-collapse:collapse;font-size:11px">${r.categories.map(c => `<tr style="border-bottom:1px solid var(--border)">
           <td ${_cpTD('width:240px')}>${_cpEsc(c.nom)} <span style="color:var(--muted);font-size:9px">${_cpEsc(c.compte_comptable || '')}</span></td>
@@ -99,12 +99,12 @@ async function cpLoadCharges() {
     } else {
       const rows = await api('/api/charges/recurrentes/liste') || [];
       body.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px">${_cpChief() ? '<button class="btn btn-sm" onclick="cpRecEdit()">+ Charge récurrente</button>' : ''}
-          <button class="btn btn-ghost btn-sm" onclick="cpRecGenerer()">⟳ Générer les charges de ${_cp.mois}</button></div>
+          <button class="btn btn-ghost btn-sm" onclick="cpRecGenerer()">⟳ Générer les charges de ${escapeHtml(_cp.mois)}</button></div>
         <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
           <th ${_cpTH()}>LIBELLÉ</th><th ${_cpTH()}>CATÉGORIE</th><th ${_cpTH()}>FOURNISSEUR</th><th ${_cpTH('text-align:right')}>HT</th><th ${_cpTH()}>TVA</th><th ${_cpTH()}>ÉCHÉANCE</th><th ${_cpTH()}>ACTIF</th><th></th></tr></thead>
         <tbody>${rows.map(r => `<tr style="border-bottom:1px solid var(--border)"><td ${_cpTD()}>${_cpEsc(r.libelle)}</td><td ${_cpTD()}>${_cpEsc(r.categorie_nom)}</td>
           <td ${_cpTD()}>${_cpEsc(r.fournisseur_nom || '')}</td><td ${_cpTD('text-align:right')}>${_cpN(r.montant_ht)}</td><td ${_cpTD()}>${+r.taux_tva} %</td>
-          <td ${_cpTD()}>le ${r.jour_echeance}</td><td ${_cpTD()}>${r.actif ? 'oui' : 'non'}</td>
+          <td ${_cpTD()}>le ${escapeHtml(r.jour_echeance)}</td><td ${_cpTD()}>${r.actif ? 'oui' : 'non'}</td>
           <td ${_cpTD()}>${_cpChief() ? `<button class="fbtn" onclick='cpRecEdit(${escapeHtml(JSON.stringify(r))})'>✎</button>` : ''}</td></tr>`).join('')
           || '<tr><td colspan="8" style="padding:12px;color:var(--muted)">Loyer, internet, leasing, abonnements… saisis une fois, générés chaque mois.</td></tr>'}</tbody></table>`;
     }
@@ -207,7 +207,7 @@ function cpRecEdit(r = null) {
       <div class="fg"><label>Fournisseur</label><input id="cp-r-f" value="${_cpEsc(r.fournisseur_nom || '')}" ${_cpInp}></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"><div class="fg"><label>Montant HT</label><input id="cp-r-ht" type="number" step="0.001" value="${r.montant_ht}" ${_cpInp}></div>
       <div class="fg"><label>TVA %</label><input id="cp-r-t" type="number" step="0.001" value="${r.taux_tva}" ${_cpInp}></div>
-      <div class="fg"><label>Jour d'échéance</label><input id="cp-r-j" type="number" min="1" max="28" value="${r.jour_echeance}" ${_cpInp}></div></div>
+      <div class="fg"><label>Jour d'échéance</label><input id="cp-r-j" type="number" min="1" max="28" value="${escapeHtml(r.jour_echeance)}" ${_cpInp}></div></div>
     <label style="font-size:11px;display:flex;gap:6px"><input type="checkbox" id="cp-r-a" ${r.actif ? 'checked' : ''} style="width:auto"> Active</label>`,
     `<button class="btn" onclick="cpRecSave(${r.id || 'null'})">💾 Enregistrer</button>`, 560);
 }
@@ -248,7 +248,7 @@ async function cpLoadPaie() {
           ${_cpChief() ? '<button class="btn btn-ghost btn-sm" onclick="cpPaieValider()">✓ Valider la sélection</button>' : ''}
           <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="cpPaiePayer()">💶 Payer la sélection</button>
           <span style="color:var(--muted)">CNSS salarié ${r.taux.cnss_salarie} % · patronale ${r.taux.cnss_patronal} % (Paramètres › Paie) — IRPP saisi par fiche</span></div>
-        ${r.employes_sans_fiche.length ? `<div style="font-size:10px;color:#F59E0B;margin-bottom:6px">${r.employes_sans_fiche.length} employé(s) sans fiche ce mois : ${r.employes_sans_fiche.map(e => _cpEsc(e.nom)).join(', ')} — « Préparer le mois »</div>` : ''}
+        ${r.employes_sans_fiche.length ? `<div style="font-size:10px;color:#F59E0B;margin-bottom:6px">${escapeHtml(r.employes_sans_fiche.length)} employé(s) sans fiche ce mois : ${r.employes_sans_fiche.map(e => _cpEsc(e.nom)).join(', ')} — « Préparer le mois »</div>` : ''}
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
           <th ${_cpTH()}><input type="checkbox" style="width:auto" onchange="document.querySelectorAll('.cp-sel').forEach(c=>c.checked=this.checked)"></th>
           <th ${_cpTH()}>EMPLOYÉ</th><th ${_cpTH()}>BASE</th><th ${_cpTH()}>H. SUP</th><th ${_cpTH()}>PRIMES</th><th ${_cpTH()}>INDEMN.</th><th ${_cpTH()}>ABSENCES</th>
@@ -282,7 +282,7 @@ async function cpLoadPaie() {
         <tbody>${rows.map(e => `<tr style="border-bottom:1px solid var(--border);${e.actif ? '' : 'opacity:.5'}"><td ${_cpTD("font-family:'IBM Plex Mono',monospace")}>${_cpEsc(e.matricule)}</td>
           <td ${_cpTD('font-weight:600')}>${_cpEsc(e.nom)} ${_cpEsc(e.prenom || '')}</td><td ${_cpTD()}>${_cpEsc(e.poste || '')}</td><td ${_cpTD()}>${_cpEsc(e.operateur_nom || '')}</td>
           <td ${_cpTD()}>${_cpEsc(e.cnss || '')}</td><td ${_cpTD()}>${_cpD(e.date_embauche)}</td>
-          <td ${_cpTD(`text-align:right;${+e.salaire_base ? '' : 'color:var(--red)'}`)}>${_cpN(e.salaire_base)}</td><td ${_cpTD()}>${(e.mode_paiement || '').toLowerCase()}</td>
+          <td ${_cpTD(`text-align:right;${+e.salaire_base ? '' : 'color:var(--red)'}`)}>${_cpN(e.salaire_base)}</td><td ${_cpTD()}>${escapeHtml((e.mode_paiement || '').toLowerCase())}</td>
           <td ${_cpTD('text-align:right')}>${+e.avances_en_cours ? _cpN(e.avances_en_cours) : ''}</td>
           <td ${_cpTD()}>${_cpChief() ? `<button class="fbtn" onclick="cpEmpEdit(${e.id})">✎</button>` : ''}</td></tr>`).join('')
           || '<tr><td colspan="10" style="padding:14px;color:var(--muted)">Aucun employé.</td></tr>'}</tbody></table>`;
@@ -300,7 +300,7 @@ async function cpLoadPaie() {
         <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
           <th ${_cpTH()}>N°</th><th ${_cpTH()}>DATE</th><th ${_cpTH()}>EMPLOYÉ</th><th ${_cpTH()}>MODE</th><th ${_cpTH('text-align:right')}>MONTANT</th><th ${_cpTH('text-align:right')}>RESTE À DÉDUIRE</th><th ${_cpTH()}>DÉDUITE SUR</th><th></th></tr></thead>
         <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border);${a.statut !== 'VALIDE' ? 'opacity:.5' : ''}"><td ${_cpTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(a.numero)}</td>
-          <td ${_cpTD()}>${_cpD(a.date_avance)}</td><td ${_cpTD()}>${_cpEsc(a.employe_nom)}</td><td ${_cpTD()}>${(a.mode_paiement || '').toLowerCase()}</td>
+          <td ${_cpTD()}>${_cpD(a.date_avance)}</td><td ${_cpTD()}>${_cpEsc(a.employe_nom)}</td><td ${_cpTD()}>${escapeHtml((a.mode_paiement || '').toLowerCase())}</td>
           <td ${_cpTD('text-align:right;font-weight:600')}>${_cpN(a.montant)}</td><td ${_cpTD('text-align:right')}>${a.statut === 'VALIDE' ? _cpN(a.reste) : 'Annulée'}</td>
           <td ${_cpTD()}>${_cpEsc(a.deduite_sur || '')}</td>
           <td ${_cpTD()}>${a.statut === 'VALIDE' && !+a.montant_deduit && _cpChief() ? `<button class="fbtn" style="color:var(--red)" onclick="cpAvAnnuler(${a.id})">◌</button>` : ''}</td></tr>`).join('')
@@ -358,8 +358,8 @@ function cpEmpEdit(id = null) {
     <div class="row2"><div class="fg"><label>CIN</label><input id="cp-e-cin" value="${_cpEsc(e.cin || '')}" ${_cpInp}></div>
       <div class="fg"><label>N° CNSS</label><input id="cp-e-cnss" value="${_cpEsc(e.cnss || '')}" ${_cpInp}></div></div>
     <div class="row2"><div class="fg"><label>Date d'embauche</label><input type="date" id="cp-e-d" value="${_cpD(e.date_embauche) === '—' ? '' : _cpD(e.date_embauche)}" ${_cpInp}></div>
-      <div class="fg"><label>Salaire de base mensuel (TND)</label><input id="cp-e-s" type="number" min="0" step="0.001" value="${+e.salaire_base || 0}" ${_cpInp}></div></div>
-    <div class="row2"><div class="fg"><label>Paiement</label><select id="cp-e-mo" ${_cpInp}>${['VIREMENT', 'ESPECES', 'CHEQUE'].map(m => `<option value="${m}" ${e.mode_paiement === m ? 'selected' : ''}>${m.toLowerCase()}</option>`).join('')}</select></div>
+      <div class="fg"><label>Salaire de base mensuel (TND)</label><input id="cp-e-s" type="number" min="0" step="0.001" value="${escapeHtml(+e.salaire_base || 0)}" ${_cpInp}></div></div>
+    <div class="row2"><div class="fg"><label>Paiement</label><select id="cp-e-mo" ${_cpInp}>${['VIREMENT', 'ESPECES', 'CHEQUE'].map(m => `<option value="${m}" ${escapeHtml(e.mode_paiement === m ? 'selected' : '')}>${m.toLowerCase()}</option>`).join('')}</select></div>
       <div class="fg"><label>RIB</label><input id="cp-e-rib" value="${_cpEsc(e.rib || '')}" ${_cpInp}></div></div>
     <label style="font-size:11px;display:flex;gap:6px"><input type="checkbox" id="cp-e-a" ${e.actif ? 'checked' : ''} style="width:auto"> Actif</label>`,
     `<button class="btn" onclick="cpEmpSave(${id || 'null'})">💾 Enregistrer</button>`, 600);
@@ -414,10 +414,10 @@ async function cpLoadCloture() {
         return `<button class="btn ${m === _cp.clMois ? '' : 'btn-ghost'}" style="font-size:10px;padding:4px 9px" onclick="_cp.clMois='${m}';cpLoadCloture()">${m}${c && c.statut === 'CLOTUREE' ? ' 🔒' : ''}</button>`; }).join('')}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <div style="font-size:14px;font-weight:700">${_cp.clMois} — ${closed ? `🔒 clôturé le ${_cpD(a.cloture.cloture_le)}` : (a.cloture && a.cloture.statut === 'ROUVERTE' ? '🔓 rouvert' : 'ouvert')}
-          <span style="font-size:11px;font-weight:400;color:var(--muted)">${l.periode_cloturee_au ? ' · comptes verrouillés jusqu\'au ' + l.periode_cloturee_au : ''}</span></div>
+          <span style="font-size:11px;font-weight:400;color:var(--muted)">${escapeHtml(l.periode_cloturee_au ? ' · comptes verrouillés jusqu\'au ' + l.periode_cloturee_au : '')}</span></div>
         <div style="display:flex;gap:6px">
           <button class="btn btn-ghost btn-sm" onclick="window.open('/api/cloture/${_cp.clMois}/export.csv?token=${tok}','_blank')">⬇ CSV</button>
-          ${!closed && _cpChief() ? `<button class="btn btn-sm" onclick="cpCloturer(${a.bloquants.length > 0 && isAdmin})">🔒 Clôturer ${_cp.clMois}</button>` : ''}
+          ${!closed && _cpChief() ? `<button class="btn btn-sm" onclick="cpCloturer(${escapeHtml(a.bloquants.length > 0 && isAdmin)})">🔒 Clôturer ${_cp.clMois}</button>` : ''}
           ${closed && isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="cpRouvrir()">Rouvrir</button>` : ''}</div></div>
       ${a.bloquants.length ? `<div style="background:rgba(212,43,43,.08);border:1px solid rgba(212,43,43,.3);border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:11px">
         <b style="color:var(--red)">À régler avant la clôture</b><ul style="margin:4px 0 0 16px">${a.bloquants.map(b => `<li>${_cpEsc(b)}</li>`).join('')}</ul></div>` : (!closed ? '<div style="font-size:11px;color:var(--green);margin-bottom:8px">✓ Aucun point bloquant</div>' : '')}

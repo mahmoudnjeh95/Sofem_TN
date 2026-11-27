@@ -18,7 +18,7 @@ async function loadWarehouses() {
       const binRows = (bins || []).map(b => `
         <tr style="border-top:1px solid var(--border)">
           <td style="padding:5px 8px;font-family:'IBM Plex Mono',monospace">${escapeHtml(b.code)}</td>
-          <td style="padding:5px 8px;color:var(--muted)">${b.zone || '—'}</td>
+          <td style="padding:5px 8px;color:var(--muted)">${escapeHtml(b.zone || '—')}</td>
           <td style="padding:5px 8px">${escapeHtml(b.description || '')}</td>
           <td style="padding:5px 8px;text-align:right">${_whMoney(b.qte)}</td>
         </tr>`).join('') || '<tr><td colspan="4" style="padding:8px;color:var(--muted);font-size:11px">Aucun emplacement</td></tr>';
@@ -103,10 +103,10 @@ async function loadStockOverview() {
       <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace">${escapeHtml(r.materiau_code || '')}</td>
       <td style="padding:6px 8px">${escapeHtml(r.materiau_nom || '')}</td>
       <td style="padding:6px 8px">${escapeHtml(r.warehouse_code)}</td>
-      <td style="padding:6px 8px">${escapeHtml(r.bin_code || '—')}${r.bin_zone ? ` <span style="color:var(--muted)">(${r.bin_zone})</span>` : ''}</td>
-      <td style="padding:6px 8px">${r.lot_number || '—'}</td>
+      <td style="padding:6px 8px">${escapeHtml(r.bin_code || '—')}${r.bin_zone ? ` <span style="color:var(--muted)">(${escapeHtml(r.bin_zone)})</span>` : ''}</td>
+      <td style="padding:6px 8px">${escapeHtml(r.lot_number || '—')}</td>
       <td style="padding:6px 8px;text-align:right">${_whMoney(r.quantity)} ${escapeHtml(r.unite || '')}</td>
-      <td style="padding:6px 8px;text-align:right"><button class="oc-act" onclick="openQuantTransfer(${r.id},'${escapeJs((r.materiau_nom||''))}',${+r.quantity||0},'${r.lot_number||''}')" title="Transférer / affecter un lot">↔</button></td>
+      <td style="padding:6px 8px;text-align:right"><button class="oc-act" onclick="openQuantTransfer(${r.id},'${escapeJs((r.materiau_nom||''))}',${escapeHtml(+r.quantity||0)},'${escapeJs(r.lot_number||'')}')" title="Transférer / affecter un lot">↔</button></td>
     </tr>`).join('');
     el.innerHTML = `<div class="sec" style="padding:14px;margin-top:6px">
       <div style="font-weight:600;margin-bottom:.5rem">📦 Stock par emplacement</div>
@@ -145,7 +145,7 @@ async function qtLoadBins() {
   if (!wid) return;
   try {
     const bins = await api(`/api/warehouses/${wid}/bins`);
-    binSel.innerHTML += (bins || []).map(b => `<option value="${b.id}">${escapeHtml(b.code)}${b.zone ? ' (' + b.zone + ')' : ''}</option>`).join('');
+    binSel.innerHTML += (bins || []).map(b => `<option value="${b.id}">${escapeHtml(b.code)}${escapeHtml(b.zone ? ' (' + b.zone + ')' : '')}</option>`).join('');
   } catch {}
 }
 
@@ -186,8 +186,8 @@ async function traceLot() {
         <td style="padding:6px 8px">${(mv.created_at || '').toString().slice(0, 16).replace('T', ' ')}</td>
         <td style="padding:6px 8px">${mv.type}</td>
         <td style="padding:6px 8px">${escapeHtml(mv.materiau_code)}</td>
-        <td style="padding:6px 8px">${mv.from_wh || '—'}/${mv.from_bin || '—'}${mv.from_lot ? ' ['+mv.from_lot+']' : ''}</td>
-        <td style="padding:6px 8px">→ ${mv.to_wh || '—'}/${mv.to_bin || '—'}${mv.to_lot ? ' ['+mv.to_lot+']' : ''}</td>
+        <td style="padding:6px 8px">${escapeHtml(mv.from_wh || '—')}/${escapeHtml(mv.from_bin || '—')}${mv.from_lot ? ' ['+escapeHtml(mv.from_lot)+']' : ''}</td>
+        <td style="padding:6px 8px">→ ${escapeHtml(mv.to_wh || '—')}/${escapeHtml(mv.to_bin || '—')}${mv.to_lot ? ' ['+escapeHtml(mv.to_lot)+']' : ''}</td>
         <td style="padding:6px 8px;text-align:right">${_whMoney(mv.quantity)}</td>
         <td style="padding:6px 8px;color:var(--muted)">${escapeHtml(mv.user_nom || '')}</td>
       </tr>`).join('') || '<tr><td colspan="7" style="padding:8px;color:var(--muted)">Aucun mouvement.</td></tr>';

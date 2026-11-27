@@ -119,15 +119,15 @@ function renderOperatorDashboardEnhanced(user, ofs, perf, opId) {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
           <div style="font-size:11px;color:var(--muted);margin-bottom:4px">📋 Tâches actives</div>
-          <div style="font-size:20px;font-weight:600">${_opTasks.urgent.length + _opTasks.today.length + _opTasks.week.length}</div>
+          <div style="font-size:20px;font-weight:600">${escapeHtml(_opTasks.urgent.length + _opTasks.today.length + _opTasks.week.length)}</div>
         </div>
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
           <div style="font-size:11px;color:var(--muted);margin-bottom:4px">✅ Cette semaine</div>
-          <div style="font-size:20px;font-weight:600">${perf?.ofs_termines || 0}</div>
+          <div style="font-size:20px;font-weight:600">${escapeHtml(perf?.ofs_termines || 0)}</div>
         </div>
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
           <div style="font-size:11px;color:var(--muted);margin-bottom:4px">📊 Taux de complétion</div>
-          <div style="font-size:20px;font-weight:600">${perf?.performance || 0}%</div>
+          <div style="font-size:20px;font-weight:600">${escapeHtml(perf?.performance || 0)}%</div>
         </div>
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
           <div style="font-size:11px;color:var(--muted);margin-bottom:4px">💬 Messages</div>
@@ -214,7 +214,7 @@ function renderAlertsPanel(data) {
       <div style="background:${color}15;border:1px solid ${color};border-radius:8px;padding:10px;display:flex;gap:12px;align-items:flex-start">
         <div style="font-size:20px;flex-shrink:0">${icon}</div>
         <div style="flex:1;font-size:12px">
-          <div style="font-weight:600;color:${color};margin-bottom:2px">${alert.severity}</div>
+          <div style="font-weight:600;color:${color};margin-bottom:2px">${escapeHtml(alert.severity)}</div>
           <div style="color:var(--text);line-height:1.4">${alert.message}</div>
           ${alert.task_numero ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">Tâche: ${escapeHtml(alert.task_numero)}</div>` : ''}
         </div>
@@ -294,7 +294,7 @@ function renderTaskCard(task, color) {
         <div style="font-weight:600;font-size:12px;color:${color}">${escapeHtml(task.numero)}</div>
         <div style="font-size:11px;color:var(--muted)">${relTime}</div>
       </div>
-      <div style="font-size:11px;color:var(--text);margin-bottom:6px;line-height:1.3">${task.product}</div>
+      <div style="font-size:11px;color:var(--text);margin-bottom:6px;line-height:1.3">${escapeHtml(task.product)}</div>
       
       <!-- Progress bar -->
       <div style="background:var(--bg-dark);border-radius:3px;height:4px;margin-bottom:6px;overflow:hidden">
@@ -302,7 +302,7 @@ function renderTaskCard(task, color) {
       </div>
       
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px">
-        <span style="color:var(--muted)">${task.progress}</span>
+        <span style="color:var(--muted)">${escapeHtml(task.progress)}</span>
         <span style="background:${color}20;color:${color};padding:2px 6px;border-radius:3px;font-weight:600">${task.status}</span>
       </div>
     </div>
@@ -342,7 +342,7 @@ function renderGanttTimeline(data) {
         <div style="font-size:11px;font-weight:600;color:${color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(task.numero)}</div>
         <div style="position:relative;height:28px;background:var(--bg);border-radius:4px;border:1px solid var(--border)">
           <div style="position:absolute;left:${(startPos / 24) * 100}%;width:${Math.abs(endPos - startPos) * (100 / 24)}%;height:100%;background:${color};border-radius:3px;opacity:0.7;display:flex;align-items:center;padding:0 4px">
-            <span style="font-size:9px;color:white;font-weight:600;white-space:nowrap">${task.progress}</span>
+            <span style="font-size:9px;color:white;font-weight:600;white-space:nowrap">${escapeHtml(task.progress)}</span>
           </div>
         </div>
       </div>
@@ -381,7 +381,7 @@ function renderMaterialsPanel(data) {
       <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;justify-content:space-between;align-items:center">
         <div style="flex:1;font-size:11px">
           <div style="font-weight:600">${escapeHtml(mat.name)}</div>
-          <div style="font-size:10px;color:var(--muted)">${mat.available}/${mat.needed} ${mat.unit}</div>
+          <div style="font-size:10px;color:var(--muted)">${escapeHtml(mat.available)}/${escapeHtml(mat.needed)} ${escapeHtml(mat.unit)}</div>
         </div>
         <div style="background:${statusColor}20;color:${statusColor};padding:4px 8px;border-radius:4px;font-weight:600;font-size:12px">${statusIcon} ${mat.status}</div>
       </div>
@@ -413,7 +413,7 @@ function updateMessagesPreview(data) {
     messages.slice(0, 4).forEach(msg => {
       html += `
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px">
-          <div style="font-weight:600;color:var(--accent);margin-bottom:2px">${msg.from}</div>
+          <div style="font-weight:600;color:var(--accent);margin-bottom:2px">${escapeHtml(msg.from)}</div>
           <div style="color:var(--text);line-height:1.3;max-height:40px;overflow:hidden">${msg.message}</div>
           <div style="font-size:9px;color:var(--muted);margin-top:4px">${formatRelativeTime(new Date(msg.timestamp))}</div>
         </div>
@@ -449,7 +449,7 @@ function renderMessageChat(data) {
   messages.forEach(msg => {
     html += `
       <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px">
-        <div style="font-weight:600;color:var(--accent);margin-bottom:2px">${msg.from} · ${msg.type}</div>
+        <div style="font-weight:600;color:var(--accent);margin-bottom:2px">${escapeHtml(msg.from)} · ${msg.type}</div>
         <div style="color:var(--text);">${msg.message}</div>
         <div style="font-size:9px;color:var(--muted);margin-top:4px">${formatRelativeTime(new Date(msg.timestamp))}</div>
       </div>

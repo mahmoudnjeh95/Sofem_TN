@@ -138,7 +138,7 @@ class DataTable {
           <div class="dt-bulk-bar" id="${id}-bulk" style="display:none">
             <span class="dt-sel-count" id="${id}-sel-count">0 sélectionné(s)</span>
             ${this.o.bulkActions.map(a =>
-              `<button class="dt-bulk-btn ${a.cls || 'dt-bulk-btn-default'}" data-action="${a.key}">${escapeHtml(a.label)}</button>`
+              `<button class="dt-bulk-btn ${escapeHtml(a.cls || 'dt-bulk-btn-default')}" data-action="${a.key}">${escapeHtml(a.label)}</button>`
             ).join('')}
             <button class="dt-bulk-btn dt-bulk-btn-default" data-action="_clear" style="background:var(--border,#e5e7eb);color:var(--text,#374151)">✕</button>
           </div>
@@ -334,18 +334,18 @@ class DataTable {
 
     const cells = [
       this.o.selectable
-        ? `<th class="dt-th-check"><input type="checkbox" id="${this.cid}-chk-all" title="Tout sélectionner"></th>`
+        ? `<th class="dt-th-check"><input type="checkbox" id="${escapeHtml(this.cid)}-chk-all" title="Tout sélectionner"></th>`
         : '',
       ...cols.map(col => {
         const sc = this._sortCols.find(s => s.key === col.key);
         const scIdx = this._sortCols.indexOf(sc);
         const icon = col.sortable
-          ? `<span class="dt-sort-icon">${sc ? (sc.dir === 'asc' ? '↑' : '↓') : '⇅'}</span>`
+          ? `<span class="dt-sort-icon">${escapeHtml(sc ? (sc.dir === 'asc' ? '↑' : '↓') : '⇅')}</span>`
           : '';
         const badge = sc && this._sortCols.length > 1
           ? `<span class="dt-sort-badge">${scIdx + 1}</span>`
           : '';
-        return `<th class="dt-th${col.sortable ? ' dt-sortable' : ''}${sc ? ' dt-sorted' : ''}"
+        return `<th class="dt-th${escapeHtml(col.sortable ? ' dt-sortable' : '')}${sc ? ' dt-sorted' : ''}"
                     data-key="${col.key}"
                     ${col.width ? `style="width:${col.width}"` : ''}>
                   ${col.label}${icon}${badge}

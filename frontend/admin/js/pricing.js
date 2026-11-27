@@ -21,9 +21,9 @@ async function loadPricing() {
     const rows = (conds || []).map(c => `<tr style="border-top:1px solid var(--border)">
       <td style="padding:6px 8px">${_PC_TYPE[c.condition_type] || c.condition_type}</td>
       <td style="padding:6px 8px">${escapeHtml(c.client_nom || '<span style="color:var(--muted)">tous</span>')}</td>
-      <td style="padding:6px 8px">${c.produit_id ? 'P#' + c.produit_id : c.materiau_id ? 'M#' + c.materiau_id : '<span style="color:var(--muted)">tous</span>'}${c.variant_key ? ' · ' + c.variant_key : ''}</td>
+      <td style="padding:6px 8px">${c.produit_id ? 'P#' + c.produit_id : c.materiau_id ? 'M#' + c.materiau_id : '<span style="color:var(--muted)">tous</span>'}${escapeHtml(c.variant_key ? ' · ' + c.variant_key : '')}</td>
       <td style="padding:6px 8px;text-align:right">${_pcMoney(c.min_qty)}</td>
-      <td style="padding:6px 8px;text-align:right;font-weight:600">${_pcMoney(c.value)}${c.value_type === 'PERCENT' ? ' %' : ' ' + (c.devise || 'TND')}</td>
+      <td style="padding:6px 8px;text-align:right;font-weight:600">${_pcMoney(c.value)}${escapeHtml(c.value_type === 'PERCENT' ? ' %' : ' ' + (c.devise || 'TND'))}</td>
       <td style="padding:6px 8px;color:var(--muted)">${escapeHtml(c.notes || '')}</td>
       <td style="padding:6px 8px;text-align:right"><button class="oc-act red" onclick="deletePriceCondition(${c.id})">🗑</button></td>
     </tr>`).join('') || '<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--muted)">Aucune condition. Le prix de base s\'applique tel quel.</td></tr>';
@@ -68,7 +68,7 @@ async function simulatePrice() {
       client_id: $('pc-sim-client').value ? +$('pc-sim-client').value : null,
       produit_id: $('pc-sim-prod').value ? +$('pc-sim-prod').value : null,
     });
-    const steps = (r.steps || []).map(s => `${_PC_TYPE[s.type] || s.type}${s.delta != null ? ` (${s.delta > 0 ? '+' : ''}${_pcMoney(s.delta)})` : ''} → ${_pcMoney(s.unit)}`).join(' · ');
+    const steps = (r.steps || []).map(s => `${escapeHtml(_PC_TYPE[s.type] || s.type)}${s.delta != null ? ` (${s.delta > 0 ? '+' : ''}${_pcMoney(s.delta)})` : ''} → ${_pcMoney(s.unit)}`).join(' · ');
     $('pc-sim-result').innerHTML = `<b style="color:var(--green)">PU net : ${_pcMoney(r.unit_price)}</b> · Total : ${_pcMoney(r.total)} <span style="color:var(--muted)">| ${steps}</span>`;
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }

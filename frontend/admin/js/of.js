@@ -167,7 +167,7 @@ function orderRow(of) {
     <span style="min-width:28px;text-align:right;color:var(--text)">${fmtNum(of.quantite)}</span>
     <span style="color:${prioClr[of.priorite]||'var(--muted)'};font-size:9px;min-width:50px">${of.priorite||'—'}</span>
     ${['COMPLETED','CANCELLED'].includes(of.statut)
-      ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${_OF_STATUS_LABELS[of.statut]||of.statut}</span>`
+      ? `<span class="badge ${statusMap[of.statut]||''}" style="font-size:8px">${escapeHtml(_OF_STATUS_LABELS[of.statut]||of.statut)}</span>`
       : `<select data-prev="${of.statut}" onchange="updateOFStatusInline(${of.id},this.value,this)"
            style="font-size:8px;border:1px solid var(--border);border-radius:4px;padding:2px 4px;
                   background:var(--bg3);color:var(--text);cursor:pointer;font-family:'IBM Plex Mono',monospace">
@@ -677,7 +677,7 @@ function showStockWarning(shortfalls, das, pendingDas) {
   } else {
     $('stock-warning-list').innerHTML = (shortfalls||[]).map(s =>
       `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:11px">
-        <span><strong>${s.materiau}</strong></span>
+        <span><strong>${escapeHtml(s.materiau)}</strong></span>
         <span style="font-family:'IBM Plex Mono',monospace;color:var(--red)">
           Stock: ${s.stock} ${s.unite} | Requis: ${s.requis} | Manque: ${s.manque}
         </span>
@@ -685,7 +685,7 @@ function showStockWarning(shortfalls, das, pendingDas) {
     if (das && das.length > 0) {
       $('stock-das-created').style.display = 'block';
       $('stock-das-list').innerHTML = das.map(d =>
-        `<div style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--green)">✓ ${escapeHtml(d.da_numero)} — ${d.materiau} (${d.quantite})</div>`
+        `<div style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--green)">✓ ${escapeHtml(d.da_numero)} — ${escapeHtml(d.materiau)} (${d.quantite})</div>`
       ).join('');
     } else {
       $('stock-das-created').style.display = 'none';
@@ -876,9 +876,9 @@ async function loadOFVariantPicker(pid) {
     const vals = c.values || [];
     const opts = vals.length
       ? (c.required ? '' : '<option value="">—</option>') +
-        vals.map(v => `<option value="${v.value}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+        vals.map(v => `<option value="${v.value}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${escapeHtml(v.price_delta > 0 ? '+' : '')}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
       : '<option value="">— aucune valeur (ajoutez-en) —</option>';
-    return `<div class="fg" style="margin:0"><label style="font-size:10px">${escapeHtml(c.label || c.code)}${c.required ? ' *' : ''}</label>
+    return `<div class="fg" style="margin:0"><label style="font-size:10px">${escapeHtml(c.label || c.code)}${escapeHtml(c.required ? ' *' : '')}</label>
       <select class="of-var-sel" data-code="${escapeHtml(c.code)}" onchange="onOFVariantChange()"
         style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-size:11px">${opts}</select></div>`;
   }).join('');
@@ -949,7 +949,7 @@ function renderOFOpsBuilder() {
           <select onchange="_ofOpsData[${i}].operation_nom=this.value"
             style="flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 8px;color:var(--text);font-size:11px">
             <option value="">— Sélectionner opération —</option>
-            ${types.map(t => `<option value="${escapeHtml(t.nom)}" ${op.operation_nom===t.nom?'selected':''}>${escapeHtml(t.nom)}</option>`).join('')}
+            ${types.map(t => `<option value="${escapeHtml(t.nom)}" ${escapeHtml(op.operation_nom===t.nom?'selected':'')}>${escapeHtml(t.nom)}</option>`).join('')}
           </select>
           <select onchange="_ofOpsData[${i}].machine_id=this.value?parseInt(this.value):null"
             style="flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 8px;color:var(--text);font-size:11px">
@@ -1159,7 +1159,7 @@ async function duplicateOF(id) {
         <span>📋 Produit : <strong style="color:var(--text)">${escapeHtml(of.produit_nom)}</strong></span>
         <span>⚙️ ${opCount} opération${opCount>1?'s':''}</span>
         <span>📦 ${bomCount} matériau${bomCount>1?'x':''} BOM</span>
-        ${of.sous_traitant?`<span>🔧 Sous-traitance : ${of.sous_traitant}</span>`:''}
+        ${of.sous_traitant?`<span>🔧 Sous-traitance : ${escapeHtml(of.sous_traitant)}</span>`:''}
       </div>`;
 
     openModal('m-of-dup');
@@ -1655,7 +1655,7 @@ async function openQuickTime(ofId, ofNumero) {
           border-bottom:1px solid var(--border)">
           <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;min-width:16px">${idx+1}</span>
           <span style="flex:1;font-size:12px;font-weight:600">${escapeHtml(op.operation_nom)}</span>
-          <span style="font-size:10px;color:var(--muted);min-width:80px">${op.operateurs_noms||'—'}</span>
+          <span style="font-size:10px;color:var(--muted);min-width:80px">${escapeHtml(op.operateurs_noms||'—')}</span>
           <span class="badge ${stCls}" style="font-size:8px;min-width:20px;text-align:center">${stLbl}</span>
           <div style="display:flex;align-items:center;gap:4px">
             <div style="display:flex;flex-direction:column;align-items:center">
@@ -1766,7 +1766,7 @@ async function renderOFDetailDocs() {
         <span style="font-size:18px;flex-shrink:0">${d.content_type==='application/pdf'?'📄':'🖼️'}</span>
         <div style="flex:1;min-width:0">
           <div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(d.filename)}</div>
-          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${fmtSize(d.file_size||0)} · ${d.uploaded_by||'—'} · ${String(d.uploaded_at||'').slice(0,10)}</div>
+          <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${fmtSize(d.file_size||0)} · ${escapeHtml(d.uploaded_by||'—')} · ${String(d.uploaded_at||'').slice(0,10)}</div>
         </div>
         <a href="/api/of/${_ofdOfId}/documents/${d.id}/download" target="_blank"
           style="font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);text-decoration:none;flex-shrink:0">⬇️</a>

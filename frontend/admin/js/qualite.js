@@ -29,7 +29,7 @@ function cqCompactRow(c) {
       onclick="viewCQHistory(${c.id},'${escapeJs(c.cq_numero)}')">${escapeHtml(c.cq_numero)}</span>
     <span style="min-width:90px;color:var(--muted)">OF: ${escapeHtml(c.of_numero||'—')}</span>
     <span style="flex:1;min-width:120px;font-weight:600;color:var(--text)">${escapeHtml(c.produit_nom||'—')}</span>
-    <span style="min-width:60px;color:var(--muted);font-size:10px">${(c.date_controle||'').slice(0,10)||'—'}</span>
+    <span style="min-width:60px;color:var(--muted);font-size:10px">${escapeHtml((c.date_controle||'').slice(0,10)||'—')}</span>
     <span style="min-width:55px;text-align:center">
       <span style="font-size:10px;color:var(--muted)">Ctrl </span><strong>${c.quantite_controlée||0}</strong>
     </span>
@@ -170,12 +170,12 @@ async function loadQualite(queryString = '') {
                   </div>
                   <div style="text-align:right">
                     <div class="badge ${sMap[c.statut]||'b-draft'}">${(c.statut||'').replace('_',' ')}</div>
-                    <div style="margin-top:6px" class="badge-small" title="SLA">${c.sla_age_days||0}/${c.sla_target_days||0}j${c.sla_overdue? ' ⚠':''}</div>
+                    <div style="margin-top:6px" class="badge-small" title="SLA">${escapeHtml(c.sla_age_days||0)}/${escapeHtml(c.sla_target_days||0)}j${escapeHtml(c.sla_overdue? ' ⚠':'')}</div>
                   </div>
                 </div>
                 <div class="cq-body">
                   <div class="cq-info">
-                    <div style="font-size:12px;color:var(--muted)">Date: ${(c.date_controle||'').slice(0,10)} · Contrôleur: ${escapeHtml(c.operateur_nom||'—')}</div>
+                    <div style="font-size:12px;color:var(--muted)">Date: ${escapeHtml((c.date_controle||'').slice(0,10))} · Contrôleur: ${escapeHtml(c.operateur_nom||'—')}</div>
                     <div style="margin-top:8px">${c.type_controle || ''}</div>
                   </div>
                   <div class="cq-stats">
@@ -376,7 +376,7 @@ async function viewCQHistory(cqId, cqNum) {
               <td style="padding:4px 0">${escapeHtml(nc.type_defaut)}</td>
               <td style="padding:4px 0"><span class="badge b-${nc.gravite==='CRITIQUE'?'urgent':nc.gravite==='MAJEURE'?'inprogress':'draft'}">${nc.gravite}</span></td>
               <td style="padding:4px 0"><span class="badge b-${ncMap[nc.statut]||'draft'}">${nc.statut}</span></td>
-              <td style="padding:4px 0;color:${nc.sla_overdue?'var(--red)':'var(--text)'}"><strong>${nc.sla_age_days}/${nc.sla_target_days}j</strong></td>
+              <td style="padding:4px 0;color:${nc.sla_overdue?'var(--red)':'var(--text)'}"><strong>${escapeHtml(nc.sla_age_days)}/${escapeHtml(nc.sla_target_days)}j</strong></td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -393,9 +393,9 @@ async function viewCQHistory(cqId, cqNum) {
           const icon = a.action_type === 'STATUS_CHANGED' ? '→' : a.action_type === 'CREATE' ? '✚' : '✎';
           return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
             <div style="color:var(--muted)">${icon} ${ts}</div>
-            <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
+            <div style="color:var(--text);font-weight:500">${escapeHtml(a.changes_summary || a.action_type)}</div>
             ${a.user_nom ? `<div style="color:var(--muted)">Par: ${escapeHtml(a.user_nom)}</div>` : ''}
-            ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
+            ${a.reason ? `<div style="color:var(--muted)">Motif: ${escapeHtml(a.reason)}</div>` : ''}
           </div>`;
         }).join('')}
       </div>`;
@@ -409,7 +409,7 @@ async function viewCQHistory(cqId, cqNum) {
             <div style="font-size:11px;color:var(--muted)">
               <div>OF: ${escapeHtml(cq.of_numero || '—')}</div>
               <div>Produit: ${escapeHtml(cq.produit_nom || '—')}</div>
-              <div>Date: ${(cq.date_controle || '').slice(0, 10)}</div>
+              <div>Date: ${escapeHtml((cq.date_controle || '').slice(0, 10))}</div>
               <div>Contrôleur: ${escapeHtml(cq.operateur_nom || '—')}</div>
               <div style="margin-top:6px"><span class="badge ${sMap[cq.statut]||'b-draft'}">${(cq.statut||'').replace('_',' ')}</span></div>
             </div>

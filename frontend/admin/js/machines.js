@@ -12,7 +12,7 @@ function _initMachinesDT() {
       { key: 'nom', label: 'Nom', sortable: true, render: m => `<strong>${escapeHtml(m.nom)}</strong>` },
       {
         key: 'type', label: 'Type', sortable: true,
-        render: m => `<span style="color:var(--muted);font-size:11px">${m.type || '—'}</span>`
+        render: m => `<span style="color:var(--muted);font-size:11px">${escapeHtml(m.type || '—')}</span>`
       },
       {
         key: 'atelier', label: 'Atelier', sortable: true,
@@ -20,13 +20,13 @@ function _initMachinesDT() {
       },
       {
         key: 'marque', label: 'Marque / Modèle',
-        render: m => `<span style="font-size:11px">${[m.marque, m.modele].filter(Boolean).join(' / ') || '—'}</span>`
+        render: m => `<span style="font-size:11px">${escapeHtml([m.marque, m.modele].filter(Boolean).join(' / ') || '—')}</span>`
       },
       {
         key: 'statut', label: 'Statut', sortable: true, width: '130px',
         render: m => {
           const st = MACHINE_STATUS[m.statut] || MACHINE_STATUS.ARRETEE;
-          return `<span class="badge ${st.cls}">${escapeHtml(st.label)}</span>`;
+          return `<span class="badge ${escapeHtml(st.cls)}">${escapeHtml(st.label)}</span>`;
         }
       },
       {
@@ -231,7 +231,7 @@ function initMachinesFilterBar() { /* no-op — filter bar removed */ }
           <td style="color:var(--muted);font-size:11px">${m.type||'—'}</td>
           <td style="color:var(--muted);font-size:11px">${escapeHtml(m.atelier||'—')}</td>
           <td style="font-size:11px">${[m.marque,m.modele].filter(Boolean).join(' / ')||'—'}</td>
-          <td><span class="badge ${st.cls}">${escapeHtml(st.label)}</span></td>
+          <td><span class="badge ${escapeHtml(st.cls)}">${escapeHtml(st.label)}</span></td>
           <td style="display:flex;gap:4px">
             <select class="fbtn" onchange="changeMachineStatus(${m.id},this.value);this.value=''"
               style="font-size:10px;padding:2px 4px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text)">

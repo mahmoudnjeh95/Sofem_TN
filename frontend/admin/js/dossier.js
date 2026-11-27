@@ -11,7 +11,7 @@ async function loadDossier(ofId) {
     $('dos-numero').textContent = dos.of?.numero || '—';
     $('dos-info-summary').innerHTML = `
       <span>Produit: <strong style="color:var(--text)">${escapeHtml(dos.of?.produit_nom || '—')}</strong></span>
-      <span>Qté: <strong style="color:var(--text)">${dos.of?.quantite || 0} ${dos.of?.produit_unite || 'pcs'}</strong></span>
+      <span>Qté: <strong style="color:var(--text)">${dos.of?.quantite || 0} ${escapeHtml(dos.of?.produit_unite || 'pcs')}</strong></span>
       <span>Statut: <strong style="color:var(--accent)">${dos.of?.statut || '—'}</strong></span>
     `;
 
@@ -94,7 +94,7 @@ function renderDossierAchats(das, bcs, brs, fas) {
   $('dos-das-list').innerHTML = das?.length
     ? das.map(da => `<div style="margin-bottom:.3rem">
         <div style="color:var(--accent);font-weight:600">${escapeHtml(da.da_numero)}</div>
-        <div style="color:var(--muted);font-size:8px">${da.description?.slice(0, 30)}</div>
+        <div style="color:var(--muted);font-size:8px">${escapeHtml(da.description?.slice(0, 30))}</div>
       </div>`).join('')
     : '<span style="color:var(--muted)">—</span>';
 
@@ -155,7 +155,7 @@ function renderDossierQualite(qc, nc) {
         return `<div style="background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.5rem;margin-bottom:.5rem">
           <div style="display:flex;align-items:center;gap:.5rem">
             <span style="font-weight:600;color:${gravityColor}">${item.gravite || '—'}</span>
-            <span style="color:var(--text);flex:1">${item.defaut}</span>
+            <span style="color:var(--text);flex:1">${escapeHtml(item.defaut)}</span>
           </div>
           <div style="color:var(--muted);font-size:9px;margin-top:.25rem">${escapeHtml(item.description || '—')}</div>
         </div>`;
@@ -180,9 +180,9 @@ function renderDossierTrace(logs) {
     }[log.action] || 'var(--text)';
 
     return `<tr style="${idx % 2 ? `background:rgba(255,255,255,0.02)` : ''}border-bottom:1px solid var(--border)">
-      <td style="padding:4px 6px;font-weight:600;color:${actionColor}">${log.action}</td>
+      <td style="padding:4px 6px;font-weight:600;color:${actionColor}">${escapeHtml(log.action)}</td>
       <td style="padding:4px 6px;font-size:8px;color:var(--muted)">${log.entity_type}</td>
-      <td style="padding:4px 6px;color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis">${log.entity_reference || '—'}</td>
+      <td style="padding:4px 6px;color:var(--muted);max-width:150px;overflow:hidden;text-overflow:ellipsis">${escapeHtml(log.entity_reference || '—')}</td>
       <td style="padding:4px 6px;color:var(--muted);font-size:8px">${log.user_id || 'Système'}</td>
       <td style="padding:4px 6px;font-size:8px;color:var(--muted)">${timestamp}</td>
     </tr>`;

@@ -134,7 +134,7 @@ function renderMonitorInsights() {
     ? insights.risky.map(r => {
         const severityColor = r.overdue || r.ratio >= 1.4 ? 'var(--red)' : '#f59e0b';
         return `<div style="display:flex;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-bottom:1px dashed var(--border)">
-          <div style="font-size:11px;color:var(--text)"><strong>${escapeHtml(r.numero)}</strong> · ${r.produit || '—'}</div>
+          <div style="font-size:11px;color:var(--text)"><strong>${escapeHtml(r.numero)}</strong> · ${escapeHtml(r.produit || '—')}</div>
           <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${severityColor}">${Math.round(r.ratio * 100)}%</div>
         </div>`;
       }).join('')
@@ -211,7 +211,7 @@ function renderStatusBar() {
            onclick="switchTimelineView('day')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Aujourd'hui</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
-          <span style="font-size:28px;font-weight:bold;color:#3B82F6">${stats.day}</span>
+          <span style="font-size:28px;font-weight:bold;color:#3B82F6">${escapeHtml(stats.day)}</span>
           <span style="font-size:12px;color:var(--muted)">${total > 0 ? Math.round(stats.day/total*100) : 0}%</span>
         </div>
       </div>
@@ -221,7 +221,7 @@ function renderStatusBar() {
            onclick="switchTimelineView('week')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Cette Semaine</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
-          <span style="font-size:28px;font-weight:bold;color:#84CC16">${stats.week}</span>
+          <span style="font-size:28px;font-weight:bold;color:#84CC16">${escapeHtml(stats.week)}</span>
           <span style="font-size:12px;color:var(--muted)">${total > 0 ? Math.round(stats.week/total*100) : 0}%</span>
         </div>
       </div>
@@ -231,7 +231,7 @@ function renderStatusBar() {
            onclick="switchTimelineView('month')">
         <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Ce Mois</div>
         <div style="display:flex;align-items:baseline;gap:.5rem">
-          <span style="font-size:28px;font-weight:bold;color:#A855F7">${stats.month}</span>
+          <span style="font-size:28px;font-weight:bold;color:#A855F7">${escapeHtml(stats.month)}</span>
           <span style="font-size:12px;color:var(--muted)">${total > 0 ? Math.round(stats.month/total*100) : 0}%</span>
         </div>
       </div>
@@ -356,17 +356,17 @@ function renderMonitorTable() {
             const icon = st==='COMPLETED'?'✓':st==='IN_PROGRESS'?'▶':'○';
             const elapsed = st==='IN_PROGRESS' && op.debut ? getElapsed(op.debut) : '';
             const opLabel = op.operateurs_noms
-              ? `<div style="font-size:7px;color:var(--muted);margin-top:1px;max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${op.operateurs_noms}</div>`
+              ? `<div style="font-size:7px;color:var(--muted);margin-top:1px;max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(op.operateurs_noms)}</div>`
               : '';
             const timeLabel = elapsed
-              ? `<div style="font-size:7px;color:var(--accent);font-family:'IBM Plex Mono',monospace" data-debut="${op.debut}" data-op-time="${op.id}">${elapsed}</div>`
+              ? `<div style="font-size:7px;color:var(--accent);font-family:'IBM Plex Mono',monospace" data-debut="${escapeHtml(op.debut)}" data-op-time="${op.id}">${elapsed}</div>`
               : '';
 
             return `<div style="display:flex;flex-direction:column;align-items:center;gap:1px">
               <div style="display:flex;align-items:center;gap:2px;padding:3px 7px;border-radius:5px;
                 background:${bg};border:1px solid ${clr};font-size:10px;
                 ${nxt && !isCompleted?'cursor:pointer':'opacity:' + (isCompleted ? '0.7' : '0.7')};white-space:nowrap;user-select:none"
-                ${nxt && !isCompleted?`onclick="advOperation(${of.id},${op.id},'${st}')" title="${st==='PENDING'?'▶ Démarrer':'✓ Terminer'}"`:''}>
+                ${nxt && !isCompleted?`onclick="advOperation(${of.id},${op.id},'${escapeJs(st)}')" title="${st==='PENDING'?'▶ Démarrer':'✓ Terminer'}"`:''}>
                 <span style="color:${clr}">${icon}</span>
                 <span style="color:var(--text);margin-left:3px">${escapeHtml(op.operation_nom)}</span>
               </div>
@@ -393,7 +393,7 @@ function renderMonitorTable() {
       <td>
         ${inprog && !isCompleted
           ? `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--red)">▶ ${escapeHtml(inprog.operation_nom)}</div>
-             ${inprog.debut?`<div style="font-size:9px;color:var(--muted);margin-top:2px" data-debut="${inprog.debut}" data-op-time="${inprog.id}">${getElapsed(inprog.debut)}</div>`:''}`
+             ${inprog.debut?`<div style="font-size:9px;color:var(--muted);margin-top:2px" data-debut="${escapeHtml(inprog.debut)}" data-op-time="${inprog.id}">${getElapsed(inprog.debut)}</div>`:''}`
           : done === total && total > 0 && !isCompleted
             ? '<span style="color:var(--green);font-size:11px">✓ Toutes terminées</span>'
             : isCompleted

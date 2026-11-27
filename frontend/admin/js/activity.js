@@ -50,7 +50,7 @@ function showActivityDetails(log) {
     <div class="modal-backdrop" onclick="if(event.target === this) closeModal('m-activity-detail')">
       <div class="modal" style="max-width:600px">
         <div class="modal-header">
-          <h3>${log.action} — ${log.entity_type} #${log.entity_id}</h3>
+          <h3>${escapeHtml(log.action)} — ${log.entity_type} #${log.entity_id}</h3>
           <button onclick="closeModal('m-activity-detail')" style="background:transparent;border:none;font-size:20px;cursor:pointer">×</button>
         </div>
         <div class="modal-body" style="max-height:400px;overflow-y:auto">
@@ -65,7 +65,7 @@ function showActivityDetails(log) {
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Email</td>
-              <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:9px">${log.user_email || '—'}</td>
+              <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:9px">${escapeHtml(log.user_email || '—')}</td>
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Rôle</td>
@@ -73,7 +73,7 @@ function showActivityDetails(log) {
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Action</td>
-              <td style="padding:6px">${log.action}</td>
+              <td style="padding:6px">${escapeHtml(log.action)}</td>
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Entity Type</td>
@@ -89,19 +89,19 @@ function showActivityDetails(log) {
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Module</td>
-              <td style="padding:6px">${log.application_module || '—'}</td>
+              <td style="padding:6px">${escapeHtml(log.application_module || '—')}</td>
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">IP Address</td>
-              <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:9px">${log.ip_address || '—'}</td>
+              <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-size:9px">${escapeHtml(log.ip_address || '—')}</td>
             </tr>
             ${log.detail ? `<tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Détail</td>
-              <td style="padding:6px">${log.detail}</td>
+              <td style="padding:6px">${escapeHtml(log.detail)}</td>
             </tr>` : ''}
             ${log.reason ? `<tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Raison</td>
-              <td style="padding:6px">${log.reason}</td>
+              <td style="padding:6px">${escapeHtml(log.reason)}</td>
             </tr>` : ''}
             ${log.old_value ? `<tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted);vertical-align:top">Ancienne Valeur</td>
@@ -166,7 +166,7 @@ async function loadActivity() {
       return `<tr style="cursor:pointer;transition:background .2s" onclick="showActivityDetails(${escapeHtml(JSON.stringify(l))})" onmouseover="this.style.background='var(--bg-alt)'" onmouseout="this.style.background=''">
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);padding:6px">${ts}</td>
         <td style="padding:6px"><span style="font-size:14px;color:${color}">${icon}</span>
-          <span class="badge" style="font-size:7px;background:${color}20;color:${color};margin-left:4px;padding:2px 4px">${l.action}</span></td>
+          <span class="badge" style="font-size:7px;background:${color}20;color:${color};margin-left:4px;padding:2px 4px">${escapeHtml(l.action)}</span></td>
         <td style="font-size:10px;font-weight:500;padding:6px">${user}</td>
         <td style="padding:6px"><span class="badge b-draft" style="font-size:8px;padding:2px 4px">${l.entity_type||'—'}</span></td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:6px">${escapeHtml(l.entity_numero||'—')}</td>

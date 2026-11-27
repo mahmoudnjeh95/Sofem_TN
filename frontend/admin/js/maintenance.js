@@ -27,11 +27,11 @@ function _initMaintenanceDT() {
       },
       {
         key: '_tech', label: 'Technicien',
-        render: o => `<span style="font-size:11px">${o.technicien_prenom ? o.technicien_prenom + ' ' + (o.technicien_nom || '') : '—'}</span>`
+        render: o => `<span style="font-size:11px">${escapeHtml(o.technicien_prenom ? o.technicien_prenom + ' ' + (o.technicien_nom || '') : '—')}</span>`
       },
       {
         key: 'date_planifiee', label: 'Date', sortable: true, width: '110px',
-        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${o.date_planifiee || '—'}</span>`
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(o.date_planifiee || '—')}</span>`
       },
       {
         key: 'priorite', label: 'Priorité', sortable: true, width: '90px',
@@ -142,9 +142,9 @@ async function loadMaintenance(queryString = ''){
     if (statsValid) {
       $('maintenance-kpis').innerHTML=`
         <div class="kpi-card"><div class="kpi-lbl">Total OMs</div><div class="kpi-val">${statsValid.total}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${statsValid.en_cours}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${statsValid.planifies}</div></div>
-        <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${statsValid.urgences}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">En Cours</div><div class="kpi-val" style="color:var(--accent)">${escapeHtml(statsValid.en_cours)}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Planifiés</div><div class="kpi-val">${escapeHtml(statsValid.planifies)}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Urgences</div><div class="kpi-val" style="color:var(--red)">${escapeHtml(statsValid.urgences)}</div></div>
         <div class="kpi-card"><div class="kpi-lbl">Coût Total (TND)</div><div class="kpi-val">${Number(statsValid.cout_total || 0).toFixed(3)}</div></div>
       `;
     } else {

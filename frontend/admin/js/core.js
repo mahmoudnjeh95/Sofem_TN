@@ -146,7 +146,15 @@ function _getToastContainer() {
 function toast(msg, type = 'ok', duration = 3500) {
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
-  t.innerHTML = `<span class="toast-msg">${msg}</span><span class="toast-x" onclick="this.closest('.toast').remove()">✕</span>`;
+  // msg is rendered as TEXT: callers pass server error messages that can echo user input.
+  const m = document.createElement('span');
+  m.className = 'toast-msg';
+  m.textContent = String(msg ?? '');
+  const x = document.createElement('span');
+  x.className = 'toast-x';
+  x.textContent = '✕';
+  x.addEventListener('click', () => t.remove());
+  t.append(m, x);
   _getToastContainer().appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, duration);

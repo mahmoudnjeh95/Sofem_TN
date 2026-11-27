@@ -197,7 +197,7 @@ function renderBCTable(bcs) {
           return `<div style="padding:.8rem 1.25rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
             <div style="flex:1;min-width:300px">
               <div style="font-size:11px;font-weight:500">${escHtml(b.bc_numero||b.numero||'BC-?')} · ${escHtml(b.fournisseur)}</div>
-              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${b.montant_ht||0} TND HT · ${b.montant_ttc||0} TND TTC ${b.da_numero ? '· DA: ' + b.da_numero : ''}</div>
+              <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-top:4px">${b.montant_ht||0} TND HT · ${b.montant_ttc||0} TND TTC ${escapeHtml(b.da_numero ? '· DA: ' + b.da_numero : '')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <span class="badge ${badge}">${b.statut}</span>

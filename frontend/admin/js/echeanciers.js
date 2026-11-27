@@ -80,10 +80,10 @@ function echAddLigne(l) {
   tr.className = 'ech-ligne-row';
   tr.innerHTML = `
     <td style="padding:3px;color:var(--muted)" class="ech-l-rang"></td>
-    <td style="padding:3px"><input type="date" class="ech-l-date" value="${(l.date_echeance || '').slice(0, 10)}" style="${inp}"></td>
+    <td style="padding:3px"><input type="date" class="ech-l-date" value="${escapeHtml((l.date_echeance || '').slice(0, 10))}" style="${inp}"></td>
     <td style="padding:3px"><input type="number" class="ech-l-montant" min="0" step="0.001" value="${(+l.montant || 0).toFixed(3)}" oninput="echRefreshTotals()" style="${inp};text-align:right"></td>
     <td style="padding:3px"><select class="ech-l-inst" onchange="echRefreshTotals()" style="${inp}">
-      ${_ECH_INSTRUMENTS.map(m => `<option value="${m[0]}" ${m[0] === (l.instrument || 'TRAITE') ? 'selected' : ''}>${m[1]}</option>`).join('')}
+      ${_ECH_INSTRUMENTS.map(m => `<option value="${m[0]}" ${escapeHtml(m[0] === (l.instrument || 'TRAITE') ? 'selected' : '')}>${m[1]}</option>`).join('')}
     </select></td>
     <td style="padding:3px"><input class="ech-l-ref" placeholder="N° traite/chèque" value="${escapeHtml(l.reference || '')}" style="${inp}"></td>
     <td style="padding:3px"><input class="ech-l-banque" placeholder="Banque" value="${escapeHtml(l.banque || '')}" style="${inp}"></td>
@@ -203,10 +203,10 @@ async function echViewPlan(planId, btn) {
         const stc = l.statut === 'ENCAISSE' ? 'var(--green)' : l.statut === 'ANNULE' ? 'var(--muted)' : late ? 'var(--red)' : 'var(--accent)';
         const lbl = { PLACE: 'À encaisser', PLANIFIE: 'Planifiée', ENCAISSE: 'Encaissée', ANNULE: 'Annulée' }[l.statut] || l.statut;
         return `<tr style="border-top:1px solid var(--border)">
-          <td style="padding:4px">${l.rang}</td>
-          <td style="padding:4px">${(l.date_echeance || '').slice(0, 10)}</td>
+          <td style="padding:4px">${escapeHtml(l.rang)}</td>
+          <td style="padding:4px">${escapeHtml((l.date_echeance || '').slice(0, 10))}</td>
           <td style="padding:4px;text-align:right">${_echMoney(l.montant)}</td>
-          <td style="padding:4px">${l.instrument}</td>
+          <td style="padding:4px">${escapeHtml(l.instrument)}</td>
           <td style="padding:4px;font-family:'IBM Plex Mono',monospace">${escapeHtml(l.reference || '—')}</td>
           <td style="padding:4px;color:${stc}">${lbl}${late ? ' (retard)' : ''}</td>
           <td style="padding:4px;text-align:right">${pending

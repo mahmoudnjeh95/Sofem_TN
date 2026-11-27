@@ -94,9 +94,9 @@ function facRow(f) {
     && echDate && echDate < new Date().toISOString().slice(0, 10);
   return `<tr style="border-bottom:1px solid var(--border)">
     <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(f.numero)}</td>
-    <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
+    <td style="padding:8px">${escapeHtml((f.date_facture || '').slice(0, 10))}</td>
     <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
-    <td style="padding:8px">${f.client_name || '—'}</td>
+    <td style="padding:8px">${escapeHtml(f.client_name || '—')}</td>
     <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'OUVERTURE' ? "Solde d'ouverture" : (f.source === 'BL' ? escapeHtml(f.bl_numeros || '—') : escapeHtml(f.of_numero || '—'))}${f.commande_numero ? `<br><span style="color:var(--blue)">${escapeHtml(f.commande_numero)}</span>` : ''}</td>
     <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
     <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>

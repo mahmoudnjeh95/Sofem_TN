@@ -14,7 +14,7 @@ function _renderCharBlock(c) {
   const vals = (c.values || []).map(v => `<tr style="border-top:1px solid var(--border)">
     <td style="padding:4px 8px;font-family:'IBM Plex Mono',monospace">${v.value}</td>
     <td style="padding:4px 8px">${escapeHtml(v.label || '')}</td>
-    <td style="padding:4px 8px;text-align:right">${v.price_delta > 0 ? '+' : ''}${_vMoney(v.price_delta)}</td>
+    <td style="padding:4px 8px;text-align:right">${escapeHtml(v.price_delta > 0 ? '+' : '')}${_vMoney(v.price_delta)}</td>
     <td style="padding:4px 8px">${v.materiau_id ? 'M#' + v.materiau_id + ' ×' + _vMoney(v.materiau_qty) : '—'}</td>
     <td style="padding:4px 8px;text-align:right"><button class="oc-act red" onclick="deleteValue(${v.id})">🗑</button></td>
   </tr>`).join('') || '<tr><td colspan="5" style="padding:6px;color:var(--muted);font-size:11px">Aucune valeur</td></tr>';
@@ -47,10 +47,10 @@ function _renderConfiguratorBlock(chars, pid) {
         const vals = c.values || [];
         const opts = vals.length
           ? (c.required ? '' : '<option value="">—</option>') +
-            vals.map(v => `<option value="${v.value}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${_vMoney(v.price_delta)})` : ''}</option>`).join('')
+            vals.map(v => `<option value="${v.value}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${escapeHtml(v.price_delta > 0 ? '+' : '')}${_vMoney(v.price_delta)})` : ''}</option>`).join('')
           : '<option value="">— aucune valeur (ajoutez-en) —</option>';
         return `<div class="fg" style="margin:0;position:relative;z-index:10"><label>${escapeHtml(c.label || c.code)}</label>
-        <select class="var-sel" data-code="${escapeHtml(c.code)}" data-pid="${pid}" data-required="${c.required ? 1 : 0}" data-novals="${vals.length ? 0 : 1}"
+        <select class="var-sel" data-code="${escapeHtml(c.code)}" data-pid="${pid}" data-required="${escapeHtml(c.required ? 1 : 0)}" data-novals="${vals.length ? 0 : 1}"
           style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%;position:relative;z-index:20">
           ${opts}
         </select></div>`;
@@ -213,7 +213,7 @@ async function configureVariantFor(pid) {
     const bom = (r.bom_extra || []).map(b => `M#${b.materiau_id}×${_vMoney(b.quantity)}`).join(', ') || '—';
     const px = r.pricing ? ` · <b style="color:var(--green)">PU net ${_vMoney(r.pricing.unit_price)}</b>` : '';
     const resultEl = document.getElementById(`var-result-${pid}`);
-    if (resultEl) resultEl.innerHTML = `<span style="font-family:'IBM Plex Mono',monospace">${r.variant_key || '(vide)'}</span> · Δ ${_vMoney(r.price_delta)} · BOM extra: ${bom}${px}`;
+    if (resultEl) resultEl.innerHTML = `<span style="font-family:'IBM Plex Mono',monospace">${escapeHtml(r.variant_key || '(vide)')}</span> · Δ ${_vMoney(r.price_delta)} · BOM extra: ${bom}${px}`;
   } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 

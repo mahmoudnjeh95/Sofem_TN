@@ -143,18 +143,18 @@ function showActivityDetails(log, event) {
         <div style="background:var(--bg3);border-radius:6px;padding:8px">
           <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">UTILISATEUR</div>
           <div style="font-size:11px;font-weight:700">${escapeHtml(log.user_nom || '—')}</div>
-          <div style="font-size:9px;color:var(--muted)">${log.user_role || ''} ${log.user_email ? '· ' + log.user_email : ''}</div>
+          <div style="font-size:9px;color:var(--muted)">${log.user_role || ''} ${escapeHtml(log.user_email ? '· ' + log.user_email : '')}</div>
         </div>
         <div style="background:var(--bg3);border-radius:6px;padding:8px">
           <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">DOCUMENT</div>
           <div style="font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)">${escapeHtml(log.entity_numero || ('ID: ' + (log.entity_id || '—')))}</div>
-          <div style="font-size:9px;color:var(--muted)">${_entityBadge(log.entity_type)} · ${log.application_module || '—'}</div>
+          <div style="font-size:9px;color:var(--muted)">${_entityBadge(log.entity_type)} · ${escapeHtml(log.application_module || '—')}</div>
         </div>
       </div>
       ${log.detail || log.reason || log.ip_address ? `<div style="padding:0 14px 10px;display:flex;flex-direction:column;gap:4px">
-        ${log.detail     ? `<div style="font-size:10px;color:var(--text)">${log.detail}</div>` : ''}
-        ${log.reason     ? `<div style="font-size:10px;color:#F59E0B;display:flex;gap:5px"><span>💬</span><em>${log.reason}</em></div>` : ''}
-        ${log.ip_address ? `<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">🌐 ${log.ip_address}</div>` : ''}
+        ${log.detail     ? `<div style="font-size:10px;color:var(--text)">${escapeHtml(log.detail)}</div>` : ''}
+        ${log.reason     ? `<div style="font-size:10px;color:#F59E0B;display:flex;gap:5px"><span>💬</span><em>${escapeHtml(log.reason)}</em></div>` : ''}
+        ${log.ip_address ? `<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">🌐 ${escapeHtml(log.ip_address)}</div>` : ''}
       </div>` : ''}
       ${diff ? `<div style="padding:0 14px 12px">
         <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:1px;margin-bottom:6px">CHANGEMENTS</div>
@@ -228,8 +228,8 @@ async function openEntityTrail(entityType, entityId, entityNumero) {
               <span style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${_fmtTs(log.created_at, true)}</span>
             </div>
             <div style="font-size:9px;color:var(--muted);margin-bottom:3px">👤 ${escapeHtml(log.user_nom || '—')} · ${log.user_role || '—'}</div>
-            ${log.detail ? `<div style="font-size:9px;color:var(--text);margin-bottom:3px">${log.detail}</div>` : ''}
-            ${log.reason ? `<div style="font-size:9px;color:#F59E0B;font-style:italic;margin-bottom:3px">💬 ${log.reason}</div>` : ''}
+            ${log.detail ? `<div style="font-size:9px;color:var(--text);margin-bottom:3px">${escapeHtml(log.detail)}</div>` : ''}
+            ${log.reason ? `<div style="font-size:9px;color:#F59E0B;font-style:italic;margin-bottom:3px">💬 ${escapeHtml(log.reason)}</div>` : ''}
             ${diff ? `<div style="margin-top:5px;border:1px solid var(--border);border-radius:4px;overflow:hidden">${diff}</div>` : ''}
           </div>
         </div>`;
@@ -258,22 +258,22 @@ function _renderActivityKPIs(stats) {
     </div>
     <div class="kpi g">
       <div class="kpi-lbl">Créations</div>
-      <div class="kpi-val">${t.creates || 0}</div>
+      <div class="kpi-val">${escapeHtml(t.creates || 0)}</div>
       <div class="kpi-det">Documents créés</div>
     </div>
     <div class="kpi">
       <div class="kpi-lbl">Modifications</div>
-      <div class="kpi-val">${t.updates || 0}</div>
+      <div class="kpi-val">${escapeHtml(t.updates || 0)}</div>
       <div class="kpi-det">Mises à jour</div>
     </div>
-    <div class="kpi${(t.deletes || 0) > 3 ? '' : ' g'}">
+    <div class="kpi${escapeHtml((t.deletes || 0) > 3 ? '' : ' g')}">
       <div class="kpi-lbl">Suppressions</div>
-      <div class="kpi-val" style="${(t.deletes || 0) > 3 ? 'color:var(--red)' : ''}">${t.deletes || 0}</div>
+      <div class="kpi-val" style="${(t.deletes || 0) > 3 ? 'color:var(--red)' : ''}">${escapeHtml(t.deletes || 0)}</div>
       <div class="kpi-det">Aujourd'hui</div>
     </div>
     <div class="kpi">
       <div class="kpi-lbl">Connexions</div>
-      <div class="kpi-val">${t.logins || 0}</div>
+      <div class="kpi-val">${escapeHtml(t.logins || 0)}</div>
       <div class="kpi-det">Sessions aujourd'hui</div>
     </div>
     <div class="kpi${anom > 0 ? '' : ' g'}">
@@ -458,7 +458,7 @@ function _renderActivityFilters() {
         style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
         onchange="_activityFilters.action=this.value||null;_activityPage=1;_refreshActivity()">
         <option value="">Action</option>
-        ${actions.map(a => { const s = ACTION_STYLES[a]||{}; return `<option value="${a}"${f.action===a?' selected':''}>${escapeHtml(s.label||a)}</option>`; }).join('')}
+        ${actions.map(a => { const s = ACTION_STYLES[a]||{}; return `<option value="${a}"${escapeHtml(f.action===a?' selected':'')}>${escapeHtml(s.label||a)}</option>`; }).join('')}
       </select>
       <select title="Utilisateur"
         style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"

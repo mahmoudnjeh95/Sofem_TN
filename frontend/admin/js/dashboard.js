@@ -350,7 +350,7 @@ function renderDashPipeline() {
     const cls = st === 'COMPLETED' ? 'done' : st === 'IN_PROGRESS' ? 'active' : 'pending';
     const val = st === 'COMPLETED' ? '✓' : st === 'IN_PROGRESS' ? '▶' : '○';
     const opNom = op.operateurs_noms
-      ? `<div style="font-size:8px;color:var(--muted);margin-top:2px;text-align:center;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${op.operateurs_noms}</div>`
+      ? `<div style="font-size:8px;color:var(--muted);margin-top:2px;text-align:center;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(op.operateurs_noms)}</div>`
       : '';
     return `<div class="stage" style="align-items:center">
       <div class="sb ${cls}" title="${st}">${val}</div>

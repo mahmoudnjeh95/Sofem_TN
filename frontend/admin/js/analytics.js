@@ -235,7 +235,7 @@ async function loadAnalyticsProduction() {
             <td>${escapeHtml(r.produit_nom)}</td>
             <td style="color:var(--muted)">${escapeHtml(r.client_nom||'—')}</td>
             <td><span class="badge b-inprogress">${r.statut}</span></td>
-            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--red)">+${r.jours_retard}j</span></td>
+            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--red)">+${escapeHtml(r.jours_retard)}j</span></td>
           </tr>`).join('');
     }
 
@@ -298,7 +298,7 @@ async function loadAnalyticsProduction() {
       $('anp-variants').innerHTML = vs.length
         ? vs.map(v => `<tr>
             <td style="font-weight:500">${escapeHtml(v.produit_nom || '—')} <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(v.produit_code || '')}</span></td>
-            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${v.variant_key || '—'}</td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${escapeHtml(v.variant_key || '—')}</td>
             <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${v.nb_ofs}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(v.qte_totale)}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:${parseFloat(v.delta_moyen) >= 0 ? 'var(--muted)' : 'var(--red)'}">${parseFloat(v.delta_moyen) >= 0 ? '+' : ''}${fmt3(v.delta_moyen)}</td>
@@ -510,8 +510,8 @@ async function loadAnalyticsAchats() {
           const netColor = net >= 0 ? 'var(--green)' : 'var(--red)';
           return `<div class="report-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;gap:.75rem;flex-wrap:wrap">
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${row.period_label}</div>
-              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${row.mouvements} mouv. · ${row.materiaux} mat.</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text);font-weight:600">${escapeHtml(row.period_label)}</div>
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${escapeHtml(row.mouvements)} mouv. · ${escapeHtml(row.materiaux)} mat.</div>
             </div>
             <div style="display:grid;gap:.5rem">
               <div style="display:grid;grid-template-columns:70px 1fr 70px;gap:.5rem;align-items:center">
@@ -604,7 +604,7 @@ async function loadAnalyticsAchats() {
           const val = parseFloat(r.montant||0);
           const pct = Math.max(Math.round(val/maxD*100), 2);
           return `<div style="display:grid;grid-template-columns:60px 1fr 100px;gap:.5rem;align-items:center;margin-bottom:.35rem">
-            <span style="font-size:10px;color:var(--muted)">${r.mois}</span>
+            <span style="font-size:10px;color:var(--muted)">${escapeHtml(r.mois)}</span>
             <div class="bar-w"><div class="bar-f ok" style="width:${pct}%"></div></div>
             <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent);text-align:right">${fmtTND(val)} TND</span>
           </div>`;
@@ -671,9 +671,9 @@ async function loadAnalyticsOperateurs() {
             </div></td>
             <td><span class="badge ${roleCls[o.role]||'b-draft'}">${roleLabels[o.role]||'Opérateur'}</span></td>
             <td><span class="badge b-draft">${escapeHtml(o.specialite||'—')}</span></td>
-            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--green)">${o.ops_terminees}</span></td>
+            <td><span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--green)">${escapeHtml(o.ops_terminees)}</span></td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${durStr}</td>
-            <td style="font-family:'IBM Plex Mono',monospace">${o.ofs_impliques}</td>
+            <td style="font-family:'IBM Plex Mono',monospace">${escapeHtml(o.ofs_impliques)}</td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${taux}</td>
           </tr>`;
         }).join('');
@@ -879,13 +879,13 @@ async function loadAnalyticsQualite() {
             <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(nc.produit_nom || '—')}</td>
             <td style="font-size:10px">${escapeHtml(nc.type_defaut || '—')}</td>
             <td>${gravBadge(nc.gravite)}</td>
-            <td style="color:var(--muted);font-size:10px">${nc.resp_prenom ? nc.resp_prenom + ' ' + nc.resp_nom : '—'}</td>
+            <td style="color:var(--muted);font-size:10px">${escapeHtml(nc.resp_prenom ? nc.resp_prenom + ' ' + nc.resp_nom : '—')}</td>
             <td>
               ${slaIcon}
               <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${ageColor};font-weight:600">${age}j</span>
               <span style="font-size:8px;color:var(--muted)">/ ${sla}j</span>
             </td>
-            <td style="color:var(--muted);font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nc.action_corrective || '—'}</td>
+            <td style="color:var(--muted);font-size:10px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(nc.action_corrective || '—')}</td>
           </tr>`;
         }).join('');
       }
@@ -1295,7 +1295,7 @@ async function loadAnalyticsCashflow() {
       <td style="font-size:10px">${f.date ? new Date(f.date).toLocaleDateString('fr-FR') : '—'}</td>
       <td>${f.type === 'SORTIE' ? '<span class="badge b-urgent">↓ SORTIE</span>' : '<span class="badge b-completed">↑ ENTRÉE</span>'}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(f.numero || '—')}</td>
-      <td style="font-size:11px">${f.tiers || '—'}</td>
+      <td style="font-size:11px">${escapeHtml(f.tiers || '—')}</td>
       <td style="font-family:'IBM Plex Mono',monospace;font-weight:600;color:${f.type==='SORTIE'?'var(--red)':'var(--green)'}">
         ${f.type==='SORTIE'?'−':'+'}${parseFloat(f.montant||0).toFixed(3)}
       </td>
@@ -1349,9 +1349,9 @@ async function loadAnalyticsOEE() {
           </div>
         </td>
         <td style="font-family:'IBM Plex Mono',monospace;color:${OEE_COLOR(dispo)}">${dispo.toFixed(1)}%</td>
-        <td style="font-family:'IBM Plex Mono',monospace;color:${parseInt(r.pannes||0)>5?'var(--red)':'var(--muted)'}">${r.pannes || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${parseInt(r.pannes||0)>5?'var(--red)':'var(--muted)'}">${escapeHtml(r.pannes || 0)}</td>
         <td style="font-family:'IBM Plex Mono',monospace">${r.nb_maintenances || 0}</td>
-        <td style="font-family:'IBM Plex Mono',monospace">${r.ops_completes || 0}</td>
+        <td style="font-family:'IBM Plex Mono',monospace">${escapeHtml(r.ops_completes || 0)}</td>
       </tr>`;
     }).join('')}</tbody></table>`;
   } catch(e) {
@@ -1522,9 +1522,9 @@ async function loadAnalyticsAlerts() {
     // KPI strip
     if (kpisEl) {
       kpisEl.innerHTML =
-        `<div class="kpi ${d.critique > 0 ? '' : 'g'}"><div class="kpi-lbl">Critiques</div><div class="kpi-val" style="color:var(--red)">${d.critique}</div><div class="kpi-det">Action immédiate</div></div>` +
-        `<div class="kpi ${d.attention > 0 ? 'a' : 'g'}"><div class="kpi-lbl">Attention</div><div class="kpi-val" style="color:#F59E0B">${d.attention}</div><div class="kpi-det">À surveiller</div></div>` +
-        `<div class="kpi b"><div class="kpi-lbl">Info</div><div class="kpi-val">${d.info || 0}</div><div class="kpi-det">Informatif</div></div>` +
+        `<div class="kpi ${escapeHtml(d.critique > 0 ? '' : 'g')}"><div class="kpi-lbl">Critiques</div><div class="kpi-val" style="color:var(--red)">${escapeHtml(d.critique)}</div><div class="kpi-det">Action immédiate</div></div>` +
+        `<div class="kpi ${escapeHtml(d.attention > 0 ? 'a' : 'g')}"><div class="kpi-lbl">Attention</div><div class="kpi-val" style="color:#F59E0B">${escapeHtml(d.attention)}</div><div class="kpi-det">À surveiller</div></div>` +
+        `<div class="kpi b"><div class="kpi-lbl">Info</div><div class="kpi-val">${escapeHtml(d.info || 0)}</div><div class="kpi-det">Informatif</div></div>` +
         `<div class="kpi ${d.total === 0 ? 'g' : ''}"><div class="kpi-lbl">Total alertes</div><div class="kpi-val">${d.total}</div><div class="kpi-det">Tous modules</div></div>`;
     }
 
@@ -1541,11 +1541,11 @@ async function loadAnalyticsAlerts() {
           <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:3px;flex-wrap:wrap">
             <span>${icon}</span>
             <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:${color};font-weight:700;background:${color}22;padding:1px 6px;border-radius:3px">${a.level}</span>
-            <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${a.category}</span>
+            <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${escapeHtml(a.category)}</span>
             <button class="btn btn-ghost" style="margin-left:auto;font-size:9px;padding:2px 8px;color:var(--accent)"
-              onclick="navigate('${a.action_link}')">${a.action} →</button>
+              onclick="navigate('${a.action_link}')">${escapeHtml(a.action)} →</button>
           </div>
-          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">${a.title}</div>
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">${escapeHtml(a.title)}</div>
           <div style="font-size:10px;color:var(--muted)">${a.message}</div>
         </div>`;
       }).join('');
@@ -1735,7 +1735,7 @@ async function openTracePanel(entityType, entityId, entityNumero) {
             ${l.statut ? `<span>Statut: <strong style="color:var(--text)">${l.statut}</strong></span>` : ''}
             ${l.date   ? `<span>${new Date(l.date).toLocaleDateString('fr-FR')}</span>` : ''}
             ${l.montant ? `<span style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${parseFloat(l.montant).toFixed(3)} DT</span>` : ''}
-            ${l.tiers  ? `<span>${l.tiers}</span>` : ''}
+            ${l.tiers  ? `<span>${escapeHtml(l.tiers)}</span>` : ''}
           </div>
           ${l.description ? `<div style="font-size:10px;color:var(--muted);margin-top:.3rem;font-style:italic">${escapeHtml(l.description)}</div>` : ''}
         </div>`;

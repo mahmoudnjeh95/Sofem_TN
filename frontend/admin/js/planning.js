@@ -96,7 +96,7 @@ function _populatePlanSelects() {
   sel('pl-machine',
     '<option value="">— Aucune —</option>' +
     _planMachines.filter(m => m.statut === 'OPERATIONNELLE')
-      .map(m => `<option value="${m.id}">${escapeHtml(m.nom)}${m.atelier?' · '+m.atelier:''}</option>`).join(''));
+      .map(m => `<option value="${m.id}">${escapeHtml(m.nom)}${escapeHtml(m.atelier?' · '+m.atelier:'')}</option>`).join(''));
 
   sel('pl-op',
     '<option value="">— Aucun —</option>' +
@@ -454,7 +454,7 @@ function _renderPlanTable() {
                   ${ovd?`<div style="font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace">EN RETARD</div>`:''}
                 </td>
                 <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${escapeHtml(s.machine_nom||'—')}</td>
-                <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${s.operateur_prenom?s.operateur_prenom+' '+s.operateur_nom:'—'}</td>
+                <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${escapeHtml(s.operateur_prenom?s.operateur_prenom+' '+s.operateur_nom:'—')}</td>
                 <td style="padding:.35rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:${ovd?'var(--red)':'var(--muted)'};white-space:nowrap">
                   ${String(s.date_debut||'').slice(0,16).replace('T',' ')}
                 </td>
@@ -471,7 +471,7 @@ function _renderPlanTable() {
                 </td>
                 <td style="padding:.35rem .6rem">
                   <div style="display:flex;gap:3px;justify-content:flex-end">
-                    ${sc.next ? `<button class="fbtn" style="font-size:8px;padding:1px 6px;color:${PLAN_STATUS[sc.next].color}"
+                    ${sc.next ? `<button class="fbtn" style="font-size:8px;padding:1px 6px;color:${escapeHtml(PLAN_STATUS[sc.next].color)}"
                         onclick="planAdvanceStatus(${s.id},'${sc.next}')"
                         title="${escapeHtml(PLAN_STATUS[sc.next].label)}">&#9654;</button>` : ''}
                     <button class="fbtn" style="font-size:8px;padding:1px 6px" onclick="planEditSlot(${s.id})" title="Modifier">&#9998;</button>
@@ -706,22 +706,22 @@ function renderOFCards(ofs) {
     const pSafe    = escapeJs(o.produit_nom||'');
     const prio     = PRIO_LABEL[o.priorite] || o.priorite || '—';
     const qte      = o.quantite || '—';
-    return `<div onclick="selectOF(${o.id},'${escapeJs(o.numero)}','${pSafe}','${cSafe}','${label}','${qte}','${deadline}','${prio}')"
+    return `<div onclick="selectOF(${o.id},'${escapeJs(o.numero)}','${pSafe}','${cSafe}','${escapeJs(label)}','${escapeJs(qte)}','${escapeJs(deadline)}','${escapeJs(prio)}')"
       style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;cursor:pointer;transition:border-color .15s,transform .1s;position:relative;overflow:hidden"
       onmouseenter="this.style.borderColor='${color}';this.style.transform='translateY(-1px)'"
       onmouseleave="this.style.borderColor='var(--border)';this.style.transform=''">
       <div style="position:absolute;top:0;left:0;width:3px;height:100%;background:${color};border-radius:8px 0 0 8px"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem;padding-left:.25rem">
         <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;color:${color}">${escapeHtml(o.numero)}</span>
-        <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:${color}22;color:${color};border:1px solid ${color}44;border-radius:4px;padding:1px 6px">${label}</span>
+        <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:${color}22;color:${color};border:1px solid ${color}44;border-radius:4px;padding:1px 6px">${escapeHtml(label)}</span>
       </div>
       <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:.25rem;padding-left:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(o.produit_nom||'—')}</div>
       <div style="display:flex;gap:.75rem;flex-wrap:wrap;padding-left:.25rem;margin-top:.4rem">
         ${o.client_nom?`<span style="font-size:10px;color:var(--muted)">👤 ${escapeHtml(o.client_nom)}</span>`:''}
-        <span style="font-size:10px;color:var(--muted)">📦 Qté: <b>${qte}</b></span>
-        <span style="font-size:10px;color:var(--muted)">📅 ${deadline}</span>
+        <span style="font-size:10px;color:var(--muted)">📦 Qté: <b>${escapeHtml(qte)}</b></span>
+        <span style="font-size:10px;color:var(--muted)">📅 ${escapeHtml(deadline)}</span>
         ${o.atelier?`<span style="font-size:10px;color:var(--muted)">🏭 ${escapeHtml(o.atelier)}</span>`:''}
-        <span style="font-size:10px;color:var(--muted)">⚡ ${prio}</span>
+        <span style="font-size:10px;color:var(--muted)">⚡ ${escapeHtml(prio)}</span>
       </div>
       ${progress !== null ? `<div style="margin-top:.6rem;padding-left:.25rem">
         <div style="background:var(--border);border-radius:4px;height:4px;overflow:hidden">

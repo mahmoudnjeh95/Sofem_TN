@@ -98,7 +98,7 @@ async function cfOpenAvoir(factureId) {
     body = `<div style="font-size:10px;color:var(--muted);margin-bottom:6px">Facture sans lignes (OF ou solde d'ouverture) : avoir sur un montant.</div>
       <div class="row2">
         <div class="fg"><label>Montant HT à créditer *</label><input type="number" id="cf-av-ht" min="0" step="0.001" oninput="cfAvoirTotal()"></div>
-        <div class="fg"><label>TVA %</label><input type="number" id="cf-av-tva" min="0" step="0.001" value="${f.source === 'OUVERTURE' ? 0 : (+f.taux_tva || 0)}" oninput="cfAvoirTotal()"></div>
+        <div class="fg"><label>TVA %</label><input type="number" id="cf-av-tva" min="0" step="0.001" value="${escapeHtml(f.source === 'OUVERTURE' ? 0 : (+f.taux_tva || 0))}" oninput="cfAvoirTotal()"></div>
       </div>`;
   }
   $('cf-av-body').innerHTML = body + `
@@ -205,7 +205,7 @@ async function cfLoadPanel() {
   if (!box) return;
   const tabs = [['avoirs', 'Avoirs'], ['retenues', 'Retenues à la source'], ['remb', 'Remboursements'], ['abandons', 'Abandons']];
   const head = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${tabs.map(([k, l]) =>
-    `<button class="btn ${_cf.tab === k ? '' : 'btn-ghost'}" style="font-size:10px;padding:4px 10px" onclick="cfSetTab('${k}')">${l}</button>`).join('')}</div>`;
+    `<button class="btn ${escapeHtml(_cf.tab === k ? '' : 'btn-ghost')}" style="font-size:10px;padding:4px 10px" onclick="cfSetTab('${k}')">${l}</button>`).join('')}</div>`;
   const TH = (x = '') => `style="padding:6px;text-align:left;color:var(--muted);font-size:9px;${x}"`;
   const TD = (x = '') => `style="padding:6px;${x}"`;
   try {
@@ -219,17 +219,17 @@ async function cfLoadPanel() {
         <th ${TH(`text-align:right`)}>TTC</th><th ${TH(`text-align:right`)}>AFFECTÉ</th><th ${TH(`text-align:right`)}>REMBOURSÉ</th>
         <th ${TH(`text-align:right`)}>CRÉDIT DISPO</th><th ${TH()}>STATUT</th><th ${TH()}></th></tr></thead><tbody>${rows.map(a => `
         <tr style="border-bottom:1px solid var(--border);${a.statut === 'ANNULE' ? 'opacity:.5' : ''}">
-          <td ${TD()}><b style="font-family:'IBM Plex Mono',monospace">${escapeHtml(a.numero)}</b></td><td ${TD()}>${(a.date_avoir || '').slice(0, 10)}</td>
+          <td ${TD()}><b style="font-family:'IBM Plex Mono',monospace">${escapeHtml(a.numero)}</b></td><td ${TD()}>${escapeHtml((a.date_avoir || '').slice(0, 10))}</td>
           <td ${TD()}>${_cfEsc(a.client_nom)}</td><td ${TD(`font-family:'IBM Plex Mono',monospace;font-size:10px`)}>${escapeHtml(a.facture_numero)}</td>
-          <td ${TD()}>${_cfEsc(a.motif)}<div style="font-size:9px;color:var(--muted)">${(a.actions || '').split(',').map(x => act[x] || x).join(' · ')}</div></td>
+          <td ${TD()}>${_cfEsc(a.motif)}<div style="font-size:9px;color:var(--muted)">${escapeHtml((a.actions || '').split(',').map(x => act[x] || x).join(' · '))}</div></td>
           <td ${TD(`text-align:right;font-weight:600`)}>${_cfN(a.montant_ttc)}</td><td ${TD(`text-align:right`)}>${_cfN(a.montant_affecte)}</td>
           <td ${TD(`text-align:right`)}>${_cfN(a.montant_rembourse)}</td>
           <td ${TD(`text-align:right;color:${a.disponible > 0.001 ? 'var(--accent)' : 'var(--muted)'};font-weight:600`)}>${_cfN(a.disponible)}</td>
           <td ${TD()}>${a.statut === 'VALIDE' ? 'Émis' : 'Annulé'}</td>
           <td ${TD(`white-space:nowrap;text-align:right`)}>
             <button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="_cfPdf('/api/avoirs/${a.id}/pdf')" title="PDF">🖨</button>
-            ${a.statut === 'VALIDE' && a.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--green)" onclick="cfAffecterAvoir(${a.id},${a.client_id},${a.disponible})" title="Utiliser sur une autre facture">Affecter</button>
-              <button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="cfRembourser(${a.client_id},'avoir',${a.id},${a.disponible},'${escapeJs(a.numero)}')" title="Rendre l'argent au client">Rembourser</button>` : ''}
+            ${a.statut === 'VALIDE' && a.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--green)" onclick="cfAffecterAvoir(${a.id},${a.client_id},${escapeHtml(a.disponible)})" title="Utiliser sur une autre facture">Affecter</button>
+              <button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="cfRembourser(${a.client_id},'avoir',${a.id},${escapeHtml(a.disponible)},'${escapeJs(a.numero)}')" title="Rendre l'argent au client">Rembourser</button>` : ''}
             ${a.statut === 'VALIDE' && cfIsChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="cfAnnuler('/api/avoirs/${a.id}/annuler','l\\'avoir ${escapeJs(a.numero)}')">◌</button>` : ''}
           </td></tr>`).join('')}</tbody></table>`
         : '<div style="padding:12px;color:var(--muted);font-size:11px">Aucun avoir. Bouton ↩ sur une facture émise pour en créer un.</div>';
@@ -239,10 +239,10 @@ async function cfLoadPanel() {
         <th ${TH()}>FACTURE</th><th ${TH()}>DATE</th><th ${TH()}>CLIENT</th><th ${TH(`text-align:right`)}>BASE</th><th ${TH()}>TAUX</th>
         <th ${TH(`text-align:right`)}>RETENUE</th><th ${TH()}>CERTIFICAT</th><th ${TH()}>STATUT</th><th ${TH()}></th></tr></thead><tbody>${rows.map(r => `
         <tr style="border-bottom:1px solid var(--border);${r.statut === 'ANNULE' ? 'opacity:.5' : ''}">
-          <td ${TD(`font-family:'IBM Plex Mono',monospace`)}>${escapeHtml(r.facture_numero)}</td><td ${TD()}>${(r.date_facture || '').slice(0, 10)}</td>
+          <td ${TD(`font-family:'IBM Plex Mono',monospace`)}>${escapeHtml(r.facture_numero)}</td><td ${TD()}>${escapeHtml((r.date_facture || '').slice(0, 10))}</td>
           <td ${TD()}>${_cfEsc(r.client_nom)}</td><td ${TD(`text-align:right`)}>${_cfN(r.base)}</td><td ${TD()}>${+r.taux} %</td>
           <td ${TD(`text-align:right;font-weight:600`)}>${_cfN(r.montant)}</td>
-          <td ${TD()}>${r.numero_certificat ? `${_cfEsc(r.numero_certificat)} <span style="color:var(--muted);font-size:9px">${(r.date_certificat || '').slice(0, 10)}</span>` : '—'}</td>
+          <td ${TD()}>${r.numero_certificat ? `${_cfEsc(r.numero_certificat)} <span style="color:var(--muted);font-size:9px">${escapeHtml((r.date_certificat || '').slice(0, 10))}</span>` : '—'}</td>
           <td ${TD(`color:${r.statut === 'ATTENDU' ? '#F59E0B' : (r.statut === 'RECU' ? 'var(--green)' : 'var(--muted)')}`)}>${{ ATTENDU: 'Certificat attendu', RECU: 'Certificat reçu', ANNULE: 'Annulée' }[r.statut] || r.statut}</td>
           <td ${TD(`white-space:nowrap;text-align:right`)}>${r.statut !== 'ANNULE' ? `
             <button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--green)" onclick="cfCertificat(${r.id},${r.montant})">${r.statut === 'ATTENDU' ? 'Certificat reçu' : 'Modifier'}</button>
@@ -254,9 +254,9 @@ async function cfLoadPanel() {
       html = rows.length ? `<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
         <th ${TH()}>N°</th><th ${TH()}>DATE</th><th ${TH()}>CLIENT</th><th ${TH()}>DEPUIS</th><th ${TH()}>MÉTHODE</th><th ${TH(`text-align:right`)}>MONTANT</th><th ${TH()}>STATUT</th><th ${TH()}></th></tr></thead><tbody>${rows.map(r => `
         <tr style="border-bottom:1px solid var(--border);${r.statut === 'ANNULE' ? 'opacity:.5' : ''}">
-          <td ${TD(`font-family:'IBM Plex Mono',monospace`)}>${escapeHtml(r.numero)}</td><td ${TD()}>${(r.date_remboursement || '').slice(0, 10)}</td>
-          <td ${TD()}>${_cfEsc(r.client_nom)}</td><td ${TD()}>${r.avoir_numero ? 'Avoir ' + r.avoir_numero : 'Avance ' + (r.encaissement_numero || '')}</td>
-          <td ${TD()}>${r.methode}</td><td ${TD(`text-align:right;font-weight:600`)}>${_cfN(r.montant)}</td><td ${TD()}>${r.statut === 'VALIDE' ? 'Fait' : 'Annulé'}</td>
+          <td ${TD(`font-family:'IBM Plex Mono',monospace`)}>${escapeHtml(r.numero)}</td><td ${TD()}>${escapeHtml((r.date_remboursement || '').slice(0, 10))}</td>
+          <td ${TD()}>${_cfEsc(r.client_nom)}</td><td ${TD()}>${escapeHtml(r.avoir_numero ? 'Avoir ' + r.avoir_numero : 'Avance ' + (r.encaissement_numero || ''))}</td>
+          <td ${TD()}>${escapeHtml(r.methode)}</td><td ${TD(`text-align:right;font-weight:600`)}>${_cfN(r.montant)}</td><td ${TD()}>${r.statut === 'VALIDE' ? 'Fait' : 'Annulé'}</td>
           <td ${TD(`text-align:right`)}>${r.statut === 'VALIDE' && cfIsChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="cfAnnuler('/api/remboursements/${r.id}/annuler','le remboursement ${escapeJs(r.numero)}')">◌</button>` : ''}</td>
         </tr>`).join('')}</tbody></table>`
         : '<div style="padding:12px;color:var(--muted);font-size:11px">Aucun remboursement.</div>';
@@ -349,7 +349,7 @@ async function cfSituationHtml(clientId) {
       <span>Encours <b>${_cfN(s.encours.total)}</b><span style="color:var(--muted);font-size:9px"> (factures ${_cfN(s.encours.factures)}${s.encours.brouillons > 0.001 ? ` · brouillons ${_cfN(s.encours.brouillons)}` : ''} · BL non facturés ${_cfN(s.encours.bl_non_factures)})</span></span>
       <span>Plafond <b>${pl == null ? 'aucun' : _cfN(pl)}</b>${pl != null ? ` · <b style="color:${color}">${s.depasse ? 'dépassé de ' + _cfN(-s.disponible_plafond) : 'reste ' + _cfN(s.disponible_plafond)}</b>` : ''}</span>
       ${s.credit.total > 0.001 ? `<span style="color:var(--accent)">Crédit client <b>${_cfN(s.credit.total)}</b> <span style="font-size:9px">(avances ${_cfN(s.credit.avances)} · avoirs ${_cfN(s.credit.avoirs)})</span></span>` : ''}
-      ${s.retenues_attendues.nb ? `<span style="color:#F59E0B">${s.retenues_attendues.nb} certificat(s) de retenue attendu(s) · ${_cfN(s.retenues_attendues.montant)}</span>` : ''}
+      ${s.retenues_attendues.nb ? `<span style="color:#F59E0B">${escapeHtml(s.retenues_attendues.nb)} certificat(s) de retenue attendu(s) · ${_cfN(s.retenues_attendues.montant)}</span>` : ''}
     </div>`;
   } catch (e) { return ''; }
 }

@@ -348,8 +348,8 @@ const tresorerieNotifications = {
         background: ${colors.bg}; border-left: 3px solid ${colors.border};">
         <span style="font-size: 14px; flex-shrink: 0; margin-top: 2px;">${item.icon}</span>
         <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 11px; color: ${colors.text}; font-weight: 600; margin-bottom: 2px;">${item.message}</div>
-          <div style="font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace;">${item.time}</div>
+          <div style="font-size: 11px; color: ${escapeHtml(colors.text)}; font-weight: 600; margin-bottom: 2px;">${item.message}</div>
+          <div style="font-size: 10px; color: var(--muted); font-family: 'IBM Plex Mono', monospace;">${escapeHtml(item.time)}</div>
         </div>
       </div>`;
     }).join('');
@@ -442,9 +442,9 @@ async function loadTresorerieList(queryString = '') {
         <tr>
           <td style="padding: 8px;">🏦 Chèque</td>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${escapeHtml(c.numero)}</td>
-          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${escapeHtml(c.devise)}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.client_name || '—'}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.client_name || '—')}</td>
           <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center; display: flex; gap: 4px; justify-content: center;">
@@ -474,7 +474,7 @@ async function loadTresorerieList(queryString = '') {
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">${escapeHtml(l.numero)}</td>
-          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${escapeHtml(l.devise)}</td>
           <td style="padding: 8px; font-size: 10px;">${dueDate}</td>
           <td style="padding: 8px; font-size: 10px;">${expediteur}</td>
           <td style="padding: 8px; font-size: 10px;">${escapeHtml(l.banque || '—')}</td>
@@ -957,9 +957,9 @@ async function loadTresorerieBatches() {
         <tr>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">🏦 ${escapeHtml(c.numero)}</td>
           <td style="padding: 8px; font-size: 10px;">Chèque</td>
-          <td style="padding: 8px; font-weight: bold;">${c.montant} ${c.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${c.date_soumis || '—'}</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${c.reference_banque || '—'}</td>
+          <td style="padding: 8px; font-weight: bold;">${c.montant} ${escapeHtml(c.devise)}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(c.date_soumis || '—')}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${escapeHtml(c.reference_banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(c.statut)}">${c.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
             <button class="fbtn" onclick="markItemAsReceived('cheque', ${c.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
@@ -974,9 +974,9 @@ async function loadTresorerieBatches() {
         <tr>
           <td style="padding: 8px; font-family: monospace; font-size: 11px;">📜 ${escapeHtml(l.numero)}</td>
           <td style="padding: 8px; font-size: 10px;">Lettre</td>
-          <td style="padding: 8px; font-weight: bold;">${l.montant} ${l.devise}</td>
-          <td style="padding: 8px; font-size: 10px;">${l.date_soumis || '—'}</td>
-          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${l.reference_banque || '—'}</td>
+          <td style="padding: 8px; font-weight: bold;">${l.montant} ${escapeHtml(l.devise)}</td>
+          <td style="padding: 8px; font-size: 10px;">${escapeHtml(l.date_soumis || '—')}</td>
+          <td style="padding: 8px; font-family: monospace; font-size: 10px;">${escapeHtml(l.reference_banque || '—')}</td>
           <td style="padding: 8px;"><span class="badge ${getBadgeClass(l.statut)}">${l.statut}</span></td>
           <td style="padding: 8px; text-align: center;">
             <button class="fbtn" onclick="markItemAsReceived('lettre', ${l.id})" title="Confirmer la réception" style="background: var(--success); color: white;">✅</button>
@@ -1127,7 +1127,7 @@ async function loadTresorerieHistory() {
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${docNum}</td>
         <td style="font-size:11px">${user}</td>
         <td style="font-size:9px"><span class="badge b-draft">${role}</span></td>
-        <td style="font-size:10px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${a.detail || ''}">${detail}</td>
+        <td style="font-size:10px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(a.detail || '')}">${detail}</td>
         <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${ip}</td>
       </tr>`;
     }).join('');

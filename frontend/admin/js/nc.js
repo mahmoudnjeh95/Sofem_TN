@@ -74,9 +74,9 @@ async function viewNCTimeline(nid, ncNumero) {
         const icon = a.action_type === 'STATUS_CHANGED' ? '→' : a.action_type === 'CREATE' ? '✚' : '✎';
         return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
             <div style="color:var(--muted)">${icon} ${ts}</div>
-            <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
+            <div style="color:var(--text);font-weight:500">${escapeHtml(a.changes_summary || a.action_type)}</div>
             ${a.user_nom ? `<div style="color:var(--muted)">Par: ${escapeHtml(a.user_nom)}</div>` : ''}
-            ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
+            ${a.reason ? `<div style="color:var(--muted)">Motif: ${escapeHtml(a.reason)}</div>` : ''}
           </div>`;
       });
       timeline = `<div style="margin:12px 0;max-height:360px;overflow-y:auto">
@@ -204,11 +204,11 @@ async function loadNC(queryString = '') {
                 <div class="cq-body">
                   <div class="cq-info">
                     <div style="font-size:12px;color:var(--muted)">Responsable: ${n.responsable_prenom? (escapeHtml(n.responsable_prenom)+' '+escapeHtml(n.responsable_nom)) : '—'}</div>
-                    <div style="margin-top:8px;color:var(--muted);font-size:11px">${n.description? escapeHtml(n.description.slice(0,120)) : ''}${n.description && n.description.length>120 ? '...' : ''}</div>
+                    <div style="margin-top:8px;color:var(--muted);font-size:11px">${n.description? escapeHtml(n.description.slice(0,120)) : ''}${escapeHtml(n.description && n.description.length>120 ? '...' : '')}</div>
                   </div>
                   <div class="cq-stats">
                     <div style="text-align:right">
-                      <div style="font-size:11px">Action<br><strong>${n.action_corrective||'—'}</strong></div>
+                      <div style="font-size:11px">Action<br><strong>${escapeHtml(n.action_corrective||'—')}</strong></div>
                     </div>
                     <div style="text-align:right">
                       ${_slaBadge(n)}

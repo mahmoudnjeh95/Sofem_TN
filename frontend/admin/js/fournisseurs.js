@@ -34,8 +34,8 @@ function _initFournisseursDT() {
       },
       {
         key: 'mode_reglement', label: 'Règlement', sortable: true, width: '90px',
-        render: f => f.mode_reglement
-          ? `<span class="badge b-normal" style="font-size:9px">${f.mode_reglement}</span>`
+        render: f => escapeHtml(f.mode_reglement)
+          ? `<span class="badge b-normal" style="font-size:9px">${escapeHtml(f.mode_reglement)}</span>`
           : '<span style="color:var(--muted)">—</span>'
       },
       {
@@ -75,7 +75,7 @@ function _initFournisseursDT() {
           ${f.telephone ? `<div style="font-size:11px;margin-bottom:3px">📞 ${escapeHtml(f.telephone)}</div>` : ''}
           ${f.email     ? `<div style="font-size:11px;margin-bottom:3px">📧 ${escapeHtml(f.email)}</div>` : ''}
           ${f.adresse   ? `<div style="font-size:10px;color:var(--muted);margin-bottom:3px">📍 ${escapeHtml(f.adresse)}, ${escapeHtml(f.ville||'')} ${escapeHtml(f.pays||'')}</div>` : ''}
-          ${f.mode_reglement ? `<div style="font-size:10px;margin-bottom:3px">💳 ${f.mode_reglement}</div>` : ''}
+          ${f.mode_reglement ? `<div style="font-size:10px;margin-bottom:3px">💳 ${escapeHtml(f.mode_reglement)}</div>` : ''}
           ${f.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${escapeHtml(f.notes)}</div>` : ''}
         </div>
         ${paramCount > 0 ? `<div>
@@ -112,7 +112,7 @@ async function _loadFournisseurExpandFiles(fid) {
       <div style="display:flex;flex-wrap:wrap;gap:.4rem">
         ${files.map(f => `<a href="/api/fournisseurs/${fid}/files/${f.id}" target="_blank"
           style="font-size:9px;font-family:'IBM Plex Mono',monospace;padding:3px 7px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--accent);text-decoration:none;cursor:pointer"
-          title="${escapeHtml(f.filename)}">📎 ${f.filename.length > 16 ? f.filename.slice(0,14)+'…' : f.filename}</a>`).join('')}
+          title="${escapeHtml(f.filename)}">📎 ${escapeHtml(f.filename.length > 16 ? f.filename.slice(0,14)+'…' : f.filename)}</a>`).join('')}
       </div>`;
   } catch(_) {
     el.innerHTML = '<span style="font-size:10px;color:var(--muted)">—</span>';
