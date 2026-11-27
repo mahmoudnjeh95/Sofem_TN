@@ -29,3 +29,16 @@ export function useRates(): Rates {
   const { data } = useSettingsFlat()
   return ratesFromSettings(data)
 }
+
+export type Fournisseur = {
+  id: number; code?: string; nom: string; contact?: string | null; telephone?: string | null; email?: string | null; adresse?: string | null
+  ville?: string | null; matricule_fiscal?: string | null; statut?: string; mode_reglement?: string | null; delai_paiement_jours?: number | null
+  tva_defaut?: number | null; soumis_retenue?: boolean | null; taux_retenue?: number | null; notes?: string | null
+}
+export const useFournisseurs = () => useQuery({ queryKey: ['fournisseurs'], queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
+
+export type Materiau = {
+  id: number; code?: string; nom: string; unite?: string | null; stock_actuel?: number | null; stock_minimum?: number | null
+  prix_unitaire?: number | null; prix_wac?: number | null; fournisseur?: string | null; actif?: boolean | null; categorie?: string | null
+}
+export const useMateriaux = () => useQuery({ queryKey: ['materiaux'], queryFn: () => api<Materiau[]>('/api/materiaux') })
