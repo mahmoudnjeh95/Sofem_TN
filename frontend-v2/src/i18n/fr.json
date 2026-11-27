@@ -129,5 +129,17 @@
   "login.retryIn": "Trop de tentatives. Réessayez dans {{s}} s",
   "login.delete": "Effacer le dernier chiffre",
   "login.digit": "Chiffre {{n}}",
-  "login.useUsername": "Se connecter avec un identifiant"
+  "login.useUsername": "Se connecter avec un identifiant",
+  "table.search": "Rechercher dans le tableau…",
+  "table.columns": "Colonnes",
+  "table.export": "Exporter en CSV",
+  "table.empty": "Aucune ligne à afficher",
+  "table.emptyFiltered": "Aucun résultat pour ces filtres",
+  "table.reset": "Réinitialiser les filtres",
+  "table.page": "Page {{p}} sur {{n}}",
+  "table.count": "{{n}} lignes",
+  "table.prev": "Page précédente",
+  "table.next": "Page suivante",
+  "table.all": "Tous",
+  "drawer.close": "Fermer"
 }

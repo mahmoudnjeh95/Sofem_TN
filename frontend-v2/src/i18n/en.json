@@ -129,5 +129,17 @@
   "login.retryIn": "Too many attempts. Try again in {{s}} s",
   "login.delete": "Delete last digit",
   "login.digit": "Digit {{n}}",
-  "login.useUsername": "Sign in with a username"
+  "login.useUsername": "Sign in with a username",
+  "table.search": "Search the table…",
+  "table.columns": "Columns",
+  "table.export": "Export CSV",
+  "table.empty": "No rows to show",
+  "table.emptyFiltered": "No results for these filters",
+  "table.reset": "Reset filters",
+  "table.page": "Page {{p}} of {{n}}",
+  "table.count": "{{n}} rows",
+  "table.prev": "Previous page",
+  "table.next": "Next page",
+  "table.all": "All",
+  "drawer.close": "Close"
 }

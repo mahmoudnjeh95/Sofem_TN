@@ -1,0 +1,54 @@
+import { norm } from '../smart-select/filterOptions'
+
+export type Col<T> = {
+  id: string
+  header: string
+  accessor: (row: T) => string | number | null | undefined
+  /** Custom cell rendering; accessor is still used for sort/search/export. */
+  cell?: (row: T) => React.ReactNode
+  numeric?: boolean
+  sortable?: boolean
+  /** Hidden by default (user can enable in the column chooser). */
+  hidden?: boolean
+}
+export type Facet<T> = { id: string; accessor: (row: T) => string | number | null | undefined }
+export type Dir = 'asc' | 'desc'
+
+const isNil = (v: unknown) => v === null || v === undefined || v === ''
+
+export function sortRows<T>(rows: T[], col: Col<T>, dir: Dir): T[] {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = col.accessor(a)
+    const y = col.accessor(b)
+    if (isNil(x) && isNil(y)) return 0
+    if (isNil(x)) return 1 // nulls last in both directions
+    if (isNil(y)) return -1
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign
+    return norm(String(x)).localeCompare(norm(String(y)), undefined, { numeric: true }) * sign
+  })
+}
+
+export function searchRows<T>(rows: T[], cols: Col<T>[], query: string): T[] {
+  const q = norm(query.trim())
+  if (!q) return rows
+  return rows.filter((r) => cols.some((c) => norm(String(c.accessor(r) ?? '')).includes(q)))
+}
+
+export function applyFacets<T>(rows: T[], facets: Facet<T>[], selected: Record<string, string | number | null>): T[] {
+  return rows.filter((r) => facets.every((f) => isNil(selected[f.id]) || f.accessor(r) === selected[f.id]))
+}
+
+const cell = (v: unknown): string => {
+  if (isNil(v)) return ''
+  let s = String(v)
+  if (/^[=+\-@]/.test(s) && typeof v === 'string') s = "'" + s // spreadsheet formula injection
+  return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/** Excel-FR friendly CSV: semicolon separated, UTF-8 BOM. */
+export function toCsv<T>(rows: T[], cols: Col<T>[]): string {
+  const head = cols.map((c) => cell(c.header)).join(';')
+  const body = rows.map((r) => cols.map((c) => cell(c.accessor(r))).join(';'))
+  return '\uFEFF' + [head, ...body].join('\r\n')
+}
