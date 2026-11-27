@@ -36,7 +36,7 @@ export function useCancelBR(id: number) {
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/br/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
 }
 
-export type FA = { id: number; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null }
+export type FA = { id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null }
 export type FALigne = { id?: number; description: string; quantite: number; unite?: string | null; prix_unitaire_snapshot?: number | null; montant?: number | null; taux_tva?: number | null; montant_tva?: number | null }
 export type FADetail = FA & { lignes?: FALigne[] }
 export type BRAFacturer = { id: number; numero: string; date_reception?: string; bc_numero?: string; fournisseur_id: number; fournisseur_nom?: string; montant_ht: number }
@@ -49,5 +49,22 @@ export function useCreateFAFromBRs() {
   return useMutation({
     mutationFn: (b: FAFromBRsBody) => api<{ id: number; numero: string; ecart_papier?: number | null }>('/api/achats/fa/from-brs', { method: 'POST', body: b }),
     onSuccess: () => { for (const k of ['fa', 'br-a-facturer', 'br', 'supplier-balance']) qc.invalidateQueries({ queryKey: [k] }) },
+  })
+}
+
+export type Paiement = { id: number; numero: string; fournisseur_nom?: string; date_paiement: string; montant_total: number; moyens?: string | null; factures?: string | null; disponible?: number | null; statut: string }
+export type PaiementDetail = Paiement & { lignes: { id: number; methode: string; montant: number; reference?: string | null; banque?: string | null; statut?: string; date_echeance?: string | null }[]; affectations: { id: number; fa_id: number; fa_numero?: string; montant: number }[] }
+export type PaiementBody = {
+  fournisseur_id: number; date_paiement: string; notes: string | null; auto: false; confirmer_especes?: boolean
+  lignes: { methode: string; montant: number; reference?: string; banque?: string; date_echeance?: string }[]
+  affectations: { fa_id: number; montant: number }[]
+}
+export const usePaiements = () => useQuery({ queryKey: ['paiements'], queryFn: () => api<Paiement[]>('/api/achats/paiements') })
+export const usePaiement = (id: number | null) => useQuery({ queryKey: ['paiements', id], enabled: id != null, queryFn: () => api<PaiementDetail>(`/api/achats/paiements/${id}`) })
+export function useCreatePaiement() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: PaiementBody) => api<{ id: number; numero: string }>('/api/achats/paiements', { method: 'POST', body: b }),
+    onSuccess: () => { for (const k of ['paiements', 'fa', 'br-a-facturer']) qc.invalidateQueries({ queryKey: [k] }) },
   })
 }
