@@ -10,9 +10,10 @@ import { allItems } from './app/nav'
 import { Dashboard } from './pages/mock/Dashboard'
 import { DevisForm } from './pages/mock/DevisForm'
 import { ComingSoon } from './pages/ComingSoon'
+import { ClientsPage } from './features/clients/ClientsPage'
 
 const queryClient = createQueryClient()
-const BUILT = new Set(['/', '/sales/quotes'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -31,6 +32,7 @@ export default function App() {
           <Route element={<AuthedShell />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/sales/quotes" element={<DevisForm />} />
+            <Route path="/sales/customers" element={<ClientsPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />
           </Route>

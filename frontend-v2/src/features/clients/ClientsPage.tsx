@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useT } from '../../i18n'
+import { DataTable, type Col } from '../../components/data-table'
+import { Drawer } from '../../components/Drawer'
+import { PageHeader } from '../../components/PageHeader'
+import { QueryError } from '../../components/QueryState'
+import { StatusBadge } from '../../components/StatusBadge'
+import { money } from '../../lib/format'
+import { useClients, type Client } from '../../lib/queries'
+import { CLIENT_FORM_ID, ClientForm } from './ClientForm'
+
+export function ClientsPage() {
+  const { t, i18n } = useT()
+  const [showInactive, setShowInactive] = useState(false)
+  const { data, isLoading, error, refetch } = useClients({ showInactive })
+  const [open, setOpen] = useState(false)
+  const [current, setCurrent] = useState<Client | null>(null)
+  const [error2, setError2] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const columns: Col<Client>[] = [
+    { id: 'code', header: t('customers.code'), accessor: (c) => c.code },
+    { id: 'nom', header: t('customers.name'), accessor: (c) => c.nom, cell: (c) => <span className="font-medium">{c.nom}</span> },
+    { id: 'ville', header: t('customers.city'), accessor: (c) => c.ville },
+    { id: 'tel', header: t('customers.phone'), accessor: (c) => c.telephone },
+    { id: 'mode', header: t('customers.payMode'), accessor: (c) => c.mode_reglement },
+    { id: 'delai', header: t('customers.payDelay'), accessor: (c) => c.delai_paiement_jours, cell: (c) => (c.delai_paiement_jours == null ? '—' : c.delai_paiement_jours === 0 ? t('common.cash') : t('common.days', { n: c.delai_paiement_jours })) },
+    { id: 'plafond', header: t('customers.creditLimit'), numeric: true, accessor: (c) => c.plafond_credit, cell: (c) => (c.plafond_credit == null ? '—' : money(c.plafond_credit, 'TND', i18n.language, 0)) },
+    { id: 'actif', header: t('customers.status'), accessor: (c) => (c.actif === false ? t('customers.inactive') : t('customers.active')), cell: (c) => <StatusBadge kind="client" value={c.actif === false ? 'INACTIF' : 'ACTIF'} />, hidden: !showInactive },
+  ]
+
+  const openNew = () => { setCurrent(null); setError2(''); setOpen(true) }
+  const openEdit = (c: Client) => { setCurrent(c); setError2(''); setOpen(true) }
+
+  return (
+    <div>
+      <PageHeader
+        title={t('nav.i.customers')}
+        actions={
+          <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('customers.new')}</button>
+        }
+      />
+      {error ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : (
+        <DataTable
+          id="clients"
+          rows={data ?? []}
+          columns={columns}
+          getRowId={(c) => c.id}
+          loading={isLoading}
+          onRowClick={openEdit}
+          facets={[{ id: 'ville', label: t('customers.filterCity'), accessor: (c) => c.ville }]}
+          exportName="clients"
+          actions={<label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />{t('customers.showInactive')}</label>}
+        />
+      )}
+      <Drawer
+        open={open}
+        onOpenChange={setOpen}
+        title={current ? t('customers.edit') : t('customers.new')}
+        footer={
+          <>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
+            <button type="submit" form={CLIENT_FORM_ID} disabled={busy} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{busy ? t('common.saving') : t('common.save')}</button>
+          </>
+        }
+      >
+        {open && <ClientForm key={current?.id ?? 'new'} client={current} all={data ?? []} onDone={() => setOpen(false)} onError={setError2} error={error2} onBusy={setBusy} />}
+      </Drawer>
+    </div>
+  )
+}

@@ -13,6 +13,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   devis: { BROUILLON: 'neutral', ENVOYE: 'info', ACCEPTE: 'success', REFUSE: 'danger', EXPIRE: 'warning', CONVERTI: 'success' },
   commande: { CONFIRMEE: 'info', EN_PRODUCTION: 'warning', LIVREE: 'success', FACTUREE: 'success', PAYEE: 'success', ANNULEE: 'danger' },
   facture: {},
+  client: { ACTIF: 'success', INACTIF: 'neutral' },
   bl: {},
 }
 
