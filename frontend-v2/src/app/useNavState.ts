@@ -26,8 +26,9 @@ export function recordRecent(id: string) {
   localStorage.setItem('sofem-recent-nav', JSON.stringify(next))
 }
 
-export function useFolded() {
-  const [folded, setFolded] = useState<string[]>(() => read('sofem-nav-folded', []))
+/** Folded group ids. With no saved choice, `defaults` (computed from the current route) applies. */
+export function useFolded(defaults: string[] = []) {
+  const [folded, setFolded] = useState<string[]>(() => read<string[] | null>('sofem-nav-folded', null) ?? defaults)
   const toggle = useCallback((id: string) => {
     setFolded((cur) => {
       const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
@@ -35,5 +36,6 @@ export function useFolded() {
       return next
     })
   }, [])
-  return { folded, toggle }
+  const unfold = useCallback((id: string) => setFolded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur)), [])
+  return { folded, toggle, unfold }
 }

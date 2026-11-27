@@ -152,7 +152,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
         if (!wrap.current?.contains(e.relatedTarget as Node)) close()
       }}
     >
-      <div className={`flex items-center rounded-md border bg-surface ${auto ? 'border-accent' : 'border-line'} focus-within:border-accent ${disabled ? 'opacity-70' : ''}`}>
+      <div className={`flex items-center rounded-md border bg-surface ${auto ? 'border-accent' : 'border-line'} focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30 ${disabled ? 'opacity-70' : ''}`}>
         <input
           id={id}
           aria-label={ariaLabel}

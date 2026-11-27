@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useT } from '../i18n'
 import { allItems, visibleGroups, type NavItem } from './nav'
@@ -9,8 +9,17 @@ export function Sidebar({ role }: { role: string }) {
   const { t } = useT()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sofem-sidebar-collapsed') === '1')
   const { favs, toggle: toggleFav } = useFavorites()
-  const { folded, toggle: toggleFold } = useFolded()
+  const { pathname } = useLocation()
   const groups = visibleGroups(role)
+  const { folded, toggle: toggleFold, unfold } = useFolded(groups.filter((g) => !g.items.some((i) => i.path === pathname)).map((g) => g.id))
+  const firstPath = useRef(pathname)
+  useEffect(() => {
+    if (pathname === firstPath.current) return
+    firstPath.current = pathname
+    const g = groups.find((x) => x.items.some((i) => i.path === pathname))
+    if (g) unfold(g.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
   const visible = new Set(groups.flatMap((g) => g.items.map((i) => i.id)))
   const favItems = favs.map((id) => allItems().find((i) => i.id === id)).filter((i): i is NavItem => !!i && visible.has(i.id))
 

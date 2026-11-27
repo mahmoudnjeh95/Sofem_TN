@@ -58,9 +58,10 @@ export function DevisForm() {
   const num = (v: string) => (v === '' ? undefined : Number(v))
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
+      <div className="mx-auto max-w-5xl">
       <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('devis.title')}</h1>
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="space-y-6">
         <div className="space-y-6">
           <section className="rounded-xl border border-line bg-surface p-5">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -91,14 +92,15 @@ export function DevisForm() {
           <section className="rounded-xl border border-line bg-surface p-5">
             <h2 className="mb-3 text-base font-semibold">{t('devis.lines')}</h2>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-separate border-spacing-y-2 text-left">
+              <table className="w-full min-w-[880px] table-fixed border-separate border-spacing-y-2 text-left">
+                <colgroup><col /><col className="w-20" /><col className="w-36" /><col className="w-40" /><col className="w-32" /><col className="w-40" /><col className="w-10" /></colgroup>
                 <thead>
                   <tr className="text-sm text-muted">
-                    <th className="w-[34%] font-medium">{t('devis.product')}</th>
-                    <th className="font-medium">{t('devis.qty')}</th>
-                    <th className="font-medium">{t('devis.unit')}</th>
-                    <th className="font-medium">{t('devis.price')}</th>
-                    <th className="font-medium">{t('devis.vat')}</th>
+                    <th className="pr-2 font-medium">{t('devis.product')}</th>
+                    <th className="pr-2 font-medium">{t('devis.qty')}</th>
+                    <th className="pr-2 font-medium">{t('devis.unit')}</th>
+                    <th className="pr-2 font-medium">{t('devis.price')}</th>
+                    <th className="pr-2 font-medium">{t('devis.vat')}</th>
                     <th className="text-right font-medium">{t('devis.lineTotal')}</th>
                     <th />
                   </tr>
@@ -107,11 +109,11 @@ export function DevisForm() {
                   {lines.map(({ values: l, auto }, i) => (
                     <tr key={i} className="align-top">
                       <td className="pr-2"><SmartSelect ariaLabel={t('devis.product')} storageKey="line-product" options={productOptions} value={l.product ?? null} onChange={(v) => setL(i, 'product', v as number | undefined)} placeholder={t('devis.productPlaceholder')} /></td>
-                      <td className="w-24 pr-2"><input aria-label={t('devis.qty')} type="number" min={0} step="any" value={l.qty ?? ''} onChange={(e) => setL(i, 'qty', num(e.target.value))} className={`${inputCls} num`} /></td>
-                      <td className="w-32 pr-2"><SmartSelect ariaLabel={t('devis.unit')} storageKey="line-unit" options={unitOptions} value={l.unit ?? null} onChange={(v) => setL(i, 'unit', v as string | undefined)} auto={auto.has('unit')} /></td>
-                      <td className="w-36 pr-2"><AutoInput aria-label={t('devis.price')} type="number" min={0} step="any" value={l.price ?? ''} auto={auto.has('price')} onChange={(e) => setL(i, 'price', num(e.target.value))} className="num" /></td>
-                      <td className="w-28 pr-2"><SmartSelect ariaLabel={t('devis.vat')} storageKey="line-vat" options={tvaOptions} value={l.tva ?? null} onChange={(v) => setL(i, 'tva', v as number | undefined)} auto={auto.has('tva')} /></td>
-                      <td className="num pt-2 text-right font-medium">{fmt((l.qty ?? 0) * (l.price ?? 0))}</td>
+                      <td className="pr-2"><input aria-label={t('devis.qty')} type="number" min={0} step="any" value={l.qty ?? ''} onChange={(e) => setL(i, 'qty', num(e.target.value))} className={`${inputCls} num`} /></td>
+                      <td className="pr-2"><SmartSelect ariaLabel={t('devis.unit')} storageKey="line-unit" options={unitOptions} value={l.unit ?? null} onChange={(v) => setL(i, 'unit', v as string | undefined)} auto={auto.has('unit')} /></td>
+                      <td className="pr-2"><AutoInput aria-label={t('devis.price')} type="number" min={0} step="any" value={l.price ?? ''} auto={auto.has('price')} onChange={(e) => setL(i, 'price', num(e.target.value))} className="num" /></td>
+                      <td className="pr-2"><SmartSelect ariaLabel={t('devis.vat')} storageKey="line-vat" options={tvaOptions} value={l.tva ?? null} onChange={(v) => setL(i, 'tva', v as number | undefined)} auto={auto.has('tva')} /></td>
+                      <td className="num whitespace-nowrap pt-2 text-right font-medium">{fmt((l.qty ?? 0) * (l.price ?? 0))}</td>
                       <td className="pl-2 pt-1">
                         <button type="button" aria-label={t('devis.removeLine')} onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))} className="rounded p-2 text-muted hover:bg-danger-bg hover:text-danger"><Trash2 size={16} /></button>
                       </td>
@@ -126,20 +128,19 @@ export function DevisForm() {
           </section>
         </div>
 
-        <aside className="h-fit space-y-4 rounded-xl border border-line bg-surface p-5 lg:sticky lg:top-0">
-          <h2 className="text-base font-semibold">{t('devis.summary')}</h2>
-          <dl className="space-y-2">
-            <div className="flex justify-between"><dt className="text-muted">{t('devis.totalHt')}</dt><dd data-testid="total-ht" className="num">{fmt(totals.ht)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">{t('devis.totalTva')}</dt><dd className="num">{fmt(totals.tva)}</dd></div>
-            <div className="flex justify-between border-t border-line pt-2 text-lg font-semibold"><dt>{t('devis.totalTtc')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ht + totals.tva)}</dd></div>
-          </dl>
-          <p className="text-sm text-muted">{t('devis.autoNote')}</p>
-        </aside>
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end gap-3 border-t border-line bg-surface px-6 py-3">
-        <button type="button" className="rounded-md border border-line px-4 py-2 font-medium text-fg hover:bg-surface-3">{t('devis.saveDraft')}</button>
-        <button type="button" className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('devis.saveSend')}</button>
+      </div>
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-6 py-3">
+        <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <div className="flex gap-2"><dt className="text-muted">{t('devis.totalHt')}</dt><dd data-testid="total-ht" className="num">{fmt(totals.ht)}</dd></div>
+          <div className="flex gap-2"><dt className="text-muted">{t('devis.totalTva')}</dt><dd className="num">{fmt(totals.tva)}</dd></div>
+          <div className="flex gap-2 text-lg font-semibold"><dt>{t('devis.totalTtc')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ht + totals.tva)}</dd></div>
+        </dl>
+        <div className="flex gap-3">
+          <button type="button" className="rounded-md border border-line px-4 py-2 font-medium text-fg hover:bg-surface-3">{t('devis.saveDraft')}</button>
+          <button type="button" className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('devis.saveSend')}</button>
+        </div>
       </div>
     </div>
   )

@@ -1,9 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 
-const mount = (role = 'admin') => render(<MemoryRouter><Sidebar role={role} /></MemoryRouter>)
+const mount = (role = 'admin', path = '/sales/quotes') => render(<MemoryRouter initialEntries={[path]}><Sidebar role={role} /></MemoryRouter>)
 beforeEach(() => localStorage.clear())
 
 test('renders workflow groups with items', () => {
@@ -36,4 +36,25 @@ test('groups can be folded', async () => {
   mount()
   await u.click(screen.getByRole('button', { name: 'Ventes' }))
   expect(screen.queryByRole('link', { name: 'Devis' })).toBeNull()
+})
+
+test('only the group of the current page starts open', () => {
+  mount('admin', '/sales/quotes')
+  expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: 'Produire' })).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('link', { name: 'Machines' })).toBeNull()
+})
+test('a saved fold choice wins over the default', () => {
+  localStorage.setItem('sofem-nav-folded', JSON.stringify(['sales']))
+  mount('admin', '/sales/quotes')
+  expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('navigating to another group opens it', async () => {
+  const u = userEvent.setup()
+  function Go() { const nav = useNavigate(); return <button onClick={() => nav('/production/machines')}>go</button> }
+  render(<MemoryRouter initialEntries={['/sales/quotes']}><Sidebar role="admin" /><Go /></MemoryRouter>)
+  expect(screen.queryByRole('link', { name: 'Machines' })).toBeNull()
+  await u.click(screen.getByText('go'))
+  expect(screen.getByRole('link', { name: 'Machines' })).toBeInTheDocument()
 })

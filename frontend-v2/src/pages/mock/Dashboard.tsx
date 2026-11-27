@@ -28,17 +28,17 @@ export function Dashboard() {
   const { t, i18n } = useT()
   const today = new Date().toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })
   const kpis = [
-    [t('dash.collected'), money(86400, 'TND', i18n.language)],
-    [t('dash.receivable'), money(212900, 'TND', i18n.language)],
+    [t('dash.collected'), money(86400, 'TND', i18n.language, 0)],
+    [t('dash.receivable'), money(212900, 'TND', i18n.language, 0)],
     [t('dash.production'), '14'],
-    [t('dash.stockValue'), money(1348000, 'TND', i18n.language)],
+    [t('dash.stockValue'), money(1348000, 'TND', i18n.language, 0)],
   ]
   return (
     <div className="mx-auto max-w-6xl">
       <p className="text-sm text-muted first-letter:uppercase">{today}</p>
       <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('dash.title')}</h1>
 
-      <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]">
         <section aria-labelledby="todo-h" className="rounded-xl border border-line bg-surface">
           <h2 id="todo-h" className="flex items-center gap-2 border-b border-line px-5 py-3 text-base font-semibold"><Clock size={16} aria-hidden /> {t('dash.todo')}</h2>
           <ul className="divide-y divide-line">
@@ -46,7 +46,7 @@ export function Dashboard() {
               <li key={key} className="flex items-center gap-4 px-5 py-3">
                 <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${TONE[tone]}`}><I size={18} aria-hidden /></span>
                 <p className="min-w-0 flex-1"><span className="num text-lg font-semibold">{n}</span> {t(key)}
-                  {amount && <span className="num block text-sm text-muted">{money(amount, 'TND', i18n.language)}</span>}
+                  {amount && <span className="num block text-sm text-muted">{money(amount, 'TND', i18n.language, 0)}</span>}
                 </p>
                 <Link to={to} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent hover:text-accent">{t('dash.open')}</Link>
               </li>
@@ -78,7 +78,7 @@ export function Dashboard() {
                   <XAxis dataKey="m" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
                   <YAxis tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} unit="k" />
                   <Tooltip contentStyle={{ background: 'var(--c-surface-2)', border: '1px solid var(--c-border)', color: 'var(--c-text)', borderRadius: 8 }} />
-                  <Area type="monotone" dataKey="v" stroke="var(--c-accent)" strokeWidth={2} fill="url(#sales)" />
+                  <Area isAnimationActive={false} type="monotone" dataKey="v" stroke="var(--c-accent)" strokeWidth={2} fill="url(#sales)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

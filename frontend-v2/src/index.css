@@ -38,3 +38,4 @@ body {
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+[role="combobox"]:focus-visible, input:focus-visible { outline: none; }
