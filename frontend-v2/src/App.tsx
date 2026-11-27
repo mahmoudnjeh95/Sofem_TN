@@ -1,4 +1,6 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { createQueryClient } from './lib/queryClient'
 import { ThemeProvider } from './lib/theme'
 import { Shell } from './app/Shell'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
@@ -9,6 +11,7 @@ import { Dashboard } from './pages/mock/Dashboard'
 import { DevisForm } from './pages/mock/DevisForm'
 import { ComingSoon } from './pages/ComingSoon'
 
+const queryClient = createQueryClient()
 const BUILT = new Set(['/', '/sales/quotes'])
 
 function AuthedShell() {
@@ -19,6 +22,7 @@ function AuthedShell() {
 export default function App() {
   return (
     <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
       <AuthProvider>
       <BrowserRouter basename="/app">
         <Routes>
@@ -34,6 +38,7 @@ export default function App() {
         </Routes>
       </BrowserRouter>
       </AuthProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   )
 }

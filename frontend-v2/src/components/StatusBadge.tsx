@@ -1,0 +1,26 @@
+import { useT } from '../i18n'
+
+type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+const TONES: Record<Tone, string> = {
+  success: 'bg-success-bg text-success',
+  warning: 'bg-warning-bg text-warning',
+  danger: 'bg-danger-bg text-danger',
+  info: 'bg-info-bg text-info',
+  neutral: 'bg-surface-3 text-muted',
+}
+
+const MAP: Record<string, Record<string, Tone>> = {
+  devis: { BROUILLON: 'neutral', ENVOYE: 'info', ACCEPTE: 'success', REFUSE: 'danger', EXPIRE: 'warning', CONVERTI: 'success' },
+  commande: { CONFIRMEE: 'info', EN_PRODUCTION: 'warning', LIVREE: 'success', FACTUREE: 'success', PAYEE: 'success', ANNULEE: 'danger' },
+  facture: {},
+  bl: {},
+}
+
+/** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */
+export function StatusBadge({ kind, value }: { kind: keyof typeof MAP; value?: string | null }) {
+  const { t, i18n } = useT()
+  if (!value) return null
+  const tone = MAP[kind]?.[value] ?? 'neutral'
+  const key = `status.${kind}.${value}`
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>{i18n.exists(key) ? t(key) : value}</span>
+}

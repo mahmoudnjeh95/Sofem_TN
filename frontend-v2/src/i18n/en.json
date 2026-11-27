@@ -141,5 +141,17 @@
   "table.prev": "Previous page",
   "table.next": "Next page",
   "table.all": "All",
-  "drawer.close": "Close"
+  "drawer.close": "Close",
+  "status.devis.BROUILLON": "Draft",
+  "status.devis.ENVOYE": "Sent",
+  "status.devis.ACCEPTE": "Accepted",
+  "status.devis.REFUSE": "Refused",
+  "status.devis.EXPIRE": "Expired",
+  "status.devis.CONVERTI": "Converted to order",
+  "status.commande.CONFIRMEE": "Confirmed",
+  "status.commande.EN_PRODUCTION": "In production",
+  "status.commande.LIVREE": "Delivered",
+  "status.commande.FACTUREE": "Invoiced",
+  "status.commande.PAYEE": "Paid",
+  "status.commande.ANNULEE": "Cancelled"
 }

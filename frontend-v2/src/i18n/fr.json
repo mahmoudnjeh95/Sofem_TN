@@ -141,5 +141,17 @@
   "table.prev": "Page précédente",
   "table.next": "Page suivante",
   "table.all": "Tous",
-  "drawer.close": "Fermer"
+  "drawer.close": "Fermer",
+  "status.devis.BROUILLON": "Brouillon",
+  "status.devis.ENVOYE": "Envoyé",
+  "status.devis.ACCEPTE": "Accepté",
+  "status.devis.REFUSE": "Refusé",
+  "status.devis.EXPIRE": "Expiré",
+  "status.devis.CONVERTI": "Converti en commande",
+  "status.commande.CONFIRMEE": "Confirmée",
+  "status.commande.EN_PRODUCTION": "En production",
+  "status.commande.LIVREE": "Livrée",
+  "status.commande.FACTUREE": "Facturée",
+  "status.commande.PAYEE": "Payée",
+  "status.commande.ANNULEE": "Annulée"
 }
