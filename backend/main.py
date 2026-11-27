@@ -41,6 +41,9 @@ from routes.ventes_stock import router as ventes_stock_router
 from routes.achats_finance import router as achats_finance_router
 from routes.demandes_prix import router as demandes_prix_router
 from routes.tresorerie_comptes import router as tresorerie_comptes_router
+from routes.charges import router as charges_router
+from routes.paie import router as paie_router
+from routes.cloture import router as cloture_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
@@ -1078,6 +1081,143 @@ def _run_column_migrations():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
         "CREATE INDEX IF NOT EXISTS idx_rbl_compte ON releve_bancaire_lignes(compte_id, date_operation)",
+        # ── Charges (step 5): expense categories, expenses with approval, recurring charges ──
+        """CREATE TABLE IF NOT EXISTS categories_charges (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(30) NOT NULL UNIQUE,
+            nom VARCHAR(120) NOT NULL,
+            compte_comptable VARCHAR(20),
+            tva_deductible BOOLEAN NOT NULL DEFAULT TRUE,
+            actif BOOLEAN NOT NULL DEFAULT TRUE
+        )""",
+        """INSERT INTO categories_charges (code, nom, compte_comptable, tva_deductible) VALUES
+            ('LOYER','Loyer et charges locatives','6132',TRUE), ('ELECTRICITE','Électricité (STEG)','6061',TRUE),
+            ('EAU','Eau (SONEDE)','6061',TRUE), ('GAZ','Gaz industriel / oxygène / argon','6022',TRUE),
+            ('CARBURANT','Carburant','6066',FALSE), ('ENTRETIEN','Entretien et réparation machines','615',TRUE),
+            ('SOUS_TRAITANCE','Sous-traitance (galvanisation, peinture, découpe…)','604',TRUE),
+            ('TRANSPORT','Transport et livraison','624',TRUE), ('TELECOM','Téléphone et internet','626',TRUE),
+            ('ASSURANCE','Assurances','616',FALSE), ('HONORAIRES','Honoraires (comptable, avocat…)','622',TRUE),
+            ('FOURNITURES','Fournitures de bureau et petit outillage','6064',TRUE),
+            ('EPI','Équipements de protection (EPI)','6068',TRUE), ('IMPOTS','Impôts et taxes','63',FALSE),
+            ('FRAIS_BANCAIRES','Frais bancaires','627',FALSE), ('DIVERS','Divers','658',TRUE)
+           ON CONFLICT (code) DO NOTHING""",
+        """CREATE TABLE IF NOT EXISTS charges_recurrentes (
+            id SERIAL PRIMARY KEY,
+            libelle VARCHAR(300) NOT NULL,
+            categorie_id INTEGER NOT NULL REFERENCES categories_charges(id),
+            fournisseur_id BIGINT REFERENCES fournisseurs(id) ON DELETE SET NULL,
+            fournisseur_nom VARCHAR(200),
+            montant_ht NUMERIC(15,3) NOT NULL,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 0,
+            jour_echeance INTEGER NOT NULL DEFAULT 5,
+            actif BOOLEAN NOT NULL DEFAULT TRUE
+        )""",
+        """CREATE TABLE IF NOT EXISTS charges (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            date_charge DATE NOT NULL,
+            categorie_id INTEGER NOT NULL REFERENCES categories_charges(id),
+            fournisseur_id BIGINT REFERENCES fournisseurs(id) ON DELETE SET NULL,
+            fournisseur_nom VARCHAR(200),
+            libelle VARCHAR(300) NOT NULL,
+            numero_piece VARCHAR(80),
+            montant_ht NUMERIC(15,3) NOT NULL DEFAULT 0,
+            taux_tva NUMERIC(6,3) NOT NULL DEFAULT 0,
+            montant_tva NUMERIC(15,3) NOT NULL DEFAULT 0,
+            timbre NUMERIC(15,3) NOT NULL DEFAULT 0,
+            montant_ttc NUMERIC(15,3) NOT NULL DEFAULT 0,
+            of_id BIGINT REFERENCES ordres_fabrication(id) ON DELETE SET NULL,
+            machine_id BIGINT REFERENCES machines(id) ON DELETE SET NULL,
+            -- BROUILLON → A_APPROUVER → APPROUVEE → PAYEE ; REJETEE ; ANNULEE
+            statut VARCHAR(20) NOT NULL DEFAULT 'BROUILLON',
+            date_echeance DATE,
+            mode_paiement VARCHAR(20),
+            compte_id INTEGER REFERENCES comptes_tresorerie(id),
+            date_paiement DATE,
+            reference_paiement VARCHAR(120),
+            approuve_par INTEGER, approuve_le TIMESTAMP, motif_rejet TEXT,
+            recurrente_id INTEGER REFERENCES charges_recurrentes(id) ON DELETE SET NULL,
+            periode CHAR(7),
+            justificatif TEXT, justificatif_nom VARCHAR(200), justificatif_type VARCHAR(80),
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_charges_date ON charges(date_charge)",
+        "CREATE INDEX IF NOT EXISTS idx_charges_statut ON charges(statut)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_charge_recurrente ON charges(recurrente_id, periode) WHERE recurrente_id IS NOT NULL AND statut <> 'ANNULEE'",
+        # ── Payroll: employees, advances, monthly pay ──
+        """CREATE TABLE IF NOT EXISTS employes (
+            id SERIAL PRIMARY KEY,
+            matricule VARCHAR(30) NOT NULL UNIQUE,
+            nom VARCHAR(120) NOT NULL,
+            prenom VARCHAR(120),
+            poste VARCHAR(120),
+            operateur_id BIGINT REFERENCES operateurs(id) ON DELETE SET NULL,
+            cin VARCHAR(20), cnss VARCHAR(30),
+            date_embauche DATE,
+            salaire_base NUMERIC(15,3) NOT NULL DEFAULT 0,
+            mode_paiement VARCHAR(20) NOT NULL DEFAULT 'VIREMENT',
+            rib VARCHAR(40),
+            actif BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS salaires (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            employe_id INTEGER NOT NULL REFERENCES employes(id),
+            periode CHAR(7) NOT NULL,
+            salaire_base NUMERIC(15,3) NOT NULL DEFAULT 0,
+            heures_sup NUMERIC(15,3) NOT NULL DEFAULT 0,
+            primes NUMERIC(15,3) NOT NULL DEFAULT 0,
+            indemnites NUMERIC(15,3) NOT NULL DEFAULT 0,
+            absences NUMERIC(15,3) NOT NULL DEFAULT 0,
+            brut NUMERIC(15,3) NOT NULL DEFAULT 0,
+            cnss_salarie NUMERIC(15,3) NOT NULL DEFAULT 0,
+            irpp NUMERIC(15,3) NOT NULL DEFAULT 0,
+            autres_retenues NUMERIC(15,3) NOT NULL DEFAULT 0,
+            avances NUMERIC(15,3) NOT NULL DEFAULT 0,
+            net_a_payer NUMERIC(15,3) NOT NULL DEFAULT 0,
+            cnss_patronal NUMERIC(15,3) NOT NULL DEFAULT 0,
+            statut VARCHAR(12) NOT NULL DEFAULT 'BROUILLON',   -- BROUILLON → VALIDE → PAYE ; ANNULE
+            mode_paiement VARCHAR(20),
+            compte_id INTEGER REFERENCES comptes_tresorerie(id),
+            date_paiement DATE,
+            reference VARCHAR(120),
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_salaire_mois ON salaires(employe_id, periode) WHERE statut <> 'ANNULE'",
+        """CREATE TABLE IF NOT EXISTS avances_salaire (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL UNIQUE,
+            employe_id INTEGER NOT NULL REFERENCES employes(id),
+            date_avance DATE NOT NULL,
+            montant NUMERIC(15,3) NOT NULL,
+            mode_paiement VARCHAR(20) NOT NULL DEFAULT 'ESPECES',
+            compte_id INTEGER REFERENCES comptes_tresorerie(id),
+            salaire_id INTEGER REFERENCES salaires(id) ON DELETE SET NULL,   -- pay slip it was deducted on
+            statut VARCHAR(10) NOT NULL DEFAULT 'VALIDE',
+            notes TEXT,
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        "ALTER TABLE avances_salaire ADD COLUMN IF NOT EXISTS montant_deduit NUMERIC(15,3) NOT NULL DEFAULT 0",
+        """CREATE TABLE IF NOT EXISTS avances_deductions (
+            id SERIAL PRIMARY KEY,
+            avance_id INTEGER NOT NULL REFERENCES avances_salaire(id),
+            salaire_id INTEGER NOT NULL REFERENCES salaires(id),
+            montant NUMERIC(15,3) NOT NULL
+        )""",
+        # ── Monthly closing ──
+        """CREATE TABLE IF NOT EXISTS clotures_mensuelles (
+            id SERIAL PRIMARY KEY,
+            periode CHAR(7) NOT NULL UNIQUE,
+            statut VARCHAR(10) NOT NULL DEFAULT 'CLOTUREE',     -- CLOTUREE | ROUVERTE
+            chiffres JSONB,
+            cloture_par INTEGER, cloture_le TIMESTAMP,
+            rouvert_par INTEGER, rouvert_le TIMESTAMP, motif_reouverture TEXT
+        )""",
     ]
     for sql in migrations:
         try:
@@ -1169,6 +1309,9 @@ app.include_router(shifts_router)
 app.include_router(notifications_router)
 app.include_router(dossier_router)
 app.include_router(tresorerie_comptes_router)
+app.include_router(charges_router)
+app.include_router(paie_router)
+app.include_router(cloture_router)
 app.include_router(tresorerie_router)
 app.include_router(encaissements_router)
 app.include_router(echeanciers_router)

@@ -180,6 +180,27 @@ _SOURCES = {
         FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
         LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
         WHERE l.methode <> 'RETENUE'""",
+    # General expenses paid (Charges)
+    "DEP": """
+        SELECT c.id AS source_id, (c.statut = 'PAYEE' OR (c.statut = 'ANNULEE' AND c.date_paiement IS NOT NULL)) AS moved,
+               c.statut = 'ANNULEE' AS cancelled, c.date_paiement AS date_mvt, 'SORTIE' AS sens, c.montant_ttc AS montant,
+               c.compte_id, CASE WHEN c.mode_paiement = 'ESPECES' THEN 'CAISSE' ELSE 'BANQUE' END AS kind,
+               'Charge: ' || c.libelle AS libelle, c.fournisseur_nom AS tiers, c.numero AS reference, 'CHARGES' AS categorie
+        FROM charges c""",
+    # Salary advances (paid when given) and salaries paid
+    "AVS": """
+        SELECT a.id AS source_id, TRUE AS moved, a.statut = 'ANNULE' AS cancelled, a.date_avance AS date_mvt, 'SORTIE' AS sens,
+               a.montant, a.compte_id, CASE WHEN a.mode_paiement = 'ESPECES' THEN 'CAISSE' ELSE 'BANQUE' END AS kind,
+               'Avance sur salaire' AS libelle, e.nom || ' ' || COALESCE(e.prenom,'') AS tiers, a.numero AS reference,
+               'SALAIRES' AS categorie
+        FROM avances_salaire a JOIN employes e ON e.id = a.employe_id""",
+    "SAL": """
+        SELECT s.id AS source_id, (s.statut = 'PAYE' OR (s.statut = 'ANNULE' AND s.date_paiement IS NOT NULL)) AS moved,
+               s.statut = 'ANNULE' AS cancelled, s.date_paiement AS date_mvt, 'SORTIE' AS sens, s.net_a_payer AS montant,
+               s.compte_id, CASE WHEN s.mode_paiement = 'ESPECES' THEN 'CAISSE' ELSE 'BANQUE' END AS kind,
+               'Salaire ' || s.periode AS libelle, e.nom || ' ' || COALESCE(e.prenom,'') AS tiers, s.numero AS reference,
+               'SALAIRES' AS categorie
+        FROM salaires s JOIN employes e ON e.id = s.employe_id""",
     # Supplier invoices marked paid the old way (no payment record, no traite)
     "FAL": """
         SELECT fa.id AS source_id, TRUE AS moved, FALSE AS cancelled,
@@ -861,6 +882,15 @@ def echeancier(jours: int = 60, db=Depends(get_db)):
         FROM lettres_change x LEFT JOIN fournisseurs f ON f.id = x.fournisseur_id
         WHERE (x.destination_type = 'SUPPLIER' OR x.fa_id IS NOT NULL) AND x.statut NOT IN ('ENCAISSE','PAYEE','REFUSE','ANNULE')
           AND COALESCE(x.date_echeance, x.date_recu) <= %(lim)s
+        UNION ALL
+        SELECT 'CHARGE', c.numero, COALESCE(c.fournisseur_nom, c.libelle), COALESCE(c.date_echeance, c.date_charge), c.montant_ttc
+        FROM charges c WHERE c.statut IN ('APPROUVEE','A_APPROUVER') AND COALESCE(c.date_echeance, c.date_charge) <= %(lim)s
+        UNION ALL
+        SELECT 'SALAIRES', 'Paie ' || s.periode, COUNT(*)::text || ' salarié(s)',
+               (TO_DATE(s.periode || '-01', 'YYYY-MM-DD') + INTERVAL '1 month - 1 day')::date, SUM(s.net_a_payer)
+        FROM salaires s WHERE s.statut IN ('BROUILLON','VALIDE')
+          AND (TO_DATE(s.periode || '-01', 'YYYY-MM-DD') + INTERVAL '1 month - 1 day')::date <= %(lim)s
+        GROUP BY s.periode
     """, {"lim": limite}))
     solde = sum((D(r["solde"]) for r in soldes(db) if r["actif"]), Decimal(0))
 

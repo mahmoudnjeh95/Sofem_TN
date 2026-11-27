@@ -97,9 +97,15 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         avf = q(db, """SELECT COALESCE(SUM(montant_ht),0) AS b, COALESCE(SUM(montant_tva),0) AS t
                        FROM avoirs_fournisseurs WHERE statut='VALIDE' AND date_avoir BETWEEN %s AND %s""",
                 (start, end), fetch_one=True) or {}
+        # General expenses (Charges) whose category allows VAT deduction
+        chg = q(db, """SELECT COALESCE(SUM(c.montant_ht),0) AS b, COALESCE(SUM(c.montant_tva),0) AS t, COUNT(*) AS n
+                       FROM charges c JOIN categories_charges k ON k.id = c.categorie_id
+                       WHERE c.statut IN ('APPROUVEE','PAYEE') AND k.tva_deductible AND c.montant_tva > 0
+                         AND c.date_charge BETWEEN %s AND %s""", (start, end), fetch_one=True) or {}
         achats_fa = dict(achats_fa)
-        achats_fa["base_ht"] = float(achats_fa.get("base_ht") or 0) - float(avf.get("b") or 0)
-        achats_fa["tva"] = float(achats_fa.get("tva") or 0) - float(avf.get("t") or 0)
+        achats_fa["base_ht"] = float(achats_fa.get("base_ht") or 0) - float(avf.get("b") or 0) + float(chg.get("b") or 0)
+        achats_fa["tva"] = float(achats_fa.get("tva") or 0) - float(avf.get("t") or 0) + float(chg.get("t") or 0)
+        achats_fa["nb"] = int(achats_fa.get("nb") or 0) + int(chg.get("n") or 0)
     except Exception as e:
         logger.warning(f"TVA déductible (FA) query failed: {e}")
         try: db.rollback()
@@ -176,8 +182,13 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
                    -a.montant_ttc, 'AVOIR' AS source
             FROM avoirs_fournisseurs a LEFT JOIN fournisseurs f ON f.id = a.fournisseur_id
             WHERE a.statut = 'VALIDE' AND a.date_avoir BETWEEN %s AND %s
+            UNION ALL
+            SELECT c.numero, c.date_charge, COALESCE(c.fournisseur_nom, k.nom) || ' (charge)', c.montant_ht, c.montant_tva,
+                   c.montant_ttc, 'CHARGE' AS source
+            FROM charges c JOIN categories_charges k ON k.id = c.categorie_id
+            WHERE c.statut IN ('APPROUVEE','PAYEE') AND k.tva_deductible AND c.montant_tva > 0 AND c.date_charge BETWEEN %s AND %s
             ORDER BY 2, 1
-        """, (start, end, start, end)))
+        """, (start, end, start, end, start, end)))
     except Exception as e:
         logger.warning(f"TVA détail achats (FA) failed: {e}")
         try: db.rollback()
