@@ -17,13 +17,14 @@ const cols: GridCol<L>[] = [
 ]
 const blank = (): L => ({ p: null, d: '' })
 
-function Harness({ initial = [blank()], auto }: { initial?: L[]; auto?: (i: number, c: string) => boolean }) {
+function Harness({ initial = [blank()], auto, fixed }: { initial?: L[]; auto?: (i: number, c: string) => boolean; fixed?: boolean }) {
   const [rows, setRows] = useState<L[]>(initial)
   return (
     <LineGrid
       rows={rows}
       columns={cols}
       isAuto={auto}
+      fixedRows={fixed}
       addLabel="Ajouter une ligne"
       removeLabel="Supprimer la ligne"
       onAdd={() => setRows((r) => [...r, blank()])}
@@ -141,4 +142,15 @@ test('blank cells in a pasted block leave existing values alone', async () => {
   expect(cell(0, 'Désignation')).toHaveValue('garde-moi')
   expect(cell(0, 'Qté')).toHaveValue(7)
   expect(cell(0, 'Prix')).toHaveValue(9)
+})
+
+test('fixed rows: no add or remove controls, Enter at the last row does not create a line, Ctrl+Delete does nothing', async () => {
+  const u = userEvent.setup()
+  render(<Harness fixed initial={[{ p: null, d: 'un' }, { p: null, d: 'deux' }]} />)
+  expect(screen.queryByRole('button', { name: 'Ajouter une ligne' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Supprimer la ligne' })).toBeNull()
+  await u.click(cell(1, 'Désignation'))
+  await u.keyboard('{Enter}')
+  await u.keyboard('{Control>}{Delete}{/Control}')
+  expect(screen.getAllByRole('row')).toHaveLength(3)
 })

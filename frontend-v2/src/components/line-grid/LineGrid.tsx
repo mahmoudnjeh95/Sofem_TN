@@ -32,6 +32,8 @@ type Props<L> = {
   isAuto?: (rowIndex: number, colId: string) => boolean
   addLabel: string
   removeLabel: string
+  /** No adding or removing rows (e.g. allocating a payment over a fixed list of invoices). */
+  fixedRows?: boolean
 }
 
 const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placeholder:text-placeholder'
@@ -41,7 +43,7 @@ const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placehold
  * Enter / arrows move between rows, Ctrl+Delete removes a row, and blocks pasted from Excel fill cells
  * right and down (adding rows as needed).
  */
-export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, addLabel, removeLabel }: Props<L>) {
+export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, addLabel, removeLabel, fixedRows }: Props<L>) {
   const table = useRef<HTMLTableElement>(null)
   const pending = useRef<{ r: number; col: string } | null>(null)
   const editable = columns.filter((c) => c.kind !== 'readonly')
@@ -62,6 +64,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
   const moveTo = (r: number, col: string) => {
     if (r < 0) return
     if (r >= rows.length) {
+      if (fixedRows) return
       pending.current = { r, col }
       onAdd()
     } else focusCell(r, col)
@@ -79,7 +82,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
     if (!at || e.defaultPrevented) return
     if (e.key === 'Delete' && e.ctrlKey) {
       e.preventDefault()
-      onRemove(at.r)
+      if (!fixedRows) onRemove(at.r)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       moveTo(at.r + (e.shiftKey ? -1 : 1), at.col)
@@ -98,7 +101,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
     const single = matrix.length === 1 && matrix[0].length === 1
     if (single && editable[start].kind !== 'select') return // plain text: let the browser paste it
     e.preventDefault()
-    for (let k = rows.length; k < at.r + matrix.length; k++) onAdd()
+    if (!fixedRows) for (let k = rows.length; k < at.r + matrix.length; k++) onAdd()
     matrix.forEach((line, i) =>
       line.forEach((text, j) => {
         const col = editable[start + j]
@@ -137,7 +140,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
               <tr key={r} className="group/row bg-surface">
                 <td className="border border-line bg-surface-2 px-1 text-center text-xs text-muted">
                   <span data-gutter className="num group-hover/row:hidden group-focus-within/row:hidden">{r + 1}</span>
-                  <button type="button" aria-label={removeLabel} onClick={() => onRemove(r)} className="hidden rounded p-1 text-muted hover:bg-danger-bg hover:text-danger group-hover/row:inline-block group-focus-within/row:inline-block"><X size={14} /></button>
+                  {!fixedRows && <button type="button" aria-label={removeLabel} onClick={() => onRemove(r)} className="hidden rounded p-1 text-muted hover:bg-danger-bg hover:text-danger group-hover/row:inline-block group-focus-within/row:inline-block"><X size={14} /></button>}
                 </td>
                 {columns.map((c) => {
                   const v = c.value(line, r)
@@ -146,10 +149,10 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
                     <td key={c.id} {...(auto ? { 'data-auto': 'true' } : {})} title={auto ? undefined : undefined}
                       className={`relative border border-line p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${auto ? 'bg-accent-bg' : ''}`}>
                       {c.kind === 'text' && (
-                        <input data-cell={`${r}:${c.id}`} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
+                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
                       )}
                       {c.kind === 'number' && (
-                        <input data-cell={`${r}:${c.id}`} aria-label={c.ariaLabel ?? c.header} type="number" min={0} step="any" value={v == null ? '' : Number(v)} onChange={(e) => onCell(r, c.id, e.target.value === '' ? undefined : Number(e.target.value))}
+                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} type="number" min={0} step="any" value={v == null ? '' : Number(v)} onChange={(e) => onCell(r, c.id, e.target.value === '' ? undefined : Number(e.target.value))}
                           className={`${inputBase} num text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} />
                       )}
                       {c.kind === 'select' && (
@@ -167,7 +170,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={onAdd} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{addLabel}</button>
+      {!fixedRows && <button type="button" onClick={onAdd} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{addLabel}</button>}
     </div>
   )
 }

@@ -21,9 +21,11 @@ import { BLDetailPage } from './features/bl/BLDetailPage'
 import { FacturesListPage } from './features/factures/FacturesListPage'
 import { FactureFormPage } from './features/factures/FactureFormPage'
 import { FactureDetailPage } from './features/factures/FactureDetailPage'
+import { PricingPage } from './features/pricing/PricingPage'
+import { ReceivablesPage } from './features/creances/ReceivablesPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -52,6 +54,8 @@ export default function App() {
             <Route path="/sales/invoices" element={<FacturesListPage />} />
             <Route path="/sales/invoices/new" element={<FactureFormPage />} />
             <Route path="/sales/invoices/:id" element={<FactureDetailPage />} />
+            <Route path="/sales/pricing" element={<PricingPage />} />
+            <Route path="/sales/receivables" element={<ReceivablesPage />} />
             <Route path="/sales/orders" element={<CommandesListPage />} />
             <Route path="/sales/orders/:id" element={<CommandeDetailPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}

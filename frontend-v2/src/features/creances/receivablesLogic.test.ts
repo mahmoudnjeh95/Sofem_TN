@@ -1,0 +1,39 @@
+import { allocate } from './receivablesLogic'
+
+const rows = [
+  { id: 1, reste: 100 },
+  { id: 2, reste: 50 },
+  { id: 3, reste: 200 },
+]
+
+test('pays the oldest invoices first, each up to its balance', () => {
+  const r = allocate(180, rows)
+  expect(r.amounts).toEqual({ 1: 100, 2: 50, 3: 30 })
+  expect(r.advance).toBe(0)
+})
+test('a smaller amount only partly pays the first invoice', () => {
+  expect(allocate(40, rows).amounts).toEqual({ 1: 40, 2: 0, 3: 0 })
+})
+test('what exceeds every balance becomes an advance', () => {
+  const r = allocate(400, rows)
+  expect(r.amounts).toEqual({ 1: 100, 2: 50, 3: 200 })
+  expect(r.advance).toBe(50)
+})
+test('manually fixed rows keep their amount and are not auto-filled', () => {
+  const r = allocate(180, rows, { 2: 10 })
+  expect(r.amounts).toEqual({ 1: 100, 2: 10, 3: 70 })
+  expect(r.advance).toBe(0)
+})
+test('locked amounts above the payment leave nothing for the others', () => {
+  const r = allocate(50, rows, { 3: 80 })
+  expect(r.amounts).toEqual({ 1: 0, 2: 0, 3: 80 })
+  expect(r.advance).toBe(0)
+  expect(r.over).toBe(30)
+})
+test('zero, negative or invalid payments allocate nothing', () => {
+  for (const m of [0, -5, NaN]) expect(allocate(m, rows).amounts).toEqual({ 1: 0, 2: 0, 3: 0 })
+})
+test('works in 3-decimal money without drift', () => {
+  const r = allocate(0.3, [{ id: 1, reste: 0.1 }, { id: 2, reste: 0.2 }, { id: 3, reste: 5 }])
+  expect(r.amounts).toEqual({ 1: 0.1, 2: 0.2, 3: 0 })
+})

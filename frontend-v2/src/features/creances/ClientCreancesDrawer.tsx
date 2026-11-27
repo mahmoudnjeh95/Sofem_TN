@@ -1,0 +1,177 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useT } from '../../i18n'
+import { Drawer } from '../../components/Drawer'
+import { Field, inputCls } from '../../components/Field'
+import { LineGrid, type GridCol } from '../../components/line-grid'
+import { parseNumber } from '../../components/line-grid/gridLogic'
+import { SmartSelect } from '../../components/smart-select'
+import { QueryError } from '../../components/QueryState'
+import { isoToday } from '../../lib/dates'
+import { money } from '../../lib/format'
+import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
+import { allocate } from './receivablesLogic'
+
+const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
+const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
+const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
+type Mode = 'detail' | 'pay' | 'remind'
+
+export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null; onClose: () => void }) {
+  const { t, i18n } = useT()
+  const { data, error, refetch } = useClientCreances(row?.client_id ?? null)
+  const [mode, setMode] = useState<Mode>('detail')
+  const [msg, setMsg] = useState('')
+  const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
+
+  return (
+    <Drawer open={row != null} onOpenChange={(o) => { if (!o) { setMode('detail'); setMsg(''); onClose() } }} title={row?.client_nom ?? ''} width="max-w-3xl">
+      {row && error && <QueryError error={error} onRetry={() => refetch()} />}
+      {row && data && (
+        <div className="space-y-5">
+          {msg && <p role="status" className="rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+          {mode === 'detail' && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={primary} onClick={() => { setMsg(''); setMode('pay') }}>{t('receivables.collect')}</button>
+                <button type="button" className={btn} onClick={() => { setMsg(''); setMode('remind') }}>{t('receivables.remind')}</button>
+              </div>
+              <section>
+                <h3 className="mb-2 font-semibold">{t('receivables.openInvoices')}</h3>
+                {data.factures.length === 0 ? <p className="text-muted">{t('receivables.noOpen')}</p> : (
+                  <table className="w-full text-left text-sm">
+                    <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('receivables.invoice')}</th><th className="pb-1 font-medium">{t('receivables.dueDate')}</th><th className="pb-1 text-right font-medium">{t('receivables.balance')}</th><th /></tr></thead>
+                    <tbody>
+                      {data.factures.map((f) => (
+                        <tr key={f.id} className="border-t border-line">
+                          <td className="py-1.5"><Link to={`/sales/invoices/${f.id}`} className="num font-medium text-accent hover:underline">{f.numero}</Link></td>
+                          <td className="num py-1.5">{f.date_echeance ?? '—'}</td>
+                          <td className="num py-1.5 text-right">{fmt(f.reste)}</td>
+                          <td className="py-1.5 text-right text-danger">{f.jours_retard > 0 ? t('receivables.daysLate', { n: f.jours_retard }) : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+              {data.paiements.length > 0 && (
+                <section>
+                  <h3 className="mb-2 font-semibold">{t('receivables.payments')}</h3>
+                  <ul className="divide-y divide-line text-sm">{data.paiements.map((p) => <li key={`${p.source}-${p.id}`} className="flex justify-between py-1.5"><span className="num">{p.numero}</span><span className="text-muted">{p.type} · {p.date_paiement}</span><span className="num">{fmt(p.montant)}</span></li>)}</ul>
+                </section>
+              )}
+              {data.relances.length > 0 && (
+                <section>
+                  <h3 className="mb-2 font-semibold">{t('receivables.reminders')}</h3>
+                  <ul className="divide-y divide-line text-sm">{data.relances.map((r) => <li key={r.id} className="py-1.5"><span className="font-medium">{t('receivables.levelN', { n: r.niveau })}</span> <span className="text-muted">· {r.canal} · {r.date_relance}</span>{r.notes && <p>{r.notes}</p>}</li>)}</ul>
+                </section>
+              )}
+            </>
+          )}
+          {mode === 'pay' && <PaymentForm clientId={row.client_id} factures={data.factures} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} fmt={fmt} />}
+          {mode === 'remind' && <ReminderForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
+        </div>
+      )}
+    </Drawer>
+  )
+}
+
+function PaymentForm({ clientId, factures, onDone, onBack, fmt }: { clientId: number; factures: OpenInvoice[]; onDone: (m: string) => void; onBack: () => void; fmt: (n: number) => string }) {
+  const { t } = useT()
+  const record = useRecordPayment()
+  const [methode, setMethode] = useState('VIREMENT')
+  const [montant, setMontant] = useState('')
+  const [date, setDate] = useState(isoToday())
+  const [banque, setBanque] = useState('')
+  const [reference, setReference] = useState('')
+  const [notes, setNotes] = useState('')
+  const [locked, setLocked] = useState<Record<number, number>>({})
+  const [error, setError] = useState('')
+  const total = parseNumber(montant) ?? 0
+  const alloc = useMemo(() => allocate(total, factures.map((f) => ({ id: f.id, reste: Number(f.reste) })), locked), [total, factures, locked])
+  const methodOptions = METHODS.map((m) => ({ value: m, label: t(`receivables.method.${m}`) }))
+
+  const cols: GridCol<OpenInvoice>[] = [
+    { id: 'numero', header: t('receivables.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.numero}</span> },
+    { id: 'echeance', header: t('receivables.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{f.date_echeance ?? '—'}</span> },
+    { id: 'reste', header: t('receivables.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => f.reste, render: (f) => fmt(Number(f.reste)) },
+    { id: 'affecte', header: t('receivables.allocated'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('receivables.allocated'), value: (f) => alloc.amounts[f.id] ?? 0 },
+  ]
+
+  async function submit() {
+    setError('')
+    if (total <= 0) return setError(t('receivables.needAmount'))
+    const bad = factures.find((f) => (alloc.amounts[f.id] ?? 0) > Number(f.reste) + 0.001)
+    if (bad) return setError(t('receivables.overBalance', { numero: bad.numero }))
+    if (alloc.over > 0.001) return setError(t('receivables.overAllocated', { amount: fmt(alloc.over) }))
+    try {
+      await record.mutateAsync({
+        methode, montant: total, devise: 'TND', client_id: clientId, date_paiement: date || isoToday(), banque: banque.trim() || null,
+        reference: reference.trim() || null, notes: notes.trim() || null,
+        affectations: factures.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ facture_id: f.id, montant_affecte: alloc.amounts[f.id] })),
+      })
+      onDone(t('receivables.paid'))
+    } catch (e) { setError((e as Error).message) }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('receivables.method')} htmlFor="pay-method"><SmartSelect id="pay-method" options={methodOptions} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
+        <Field label={t('receivables.amount')} htmlFor="pay-amount"><input id="pay-amount" inputMode="decimal" value={montant} onChange={(e) => { setMontant(e.target.value); setLocked({}) }} className={`${inputCls} num`} /></Field>
+        <Field label={t('receivables.payDate')} htmlFor="pay-date"><input id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('receivables.bank')} htmlFor="pay-bank"><input id="pay-bank" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('receivables.reference')} htmlFor="pay-ref" className="sm:col-span-2"><input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
+      </div>
+      <section>
+        <h3 className="mb-2 font-semibold">{t('receivables.allocation')}</h3>
+        <LineGrid
+          fixedRows rows={factures} columns={cols} addLabel="" removeLabel="" onAdd={() => {}} onRemove={() => {}}
+          isAuto={(i, c) => c === 'affecte' && locked[factures[i].id] === undefined && total > 0}
+          onCell={(i, _c, v) => setLocked((l) => { const next = { ...l }; next[factures[i].id] = v === undefined || v === null || v === '' ? 0 : Number(v); return next })}
+        />
+        <p className="mt-2 text-sm text-muted">{t('receivables.allocatedAuto')}</p>
+        {alloc.advance > 0.001 && <p className="mt-1 font-medium text-warning">{t('receivables.advance', { amount: fmt(alloc.advance) })}</p>}
+      </section>
+      <Field label={t('receivables.notes')} htmlFor="pay-notes"><textarea id="pay-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
+      {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={submit} disabled={record.isPending} className={primary}>{t('receivables.record')}</button>
+        <button type="button" onClick={onBack} className={btn}>{t('receivables.back')}</button>
+      </div>
+    </div>
+  )
+}
+
+function ReminderForm({ row, onDone, onBack }: { row: CreanceRow; onDone: (m: string) => void; onBack: () => void }) {
+  const { t } = useT()
+  const record = useRecordReminder()
+  const [niveau, setNiveau] = useState(Math.max(1, row.niveau_relance))
+  const [canal, setCanal] = useState('EMAIL')
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState('')
+  const levels = [1, 2, 3, 4].map((n) => ({ value: n, label: t('receivables.levelN', { n }) }))
+  const channels = CHANNELS.map((c) => ({ value: c, label: t(`receivables.channel.${c}`) }))
+  async function submit() {
+    setError('')
+    try {
+      await record.mutateAsync({ client_id: row.client_id, niveau, canal, montant_du: Number(row.total_du), notes: notes.trim() || null })
+      onDone(t('receivables.reminderSaved'))
+    } catch (e) { setError((e as Error).message) }
+  }
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('receivables.reminderLevel')} htmlFor="rem-level"><SmartSelect id="rem-level" options={levels} value={niveau} onChange={(v) => setNiveau(v === null ? 1 : Number(v))} /></Field>
+        <Field label={t('receivables.channel')} htmlFor="rem-canal"><SmartSelect id="rem-canal" options={channels} value={canal} onChange={(v) => setCanal(v === null ? 'EMAIL' : String(v))} /></Field>
+      </div>
+      <Field label={t('receivables.notes')} htmlFor="rem-notes"><textarea id="rem-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
+      {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={submit} disabled={record.isPending} className={primary}>{t('receivables.saveReminder')}</button>
+        <button type="button" onClick={onBack} className={btn}>{t('receivables.back')}</button>
+      </div>
+    </div>
+  )
+}
