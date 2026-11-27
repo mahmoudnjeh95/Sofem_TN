@@ -30,11 +30,11 @@ async function loadOpTypes(queryString = '') {
 
     $('op-types-tb').innerHTML = filtered.length === 0 ? empty(5) : filtered.map(t => `<tr>
       <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${t.ordre}</td>
-      <td><strong>${t.nom}</strong></td>
-      <td style="font-size:11px;color:var(--muted)">${t.description||'—'}</td>
+      <td><strong>${escapeHtml(t.nom)}</strong></td>
+      <td style="font-size:11px;color:var(--muted)">${escapeHtml(t.description||'—')}</td>
       <td><span class="badge ${t.actif?'b-completed':'b-cancelled'}">${t.actif?'ACTIF':'INACTIF'}</span></td>
       <td style="display:flex;gap:4px">
-        <button class="fbtn" onclick="editOpType(${t.id},'${t.nom.replace(/'/g,"\\'")}','${(t.description||'').replace(/'/g,"\\'")}',${t.ordre})">✎</button>
+        <button class="fbtn" onclick="editOpType(${t.id},'${escapeJs(t.nom)}','${escapeJs((t.description||''))}',${t.ordre})">✎</button>
         <button class="fbtn" style="color:var(--red)" onclick="deleteOpType(${t.id})">✕</button>
       </td>
     </tr>`).join('');

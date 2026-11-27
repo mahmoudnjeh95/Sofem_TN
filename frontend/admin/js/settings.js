@@ -298,7 +298,7 @@ function renderSystemeGroup(groupe, meta) {
       <div class="scard-head">
         <div class="scard-icon">${meta.icon}</div>
         <div>
-          <div class="scard-title">${meta.label}</div>
+          <div class="scard-title">${escapeHtml(meta.label)}</div>
           <div class="scard-desc">${meta.desc}</div>
         </div>
         <button class="btn btn-ghost scard-save" onclick="saveGroup('${groupe}')">💾 Sauvegarder</button>
@@ -342,7 +342,7 @@ function renderSystemField(f) {
   if (f.type === 'boolean') {
     const checked = val === true || val === 'true' || val === 1;
     return `<div class="stoggle ${fullClass}">
-      <label for="${id}" style="cursor:pointer">${f.label}</label>
+      <label for="${id}" style="cursor:pointer">${escapeHtml(f.label)}</label>
       <div class="toggle-wrap">
         <label class="toggle-track">
           <input type="checkbox" id="${id}" ${checked?'checked':''}
@@ -355,23 +355,23 @@ function renderSystemField(f) {
 
   if (f.type === 'select') {
     return `<div class="sfield ${fullClass}">
-      <label>${f.label}</label>
+      <label>${escapeHtml(f.label)}</label>
       <select id="${id}" onchange="updateSettingLocal('${f.cle}',this.value)">
         ${(f.options||[]).map(o => `<option value="${o}" ${val===o?'selected':''}>${o}</option>`).join('')}
       </select>
-      ${f.description ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">${f.description}</div>` : ''}
+      ${f.description ? `<div style="font-size:10px;color:var(--muted);margin-top:4px">${escapeHtml(f.description)}</div>` : ''}
     </div>`;
   }
 
   if (f.type === 'textarea') {
     return `<div class="sfield ${fullClass}">
-      <label>${f.label}</label>
+      <label>${escapeHtml(f.label)}</label>
       <textarea id="${id}" rows="2" onchange="updateSettingLocal('${f.cle}',this.value)">${val}</textarea>
     </div>`;
   }
 
   return `<div class="sfield ${fullClass}">
-    <label>${f.label}</label>
+    <label>${escapeHtml(f.label)}</label>
     <input type="${f.type}" id="${id}" value="${val}" ${f.step?`step="${f.step}"`:''}
       onchange="updateSettingLocal('${f.cle}',this.value)">
   </div>`;
@@ -1064,8 +1064,8 @@ function renderAuditTable() {
       <td><span style="font-size:9px;padding:2px 8px;border-radius:4px;font-weight:700;
         letter-spacing:1px;font-family:'IBM Plex Mono',monospace;${s}">${r.action||'?'}</span></td>
       <td style="font-size:11px;color:var(--muted)">${r.entity_type||'—'}</td>
-      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${r.document_numero||'—'}</td>
-      <td style="font-size:11px">${r.user_nom||'—'}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:11px">${escapeHtml(r.document_numero||'—')}</td>
+      <td style="font-size:11px">${escapeHtml(r.user_nom||'—')}</td>
       <td style="font-size:11px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
         title="${(r.changes_summary||'').replace(/"/g,"'")}">${sum}</td>
     </tr>`;
@@ -1228,8 +1228,8 @@ async function loadSettingsUsers() {
         <label style="display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;
           font-size:11px;background:var(--bg);border-radius:4px;margin-bottom:4px;border:1px solid var(--border)">
           <input type="checkbox" value="${op.id}" class="su-opts-cb" style="cursor:pointer">
-          <strong>${op.nom}</strong>
-          ${op.description?`<span style="color:var(--muted);font-size:10px">(${op.description})</span>`:''}
+          <strong>${escapeHtml(op.nom)}</strong>
+          ${op.description?`<span style="color:var(--muted);font-size:10px">(${escapeHtml(op.description)})</span>`:''}
         </label>`).join('');
     }
 
@@ -1252,7 +1252,7 @@ async function loadSettingsUsers() {
                 <div style="width:28px;height:28px;border-radius:50%;background:var(--red-g);border:1px solid var(--red);
                   display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;
                   color:var(--red);flex-shrink:0">${init}</div>
-                <div style="font-size:12px;font-weight:500">${u.prenom} ${u.nom}</div>
+                <div style="font-size:12px;font-weight:500">${escapeHtml(u.prenom)} ${escapeHtml(u.nom)}</div>
               </div>
             </td>
             <td>
@@ -1269,7 +1269,7 @@ async function loadSettingsUsers() {
                 <span style="font-size:11px;color:var(--muted);max-width:140px;overflow:hidden;
                   text-overflow:ellipsis;white-space:nowrap" title="${opNames}">${opNames||'—'}</span>
                 <button class="fbtn" title="Modifier opérations"
-                  onclick="editUserOps(${u.id},'${u.prenom} ${u.nom}')" style="color:var(--accent)">✏️</button>
+                  onclick="editUserOps(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')" style="color:var(--accent)">✏️</button>
               </div>
             </td>
             <td>${u.actif
@@ -1278,14 +1278,14 @@ async function loadSettingsUsers() {
             <td style="font-size:11px;color:var(--muted);white-space:nowrap">${lastLog}</td>
             <td id="pin-cell-${u.id}">
               <button class="fbtn" style="color:var(--accent)"
-                onclick="changePinInline(${u.id},'${u.prenom} ${u.nom}')">🔑 Modifier</button>
+                onclick="changePinInline(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')">🔑 Modifier</button>
             </td>
             <td style="display:flex;gap:4px;align-items:center">
               ${u.actif
                 ? `<button class="fbtn" style="color:var(--red)" onclick="toggleUserActive(${u.id},false)">Désactiver</button>`
                 : `<button class="fbtn" style="color:var(--green)" onclick="toggleUserActive(${u.id},true)">Activer</button>
                    <button class="fbtn" style="color:var(--red)" title="Supprimer définitivement"
-                     onclick="deleteUser(${u.id},'${u.prenom} ${u.nom}')">🗑</button>`
+                     onclick="deleteUser(${u.id},'${escapeJs(u.prenom)} ${escapeJs(u.nom)}')">🗑</button>`
               }
             </td>
           </tr>`;
@@ -1409,8 +1409,8 @@ function editUserOps(userId, userName) {
       font-size:11px;background:var(--bg);border-radius:4px;border:1px solid var(--border)">
       <input type="checkbox" value="${op.id}" class="ops-modal-cb"
         ${currentOps.includes(op.id)?'checked':''} style="cursor:pointer">
-      <strong>${op.nom}</strong>
-      ${op.description?`<span style="color:var(--muted);font-size:10px"> — ${op.description}</span>`:''}
+      <strong>${escapeHtml(op.nom)}</strong>
+      ${op.description?`<span style="color:var(--muted);font-size:10px"> — ${escapeHtml(op.description)}</span>`:''}
     </label>`).join('');
 
   modal.style.display = 'flex';

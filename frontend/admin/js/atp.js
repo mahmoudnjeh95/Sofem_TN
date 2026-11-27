@@ -18,13 +18,13 @@ async function loadAtp() {
     const body = (rows || []).map(r => {
       const belowMin = (r.stock_minimum || 0) > 0 && r.on_hand < r.stock_minimum;
       return `<tr style="border-top:1px solid var(--border)">
-        <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace">${r.code || ''}</td>
-        <td style="padding:6px 8px">${r.nom || ''}${belowMin ? ' <span title="Sous le minimum" style="color:#F59E0B">⚠</span>' : ''}</td>
+        <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace">${escapeHtml(r.code || '')}</td>
+        <td style="padding:6px 8px">${escapeHtml(r.nom || '')}${belowMin ? ' <span title="Sous le minimum" style="color:#F59E0B">⚠</span>' : ''}</td>
         <td style="padding:6px 8px;text-align:right">${_atpNum(r.on_hand)}</td>
         <td style="padding:6px 8px;text-align:right;color:var(--muted)">${_atpNum(r.reserved)}</td>
         <td style="padding:6px 8px;text-align:right;color:var(--accent)">${_atpNum(r.incoming)}</td>
         <td style="padding:6px 8px;text-align:right;font-weight:600">${_atpNum(r.available, true)}</td>
-        <td style="padding:6px 8px;text-align:right">${_atpNum(r.projected, true)} ${r.unite || ''}</td>
+        <td style="padding:6px 8px;text-align:right">${_atpNum(r.projected, true)} ${escapeHtml(r.unite || '')}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--muted)">Aucun matériau.</td></tr>';
     host.innerHTML = `

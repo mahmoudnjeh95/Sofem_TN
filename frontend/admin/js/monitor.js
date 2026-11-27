@@ -134,7 +134,7 @@ function renderMonitorInsights() {
     ? insights.risky.map(r => {
         const severityColor = r.overdue || r.ratio >= 1.4 ? 'var(--red)' : '#f59e0b';
         return `<div style="display:flex;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-bottom:1px dashed var(--border)">
-          <div style="font-size:11px;color:var(--text)"><strong>${r.numero}</strong> · ${r.produit || '—'}</div>
+          <div style="font-size:11px;color:var(--text)"><strong>${escapeHtml(r.numero)}</strong> · ${r.produit || '—'}</div>
           <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${severityColor}">${Math.round(r.ratio * 100)}%</div>
         </div>`;
       }).join('')
@@ -368,7 +368,7 @@ function renderMonitorTable() {
                 ${nxt && !isCompleted?'cursor:pointer':'opacity:' + (isCompleted ? '0.7' : '0.7')};white-space:nowrap;user-select:none"
                 ${nxt && !isCompleted?`onclick="advOperation(${of.id},${op.id},'${st}')" title="${st==='PENDING'?'▶ Démarrer':'✓ Terminer'}"`:''}>
                 <span style="color:${clr}">${icon}</span>
-                <span style="color:var(--text);margin-left:3px">${op.operation_nom}</span>
+                <span style="color:var(--text);margin-left:3px">${escapeHtml(op.operation_nom)}</span>
               </div>
               ${opLabel}${timeLabel}
             </div>
@@ -378,12 +378,12 @@ function renderMonitorTable() {
 
     return `<tr style="opacity:${isCompleted ? '0.85' : '1'}">
       <td>
-        <span class="of-num">${of.numero}</span>
-        ${of.client_nom?`<div style="font-size:9px;color:var(--muted);margin-top:2px">${of.client_nom}</div>`:''}
+        <span class="of-num">${escapeHtml(of.numero)}</span>
+        ${of.client_nom?`<div style="font-size:9px;color:var(--muted);margin-top:2px">${escapeHtml(of.client_nom)}</div>`:''}
         <div style="margin-top:6px">${statusBadge}</div>
       </td>
       <td>
-        <div style="font-size:12px"><strong>${of.produit_nom}</strong></div>
+        <div style="font-size:12px"><strong>${escapeHtml(of.produit_nom)}</strong></div>
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${of.quantite} pcs</div>
       </td>
       <td>
@@ -392,7 +392,7 @@ function renderMonitorTable() {
       </td>
       <td>
         ${inprog && !isCompleted
-          ? `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--red)">▶ ${inprog.operation_nom}</div>
+          ? `<div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--red)">▶ ${escapeHtml(inprog.operation_nom)}</div>
              ${inprog.debut?`<div style="font-size:9px;color:var(--muted);margin-top:2px" data-debut="${inprog.debut}" data-op-time="${inprog.id}">${getElapsed(inprog.debut)}</div>`:''}`
           : done === total && total > 0 && !isCompleted
             ? '<span style="color:var(--green);font-size:11px">✓ Toutes terminées</span>'

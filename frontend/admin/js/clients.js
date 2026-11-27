@@ -9,7 +9,7 @@ function _initClientsDT() {
     columns: [
       {
         key: 'code', label: 'Code', sortable: true, width: '90px',
-        render: c => `<span class="of-num">${c.code}</span>`
+        render: c => `<span class="of-num">${escapeHtml(c.code)}</span>`
       },
       {
         key: 'nom', label: 'Nom', sortable: true,
@@ -18,22 +18,22 @@ function _initClientsDT() {
           const alerteBadge = c.alerte_paiement
             ? `<span title="${(c.alerte_paiement_motif||'Paiement restreint').replace(/"/g,'&quot;')}" style="margin-left:5px;font-size:9px;background:var(--red);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle;cursor:default">ESPECES</span>`
             : '';
-          return `<strong>${c.nom}</strong>${alerteBadge}${pCount > 0
+          return `<strong>${escapeHtml(c.nom)}</strong>${alerteBadge}${pCount > 0
             ? `<span title="${pCount} paramètre(s)" style="margin-left:5px;font-size:9px;background:var(--accent);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle">${pCount}p</span>`
             : ''}`;
         }
       },
       {
         key: 'contact', label: 'Contact', width: '120px',
-        render: c => `<span style="font-size:11px">${c.contact || '—'}</span>`
+        render: c => `<span style="font-size:11px">${escapeHtml(c.contact || '—')}</span>`
       },
       {
         key: 'matricule_fiscal', label: 'MF', width: '110px',
-        render: c => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${c.matricule_fiscal || '—'}</span>`
+        render: c => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${escapeHtml(c.matricule_fiscal || '—')}</span>`
       },
       {
         key: 'telephone', label: 'Téléphone', width: '110px',
-        render: c => `<span style="font-size:11px">${c.telephone || '—'}</span>`
+        render: c => `<span style="font-size:11px">${escapeHtml(c.telephone || '—')}</span>`
       },
       {
         key: 'mode_reglement', label: 'Règlement', width: '110px',
@@ -43,7 +43,7 @@ function _initClientsDT() {
       },
       {
         key: 'ville', label: 'Ville', sortable: true,
-        render: c => `<span style="font-size:11px">${c.ville || '—'}</span>`
+        render: c => `<span style="font-size:11px">${escapeHtml(c.ville || '—')}</span>`
       },
       {
         key: '_actions', label: '', width: '56px',
@@ -72,12 +72,12 @@ function _initClientsDT() {
           <div>
             <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">COORDONNÉES</div>
             ${[
-              c.email     ? `<div style="font-size:11px;margin-bottom:4px">📧 <a href="mailto:${c.email}" style="color:var(--accent);text-decoration:none">${c.email}</a></div>` : '',
-              c.telephone ? `<div style="font-size:11px;margin-bottom:4px">📞 ${c.telephone}</div>` : '',
-              c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${c.adresse}</div>` : '',
+              c.email     ? `<div style="font-size:11px;margin-bottom:4px">📧 <a href="mailto:${escapeHtml(c.email)}" style="color:var(--accent);text-decoration:none">${escapeHtml(c.email)}</a></div>` : '',
+              c.telephone ? `<div style="font-size:11px;margin-bottom:4px">📞 ${escapeHtml(c.telephone)}</div>` : '',
+              c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${escapeHtml(c.adresse)}</div>` : '',
               (c.ville||c.pays) ? `<div style="font-size:11px;margin-bottom:4px;color:var(--muted)">${[c.ville,c.pays].filter(Boolean).join(', ')}</div>` : '',
               c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">&#x1F4B3; ${c.mode_reglement}</div>` : '',
-              c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${c.notes}</div>` : '',
+              c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${escapeHtml(c.notes)}</div>` : '',
             ].join('') || '<span style="font-size:11px;color:var(--muted)">—</span>'}
           </div>
           ${c.alerte_paiement ? `
@@ -123,7 +123,7 @@ async function _loadClientExpandFiles(cid) {
       return `<div style="margin-bottom:4px">
         <span>${isImg ? '🖼️' : '📄'}</span>
         <a href="/api/clients/${cid}/files/${f.id}/download" target="_blank"
-           style="color:var(--accent);text-decoration:none">${f.filename}</a>
+           style="color:var(--accent);text-decoration:none">${escapeHtml(f.filename)}</a>
         <span style="color:var(--muted);font-size:10px"> ${sizeKb}Ko</span>
       </div>`;
     }).join('');
@@ -304,7 +304,7 @@ async function renderClientFileList(cid) {
         <span style="font-size:14px">${isImg ? '🖼️' : '📄'}</span>
         <a href="/api/clients/${cid}/files/${f.id}/download" target="_blank"
            style="flex:1;font-size:11px;color:var(--accent);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-           title="${f.filename}">${f.filename}</a>
+           title="${escapeHtml(f.filename)}">${escapeHtml(f.filename)}</a>
         <span style="font-size:10px;color:var(--muted);white-space:nowrap">${sizeKb} Ko</span>
         <button class="fbtn" style="color:var(--red)" onclick="deleteClientFile(${cid},${f.id})">✕</button>
       </div>`;
@@ -592,9 +592,9 @@ function printClientStatement() {
   const c  = s.client  || {};
   const fmtM = v => parseFloat(v||0).toLocaleString('fr-TN',{minimumFractionDigits:3,maximumFractionDigits:3})+' TND';
   const fmtD = d => d ? String(d).slice(0,10) : '—';
-  const rows = (s.ofs||[]).map(o => `<tr><td>${o.numero||'—'}</td><td>${escapeHtml(o.produit_nom||'—')}</td>
+  const rows = (s.ofs||[]).map(o => `<tr><td>${escapeHtml(o.numero||'—')}</td><td>${escapeHtml(o.produit_nom||'—')}</td>
     <td>${o.quantite||'—'}</td><td>${o.statut||'—'}</td>
-    <td>${fmtM(o.montant_ht)}</td><td>${fmtD(o.date_echeance)}</td><td>${o.bl_numero||'—'}</td></tr>`).join('');
+    <td>${fmtM(o.montant_ht)}</td><td>${fmtD(o.date_echeance)}</td><td>${escapeHtml(o.bl_numero||'—')}</td></tr>`).join('');
   const w = window.open('','_blank','width=900,height=700,scrollbars=yes');
   if (!w) { toast('Popup bloquée par le navigateur', 'err'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relevé — ${escapeHtml(c.nom||'')}</title>
@@ -605,7 +605,7 @@ function printClientStatement() {
     td{border:1px solid #ddd;padding:5px 8px}tfoot td{font-weight:700;background:#f9f9f9}
     .meta{font-size:11px;color:#555;margin:.25rem 0}</style></head><body>
     <h1>Relevé de compte — ${escapeHtml(c.nom||'')}</h1>
-    <p class="meta">Code: ${c.code||'—'} | MF: ${c.matricule_fiscal||'—'} | Tél: ${c.telephone||'—'}</p>
+    <p class="meta">Code: ${escapeHtml(c.code||'—')} | MF: ${escapeHtml(c.matricule_fiscal||'—')} | Tél: ${escapeHtml(c.telephone||'—')}</p>
     <p class="meta">Total OFs: ${sm.total_ofs||0} | Terminés: ${sm.total_completed||0} | En cours: ${sm.total_in_progress||0}</p>
     <table><thead><tr><th>N° OF</th><th>Produit</th><th>Qté</th><th>Statut</th><th>Montant HT</th><th>Échéance</th><th>BL</th></tr></thead>
     <tbody>${rows}</tbody>

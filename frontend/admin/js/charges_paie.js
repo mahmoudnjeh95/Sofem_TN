@@ -69,7 +69,7 @@ async function cpLoadCharges() {
           <th ${_cpTH('text-align:right')}>HT</th><th ${_cpTH('text-align:right')}>TTC</th><th ${_cpTH()}>STATUT</th><th></th></tr></thead>
         <tbody>${r.charges.map(c => { const st = _CP_ST[c.statut] || [c.statut, 'var(--muted)'];
           return `<tr style="border-bottom:1px solid var(--border);${['ANNULEE', 'REJETEE'].includes(c.statut) ? 'opacity:.55' : ''}">
-          <td ${_cpTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${c.numero}</td><td ${_cpTD()}>${_cpD(c.date_charge)}</td>
+          <td ${_cpTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${escapeHtml(c.numero)}</td><td ${_cpTD()}>${_cpD(c.date_charge)}</td>
           <td ${_cpTD()}>${_cpEsc(c.categorie_nom)}</td>
           <td ${_cpTD()}>${_cpEsc(c.libelle)}<div style="font-size:9px;color:var(--muted)">${_cpEsc(c.fournisseur_nom || '')}${c.numero_piece ? ' · ' + _cpEsc(c.numero_piece) : ''}</div></td>
           <td ${_cpTD('font-size:10px')}>${c.of_numero ? 'OF ' + _cpEsc(c.of_numero) : ''}${c.machine_nom ? '⚙ ' + _cpEsc(c.machine_nom) : ''}</td>
@@ -81,7 +81,7 @@ async function cpLoadCharges() {
             ${c.statut === 'BROUILLON' ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="cpChAction(${c.id},'soumettre')">Soumettre</button>` : ''}
             ${c.statut === 'A_APPROUVER' && _cpChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--green)" onclick="cpChDecision(${c.id},true)">✓ Approuver</button>
               <button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="cpChDecision(${c.id},false)">✕ Refuser</button>` : ''}
-            ${c.statut === 'APPROUVEE' && _cpPayer() ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="cpChPayer(${c.id},'${c.numero}',${c.montant_ttc})">💶 Payer</button>` : ''}
+            ${c.statut === 'APPROUVEE' && _cpPayer() ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="cpChPayer(${c.id},'${escapeJs(c.numero)}',${c.montant_ttc})">💶 Payer</button>` : ''}
             ${!['ANNULEE'].includes(c.statut) && _cpChief() ? `<button class="fbtn" style="color:var(--red)" title="Annuler" onclick="cpChAnnuler(${c.id})">◌</button>` : ''}</td></tr>`; }).join('')
           || '<tr><td colspan="9" style="padding:14px;color:var(--muted)">Aucune charge ce mois.</td></tr>'}</tbody></table></div>`;
     } else if (_cp.chTab === 'categories') {
@@ -105,7 +105,7 @@ async function cpLoadCharges() {
         <tbody>${rows.map(r => `<tr style="border-bottom:1px solid var(--border)"><td ${_cpTD()}>${_cpEsc(r.libelle)}</td><td ${_cpTD()}>${_cpEsc(r.categorie_nom)}</td>
           <td ${_cpTD()}>${_cpEsc(r.fournisseur_nom || '')}</td><td ${_cpTD('text-align:right')}>${_cpN(r.montant_ht)}</td><td ${_cpTD()}>${+r.taux_tva} %</td>
           <td ${_cpTD()}>le ${r.jour_echeance}</td><td ${_cpTD()}>${r.actif ? 'oui' : 'non'}</td>
-          <td ${_cpTD()}>${_cpChief() ? `<button class="fbtn" onclick='cpRecEdit(${JSON.stringify(r).replace(/'/g, "&#39;")})'>✎</button>` : ''}</td></tr>`).join('')
+          <td ${_cpTD()}>${_cpChief() ? `<button class="fbtn" onclick='cpRecEdit(${escapeHtml(JSON.stringify(r))})'>✎</button>` : ''}</td></tr>`).join('')
           || '<tr><td colspan="8" style="padding:12px;color:var(--muted)">Loyer, internet, leasing, abonnements… saisis une fois, générés chaque mois.</td></tr>'}</tbody></table>`;
     }
   } catch (e) { body.innerHTML = `<div style="color:var(--red);font-size:11px">${_cpEsc(e.message)}</div>`; }
@@ -299,7 +299,7 @@ async function cpLoadPaie() {
           <button class="btn" onclick="cpAvance()">+ Avance</button></div></div>
         <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
           <th ${_cpTH()}>N°</th><th ${_cpTH()}>DATE</th><th ${_cpTH()}>EMPLOYÉ</th><th ${_cpTH()}>MODE</th><th ${_cpTH('text-align:right')}>MONTANT</th><th ${_cpTH('text-align:right')}>RESTE À DÉDUIRE</th><th ${_cpTH()}>DÉDUITE SUR</th><th></th></tr></thead>
-        <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border);${a.statut !== 'VALIDE' ? 'opacity:.5' : ''}"><td ${_cpTD("font-family:'IBM Plex Mono',monospace")}>${a.numero}</td>
+        <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border);${a.statut !== 'VALIDE' ? 'opacity:.5' : ''}"><td ${_cpTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(a.numero)}</td>
           <td ${_cpTD()}>${_cpD(a.date_avance)}</td><td ${_cpTD()}>${_cpEsc(a.employe_nom)}</td><td ${_cpTD()}>${(a.mode_paiement || '').toLowerCase()}</td>
           <td ${_cpTD('text-align:right;font-weight:600')}>${_cpN(a.montant)}</td><td ${_cpTD('text-align:right')}>${a.statut === 'VALIDE' ? _cpN(a.reste) : 'Annulée'}</td>
           <td ${_cpTD()}>${_cpEsc(a.deduite_sur || '')}</td>

@@ -10,7 +10,7 @@ async function loadDossier(ofId) {
     // Header info
     $('dos-numero').textContent = dos.of?.numero || '—';
     $('dos-info-summary').innerHTML = `
-      <span>Produit: <strong style="color:var(--text)">${dos.of?.produit_nom || '—'}</strong></span>
+      <span>Produit: <strong style="color:var(--text)">${escapeHtml(dos.of?.produit_nom || '—')}</strong></span>
       <span>Qté: <strong style="color:var(--text)">${dos.of?.quantite || 0} ${dos.of?.produit_unite || 'pcs'}</strong></span>
       <span>Statut: <strong style="color:var(--accent)">${dos.of?.statut || '—'}</strong></span>
     `;
@@ -58,8 +58,8 @@ function renderDossierOps(ops) {
     const durée = op.duree_prevue ? `${op.duree_prevue}m` : '—';
 
     return `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:4px"><strong>${op.operation_nom || '—'}</strong></td>
-      <td style="padding:4px;color:var(--muted)">${op.operateur_nom || '—'}</td>
+      <td style="padding:4px"><strong>${escapeHtml(op.operation_nom || '—')}</strong></td>
+      <td style="padding:4px;color:var(--muted)">${escapeHtml(op.operateur_nom || '—')}</td>
       <td style="text-align:center;padding:4px"><span style="color:${statusColor};font-weight:600">${op.statut || '—'}</span></td>
       <td style="text-align:center;padding:4px;font-family:'IBM Plex Mono',monospace">${durée}</td>
     </tr>`;
@@ -79,9 +79,9 @@ function renderDossierBOM(bom) {
     const total = qte * prix;
 
     return `<tr style="border-bottom:1px solid var(--border)">
-      <td style="padding:4px"><strong>${ligne.materiau_nom || ligne.description || '—'}</strong></td>
+      <td style="padding:4px"><strong>${escapeHtml(ligne.materiau_nom || ligne.description || '—')}</strong></td>
       <td style="text-align:center;padding:4px;font-family:'IBM Plex Mono',monospace">${qte.toFixed(3)}</td>
-      <td style="text-align:center;padding:4px">${ligne.unite || 'pcs'}</td>
+      <td style="text-align:center;padding:4px">${escapeHtml(ligne.unite || 'pcs')}</td>
       <td style="text-align:right;padding:4px;font-family:'IBM Plex Mono',monospace">${prix.toFixed(3)} DT</td>
       <td style="text-align:right;padding:4px;font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--accent)">${total.toFixed(3)} DT</td>
     </tr>`;
@@ -93,7 +93,7 @@ function renderDossierAchats(das, bcs, brs, fas) {
   // DAs
   $('dos-das-list').innerHTML = das?.length
     ? das.map(da => `<div style="margin-bottom:.3rem">
-        <div style="color:var(--accent);font-weight:600">${da.da_numero}</div>
+        <div style="color:var(--accent);font-weight:600">${escapeHtml(da.da_numero)}</div>
         <div style="color:var(--muted);font-size:8px">${da.description?.slice(0, 30)}</div>
       </div>`).join('')
     : '<span style="color:var(--muted)">—</span>';
@@ -101,15 +101,15 @@ function renderDossierAchats(das, bcs, brs, fas) {
   // BCs
   $('dos-bcs-list').innerHTML = bcs?.length
     ? bcs.map(bc => `<div style="margin-bottom:.3rem">
-        <div style="color:var(--accent);font-weight:600">${bc.bc_numero}</div>
-        <div style="color:var(--muted);font-size:8px">${bc.fournisseur}</div>
+        <div style="color:var(--accent);font-weight:600">${escapeHtml(bc.bc_numero)}</div>
+        <div style="color:var(--muted);font-size:8px">${escapeHtml(bc.fournisseur)}</div>
       </div>`).join('')
     : '<span style="color:var(--muted)">—</span>';
 
   // BRs
   $('dos-brs-list').innerHTML = brs?.length
     ? brs.map(br => `<div style="margin-bottom:.3rem">
-        <div style="color:var(--green);font-weight:600">${br.br_numero}</div>
+        <div style="color:var(--green);font-weight:600">${escapeHtml(br.br_numero)}</div>
         <div style="color:var(--muted);font-size:8px">${br.statut}</div>
       </div>`).join('')
     : '<span style="color:var(--muted)">—</span>';
@@ -117,7 +117,7 @@ function renderDossierAchats(das, bcs, brs, fas) {
   // FAs
   $('dos-fas-list').innerHTML = fas?.length
     ? fas.map(fa => `<div style="margin-bottom:.3rem">
-        <div style="color:var(--accent);font-weight:600">${fa.fa_numero}</div>
+        <div style="color:var(--accent);font-weight:600">${escapeHtml(fa.fa_numero)}</div>
         <div style="color:var(--muted);font-size:8px">${fa.montant_ht} DT HT</div>
       </div>`).join('')
     : '<span style="color:var(--muted)">—</span>';
@@ -157,7 +157,7 @@ function renderDossierQualite(qc, nc) {
             <span style="font-weight:600;color:${gravityColor}">${item.gravite || '—'}</span>
             <span style="color:var(--text);flex:1">${item.defaut}</span>
           </div>
-          <div style="color:var(--muted);font-size:9px;margin-top:.25rem">${item.description || '—'}</div>
+          <div style="color:var(--muted);font-size:9px;margin-top:.25rem">${escapeHtml(item.description || '—')}</div>
         </div>`;
       }).join('')
     : '<span style="color:var(--muted);font-size:9px">— Aucune non-conformité —</span>';

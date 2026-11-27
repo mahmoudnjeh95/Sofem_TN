@@ -502,12 +502,12 @@ async function afLoadPage() {
     } else if (_af.tab === 'reglements') {
       const rows = await api('/api/achats/paiements') || [];
       h = tbl(`<th ${_afTH()}>N°</th><th ${_afTH()}>DATE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>MOYENS</th><th ${_afTH()}>FACTURES</th><th ${_afTH('text-align:right')}>TOTAL</th><th ${_afTH('text-align:right')}>AVANCE</th><th ${_afTH()}></th>`,
-        rows.map(p => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${p.numero}</td><td ${_afTD()}>${_afD(p.date_paiement)}</td>
+        rows.map(p => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${escapeHtml(p.numero)}</td><td ${_afTD()}>${_afD(p.date_paiement)}</td>
           <td ${_afTD()}>${_afEsc(p.fournisseur_nom)}</td><td ${_afTD('font-size:10px')}>${_afEsc(p.moyens || '')}</td><td ${_afTD('font-size:10px')}>${_afEsc(p.factures || '—')}</td>
           <td ${_afTD('text-align:right;font-weight:600')}>${_afN(p.montant_total)}</td>
           <td ${_afTD(`text-align:right;color:${+p.disponible > 0.001 ? 'var(--accent)' : 'var(--muted)'}`)}>${p.statut === 'VALIDE' ? _afN(p.disponible) : 'Annulé'}</td>
           <td ${_afTD('white-space:nowrap;text-align:right')}>${p.statut === 'VALIDE' && +p.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${p.id},${p.fournisseur_id},${p.disponible},'paiement')">Affecter</button>` : ''}
-            ${p.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/paiements/${p.id}/annuler','le règlement ${p.numero}')">◌</button>` : ''}</td>`, p.statut !== 'VALIDE')),
+            ${p.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/paiements/${p.id}/annuler','le règlement ${escapeJs(p.numero)}')">◌</button>` : ''}</td>`, p.statut !== 'VALIDE')),
         'Aucun règlement fournisseur.');
     } else if (_af.tab === 'effets') {
       const rows = await api('/api/achats/effets?statut=') || [];
@@ -522,12 +522,12 @@ async function afLoadPage() {
     } else if (_af.tab === 'avoirs') {
       const rows = await api('/api/achats/avoirs') || [];
       h = tbl(`<th ${_afTH()}>N°</th><th ${_afTH()}>DATE</th><th ${_afTH()}>FOURNISSEUR</th><th ${_afTH()}>RÉF. FOURN.</th><th ${_afTH()}>FACTURE</th><th ${_afTH()}>MOTIF</th><th ${_afTH('text-align:right')}>TTC</th><th ${_afTH('text-align:right')}>CRÉDIT DISPO</th><th ${_afTH()}></th>`,
-        rows.map(a => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${a.numero}</td><td ${_afTD()}>${_afD(a.date_avoir)}</td><td ${_afTD()}>${_afEsc(a.fournisseur_nom)}</td>
+        rows.map(a => tr(`<td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${escapeHtml(a.numero)}</td><td ${_afTD()}>${_afD(a.date_avoir)}</td><td ${_afTD()}>${_afEsc(a.fournisseur_nom)}</td>
           <td ${_afTD()}>${_afEsc(a.reference_fournisseur || '—')}</td><td ${_afTD()}>${_afEsc(a.fa_numero || '—')}</td>
           <td ${_afTD()}>${_afEsc(a.motif)}<div style="font-size:9px;color:var(--muted)">${(a.actions || '').replace('RETOURNER', 'renvoyé au fournisseur').replace('AUCUN', 'prix')}</div></td>
           <td ${_afTD('text-align:right;font-weight:600')}>${_afN(a.montant_ttc)}</td><td ${_afTD(`text-align:right;color:${+a.disponible > 0.001 ? 'var(--accent)' : 'var(--muted)'}`)}>${a.statut === 'VALIDE' ? _afN(a.disponible) : 'Annulé'}</td>
           <td ${_afTD('white-space:nowrap;text-align:right')}>${a.statut === 'VALIDE' && +a.disponible > 0.001 ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px" onclick="afAffecterAvance(${a.id},${a.fournisseur_id},${a.disponible},'avoir')">Affecter</button>` : ''}
-            ${a.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/avoirs/${a.id}/annuler','l\\'avoir ${a.numero}')">◌</button>` : ''}</td>`, a.statut !== 'VALIDE')),
+            ${a.statut === 'VALIDE' && _afChief() ? `<button class="btn btn-ghost" style="font-size:10px;padding:3px 7px;color:var(--red)" onclick="afAnnuler('/api/achats/avoirs/${a.id}/annuler','l\\'avoir ${escapeJs(a.numero)}')">◌</button>` : ''}</td>`, a.statut !== 'VALIDE')),
         'Aucun avoir fournisseur.');
     } else if (_af.tab === 'retenues') {
       const d = new Date();
@@ -623,7 +623,7 @@ async function afLoadDP() {
     box.innerHTML = rows.length ? `<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_afTH()}>N°</th><th ${_afTH()}>DATE</th><th ${_afTH()}>OBJET</th><th ${_afTH()}>FOURNISSEURS</th><th ${_afTH()}>LIGNES</th><th ${_afTH()}>RÉPONSES</th><th ${_afTH()}>LIMITE</th><th ${_afTH()}>STATUT</th><th></th></tr></thead>
       <tbody>${rows.map(d => `<tr style="border-bottom:1px solid var(--border)">
-        <td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${d.numero}</td><td ${_afTD()}>${_afD(d.date_demande)}</td><td ${_afTD()}>${_afEsc(d.objet || '—')}</td>
+        <td ${_afTD("font-family:'IBM Plex Mono',monospace;font-weight:600")}>${escapeHtml(d.numero)}</td><td ${_afTD()}>${_afD(d.date_demande)}</td><td ${_afTD()}>${_afEsc(d.objet || '—')}</td>
         <td ${_afTD('font-size:10px')}>${_afEsc(d.fournisseurs || '')}</td><td ${_afTD()}>${d.nb_lignes}</td><td ${_afTD()}>${d.nb_reponses} / ${d.nb_fournisseurs}</td>
         <td ${_afTD()}>${_afD(d.date_limite)}</td><td ${_afTD(`color:${(st[d.statut] || [])[1]}`)}>${(st[d.statut] || [d.statut])[0]}</td>
         <td ${_afTD('text-align:right')}><button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="afOpenDP(${d.id})">👁 Ouvrir / comparer</button></td></tr>`).join('')}</tbody></table>`

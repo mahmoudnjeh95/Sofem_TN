@@ -96,29 +96,29 @@ function _populatePlanSelects() {
   sel('pl-machine',
     '<option value="">— Aucune —</option>' +
     _planMachines.filter(m => m.statut === 'OPERATIONNELLE')
-      .map(m => `<option value="${m.id}">${m.nom}${m.atelier?' · '+m.atelier:''}</option>`).join(''));
+      .map(m => `<option value="${m.id}">${escapeHtml(m.nom)}${m.atelier?' · '+m.atelier:''}</option>`).join(''));
 
   sel('pl-op',
     '<option value="">— Aucun —</option>' +
-    _planOps.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' ('+o.specialite+')':''}</option>`).join(''));
+    _planOps.map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}${o.specialite ? ' (' + escapeHtml(o.specialite) + ')' : ''}</option>`).join(''));
 
   sel('pl-maint',
     '<option value="">— Sélectionner —</option>' +
     _planMaint.filter(m => !['FERMEE','ANNULEE'].includes(m.statut))
-      .map(m => `<option value="${m.id}">${m.titre||m.description||('Maint. #'+m.id)}</option>`).join(''));
+      .map(m => `<option value="${m.id}">${escapeHtml(m.titre||m.description||('Maint. #'+m.id))}</option>`).join(''));
 
   sel('pl-bl',
     '<option value="">— Sélectionner —</option>' +
     _planBLs.slice(0, 100).map(b => {
       const num  = b.numero || b.bl_numero || ('BL #' + b.id);
       const dest = b.destinataire || b.client_nom || '';
-      return `<option value="${b.id}">${num}${dest ? ' — ' + dest : ''}</option>`;
+      return `<option value="${b.id}">${escapeHtml(num)}${dest ? ' — ' + escapeHtml(dest) : ''}</option>`;
     }).join(''));
 
   sel('pl-bc',
     '<option value="">— Sélectionner —</option>' +
     _planBCs.filter(b => !['RECU','ANNULE'].includes(b.statut))
-      .map(b => `<option value="${b.id}">${b.bc_numero||b.numero||('BC #'+b.id)}${b.fournisseur?' — '+b.fournisseur:''}</option>`).join(''));
+      .map(b => `<option value="${b.id}">${escapeHtml(b.bc_numero||b.numero||('BC #'+b.id))}${b.fournisseur ? ' — ' + escapeHtml(b.fournisseur) : ''}</option>`).join(''));
 }
 
 // ── Master render ─────────────────────────────────────────────────────────
@@ -201,21 +201,21 @@ function _renderPlanControls() {
         style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;
           font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text);padding:3px 8px">
         <option value="">Tous types</option>
-        ${Object.entries(PLAN_TYPE).map(([k,v])=>`<option value="${k}" ${_planFilters.type===k?'selected':''}>${v.label}</option>`).join('')}
+        ${Object.entries(PLAN_TYPE).map(([k,v])=>`<option value="${k}" ${_planFilters.type===k?'selected':''}>${escapeHtml(v.label)}</option>`).join('')}
       </select>
 
       <select onchange="_planFilters.machine=this.value;_renderPlanningPage()"
         style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;
           font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text);padding:3px 8px;max-width:160px">
         <option value="">Toutes machines</option>
-        ${_planMachines.map(m=>`<option value="${m.id}" ${String(_planFilters.machine)===String(m.id)?'selected':''}>${m.nom}</option>`).join('')}
+        ${_planMachines.map(m=>`<option value="${m.id}" ${String(_planFilters.machine)===String(m.id)?'selected':''}>${escapeHtml(m.nom)}</option>`).join('')}
       </select>
 
       <select onchange="_planFilters.status=this.value;_renderPlanningPage()"
         style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;
           font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text);padding:3px 8px">
         <option value="">Tous statuts</option>
-        ${Object.entries(PLAN_STATUS).map(([k,v])=>`<option value="${k}" ${_planFilters.status===k?'selected':''}>${v.label}</option>`).join('')}
+        ${Object.entries(PLAN_STATUS).map(([k,v])=>`<option value="${k}" ${_planFilters.status===k?'selected':''}>${escapeHtml(v.label)}</option>`).join('')}
       </select>
 
       <div style="margin-left:auto;display:flex;gap:3px">
@@ -333,7 +333,7 @@ function _renderPlanGantt() {
     const { lanes, h } = _barRow(machine.slots);
     rows += `<div style="display:flex;border-bottom:1px solid var(--border);min-height:${h}px">
       <div style="width:130px;flex-shrink:0;padding:.3rem .6rem;border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:center">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${machine.name}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(machine.name)}</div>
         ${_capBar(machine.slots)}
       </div>
       <div style="flex:1;position:relative">
@@ -387,12 +387,12 @@ function _renderPlanGantt() {
     <div style="display:flex;gap:1rem;padding:.6rem .75rem;border-top:1px solid var(--border);flex-wrap:wrap">
       ${Object.entries(PLAN_TYPE).map(([k,v])=>
         `<div style="display:flex;align-items:center;gap:4px;font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)">
-          <div style="width:8px;height:8px;border-radius:2px;background:${v.color};opacity:.8"></div>${v.label}
+          <div style="width:8px;height:8px;border-radius:2px;background:${v.color};opacity:.8"></div>${escapeHtml(v.label)}
         </div>`).join('')}
       <div style="margin-left:auto;display:flex;gap:.5rem;align-items:center">
         ${Object.entries(PLAN_STATUS).map(([k,v])=>
           `<div style="display:flex;align-items:center;gap:3px;font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted)">
-            <div style="width:6px;height:6px;border-radius:50%;background:${v.color}"></div>${v.label}
+            <div style="width:6px;height:6px;border-radius:50%;background:${v.color}"></div>${escapeHtml(v.label)}
           </div>`).join('')}
       </div>
     </div>
@@ -446,14 +446,14 @@ function _renderPlanTable() {
                 onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background='${ovd?'rgba(239,68,68,.04)':'transparent'}'">
                 <td style="padding:.35rem .6rem">
                   <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:${tc.color};
-                    background:${tc.color}18;border:1px solid ${tc.color}44;padding:1px 7px;border-radius:10px">${tc.label}</span>
+                    background:${tc.color}18;border:1px solid ${tc.color}44;padding:1px 7px;border-radius:10px">${escapeHtml(tc.label)}</span>
                 </td>
                 <td style="padding:.35rem .6rem;max-width:180px">
                   <div style="font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ref}</div>
-                  ${s.produit_nom?`<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${s.produit_nom}</div>`:''}
+                  ${s.produit_nom?`<div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${escapeHtml(s.produit_nom)}</div>`:''}
                   ${ovd?`<div style="font-size:8px;color:var(--red);font-family:'IBM Plex Mono',monospace">EN RETARD</div>`:''}
                 </td>
-                <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${s.machine_nom||'—'}</td>
+                <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${escapeHtml(s.machine_nom||'—')}</td>
                 <td style="padding:.35rem .6rem;font-size:11px;color:var(--muted)">${s.operateur_prenom?s.operateur_prenom+' '+s.operateur_nom:'—'}</td>
                 <td style="padding:.35rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:${ovd?'var(--red)':'var(--muted)'};white-space:nowrap">
                   ${String(s.date_debut||'').slice(0,16).replace('T',' ')}
@@ -464,16 +464,16 @@ function _renderPlanTable() {
                 <td style="padding:.35rem .6rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${_dur(s)}</td>
                 <td style="padding:.35rem .6rem">
                   <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:${sc.color};
-                    background:${sc.color}18;border:1px solid ${sc.color}44;padding:1px 7px;border-radius:10px">${sc.label}</span>
+                    background:${sc.color}18;border:1px solid ${sc.color}44;padding:1px 7px;border-radius:10px">${escapeHtml(sc.label)}</span>
                 </td>
                 <td style="padding:.35rem .6rem">
-                  <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${pc.color};font-weight:600">${pc.label}</span>
+                  <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${pc.color};font-weight:600">${escapeHtml(pc.label)}</span>
                 </td>
                 <td style="padding:.35rem .6rem">
                   <div style="display:flex;gap:3px;justify-content:flex-end">
                     ${sc.next ? `<button class="fbtn" style="font-size:8px;padding:1px 6px;color:${PLAN_STATUS[sc.next].color}"
                         onclick="planAdvanceStatus(${s.id},'${sc.next}')"
-                        title="${PLAN_STATUS[sc.next].label}">&#9654;</button>` : ''}
+                        title="${escapeHtml(PLAN_STATUS[sc.next].label)}">&#9654;</button>` : ''}
                     <button class="fbtn" style="font-size:8px;padding:1px 6px" onclick="planEditSlot(${s.id})" title="Modifier">&#9998;</button>
                     <button class="fbtn" style="font-size:8px;padding:1px 6px;color:var(--red)" onclick="planDeleteSlot(${s.id})" title="Supprimer">&#10005;</button>
                   </div>
@@ -702,25 +702,25 @@ function renderOFCards(ofs) {
     const label    = STATUS_LABEL[o.statut] || o.statut;
     const deadline = o.date_echeance ? String(o.date_echeance).slice(0,10) : '—';
     const progress = o.progression != null ? Math.round(o.progression) : null;
-    const cSafe    = (o.client_nom||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
-    const pSafe    = (o.produit_nom||'').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+    const cSafe    = escapeJs(o.client_nom||'');
+    const pSafe    = escapeJs(o.produit_nom||'');
     const prio     = PRIO_LABEL[o.priorite] || o.priorite || '—';
     const qte      = o.quantite || '—';
-    return `<div onclick="selectOF(${o.id},'${o.numero}','${pSafe}','${cSafe}','${label}','${qte}','${deadline}','${prio}')"
+    return `<div onclick="selectOF(${o.id},'${escapeJs(o.numero)}','${pSafe}','${cSafe}','${label}','${qte}','${deadline}','${prio}')"
       style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;cursor:pointer;transition:border-color .15s,transform .1s;position:relative;overflow:hidden"
       onmouseenter="this.style.borderColor='${color}';this.style.transform='translateY(-1px)'"
       onmouseleave="this.style.borderColor='var(--border)';this.style.transform=''">
       <div style="position:absolute;top:0;left:0;width:3px;height:100%;background:${color};border-radius:8px 0 0 8px"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem;padding-left:.25rem">
-        <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;color:${color}">${o.numero}</span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;color:${color}">${escapeHtml(o.numero)}</span>
         <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;background:${color}22;color:${color};border:1px solid ${color}44;border-radius:4px;padding:1px 6px">${label}</span>
       </div>
-      <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:.25rem;padding-left:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.produit_nom||'—'}</div>
+      <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:.25rem;padding-left:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(o.produit_nom||'—')}</div>
       <div style="display:flex;gap:.75rem;flex-wrap:wrap;padding-left:.25rem;margin-top:.4rem">
-        ${o.client_nom?`<span style="font-size:10px;color:var(--muted)">👤 ${o.client_nom}</span>`:''}
+        ${o.client_nom?`<span style="font-size:10px;color:var(--muted)">👤 ${escapeHtml(o.client_nom)}</span>`:''}
         <span style="font-size:10px;color:var(--muted)">📦 Qté: <b>${qte}</b></span>
         <span style="font-size:10px;color:var(--muted)">📅 ${deadline}</span>
-        ${o.atelier?`<span style="font-size:10px;color:var(--muted)">🏭 ${o.atelier}</span>`:''}
+        ${o.atelier?`<span style="font-size:10px;color:var(--muted)">🏭 ${escapeHtml(o.atelier)}</span>`:''}
         <span style="font-size:10px;color:var(--muted)">⚡ ${prio}</span>
       </div>
       ${progress !== null ? `<div style="margin-top:.6rem;padding-left:.25rem">

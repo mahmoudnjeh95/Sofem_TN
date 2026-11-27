@@ -91,13 +91,13 @@ async function loadDevisRates() {
 function _devClientOptions(selected) {
   if (!_devClients.length) return '<option value="">⚠ Aucun client chargé</option>';
   return '<option value="">— Client —</option>' +
-    _devClients.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${c.nom || ('Client #' + c.id)}</option>`).join('');
+    _devClients.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.nom || ('Client #' + c.id))}</option>`).join('');
 }
 
 function _devProduitOptions() {
   if (!_devProduits.length) return '<option value="">— Produit (optionnel) —</option>';
   return '<option value="">— Produit (optionnel) —</option>' +
-    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-config="${p.is_configurable ? 1 : 0}" data-nom="${(p.nom || '').replace(/"/g, '&quot;')}">${p.nom}${p.prix_vente_ht ? ' · ' + _devMoney(p.prix_vente_ht) : ''}</option>`).join('');
+    _devProduits.map(p => `<option value="${p.id}" data-pu="${p.prix_vente_ht || 0}" data-config="${p.is_configurable ? 1 : 0}" data-nom="${escapeHtml(p.nom || '')}">${escapeHtml(p.nom)}${p.prix_vente_ht ? ' · ' + _devMoney(p.prix_vente_ht) : ''}</option>`).join('');
 }
 
 function populateDevClientSelect() {
@@ -266,7 +266,7 @@ function renderDevisTable(rows) {
       <th style="padding:9px 8px">STATUT</th><th style="padding:9px 8px;text-align:right">ACTIONS</th>
     </tr></thead>
     <tbody>${rows.map(d => `<tr style="border-bottom:1px solid var(--border)" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
-      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${d.numero}</td>
+      <td style="padding:9px 8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(d.numero)}</td>
       <td style="padding:9px 8px">${(d.date_devis || '').slice(0, 10)}</td>
       <td style="padding:9px 8px">${(d.date_validite || '—').slice(0, 10)}</td>
       <td style="padding:9px 8px">${d.client_name || '—'}</td>
@@ -278,10 +278,10 @@ function renderDevisTable(rows) {
           ? `<select onchange="setDevisStatut(${d.id}, this.value, ${d.id})" title="Changer le statut" style="font-size:10px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
               ${['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE'].map(s => `<option value="${s}" ${d.statut === s ? 'selected' : ''}>${_DEV_STATUT[s].l}</option>`).join('')}
             </select>
-            <button class="btn" style="padding:4px 9px;font-size:10px" onclick="convertDevis(${d.id},'${d.numero}')" title="Convertir en commande">➡ Commande</button>`
+            <button class="btn" style="padding:4px 9px;font-size:10px" onclick="convertDevis(${d.id},'${escapeJs(d.numero)}')" title="Convertir en commande">➡ Commande</button>`
           : '<span style="font-size:9px;color:var(--muted)">→ commande créée</span>'}
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="openChangeLog('DEVIS',${d.id},'${d.numero}')" title="Historique des modifications">📜</button>
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteDevis(${d.id},'${d.numero}')" title="Supprimer">🗑</button>
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px" onclick="openChangeLog('DEVIS',${d.id},'${escapeJs(d.numero)}')" title="Historique des modifications">📜</button>
+        <button class="btn btn-ghost" style="padding:4px 8px;font-size:10px;color:var(--red)" onclick="deleteDevis(${d.id},'${escapeJs(d.numero)}')" title="Supprimer">🗑</button>
       </td>
     </tr>`).join('')}</tbody></table>`;
 }
@@ -342,10 +342,10 @@ async function devRenderLineVariant(row, pid) {
         const vals = c.values || [];
         const opts = vals.length
           ? (c.required ? '' : '<option value="">—</option>') +
-            vals.map(v => `<option value="${v.value}" data-delta="${v.price_delta || 0}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+            vals.map(v => `<option value="${v.value}" data-delta="${v.price_delta || 0}">${escapeHtml(v.label || v.value)}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
           : '<option value="">— aucune valeur (ajoutez-en) —</option>';
-        return `<div><label style="font-size:9px;color:var(--muted)">${c.label || c.code}${c.required ? ' *' : ''}</label>
-          <select class="dev-var-sel" data-code="${c.code}" onchange="devOnLineVariantChange(this)" style="${inp}">${opts}</select></div>`;
+        return `<div><label style="font-size:9px;color:var(--muted)">${escapeHtml(c.label || c.code)}${c.required ? ' *' : ''}</label>
+          <select class="dev-var-sel" data-code="${escapeHtml(c.code)}" onchange="devOnLineVariantChange(this)" style="${inp}">${opts}</select></div>`;
       }).join('')}
     </div>
     <div class="dev-var-summary" style="font-size:9px;color:var(--muted);margin-top:.35rem"></div>`;
@@ -497,7 +497,7 @@ async function showOFModal(devisId) {
   const inp = 'padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text);width:100%';
 
   body.innerHTML = `
-    <div style="font-size:13px;font-weight:700;margin-bottom:4px">Devis ${devis.numero}</div>
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px">Devis ${escapeHtml(devis.numero)}</div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Client: ${devis.client_name || devis.client_nom || '—'}</div>
 
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:8px">SÉLECTIONNEZ LES LIGNES À LANCER EN PRODUCTION</div>
@@ -506,9 +506,9 @@ async function showOFModal(devisId) {
       const hasProd = !!l.produit_id;
       const vSel = l.variant_selections ? encodeURIComponent(JSON.stringify(l.variant_selections)) : '';
       return `<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;border:1px solid var(--border);margin-bottom:6px;background:var(--bg2);cursor:${hasProd ? 'pointer' : 'default'};opacity:${hasProd ? '1' : '0.45'}">
-        <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${(l.designation||'').replace(/"/g,'&quot;')}" data-variant="${vSel}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
+        <input type="checkbox" class="of-ligne-cb" data-idx="${i}" data-produit-id="${l.produit_id || ''}" data-qte="${l.quantite || 1}" data-nom="${escapeHtml(l.designation || '')}" data-variant="${vSel}" ${hasProd ? '' : 'disabled'} style="width:15px;height:15px;cursor:${hasProd ? 'pointer' : 'not-allowed'}">
         <div style="flex:1">
-          <div style="font-size:12px;font-weight:600">${l.designation || '—'}${l.variant_key ? ` <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</div>
+          <div style="font-size:12px;font-weight:600">${escapeHtml(l.designation || '—')}${l.variant_key ? ` <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</div>
           <div style="font-size:10px;color:var(--muted)">Qté: ${l.quantite} · PU HT: ${_devMoney(l.prix_unitaire_ht)} TND${hasProd ? '' : ' · <span style="color:#F59E0B">Ligne manuelle — pas de produit lié</span>'}</div>
         </div>
       </label>`;
@@ -605,7 +605,7 @@ async function createOFsFromDevis(devisId) {
 
   if (resultEl) {
     resultEl.innerHTML = [
-      commande?.numero ? `<div style="color:var(--blue);font-size:12px;font-weight:600">Commande ${commande.numero}</div>` : '',
+      commande?.numero ? `<div style="color:var(--blue);font-size:12px;font-weight:600">Commande ${escapeHtml(commande.numero)}</div>` : '',
       created.length ? `<div style="color:var(--green);font-size:12px;font-weight:600;margin-top:2px">✓ OFs créés: ${created.join(', ')}</div>` : '',
       errors.length  ? `<div style="color:var(--red);font-size:11px;margin-top:4px">${errors.join('<br>')}</div>` : '',
     ].join('');
@@ -692,8 +692,8 @@ function renderCommandesTable(rows) {
       const needsPrice = c.auto_from_of && (+c.montant_ttc || 0) < 0.001;
       return `<tr>
       <td>
-        <span class="oc-num" onclick="showCommandeDetail(${c.id})">${c.numero}</span>
-        ${c.devis_numero ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">Devis ${c.devis_numero}</div>` : ''}
+        <span class="oc-num" onclick="showCommandeDetail(${c.id})">${escapeHtml(c.numero)}</span>
+        ${c.devis_numero ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">Devis ${escapeHtml(c.devis_numero)}</div>` : ''}
       </td>
       <td style="white-space:nowrap">${(c.date_commande || '').slice(0, 10)}</td>
       <td style="font-weight:600">${c.client_name || '—'}</td>
@@ -707,14 +707,14 @@ function renderCommandesTable(rows) {
       <td>
         <div class="oc-actions">
           <button class="oc-act" onclick="showCommandeDetail(${c.id})" title="Détail et traçabilité">👁 Détail</button>
-          ${canLaunch ? `<button class="oc-act green" onclick="createOFsFromCommande(${c.id},'${c.numero}')" title="Créer les ordres de fabrication">🏭 Lancer prod.</button>` : ''}
-          ${(c.of_count || 0) === 0 && (c.statut || '').toUpperCase() !== 'ANNULEE' && c.statut_production !== 'LIVRE' ? `<button class="oc-act" onclick="vsCreateBLFromCommande(${c.id},'${c.numero}')" title="Livrer depuis le stock (BL avec lots)">🚚 Livrer du stock</button>` : ''}
-          ${needsPrice ? `<button class="oc-act amber" onclick="resyncCommandeAmount(${c.id},'${c.numero}')" title="Recalculer le montant depuis le prix de l'OF">€ Chiffrer</button>` : ''}
+          ${canLaunch ? `<button class="oc-act green" onclick="createOFsFromCommande(${c.id},'${escapeJs(c.numero)}')" title="Créer les ordres de fabrication">🏭 Lancer prod.</button>` : ''}
+          ${(c.of_count || 0) === 0 && (c.statut || '').toUpperCase() !== 'ANNULEE' && c.statut_production !== 'LIVRE' ? `<button class="oc-act" onclick="vsCreateBLFromCommande(${c.id},'${escapeJs(c.numero)}')" title="Livrer depuis le stock (BL avec lots)">🚚 Livrer du stock</button>` : ''}
+          ${needsPrice ? `<button class="oc-act amber" onclick="resyncCommandeAmount(${c.id},'${escapeJs(c.numero)}')" title="Recalculer le montant depuis le prix de l'OF">€ Chiffrer</button>` : ''}
           <button class="oc-act" onclick="printCommande(${c.id})" title="Imprimer le PDF">🖨 PDF</button>
           <select class="oc-sel" onchange="setCommandeStatut(${c.id}, this.value)" title="Statut de la commande">
             ${['CONFIRMEE', 'ANNULEE'].map(s => `<option value="${s}" ${c.statut === s ? 'selected' : ''}>${_CMD_STATUT[s].l}</option>`).join('')}
           </select>
-          <button class="oc-act red" onclick="deleteCommande(${c.id},'${c.numero}')" title="Supprimer">🗑</button>
+          <button class="oc-act red" onclick="deleteCommande(${c.id},'${escapeJs(c.numero)}')" title="Supprimer">🗑</button>
         </div>
       </td>
     </tr>`;
@@ -757,7 +757,7 @@ async function showCommandeDetail(id) {
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;gap:8px">
       <div>
-        <div style="font-size:15px;font-weight:700;font-family:'IBM Plex Mono',monospace">${c.numero}</div>
+        <div style="font-size:15px;font-weight:700;font-family:'IBM Plex Mono',monospace">${escapeHtml(c.numero)}</div>
         <div style="font-size:11px;color:var(--muted)">Client: ${c.client_name || c.client_nom || '—'}${c.devis_numero ? ' · Devis ' + c.devis_numero : ''}</div>
       </div>
       <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-end">
@@ -791,7 +791,7 @@ async function showCommandeDetail(id) {
         <th style="padding:6px;text-align:right">PU HT</th><th style="padding:6px;text-align:right">MONTANT HT</th>
       </tr></thead>
       <tbody>${lignes.map(l => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${l.designation || '—'}${l.variant_key ? `<br><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</td>
+        <td style="padding:6px">${escapeHtml(l.designation || '—')}${l.variant_key ? `<br><span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">🧩 ${l.variant_key}</span>` : ''}</td>
         <td style="padding:6px;text-align:right">${l.quantite}</td>
         <td style="padding:6px;text-align:right">${_devMoney(l.prix_unitaire_ht)}</td>
         <td style="padding:6px;text-align:right;font-weight:600">${_devMoney(l.montant_ht)}</td>
@@ -805,7 +805,7 @@ async function showCommandeDetail(id) {
         <th style="padding:6px">PRODUCTION</th><th style="padding:6px">LIVRAISON</th><th style="padding:6px">FACTURE</th>
       </tr></thead>
       <tbody>${ofs.map(o => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-weight:600">${o.numero || '—'}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(o.numero || '—')}</td>
         <td style="padding:6px;text-align:right">${o.quantite}</td>
         <td style="padding:6px">${_badgeBig(_OF_STATUT, o.statut)}</td>
         <td style="padding:6px">${o.bl_statut === 'LIVRE'
@@ -814,10 +814,10 @@ async function showCommandeDetail(id) {
               ? `<span style="color:#F59E0B;font-weight:600">Partiel ${o.quantite_livree != null ? `${+o.quantite_livree}/${o.quantite}` : ''}</span>`
               : '<span style="color:var(--muted)">—</span>'}</td>
         <td style="padding:6px">${o.facture_numero
-            ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">${o.facture_numero}</span>`
+            ? `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">${escapeHtml(o.facture_numero)}</span>`
             : '<span style="color:var(--muted)">—</span>'}</td>
       </tr>`).join('')}</tbody></table>`
-      : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${c.numero}')">⚙ Lancer en production</button>` : ''}</div>`}
+      : `<div style="font-size:11px;color:var(--muted);padding:8px 0">Aucun OF. ${(c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:11px;background:var(--green);margin-left:6px" onclick="closeCommandeDetail();createOFsFromCommande(${c.id},'${escapeJs(c.numero)}')">⚙ Lancer en production</button>` : ''}</div>`}
 
     ${(c.bons_livraison && c.bons_livraison.length) || (c.restes || []).some(r => r.livre > 0 || r.prevu > 0) ? `
     <div style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:16px 0 6px">LIVRAISONS DEPUIS LE STOCK</div>
@@ -827,13 +827,13 @@ async function showCommandeDetail(id) {
         <th style="padding:6px;text-align:right">SUR BL BROUILLON</th><th style="padding:6px;text-align:right">RESTE</th>
       </tr></thead>
       <tbody>${(c.restes || []).map(r => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px">${r.designation}</td><td style="padding:6px;text-align:right">${r.quantite}</td>
+        <td style="padding:6px">${escapeHtml(r.designation)}</td><td style="padding:6px;text-align:right">${r.quantite}</td>
         <td style="padding:6px;text-align:right;color:var(--green)">${r.livre}</td><td style="padding:6px;text-align:right">${r.prevu}</td>
         <td style="padding:6px;text-align:right;font-weight:600;color:${r.reste > 0 ? '#F59E0B' : 'var(--muted)'}">${r.reste}</td></tr>`).join('')}</tbody>
     </table>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(c.bons_livraison || []).map(b =>
-      `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="vsOpenBLDetail(${b.id})">${b.numero} · ${b.statut}${b.facture_numero ? ' · ' + b.facture_numero : ''}</button>`).join('')}
-      ${(c.restes || []).some(r => r.reste > 0) && (c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:10px;padding:3px 8px" onclick="closeCommandeDetail();vsCreateBLFromCommande(${c.id},'${c.numero}')">🚚 BL pour le reste</button>` : ''}
+      `<button class="btn btn-ghost" style="font-size:10px;padding:3px 8px" onclick="vsOpenBLDetail(${b.id})">${escapeHtml(b.numero)} · ${b.statut}${b.facture_numero ? ' · ' + b.facture_numero : ''}</button>`).join('')}
+      ${(c.restes || []).some(r => r.reste > 0) && (c.statut||'').toUpperCase() !== 'ANNULEE' ? `<button class="btn" style="font-size:10px;padding:3px 8px" onclick="closeCommandeDetail();vsCreateBLFromCommande(${c.id},'${escapeJs(c.numero)}')">🚚 BL pour le reste</button>` : ''}
     </div>` : ''}
 
     ${(c.encaissements && c.encaissements.length) ? `
@@ -844,7 +844,7 @@ async function showCommandeDetail(id) {
         <th style="padding:6px;text-align:right">AFFECTÉ</th>
       </tr></thead>
       <tbody>${c.encaissements.map(e => `<tr style="border-bottom:1px solid var(--border)">
-        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${e.numero}</td>
+        <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(e.numero)}</td>
         <td style="padding:6px">${(e.date_paiement||'').slice(0,10)}</td>
         <td style="padding:6px">${e.methode}</td>
         <td style="padding:6px;text-align:right;color:var(--green);font-weight:600">${_devMoney(e.montant_affecte)} TND</td>

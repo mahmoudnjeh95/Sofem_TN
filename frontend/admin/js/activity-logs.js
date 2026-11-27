@@ -74,8 +74,8 @@ function renderActivityLogs(data) {
             </span>
         </td>
         <td style="font-size:11px">${log.entity_type || '—'}</td>
-        <td style="font-family:monospace;font-size:10px">${log.document_numero || 'ID:' + log.entity_id}</td>
-        <td style="font-size:11px">${log.user_nom || 'Système'}</td>
+        <td style="font-family:monospace;font-size:10px">${escapeHtml(log.document_numero || 'ID:' + log.entity_id)}</td>
+        <td style="font-size:11px">${escapeHtml(log.user_nom || 'Système')}</td>
         <td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${log.changes_summary || '—'}</td>
         <td>
             <button class="btn-sm" onclick="showActivityDetail(${log.id})" style="padding:4px 8px;font-size:11px">
@@ -125,11 +125,11 @@ function showActivityDetail(logId) {
             </tr>
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Document</td>
-                <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${log.document_numero || 'ID:' + log.entity_id}</td>
+                <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${escapeHtml(log.document_numero || 'ID:' + log.entity_id)}</td>
             </tr>
             <tr style="background:#f5f5f5">
                 <td style="padding:8px;border:1px solid #ddd;font-weight:bold">Utilisateur</td>
-                <td style="padding:8px;border:1px solid #ddd">${log.user_nom || 'Système'}</td>
+                <td style="padding:8px;border:1px solid #ddd">${escapeHtml(log.user_nom || 'Système')}</td>
             </tr>
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;vertical-align:top;font-weight:bold">Anciennes valeurs</td>
@@ -312,7 +312,7 @@ function renderActivityStats(stats) {
     if (stats.top_active_users && stats.top_active_users.length > 0) {
         html += '<h4>Utilisateurs les plus actifs</h4><div>';
         stats.top_active_users.forEach(user => {
-            html += `<div style="margin:0.5rem 0"><strong>${user.user_nom}</strong>: ${user.activity_count} action(s)</div>`;
+            html += `<div style="margin:0.5rem 0"><strong>${escapeHtml(user.user_nom)}</strong>: ${user.activity_count} action(s)</div>`;
         });
         html += '</div>';
     }

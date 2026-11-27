@@ -199,7 +199,7 @@ async function _tcVirements() {
     <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_tcTH()}>N°</th><th ${_tcTH()}>DATE</th><th ${_tcTH()}>TYPE</th><th ${_tcTH()}>DE</th><th ${_tcTH()}>VERS</th><th ${_tcTH()}>RÉF.</th><th ${_tcTH('text-align:right')}>MONTANT</th><th></th></tr></thead>
     <tbody>${rows.map(v => `<tr style="border-bottom:1px solid var(--border);${v.statut !== 'VALIDE' ? 'opacity:.5' : ''}">
-      <td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${v.numero}</td><td ${_tcTD()}>${_tcD(v.date_virement)}</td><td ${_tcTD()}>${tl[v.type] || v.type}</td>
+      <td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(v.numero)}</td><td ${_tcTD()}>${_tcD(v.date_virement)}</td><td ${_tcTD()}>${tl[v.type] || v.type}</td>
       <td ${_tcTD()}>${_tcEsc(v.source_nom)}</td><td ${_tcTD()}>${_tcEsc(v.dest_nom)}</td><td ${_tcTD()}>${_tcEsc(v.reference || '')}</td>
       <td ${_tcTD('text-align:right;font-weight:600')}>${_tcN(v.montant)}</td>
       <td ${_tcTD()}>${v.statut === 'VALIDE' && _tcChief() ? `<button class="fbtn" style="color:var(--red)" onclick="tcAnnulerVir(${v.id})">◌</button>` : (v.statut !== 'VALIDE' ? 'Annulé' : '')}</td></tr>`).join('')
@@ -242,7 +242,7 @@ async function _tcArretes() {
       <div id="tc-a-ecart" style="font-size:12px;margin-top:6px"></div></div>
     <table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:1px solid var(--border)">
       <th ${_tcTH()}>N°</th><th ${_tcTH()}>DATE</th><th ${_tcTH()}>CAISSE</th><th ${_tcTH('text-align:right')}>THÉORIQUE</th><th ${_tcTH('text-align:right')}>COMPTÉ</th><th ${_tcTH('text-align:right')}>ÉCART</th><th ${_tcTH()}>JUSTIFICATION</th></tr></thead>
-    <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${a.numero}</td><td ${_tcTD()}>${_tcD(a.date_arrete)}</td>
+    <tbody>${rows.map(a => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD("font-family:'IBM Plex Mono',monospace")}>${escapeHtml(a.numero)}</td><td ${_tcTD()}>${_tcD(a.date_arrete)}</td>
       <td ${_tcTD()}>${_tcEsc(a.compte_nom)}</td><td ${_tcTD('text-align:right')}>${_tcN(a.solde_theorique)}</td><td ${_tcTD('text-align:right')}>${_tcN(a.montant_compte)}</td>
       <td ${_tcTD(`text-align:right;font-weight:600;color:${Math.abs(+a.ecart) > 0.0005 ? 'var(--red)' : 'var(--green)'}`)}>${_tcN(a.ecart)}</td><td ${_tcTD()}>${_tcEsc(a.justification || '')}</td></tr>`).join('')
       || '<tr><td colspan="7" style="padding:12px;color:var(--muted)">Aucun arrêté de caisse.</td></tr>'}</tbody></table>`;

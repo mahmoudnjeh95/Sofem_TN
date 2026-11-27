@@ -16,10 +16,10 @@ function _initOpsDT() {
         }
       },
       { key: 'prenom', label: 'Prénom', sortable: true },
-      { key: 'nom',    label: 'Nom',    sortable: true, render: o => `<strong>${o.nom}</strong>` },
+      { key: 'nom',    label: 'Nom',    sortable: true, render: o => `<strong>${escapeHtml(o.nom)}</strong>` },
       {
         key: 'specialite', label: 'Spécialité', sortable: true,
-        render: o => `<span class="badge b-draft">${o.specialite || '—'}</span>`
+        render: o => `<span class="badge b-draft">${escapeHtml(o.specialite || '—')}</span>`
       },
       {
         key: 'role', label: 'Rôle', sortable: true,
@@ -31,7 +31,7 @@ function _initOpsDT() {
       },
       {
         key: 'telephone', label: 'Téléphone', width: '120px',
-        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:11px">${o.telephone || '—'}</span>`
+        render: o => `<span style="font-family:'IBM Plex Mono',monospace;font-size:11px">${escapeHtml(o.telephone || '—')}</span>`
       },
       {
         key: 'taux_horaire', label: 'Taux', sortable: true, type: 'number',
@@ -60,7 +60,7 @@ function _initOpsDT() {
       {
         key: '_actions', label: t('col.actions'), width: '100px',
         render: o => {
-          const oJson = JSON.stringify(o).replace(/"/g,'&quot;');
+          const oJson = escapeHtml(JSON.stringify(o));
           const editBtn = `<button class="fbtn" onclick="openEditOperateur(${oJson})" title="Modifier">✎</button>`;
           const delBtn  = `<button class="fbtn" style="color:var(--red)" onclick="deleteOperateur(${o.id})" title="Désactiver">✕</button>`;
           const userBtn = o.user_id

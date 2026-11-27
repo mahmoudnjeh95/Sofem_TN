@@ -17,7 +17,7 @@ function _facMoney(v) {
 
 function _facStatutBadge(s) {
   const cfg = _FAC_STATUT[s] || { label: s || '—', color: 'var(--muted)' };
-  return `<span class="badge" style="font-size:8px;background:${cfg.color}20;color:${cfg.color};padding:2px 6px;border-radius:4px">${cfg.label}</span>`;
+  return `<span class="badge" style="font-size:8px;background:${cfg.color}20;color:${cfg.color};padding:2px 6px;border-radius:4px">${escapeHtml(cfg.label)}</span>`;
 }
 
 async function loadFactures() {
@@ -93,11 +93,11 @@ function facRow(f) {
   const overdue = reste > 0.001 && f.statut !== 'PAYEE' && f.statut !== 'ANNULEE'
     && echDate && echDate < new Date().toISOString().slice(0, 10);
   return `<tr style="border-bottom:1px solid var(--border)">
-    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${f.numero}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-weight:600">${escapeHtml(f.numero)}</td>
     <td style="padding:8px">${(f.date_facture || '').slice(0, 10)}</td>
     <td style="padding:8px;color:${overdue ? 'var(--red)' : 'inherit'}">${echDate || '—'}${overdue ? ' ⚠' : ''}</td>
     <td style="padding:8px">${f.client_name || '—'}</td>
-    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'OUVERTURE' ? "Solde d'ouverture" : (f.source === 'BL' ? (f.bl_numeros || '—') : (f.of_numero || '—'))}${f.commande_numero ? `<br><span style="color:var(--blue)">${f.commande_numero}</span>` : ''}</td>
+    <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${f.source === 'OUVERTURE' ? "Solde d'ouverture" : (f.source === 'BL' ? escapeHtml(f.bl_numeros || '—') : escapeHtml(f.of_numero || '—'))}${f.commande_numero ? `<br><span style="color:var(--blue)">${escapeHtml(f.commande_numero)}</span>` : ''}</td>
     <td style="padding:8px;text-align:right">${_facMoney(f.montant_ht)}</td>
     <td style="padding:8px;text-align:right;font-weight:600">${_facMoney(f.montant_ttc)}</td>
     <td style="padding:8px;text-align:right;color:var(--green)">${_facMoney(f.montant_paye)}${(+f.montant_avoir || +f.montant_retenue || +f.montant_abandon)
@@ -109,16 +109,16 @@ function facRow(f) {
         : (f.of_id ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openFacturePdf(${f.of_id})" title="Imprimer PDF">🖨</button>` : '')}
       ${(f.statut !== 'ANNULEE' && reste > 0.001)
         ? (f.client_id && typeof openEncaisser === 'function'
-            ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${(f.client_name||'').replace(/'/g,"\\'")}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`
-            : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${f.numero}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
+            ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEncaisser(${f.client_id},'${escapeJs((f.client_name||''))}',${f.id})" title="Encaisser (virement / chèque / espèces / traite)">💶</button>`
+            : `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--green)" onclick="openEspecesModal(${f.id},'${escapeJs(f.numero)}',${f.client_id || 'null'},${(+reste).toFixed(3)})" title="Encaisser en espèces">💵</button>`)
         : ''}
       ${(f.statut !== 'BROUILLON' && f.statut !== 'ANNULEE' && typeof cfOpenAvoir === 'function')
         ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="cfOpenAvoir(${f.id})" title="Avoir (retour, remise, correction)">↩</button>` : ''}
       ${(f.statut !== 'BROUILLON' && f.statut !== 'ANNULEE' && reste > 0.001 && typeof cfIsChief === 'function' && cfIsChief())
-        ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--muted)" onclick="cfAbandon(${f.id},'${f.numero}',${reste.toFixed(3)})" title="Abandon de créance (écart, client disparu)">✂</button>` : ''}
+        ? `<button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--muted)" onclick="cfAbandon(${f.id},'${escapeJs(f.numero)}',${reste.toFixed(3)})" title="Abandon de créance (écart, client disparu)">✂</button>` : ''}
       ${facStatutSelect(f)}
-      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openChangeLog('FACTURE',${f.id},'${f.numero}')" title="Historique des modifications">📜</button>
-      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${f.numero}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
+      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px" onclick="openChangeLog('FACTURE',${f.id},'${escapeJs(f.numero)}')" title="Historique des modifications">📜</button>
+      <button class="btn btn-ghost" style="padding:3px 7px;font-size:10px;color:var(--red)" onclick="deleteFacture(${f.id},'${escapeJs(f.numero)}','${f.statut}')" title="Supprimer / Annuler">🗑</button>
     </td>
   </tr>`;
 }
@@ -128,7 +128,7 @@ function facStatutSelect(f) {
   const base = ['BROUILLON', 'ENVOYEE', 'PAYEE'];
   if (!base.includes(f.statut) && _FAC_STATUT[f.statut]) base.splice(2, 0, f.statut);  // e.g. PARTIELLE
   const opts = base.map(s =>
-    `<option value="${s}" ${f.statut === s ? 'selected' : ''}>${_FAC_STATUT[s].label}</option>`).join('');
+    `<option value="${s}" ${f.statut === s ? 'selected' : ''}>${escapeHtml(_FAC_STATUT[s].label)}</option>`).join('');
   return `<select onchange="setFactureStatut(${f.id}, this.value)" style="font-size:10px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">${opts}</select>`;
 }
 
@@ -139,7 +139,7 @@ async function loadFactureEligibleOFs() {
     if (!sel) return;
     const list = Array.isArray(ofs) ? ofs : [];
     sel.innerHTML = '<option value="">— OF terminé à facturer —</option>' +
-      list.map(o => `<option value="${o.id}">${o.numero} · ${o.client_nom || 'Sans client'} · ${o.produit_nom || ''} (${o.quantite || 0})</option>`).join('');
+      list.map(o => `<option value="${o.id}">${escapeHtml(o.numero)} · ${escapeHtml(o.client_nom || 'Sans client')} · ${escapeHtml(o.produit_nom || '')} (${o.quantite || 0})</option>`).join('');
     sel.disabled = list.length === 0;
   } catch (e) { /* silent */ }
 }

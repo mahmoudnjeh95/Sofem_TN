@@ -43,7 +43,7 @@ function clearPickerCache(type) {
 function entityPickerHTML(type, idField, opts) {
   opts = opts || {};
   const inp = 'padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%';
-  const vl = (opts.valueLabel || '').replace(/"/g, '&quot;');
+  const vl = escapeHtml(opts.valueLabel || '');
   return `<div style="position:relative">
     <input type="hidden" id="${idField}" value="${opts.value || ''}">
     <input type="text" id="${idField}-q" autocomplete="off" placeholder="${opts.placeholder || 'Rechercher…'}" value="${vl}"
@@ -61,7 +61,7 @@ async function pickerInput(type, idField, inp) {
   if (!box) return;
   document.getElementById(idField).value = '';  // typing invalidates the selection until re-picked
   box.innerHTML = matches.length
-    ? matches.map(m => `<div style="padding:7px 9px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border)" onmousedown="pickerPick('${idField}',${m.id},'${m.label.replace(/'/g, "\\'")}')">${m.label}</div>`).join('')
+    ? matches.map(m => `<div style="padding:7px 9px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border)" onmousedown="pickerPick('${idField}',${m.id},'${escapeJs(m.label)}')">${escapeHtml(m.label)}</div>`).join('')
     : '<div style="padding:7px 9px;color:var(--muted);font-size:11px">Aucun résultat</div>';
   box.style.display = '';
 }

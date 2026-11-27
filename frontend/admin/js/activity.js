@@ -61,7 +61,7 @@ function showActivityDetails(log) {
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Utilisateur</td>
-              <td style="padding:6px">${log.user_nom || '—'}</td>
+              <td style="padding:6px">${escapeHtml(log.user_nom || '—')}</td>
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Email</td>
@@ -85,7 +85,7 @@ function showActivityDetails(log) {
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Numéro</td>
-              <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${log.entity_numero || '—'}</td>
+              <td style="padding:6px;font-family:'IBM Plex Mono',monospace">${escapeHtml(log.entity_numero || '—')}</td>
             </tr>
             <tr style="border-bottom:1px solid var(--border)">
               <td style="padding:6px;font-weight:600;color:var(--muted)">Module</td>
@@ -163,13 +163,13 @@ async function loadActivity() {
       const ts    = String(l.created_at||'').replace('T',' ').slice(0,16);
       const detailMsg = formatActivityDetail(l);
       
-      return `<tr style="cursor:pointer;transition:background .2s" onclick="showActivityDetails(${JSON.stringify(l).replace(/"/g, '&quot;')})" onmouseover="this.style.background='var(--bg-alt)'" onmouseout="this.style.background=''">
+      return `<tr style="cursor:pointer;transition:background .2s" onclick="showActivityDetails(${escapeHtml(JSON.stringify(l))})" onmouseover="this.style.background='var(--bg-alt)'" onmouseout="this.style.background=''">
         <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);padding:6px">${ts}</td>
         <td style="padding:6px"><span style="font-size:14px;color:${color}">${icon}</span>
           <span class="badge" style="font-size:7px;background:${color}20;color:${color};margin-left:4px;padding:2px 4px">${l.action}</span></td>
         <td style="font-size:10px;font-weight:500;padding:6px">${user}</td>
         <td style="padding:6px"><span class="badge b-draft" style="font-size:8px;padding:2px 4px">${l.entity_type||'—'}</span></td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:6px">${l.entity_numero||'—'}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);padding:6px">${escapeHtml(l.entity_numero||'—')}</td>
         <td style="font-size:10px;color:var(--text);padding:6px;cursor:help" title="Cliquez pour voir les détails">${detailMsg}</td>
         <td style="font-size:10px;color:var(--blue);padding:6px">📋</td>
       </tr>`;

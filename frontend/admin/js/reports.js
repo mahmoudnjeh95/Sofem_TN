@@ -63,8 +63,8 @@ async function loadReports() {
           const pct = Math.min(100, Math.round(m.pct || 0));
           return `<div class="mat-item">
             <div style="flex:1">
-              <div class="mat-name">${m.nom}</div>
-              <div class="mat-ref">${m.stock_actuel}/${m.stock_minimum} ${m.unite}</div>
+              <div class="mat-name">${escapeHtml(m.nom)}</div>
+              <div class="mat-ref">${m.stock_actuel}/${m.stock_minimum} ${escapeHtml(m.unite)}</div>
             </div>
             <div class="bar-w"><div class="bar-f d" style="width:${pct}%"></div></div>
             <div class="bar-pct d">${pct}%</div>
@@ -78,7 +78,7 @@ async function loadReports() {
         <div class="op-av">${init}</div>
         <div style="flex:1">
           <div style="font-size:12px;font-weight:500">${op.operateur}</div>
-          <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${op.specialite} · ${op.total_ofs || 0} OFs · ${op.etapes_completes || 0} étapes · moy. ${op.duree_moy_min || '—'} min</div>
+          <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">${escapeHtml(op.specialite)} · ${op.total_ofs || 0} OFs · ${op.etapes_completes || 0} étapes · moy. ${op.duree_moy_min || '—'} min</div>
         </div>
       </div>`;
     }).join('');

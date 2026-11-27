@@ -64,7 +64,7 @@ function _actionBadge(action) {
   return `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;
     background:${s.color}20;color:${s.color};border:1px solid ${s.color}40;
     border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:8px;font-weight:700;white-space:nowrap">
-    ${s.icon} ${s.label || action}</span>`;
+    ${s.icon} ${escapeHtml(s.label || action)}</span>`;
 }
 
 function _entityBadge(type) {
@@ -128,7 +128,7 @@ function showActivityDetails(log, event) {
         <div style="display:flex;align-items:center;gap:10px">
           <span style="font-size:20px;line-height:1">${s.icon}</span>
           <div>
-            <div style="font-weight:700;font-size:11px;color:var(--text)">${s.label || log.action}</div>
+            <div style="font-weight:700;font-size:11px;color:var(--text)">${escapeHtml(s.label || log.action)}</div>
             <div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${_fmtTs(log.created_at)}</div>
           </div>
           ${anom === 'off-hours' ? `<span style="font-size:8px;padding:2px 6px;background:rgba(245,158,11,.15);color:#F59E0B;border:1px solid rgba(245,158,11,.3);border-radius:10px;font-family:'IBM Plex Mono',monospace">⚠ HORS HORAIRES</span>` : ''}
@@ -142,12 +142,12 @@ function showActivityDetails(log, event) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px">
         <div style="background:var(--bg3);border-radius:6px;padding:8px">
           <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">UTILISATEUR</div>
-          <div style="font-size:11px;font-weight:700">${log.user_nom || '—'}</div>
+          <div style="font-size:11px;font-weight:700">${escapeHtml(log.user_nom || '—')}</div>
           <div style="font-size:9px;color:var(--muted)">${log.user_role || ''} ${log.user_email ? '· ' + log.user_email : ''}</div>
         </div>
         <div style="background:var(--bg3);border-radius:6px;padding:8px">
           <div style="font-size:8px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px;margin-bottom:4px">DOCUMENT</div>
-          <div style="font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)">${log.entity_numero || ('ID: ' + (log.entity_id || '—'))}</div>
+          <div style="font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)">${escapeHtml(log.entity_numero || ('ID: ' + (log.entity_id || '—')))}</div>
           <div style="font-size:9px;color:var(--muted)">${_entityBadge(log.entity_type)} · ${log.application_module || '—'}</div>
         </div>
       </div>
@@ -161,7 +161,7 @@ function showActivityDetails(log, event) {
         <div style="border:1px solid var(--border);border-radius:6px;overflow:hidden">${diff}</div>
       </div>` : ''}
       <div style="padding:8px 14px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
-        <button onclick="openEntityTrail('${(log.entity_type||'').replace(/'/g,"\\'")}',${log.entity_id||0},'${(log.entity_numero||'').replace(/'/g,"\\'")}');this.closest('[data-popover]').remove()"
+        <button onclick="openEntityTrail('${escapeJs((log.entity_type||''))}',${log.entity_id||0},'${escapeJs((log.entity_numero||''))}');this.closest('[data-popover]').remove()"
           style="background:var(--accent);color:var(--bg);border:none;padding:5px 14px;border-radius:4px;
             font-size:9px;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-weight:700;letter-spacing:.5px">
           TRAIL COMPLET →</button>
@@ -224,10 +224,10 @@ async function openEntityTrail(entityType, entityId, entityNumero) {
           </div>
           <div style="flex:1;padding-bottom:${last ? '0' : '12px'}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-              <span style="font-size:10px;font-weight:700;color:${s.color}">${s.label || log.action}</span>
+              <span style="font-size:10px;font-weight:700;color:${s.color}">${escapeHtml(s.label || log.action)}</span>
               <span style="font-size:8px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${_fmtTs(log.created_at, true)}</span>
             </div>
-            <div style="font-size:9px;color:var(--muted);margin-bottom:3px">👤 ${log.user_nom || '—'} · ${log.user_role || '—'}</div>
+            <div style="font-size:9px;color:var(--muted);margin-bottom:3px">👤 ${escapeHtml(log.user_nom || '—')} · ${log.user_role || '—'}</div>
             ${log.detail ? `<div style="font-size:9px;color:var(--text);margin-bottom:3px">${log.detail}</div>` : ''}
             ${log.reason ? `<div style="font-size:9px;color:#F59E0B;font-style:italic;margin-bottom:3px">💬 ${log.reason}</div>` : ''}
             ${diff ? `<div style="margin-top:5px;border:1px solid var(--border);border-radius:4px;overflow:hidden">${diff}</div>` : ''}
@@ -378,7 +378,7 @@ function _renderActivitySide(stats) {
       ${topUsers.map((u, i) => `
         <div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)">
           <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace;width:14px;flex-shrink:0">${i+1}.</span>
-          <span style="font-size:10px;font-weight:600;flex:1">${u.user_nom || '—'}</span>
+          <span style="font-size:10px;font-weight:600;flex:1">${escapeHtml(u.user_nom || '—')}</span>
           <span style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--accent);font-weight:700">${u.n}</span>
         </div>`).join('')}
     </div>` : ''}`;
@@ -400,18 +400,18 @@ function _renderActivityTable(logs) {
     const detail = log.detail || _shortDetail(log);
 
     return `<tr style="cursor:pointer;border-bottom:1px solid var(--border);background:${rowBg};transition:background .12s"
-      onclick="showActivityDetails(${JSON.stringify(log).replace(/"/g,'&quot;')}, event)"
+      onclick="showActivityDetails(${escapeHtml(JSON.stringify(log))}, event)"
       onmouseover="this.style.background='var(--bg3)'"
       onmouseout="this.style.background='${rowBg}'">
       <td style="padding:6px 10px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);white-space:nowrap">${_fmtTs(log.created_at, true)}</td>
       <td style="padding:6px 10px">${_actionBadge(log.action)}</td>
-      <td style="padding:6px 10px;font-size:10px;font-weight:600">${log.user_nom || '<span style="color:var(--muted)">—</span>'}</td>
+      <td style="padding:6px 10px;font-size:10px;font-weight:600">${escapeHtml(log.user_nom || '<span style="color:var(--muted)">—</span>')}</td>
       <td style="padding:6px 10px">${_entityBadge(log.entity_type)}</td>
       <td style="padding:6px 10px">
         ${log.entity_numero
-          ? `<button onclick="event.stopPropagation();openEntityTrail('${(log.entity_type||'').replace(/'/g,"\\'")}',${log.entity_id},'${(log.entity_numero||'').replace(/'/g,"\\'")}');"
+          ? `<button onclick="event.stopPropagation();openEntityTrail('${escapeJs((log.entity_type||''))}',${log.entity_id},'${escapeJs((log.entity_numero||''))}');"
               style="background:transparent;border:1px solid var(--border);color:var(--accent);padding:1px 6px;
-                border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:9px;cursor:pointer;font-weight:700">${log.entity_numero}</button>`
+                border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:9px;cursor:pointer;font-weight:700">${escapeHtml(log.entity_numero)}</button>`
           : '<span style="color:var(--muted);font-size:9px">—</span>'}
         ${anom ? `<span style="margin-left:4px;font-size:8px;padding:1px 4px;background:rgba(239,68,68,.15);color:#EF4444;border-radius:3px;font-family:'IBM Plex Mono',monospace" title="${anom === 'off-hours' ? 'Action hors horaires (22h-6h)' : 'Suppression'}">⚠</span>` : ''}
       </td>
@@ -458,13 +458,13 @@ function _renderActivityFilters() {
         style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
         onchange="_activityFilters.action=this.value||null;_activityPage=1;_refreshActivity()">
         <option value="">Action</option>
-        ${actions.map(a => { const s = ACTION_STYLES[a]||{}; return `<option value="${a}"${f.action===a?' selected':''}>${s.label||a}</option>`; }).join('')}
+        ${actions.map(a => { const s = ACTION_STYLES[a]||{}; return `<option value="${a}"${f.action===a?' selected':''}>${escapeHtml(s.label||a)}</option>`; }).join('')}
       </select>
       <select title="Utilisateur"
         style="padding:5px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace"
         onchange="_activityFilters.userId=this.value?parseInt(this.value):null;_activityPage=1;_refreshActivity()">
         <option value="">Utilisateur</option>
-        ${_activityUsers.map(u => `<option value="${u.id}"${f.userId===u.id?' selected':''}>${u.name}</option>`).join('')}
+        ${_activityUsers.map(u => `<option value="${u.id}"${f.userId===u.id?' selected':''}>${escapeHtml(u.name)}</option>`).join('')}
       </select>
       <input type="search" placeholder="🔍 Numéro, utilisateur, détail..." value="${f.searchTerm||''}"
         style="padding:5px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:10px;font-family:'IBM Plex Mono',monospace;flex:1;min-width:160px"

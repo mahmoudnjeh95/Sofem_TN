@@ -190,12 +190,12 @@ async function loadInventory(queryString = '') {
           return `<div class="mat-item" style="margin-bottom:.5rem">
             <div style="flex:1;min-width:0">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-                <span class="mat-name">${mat.nom}</span>
+                <span class="mat-name">${escapeHtml(mat.nom)}</span>
                 <span class="badge b-urgent">ALERTE</span>
               </div>
               <div style="display:flex;align-items:center;gap:.5rem">
                 <div class="bar-w"><div class="bar-f d" style="width:${Math.min(Math.max(pct / 2, 5), 100)}%"></div></div>
-                <span class="mat-ref">${mat.stock_actuel} / ${mat.stock_minimum} ${mat.unite}</span>
+                <span class="mat-ref">${mat.stock_actuel} / ${mat.stock_minimum} ${escapeHtml(mat.unite)}</span>
               </div>
             </div>
           </div>`;
@@ -206,7 +206,7 @@ async function loadInventory(queryString = '') {
     if ($('inventory-reorder-suggestions')) {
       const hints = reorderSuggestions || [];
       $('inventory-reorder-suggestions').innerHTML = hints.length
-        ? hints.slice(0, 6).map(item => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:.5rem"><span class="mat-name">${item.nom}</span><span class="badge b-high">${item.suggested_qty} ${item.unite}</span></div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Seuil: ${item.reorder_point || item.stock_minimum || '—'} · Stock: ${item.stock_actuel}</div></div></div>`).join('')
+        ? hints.slice(0, 6).map(item => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:.5rem"><span class="mat-name">${escapeHtml(item.nom)}</span><span class="badge b-high">${item.suggested_qty} ${escapeHtml(item.unite)}</span></div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Seuil: ${item.reorder_point || item.stock_minimum || '—'} · Stock: ${item.stock_actuel}</div></div></div>`).join('')
         : '<div class="empty">Aucune suggestion</div>';
     }
 
@@ -220,28 +220,28 @@ async function loadInventory(queryString = '') {
     if ($('inventory-requisitions')) {
       const requisitions = procurement.requisitions || [];
       $('inventory-requisitions').innerHTML = requisitions.length
-        ? requisitions.map(da => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${da.da_numero}</span><span class="badge b-draft">${da.statut}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${da.materiau_nom || da.description || '—'}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${da.quantite} ${da.unite} · ${da.demandeur_nom || '—'}</div></div></div>`).join('')
+        ? requisitions.map(da => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${escapeHtml(da.da_numero)}</span><span class="badge b-draft">${da.statut}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${escapeHtml(da.materiau_nom || da.description || '—')}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${da.quantite} ${escapeHtml(da.unite)} · ${escapeHtml(da.demandeur_nom || '—')}</div></div></div>`).join('')
         : '<div class="empty">Aucune DA récente</div>';
     }
 
     if ($('inventory-lots')) {
       const lotsList = lots || [];
       $('inventory-lots').innerHTML = lotsList.length
-        ? lotsList.map(lot => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${lot.lot_number}</span><span class="badge b-completed">LOT</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${lot.materiau_nom || '—'}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Qté ${lot.quantity} ${lot.unite || ''} · ${lot.location || '—'}</div></div></div>`).join('')
+        ? lotsList.map(lot => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${lot.lot_number}</span><span class="badge b-completed">LOT</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${escapeHtml(lot.materiau_nom || '—')}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Qté ${lot.quantity} ${escapeHtml(lot.unite || '')} · ${lot.location || '—'}</div></div></div>`).join('')
         : '<div class="empty">Aucun lot enregistré</div>';
     }
 
     if ($('inventory-purchase-orders')) {
       const orders = procurement.purchase_orders || [];
       $('inventory-purchase-orders').innerHTML = orders.length
-        ? orders.map(bc => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${bc.bc_numero}</span><span class="badge b-normal">${bc.statut}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${bc.fournisseur || '—'}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${bc.ligne_count || 0} lignes · ${bc.quantite_totale || 0} qté</div></div></div>`).join('')
+        ? orders.map(bc => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${escapeHtml(bc.bc_numero)}</span><span class="badge b-normal">${bc.statut}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${escapeHtml(bc.fournisseur || '—')}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${bc.ligne_count || 0} lignes · ${bc.quantite_totale || 0} qté</div></div></div>`).join('')
         : '<div class="empty">Aucun BC récent</div>';
     }
 
     if ($('inventory-receipts')) {
       const receiptsList = procurement.receipts || [];
       $('inventory-receipts').innerHTML = receiptsList.length
-        ? receiptsList.map(br => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${br.br_numero}</span><span class="badge ${br.posted_to_stock ? 'b-completed' : 'b-high'}">${br.posted_to_stock ? 'POSTÉ' : 'EN ATTENTE'}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${br.fournisseur || '—'}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${String(br.date_reception || br.created_at || '').slice(0,10)} · ${br.warehouse_location || '—'}</div></div></div>`).join('')
+        ? receiptsList.map(br => `<div class="mat-item" style="margin-bottom:.5rem"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:4px"><span class="of-num">${escapeHtml(br.br_numero)}</span><span class="badge ${br.posted_to_stock ? 'b-completed' : 'b-high'}">${br.posted_to_stock ? 'POSTÉ' : 'EN ATTENTE'}</span></div><div style="font-size:11px;color:var(--text);font-weight:500">${escapeHtml(br.fournisseur || '—')}</div><div style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${String(br.date_reception || br.created_at || '').slice(0,10)} · ${br.warehouse_location || '—'}</div></div></div>`).join('')
         : '<div class="empty">Aucune réception récente</div>';
     }
 
@@ -253,13 +253,13 @@ async function loadInventory(queryString = '') {
             const color = pct <= 100 ? 'var(--red)' : pct < 150 ? 'var(--accent)' : 'var(--green)';
             const badge = pct <= 100 ? '<span class="badge b-urgent">ALERTE</span>' : pct < 150 ? '<span class="badge b-high">BAS</span>' : '<span class="badge b-completed">OK</span>';
             return `<tr>
-              <td><span class="of-num">${mat.code}</span></td>
-              <td><strong>${mat.nom}</strong></td>
+              <td><span class="of-num">${escapeHtml(mat.code)}</span></td>
+              <td><strong>${escapeHtml(mat.nom)}</strong></td>
               <td style="font-family:'IBM Plex Mono',monospace">${mat.stock_actuel}</td>
               <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${mat.stock_minimum}</td>
-              <td style="color:var(--muted)">${mat.unite}</td>
+              <td style="color:var(--muted)">${escapeHtml(mat.unite)}</td>
               <td style="font-family:'IBM Plex Mono',monospace;color:${color}">${Math.round(parseFloat(mat.valeur_stock || 0))} DT</td>
-              <td style="font-size:10px;color:var(--muted)">${mat.fournisseur || '—'}</td>
+              <td style="font-size:10px;color:var(--muted)">${escapeHtml(mat.fournisseur || '—')}</td>
               <td>${badge} <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${color};margin-left:.35rem">${pct}%</span></td>
               <td style="display:flex;gap:3px;flex-wrap:wrap">
                 <button class="fbtn" onclick="openInventoryMovement(${mat.id})" title="Mouvement">↕</button>
@@ -315,11 +315,11 @@ async function loadInventory(queryString = '') {
       $('inventory-movements').innerHTML = moves.length
         ? moves.map(mv => `<tr>
             <td>${inventoryTypeBadge(mv.type)}</td>
-            <td>${mv.materiau_nom}</td>
-            <td style="font-family:'IBM Plex Mono',monospace">${mv.quantite} ${mv.unite}</td>
+            <td>${escapeHtml(mv.materiau_nom)}</td>
+            <td style="font-family:'IBM Plex Mono',monospace">${mv.quantite} ${escapeHtml(mv.unite)}</td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${mv.stock_avant}</td>
             <td style="font-family:'IBM Plex Mono',monospace">${mv.stock_apres}</td>
-            <td><span class="of-num">${mv.of_numero || '—'}</span></td>
+            <td><span class="of-num">${escapeHtml(mv.of_numero || '—')}</span></td>
             <td style="font-family:'IBM Plex Mono',monospace;color:var(--muted)">${String(mv.created_at || '').slice(0, 16)}</td>
           </tr>`).join('')
         : '<tr><td colspan="7" class="empty">Aucun mouvement</td></tr>';

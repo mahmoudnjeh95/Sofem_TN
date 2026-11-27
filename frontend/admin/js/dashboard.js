@@ -50,7 +50,7 @@ function openDashCustomize() {
           background:var(--bg2)">
           <input type="checkbox" ${!hidden.includes(c.id)?'checked':''} style="cursor:pointer"
             onchange="toggleKpiCard('${c.id}',this.checked)">
-          <span style="font-size:12px;font-weight:500">${c.label}</span>
+          <span style="font-size:12px;font-weight:500">${escapeHtml(c.label)}</span>
         </label>`).join('')}
     </div>
     <button class="btn" style="width:100%" onclick="document.querySelector('.modal-bg')?.remove()">Fermer</button>
@@ -106,7 +106,7 @@ async function loadDashboard() {
       });
       sel.innerHTML = '<option value="">— Sélectionner un OF —</option>' +
         sorted.map(o =>
-          `<option value="${o.id}">${o.numero} · ${o.produit_nom} · ${sBadgeText(o.statut)}</option>`
+          `<option value="${o.id}">${escapeHtml(o.numero)} · ${escapeHtml(o.produit_nom)} · ${sBadgeText(o.statut)}</option>`
         ).join('');
       const first = sorted.find(o => o.statut === 'IN_PROGRESS');
       if (first) { sel.value = first.id; renderDashPipeline(); }
@@ -116,9 +116,9 @@ async function loadDashboard() {
     if (ofs && $('dash-ofs')) {
       $('dash-ofs').innerHTML = ofs.length === 0 ? empty(8) : ofs.slice(0,6).map(of => `
         <tr>
-          <td><span class="of-num">${of.numero}</span></td>
-          <td>${of.produit_nom}</td>
-          <td style="font-size:11px;color:var(--muted)">${of.client_nom||'—'}</td>
+          <td><span class="of-num">${escapeHtml(of.numero)}</span></td>
+          <td>${escapeHtml(of.produit_nom)}</td>
+          <td style="font-size:11px;color:var(--muted)">${escapeHtml(of.client_nom||'—')}</td>
           <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${of.quantite}</td>
           <td>${pBadge(of.priorite)}</td>
           <td>${sBadge(of.statut)}</td>
@@ -155,13 +155,13 @@ async function loadDashboard() {
           return `<div class="mat-item">
             <div style="flex:1;min-width:0">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-                <span class="mat-name" style="font-size:11px">${m.nom}</span>
+                <span class="mat-name" style="font-size:11px">${escapeHtml(m.nom)}</span>
                 ${badge}
               </div>
               <div style="display:flex;align-items:center;gap:.5rem">
                 <div class="bar-w"><div class="bar-f ${cls}" style="width:${Math.min(pct*50,100)}%"></div></div>
                 <span class="bar-pct ${cls}">${pctVal}%</span>
-                <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${m.stock_actuel} / ${m.stock_minimum} ${m.unite}</span>
+                <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${m.stock_actuel} / ${m.stock_minimum} ${escapeHtml(m.unite)}</span>
               </div>
             </div>
           </div>`;
@@ -354,7 +354,7 @@ function renderDashPipeline() {
       : '';
     return `<div class="stage" style="align-items:center">
       <div class="sb ${cls}" title="${st}">${val}</div>
-      <div class="stage-name">${op.operation_nom}</div>
+      <div class="stage-name">${escapeHtml(op.operation_nom)}</div>
       ${opNom}
     </div>${i < ops.length-1 ? '<div style="color:var(--muted);margin:0 4px;font-size:14px">→</div>' : ''}`;
   }).join('');

@@ -23,17 +23,17 @@ function setNCView(view) {
 function ncCompactRow(n) {
   const sMap  = { OUVERTE:'b-urgent', EN_COURS:'b-inprogress', CLOTUREE:'b-completed' };
   const gIcon = { MINEURE:'🟡', MAJEURE:'🟠', CRITIQUE:'🔴' };
-  const desc  = (n.description||'').slice(0, 100) + ((n.description||'').length > 100 ? '…' : '');
+  const desc  = escapeHtml((n.description||'').slice(0, 100) + ((n.description||'').length > 100 ? '…' : ''));
   return `<div style="display:flex;align-items:center;gap:.6rem;padding:.45rem .75rem;
     background:var(--bg2);border:1px solid var(--border);border-radius:6px;
     font-family:'IBM Plex Mono',monospace;font-size:11px;flex-wrap:wrap">
     <span class="cq-num" style="min-width:100px;font-size:11px;cursor:pointer"
-      onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">${n.nc_numero}</span>
-    <span style="min-width:90px;color:var(--muted)">OF: ${n.of_numero||'—'}</span>
-    <span style="min-width:100px;color:var(--text)">${n.type_defaut||'—'}</span>
+      onclick="viewNCTimeline(${n.id},'${escapeJs(n.nc_numero)}')">${escapeHtml(n.nc_numero)}</span>
+    <span style="min-width:90px;color:var(--muted)">OF: ${escapeHtml(n.of_numero||'—')}</span>
+    <span style="min-width:100px;color:var(--text)">${escapeHtml(n.type_defaut||'—')}</span>
     <span style="min-width:80px">${gIcon[n.gravite]||''} ${n.gravite||'—'}</span>
-    <span style="flex:1;min-width:140px;color:var(--muted);font-size:10px" title="${(n.description||'').replace(/"/g,"'")}">${desc||'—'}</span>
-    <span style="min-width:100px;color:var(--muted);font-size:10px">${n.responsable_prenom ? n.responsable_prenom+' '+n.responsable_nom : '—'}</span>
+    <span style="flex:1;min-width:140px;color:var(--muted);font-size:10px" title="${escapeHtml(n.description||'')}">${desc||'—'}</span>
+    <span style="min-width:100px;color:var(--muted);font-size:10px">${n.responsable_prenom ? escapeHtml(n.responsable_prenom)+' '+escapeHtml(n.responsable_nom) : '—'}</span>
     <span class="badge ${sMap[n.statut]||'b-draft'}" style="font-size:8px">${(n.statut||'').replace('_',' ')}</span>
     <div style="margin-left:auto;display:flex;gap:3px;align-items:center">
       <select class="fbtn" style="padding:2px 5px;font-size:9px"
@@ -75,7 +75,7 @@ async function viewNCTimeline(nid, ncNumero) {
         return `<div style="font-size:9px;padding:6px;border-left:2px solid var(--border);margin:6px 0 6px 12px">
             <div style="color:var(--muted)">${icon} ${ts}</div>
             <div style="color:var(--text);font-weight:500">${a.changes_summary || a.action_type}</div>
-            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${a.user_nom}</div>` : ''}
+            ${a.user_nom ? `<div style="color:var(--muted)">Par: ${escapeHtml(a.user_nom)}</div>` : ''}
             ${a.reason ? `<div style="color:var(--muted)">Motif: ${a.reason}</div>` : ''}
           </div>`;
       });
@@ -85,7 +85,7 @@ async function viewNCTimeline(nid, ncNumero) {
       </div>`;
     }
 
-    const content = `\n      <div style="padding:12px;background:var(--bg2);border-radius:8px">\n        <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px">\n          <div>\n            <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Non-Conformité</strong>\n            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${nc.nc_numero || ncNumero}</div>\n            <div style="font-size:11px;color:var(--muted)">\n              <div>OF: ${nc.of_numero || '—'}</div>\n              <div>Type défaut: ${nc.type_defaut || '—'}</div>\n              <div>Gravité: ${nc.gravite || '—'}</div>\n              <div>Responsable: ${nc.responsable_nom || nc.responsable_prenom || '—'}</div>\n              <div style="margin-top:6px"><span class="badge ${nc.statut? (nc.statut==='CLOTUREE'?'b-completed':'b-draft') : 'b-draft'}">${nc.statut || '—'}</span></div>\n            </div>\n          </div>\n        </div>\n        ${timeline}\n      </div>`;
+    const content = `\n      <div style="padding:12px;background:var(--bg2);border-radius:8px">\n        <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px">\n          <div>\n            <strong style="display:block;color:var(--muted);font-size:10px;text-transform:uppercase;margin-bottom:4px">Non-Conformité</strong>\n            <div style="font-size:14px;font-weight:bold;margin-bottom:8px">${escapeHtml(nc.nc_numero || ncNumero)}</div>\n            <div style="font-size:11px;color:var(--muted)">\n              <div>OF: ${escapeHtml(nc.of_numero || '—')}</div>\n              <div>Type défaut: ${escapeHtml(nc.type_defaut || '—')}</div>\n              <div>Gravité: ${nc.gravite || '—'}</div>\n              <div>Responsable: ${escapeHtml(nc.responsable_nom || nc.responsable_prenom || '—')}</div>\n              <div style="margin-top:6px"><span class="badge ${nc.statut? (nc.statut==='CLOTUREE'?'b-completed':'b-draft') : 'b-draft'}">${nc.statut || '—'}</span></div>\n            </div>\n          </div>\n        </div>\n        ${timeline}\n      </div>`;
 
     // store last history for export/copy compatibility
     window._lastCQHistory = { nc, activities };
@@ -193,8 +193,8 @@ async function loadNC(queryString = '') {
               <div class="cq-card">
                 <div class="cq-head">
                   <div>
-                    <div class="cq-num" style="cursor:default">${n.nc_numero}</div>
-                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${n.of_numero||''}')">${n.of_numero||'—'}</span> · ${n.type_defaut||'—'}</div>
+                    <div class="cq-num" style="cursor:default">${escapeHtml(n.nc_numero)}</div>
+                    <div class="cq-meta">OF: <span class="of-link" onclick="navigateToOF('${escapeJs(n.of_numero||'')}')">${escapeHtml(n.of_numero||'—')}</span> · ${escapeHtml(n.type_defaut||'—')}</div>
                   </div>
                   <div style="text-align:right">
                     <div class="badge ${sMap[n.statut]||'b-draft'}">${(n.statut||'').replace('_',' ')}</div>
@@ -203,8 +203,8 @@ async function loadNC(queryString = '') {
                 </div>
                 <div class="cq-body">
                   <div class="cq-info">
-                    <div style="font-size:12px;color:var(--muted)">Responsable: ${n.responsable_prenom? (n.responsable_prenom+' '+n.responsable_nom) : '—'}</div>
-                    <div style="margin-top:8px;color:var(--muted);font-size:11px">${n.description? n.description.slice(0,120) : ''}${n.description && n.description.length>120 ? '...' : ''}</div>
+                    <div style="font-size:12px;color:var(--muted)">Responsable: ${n.responsable_prenom? (escapeHtml(n.responsable_prenom)+' '+escapeHtml(n.responsable_nom)) : '—'}</div>
+                    <div style="margin-top:8px;color:var(--muted);font-size:11px">${n.description? escapeHtml(n.description.slice(0,120)) : ''}${n.description && n.description.length>120 ? '...' : ''}</div>
                   </div>
                   <div class="cq-stats">
                     <div style="text-align:right">
@@ -222,7 +222,7 @@ async function loadNC(queryString = '') {
                     <option value="EN_COURS">En Cours</option>
                     <option value="CLOTUREE">✓ Clôturée</option>
                   </select>
-                  <button class="fbtn" onclick="viewNCTimeline(${n.id},'${n.nc_numero}')">Voir historique</button>
+                  <button class="fbtn" onclick="viewNCTimeline(${n.id},'${escapeJs(n.nc_numero)}')">Voir historique</button>
                 </div>
               </div>
             `).join('')}
@@ -261,9 +261,9 @@ function filterOFSuggestions(val) {
   }
   
   container.innerHTML = filtered.map(o => 
-    `<div class="nc-suggestion" onclick="selectOF(${o.id},'${o.numero}','${(o.produit_nom||'').replace(/'/g,"\\'")}')" style="padding:8px;border-bottom:1px solid var(--border);cursor:pointer;hover:background:var(--bg3)">
-      <div style="font-weight:600;font-size:12px">${o.numero} · ${o.produit_nom}</div>
-      <div style="font-size:10px;color:var(--muted)">${o.client_nom || '—'}</div>
+    `<div class="nc-suggestion" onclick="selectOF(${o.id},'${escapeJs(o.numero)}','${escapeJs((o.produit_nom||''))}')" style="padding:8px;border-bottom:1px solid var(--border);cursor:pointer;hover:background:var(--bg3)">
+      <div style="font-weight:600;font-size:12px">${escapeHtml(o.numero)} · ${escapeHtml(o.produit_nom)}</div>
+      <div style="font-size:10px;color:var(--muted)">${escapeHtml(o.client_nom || '—')}</div>
     </div>`
   ).join('');
   
@@ -309,7 +309,7 @@ async function populateNCForm() {
   // Populate hidden OF select so selecting from autocomplete stores a valid value.
   if ($('nc-of')) {
     $('nc-of').innerHTML = '<option value="">— Aucun —</option>' +
-      (_ncOFs || []).map(o => `<option value="${o.id}">${o.numero} · ${o.produit_nom || ''}</option>`).join('');
+      (_ncOFs || []).map(o => `<option value="${o.id}">${escapeHtml(o.numero)} · ${escapeHtml(o.produit_nom || '')}</option>`).join('');
     $('nc-of').value = '';
   }
   
@@ -317,12 +317,12 @@ async function populateNCForm() {
   if ($('nc-resp')) {
     if ((_ncOps||[]).length > 0) {
       $('nc-resp').innerHTML = '<option value="">— Aucun —</option>' +
-        (_ncOps||[]).map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite?' ('+o.specialite+')':''}</option>`).join('');
+        (_ncOps||[]).map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}${o.specialite ? ' (' + escapeHtml(o.specialite) + ')' : ''}</option>`).join('');
     } else {
       // Fallback: if no operators returned, try to prefill with current user
       const me = getUserInfo();
       if (me && me.id) {
-        $('nc-resp').innerHTML = `<option value="">— Aucun —</option><option value="${me.id}">${me.prenom||''} ${me.nom||me.username||''} (Vous)</option>`;
+        $('nc-resp').innerHTML = `<option value="">— Aucun —</option><option value="${me.id}">${escapeHtml(me.prenom||'')} ${escapeHtml(me.nom||me.username||'')} (Vous)</option>`;
       } else {
         // Show a disabled helpful message when no responsable available
         $('nc-resp').innerHTML = '<option value="">— Aucun —</option><option value="" disabled>Aucun responsable disponible</option>';
@@ -368,9 +368,9 @@ function filterOFSuggestions(val) {
   }
   
   container.innerHTML = filtered.map(o => 
-    `<div class="nc-suggestion" onclick="selectOF(${o.id},'${o.numero}','${(o.produit_nom||'').replace(/'/g,"\\'")}')" style="padding:8px;border-bottom:1px solid var(--border);cursor:pointer;hover:background:var(--bg3)">
-      <div style="font-weight:600;font-size:12px">${o.numero} · ${o.produit_nom}</div>
-      <div style="font-size:10px;color:var(--muted)">${o.client_nom || '—'}</div>
+    `<div class="nc-suggestion" onclick="selectOF(${o.id},'${escapeJs(o.numero)}','${escapeJs((o.produit_nom||''))}')" style="padding:8px;border-bottom:1px solid var(--border);cursor:pointer;hover:background:var(--bg3)">
+      <div style="font-weight:600;font-size:12px">${escapeHtml(o.numero)} · ${escapeHtml(o.produit_nom)}</div>
+      <div style="font-size:10px;color:var(--muted)">${escapeHtml(o.client_nom || '—')}</div>
     </div>`
   ).join('');
   

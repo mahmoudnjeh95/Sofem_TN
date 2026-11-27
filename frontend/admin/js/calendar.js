@@ -477,7 +477,7 @@ function _renderDay() {
             <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${DOC_TYPES.slot.color};font-weight:700">
               PL — ${s.raw.of_numero || ''}
             </div>
-            <div style="font-size:10px;color:var(--text)">${s.raw.machine_nom || ''} ${s.raw.operateur_prenom || ''} ${s.raw.operateur_nom || ''}</div>
+            <div style="font-size:10px;color:var(--text)">${escapeHtml(s.raw.machine_nom || '')} ${s.raw.operateur_prenom || ''} ${escapeHtml(s.raw.operateur_nom || '')}</div>
             <div style="font-size:9px;color:var(--muted)">${(s.raw.date_debut || '').slice(11,16)} → ${(s.raw.date_fin || '').slice(11,16)}</div>
           </div>`).join('')}
         ${isToday && h === nowH
@@ -529,8 +529,8 @@ function _renderList() {
                     onmouseover="this.style.background='var(--bg3)'"
                     onmouseout="this.style.background='var(--bg2)'">
                     <span style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:${color};font-weight:700;min-width:20px">OF</span>
-                    <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${color};min-width:90px">${o.numero}</span>
-                    <span style="font-size:11px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.produit_nom || '—'}</span>
+                    <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:${color};min-width:90px">${escapeHtml(o.numero)}</span>
+                    <span style="font-size:11px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(o.produit_nom || '—')}</span>
                     <span style="font-size:9px;color:var(--muted);margin-right:.25rem">${String(o.date_echeance || '').slice(0, 10)}</span>
                     <span style="font-family:'IBM Plex Mono',monospace;font-size:8px;color:#EF4444;background:rgba(239,68,68,.12);padding:1px 6px;border-radius:8px;white-space:nowrap">+${days}j</span>
                   </div>`;
@@ -640,7 +640,7 @@ function _renderSidebar(dateStr) {
             <div style="font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:1.5px;
               color:${DOC_TYPES[type]?.color||'var(--muted)'};text-transform:uppercase;
               margin-bottom:.35rem;font-weight:700">
-              ${DOC_TYPES[type]?.label || type} (${typeDocs.length})</div>
+              ${escapeHtml(DOC_TYPES[type]?.label || type)} (${typeDocs.length})</div>
             ${typeDocs.map(doc => `
               <div onclick="openCalDoc('${doc.type}',${doc.id})"
                 style="padding:.4rem .5rem;border-radius:5px;border-left:2px solid ${doc.color};
@@ -782,7 +782,7 @@ function calQuickCreate(evt, dateStr, hour) {
         onmouseover="this.style.background='var(--bg3)'"
         onmouseout="this.style.background='transparent'">
         <span style="width:8px;height:8px;border-radius:50%;background:${opt.color};flex-shrink:0"></span>
-        <span style="font-size:11px;color:var(--text)">${opt.label}</span>
+        <span style="font-size:11px;color:var(--text)">${escapeHtml(opt.label)}</span>
         <span style="margin-left:auto;font-size:11px;color:var(--muted)">+</span>
       </div>`).join('')}
   `;
@@ -816,10 +816,10 @@ async function calQuickAction(type, dateStr, hour) {
             if (machines && $('pl-machine'))
               $('pl-machine').innerHTML = '<option value="">— Aucune —</option>' +
                 machines.filter(m => m.statut === 'OPERATIONNELLE')
-                  .map(m => `<option value="${m.id}">${m.nom} · ${m.atelier}</option>`).join('');
+                  .map(m => `<option value="${m.id}">${escapeHtml(m.nom)} · ${escapeHtml(m.atelier)}</option>`).join('');
             if (ops && $('pl-op'))
               $('pl-op').innerHTML = '<option value="">— Aucun —</option>' +
-                ops.map(o => `<option value="${o.id}">${o.prenom} ${o.nom}${o.specialite ? ' (' + o.specialite + ')' : ''}</option>`).join('');
+                ops.map(o => `<option value="${o.id}">${escapeHtml(o.prenom)} ${escapeHtml(o.nom)}${o.specialite ? ' (' + escapeHtml(o.specialite) + ')' : ''}</option>`).join('');
           } catch {}
         }
         openPlanningModal();

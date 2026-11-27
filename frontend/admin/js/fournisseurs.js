@@ -11,26 +11,26 @@ function _initFournisseursDT() {
     columns: [
       {
         key: 'code', label: 'Code', sortable: true, width: '120px',
-        render: f => `<span class="of-num" style="font-size:9px;white-space:nowrap">${f.code || '—'}</span>`
+        render: f => `<span class="of-num" style="font-size:9px;white-space:nowrap">${escapeHtml(f.code || '—')}</span>`
       },
       {
         key: 'nom', label: 'Raison Sociale', sortable: true,
-        render: f => `<strong>${f.nom}</strong>${f.matricule_fiscal
-          ? `<div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">MF: ${f.matricule_fiscal}</div>`
+        render: f => `<strong>${escapeHtml(f.nom)}</strong>${f.matricule_fiscal
+          ? `<div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted)">MF: ${escapeHtml(f.matricule_fiscal)}</div>`
           : ''}`
       },
       {
         key: 'contact', label: 'Contact', sortable: true,
-        render: f => `<div style="font-size:11px">${f.contact || '—'}</div>
-          ${f.telephone ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${f.telephone}</div>` : ''}`
+        render: f => `<div style="font-size:11px">${escapeHtml(f.contact || '—')}</div>
+          ${f.telephone ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${escapeHtml(f.telephone)}</div>` : ''}`
       },
       {
         key: 'email', label: 'Email', sortable: true,
-        render: f => `<span style="font-size:11px;color:var(--muted)">${f.email || '—'}</span>`
+        render: f => `<span style="font-size:11px;color:var(--muted)">${escapeHtml(f.email || '—')}</span>`
       },
       {
         key: 'ville', label: 'Ville', sortable: true, width: '90px',
-        render: f => `<span style="font-size:11px">${f.ville || '—'}</span>`
+        render: f => `<span style="font-size:11px">${escapeHtml(f.ville || '—')}</span>`
       },
       {
         key: 'mode_reglement', label: 'Règlement', sortable: true, width: '90px',
@@ -45,7 +45,7 @@ function _initFournisseursDT() {
       {
         key: '_actions', label: '', width: '110px',
         render: f => {
-          const nomSafe = f.nom.replace(/'/g, "\\'");
+          const nomSafe = escapeJs(f.nom);
           return `<div style="display:flex;gap:3px;align-items:center">
             <button class="fbtn" onclick="openEditFournisseur(${f.id})" title="Modifier">✎</button>
             <select class="fbtn" onchange="updateFournisseurStatut(${f.id},this.value);this.value=''"
@@ -71,12 +71,12 @@ function _initFournisseursDT() {
       return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.25rem">
         <div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">COORDONNÉES</div>
-          ${f.contact   ? `<div style="font-size:11px;margin-bottom:3px">👤 ${f.contact}</div>` : ''}
-          ${f.telephone ? `<div style="font-size:11px;margin-bottom:3px">📞 ${f.telephone}</div>` : ''}
-          ${f.email     ? `<div style="font-size:11px;margin-bottom:3px">📧 ${f.email}</div>` : ''}
-          ${f.adresse   ? `<div style="font-size:10px;color:var(--muted);margin-bottom:3px">📍 ${f.adresse}, ${f.ville||''} ${f.pays||''}</div>` : ''}
+          ${f.contact   ? `<div style="font-size:11px;margin-bottom:3px">👤 ${escapeHtml(f.contact)}</div>` : ''}
+          ${f.telephone ? `<div style="font-size:11px;margin-bottom:3px">📞 ${escapeHtml(f.telephone)}</div>` : ''}
+          ${f.email     ? `<div style="font-size:11px;margin-bottom:3px">📧 ${escapeHtml(f.email)}</div>` : ''}
+          ${f.adresse   ? `<div style="font-size:10px;color:var(--muted);margin-bottom:3px">📍 ${escapeHtml(f.adresse)}, ${escapeHtml(f.ville||'')} ${escapeHtml(f.pays||'')}</div>` : ''}
           ${f.mode_reglement ? `<div style="font-size:10px;margin-bottom:3px">💳 ${f.mode_reglement}</div>` : ''}
-          ${f.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${f.notes}</div>` : ''}
+          ${f.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${escapeHtml(f.notes)}</div>` : ''}
         </div>
         ${paramCount > 0 ? `<div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${paramCount})</div>
@@ -112,7 +112,7 @@ async function _loadFournisseurExpandFiles(fid) {
       <div style="display:flex;flex-wrap:wrap;gap:.4rem">
         ${files.map(f => `<a href="/api/fournisseurs/${fid}/files/${f.id}" target="_blank"
           style="font-size:9px;font-family:'IBM Plex Mono',monospace;padding:3px 7px;background:var(--bg3);border:1px solid var(--border);border-radius:4px;color:var(--accent);text-decoration:none;cursor:pointer"
-          title="${f.filename}">📎 ${f.filename.length > 16 ? f.filename.slice(0,14)+'…' : f.filename}</a>`).join('')}
+          title="${escapeHtml(f.filename)}">📎 ${f.filename.length > 16 ? f.filename.slice(0,14)+'…' : f.filename}</a>`).join('')}
       </div>`;
   } catch(_) {
     el.innerHTML = '<span style="font-size:10px;color:var(--muted)">—</span>';
@@ -324,9 +324,9 @@ function _appendFournisseurParamRow(key, val) {
   row.className = 'param-row';
   row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr auto;gap:.4rem;margin-bottom:.35rem;align-items:center';
   row.innerHTML = `
-    <input class="param-key" placeholder="Clé" value="${(key||'').replace(/"/g,'&quot;')}"
+    <input class="param-key" placeholder="Clé" value="${escapeHtml(key || '')}"
       style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 6px;font-size:11px;color:var(--text);font-family:'IBM Plex Mono',monospace">
-    <input class="param-val" placeholder="Valeur" value="${(val||'').replace(/"/g,'&quot;')}"
+    <input class="param-val" placeholder="Valeur" value="${escapeHtml(val || '')}"
       style="background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:4px 6px;font-size:11px;color:var(--text)">
     <button type="button" onclick="this.closest('.param-row').remove();_updateFournisseurParamsLabel()"
       style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px;padding:0 4px">✕</button>`;
@@ -361,7 +361,7 @@ function renderFournisseurFilesList(files, fid) {
       const size = f.file_size ? ` · ${(f.file_size/1024).toFixed(0)} Ko` : '';
       return `<div style="display:flex;align-items:center;gap:.3rem;background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:3px 8px">
         <a href="/api/fournisseurs/${fid || $('f-edit-id')?.value}/files/${f.id}" target="_blank"
-          style="font-size:10px;color:var(--accent);text-decoration:none">${icon} ${f.filename}${size}</a>
+          style="font-size:10px;color:var(--accent);text-decoration:none">${icon} ${escapeHtml(f.filename)}${size}</a>
         <button type="button" onclick="deleteFournisseurFile(${fid || $('f-edit-id')?.value},${f.id},this)"
           style="background:none;border:none;color:var(--red);cursor:pointer;font-size:11px;padding:0 2px">✕</button>
       </div>`;

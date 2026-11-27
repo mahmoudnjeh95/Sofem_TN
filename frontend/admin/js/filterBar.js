@@ -119,8 +119,8 @@ class FilterBar {
     }
     return `
       <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
-        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
-        <select id="filter-${f.name}" 
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${escapeHtml(f.label)}</label>
+        <select id="filter-${escapeHtml(f.name)}" 
           class="filter-select" 
           data-filter-name="${f.name}"
           data-filter-type="select"
@@ -133,7 +133,7 @@ class FilterBar {
   renderDateFilter(f) {
     return `
       <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
-        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${escapeHtml(f.label)}</label>
         <input type="date" 
           id="filter-${f.name}" 
           class="filter-date" 
@@ -146,7 +146,7 @@ class FilterBar {
   renderDateRangeFilter(f) {
     return `
       <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
-        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${escapeHtml(f.label)}</label>
         <div style="display:flex;gap:0.5rem;align-items:center;">
           <input type="date" 
             id="filter-${f.name}-start" 
@@ -172,15 +172,15 @@ class FilterBar {
       const value = typeof opt === 'string' ? opt : opt.value;
       const label = typeof opt === 'string' ? opt : opt.label;
       return `<div class="ms-option">
-        <input type="checkbox" value="${value}" id="ms-${f.name}-${value}">
-        <label for="ms-${f.name}-${value}">${label}</label>
+        <input type="checkbox" value="${value}" id="ms-${escapeHtml(f.name)}-${value}">
+        <label for="ms-${escapeHtml(f.name)}-${value}">${label}</label>
       </div>`;
     }).join('') : '';
     
     return `
       <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:180px;position:relative">
-        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
-        <button class="ms-trigger" data-filter-name="${f.name}" data-filter-type="multiselect" 
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${escapeHtml(f.label)}</label>
+        <button class="ms-trigger" data-filter-name="${escapeHtml(f.name)}" data-filter-type="multiselect" 
           style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:.5rem .75rem;border-radius:4px;font-family:inherit;font-size:11px;cursor:pointer;transition:all .15s;text-align:left;display:flex;justify-content:space-between;align-items:center;">
           <span>Sélectionner...</span>
           <span style="font-size:9px">▼</span>
@@ -196,7 +196,7 @@ class FilterBar {
   renderNumberRangeFilter(f) {
     return `
       <div class="filter-group" style="display:flex;flex-direction:column;gap:.25rem;min-width:150px">
-        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${f.label}</label>
+        <label style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.5px">${escapeHtml(f.label)}</label>
         <div style="display:flex;gap:0.5rem;align-items:center;">
           <input type="number" 
             id="filter-${f.name}-min" 

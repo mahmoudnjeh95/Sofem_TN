@@ -125,7 +125,7 @@ function renderAdminBIDashboard(user, biz, ofs) {
         const mg = parseFloat(p.marge_moy_pct||0);
         return `<div style="margin-bottom:.6rem">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-            <span style="font-size:10px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.nom}">${p.nom}</span>
+            <span style="font-size:10px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(p.nom)}">${escapeHtml(p.nom)}</span>
             <div style="display:flex;gap:.4rem;align-items:center;flex-shrink:0;margin-left:.5rem">
               <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--accent)">${fmtK(ca)} TND</span>
               <span class="badge ${mg > 20 ? 'b-approved' : mg > 0 ? 'b-normal' : 'b-draft'}" style="font-size:8px">${mg.toFixed(1)}%</span>
@@ -144,7 +144,7 @@ function renderAdminBIDashboard(user, biz, ofs) {
     <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;background:linear-gradient(135deg,rgba(var(--red-rgb,220,38,38),.08),rgba(46,124,184,.08));border:1px solid var(--border);border-radius:10px;padding:1.25rem">
       <div style="width:52px;height:52px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:22px;color:#fff;flex-shrink:0">${initials}</div>
       <div style="flex:1">
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:2px">Tableau de Bord — <span style="color:var(--red)">${user.prenom} ${user.nom}</span></div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:2px">Tableau de Bord — <span style="color:var(--red)">${escapeHtml(user.prenom)} ${escapeHtml(user.nom)}</span></div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${dateStr} · <span style="color:var(--accent)">${user.role}</span></div>
       </div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
@@ -272,7 +272,7 @@ function _prodStatusSection(ofs) {
       ${Object.entries(statuts).map(([s, cfg]) => {
         const n = counts[s] || 0;
         return `<div style="background:var(--bg3);border-radius:6px;padding:.5rem .75rem;display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:10px;color:var(--muted)">${cfg.label}</span>
+          <span style="font-size:10px;color:var(--muted)">${escapeHtml(cfg.label)}</span>
           <span style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;color:${n>0?cfg.color:'var(--muted)'}">${n}</span>
         </div>`;
       }).join('')}
@@ -280,9 +280,9 @@ function _prodStatusSection(ofs) {
     ${urgentOFs.length ? `
       <div style="font-size:9px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.4rem">🔴 Urgents</div>
       ${urgentOFs.map(o => `<div style="display:flex;justify-content:space-between;align-items:center;padding:.3rem .4rem;background:rgba(220,38,38,.07);border-radius:4px;margin-bottom:.25rem;border-left:2px solid var(--red)">
-        <span class="of-num" style="font-size:9px">${o.numero}</span>
-        <span style="font-size:10px;color:var(--muted);flex:1;margin-left:.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.produit_nom||''}</span>
-        <span style="font-size:9px;color:var(--muted)">${o.client_nom||''}</span>
+        <span class="of-num" style="font-size:9px">${escapeHtml(o.numero)}</span>
+        <span style="font-size:10px;color:var(--muted);flex:1;margin-left:.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(o.produit_nom||'')}</span>
+        <span style="font-size:9px;color:var(--muted)">${escapeHtml(o.client_nom||'')}</span>
       </div>`).join('')}
     ` : '<div style="text-align:center;font-size:11px;color:var(--green);padding:.75rem">✓ Aucun OF urgent</div>'}
   `;
@@ -313,7 +313,7 @@ function renderOperatorDashboard(user, ofs, perf, opId) {
         font-family:'Bebas Neue',sans-serif;font-size:22px;color:#fff;flex-shrink:0">${initials}</div>
       <div>
         <div style="font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px">
-          Bonjour, <span style="color:var(--red)">${user.prenom} ${user.nom}</span>
+          Bonjour, <span style="color:var(--red)">${escapeHtml(user.prenom)} ${escapeHtml(user.nom)}</span>
         </div>
         <div style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">
           ${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}
@@ -351,7 +351,7 @@ function renderOperatorDashboard(user, ofs, perf, opId) {
             return `<div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);cursor:pointer"
               onclick="openOFDetail(${of.id})">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
-                <div><span class="of-num">${of.numero}</span><span style="font-size:11px;margin-left:.5rem">${of.produit_nom}</span></div>
+                <div><span class="of-num">${escapeHtml(of.numero)}</span><span style="font-size:11px;margin-left:.5rem">${escapeHtml(of.produit_nom)}</span></div>
                 <div style="display:flex;gap:.4rem;align-items:center">${pBadge(of.priorite)}${sBadge(of.statut)}</div>
               </div>
               <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem">
@@ -362,7 +362,7 @@ function renderOperatorDashboard(user, ofs, perf, opId) {
               </div>
               ${ops.slice(0,2).map(op => `<div style="display:flex;align-items:center;gap:.4rem;padding:3px 0">
                 <div class="sd ${op.statut==='IN_PROGRESS'?'in_progress':'pending'}"></div>
-                <span style="font-size:10px;color:var(--muted)">${op.operation_nom}</span>
+                <span style="font-size:10px;color:var(--muted)">${escapeHtml(op.operation_nom)}</span>
                 ${op.operateurs_noms?`<span style="font-size:9px;color:var(--muted);margin-left:auto">${op.operateurs_noms}</span>`:''}
               </div>`).join('')}
             </div>`;
