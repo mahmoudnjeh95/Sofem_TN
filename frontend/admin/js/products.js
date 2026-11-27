@@ -37,6 +37,12 @@ function _initProdsDT() {
         }
       },
       {
+        key: 'materiau_id', label: 'Stock / TVA', width: '120px',
+        render: p => p.materiau_id
+          ? `<span style="font-size:10px;color:var(--green)">📦 en stock</span><div style="font-size:9px;color:var(--muted)">TVA ${p.taux_tva == null ? 'défaut' : (+p.taux_tva === 0 ? 'exo.' : (+p.taux_tva) + ' %')}${p.soumis_fodec === false ? ' · sans FODEC' : ''}</div>`
+          : `<span style="font-size:10px;color:var(--muted)">OF</span>`
+      },
+      {
         key: '_bom', label: 'BOM (Matériaux)',
         render: p => {
           const pills = (p.bom || []).map(b =>
@@ -59,6 +65,7 @@ function _initProdsDT() {
               data-id="${p.id}" data-nom="${nomEsc}" data-unite="${p.unite}"
               data-prix="${parseFloat(p.prix_vente_ht||0)}" data-desc="${(p.description||'').replace(/"/g,'&quot;')}"
               data-famille="${famSafe}"
+              data-materiau="${p.materiau_id || ''}" data-tva="${p.taux_tva ?? ''}" data-fodec="${p.soumis_fodec === false ? '0' : '1'}"
               onclick="openEditProduitBtn(this)">✎</button>
             <button class="fbtn" style="color:var(--red)"
               onclick="deleteProduit(${p.id},'${codeSafe}','${nomSafe}')" title="Supprimer">🗑</button>
@@ -156,6 +163,7 @@ async function saveProduit() {
       unite:         $('prod-unite').value  || 'pcs',
       famille:       $('prod-famille').value.trim() || null,
       prix_vente_ht: parseFloat($('prod-prix')?.value) || 0,
+      ...vsProduitSaleFields('prod'),
     };
     if (_prodCodeMode === 'MANUAL') body.code_manuel = $('prod-code-manuel').value.trim();
     const res = await api('/api/produits','POST', body);
@@ -228,6 +236,9 @@ function openEditProduitBtn(btn) {
   $('prod-edit-prix').value    = btn.dataset.prix || 0;
   $('prod-edit-desc').value    = btn.dataset.desc || '';
   if ($('prod-edit-famille')) $('prod-edit-famille').value = btn.dataset.famille || '';
+  vsFillMatSelects().then(() => { if ($('prod-edit-materiau')) $('prod-edit-materiau').value = btn.dataset.materiau || ''; });
+  if ($('prod-edit-tva')) $('prod-edit-tva').value = btn.dataset.tva || '';
+  if ($('prod-edit-fodec')) $('prod-edit-fodec').checked = btn.dataset.fodec !== '0';
   openModal('m-prod-edit');
 }
 
@@ -241,6 +252,7 @@ async function saveEditProduit() {
       prix_vente_ht: parseFloat($('prod-edit-prix').value) || 0,
       description:   $('prod-edit-desc').value    || null,
       famille:       $('prod-edit-famille')?.value.trim() || null,
+      ...vsProduitSaleFields('prod-edit'),
     });
     toast('Produit mis à jour ✓'); closeModal('m-prod-edit'); loadProducts();
   } catch(e) { toast(e.message,'err'); }

@@ -3,6 +3,7 @@ let allOFs = [];
 let ofFilter = { statut: '', priorite: '', client: '' };
 let _ofBomData = [];
 let _ofOpsData = []; // [{operation_nom, machine_id, operateur_ids:[]}]
+let _ofVariantChars = []; // characteristics+values for the selected configurable product
 let _ofSort    = '';
 let _ofView    = 'cards'; // 'cards' | 'compact' | 'kanban'
 
@@ -86,10 +87,7 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
             title="Définir le prix pour débloquer la facture">⚠ Prix</button>`
         : `<button class="btn btn-ghost btn-sm" style="font-size:8px"
             onclick="printFacture(${of.id},'client',${ofEffectivePrix(of)})"
-            title="Facture client">📄 Facture</button>`}
-      <button class="btn btn-ghost btn-sm" style="font-size:8px"
-        onclick="printFacture(${of.id},'interne')"
-        title="Rapport interne">🖨️ Interne</button>` : ''}
+            title="Facture client">📄 Facture</button>`}` : ''}
 
     ${of.statut!=='COMPLETED'&&of.statut!=='CANCELLED' ? `
       <button class="btn btn-ghost btn-sm"
@@ -116,6 +114,10 @@ function orderCardButtons(of, ofNumeroSafe, ofStatutSafe, prodNomSafe) {
     <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:8px"
       onclick="openTracePanel('OF',${of.id},'${ofNumeroSafe}')"
       title="Traçabilité documents liés">🔗</button>
+
+    <button class="btn btn-ghost btn-sm" style="color:var(--muted);font-size:8px"
+      onclick="openChangeLog('OF',${of.id},'${ofNumeroSafe}')"
+      title="Historique des modifications">📜</button>
   `;
 }
 
@@ -233,9 +235,11 @@ function orderCard(of) {
         </div>
 
         <div style="margin-top:.85rem;font-size:20px;line-height:1.2;font-weight:900;color:var(--text)" title="${escapeHtml(of.produit_nom || '')}">${hlEsc(of.produit_nom || '—')}</div>
+        ${of.variant_key ? `<div style="margin-top:.3rem"><span style="display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10px;background:rgba(74,222,128,.12);border:1px solid var(--green);color:var(--green);border-radius:4px;padding:1px 7px" title="Configuration variante">🧩 ${escapeHtml(of.variant_key)}${Number(of.variant_price_delta) ? ` · Δ ${Number(of.variant_price_delta) > 0 ? '+' : ''}${Number(of.variant_price_delta).toFixed(3)}` : ''}</span></div>` : ''}
         <div style="margin-top:.45rem;display:flex;gap:.75rem;flex-wrap:wrap;font-size:13px;color:var(--muted);font-family:'IBM Plex Mono',monospace;padding-bottom:.75rem;border-bottom:1px solid rgba(255,255,255,.06)">
           <span title="${escapeHtml(of.client_nom || '')}">Client: ${hlEsc(of.client_nom || '—')}</span>
           <span title="${escapeHtml(of.chef_projet_nom || '')}">Chef: ${hlEsc(of.chef_projet_nom || '—')}</span>
+          ${of.commande_numero ? `<span class="ilink" style="color:var(--blue)" onclick="navigate('commandes-client')" title="Commande client liée">Commande: ${escapeHtml(of.commande_numero)}</span>` : ''}
           ${of.created_at ? `<span>Créé: ${new Date(of.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span>` : ''}
           <span style="font-weight:800;color:${overdue ? 'var(--red)' : 'var(--text)'}">Échéance: ${relDate(of.date_echeance)}</span>
         </div>
@@ -776,7 +780,7 @@ async function openOFModal() {
   window._opTypesCache = opTypes || [];
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}">${p.code} — ${p.nom}</option>`
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}">${p.code} — ${p.nom}</option>`
   ).join('');
   window._clientsAlertCache = {};
   (clients||[]).forEach(c => {
@@ -830,8 +834,13 @@ function checkClientPaymentAlert(clientId) {
 function onOFProductChange() {
   const sel = $('of-prod');
   if (!sel?.options[sel.selectedIndex]) return;
-  try { _ofBomData = JSON.parse(sel.options[sel.selectedIndex].dataset.bom || '[]'); }
+  const opt = sel.options[sel.selectedIndex];
+  try { _ofBomData = JSON.parse(opt.dataset.bom || '[]'); }
   catch { _ofBomData = []; }
+
+  // Variant configurator — only for configurable products
+  if (opt.dataset.config === '1') loadOFVariantPicker(parseInt(opt.value));
+  else { _ofVariantChars = []; const b = $('of-variant-box'); if (b) b.style.display = 'none'; }
 
   const alertDiv = document.getElementById('of-prod-price-alert');
   if (alertDiv) {
@@ -853,6 +862,48 @@ function onOFProductChange() {
   }
 
   onOFQtyChange();
+}
+
+// ── VARIANT (configure-to-order) PICKER ──────────────────
+async function loadOFVariantPicker(pid) {
+  const box = $('of-variant-box'), fields = $('of-variant-fields');
+  if (!box || !fields) return;
+  try { _ofVariantChars = (await api(`/api/variants/product/${pid}/config`))?.characteristics || []; }
+  catch { _ofVariantChars = []; }
+  if (!_ofVariantChars.length) { box.style.display = 'none'; fields.innerHTML = ''; return; }
+  box.style.display = 'block';
+  fields.innerHTML = _ofVariantChars.map(c => {
+    const vals = c.values || [];
+    const opts = vals.length
+      ? (c.required ? '' : '<option value="">—</option>') +
+        vals.map(v => `<option value="${v.value}">${v.label || v.value}${v.price_delta ? ` (${v.price_delta > 0 ? '+' : ''}${(+v.price_delta).toFixed(3)})` : ''}</option>`).join('')
+      : '<option value="">— aucune valeur (ajoutez-en) —</option>';
+    return `<div class="fg" style="margin:0"><label style="font-size:10px">${c.label || c.code}${c.required ? ' *' : ''}</label>
+      <select class="of-var-sel" data-code="${c.code}" onchange="onOFVariantChange()"
+        style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text);font-size:11px">${opts}</select></div>`;
+  }).join('');
+  onOFVariantChange();
+}
+
+function onOFVariantChange() {
+  let delta = 0; const parts = [];
+  document.querySelectorAll('#of-variant-fields .of-var-sel').forEach(s => {
+    if (!s.value) return;
+    parts.push(`${s.dataset.code}=${s.value}`);
+    const c = _ofVariantChars.find(x => x.code === s.dataset.code);
+    const v = c?.values?.find(v => String(v.value) === String(s.value));
+    if (v) delta += Number(v.price_delta) || 0;
+  });
+  const el = $('of-variant-summary');
+  if (el) el.innerHTML = parts.length
+    ? `Variante: <span style="font-family:'IBM Plex Mono',monospace;color:var(--text)">${parts.join(';')}</span> · Δ prix ${delta >= 0 ? '+' : ''}${delta.toFixed(3)}`
+    : '';
+}
+
+function getOFSelections() {
+  const sel = {};
+  document.querySelectorAll('#of-variant-fields .of-var-sel').forEach(s => { if (s.value) sel[s.dataset.code] = s.value; });
+  return sel;
 }
 
 function onOFQtyChange() {
@@ -966,6 +1017,8 @@ async function createOF() {
     operations:      _ofOpsData.filter(o => o.operation_nom.trim()),
     bom_overrides:   bom_overrides.filter(b => b.quantite_requise > 0)
   };
+  const _sel = getOFSelections();
+  if (Object.keys(_sel).length) payload.selections = _sel;
   try {
     const res = await api('/api/of', 'POST', payload);
     let msg = `${res.numero} créé ✓`;
@@ -991,7 +1044,7 @@ async function openEditOF(ofId) {
   window._editingOfId = ofId;
 
   $('of-prod').innerHTML = (prods||[]).map(p =>
-    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}'
+    `<option value="${p.id}" data-bom='${JSON.stringify(p.bom||[]).replace(/'/g,"&apos;")}' data-prix="${parseFloat(p.prix_vente_ht||0)}" data-config="${p.is_configurable?1:0}"
      ${p.id===of.produit_id?'selected':''}>${p.code} — ${p.nom}</option>`).join('');
   $('of-client').innerHTML = '<option value="">— Aucun client —</option>' +
     (clients||[]).map(c => `<option value="${c.id}" ${c.id===of.client_id?'selected':''}>${c.nom}</option>`).join('');
@@ -1303,32 +1356,146 @@ function renderOFDetailOps() {
     }
   }
 
+  const ofQty = parseFloat(_ofdOf?.quantite || 1);
+
+  const ST_COLOR = { COMPLETED:'var(--green)', IN_PROGRESS:'#f59e0b', PENDING:'var(--muted)' };
+
   $('ofd-ops-tb').innerHTML = ops.length === 0
-    ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem;font-size:11px">— Aucune opération —</td></tr>`
+    ? `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:2rem;font-size:11px">— Aucune opération —</td></tr>`
     : ops.map((op, idx) => {
-      const dur    = _ofdOpsEdits[op.id]?.duree_reelle ?? (op.duree_reelle || '');
-      const rowBg  = idx % 2 === 0 ? 'background:var(--bg3)' : '';
-      const debut  = op.debut ? String(op.debut).slice(0,16).replace('T',' ') : '—';
-      const fin    = op.fin   ? String(op.fin).slice(0,16).replace('T',' ')   : '—';
-      const chips  = (op.operateurs_noms||'').split(',').map(n => n.trim()).filter(Boolean)
+      const edit     = _ofdOpsEdits[op.id] || {};
+      const statut   = edit.statut        ?? op.statut        ?? 'PENDING';
+      const dur      = edit.duree_reelle  ?? (op.duree_reelle || '');
+      const mode     = edit.mode_calcul_mo  ?? (op.mode_calcul_mo  || 'AUTO');
+      const ratePcs  = edit.montant_mo_pcs   ?? (op.montant_mo_pcs  != null ? op.montant_mo_pcs  : '');
+      const rateHr   = edit.montant_mo_heure ?? (op.montant_mo_heure != null ? op.montant_mo_heure : '');
+      const rowBg    = idx % 2 === 0 ? 'background:var(--bg3)' : '';
+      const chips    = (op.operateurs_noms||'').split(',').map(n => n.trim()).filter(Boolean)
         .map(n => `<span style="display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:9px;white-space:nowrap">${escapeHtml(n)}</span>`)
         .join(' ') || '<span style="color:var(--muted)">—</span>';
+
+      // Status dropdown
+      const stColor  = ST_COLOR[statut] || 'var(--muted)';
+      const statOpts = ['PENDING','IN_PROGRESS','COMPLETED'].map(s =>
+        `<option value="${s}" ${statut===s?'selected':''}>${stLbl[s]||s}</option>`
+      ).join('');
+
+      // Cost preview
+      const durH   = (parseFloat(dur) || 0) / 60;
+      const estPcs = ratePcs !== '' ? (parseFloat(ratePcs) * ofQty).toFixed(3) : null;
+      const estHr  = rateHr  !== '' ? (parseFloat(rateHr)  * durH ).toFixed(3) : null;
+      let preview  = '';
+      if (mode === 'MANUEL_PCS' && estPcs !== null)
+        preview = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${estPcs} DT <span style="color:var(--muted)">(${ratePcs}×${ofQty} pcs)</span></div>`;
+      else if (mode === 'MANUEL_HEURE' && estHr !== null)
+        preview = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${estHr} DT <span style="color:var(--muted)">(${rateHr}×${durH.toFixed(2)}h)</span></div>`;
+      else if (mode === 'AUTO')
+        preview = `<div style="font-size:8px;color:var(--muted)">taux opérateur</div>`;
+
+      const pcsChecked = mode === 'MANUEL_PCS'   ? 'checked' : '';
+      const hrChecked  = mode === 'MANUEL_HEURE' ? 'checked' : '';
+
+      // Duration field shown inline when Par heure is active
+      const durField = `<div id="ofd-dur-wrap-${op.id}" style="display:${mode==='MANUEL_HEURE'?'flex':'none'};align-items:center;gap:4px;margin-top:2px">
+        <span style="font-size:9px;color:var(--muted)">Durée</span>
+        <input type="number" min="0" value="${dur}" id="ofd-dur-${op.id}" placeholder="min"
+          style="width:58px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right"
+          oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].duree_reelle=parseInt(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+        <span style="font-size:9px;color:var(--muted)">min</span>
+      </div>`;
+
       return `<tr style="${rowBg}">
         <td style="padding:7px 8px;font-weight:600;color:var(--text)">${escapeHtml(op.operation_nom)}</td>
         <td style="padding:5px 8px"><div style="display:flex;gap:3px;flex-wrap:wrap">${chips}</div></td>
         <td style="padding:7px 8px;font-size:10px;color:var(--muted)">${escapeHtml(op.machine_nom||'—')}</td>
-        <td style="padding:7px 8px;text-align:center">
-          <span class="badge ${stCls[op.statut]||'b-draft'}" style="font-size:8px">${stLbl[op.statut]||op.statut}</span>
-        </td>
         <td style="padding:4px 8px;text-align:center">
-          <input type="number" min="0" value="${dur}"
-            style="width:70px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px 6px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:center"
-            oninput="_ofdOpsEdits[${op.id}] = _ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].duree_reelle=parseInt(this.value)||0">
+          <select
+            style="background:var(--bg2);border:1px solid ${stColor};border-radius:6px;padding:3px 6px;
+                   color:${stColor};font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:600;
+                   cursor:pointer;outline:none"
+            onchange="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].statut=this.value; this.style.color=({COMPLETED:'var(--green)',IN_PROGRESS:'#f59e0b',PENDING:'var(--muted)'})[this.value]||'var(--muted)'; this.style.borderColor=this.style.color; _ofdOpRefreshSwimlane()">
+            ${statOpts}
+          </select>
         </td>
-        <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${debut}</td>
-        <td style="padding:7px 8px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${fin}</td>
+        <td style="padding:4px 8px" id="ofd-mo-cell-${op.id}">
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:190px">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--muted)">
+              <input type="radio" name="mo-mode-${op.id}" value="MANUEL_PCS" ${pcsChecked}
+                onchange="_ofdOpSetMode(${op.id},'MANUEL_PCS')">
+              Par pcs
+              <input type="number" min="0" step="0.001" value="${ratePcs}" id="ofd-mo-pcs-${op.id}"
+                placeholder="DT/pcs"
+                style="width:72px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;${mode!=='MANUEL_PCS'?'opacity:.4;pointer-events:none':''}"
+                oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].montant_mo_pcs=parseFloat(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--muted)">
+              <input type="radio" name="mo-mode-${op.id}" value="MANUEL_HEURE" ${hrChecked}
+                onchange="_ofdOpSetMode(${op.id},'MANUEL_HEURE')">
+              Par heure
+              <input type="number" min="0" step="0.001" value="${rateHr}" id="ofd-mo-hr-${op.id}"
+                placeholder="DT/h"
+                style="width:72px;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:2px 5px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;${mode!=='MANUEL_HEURE'?'opacity:.4;pointer-events:none':''}"
+                oninput="_ofdOpsEdits[${op.id}]=_ofdOpsEdits[${op.id}]||{}; _ofdOpsEdits[${op.id}].montant_mo_heure=parseFloat(this.value)||0; _ofdOpRefreshPreview(${op.id})">
+            </label>
+            ${durField}
+            <div id="ofd-mo-preview-${op.id}">${preview}</div>
+          </div>
+        </td>
       </tr>`;
     }).join('');
+}
+
+function _ofdOpSetMode(opId, mode) {
+  _ofdOpsEdits[opId] = _ofdOpsEdits[opId] || {};
+  _ofdOpsEdits[opId].mode_calcul_mo = mode;
+  const pcsInput = document.getElementById(`ofd-mo-pcs-${opId}`);
+  const hrInput  = document.getElementById(`ofd-mo-hr-${opId}`);
+  const durWrap  = document.getElementById(`ofd-dur-wrap-${opId}`);
+  if (pcsInput) { const on = mode==='MANUEL_PCS';   pcsInput.style.opacity=on?'1':'.4'; pcsInput.style.pointerEvents=on?'':'none'; }
+  if (hrInput)  { const on = mode==='MANUEL_HEURE'; hrInput.style.opacity=on?'1':'.4';  hrInput.style.pointerEvents=on?'':'none'; }
+  if (durWrap)  durWrap.style.display = mode==='MANUEL_HEURE' ? 'flex' : 'none';
+  _ofdOpRefreshPreview(opId);
+}
+
+function _ofdOpRefreshSwimlane() {
+  const ops   = _ofdOf?.operations || [];
+  const stLbl = { COMPLETED:'Terminé', IN_PROGRESS:'En cours', PENDING:'En attente' };
+  const stCol = { COMPLETED:'var(--green)', IN_PROGRESS:'#f59e0b', PENDING:'var(--border)' };
+  const swimEl = document.getElementById('ofd-ops-swimlane');
+  if (!swimEl || !ops.length) return;
+  // merge saved edits into display statuses
+  const effective = ops.map(op => (_ofdOpsEdits[op.id]?.statut) ?? op.statut ?? 'PENDING');
+  const done = effective.filter(s=>s==='COMPLETED').length;
+  swimEl.querySelector('div').innerHTML =
+    effective.map((s,i) =>
+      `<div title="${escapeHtml(ops[i].operation_nom)} · ${stLbl[s]||s}"
+        style="flex:1;height:6px;background:${stCol[s]||'var(--border)'};border-radius:2px;min-width:8px"></div>`
+    ).join('') +
+    `<span style="margin-left:.5rem;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);white-space:nowrap">${done}/${ops.length}</span>`;
+}
+
+function _ofdOpRefreshPreview(opId) {
+  const el = document.getElementById(`ofd-mo-preview-${opId}`);
+  if (!el) return;
+  const edit  = _ofdOpsEdits[opId] || {};
+  const op    = (_ofdOf?.operations || []).find(o => o.id === opId) || {};
+  const mode  = edit.mode_calcul_mo  ?? (op.mode_calcul_mo  || 'AUTO');
+  const ratePcs = edit.montant_mo_pcs   ?? op.montant_mo_pcs;
+  const rateHr  = edit.montant_mo_heure ?? op.montant_mo_heure;
+  const durMin  = edit.duree_reelle     ?? (op.duree_reelle || 0);
+  const ofQty   = parseFloat(_ofdOf?.quantite || 1);
+  let html = '';
+  if (mode === 'MANUEL_PCS' && ratePcs != null && ratePcs !== '') {
+    const cost = (parseFloat(ratePcs) * ofQty).toFixed(3);
+    html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${cost} DT <span style="color:var(--muted)">(${ratePcs} × ${ofQty} pcs)</span></div>`;
+  } else if (mode === 'MANUEL_HEURE' && rateHr != null && rateHr !== '') {
+    const durH = (parseFloat(durMin) || 0) / 60;
+    const cost = (parseFloat(rateHr) * durH).toFixed(3);
+    html = `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--green)">= ${cost} DT <span style="color:var(--muted)">(${rateHr} × ${durH.toFixed(2)}h)</span></div>`;
+  } else if (mode === 'AUTO') {
+    html = `<div style="font-size:8px;color:var(--muted)">taux opérateur</div>`;
+  }
+  el.innerHTML = html;
 }
 
 function renderOFDetailBOM() {

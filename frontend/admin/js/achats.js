@@ -142,16 +142,26 @@ async function openDaFournisseurModal(daId, da) {
   $('da-fourn-new-section').style.display = 'none';
   $('da-fourn-select').disabled = false;
   ['da-fourn-new-nom','da-fourn-new-ville','da-fourn-new-tel'].forEach(id => $(id) && ($(id).value = ''));
-  try {
-    const fournisseurs = await api('/api/fournisseurs') || [];
-    $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
-      fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
-        `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
-      ).join('');
-  } catch(e) {
-    $('da-fourn-select').innerHTML = '<option value="">Erreur chargement</option>';
-  }
+  $('da-fourn-select').innerHTML = '<option value="">Chargement…</option>';
   openModal('m-da-fourn');
+
+  // Retry on transient failures (e.g. a stale pooled DB connection on first hit)
+  // so the user no longer has to close and reopen the modal to recover.
+  let fournisseurs = null, lastErr = null;
+  for (let attempt = 0; attempt < 3 && fournisseurs === null; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 350));
+    try { fournisseurs = await api('/api/fournisseurs') || []; }
+    catch (e) { lastErr = e; }
+  }
+  if (fournisseurs === null) {
+    $('da-fourn-select').innerHTML = '<option value="">Erreur chargement — réessayer</option>';
+    toast('Chargement fournisseurs échoué: ' + (lastErr?.message || 'réseau'), 'err');
+    return;
+  }
+  $('da-fourn-select').innerHTML = '<option value="">— Choisir un fournisseur —</option>' +
+    fournisseurs.filter(f => f.statut !== 'INACTIF').map(f =>
+      `<option value="${f.id}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+    ).join('');
 }
 
 function _toggleNewFourn() {
@@ -971,12 +981,14 @@ function _initBrDT() {
           return `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px">${qteRecue} / ${qteCmd} ${unite}</span>`;
         }
       },
-      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>` },
+      { key: 'statut', label: 'Statut', sortable: true, width: '110px', render: r => `<span class="badge ${BR_BADGE[r.statut] || 'b-draft'}">${r.statut}</span>${r.litige ? `<div style="font-size:9px;color:#F59E0B" title="${(r.litige_motif || '').replace(/"/g, '&quot;')}">⚠ litige</div>` : ''}${r.fa_id ? '<div style="font-size:9px;color:var(--green)">facturé</div>' : ''}` },
       { key: 'date_reception', label: 'Date Réception', sortable: true, type: 'date', width: '110px', render: r => `<span style="font-size:10px">${r.date_reception ? new Date(r.date_reception).toLocaleDateString('fr-FR') : '—'}</span>` },
       {
         key: '_actions', label: t('col.actions'), width: '130px',
         render: r => `<div style="display:flex;gap:3px;flex-wrap:wrap">
           ${r.statut === 'EN_ATTENTE' ? `<button class="fbtn" style="color:var(--green)" onclick="confirmerReception(${r.id},'${r.numero}')" title="Confirmer réception">✓ Réceptionner</button>` : ''}
+          ${['COMPLET','PARTIEL'].includes(r.statut) && !r.fa_id && typeof afLitige === 'function'
+            ? `<button class="fbtn" style="color:${r.litige ? 'var(--green)' : '#F59E0B'}" onclick="afLitige(${r.id},'${r.numero}',${!!r.litige})" title="${r.litige ? 'Lever le litige' : 'Contester auprès du fournisseur'}">${r.litige ? '✓ Lever litige' : '⚠ Contester'}</button>` : ''}
           ${r.statut === 'PARTIEL' ? `<button class="fbtn" style="color:var(--muted);cursor:not-allowed" disabled title="Cascading BR">⏸ Partiel</button>` : ''}
           ${!['CANCELLED','COMPLET','ANNULE'].includes(r.statut) && r.statut !== 'PARTIEL' ? `<button class="fbtn" style="color:var(--accent)" onclick="cancelBR(${r.id},'${r.numero}','${r.statut}')" title="Annuler">◌</button>` : ''}
           <button class="fbtn" onclick="editBR(${r.id})" title="Éditer">✎</button>
@@ -1140,6 +1152,15 @@ window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['da'] = () => { _achatsKpiData = null; loadDA(); _loadAchatsKPIs('da-kpis'); };
 window.pageLoaders['bc'] = () => { _achatsKpiData = null; loadBC(); _loadAchatsKPIs('bc-kpis'); };
 window.pageLoaders['br'] = () => { _achatsKpiData = null; loadBR(); _loadAchatsKPIs('br-kpis'); };
+window.pageLoaders['fa'] = () => { loadFA(); };
+
+// Auto-fill the supplier from the chosen BC in the Facture Achat modal
+function faBcChanged() {
+  const sel = document.getElementById('fa-bc');
+  const opt = sel && sel.options[sel.selectedIndex];
+  const four = opt && opt.getAttribute('data-four');
+  if (four && document.getElementById('fa-four')) document.getElementById('fa-four').value = four;
+}
 
 
 async function loadFA() {
@@ -1148,21 +1169,39 @@ async function loadFA() {
       api('/api/achats/fa'), api('/api/achats/bc')
     ]);
 
-    // Populate BC select  
+    // Populate BC select
     if (bcs && $('fa-bc')) {
       $('fa-bc').innerHTML = '<option value="">— Sélectionner BC —</option>' +
-        bcs.map(b => `<option value="${b.id}">${b.bc_numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
+        bcs.map(b => `<option value="${b.id}" data-four="${(b.fournisseur || '').replace(/"/g, '&quot;')}">${b.bc_numero} — ${b.fournisseur} (${b.statut})</option>`).join('');
     }
 
-    $('fa-tb').innerHTML = (fas || []).length === 0 ? empty(5) : fas.map(fa => {
+    if (!$('fa-tb')) return;  // page not mounted
+    if (typeof afLoadBRAFacturer === 'function') afLoadBRAFacturer();
+    const _m = v => (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const today = new Date().toISOString().slice(0, 10);
+    $('fa-tb').innerHTML = (fas || []).length === 0 ? empty(6) : fas.map(fa => {
+      const reste = (+fa.montant_ttc || 0) - (+fa.montant_paye || 0);
+      const late = reste > 0.0005 && fa.date_echeance && String(fa.date_echeance).slice(0, 10) < today && !['PAYEE','ANNULEE','ANNULE'].includes(fa.statut);
       return `<tr>
-        <td><span class="of-num">${fa.fa_numero}</span></td>
+        <td><span class="of-num">${fa.fa_numero}</span>${fa.numero_fournisseur ? `<div style="font-size:9px;color:var(--muted)">${fa.numero_fournisseur}</div>` : ''}</td>
         <td>${fa.fournisseur || '—'}</td>
-        <td style="font-size:10px;color:var(--accent)">${fa.bc_numero}</td>
-        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${fa.montant_ht} TND HT</td>
+        <td style="font-size:10px;color:var(--accent)">${fa.source === 'BR' ? 'Réceptions' : (fa.bc_numero || ('Directe' + (fa.categorie ? ' · ' + fa.categorie : '')))}
+          ${fa.date_echeance ? `<div style="font-size:9px;color:${late ? 'var(--red)' : 'var(--muted)'}">échéance ${String(fa.date_echeance).slice(0, 10)}${late ? ' ⚠' : ''}</div>` : ''}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;font-size:10px">${_m(fa.montant_ht)} HT<div style="font-weight:700">${_m(fa.montant_ttc)} TTC</div>
+          ${(+fa.montant_paye || 0) > 0.0005 && fa.statut !== 'PAYEE' ? `<div style="font-size:9px;color:var(--red)">reste ${_m(reste)}</div>` : ''}
+          ${+fa.montant_avoir ? `<div style="font-size:9px;color:var(--muted)">avoir ${_m(fa.montant_avoir)}</div>` : ''}${+fa.montant_retenue ? `<div style="font-size:9px;color:var(--muted)">RS ${_m(fa.montant_retenue)}</div>` : ''}</td>
         <td style="font-size:9px;color:var(--muted)">${fa.notes || '—'}</td>
-        <td style="display:flex;gap:4px;flex-wrap:wrap">
+        <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-ghost btn-sm" onclick="const token = localStorage.getItem('token'); window.open('/api/achats/fa/${fa.id}/pdf?token=' + encodeURIComponent(token), '_blank')">🖨️ PDF</button>
+          ${(fa.statut === 'PAYEE')
+            ? `<span style="font-size:9px;color:var(--green);font-weight:700">✓ Payée${fa.date_paiement ? ' · ' + String(fa.date_paiement).slice(0,10) : ''}</span>`
+            : (fa.statut === 'ANNULEE' || fa.statut === 'ANNULE')
+              ? `<span style="font-size:9px;color:var(--muted)">Annulée</span>`
+              : (fa.fournisseur_id && typeof afOpenPaiement === 'function'
+                  ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="afOpenPaiement(${fa.fournisseur_id},${fa.id})" title="Régler (virement, chèque, traite, espèces, retenue)">💶 Régler${fa.statut === 'PARTIELLE' ? ' le reste' : ''}</button>`
+                  : `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px" onclick="payFA(${fa.id},'${fa.fa_numero}')">✓ Payer</button>`)}
+          ${fa.fournisseur_id && !['ANNULEE','ANNULE'].includes(fa.statut) && typeof afOpenAvoir === 'function'
+              ? `<button class="fbtn" onclick="afOpenAvoir(${fa.fournisseur_id},${fa.id})" title="Avoir / retour fournisseur">↩</button>` : ''}
           <button class="fbtn" style="color:var(--muted)" onclick="openTracePanel('FA',${fa.id},'${fa.fa_numero}')" title="Traçabilité">🔗</button>
         </td>
       </tr>`;
@@ -1170,21 +1209,158 @@ async function loadFA() {
   } catch (e) { toast('Erreur FA: ' + e.message, 'err'); }
 }
 
+// Mark a supplier invoice as paid → records a cash outflow (treasury "sorties")
+async function payFA(id, numero) {
+  if (!confirm(`Marquer la facture ${numero} comme payée ?\n\nCela enregistre un décaissement (sortie de trésorerie) à la date du jour.`)) return;
+  try {
+    await api(`/api/achats/fa/${id}/payer`, 'PUT');
+    toast(`${numero} payée ✓`); loadFA();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── FA modal: reset + BC/Directe toggle ──────────────────────────────────
+function openFAModal() {
+  const bcRadio = document.querySelector('input[name="fa-type"][value="bc"]');
+  if (bcRadio) bcRadio.checked = true;
+  ['fa-four','fa-bc','fa-notes','fa-d-four-new'].forEach(id => $(id) && ($(id).value = ''));
+  if ($('fa-date')) $('fa-date').value = new Date().toISOString().split('T')[0];
+  if ($('fa-d-lines')) $('fa-d-lines').innerHTML = '';
+  if ($('fa-d-four-new-wrap')) $('fa-d-four-new-wrap').style.display = 'none';
+  if ($('fa-d-file')) $('fa-d-file').value = '';
+  if ($('fa-d-cat')) $('fa-d-cat').value = 'OUTILLAGE';
+  faTypeChanged();
+  openModal('m-fa');
+}
+
+function faTypeChanged() {
+  const type = document.querySelector('input[name="fa-type"]:checked')?.value || 'bc';
+  if ($('fa-sec-bc'))     $('fa-sec-bc').style.display     = type === 'bc' ? '' : 'none';
+  if ($('fa-sec-direct')) $('fa-sec-direct').style.display = type === 'directe' ? '' : 'none';
+  if (type === 'directe') {
+    _faLoadSuppliers();
+    if (!document.querySelector('#fa-d-lines tr')) faAddLine();
+  }
+}
+
+let _faSuppliersLoaded = false;
+async function _faLoadSuppliers(force) {
+  const sel = $('fa-d-four'); if (!sel) return;
+  if (_faSuppliersLoaded && !force) return;
+  try {
+    const sup = await api('/api/fournisseurs') || [];
+    sel.innerHTML = '<option value="">— Choisir —</option>' +
+      sup.filter(f => f.statut !== 'INACTIF').map(f =>
+        `<option value="${f.id}" data-nom="${(f.nom || '').replace(/"/g, '&quot;')}">${f.nom}${f.ville ? ' · ' + f.ville : ''}</option>`
+      ).join('') +
+      '<option value="__new__">— Autre (saisir le nom) —</option>';
+    _faSuppliersLoaded = true;
+  } catch (e) {
+    sel.innerHTML = '<option value="">— Choisir —</option><option value="__new__">— Autre (saisir le nom) —</option>';
+  }
+}
+
+function faDirectFournChanged() {
+  const v = $('fa-d-four')?.value;
+  if ($('fa-d-four-new-wrap')) $('fa-d-four-new-wrap').style.display = v === '__new__' ? '' : 'none';
+}
+
+const _FA_LINE_INPUT = "width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px 5px;color:var(--text);font-size:10px";
+function faAddLine() {
+  const tb = $('fa-d-lines'); if (!tb) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td style="padding:2px"><input class="fa-l-desc" type="text" placeholder="Désignation" style="${_FA_LINE_INPUT}"></td>
+    <td style="padding:2px"><input class="fa-l-qte" type="number" min="0" step="0.001" value="1" oninput="faRecalcLines()" style="${_FA_LINE_INPUT};text-align:right"></td>
+    <td style="padding:2px"><input class="fa-l-pu" type="number" min="0" step="0.001" value="0" oninput="faRecalcLines()" style="${_FA_LINE_INPUT};text-align:right"></td>
+    <td class="fa-l-total" style="padding:2px;text-align:right;font-family:'IBM Plex Mono',monospace">0.000</td>
+    <td style="padding:2px;text-align:center"><button type="button" class="fbtn" style="color:var(--red)" onclick="this.closest('tr').remove(); faRecalcLines()">✕</button></td>`;
+  tb.appendChild(tr);
+  faRecalcLines();
+}
+
+function faRecalcLines() {
+  let ht = 0;
+  document.querySelectorAll('#fa-d-lines tr').forEach(tr => {
+    const qte = parseFloat(tr.querySelector('.fa-l-qte')?.value) || 0;
+    const pu  = parseFloat(tr.querySelector('.fa-l-pu')?.value) || 0;
+    const tot = qte * pu;
+    const cell = tr.querySelector('.fa-l-total'); if (cell) cell.textContent = tot.toFixed(3);
+    ht += tot;
+  });
+  const tva = ht * 0.19;  // display estimate — backend recomputes from settings
+  const el = $('fa-d-totals');
+  if (el) el.innerHTML = `HT: <b>${ht.toFixed(3)}</b> · TVA(19%): ${tva.toFixed(3)} · TTC: <b style="color:var(--accent)">${(ht + tva).toFixed(3)}</b> TND`;
+}
+
+function _faFileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
 async function saveFA() {
-  const bcId = parseInt($('fa-bc')?.value);
-  const four = $('fa-four')?.value;
+  const type = document.querySelector('input[name="fa-type"]:checked')?.value || 'bc';
   const date = $('fa-date')?.value;
   const notes = $('fa-notes')?.value || null;
+  if (!date) { toast('Date requise', 'err'); return; }
 
-  if (!bcId || !four || !date) { toast('BC, Fournisseur et Date requis', 'err'); return; }
+  // ── From BC ──
+  if (type === 'bc') {
+    const bcId = parseInt($('fa-bc')?.value);
+    const four = $('fa-four')?.value;
+    if (!bcId || !four) { toast('BC et Fournisseur requis', 'err'); return; }
+    try {
+      const res = await api('/api/achats/fa', 'POST', { bc_id: bcId, fournisseur: four, date_facture: date, notes });
+      toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
+    } catch (e) { toast(e.message, 'err'); }
+    return;
+  }
+
+  // ── Directe (hors commande) ──
+  const fourSel = $('fa-d-four')?.value;
+  let fournisseur_id = null, fournisseur = null;
+  if (fourSel === '__new__') {
+    fournisseur = ($('fa-d-four-new')?.value || '').trim();
+    if (!fournisseur) { toast('Nom du fournisseur requis', 'err'); return; }
+  } else if (fourSel) {
+    fournisseur_id = parseInt(fourSel);
+    const opt = $('fa-d-four').options[$('fa-d-four').selectedIndex];
+    fournisseur = opt ? opt.getAttribute('data-nom') : null;
+  } else {
+    toast('Fournisseur requis', 'err'); return;
+  }
+
+  const lignes = [...document.querySelectorAll('#fa-d-lines tr')].map(tr => ({
+    description: (tr.querySelector('.fa-l-desc')?.value || '').trim(),
+    quantite: parseFloat(tr.querySelector('.fa-l-qte')?.value) || 0,
+    prix_unitaire: parseFloat(tr.querySelector('.fa-l-pu')?.value) || 0,
+    unite: 'pcs'
+  })).filter(l => l.description && l.quantite > 0);
+  if (!lignes.length) { toast('Ajoutez au moins une ligne valide', 'err'); return; }
 
   try {
     const res = await api('/api/achats/fa', 'POST', {
-      bc_id: bcId,
-      fournisseur: four,
-      date_facture: date,
-      notes: notes
+      fournisseur_id, fournisseur, categorie: $('fa-d-cat')?.value || 'AUTRE',
+      date_facture: date, notes, lignes
     });
+    // Optional scanned-invoice attachment
+    const fileInput = $('fa-d-file');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast('FA créée ✓ — fichier > 5 Mo non joint', 'err');
+      } else {
+        try {
+          const b64 = await _faFileToBase64(file);
+          await api(`/api/achats/fa/${res.id}/files`, 'POST', {
+            filename: file.name, content_type: file.type || 'application/octet-stream', file_data: b64
+          });
+        } catch (e) { toast('FA créée ✓ — échec pièce jointe: ' + e.message, 'err'); }
+      }
+    }
     toast(`${res.fa_numero} créé ✓`); closeModal('m-fa'); loadFA();
   } catch (e) { toast(e.message, 'err'); }
 }

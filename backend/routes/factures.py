@@ -15,6 +15,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, log_activity
+from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
 from routes.settings import get_all_settings
 from routes.facture import get_of_data
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/api/factures", tags=["factures"])
 FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 
 # Status lifecycle: BROUILLON -> ENVOYEE -> (PARTIELLE) -> PAYEE ; ANNULEE at any time
-VALID_STATUTS = {"BROUILLON", "ENVOYEE", "PARTIELLE", "PAYEE", "ANNULEE"}
+VALID_STATUTS = {"BROUILLON", "ENVOYEE", "EN_REGLEMENT", "PARTIELLE", "PAYEE", "ANNULEE"}
 
 
 def _rates(cfg: dict):
@@ -97,10 +98,13 @@ def list_factures(
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               o.numero AS of_numero
+               o.numero AS of_numero, cc.numero AS commande_numero,
+               (SELECT string_agg(bl.numero, ', ' ORDER BY bl.id) FROM bons_livraison bl
+                 WHERE bl.facture_id = f.id) AS bl_numeros
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE 1=1
     """
     params = []
@@ -139,7 +143,12 @@ def factures_stats(db=Depends(get_db)):
             COUNT(*) FILTER (WHERE statut IN ('PARTIELLE'))            AS partielle,
             COUNT(*) FILTER (WHERE statut='PAYEE')                     AS payee,
             COALESCE(SUM(montant_ttc) FILTER (WHERE statut<>'ANNULEE'), 0)                      AS total_ttc,
-            COALESCE(SUM(montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)                     AS total_paye,
+            -- cash only (montant_paye also holds credit notes, withholding, write-offs)
+            COALESCE(SUM(montant_paye - montant_avoir - montant_retenue - montant_abandon)
+                     FILTER (WHERE statut<>'ANNULEE'), 0)                                       AS total_paye,
+            COALESCE(SUM(montant_avoir) FILTER (WHERE statut<>'ANNULEE'), 0)                    AS total_avoir,
+            COALESCE(SUM(montant_retenue) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_retenue,
+            COALESCE(SUM(montant_abandon) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_abandon,
             COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du
         FROM factures
     """, fetch_one=True)
@@ -176,15 +185,20 @@ def get_facture(facture_id: int, db=Depends(get_db)):
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               o.numero AS of_numero
+               o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE f.id = %s
     """, (facture_id,), fetch_one=True)
     if not row:
         raise HTTPException(404, "Facture introuvable")
-    return serialize(row)
+    row = serialize(row)
+    # Invoices built from BLs carry lines (VAT per line) and a VAT recap
+    from routes.factures_bl import facture_lignes_and_recap
+    row["lignes"], row["tva_recap"], row["bls"] = facture_lignes_and_recap(db, facture_id)
+    return row
 
 
 # ── CREATE FROM OF ─────────────────────────────────────────────
@@ -245,6 +259,8 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         ip_address=request.client.host if request.client else None,
         changes_summary=f"Facture {numero} créée depuis {of.get('numero')} — {totals['montant_ttc']:.3f} TND TTC",
     )
+    from routes.creances_ext import auto_retenue
+    auto_retenue(db, row["id"], user)
     return serialize(row)
 
 
@@ -256,11 +272,33 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     statut = (data.get("statut") or "").upper()
     if statut not in VALID_STATUTS:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(sorted(VALID_STATUTS))}")
-    fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    fac = q(db, "SELECT numero, statut, montant_ttc, montant_paye FROM factures WHERE id=%s",
+            (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
+    paid = float(fac.get("montant_paye") or 0)
+    ttc = float(fac.get("montant_ttc") or 0)
+    # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
+    # by hand (that produced "PAYÉE with reste > 0"). Require matching encaissements;
+    # the payment flow then sets the status automatically via _recompute_facture_paid.
+    if statut == "PAYEE" and paid < ttc - 0.001:
+        raise HTTPException(400, f"Facture non soldée (reste {round(ttc - paid, 3)} TND). "
+                                 "Utilisez « Encaisser » pour enregistrer le règlement — "
+                                 "le statut passera à Payée automatiquement.")
+    if statut == "PARTIELLE" and not (0.001 < paid < ttc - 0.001):
+        raise HTTPException(400, "Le statut « Partielle » est déduit des encaissements. "
+                                 "Utilisez « Encaisser » pour saisir un paiement partiel.")
+    # Value-level authorization: issuing above the role's ceiling is parked as an
+    # approval request (409) until a manager approves; then the retry proceeds.
+    if statut == "ENVOYEE":
+        require_or_request_approval(db, user, "FACTURE", facture_id, fac["numero"],
+                                    ttc, "STATUT:ENVOYEE")
     exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (statut, facture_id))
+    if statut == "ENVOYEE":
+        # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
+        from routes.tresorerie import _recompute_facture_paid
+        _recompute_facture_paid(db, facture_id)
     log_activity(
         db, action="FACTURE_STATUT", entity_type="FACTURE",
         entity_id=facture_id, entity_numero=fac["numero"],
@@ -268,6 +306,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
         user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
         user_role=user.get("role"),
         ip_address=request.client.host if request.client else None,
+        old_value={"statut": fac["statut"]}, new_value={"statut": statut},
         changes_summary=f"Statut: {fac['statut']} → {statut}",
     )
     return {"ok": True, "statut": statut}
@@ -282,6 +321,12 @@ def delete_facture(facture_id: int, request: Request,
     fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
+    busy = q(db, """SELECT (SELECT COUNT(*) FROM avoirs WHERE facture_id=%s AND statut='VALIDE')
+                         + (SELECT COUNT(*) FROM abandons_creances WHERE facture_id=%s AND statut='VALIDE') AS n""",
+             (facture_id, facture_id), fetch_one=True)
+    if busy and int(busy.get("n") or 0) > 0:
+        raise HTTPException(409, "Cette facture a des avoirs ou un abandon: annulez-les d'abord")
+    exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
     if fac["statut"] == "BROUILLON":
         exe(db, "DELETE FROM factures WHERE id=%s", (facture_id,))
         action, summary = "FACTURE_DELETE", f"Facture brouillon {fac['numero']} supprimée"
@@ -289,6 +334,8 @@ def delete_facture(facture_id: int, request: Request,
         exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (facture_id,))
         action, summary = "FACTURE_ANNULEE", f"Facture {fac['numero']} annulée"
+    # Its BLs can be invoiced again (a deleted draft frees them through ON DELETE SET NULL)
+    exe(db, "UPDATE bons_livraison SET facture_id=NULL WHERE facture_id=%s", (facture_id,))
     log_activity(
         db, action=action, entity_type="FACTURE",
         entity_id=facture_id, entity_numero=fac["numero"],

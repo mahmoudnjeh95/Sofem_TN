@@ -95,14 +95,20 @@ def create_client(data: ClientCreate, request: Request,
     _migrate(db)
     code = next_code(db)
     params_json = json.dumps(data.parametres_custom or {})
-    cid = exe(db, """
+    if data.plafond_credit is not None and data.plafond_credit < 0:
+        raise HTTPException(400, "Plafond de crédit invalide")
+    row = q(db, """
         INSERT INTO clients
             (code, nom, contact, matricule_fiscal, adresse, ville, pays,
-             telephone, email, mode_reglement, notes, parametres_custom)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+             telephone, email, mode_reglement, notes, parametres_custom,
+             plafond_credit, soumis_retenue, delai_paiement_jours)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s) RETURNING id
     """, (code, data.nom, data.contact, data.matricule_fiscal, data.adresse,
           data.ville, data.pays or 'Tunisie', data.telephone, data.email,
-          data.mode_reglement, data.notes, params_json))
+          data.mode_reglement, data.notes, params_json,
+          data.plafond_credit, bool(data.soumis_retenue), data.delai_paiement_jours), fetch_one=True)
+    db.commit()
+    cid = row["id"] if row else None
 
     log_activity(
         db, action="CREATE", entity_type="CLIENT",
@@ -124,6 +130,12 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
     if not old: raise HTTPException(404, "Client introuvable")
 
     update_dict = data.dict(exclude_none=True)
+    # These may be cleared on purpose (null = no limit / company default)
+    for k in ("plafond_credit", "delai_paiement_jours"):
+        if k in data.__fields_set__:
+            update_dict[k] = getattr(data, k)
+    if (update_dict.get("plafond_credit") or 0) < 0:
+        raise HTTPException(400, "Plafond de crédit invalide")
     if not update_dict: raise HTTPException(400, "Aucune donnée")
 
     fields, vals = [], []

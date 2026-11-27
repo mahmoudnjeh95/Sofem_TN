@@ -173,7 +173,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
                 year = datetime.now().year
                 
                 # Get all BC lignes (materials)
-                bc_lignes = q(db, "SELECT id, quantite FROM bc_lignes WHERE bc_id=%s", (bc_id,))
+                bc_lignes = q(db, "SELECT id, quantite, prix_unitaire FROM bc_lignes WHERE bc_id=%s", (bc_id,))
                 if not bc_lignes:
                     raise HTTPException(400, "BC n'a pas de lignes (matériaux)")
                 
@@ -194,10 +194,13 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
                 
                 # Create BR lines for each material
                 for bc_ligne in bc_lignes:
+                    # The agreed price (e.g. from a price request) is proposed at reception
                     exe(db, """
-                        INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue)
-                        VALUES (%s, %s, %s, 0)
-                    """, (br_id, bc_ligne["id"], bc_ligne["quantite"]))
+                        INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue,
+                                               prix_unitaire, prix_unitaire_snapshot)
+                        VALUES (%s, %s, %s, 0, %s, %s)
+                    """, (br_id, bc_ligne["id"], bc_ligne["quantite"],
+                          bc_ligne.get("prix_unitaire"), bc_ligne.get("prix_unitaire")))
                 
                 log_activity(db, "CREATE", "BR", br_id, br_numero,
                             None, "Auto-created",

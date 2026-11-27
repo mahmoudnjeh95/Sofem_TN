@@ -1,13 +1,16 @@
 // ── bl.js v6 ─────────────────────────────────────────────
 const BL_STATUS = {
-  DRAFT:     'b-draft',
-  BROUILLON: 'b-draft',
-  LIVRE:     'b-completed',
-  'LIVRÉ':   'b-completed',
-  ANNULE:    'b-urgent',
-  'ANNULÉ':  'b-urgent',
+  DRAFT:         'b-draft',
+  BROUILLON:     'b-draft',
+  LIVRE:         'b-completed',
+  'LIVRÉ':       'b-completed',
+  LIVRE_PARTIEL: 'b-progress',
+  ANNULE:        'b-urgent',
+  'ANNULÉ':      'b-urgent',
 };
+const BL_STATUT_LABEL = { LIVRE_PARTIEL: 'PARTIELLE', LIVRE: 'LIVRÉ', DRAFT: 'BROUILLON', ANNULE: 'ANNULÉ' };
 function getBLStatusBadge(statut) { return BL_STATUS[statut] || 'b-draft'; }
+function blStatutLabel(s) { return BL_STATUT_LABEL[s] || s; }
 
 let _blDT = null;
 
@@ -20,8 +23,10 @@ function _initBlDT() {
         render: bl => `<span class="of-num">${bl.bl_numero}</span>`
       },
       {
-        key: 'of_numero', label: 'N° OF', sortable: true, width: '90px',
-        render: bl => `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
+        key: 'of_numero', label: 'OF / Origine', sortable: true, width: '110px',
+        render: bl => bl.type_bl === 'STOCK'
+          ? `<span style="font-size:10px;color:var(--green)">📦 Stock</span><div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--blue)">${bl.commande_numero || 'Vente directe'}</div>${bl.facture_numero ? `<div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted)">${bl.facture_numero}</div>` : ''}`
+          : `<span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--red)">${bl.of_numero || '—'}</span>`
       },
       { key: 'produit_nom', label: 'Produit', sortable: true },
       {
@@ -30,8 +35,8 @@ function _initBlDT() {
       },
       { key: 'destinataire', label: 'Destinataire', sortable: true },
       {
-        key: 'statut', label: 'Statut', sortable: true, width: '100px',
-        render: bl => `<span class="badge ${getBLStatusBadge(bl.statut)}">${bl.statut}</span>`
+        key: 'statut', label: 'Statut', sortable: true, width: '110px',
+        render: bl => `<span class="badge ${getBLStatusBadge(bl.statut)}">${blStatutLabel(bl.statut)}</span>${bl.statut === 'LIVRE_PARTIEL' && bl.quantite ? `<div style="font-size:9px;color:var(--muted);margin-top:2px">${(+bl.quantite_livree||0)}/${bl.quantite}</div>` : ''}`
       },
       {
         key: 'date_livraison', label: 'Date Livraison', sortable: true, type: 'date', width: '120px',
@@ -43,24 +48,40 @@ function _initBlDT() {
       {
         key: '_actions', label: t('col.actions'), width: '160px',
         render: bl => {
+          if (bl.type_bl === 'STOCK') {
+            const tok = encodeURIComponent(localStorage.getItem('token') || '');
+            return `<div style="display:flex;gap:4px;flex-wrap:wrap">
+              <button class="btn btn-sm" style="font-size:9px;padding:3px 8px${bl.statut === 'DRAFT' ? ';background:var(--green)' : ''}"
+                onclick="vsOpenBLDetail(${bl.id})">${bl.statut === 'DRAFT' ? '✓ Livrer' : '👁 Détail'}</button>
+              <button class="btn btn-ghost btn-sm" onclick="window.open('/api/bl/${bl.id}/pdf?token=${tok}','_blank')" title="PDF sans prix">[PDF]</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--green)" onclick="window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token=${tok}','_blank')" title="PDF avec prix">[PDF+PRIX]</button>
+              <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique">📜</button>
+            </div>`;
+          }
           const dest  = (bl.destinataire || '').replace(/'/g, "\\'");
           const addr  = (bl.adresse || '').replace(/'/g, "\\'");
           const notes = (bl.notes || '').replace(/'/g, "\\'");
           const ofSt  = bl.of_statut || '';
           const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
+          const isPartiel = bl.statut === 'LIVRE_PARTIEL';
           const isAnnule = bl.statut === 'ANNULE' || bl.statut === 'ANNULÉ';
           const clientEmail = bl.client_email || '';
+          const ordered = (+bl.quantite || 0);
+          const already = (+bl.quantite_livree || 0);
           return `<div style="display:flex;gap:4px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm"
-              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="Telecharger PDF">[PDF]</button>
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?token='+encodeURIComponent(token),'_blank')" title="PDF sans prix">[PDF]</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--green)"
+              onclick="const token=localStorage.getItem('token');window.open('/api/bl/${bl.id}/pdf?avec_prix=1&token='+encodeURIComponent(token),'_blank')" title="PDF avec montant TTC">[PDF+TTC]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="partagerDocument('bl',${bl.id},'${clientEmail}','${bl.bl_numero}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="openBLEdit(${bl.id},'${bl.bl_numero}','${dest}','${addr}','${notes}')">&#9998;</button>
-            ${!isLivre && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
-              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}')">✓ Livrer</button>` : ''}
-            ${!isLivre && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
+            ${!isLivre && !isPartiel && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
+              onclick="openLivrerBL(${bl.id},'${bl.bl_numero}','${dest}','${ofSt}',${ordered},${already})">✓ Livrer</button>` : ''}
+            ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
               onclick="cancelBL(${bl.id},'${bl.bl_numero}','${bl.of_numero || ''}','${bl.statut}')" title="Annuler">◌ Annuler</button>` : ''}
+            <button class="btn btn-ghost btn-sm" onclick="openChangeLog('BL',${bl.id},'${bl.bl_numero}')" title="Historique des modifications">📜</button>
           </div>`;
         }
       },
@@ -137,23 +158,42 @@ async function loadBL(filters = '') {
 }
 
 // ── LIVRER ────────────────────────────────────────────────
-function openLivrerBL(blId, blNum, dest, ofStatut) {
+let _blLivCtx = { ordered: 0, already: 0 };
+
+function openLivrerBL(blId, blNum, dest, ofStatut, ordered, already) {
   if (ofStatut && ofStatut !== 'COMPLETED') {
     $('bl-notready-statut').textContent = `Statut OF actuel : ${ofStatut}`;
     openModal('m-bl-notready');
     return;
   }
-  openLivrerModal(blId, blNum, dest);
+  openLivrerModal(blId, blNum, dest, ordered, already);
 }
 
-function openLivrerModal(blId, blNum, dest) {
+function openLivrerModal(blId, blNum, dest, ordered, already) {
+  _blLivCtx = { ordered: (+ordered || 0), already: (+already || 0) };
+  const remaining = Math.max(0, _blLivCtx.ordered - _blLivCtx.already);
   $('bl-livrer-id').value = blId;
   $('bl-livrer-num').textContent = blNum;
   $('bl-dest').value = dest || '';
   $('bl-adresse').value = 'Route Sidi Salem 2.5KM, Sfax';
   $('bl-date-liv').value = new Date().toISOString().split('T')[0];
   $('bl-liv-notes').value = '';
+  // Reset to complete mode
+  const cm = document.querySelector('input[name="bl-livmode"][value="complete"]');
+  if (cm) cm.checked = true;
+  const qi = $('bl-qte-liv');
+  if (qi) { qi.value = remaining || _blLivCtx.ordered || ''; qi.max = remaining || undefined; }
+  const info = $('bl-livrer-qtyinfo');
+  if (info) info.innerHTML = _blLivCtx.ordered
+    ? `Qté de ce BL: <b>${_blLivCtx.ordered}</b> · Reste à livrer: <b style="color:var(--green)">${remaining}</b><br><span style="font-size:9px;color:var(--muted)">Une livraison partielle clôture ce BL et crée un nouveau BL (brouillon) pour le reste.</span>` : '';
+  onBLLivModeChange();
   openModal('m-bl-livrer');
+}
+
+function onBLLivModeChange() {
+  const mode = document.querySelector('input[name="bl-livmode"]:checked')?.value || 'complete';
+  const wrap = $('bl-qty-wrap');
+  if (wrap) wrap.style.display = (mode === 'partielle') ? '' : 'none';
 }
 
 async function confirmLivraison() {
@@ -161,14 +201,22 @@ async function confirmLivraison() {
   if (!$('bl-dest').value || !$('bl-date-liv').value) {
     toast('Destinataire et date requis', 'err'); return;
   }
+  const mode = document.querySelector('input[name="bl-livmode"]:checked')?.value || 'complete';
+  const payload = {
+    destinataire: $('bl-dest').value,
+    adresse: $('bl-adresse').value,
+    date_livraison: $('bl-date-liv').value,
+    notes: $('bl-liv-notes').value || null
+  };
+  if (mode === 'partielle') {
+    const now = parseFloat($('bl-qte-liv').value);
+    if (!(now > 0)) { toast('Quantité à livrer requise', 'err'); return; }
+    // Quantity delivered on THIS BL (capped at the BL's own qty)
+    payload.quantite_livree = _blLivCtx.ordered ? Math.min(now, _blLivCtx.ordered) : now;
+  }
   try {
-    await api(`/api/bl/${id}/livrer`, 'PUT', {
-      destinataire: $('bl-dest').value,
-      adresse: $('bl-adresse').value,
-      date_livraison: $('bl-date-liv').value,
-      notes: $('bl-liv-notes').value || null
-    });
-    toast('BL livré — OF clôturé ✓');
+    const res = await api(`/api/bl/${id}/livrer`, 'PUT', payload);
+    toast(res?.message || (res?.statut === 'LIVRE_PARTIEL' ? 'Livraison partielle enregistrée ✓' : 'BL livré ✓'));
     closeModal('m-bl-livrer');
     const token = localStorage.getItem('token');
     window.open(`/api/bl/${id}/pdf?token=${encodeURIComponent(token)}`, '_blank');

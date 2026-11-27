@@ -6,7 +6,7 @@
 <title>MIZEN SUITE — Admin</title>
 <link rel="icon" type="image/png" href="/images/transparent-MIZEN-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/css/app.css?v=36">
+<link rel="stylesheet" href="/admin/css/app.css?v=38">
 <link rel="stylesheet" href="/admin/css/qualite-cards.css?v=32">
 <link rel="stylesheet" href="/admin/css/professional-theme.css?v=34">
 <link rel="stylesheet" href="/admin/css/dashboard-orders-enhance.css?v=32">
@@ -46,28 +46,50 @@
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" title="Afficher/Masquer menu">☰</button>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Principal</div>
+    <div class="nav-lbl">Pilotage</div>
     <div class="nav-item active" data-p="dashboard">▣ Tableau de Bord</div>
     <div class="nav-item" data-p="operator-dashboard">👤 Mon Espace</div>
-    <div class="nav-item" data-p="orders">📋 Ordres de Fab.</div>
-    <div class="nav-item" data-p="calendar">📅 Calendrier</div>
     <div class="nav-item" data-p="monitor">📡 Monitoring</div>
-    <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
+    <div class="nav-item" data-p="calendar">📅 Calendrier</div>
+    <div class="nav-item" data-p="approvals">✅ Approbations <span id="appr-nav-badge" style="display:none;background:var(--red);color:#fff;border-radius:9px;padding:0 6px;font-size:9px;margin-left:4px"></span></div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Gestion</div>
-    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
-    <div class="nav-item" data-p="materials">📦 Matériaux</div>
-    <div class="nav-item" data-p="products">⚙️ Produits</div>
+    <div class="nav-lbl">Ventes</div>
+    <div class="nav-item" data-p="devis">📄 Devis</div>
+    <div class="nav-item" data-p="pricing">💲 Tarification</div>
+    <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
+    <div class="nav-item" data-p="bl">🚚 Bons de Livraison</div>
+    <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
+    <div class="nav-item" data-p="creances">📊 Créances Clients</div>
     <div class="nav-item" data-p="clients">🏢 Clients</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-lbl">Production</div>
+    <div class="nav-item" data-p="orders">📋 Ordres de Fab.</div>
+    <div class="nav-item" data-p="planning">🗓️ Planification</div>
+    <div class="nav-item" data-p="machines">🏭 Machines</div>
+    <div class="nav-item" data-p="maintenance">🔧 Maintenance</div>
     <div class="nav-item" data-p="operators">👷 Opérateurs</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Achats</div>
+    <div class="nav-item" data-p="mrp">🧮 MRP / Besoins</div>
     <div class="nav-item" data-p="da">📝 Demandes Achat</div>
     <div class="nav-item" data-p="bc">🛒 Bons Commande</div>
     <div class="nav-item" data-p="br">📥 Bons Réception</div>
+    <div class="nav-item" data-p="demandes-prix">📨 Demandes de prix</div>
     <div class="nav-item" data-p="fa">💳 Factures Achat</div>
+    <div class="nav-item" data-p="reglements-fournisseurs">💶 Règlements Fourn.</div>
+    <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-lbl">Stock</div>
+    <div class="nav-item" data-p="inventory">📦 Inventaire</div>
+    <div class="nav-item" data-p="warehouses">🏬 Entrepôts</div>
+    <div class="nav-item" data-p="atp">🎯 Disponibilité</div>
+    <div class="nav-item" data-p="materials">🧱 Matériaux</div>
+    <div class="nav-item" data-p="products">⚙️ Produits</div>
+    <div class="nav-item" data-p="variants">🧩 Variantes</div>
   </div>
   <div class="nav-group">
     <div class="nav-lbl">Qualité</div>
@@ -75,52 +97,34 @@
     <div class="nav-item" data-p="nc">⚠️ Non-Conformités</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl">Équipements</div>
-    <div class="nav-item" data-p="machines">🏭 Machines</div>
-    <div class="nav-item" data-p="maintenance">🔧 Maintenance</div>
-    <div class="nav-item" data-p="planning">📅 Planification</div>
-  </div>
-  <div class="nav-group">
-    <div class="nav-lbl">Fournisseurs</div>
-    <div class="nav-item" data-p="fournisseurs">🤝 Fournisseurs</div>
-  </div>
-  <div class="nav-group">
-    <div class="nav-lbl">Ventes</div>
-    <div class="nav-item" data-p="devis">📄 Devis</div>
-    <div class="nav-item" data-p="commandes-client">📑 Commandes Client</div>
-  </div>
-  <div class="nav-group">
     <div class="nav-lbl">Finance</div>
-    <div class="nav-item" data-p="factures">🧾 Factures Vente</div>
-    <div class="nav-item" data-p="creances">📊 Créances Clients</div>
-    <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
+    <div class="nav-item" data-p="comptes-tresorerie">🏦 Comptes &amp; Caisse</div>
+    <div class="nav-item" data-p="charges">🧾 Charges</div>
+    <div class="nav-item" data-p="paie">👥 Paie</div>
+    <div class="nav-item" data-p="cloture">🔒 Clôture mensuelle</div>
     <div class="nav-item" data-p="tresorerie">💼 Trésorerie</div>
+    <div class="nav-item" data-p="tva">🧮 Déclaration TVA</div>
   </div>
   <div class="nav-group">
-    <div class="nav-lbl" style="color:#D42B2B">Data</div>
+    <div class="nav-lbl">Analyses &amp; Rapports</div>
     <div class="nav-item" data-p="reports">📊 Rapports</div>
     <div class="nav-item" data-p="activity">📜 Activité</div>
-  </div>
-
-  <div class="nav-group">
-    <div class="nav-lbl" style="color:#D42B2B">Analytique</div>
     <div class="nav-item" data-p="analytics-alerts" style="color:var(--red);font-weight:600">🚨 Alertes</div>
     <div class="nav-item" data-p="analytics-business" style="color:var(--green);font-weight:600">💼 Business</div>
-    <div class="nav-item" data-p="analytics-production">📊 Production</div>
+    <div class="nav-item" data-p="analytics-production">📈 Production</div>
     <div class="nav-item" data-p="analytics-achats">💰 Achats &amp; Stock</div>
     <div class="nav-item" data-p="analytics-operateurs">👥 Opérateurs</div>
     <div class="nav-item" data-p="analytics-qualite">🎯 Qualité</div>
-    <div class="nav-item" data-p="analytics-materiaux">📦 Matériaux</div>
+    <div class="nav-item" data-p="analytics-materiaux">🧱 Matériaux</div>
     <div class="nav-item" data-p="analytics-fournisseurs">🏭 Fournisseurs</div>
     <div class="nav-item" data-p="analytics-cashflow">💵 Trésorerie</div>
     <div class="nav-item" data-p="analytics-oee">⚙️ OEE</div>
   </div>
   <div class="nav-group" id="admin-only-nav">
-    <div class="nav-lbl">Admin</div>
-
+    <div class="nav-lbl">Administration</div>
     <div class="nav-item" data-p="settings">⚙️ Paramètres</div>
     <div class="nav-item" data-p="users">🔐 Utilisateurs</div>
-    <div class="nav-item" data-p="op-types">⚙️ Opérations</div>
+    <div class="nav-item" data-p="op-types">🛠️ Opérations</div>
   </div>
   <div class="sidebar-footer">MIZEN SUITE v6.0<br>SMARTMOVE · 2025</div>
 </nav>
@@ -463,7 +467,7 @@
 <div class="page" id="page-products">
   <div class="ph">
     <div><div class="ph-title">GESTION <span>PRODUITS</span></div><div class="ph-sub">// CATALOGUE SOFEM · CODES AUTO-GÉNÉRÉS</div></div>
-    <button class="btn" onclick="openModal('m-prod')">+ Produit</button>
+    <button class="btn" onclick="vsFillMatSelects();openModal('m-prod')">+ Produit</button>
   </div>
   <div class="sec">
     <div id="prods-dt" class="mt"></div>
@@ -522,8 +526,11 @@
 <!-- BONS DE LIVRAISON -->
 <div class="page" id="page-bl">
   <div class="ph">
-    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// GÉNÉRÉS AUTOMATIQUEMENT À CHAQUE OF</div></div>
-    <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
+    <div><div class="ph-title">BONS DE <span>LIVRAISON</span></div><div class="ph-sub">// LIVRAISON D'OF · VENTE DEPUIS LE STOCK (LOTS)</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn" onclick="vsOpenBLEditor()">+ Vente depuis le stock</button>
+      <button class="btn btn-ghost" onclick="loadBL()">↺ Actualiser</button>
+    </div>
   </div>
   <div class="sec">
     <div id="bl-dt" class="mt"></div>
@@ -566,17 +573,39 @@
 <!-- FACTURES D'ACHAT -->
 <div class="page" id="page-fa">
   <div class="ph">
-    <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS</div></div>
-    <button class="btn" onclick="openModal('m-fa')">+ Facture Achat</button>
-  </div>
-  <div class="sec">
-    <div style="background:var(--bg-alt);border:2px dashed var(--border);border-radius:8px;padding:2rem;text-align:center;min-height:300px;display:flex;align-items:center;justify-content:center">
-      <div>
-        <p style="font-size:24px;margin:0 0 1rem">🤖 AI Scan en cours de développement</p>
-        <p style="color:var(--muted);font-size:14px;margin:0">Cette section sera implémentée avec la reconnaissance IA des factures.</p>
-        <p style="color:var(--muted);font-size:14px;margin:0.5rem 0 0">Les données seront automatiquement insérées après un scan photo d'une facture.</p>
-      </div>
+    <div><div class="ph-title">FACTURES <span>D'ACHAT</span></div><div class="ph-sub">// FACTURES FOURNISSEURS · RÈGLEMENTS · AVOIRS</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="afOpenAvoir()">↩ Avoir fournisseur</button>
+      <button class="btn btn-ghost" onclick="afOpenPaiement()">💶 Régler</button>
+      <button class="btn" onclick="openFAModal()">+ Facture Achat</button>
     </div>
+  </div>
+  <div class="sec mt" id="af-fa-br">
+    <div class="sec-h"><div class="sec-title">FACTURER DES <span class="ac">RÉCEPTIONS</span> (une facture fournisseur pour un ou plusieurs BR)</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
+      <select id="af-fa-f" onchange="afRenderBRAFacturer()" style="padding:8px;border:1px solid var(--border);border-radius:4px;min-width:320px;font-size:12px;background:var(--bg2);color:var(--text)"></select>
+      <input type="text" id="af-fa-num" placeholder="N° facture fournisseur" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:170px">
+      <input type="date" id="af-fa-date" title="Date de la facture" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)">
+      <input type="number" id="af-fa-papier" step="0.001" placeholder="Total TTC sur le papier" title="Pour vérifier l'écart avec le calcul" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:170px">
+      <input type="number" id="af-fa-tva" step="0.001" placeholder="TVA % (défaut)" style="padding:7px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:120px">
+      <button class="btn" onclick="afCreateFAFromBRs()">+ Créer la facture</button>
+    </div>
+    <div id="af-fa-list"></div>
+  </div>
+  <div class="sec" style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);font-size:9px">
+          <th style="padding:8px">N° FACTURE</th>
+          <th style="padding:8px">FOURNISSEUR</th>
+          <th style="padding:8px">BON DE COMMANDE</th>
+          <th style="padding:8px">MONTANT</th>
+          <th style="padding:8px">NOTES</th>
+          <th style="padding:8px">ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody id="fa-tb"></tbody>
+    </table>
   </div>
 </div>
 
@@ -703,10 +732,26 @@
 <!-- FACTURES DE VENTE -->
 <div class="page" id="page-factures">
   <div class="ph">
-    <div><div class="ph-title">FACTURES <span>VENTE</span></div><div class="ph-sub">// REGISTRE DES FACTURES CLIENTS</div></div>
-    <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
+    <div><div class="ph-title">FACTURES <span>VENTE</span></div><div class="ph-sub">// REGISTRE DES FACTURES CLIENTS · AVOIRS · RETENUES</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="cfOpenOuverture()" title="Ce qu'un client devait avant SOFEM">+ Solde d'ouverture</button>
+      <button class="btn btn-ghost" onclick="loadFactures()">↺ Actualiser</button>
+    </div>
   </div>
   <div id="fac-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
+  <div class="sec mt" id="fac-bl-box">
+    <div class="sec-h"><div class="sec-title">FACTURER DES <span class="ac">BONS DE LIVRAISON</span> (vente depuis le stock)</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
+      <select id="fac-bl-client" onchange="vsRenderBLAFacturer()" style="padding:8px;border:1px solid var(--border);border-radius:4px;min-width:340px;font-size:12px;background:var(--bg2);color:var(--text)">
+        <option value="">— Client avec des BL à facturer —</option>
+      </select>
+      <label style="font-size:11px;color:var(--muted)">Date <input type="date" id="fac-bl-date" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)"></label>
+      <label style="font-size:11px;color:var(--muted)">Échéance <input type="date" id="fac-bl-echeance" title="Vide = délai de paiement des paramètres" style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text)"></label>
+      <button class="btn" onclick="vsCreateFactureFromBLs()">+ Créer la facture</button>
+    </div>
+    <div id="fac-bl-list"></div>
+    <div id="fac-bl-estimate"></div>
+  </div>
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">NOUVELLE <span class="ac">FACTURE</span> (depuis un OF terminé)</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0">
@@ -719,6 +764,73 @@
   <div class="sec mt">
     <div id="fac-table" class="mt"></div>
   </div>
+  <div class="sec mt">
+    <div class="sec-h"><div class="sec-title">AVOIRS · <span class="ac">RETENUES À LA SOURCE</span> · REMBOURSEMENTS</div></div>
+    <div id="cf-panel" style="padding:8px 0"></div>
+  </div>
+</div>
+
+<!-- CHARGES -->
+<div class="page" id="page-charges">
+  <div class="ph">
+    <div><div class="ph-title">CHARGES <span>&amp; DÉPENSES</span></div><div class="ph-sub">// SAISIE · APPROBATION · PAIEMENT · PAR CATÉGORIE · RÉCURRENTES</div></div>
+    <button class="btn" onclick="cpNewCharge()">+ Charge</button>
+  </div>
+  <div class="sec mt"><div id="cp-ch-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><div id="cp-ch-body"></div></div>
+</div>
+
+<!-- PAIE -->
+<div class="page" id="page-paie">
+  <div class="ph">
+    <div><div class="ph-title">PAIE <span>&amp; SALAIRES</span></div><div class="ph-sub">// FICHES DU MOIS · EMPLOYÉS · AVANCES</div></div>
+    <button class="btn btn-ghost" onclick="cpLoadPaie()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt"><div id="cp-paie-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div><div id="cp-paie-body"></div></div>
+</div>
+
+<!-- CLÔTURE MENSUELLE -->
+<div class="page" id="page-cloture">
+  <div class="ph">
+    <div><div class="ph-title">CLÔTURE <span>MENSUELLE</span></div><div class="ph-sub">// RÉSULTAT DU MOIS · CONTRÔLES · VERROUILLAGE</div></div>
+    <button class="btn btn-ghost" onclick="cpLoadCloture()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt"><div id="cp-cl-body"></div></div>
+</div>
+
+<!-- COMPTES & CAISSE -->
+<div class="page" id="page-comptes-tresorerie">
+  <div class="ph">
+    <div><div class="ph-title">COMPTES <span>&amp; CAISSE</span></div><div class="ph-sub">// SOLDES · JOURNAL · VIREMENTS · ARRÊTÉS DE CAISSE · RAPPROCHEMENT · ÉCHÉANCIER</div></div>
+    <button class="btn btn-ghost" onclick="tcLoadPage()">↺ Actualiser</button>
+  </div>
+  <div class="sec mt">
+    <div id="tc-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div id="tc-body"></div>
+  </div>
+</div>
+
+<!-- RÈGLEMENTS FOURNISSEURS -->
+<div class="page" id="page-reglements-fournisseurs">
+  <div class="ph">
+    <div><div class="ph-title">RÈGLEMENTS <span>FOURNISSEURS</span></div><div class="ph-sub">// ÉCHÉANCIER · EFFETS ÉMIS · AVOIRS · RETENUES À LA SOURCE · BALANCE</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-ghost" onclick="afOpenAvoir()">↩ Avoir fournisseur</button>
+      <button class="btn" onclick="afOpenPaiement()">💶 Nouveau règlement</button>
+    </div>
+  </div>
+  <div class="sec mt">
+    <div id="af-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div id="af-page-body"></div>
+  </div>
+</div>
+
+<!-- DEMANDES DE PRIX -->
+<div class="page" id="page-demandes-prix">
+  <div class="ph">
+    <div><div class="ph-title">DEMANDES <span>DE PRIX</span></div><div class="ph-sub">// CONSULTER PLUSIEURS FOURNISSEURS · COMPARER · COMMANDER LE MEILLEUR</div></div>
+    <button class="btn" onclick="afNewDP()">+ Demande de prix</button>
+  </div>
+  <div class="sec mt"><div id="af-dp-list"></div></div>
 </div>
 
 <!-- DEVIS -->
@@ -816,7 +928,22 @@
     <button class="btn btn-ghost" onclick="loadCommandes()">↺ Actualiser</button>
   </div>
   <div class="sec mt">
+    <div id="cmd-filters" style="margin-bottom:10px"></div>
     <div id="cmd-table" class="mt"></div>
+  </div>
+</div>
+
+<!-- COMMANDE CLIENT — détail / traçabilité -->
+<div id="cmd-detail-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9000;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px;width:min(760px,95vw);max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.5)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:12px">
+      <div>
+        <div style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.5px">TRAÇABILITÉ COMMANDE</div>
+        <div style="font-size:15px;font-weight:700;margin-top:2px">Détail de la commande</div>
+      </div>
+      <button class="btn btn-ghost" style="font-size:16px;padding:4px 10px" onclick="closeCommandeDetail()">✕</button>
+    </div>
+    <div id="cmd-detail-body"><!-- populated by showCommandeDetail() --></div>
   </div>
 </div>
 
@@ -843,17 +970,75 @@
   </div>
 </div>
 
+<!-- VARIANTES -->
+<div class="page" id="page-variants">
+  <div class="ph">
+    <div><div class="ph-title">VARI<span>ANTES</span></div><div class="ph-sub">// CONFIGURATION PRODUIT (CARACTÉRISTIQUES → VARIANTE)</div></div>
+    <button class="btn btn-ghost" onclick="loadVariants()">↺ Réinitialiser</button>
+  </div>
+  <div id="var-body" style="margin-top:12px"></div>
+</div>
+
+<!-- TARIFICATION -->
+<div class="page" id="page-pricing">
+  <div class="ph">
+    <div><div class="ph-title">TARIFI<span>CATION</span></div><div class="ph-sub">// CONDITIONS DE PRIX & SIMULATEUR</div></div>
+    <button class="btn btn-ghost" onclick="loadPricing()">↺ Actualiser</button>
+  </div>
+  <div id="pricing-body" style="margin-top:12px"></div>
+</div>
+
+<!-- MRP / PLANIFICATION DES BESOINS -->
+<div class="page" id="page-mrp">
+  <div class="ph">
+    <div><div class="ph-title">MRP / <span>BESOINS</span></div><div class="ph-sub">// PLANIFICATION DES BESOINS EN MATIÈRES</div></div>
+    <button class="btn btn-ghost" onclick="loadMrp()">↺ Recalculer</button>
+  </div>
+  <div id="mrp-body" style="margin-top:12px"></div>
+</div>
+
+<!-- ATP / DISPONIBILITÉ -->
+<div class="page" id="page-atp">
+  <div class="ph">
+    <div><div class="ph-title">DISPONI<span>BILITÉ</span></div><div class="ph-sub">// ATP — STOCK − RÉSERVATIONS + ENTRANT</div></div>
+    <button class="btn btn-ghost" onclick="loadAtp()">↺ Actualiser</button>
+  </div>
+  <div id="atp-body" style="margin-top:12px"></div>
+</div>
+
+<!-- ENTREPÔTS / EMPLACEMENTS -->
+<div class="page" id="page-warehouses">
+  <div class="ph">
+    <div><div class="ph-title">ENTRE<span>PÔTS</span></div><div class="ph-sub">// EMPLACEMENTS & STOCK PAR LOCALISATION</div></div>
+    <button class="btn btn-ghost" onclick="loadWarehouses()">↺ Actualiser</button>
+  </div>
+  <div id="wh-body" style="margin-top:12px"></div>
+</div>
+
+<!-- APPROBATIONS -->
+<div class="page" id="page-approvals">
+  <div class="ph">
+    <div><div class="ph-title">APPRO<span>BATIONS</span></div><div class="ph-sub">// DEMANDES D'APPROBATION (DÉPASSEMENT DE PLAFOND)</div></div>
+    <button class="btn btn-ghost" onclick="loadApprovals()">↺ Actualiser</button>
+  </div>
+  <div id="appr-body" style="margin-top:12px"></div>
+</div>
+
 <!-- CRÉANCES CLIENTS -->
 <div class="page" id="page-creances">
   <div class="ph">
     <div><div class="ph-title">CRÉANCES <span>CLIENTS</span></div><div class="ph-sub">// SOLDES À RECEVOIR & ANTÉRIORITÉ</div></div>
-    <button class="btn btn-ghost" onclick="loadCreances()">↺ Actualiser</button>
+    <div>
+      <button class="btn btn-ghost" onclick="toggleRapprochement()">🏦 Rapprochement</button>
+      <button class="btn btn-ghost" onclick="loadCreances()">↺ Actualiser</button>
+    </div>
   </div>
   <div id="cr-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px"></div>
   <div class="sec mt">
     <div class="sec-h"><div class="sec-title">BALANCE ÂGÉE PAR <span class="ac">CLIENT</span></div></div>
     <div id="cr-table" class="mt"></div>
   </div>
+  <div id="cr-encaissements" style="display:none"></div>
   <div id="cr-detail"></div>
 </div>
 
@@ -1007,6 +1192,13 @@
             <div>
               <label style="font-size: 11px; color: var(--muted);">Nom du fournisseur / expéditeur</label>
               <input type="text" id="tres-letter-destination-name" placeholder="Nom du fournisseur / expéditeur" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+            </div>
+            <div id="tres-fa-wrap" style="display:none">
+              <label style="font-size: 11px; color: var(--muted);">Facture d'achat liée (optionnel)</label>
+              <select id="tres-fa" onchange="onTresFaChange()" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; width: 100%; font-size: 12px;">
+                <option value="">— Aucune —</option>
+              </select>
+              <div style="font-size:9px;color:var(--muted);margin-top:2px">Lier la traite à une FA évite le double comptage en trésorerie (la FA ne sera pas recomptée).</div>
             </div>
           </div>
           
@@ -1420,6 +1612,16 @@
       <tbody id="anp-prix"><tr><td colspan="8" class="loading"><div class="spin"></div></td></tr></tbody>
     </table></div>
   </div>
+  <div class="sec" style="margin-top:1.25rem">
+    <div class="sec-h">
+      <div class="sec-title">VARIANTES <span class="ac">CONFIGURÉES</span></div>
+      <span style="font-size:9px;color:var(--muted);font-family:'IBM Plex Mono',monospace">Production par variante · OFs configure-to-order</span>
+    </div>
+    <div class="tw"><table>
+      <thead><tr><th>Produit</th><th>Variante</th><th style="text-align:center">OFs</th><th style="text-align:right">Qté totale</th><th style="text-align:right">Δ prix moyen</th><th style="text-align:right">CA estimé</th></tr></thead>
+      <tbody id="anp-variants"><tr><td colspan="6" class="loading"><div class="spin"></div></td></tr></tbody>
+    </table></div>
+  </div>
 </div>
 
 <!-- ANALYTIQUE — ACHATS & STOCK -->
@@ -1769,6 +1971,11 @@
         </div>
         <div id="of-ops-list"></div>
       </div>
+      <div id="of-variant-box" style="display:none;margin-top:.75rem;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">🧩 Configuration variante</div>
+        <div id="of-variant-fields" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
+        <div id="of-variant-summary" style="font-size:10px;color:var(--muted);margin-top:.4rem"></div>
+      </div>
       <div style="margin-top:.75rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">
           Matériaux BOM
@@ -1840,6 +2047,15 @@
             <option value="Autre">Autre</option>
           </select></div>
       </div>
+
+      <!-- Crédit client: plafond, délai, retenue à la source -->
+      <div class="row2">
+        <div class="fg"><label>Plafond de crédit (TND)</label>
+          <input type="number" id="client-plafond" min="0" step="0.001" placeholder="Vide = pas de limite"></div>
+        <div class="fg"><label>Délai de paiement (jours)</label>
+          <input type="number" id="client-delai" min="0" step="1" placeholder="Vide = délai de la société"></div>
+      </div>
+      <div class="fg"><label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="client-retenue" style="width:auto"> Le client retient l'impôt à la source (retenue sur les factures de 1 000 DT et plus)</label></div>
 
       <!-- Ville + Pays + Statut -->
       <div class="row2">
@@ -2149,8 +2365,44 @@
   <div class="modal">
     <div class="modal-h"><div class="modal-title">NOUVELLE FACTURE D'ACHAT</div><button class="x" onclick="closeModal('m-fa')">✕</button></div>
     <div class="modal-b">
-      <div class="fg"><label>Bon de Commande *</label><select id="fa-bc"><option value="">— Sélectionner BC —</option></select></div>
-      <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four"></div>
+      <div class="fg"><label>Type de facture</label>
+        <div style="display:flex;gap:1.2rem">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="fa-type" value="bc" checked onchange="faTypeChanged()"> Depuis un BC</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="radio" name="fa-type" value="directe" onchange="faTypeChanged()"> Directe (hors commande)</label>
+        </div>
+      </div>
+
+      <div id="fa-sec-bc">
+        <div class="fg"><label>Bon de Commande *</label><select id="fa-bc" onchange="faBcChanged()"><option value="">— Sélectionner BC —</option></select></div>
+        <div class="fg"><label>Fournisseur *</label><input type="text" id="fa-four" placeholder="rempli depuis le BC"></div>
+      </div>
+
+      <div id="fa-sec-direct" style="display:none">
+        <div class="fg"><label>Fournisseur *</label><select id="fa-d-four" onchange="faDirectFournChanged()"><option value="">— Choisir —</option></select></div>
+        <div class="fg" id="fa-d-four-new-wrap" style="display:none"><label>Nom du fournisseur *</label><input type="text" id="fa-d-four-new" placeholder="Raison sociale"></div>
+        <div class="fg"><label>Catégorie</label>
+          <select id="fa-d-cat">
+            <option value="OUTILLAGE">Outillage</option>
+            <option value="FOURNITURES">Fournitures</option>
+            <option value="SERVICES">Services</option>
+            <option value="MAINTENANCE">Maintenance</option>
+            <option value="AUTRE">Autre</option>
+          </select>
+        </div>
+        <div class="fg"><label>Lignes *</label>
+          <table style="width:100%;border-collapse:collapse;font-size:11px">
+            <thead><tr style="color:var(--muted);font-size:9px;text-align:left">
+              <th style="padding:4px">DÉSIGNATION</th><th style="padding:4px;width:64px">QTÉ</th>
+              <th style="padding:4px;width:84px">PU HT</th><th style="padding:4px;width:84px">TOTAL</th><th style="width:28px"></th>
+            </tr></thead>
+            <tbody id="fa-d-lines"></tbody>
+          </table>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="faAddLine()">+ Ligne</button>
+          <div id="fa-d-totals" style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px"></div>
+        </div>
+        <div class="fg"><label>Pièce jointe (facture scannée)</label><input type="file" id="fa-d-file" accept="image/*,application/pdf"></div>
+      </div>
+
       <div class="fg"><label>Date Facture *</label><input type="date" id="fa-date"></div>
       <div class="fg"><label>Notes</label><textarea id="fa-notes" rows="1"></textarea></div>
     </div>
@@ -2228,6 +2480,17 @@
         <div class="fg"><label>Prix Vente HT (DT/unité)</label><input type="number" id="prod-prix" step="0.001" value="0" placeholder="Ex: 85.000"></div>
         <div class="fg"><label>Description</label><textarea id="prod-desc" rows="2"></textarea></div>
       </div>
+      <div style="border-top:1px solid var(--border);margin-top:.5rem;padding-top:.5rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">Vente depuis le stock</div>
+        <div class="fg"><label>Article de stock (le BL sort le stock de cet article, par lot)</label>
+          <select id="prod-materiau" class="vs-mat-select"><option value="">— Aucun (produit fabriqué via OF) —</option></select></div>
+        <div class="row2">
+          <div class="fg"><label>TVA %</label>
+            <input type="number" id="prod-tva" min="0" max="100" step="0.001" placeholder="Défaut société (vide)"></div>
+          <div class="fg"><label>FODEC</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px"><input type="checkbox" id="prod-fodec" checked> Soumis au FODEC</label></div>
+        </div>
+      </div>
     </div>
     <div class="modal-f">
       <button class="btn btn-ghost" onclick="closeModal('m-prod')">Annuler</button>
@@ -2245,7 +2508,16 @@
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;margin-bottom:.75rem">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Bon de Livraison</div>
         <div id="bl-livrer-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">—</div>
+        <div id="bl-livrer-qtyinfo" style="font-size:10px;color:var(--muted);margin-top:4px"></div>
       </div>
+      <div class="fg">
+        <label>Type de livraison</label>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="radio" name="bl-livmode" value="complete" checked onchange="onBLLivModeChange()"> Complète</label>
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="radio" name="bl-livmode" value="partielle" onchange="onBLLivModeChange()"> Partielle</label>
+        </div>
+      </div>
+      <div class="fg" id="bl-qty-wrap" style="display:none"><label>Quantité livrée maintenant *</label><input type="number" id="bl-qte-liv" min="0" step="0.001" placeholder="0"></div>
       <div class="fg"><label>Destinataire *</label><input type="text" id="bl-dest" placeholder="Nom du client / destinataire"></div>
       <div class="fg"><label>Adresse de livraison *</label><textarea id="bl-adresse" rows="2" placeholder="Adresse complète"></textarea></div>
       <div class="fg"><label>Date de livraison *</label><input type="date" id="bl-date-liv"></div>
@@ -2376,6 +2648,326 @@
 </div>
 </div>
 
+<!-- RELANCE (DUNNING) -->
+<div class="overlay" id="m-relance">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">📨 RELANCE CLIENT</div><button class="x" onclick="closeModal('m-relance')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="rel-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem;font-size:12px">Client : <b id="rel-client-nom">—</b></div>
+      <div class="fg"><label>Niveau de relance *</label>
+        <select id="rel-niveau">
+          <option value="1">Niveau 1 — Rappel</option>
+          <option value="2">Niveau 2 — Relance</option>
+          <option value="3">Niveau 3 — Mise en demeure</option>
+          <option value="4">Niveau 4 — Contentieux</option>
+        </select>
+      </div>
+      <div class="fg"><label>Canal *</label>
+        <select id="rel-canal">
+          <option value="EMAIL">Email</option>
+          <option value="TELEPHONE">Téléphone</option>
+          <option value="COURRIER">Courrier</option>
+        </select>
+      </div>
+      <div class="fg"><label>Notes</label><textarea id="rel-notes" rows="2" placeholder="Compte-rendu de la relance…"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-relance')">Annuler</button>
+      <button class="btn" style="background:var(--accent)" onclick="confirmRelance()">✓ Enregistrer la relance</button>
+    </div>
+  </div>
+</div>
+
+<!-- ENCAISSEMENT UNIFIÉ + LETTRAGE -->
+<div class="overlay" id="m-encaisser">
+  <div class="modal" style="max-width:680px;width:96vw">
+    <div class="modal-h"><div class="modal-title">💶 ENCAISSER UN PAIEMENT</div><button class="x" onclick="closeModal('m-encaisser')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="enc-client-id">
+      <input type="hidden" id="enc-montant">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.75rem;font-size:12px">
+        Client : <b id="enc-client-nom">—</b>
+      </div>
+      <div class="fg" style="max-width:220px"><label>Date du règlement *</label><input type="date" id="enc-date"></div>
+      <div id="enc-lignes-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:.5rem 0 .4rem">
+          <div class="oc-chip-label">Lignes de règlement</div>
+          <button type="button" class="oc-act green" onclick="encAddLigne()">+ Ajouter une ligne</button>
+        </div>
+        <div id="enc-lignes"></div>
+        <div style="text-align:right;font-size:13px;margin-top:6px">Total reçu : <b id="enc-total" style="font-size:15px">0.000</b> <span style="color:var(--muted);font-size:11px">TND</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:.7rem 0 .3rem;border-top:1px solid var(--border);padding-top:.7rem">
+        <div class="oc-chip-label">Affectation aux factures (lettrage)</div>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="oc-act" onclick="encAutoAffecter()" title="Affecter au plus ancien d'abord">⤵ Auto-affecter</button>
+          <button type="button" class="oc-act amber" onclick="encToutEnAvance()" title="Ne rien affecter — tout en avance client">💰 Tout en avance</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;padding:6px 10px;background:var(--bg3);border-radius:6px">
+        <div>Total à recouvrer : <b id="enc-total-du">0.000</b> TND</div>
+        <div>Reste dû après ce paiement : <b id="enc-reste-du" style="color:var(--red)">0.000</b> TND</div>
+      </div>
+      <div id="enc-invoices" style="max-height:230px;overflow-y:auto;border:1px solid var(--border);border-radius:6px"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:.6rem;font-size:12px">
+        <div>Affecté : <b id="enc-affecte">0.000</b> TND</div>
+        <div>Avance / sur compte : <b id="enc-avance" style="color:var(--accent)">0.000</b> TND</div>
+      </div>
+      <div id="enc-avance-note" style="font-size:10px;color:var(--accent);margin-top:4px;display:none">💰 Le montant non affecté sera crédité au client comme avance, réutilisable sur une prochaine facture.</div>
+      <div class="fg" style="margin-top:.5rem"><label>Notes</label><textarea id="enc-notes" rows="2"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-encaisser')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmEncaisser()">✓ Enregistrer l'encaissement</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHANGE DOCUMENTS — per-entity audit history -->
+<div class="overlay" id="m-changelog">
+  <div class="modal" style="max-width:640px;width:96vw;max-height:88vh;overflow-y:auto">
+    <div class="modal-h"><div class="modal-title" id="changelog-title">📜 HISTORIQUE DES MODIFICATIONS</div><button class="x" onclick="closeModal('m-changelog')">✕</button></div>
+    <div class="modal-b"><div id="changelog-body"></div></div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeModal('m-changelog')">Fermer</button></div>
+  </div>
+</div>
+
+<!-- MRP → DEMANDE D'ACHAT -->
+<div class="overlay" id="m-mrp-da">
+  <div class="modal" style="max-width:460px;width:96vw">
+    <div class="modal-h"><div class="modal-title">🛒 CRÉER UNE DEMANDE D'ACHAT</div><button class="x" onclick="closeModal('m-mrp-da')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="mda-mat-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.7rem;font-size:12px">
+        Matériau : <b id="mda-mat">—</b>
+      </div>
+      <div class="fg"><label>Quantité à commander *</label><input type="number" id="mda-qty" step="0.001"></div>
+      <div class="fg"><label>Fournisseur souhaité (optionnel)</label>
+        <div style="position:relative">
+          <input type="hidden" id="mda-four">
+          <input type="text" id="mda-four-q" autocomplete="off" placeholder="Rechercher fournisseur…"
+            oninput="pickerInput('fournisseur','mda-four',this)" onfocus="pickerInput('fournisseur','mda-four',this)"
+            onblur="setTimeout(function(){pickerClose('mda-four')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+          <div id="mda-four-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+        </div>
+      </div>
+      <div class="fg"><label>Notes</label><input id="mda-notes" placeholder="Réappro MRP…"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-mrp-da')">Annuler</button>
+      <button class="btn" onclick="confirmMrpDa()">✓ Créer la DA</button>
+    </div>
+  </div>
+</div>
+
+<!-- VARIANTE — VALEUR DE CARACTÉRISTIQUE -->
+<div class="overlay" id="m-charval">
+  <div class="modal" style="max-width:460px;width:96vw">
+    <div class="modal-h"><div class="modal-title">＋ VALEUR DE CARACTÉRISTIQUE</div><button class="x" onclick="closeModal('m-charval')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="cv-char-id">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="fg" style="margin:0"><label>Valeur *</label><input id="cv-value" placeholder="ex: ROUGE"></div>
+        <div class="fg" style="margin:0"><label>Libellé</label><input id="cv-label" placeholder="ex: Rouge"></div>
+        <div class="fg" style="margin:0"><label>Delta prix</label><input type="number" id="cv-delta" step="0.001" value="0"></div>
+        <div class="fg" style="margin:0"><label>Qté matériau extra</label><input type="number" id="cv-matqty" step="0.001" value="0"></div>
+      </div>
+      <div class="fg" style="margin-top:8px"><label>Matériau extra (optionnel)</label>
+        <div style="position:relative">
+          <input type="hidden" id="cv-mat">
+          <input type="text" id="cv-mat-q" autocomplete="off" placeholder="Rechercher matériau…"
+            oninput="pickerInput('materiau','cv-mat',this)" onfocus="pickerInput('materiau','cv-mat',this)"
+            onblur="setTimeout(function(){pickerClose('cv-mat')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+          <div id="cv-mat-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-charval')">Annuler</button>
+      <button class="btn" onclick="saveCharVal()">✓ Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<!-- TARIFICATION — CONDITION RECORD -->
+<div class="overlay" id="m-pricecond">
+  <div class="modal" style="max-width:520px;width:96vw">
+    <div class="modal-h"><div class="modal-title">💲 NOUVELLE CONDITION TARIFAIRE</div><button class="x" onclick="closeModal('m-pricecond')">✕</button></div>
+    <div class="modal-b">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="fg" style="margin:0"><label>Type *</label>
+          <select id="pc-type">
+            <option value="BASE">Prix de base</option>
+            <option value="REMISE_VOLUME">Remise volume</option>
+            <option value="REMISE_CLIENT" selected>Remise client</option>
+            <option value="MAJORATION">Majoration</option>
+          </select>
+        </div>
+        <div class="fg" style="margin:0"><label>Valeur *</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" id="pc-value" step="0.001" style="flex:1">
+            <select id="pc-valtype" style="width:90px"><option value="PERCENT">%</option><option value="AMOUNT">TND</option></select>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Client (vide = tous)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-client">
+            <input type="text" id="pc-client-q" autocomplete="off" placeholder="Rechercher client…"
+              oninput="pickerInput('client','pc-client',this)" onfocus="pickerInput('client','pc-client',this)"
+              onblur="setTimeout(function(){pickerClose('pc-client')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-client-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Qté min (volume)</label><input type="number" id="pc-minqty" step="0.001" value="0"></div>
+        <div class="fg" style="margin:0"><label>Produit (opt.)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-prod">
+            <input type="text" id="pc-prod-q" autocomplete="off" placeholder="Rechercher produit…"
+              oninput="pickerInput('produit','pc-prod',this)" onfocus="pickerInput('produit','pc-prod',this)"
+              onblur="setTimeout(function(){pickerClose('pc-prod')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-prod-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Matériau (opt.)</label>
+          <div style="position:relative">
+            <input type="hidden" id="pc-mat">
+            <input type="text" id="pc-mat-q" autocomplete="off" placeholder="Rechercher matériau…"
+              oninput="pickerInput('materiau','pc-mat',this)" onfocus="pickerInput('materiau','pc-mat',this)"
+              onblur="setTimeout(function(){pickerClose('pc-mat')},150)" style="padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;width:100%">
+            <div id="pc-mat-sug" class="epick-sug" style="display:none;position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)"></div>
+          </div>
+        </div>
+        <div class="fg" style="margin:0"><label>Variante (opt.)</label><input id="pc-variant" placeholder="clé variante"></div>
+        <div class="fg" style="margin:0"><label>Note</label><input id="pc-notes"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-pricecond')">Annuler</button>
+      <button class="btn" onclick="savePriceCondition()">✓ Créer</button>
+    </div>
+  </div>
+</div>
+
+<!-- STOCK — TRANSFERT / AFFECTATION LOT (quant model) -->
+<div class="overlay" id="m-qtransfer">
+  <div class="modal" style="max-width:480px;width:96vw">
+    <div class="modal-h"><div class="modal-title">↔ TRANSFÉRER / AFFECTER LOT</div><button class="x" onclick="closeModal('m-qtransfer')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="qt-quant-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.7rem;font-size:12px">
+        <b id="qt-mat">—</b> · disponible <b id="qt-avail">0</b>
+      </div>
+      <div class="fg"><label>Quantité à déplacer *</label><input type="number" id="qt-qty" min="0" step="0.001"></div>
+      <div class="fg"><label>Entrepôt destination *</label><select id="qt-wh" onchange="qtLoadBins()"></select></div>
+      <div class="fg"><label>Emplacement destination</label><select id="qt-bin"></select></div>
+      <div class="fg"><label>Lot / série (vide = conserver l'actuel)</label><input id="qt-lot" placeholder="N° lot"></div>
+      <div class="fg"><label>Référence</label><input id="qt-ref" placeholder="Bon de transfert, motif…"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-qtransfer')">Annuler</button>
+      <button class="btn" onclick="confirmQuantTransfer()">↔ Transférer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ÉCHÉANCIER — PLAN DE PAIEMENT (installments) -->
+<div class="overlay" id="m-echeancier">
+  <div class="modal" style="max-width:860px;width:97vw;max-height:92vh;overflow-y:auto">
+    <div class="modal-h"><div class="modal-title">🗓 PLAN DE PAIEMENT — ÉCHÉANCIER</div><button class="x" onclick="closeModal('m-echeancier')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="ech-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;margin-bottom:.6rem;font-size:12px;display:flex;justify-content:space-between">
+        <span>Client : <b id="ech-client-nom">—</b></span>
+        <span>Total dû : <b id="ech-total-du" style="color:var(--red)">0.000</b> TND</span>
+      </div>
+
+      <!-- Existing plans -->
+      <div id="ech-plans" style="margin-bottom:.8rem"></div>
+
+      <!-- New plan generator -->
+      <div style="border-top:1px solid var(--border);padding-top:.6rem">
+        <div class="oc-chip-label" style="margin-bottom:.5rem">Nouveau plan</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end">
+          <div class="fg" style="margin:0"><label>Montant à échelonner *</label><input type="number" id="ech-total" min="0" step="0.001"></div>
+          <div class="fg" style="margin:0"><label>Mode</label>
+            <select id="ech-mode" onchange="echModeChanged()">
+              <option value="NB">Nombre d'échéances</option>
+              <option value="MONTANT">Montant par échéance</option>
+            </select>
+          </div>
+          <div class="fg" id="ech-nb-wrap" style="margin:0"><label>Nb d'échéances *</label><input type="number" id="ech-nb" min="1" step="1" value="3"></div>
+          <div class="fg" id="ech-me-wrap" style="margin:0;display:none"><label>Montant / échéance *</label><input type="number" id="ech-me" min="0" step="0.001"></div>
+          <div class="fg" style="margin:0"><label>1ère échéance *</label><input type="date" id="ech-premiere"></div>
+          <div class="fg" style="margin:0"><label>Période (mois)</label><input type="number" id="ech-periode" min="1" step="1" value="1"></div>
+          <div class="fg" style="margin:0"><label>Acompte (1ère ligne)</label><input type="number" id="ech-acompte" min="0" step="0.001" value="0"></div>
+          <div class="fg" style="margin:0"><label>Instrument défaut</label>
+            <select id="ech-instrument">
+              <option value="TRAITE">Traite / LCR</option>
+              <option value="CHEQUE">Chèque</option>
+              <option value="VIREMENT">Virement</option>
+              <option value="ESPECES">Espèces</option>
+            </select>
+          </div>
+        </div>
+        <div style="text-align:right;margin-top:.5rem">
+          <button type="button" class="btn" onclick="echGenerate()">⚙ Générer l'aperçu</button>
+        </div>
+      </div>
+
+      <!-- Editable preview -->
+      <div id="ech-preview-wrap" style="display:none;margin-top:.6rem;border-top:1px solid var(--border);padding-top:.6rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+          <div class="oc-chip-label">Aperçu — modifiez dates, montants et n° de traite avant de confirmer</div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="oc-act" onclick="echBalanceLast()" title="Mettre l'écart sur la dernière ligne">⚖ Équilibrer</button>
+            <button type="button" class="oc-act green" onclick="echAddLigne()">+ Ligne</button>
+          </div>
+        </div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse">
+          <thead><tr style="text-align:left;color:var(--muted)">
+            <th style="padding:4px">#</th><th style="padding:4px">Échéance</th><th style="padding:4px;text-align:right">Montant</th>
+            <th style="padding:4px">Instrument</th><th style="padding:4px">N° / Référence</th><th style="padding:4px">Banque</th><th></th>
+          </tr></thead>
+          <tbody id="ech-lignes"></tbody>
+        </table>
+        <div style="display:flex;justify-content:flex-end;gap:18px;margin-top:.6rem;font-size:12px;padding:6px 10px;background:var(--bg3);border-radius:6px">
+          <div>Total plan : <b id="ech-sum-total">0.000</b></div>
+          <div>Somme lignes : <b id="ech-sum-lignes">0.000</b></div>
+          <div>Écart : <b id="ech-sum-ecart">0.000</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-echeancier')">Fermer</button>
+      <button class="btn" id="ech-confirm-btn" style="background:var(--green);display:none" onclick="echConfirm()">✓ Confirmer le plan</button>
+    </div>
+  </div>
+</div>
+
+<!-- FACTURE — ENCAISSEMENT ESPÈCES -->
+<div class="overlay" id="m-facture-especes">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">💵 ENCAISSEMENT ESPÈCES</div><button class="x" onclick="closeModal('m-facture-especes')">✕</button></div>
+    <div class="modal-b">
+      <input type="hidden" id="esp-facture-id">
+      <input type="hidden" id="esp-client-id">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;margin-bottom:.75rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Facture</div>
+        <div id="esp-facture-num" style="font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--red);font-weight:600;margin-top:2px">—</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">Reste à payer : <b id="esp-reste" style="color:var(--text)">—</b></div>
+      </div>
+      <div class="fg"><label>Montant encaissé (TND) *</label><input type="number" id="esp-montant" min="0" step="0.001" placeholder="0.000"></div>
+      <div class="fg"><label>Date d'encaissement *</label><input type="date" id="esp-date"></div>
+      <div class="fg"><label>Notes</label><textarea id="esp-notes" rows="2" placeholder="Reçu n°, remarque…"></textarea></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost" onclick="closeModal('m-facture-especes')">Annuler</button>
+      <button class="btn" style="background:var(--green)" onclick="confirmEspeces()">✓ Enregistrer l'encaissement</button>
+    </div>
+  </div>
+</div>
+
 <!-- OPERATION TYPE MODAL -->
 <div class="overlay" id="m-op-type">
   <div class="modal" style="max-width:420px">
@@ -2422,6 +3014,17 @@
           <input type="number" id="prod-edit-prix" step="0.001" value="0"></div>
         <div class="fg"><label>Description</label>
           <textarea id="prod-edit-desc" rows="2"></textarea></div>
+      </div>
+      <div style="border-top:1px solid var(--border);margin-top:.5rem;padding-top:.5rem">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:.4rem">Vente depuis le stock</div>
+        <div class="fg"><label>Article de stock (le BL sort le stock de cet article, par lot)</label>
+          <select id="prod-edit-materiau" class="vs-mat-select"><option value="">— Aucun (produit fabriqué via OF) —</option></select></div>
+        <div class="row2">
+          <div class="fg"><label>TVA %</label>
+            <input type="number" id="prod-edit-tva" min="0" max="100" step="0.001" placeholder="Défaut société (vide)"></div>
+          <div class="fg"><label>FODEC</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px"><input type="checkbox" id="prod-edit-fodec" checked> Soumis au FODEC</label></div>
+        </div>
       </div>
     </div>
     <div class="modal-f">
@@ -2664,9 +3267,7 @@
               <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">OPÉRATEUR(S)</th>
               <th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">MACHINE</th>
               <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">STATUT</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DURÉE (min)</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">DÉBUT</th>
-              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">FIN</th>
+              <th style="text-align:center;padding:6px 8px;color:var(--muted);font-size:9px;letter-spacing:1px">CALCUL MO</th>
             </tr>
           </thead>
           <tbody id="ofd-ops-tb"></tbody>
@@ -3113,6 +3714,14 @@
             <option value="Autre">Autre</option>
           </select></div>
       </div>
+      <div class="row2">
+        <div class="fg"><label>Délai de paiement (jours)</label><input id="f-delai" type="number" min="0" step="1" placeholder="Vide = 30 jours"></div>
+        <div class="fg"><label>TVA par défaut (%)</label><input id="f-tva" type="number" min="0" step="0.001" placeholder="Vide = taux de la société"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label style="display:flex;align-items:center;gap:6px;font-size:12px"><input id="f-retenue" type="checkbox" style="width:auto"> Retenue à la source sur nos paiements</label></div>
+        <div class="fg"><label>Taux de retenue (%)</label><input id="f-taux-ret" type="number" min="0" step="0.001" placeholder="Vide = taux des paramètres"></div>
+      </div>
 
       <!-- Ville + Pays -->
       <div class="row2">
@@ -3256,7 +3865,8 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/admin/js/i18n.js?v=1"></script>
-<script src="/admin/js/core.js?v=34"></script>
+<script src="/admin/js/core.js?v=38"></script>
+<script src="/admin/js/pickers.js?v=1"></script>
 <script src="/admin/js/global-search.js?v=32"></script>
 <script src="/admin/js/datatable.js?v=35"></script>
 <script src="/admin/js/phase1-enhancements.js?v=32"></script>
@@ -3265,14 +3875,14 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/cancel.js?v=32"></script>
 <script src="/admin/js/dashboard.js?v=32"></script>
 <script src="/admin/js/operator_dashboard_enhanced.js?v=32"></script>
-<script src="/admin/js/of.js?v=37"></script>
+<script src="/admin/js/of.js?v=38"></script>
 <script src="/admin/js/materials.js?v=32"></script>
 <script src="/admin/js/inventory.js?v=33"></script>
 <script src="/admin/js/operators.js?v=33"></script>
-<script src="/admin/js/products.js?v=32"></script>
-<script src="/admin/js/clients.js?v=34"></script>
-<script src="/admin/js/bl.js?v=32"></script>
-<script src="/admin/js/achats.js?v=33"></script>
+<script src="/admin/js/products.js?v=33"></script>
+<script src="/admin/js/clients.js?v=35"></script>
+<script src="/admin/js/bl.js?v=34"></script>
+<script src="/admin/js/achats.js?v=35"></script>
 <script src="/admin/js/dossier.js?v=32"></script>
 <script src="/admin/js/qualite.js?v=33"></script>
 <script src="/admin/js/nc.js?v=33"></script>
@@ -3280,11 +3890,24 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/maintenance.js?v=32"></script>
 <script src="/admin/js/planning.js?v=32"></script>
 <script src="/admin/js/fournisseurs.js?v=32"></script>
-<script src="/admin/js/devis.js?v=9"></script>
-<script src="/admin/js/factures.js?v=2"></script>
-<script src="/admin/js/creances.js?v=2"></script>
-<script src="/admin/js/tva.js?v=2"></script>
-<script src="/admin/js/tresorerie.js?v=34"></script>
+<script src="/admin/js/achats_finance.js?v=3"></script>
+<script src="/admin/js/tresorerie_comptes.js?v=2"></script>
+<script src="/admin/js/charges_paie.js?v=2"></script>
+<script src="/admin/js/devis.js?v=17"></script>
+<script src="/admin/js/factures.js?v=9"></script>
+<script src="/admin/js/ventes_stock.js?v=2"></script>
+<script src="/admin/js/clients_finance.js?v=1"></script>
+<script src="/admin/js/creances.js?v=13"></script>
+<script src="/admin/js/echeanciers.js?v=2"></script>
+<script src="/admin/js/changelog.js?v=2"></script>
+<script src="/admin/js/approvals.js?v=1"></script>
+<script src="/admin/js/warehouses.js?v=1"></script>
+<script src="/admin/js/atp.js?v=1"></script>
+<script src="/admin/js/mrp.js?v=2"></script>
+<script src="/admin/js/pricing.js?v=2"></script>
+<script src="/admin/js/variants.js?v=2"></script>
+<script src="/admin/js/tva.js?v=3"></script>
+<script src="/admin/js/tresorerie.js?v=35"></script>
 <script src="/admin/js/users.js?v=32"></script>
 <script src="/admin/js/operation_types.js?v=32"></script>
 <script src="/admin/js/settings.js?v=33"></script>
@@ -3296,10 +3919,14 @@ Ex: Commande client annulée, erreur de saisie, doublon..."
 <script src="/admin/js/calendar.js?v=32"></script>
 <script src="/admin/js/activity_enhanced.js?v=32"></script>
 <script src="/admin/js/operator_dashboard.js?v=32"></script>
-<script src="/admin/js/analytics.js?v=33"></script>
+<script src="/admin/js/analytics.js?v=34"></script>
 <script src="/admin/js/filterSetup.js?v=32"></script>
 <script>
-window.pageLoaders = {
+// Merge with loaders that module scripts already self-registered (devis,
+// commandes-client, factures, creances, tva, tresorerie, …). A plain
+// reassignment here would wipe them, leaving those pages blank until a manual
+// refresh. Module registrations win on conflict so their richer loaders stand.
+window.pageLoaders = Object.assign({}, {
   dashboard:               loadDashboard,
   orders:                  loadOrders,
   monitor:                 loadMonitor,
@@ -3335,7 +3962,7 @@ window.pageLoaders = {
   'calendar':              loadCalendar,
   'activity':              initActivity,
   'operator-dashboard':    loadOperatorDashboard,
-};
+}, window.pageLoaders || {});
 
 // ── Auth guard — runs once on page load ───────────────────
 (function authGuard() {

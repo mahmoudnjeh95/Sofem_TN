@@ -76,6 +76,9 @@ class ClientCreate(BaseModel):
     mode_reglement: Optional[str] = None
     notes: Optional[str] = None
     parametres_custom: Optional[Dict] = {}
+    plafond_credit: Optional[float] = None        # None = no limit
+    soumis_retenue: Optional[bool] = False         # customer withholds tax at source
+    delai_paiement_jours: Optional[int] = None     # None = company default
 
 class ClientUpdate(BaseModel):
     nom: Optional[str] = None
@@ -92,6 +95,9 @@ class ClientUpdate(BaseModel):
     actif: Optional[bool] = None
     alerte_paiement: Optional[bool] = None
     alerte_paiement_motif: Optional[str] = None
+    plafond_credit: Optional[float] = None        # send null to remove the limit
+    soumis_retenue: Optional[bool] = None
+    delai_paiement_jours: Optional[int] = None    # send null for the company default
 
 class ClientFileCreate(BaseModel):
     filename: str
@@ -140,6 +146,9 @@ class OFCreate(BaseModel):
     priorite: str = "NORMAL"
     chef_projet_id: Optional[int] = None
     client_id: Optional[int] = None
+    # When set, the OF is attached to an existing sales order (one CMD → many OFs).
+    # When None, a sales order is auto-created so every OF is traceable to one (ISO 9001).
+    commande_id: Optional[int] = None
     plan_numero: Optional[str] = None
     atelier: str = "Atelier A"
     date_echeance: str
@@ -149,6 +158,10 @@ class OFCreate(BaseModel):
     sous_traitant_cout: float = 0
     operations: List[OperationIn] = []
     bom_overrides: List[BOMOverride] = []
+    # Configure-to-order: chosen option values for a configurable product.
+    # The OF stores the resolved variant_key + price delta + extra BOM snapshot.
+    selections: Optional[dict] = None
+    variant_key: Optional[str] = None
 
 class OFUpdate(BaseModel):
     statut: Optional[str] = None
@@ -174,20 +187,33 @@ class OperationUpdate(BaseModel):
     statut: Optional[str] = None
     duree_reelle: Optional[int] = None
     notes: Optional[str] = None
+    mode_calcul_mo: Optional[str] = None   # AUTO | MANUEL_PCS | MANUEL_HEURE
+    montant_mo_pcs: Optional[float] = None  # rate per piece (cost = rate × qty)
+    montant_mo_heure: Optional[float] = None  # rate per hour (cost = rate × hours)
 
 # ── PRODUITS ──────────────────────────────────────────────
 class ProduitCreate(BaseModel):
     nom: str
     description: Optional[str] = None
+    unite: Optional[str] = None
     prix_vente_ht: float = 0.0
     famille: Optional[str] = None
     code_manuel: Optional[str] = None  # used when code mode = MANUAL
+    # Sales from stock: the stocked article this product draws from, VAT % (None =
+    # company default) and FODEC flag.
+    materiau_id: Optional[int] = None
+    taux_tva: Optional[float] = None
+    soumis_fodec: Optional[bool] = None
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
     description: Optional[str] = None
+    unite: Optional[str] = None
     prix_vente_ht: Optional[float] = None
     famille: Optional[str] = None
+    materiau_id: Optional[int] = None   # send null to unlink
+    taux_tva: Optional[float] = None    # send null for the company default
+    soumis_fodec: Optional[bool] = None
 
 class BOMLine(BaseModel):
     materiau_id: int
@@ -265,13 +291,22 @@ class BRCreate(BaseModel):
     statut: str="COMPLET"; notes: Optional[str]=None
     lignes: List[BRLigne]=[]
 
+class BRConfirmLigne(BaseModel):
+    br_ligne_id: int
+    quantite_recue: float
+    prix_unitaire: Optional[float] = None
+    lot_numero: Optional[str] = None
+    date_expiration: Optional[date] = None
+
 class BRConfirm(BaseModel):
     """Request body for confirming BR reception with manual price input"""
-    quantite_recue: float
+    quantite_recue: float = 0
     prix_unitaire: float = 0  # Manually entered price at reception time
     notes: Optional[str] = None
     lot_numero: Optional[str] = None
     date_expiration: Optional[date] = None
+    # Per-line quantities/prices (a BC with several materials); overrides the single values
+    lignes: Optional[List[BRConfirmLigne]] = None
 
 class InventoryRequisitionCreate(BaseModel):
     materiau_id: Optional[int] = None
@@ -296,6 +331,12 @@ class InventoryPurchaseOrderCreate(BaseModel):
     notes: Optional[str] = None
     lignes: List[InventoryPurchaseOrderLine] = []
 
+class FALigneIn(BaseModel):
+    description: str
+    quantite: float = 1
+    prix_unitaire: float = 0
+    unite: Optional[str] = "pcs"
+
 class FACreate(BaseModel):
     # For purchase invoices (materials)
     bc_id: Optional[int] = None
@@ -305,7 +346,11 @@ class FACreate(BaseModel):
     fournisseur: Optional[str] = None  # supplier for purchase, or "SOFEM" for sales
     date_facture: date
     notes: Optional[str] = None
-    
+    # ── Direct (non-BC) purchase invoices: tools/services/expenses ──
+    fournisseur_id: Optional[int] = None
+    categorie: Optional[str] = None      # OUTILLAGE | SERVICES | FOURNITURES | MAINTENANCE | AUTRE
+    lignes: Optional[List[FALigneIn]] = None
+
     class Config:
         validate_assignment = True
 
@@ -327,6 +372,8 @@ class BLLivrer(BaseModel):
     adresse: str
     date_livraison: date
     notes: Optional[str] = None
+    # Cumulative quantity delivered so far. None ⇒ full delivery of the OF quantity.
+    quantite_livree: Optional[float] = None
 
 # ── MACHINES ──────────────────────────────────────────────
 class MachineCreate(BaseModel):
@@ -353,6 +400,10 @@ class FournisseurCreate(BaseModel):
     notes: Optional[str]=None
     mode_reglement: Optional[str]=None
     parametres_custom: Optional[Dict]={}
+    delai_paiement_jours: Optional[int]=None   # None = 30 days
+    tva_defaut: Optional[float]=None           # None = company rate
+    soumis_retenue: Optional[bool]=None        # SOFEM withholds tax on payments to this supplier
+    taux_retenue: Optional[float]=None         # None = settings rate
 
 class FournisseurUpdate(BaseModel):
     nom: Optional[str]=None; contact: Optional[str]=None
@@ -362,6 +413,10 @@ class FournisseurUpdate(BaseModel):
     statut: Optional[str]=None; notes: Optional[str]=None
     mode_reglement: Optional[str]=None
     parametres_custom: Optional[Dict]=None
+    delai_paiement_jours: Optional[int]=None
+    tva_defaut: Optional[float]=None
+    soumis_retenue: Optional[bool]=None
+    taux_retenue: Optional[float]=None
 
 class FournisseurFileCreate(BaseModel):
     filename: str

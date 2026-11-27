@@ -291,6 +291,22 @@ async function loadAnalyticsProduction() {
       }
     }
 
+    // Variant breakdown table
+    if ($('anp-variants')) {
+      const vs = d.variants || [];
+      const fmt3 = v => parseFloat(v || 0).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      $('anp-variants').innerHTML = vs.length
+        ? vs.map(v => `<tr>
+            <td style="font-weight:500">${v.produit_nom || '—'} <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${v.produit_code || ''}</span></td>
+            <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--green)">🧩 ${v.variant_key || '—'}</td>
+            <td style="text-align:center;font-family:'IBM Plex Mono',monospace">${v.nb_ofs}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${fmt3(v.qte_totale)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;color:${parseFloat(v.delta_moyen) >= 0 ? 'var(--muted)' : 'var(--red)'}">${parseFloat(v.delta_moyen) >= 0 ? '+' : ''}${fmt3(v.delta_moyen)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600">${fmt3(v.ca_estime)}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="6" class="empty">Aucune variante configurée sur les OFs</td></tr>`;
+    }
+
   } catch(e) { toast('Erreur analytics production: '+e.message,'err'); }
 }
 
@@ -1236,10 +1252,10 @@ async function loadAnalyticsCashflow() {
     const flux    = data.flux    || [];
 
     kpisEl.innerHTML =
-      anKpiCard('Total sorties', parseFloat(summary.total_sorties||0).toFixed(3) + ' DT', '90 jours (BCs/FAs)', 'r') +
-      anKpiCard('Total entrées', parseFloat(summary.total_entrees||0).toFixed(3) + ' DT', '90 jours (FAs payées)', 'g') +
-      anKpiCard('Solde net', parseFloat(summary.solde_net||0).toFixed(3) + ' DT', 'solde trésorerie', 'b') +
-      anKpiCard('En attente', parseFloat(summary.en_attente||0).toFixed(3) + ' DT', 'FAs à régler', 'o');
+      anKpiCard('Total sorties', parseFloat(summary.total_sorties||0).toFixed(3) + ' DT', 'paiements fournisseurs', 'r') +
+      anKpiCard('Total entrées', parseFloat(summary.total_entrees||0).toFixed(3) + ' DT', 'encaissements clients', 'g') +
+      anKpiCard('Solde net', parseFloat(summary.solde_net||0).toFixed(3) + ' DT', 'entrées − sorties', 'b') +
+      anKpiCard('En attente', parseFloat(summary.en_attente||0).toFixed(3) + ' DT', 'FAs/BCs à régler', 'o');
 
     // Chart.js cashflow bar chart
     if (chartEl && typeof Chart !== 'undefined') {
@@ -1645,8 +1661,30 @@ loadAnalyticsOperateurs = async function() { await _origLoadOps(); _appendMoMOpe
 window.pageLoaders = window.pageLoaders || {};
 window.pageLoaders['analytics-production']    = loadAnalyticsProduction;
 window.pageLoaders['analytics-achats']        = loadAnalyticsAchats;
+window.pageLoaders['analytics-operateurs']    = loadAnalyticsOperateurs;
+window.pageLoaders['analytics-qualite']       = loadAnalyticsQualite;
+window.pageLoaders['analytics-materiaux']     = loadAnalyticsMateriaux;
+window.pageLoaders['analytics-fournisseurs']  = loadAnalyticsFournisseurs;
+window.pageLoaders['analytics-cashflow']      = loadAnalyticsCashflow;
+window.pageLoaders['analytics-oee']          = loadAnalyticsOEE;
 window.pageLoaders['analytics-alerts']        = loadAnalyticsAlerts;
 window.pageLoaders['analytics-business']      = loadAnalyticsBusiness;
+
+// Auto-sync: reload the active analytics page when the browser tab regains focus
+(function _analyticsAutoSync() {
+  const ANALYTICS_PAGES = new Set([
+    'analytics-production','analytics-achats','analytics-operateurs','analytics-qualite',
+    'analytics-materiaux','analytics-fournisseurs','analytics-cashflow','analytics-oee',
+    'analytics-alerts','analytics-business',
+  ]);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const activePage = document.querySelector('.page.active')?.id?.replace('page-', '');
+    if (activePage && ANALYTICS_PAGES.has(activePage) && window.pageLoaders[activePage]) {
+      window.pageLoaders[activePage]();
+    }
+  });
+})();
 
 // ══════════════════════════════════════════════════════════
 // DOCUMENT TRACEABILITY PANEL
@@ -1674,8 +1712,8 @@ async function openTracePanel(entityType, entityId, entityNumero) {
       return;
     }
 
-    const TYPE_ICON = { OF:'🏭', DA:'📝', BC:'📄', BR:'📦', FA:'💰', BL:'🚚', NC:'⚠️', QC:'🎯' };
-    const TYPE_COLOR = { OF:'var(--accent)', DA:'var(--blue)', BC:'var(--green)', BR:'#F59E0B', FA:'var(--red)', BL:'var(--muted)', NC:'#F59E0B', QC:'var(--green)' };
+    const TYPE_ICON = { OF:'🏭', DA:'📝', BC:'📄', BR:'📦', FA:'💰', BL:'🚚', NC:'⚠️', QC:'🎯', LC:'🏦' };
+    const TYPE_COLOR = { OF:'var(--accent)', DA:'var(--blue)', BC:'var(--green)', BR:'#F59E0B', FA:'var(--red)', BL:'var(--muted)', NC:'#F59E0B', QC:'var(--green)', LC:'var(--blue)' };
 
     bodyEl.innerHTML = `
       <div style="font-size:9px;font-family:'IBM Plex Mono',monospace;color:var(--muted);letter-spacing:.8px;margin-bottom:1rem;text-transform:uppercase">

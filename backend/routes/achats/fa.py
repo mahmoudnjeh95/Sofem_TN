@@ -1,14 +1,15 @@
 """SOFEM MES v6.0 — Factures Achat"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
-from models import FACreate
+from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
 from routes.settings import get_all_settings
 import logging
+import base64
 import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -27,9 +28,10 @@ router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 def get_fa_detail(fa_id: int, db=Depends(get_db)):
     """Get FA details with frozen prices from fa_lignes (backfill for legacy FAs)."""
     fa = q(db, """
-        SELECT fa.*, bc.bc_numero, bc.fournisseur
+        SELECT fa.*, bc.numero AS bc_numero,
+               COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
         FROM factures_achat fa
-        JOIN bons_commande bc ON fa.bc_id = bc.id
+        LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
     """, (fa_id,), fetch_one=True)
     if not fa:
@@ -94,14 +96,18 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
 def list_fa(db=Depends(get_db)):
     try:
         fas = serialize(q(db, """
-            SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero
+            SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
+                   COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
             FROM factures_achat fa
-            JOIN bons_commande bc ON fa.bc_id = bc.id
+            LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
             ORDER BY fa.created_at DESC
         """))
         
         # Ensure each FA has frozen prices calculated
         for fa in fas:
+            if fa.get("source") == "BR":
+                fa["tva"] = fa.get("montant_tva")
+                continue
             try:
                 fa_id = fa["id"]
                 # Get or create fa_lignes
@@ -173,7 +179,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
     
     # ── PURCHASE INVOICE (from BC) ────────────────────────
     if data.bc_id:
-        bc = q(db, "SELECT id, montant_ttc, statut FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
+        bc = q(db, "SELECT id, montant_total, statut, fournisseur_id, fournisseur FROM bons_commande WHERE id=%s", (data.bc_id,), fetch_one=True)
         if not bc: raise HTTPException(404, "BC non trouvé")
 
         # ── 3-way match validation ────────────────────────
@@ -193,7 +199,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
             })
 
         # 2) FA amount must not exceed BC amount by more than 5%
-        bc_amount = float(bc.get("montant_ttc") or 0)
+        bc_amount = float(bc.get("montant_total") or 0)
         if bc_amount > 0 and data.montant_ttc:
             fa_amount = float(data.montant_ttc)
             variance = abs(fa_amount - bc_amount) / bc_amount * 100
@@ -203,6 +209,15 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
                     "error": f"Montant FA ({fa_amount:.2f} TND) dépasse BC ({bc_amount:.2f} TND) de {variance:.1f}% — vérifier avant de continuer",
                     "bc_amount": bc_amount, "fa_amount": fa_amount, "variance_pct": round(variance, 1)
                 })
+
+        # 3b) Receptions of this BC already invoiced (invoice from several BR)
+        br_inv = q(db, """SELECT br.numero, fa.numero AS fa_numero FROM bons_reception br
+                          JOIN factures_achat fa ON fa.id = br.fa_id
+                          WHERE br.bc_id=%s AND COALESCE(fa.statut,'') NOT IN ('ANNULEE','ANNULE') LIMIT 1""",
+                   (data.bc_id,), fetch_one=True)
+        if br_inv:
+            raise HTTPException(409, {"ok": False, "code": "BR_INVOICED",
+                                      "error": f"{br_inv['numero']} est déjà sur la facture {br_inv['fa_numero']}"})
 
         # 3) Block duplicate FA for same BC
         existing_fa = q(db, "SELECT id, numero FROM factures_achat WHERE bc_id=%s AND statut != 'ANNULEE' LIMIT 1",
@@ -231,17 +246,21 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         fa_row = q(db, """
             INSERT INTO factures_achat
-              (numero,bc_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
+              (numero,bc_id,fournisseur_id,fournisseur,date_facture,montant_ht,tva,montant_ttc,
                cost_locked_at,cost_locked_by,notes)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
-        """, (tmp, data.bc_id, data.fournisseur, data.date_facture, 
-              ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
+        """, (tmp, data.bc_id, bc.get("fournisseur_id"), data.fournisseur or bc.get("fournisseur"),
+              data.date_facture, ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
         fa_id = fa_row["id"] if fa_row else None
         if not fa_id:
             raise ValueError("Failed to create FA record")
         
         numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
+        # Due date from the supplier's payment terms (default 30 days)
+        exe(db, """UPDATE factures_achat fa SET date_echeance = COALESCE(fa.date_facture, CURRENT_DATE)
+                       + COALESCE((SELECT delai_paiement_jours FROM fournisseurs WHERE id = fa.fournisseur_id), 30)
+                   WHERE fa.id=%s AND fa.date_echeance IS NULL""", (fa_id,))
         
         # Create fa_lignes with frozen prices (immutable history)
         for l in lignes:
@@ -310,23 +329,90 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         
         return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": f"Facture Ventes {numero} créée from OF {data.of_id}"}
     
+    # ── DIRECT PURCHASE INVOICE (no BC, no OF) — tools / services / expenses ──
     else:
-        raise HTTPException(400, "Either bc_id or of_id must be provided")
+        if not (data.fournisseur or data.fournisseur_id):
+            raise HTTPException(400, "Fournisseur requis pour une facture directe")
+
+        f_name = data.fournisseur
+        if data.fournisseur_id and not f_name:
+            frow = q(db, "SELECT nom FROM fournisseurs WHERE id=%s", (data.fournisseur_id,), fetch_one=True)
+            f_name = frow.get("nom") if frow else None
+
+        lignes_in = data.lignes or []
+        try:
+            ht = sum(float(l.quantite or 0) * float(l.prix_unitaire or 0) for l in lignes_in)
+        except (ValueError, TypeError):
+            ht = 0
+        tva = round(ht * TVA_RATE / 100, 3)
+        ttc = round(ht + tva, 3)
+
+        fa_row = q(db, """
+            INSERT INTO factures_achat
+              (numero, fournisseur_id, fournisseur, categorie, date_facture,
+               montant_ht, tva, montant_ttc, cost_locked_at, cost_locked_by, notes)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
+        """, (tmp, data.fournisseur_id, f_name, (data.categorie or "AUTRE"), data.date_facture,
+              ht, tva, ttc, datetime.now(), user.get("id"), data.notes), fetch_one=True)
+        fa_id = fa_row["id"] if fa_row else None
+        if not fa_id:
+            raise ValueError("Failed to create FA record")
+
+        numero = finalize_number(db, "factures_achat", "numero", fa_id, "FA", year)
+
+        for l in lignes_in:
+            try:
+                amount = float(l.quantite or 0) * float(l.prix_unitaire or 0)
+                exe(db, """
+                    INSERT INTO fa_lignes
+                    (fa_id, bc_ligne_id, description, quantite, unite, prix_unitaire_snapshot, montant)
+                    VALUES (%s, NULL, %s, %s, %s, %s, %s)
+                """, (fa_id, l.description, l.quantite, l.unite or "pcs", l.prix_unitaire, amount))
+            except (ValueError, TypeError):
+                pass
+
+        log_activity(db, "CREATE", "FA", fa_id, numero,
+                     user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                     new_value={"direct": True, "categorie": data.categorie or "AUTRE", "montant_ttc": ttc},
+                     changes_summary=f"FA directe {numero} — {data.categorie or 'AUTRE'} — TTC {ttc} TND")
+
+        return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": "Facture directe créée"}
 
 
 @router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
 @log_status_transition(entity_type="FA")
-def payer_fa(fa_id: int, db=Depends(get_db), request: Request = None):
-    exe(db, "UPDATE factures_achat SET statut='PAYEE' WHERE id=%s", (fa_id,))
-    return {"message": "Facture payée"}
+def payer_fa(fa_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    """Pay what is left on the invoice in one go (default: virement). Recorded as a
+    supplier payment so cash flow, balances and statements see it."""
+    from routes.achats_finance import create_paiement, PaiementIn, PFLigne, PFAffect
+    data = data or {}
+    fa = q(db, "SELECT id, fournisseur_id, montant_ttc, montant_paye, statut FROM factures_achat WHERE id=%s",
+           (fa_id,), fetch_one=True)
+    if not fa:
+        raise HTTPException(404, "Facture introuvable")
+    reste = round(float(fa["montant_ttc"] or 0) - float(fa.get("montant_paye") or 0), 3)
+    if reste <= 0.0005:
+        return {"message": "Facture déjà soldée"}
+    if not fa.get("fournisseur_id"):
+        exe(db, """UPDATE factures_achat SET statut='PAYEE', date_paiement=CURRENT_DATE, updated_at=CURRENT_TIMESTAMP
+                   WHERE id=%s""", (fa_id,))
+        return {"message": "Facture payée"}
+    p = create_paiement(PaiementIn(
+        fournisseur_id=fa["fournisseur_id"], auto=False, confirmer_especes=bool(data.get("confirmer_especes")),
+        lignes=[PFLigne(methode=(data.get("methode") or "VIREMENT").upper(), montant=reste,
+                        reference=data.get("reference"), date_echeance=data.get("date_echeance"))],
+        affectations=[PFAffect(fa_id=fa_id, montant=reste)]), request, user, db)
+    return {"message": f"Facture payée — règlement {p['numero']}", "paiement": p}
 
 
 @router.get("/{fa_id}/pdf")
 def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     fa = q(db, """
-        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero, bc.fournisseur
+        SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
+               COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
         FROM factures_achat fa
-        JOIN bons_commande bc ON fa.bc_id = bc.id
+        LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
         WHERE fa.id = %s
     """, (fa_id,), fetch_one=True)
     if not fa:
@@ -353,6 +439,14 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
     now = datetime.now().strftime("%d / %m / %Y")
+    # date_facture is a str after serialize() — handle both str and date objects
+    _df = fa.get("date_facture")
+    if hasattr(_df, "strftime"):
+        date_str = _df.strftime("%d/%m/%Y")
+    elif _df:
+        date_str = str(_df)[:10]
+    else:
+        date_str = now
 
     # Header
     c.setFillColor(LIGHT); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
@@ -366,17 +460,18 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 26); c.drawRightString(W-15*2.835, H-20*2.835, "FACTURE ACHAT")
     c.setFillColor(RED);   c.setFont("Helvetica-Bold", 13); c.drawRightString(W-15*2.835, H-27*2.835, fa["fa_numero"])
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 8)
-    c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {fa['date_facture'].strftime('%d/%m/%Y') if fa.get('date_facture') else now}")
+    c.drawRightString(W-15*2.835, H-33*2.835, f"Date: {date_str}")
 
     y = H - 63*mm
     c.setFillColor(LIGHT); c.rect(0, y, W, 18*mm, fill=1, stroke=0)
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)
     c.line(0, y, W, y); c.line(0, y+18*mm, W, y+18*mm)
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawString(15*mm, y+14*mm, "FOURNISSEUR")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawString(15*mm, y+8*mm, str(fa.get("fournisseur", "—"))[:40])
-    c.setFillColor(GRAY); c.setFont("Helvetica", 8);       c.drawString(15*mm, y+3*mm, f"BC réf: {fa.get('bc_numero', '—')}")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawString(15*mm, y+8*mm, str(fa.get("fournisseur") or "—")[:40])
+    _ref = f"BC réf: {fa['bc_numero']}" if fa.get("bc_numero") else f"Facture directe · {fa.get('categorie') or 'AUTRE'}"
+    c.setFillColor(GRAY); c.setFont("Helvetica", 8);       c.drawString(15*mm, y+3*mm, _ref)
     c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawRightString(W-15*mm, y+14*mm, "MONTANT TTC")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, f"{fa.get('montant_ttc', 0):.2f} TND")
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold", 11); c.drawRightString(W-15*mm, y+8*mm, f"{float(fa.get('montant_ttc') or 0):.2f} TND")
 
     # Footer
     c.setFillColor(GRAY); c.setFont("Helvetica", 7)
@@ -386,3 +481,49 @@ def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=FA_{fa['fa_numero']}.pdf"})
+
+
+# ── FA attachments (scanned supplier invoice) ─────────────────────────────
+_FA_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp",
+                     "application/pdf", "image/tiff"}
+_FA_MAX_FILE = 5 * 1024 * 1024
+
+
+@router.post("/{fa_id}/files", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
+    if not q(db, "SELECT id FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True):
+        raise HTTPException(404, "FA introuvable")
+    if data.content_type not in _FA_ALLOWED_TYPES:
+        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
+    try:
+        raw_size = len(base64.b64decode(data.file_data))
+    except Exception:
+        raise HTTPException(400, "Données base64 invalides")
+    if raw_size > _FA_MAX_FILE:
+        raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
+    file_id = exe(db, """
+        INSERT INTO fa_files (fa_id, filename, content_type, file_data, file_size)
+        VALUES (%s,%s,%s,%s,%s)
+    """, (fa_id, data.filename, data.content_type, data.file_data, raw_size))
+    return {"id": file_id, "message": "Fichier ajouté"}
+
+
+@router.get("/{fa_id}/files", dependencies=[Depends(require_any_role)])
+def list_fa_files(fa_id: int, db=Depends(get_db)):
+    return serialize(q(db, """
+        SELECT id, filename, content_type, file_size, uploaded_at
+        FROM fa_files WHERE fa_id=%s ORDER BY uploaded_at DESC
+    """, (fa_id,)))
+
+
+@router.get("/{fa_id}/files/{file_id}")
+def download_fa_file(fa_id: int, file_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    row = q(db, "SELECT * FROM fa_files WHERE id=%s AND fa_id=%s", (file_id, fa_id), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Fichier introuvable")
+    try:
+        raw = base64.b64decode(row["file_data"])
+    except Exception:
+        raise HTTPException(500, "Fichier corrompu")
+    return Response(content=raw, media_type=row["content_type"],
+                    headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})

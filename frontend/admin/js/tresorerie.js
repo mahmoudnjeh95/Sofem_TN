@@ -462,10 +462,14 @@ async function loadTresorerieList(queryString = '') {
       const canSubmit = l.statut && ['RECU', 'A_SOUMETTRE'].includes(l.statut);
       const canRevert = l.statut && ['SOUMIS', 'ENCAISSE'].includes(l.statut);
       const dueDate = calculateDueDate(l.date_recu, joursAvant);
-      // Show destination_name if SUPPLIER, otherwise show client_name or fournisseur_name
-      const expediteur = l.destination_type === 'SUPPLIER' && l.destination_name 
-        ? l.destination_name 
-        : (l.fournisseur_name || l.client_name || '—');
+      // Expéditeur/tireur: a SUPPLIER bill shows the supplier; a client bill (the
+      // échéancier case) shows the client. The backend COALESCEs missing names to
+      // 'Inconnu', so treat that as empty before falling back.
+      const _clean = (v) => (v && v !== 'Inconnu') ? v : '';
+      const _cli = _clean(l.client_name), _four = _clean(l.fournisseur_name);
+      const expediteur = (l.destination_type === 'SUPPLIER')
+        ? (l.destination_name || _four || _cli || '—')
+        : (_cli || _four || l.destination_name || '—');
       rows.push(`
         <tr>
           <td style="padding: 8px;">📜 Lettre</td>
@@ -564,6 +568,7 @@ function updateTresorerieFormType() {
 
   if (!letterBlock || !destinationType || !destinationName) return;
 
+  const faWrap = $('tres-fa-wrap');
   if (type === 'LETTRE') {
     letterBlock.style.display = 'flex';
     destinationType.disabled = false;
@@ -572,12 +577,45 @@ function updateTresorerieFormType() {
     if (destinationType.value === 'BANK') {
       destinationName.value = '';
     }
+    const isSupplier = destinationType.value === 'SUPPLIER';
+    if (faWrap) faWrap.style.display = isSupplier ? '' : 'none';
+    if (isSupplier) _tresLoadFAs();
+    else if ($('tres-fa')) $('tres-fa').value = '';
   } else {
     letterBlock.style.display = 'none';
     destinationName.value = '';
     destinationName.required = false;
     destinationName.disabled = true;
+    if (faWrap) faWrap.style.display = 'none';
+    if ($('tres-fa')) $('tres-fa').value = '';
   }
+}
+
+// Populate the "linked FA" selector with supplier purchase invoices
+let _tresFAsLoaded = false;
+async function _tresLoadFAs(force) {
+  const sel = $('tres-fa'); if (!sel) return;
+  if (_tresFAsLoaded && !force) return;
+  try {
+    const fas = await api('/api/achats/fa') || [];
+    sel.innerHTML = '<option value="">— Aucune —</option>' +
+      fas.map(fa => {
+        const ttc = (fa.montant_ttc != null ? fa.montant_ttc : (fa.montant_ht || 0));
+        const paid = fa.statut === 'PAYEE' ? ' · payée' : '';
+        return `<option value="${fa.id}" data-four="${(fa.fournisseur || '').replace(/"/g, '&quot;')}" data-ttc="${ttc}">${fa.fa_numero} — ${fa.fournisseur || '?'} (${ttc} TND)${paid}</option>`;
+      }).join('');
+    _tresFAsLoaded = true;
+  } catch (e) { /* leave the default option */ }
+}
+
+// When an FA is chosen, prefill supplier name + amount from it
+function onTresFaChange() {
+  const sel = $('tres-fa'); if (!sel || !sel.value) return;
+  const opt = sel.options[sel.selectedIndex];
+  const four = opt?.getAttribute('data-four');
+  const ttc = opt?.getAttribute('data-ttc');
+  if (four && $('tres-letter-destination-name')) $('tres-letter-destination-name').value = four;
+  if (ttc && $('tres-montant') && !parseFloat($('tres-montant').value)) $('tres-montant').value = ttc;
 }
 
 function updateTresorerieLetterDestination() {
@@ -652,6 +690,8 @@ async function saveTresorerieItem() {
     if (type === 'LETTRE') {
       payload.destination_type = destinationType;
       payload.destination_name = destinationType === 'SUPPLIER' ? destinationName : null;
+      const faId = destinationType === 'SUPPLIER' && $('tres-fa') ? $('tres-fa').value : '';
+      if (faId) payload.fa_id = parseInt(faId);
     }
 
     const res = await api(endpoint, 'POST', payload);
@@ -680,6 +720,7 @@ async function saveTresorerieItem() {
     onTresClientChange();
     if ($('tres-letter-destination-name')) $('tres-letter-destination-name').value = '';
     if ($('tres-letter-destination-type')) $('tres-letter-destination-type').value = 'BANK';
+    if ($('tres-fa')) $('tres-fa').value = '';
     updateTresorerieFormType();
     
     loadTresorerieList();

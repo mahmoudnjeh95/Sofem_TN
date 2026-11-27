@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
-from database import get_db, q, exe, serialize, temp_numero, finalize_number
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
 import logging
 import re
@@ -44,28 +44,93 @@ def _recompute_facture_paid(db, facture_id):
     try:
         row = q(db, """
             SELECT
+              -- chèques directly linked: count only once received / deposited / cashed
               COALESCE((SELECT SUM(montant) FROM cheques
-                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0)
+                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
             + COALESCE((SELECT SUM(montant) FROM lettres_change
-                        WHERE facture_id=%s AND statut NOT IN ('REFUSE','ANNULE')), 0) AS paid
-        """, (facture_id, facture_id), fetch_one=True)
-        paid = float((row or {}).get('paid') or 0)
+                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
+              -- espèces are immediate cash
+            + COALESCE((SELECT SUM(montant) FROM encaissements_especes
+                        WHERE facture_id=%s), 0)
+              -- unified payment allocations: count when confirmed (not EN_ATTENTE) or rapproché
+            + COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
+                        JOIN encaissements e ON e.id = a.encaissement_id
+                        WHERE a.facture_id=%s
+                          AND e.statut NOT IN ('REFUSE','ANNULE')
+                          AND (e.statut <> 'EN_ATTENTE' OR e.rapproche = TRUE)), 0) AS paid
+        """, (facture_id, facture_id, facture_id, facture_id), fetch_one=True)
+        cash = float((row or {}).get('paid') or 0)
+        # Non-cash settlements: credit notes allocated, withholding made by the
+        # customer (expected or certificate received), write-offs. montant_paye is
+        # the total settled, so every "reste = TTC - payé" reader stays right.
+        other = q(db, """
+            SELECT
+              COALESCE((SELECT SUM(aa.montant) FROM avoir_affectations aa
+                        JOIN avoirs av ON av.id = aa.avoir_id
+                        WHERE aa.facture_id=%s AND av.statut = 'VALIDE'), 0) AS avoir,
+              COALESCE((SELECT SUM(montant) FROM retenues_clients
+                        WHERE facture_id=%s AND statut <> 'ANNULE'), 0) AS retenue,
+              COALESCE((SELECT SUM(montant) FROM abandons_creances
+                        WHERE facture_id=%s AND statut = 'VALIDE'), 0) AS abandon
+        """, (facture_id, facture_id, facture_id), fetch_one=True) or {}
+        avoir = float(other.get('avoir') or 0)
+        retenue = float(other.get('retenue') or 0)
+        abandon = float(other.get('abandon') or 0)
+        paid = round(cash + avoir + retenue + abandon, 3)
         fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
         if not fac:
             return
         ttc = float(fac.get('montant_ttc') or 0)
         statut = fac.get('statut')
-        if statut != 'ANNULEE':
+        if statut == 'BROUILLON' and cash <= 0.001:
+            pass  # a draft is not issued yet: an expected withholding doesn't settle it
+        elif statut != 'ANNULEE':
             if ttc > 0 and paid >= ttc - 0.001:
                 statut = 'PAYEE'
             elif paid > 0.001:
                 statut = 'PARTIELLE'
             elif statut in ('PAYEE', 'PARTIELLE'):
                 statut = 'ENVOYEE'  # payment removed → revert from a paid state
-        exe(db, "UPDATE factures SET montant_paye=%s, statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
-            (paid, statut, facture_id))
+        exe(db, """UPDATE factures SET montant_paye=%s, statut=%s, montant_avoir=%s, montant_retenue=%s,
+                          montant_abandon=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+            (paid, statut, avoir, retenue, abandon, facture_id))
     except Exception as e:
         logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
+
+
+def _audit_tresorerie(db, user, action, numero, summary):
+    """ISO 9001 audit trail for a treasury movement (chèque / lettre / espèces)."""
+    try:
+        log_activity(db, action=action, entity_type="TRESORERIE", entity_numero=numero,
+                     user_id=(user or {}).get("id"),
+                     user_nom=f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip(),
+                     user_role=(user or {}).get("role"), changes_summary=summary)
+    except Exception:
+        pass
+
+
+def _sync_encaissement_status(db, encaissement_id, instrument_statut):
+    """When a mirrored chèque/lettre changes status in Trésorerie, propagate it
+    to its unified payment so the allocation counts (RECU/ENCAISSE) or drops
+    (REFUSE/ANNULE), then recompute the invoices it clears."""
+    if not encaissement_id:
+        return
+    # Map the instrument's banking lifecycle to whether the payment counts:
+    #   A_SOUMETTRE (held, not deposited) → EN_ATTENTE (does not count)
+    #   RECU / SOUMIS / ENCAISSE          → confirmed (counts)
+    #   REFUSE / ANNULE                   → drops
+    enc_statut = {
+        "REFUSE": "REFUSE", "ANNULE": "ANNULE", "ENCAISSE": "ENCAISSE",
+        "RECU": "RECU", "SOUMIS": "RECU", "A_SOUMETTRE": "EN_ATTENTE",
+    }.get((instrument_statut or "").upper(), "EN_ATTENTE")
+    try:
+        exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (enc_statut, encaissement_id))
+        for r in (q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s",
+                    (encaissement_id,)) or []):
+            _recompute_facture_paid(db, r["facture_id"])
+    except Exception as e:
+        logger.warning(f"_sync_encaissement_status({encaissement_id}) failed: {e}")
 
 
 # ── CHEQUES ────────────────────────────────────────────────────
@@ -154,6 +219,7 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         """, (numero, banque, montant, devise, client_id or None, facture_id or None, account_number, date_recu, notes, statut), fetch_one=True)
 
         _recompute_facture_paid(db, facture_id or None)
+        _audit_tresorerie(db, user, "CHEQUE_CREATE", numero, f"Chèque {numero} reçu — {montant} {devise}")
         logger.info(f"Cheque {numero} created by {user.get('email')} with status {statut}")
         return serialize(cheque)
     except Exception as e:
@@ -179,6 +245,8 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
         cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
         _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
+        _sync_encaissement_status(db, (cheque or {}).get('encaissement_id'), statut)
+        _audit_tresorerie(db, user, "CHEQUE_STATUT", (cheque or {}).get('numero'), f"Chèque → {statut}")
         logger.info(f"Cheque {cheque_id} updated to {statut}")
 
         # Send email notification on key status transitions
@@ -192,14 +260,91 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_cheque(cheque_id: int, db=Depends(get_db)):
+def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
     if not cheque:
         raise HTTPException(404, "Chèque introuvable")
     exe(db, "DELETE FROM cheques WHERE id=%s", (cheque_id,))
     _recompute_facture_paid(db, cheque.get('facture_id'))
+    _audit_tresorerie(db, user, "CHEQUE_DELETE", cheque.get('numero'),
+                      f"Chèque {cheque.get('numero')} supprimé" + (f" — motif: {reason}" if reason else ""))
     logger.info(f"Cheque {cheque_id} deleted")
     return {"ok": True, "message": "Chèque supprimé"}
+
+
+# ── ESPÈCES (cash receipts) ────────────────────────────────────
+
+@router.get("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def list_especes(client_id: Optional[int] = None, facture_id: Optional[int] = None, db=Depends(get_db)):
+    """List cash receipts, with the client name and linked invoice number."""
+    query = """
+        SELECT e.*, c.nom AS client_nom, f.numero AS facture_numero
+        FROM encaissements_especes e
+        LEFT JOIN clients c ON c.id = e.client_id
+        LEFT JOIN factures f ON f.id = e.facture_id
+        WHERE 1=1
+    """
+    params = []
+    if client_id:
+        query += " AND e.client_id=%s"; params.append(client_id)
+    if facture_id:
+        query += " AND e.facture_id=%s"; params.append(facture_id)
+    query += " ORDER BY e.date_recu DESC, e.id DESC"
+    rows = serialize(q(db, query, params))
+    if rows is None:
+        return []
+    return rows if isinstance(rows, list) else [rows]
+
+
+@router.post("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record a cash payment. If linked to an invoice, recompute that invoice's paid amount/status."""
+    try:
+        montant = float(data.get('montant', 0))
+    except (TypeError, ValueError):
+        montant = 0
+    if montant <= 0:
+        raise HTTPException(400, "Montant invalide")
+    facture_id = data.get('facture_id') or None
+    client_id = data.get('client_id') or None
+    date_recu = data.get('date_recu') or datetime.now().date().isoformat()
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_recu, "L'encaissement espèces")
+    devise = data.get('devise', 'TND')
+    notes = data.get('notes', '')
+
+    # If linked to an invoice, default the client from it
+    if facture_id and not client_id:
+        f = q(db, "SELECT client_id FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+        client_id = (f or {}).get('client_id')
+
+    # Self-contained numbering ESP-YYYY-NNN (does not depend on temp_numero)
+    year = datetime.now().year
+    nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
+                    FROM encaissements_especes WHERE numero LIKE %s""", (f"ESP-{year}-%",), fetch_one=True)
+    numero = f"ESP-{year}-{int((nrow or {}).get('n') or 1):03d}"
+
+    row = q(db, """
+        INSERT INTO encaissements_especes (numero, montant, devise, client_id, facture_id, date_recu, notes, created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+    """, (numero, montant, devise, client_id, facture_id, date_recu, notes, user.get('id')), fetch_one=True)
+    _recompute_facture_paid(db, facture_id)
+    _audit_tresorerie(db, user, "ESPECES_CREATE", numero, f"Encaissement espèces {numero} — {montant} {devise}")
+    logger.info(f"Espèces {numero} ({montant} {devise}) recorded by {user.get('email')}")
+    return serialize(row)
+
+
+@router.delete("/especes/{espece_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def delete_espece(espece_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
+    e = q(db, "SELECT numero, facture_id FROM encaissements_especes WHERE id=%s", (espece_id,), fetch_one=True)
+    if not e:
+        raise HTTPException(404, "Encaissement introuvable")
+    exe(db, "DELETE FROM encaissements_especes WHERE id=%s", (espece_id,))
+    _recompute_facture_paid(db, e.get('facture_id'))
+    _audit_tresorerie(db, user, "ESPECES_DELETE", e.get('numero'),
+                      f"Espèces {e.get('numero')} supprimé" + (f" — motif: {reason}" if reason else ""))
+    logger.info(f"Espèces {espece_id} deleted")
+    return {"ok": True, "message": "Encaissement supprimé"}
 
 
 # ── LETTRES DE CHANGE ──────────────────────────────────────────
@@ -275,10 +420,20 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         fournisseur_id = data.get('fournisseur_id')
         client_id = data.get('client_id')
         facture_id = data.get('facture_id')
+        fa_id = data.get('fa_id') or None  # linked supplier purchase invoice
         destination_type = (data.get('destination_type') or 'BANK').upper()
         destination_name = data.get('destination_name') or None
         date_recu = data.get('date_recu')
         notes = data.get('notes', '')
+
+        # When linked to a purchase invoice, inherit its supplier so cash-flow nets correctly
+        if fa_id:
+            fa = q(db, "SELECT fournisseur_id, fournisseur FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True)
+            if fa:
+                fournisseur_id = fournisseur_id or fa.get('fournisseur_id')
+                if not destination_name:
+                    destination_name = fa.get('fournisseur')
+                destination_type = 'SUPPLIER'
         statut = data.get('statut', 'RECU')  # Auto-calculated status or default to RECU
         
         if not numero or montant <= 0 or not date_recu:
@@ -293,12 +448,13 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
             raise HTTPException(400, "destination_name requis quand destination_type = SUPPLIER")
         
         lettre = q(db, """
-            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, facture_id, destination_type, destination_name, date_recu, notes, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO lettres_change (numero, order_numero, montant, devise, banque, fournisseur_id, client_id, facture_id, fa_id, destination_type, destination_name, date_recu, notes, statut)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
-        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
+        """, (numero, order_numero, montant, devise, banque, fournisseur_id or None, client_id or None, facture_id or None, fa_id, destination_type, destination_name, date_recu, notes, statut), fetch_one=True)
 
         _recompute_facture_paid(db, facture_id or None)
+        _audit_tresorerie(db, user, "LETTRE_CREATE", numero, f"Lettre de change {numero} — {montant} {devise}")
         logger.info(f"Lettre de change {numero} created by {user.get('email')} with status {statut}")
         return serialize(lettre)
     except Exception as e:
@@ -353,7 +509,22 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         
         lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
         _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
+        _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
+        _audit_tresorerie(db, user, "LETTRE_STATUT", (lettre or {}).get('numero'), f"Lettre → {data.get('statut')}")
         logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
+
+        # When a supplier traite linked to an FA is honored, settle that FA too
+        # (keeps cash-flow SORTIES and EN ATTENTE consistent; cash-flow nets the traite out)
+        if (lettre or {}).get('fa_id') and (data.get('statut') or '').upper() in ('ENCAISSE', 'PAYEE'):
+            try:
+                exe(db, """UPDATE factures_achat
+                           SET statut='PAYEE',
+                               date_paiement=COALESCE(date_paiement, %s, CURRENT_DATE),
+                               updated_at=CURRENT_TIMESTAMP
+                           WHERE id=%s AND statut <> 'PAYEE'""",
+                    (lettre.get('date_encaisse'), lettre.get('fa_id')))
+            except Exception as e:
+                logger.warning(f"Failed to settle FA {lettre.get('fa_id')} from lettre {lettre_id}: {e}")
 
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):
             _send_tresorerie_notif(db, 'LETTRE', lettre, data.get('statut'), user)
@@ -365,12 +536,14 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_lettre(lettre_id: int, db=Depends(get_db)):
+def delete_lettre(lettre_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
     if not lettre:
         raise HTTPException(404, "Lettre de change introuvable")
     exe(db, "DELETE FROM lettres_change WHERE id=%s", (lettre_id,))
     _recompute_facture_paid(db, lettre.get('facture_id'))
+    _audit_tresorerie(db, user, "LETTRE_DELETE", lettre.get('numero'),
+                      f"Lettre {lettre.get('numero')} supprimée" + (f" — motif: {reason}" if reason else ""))
     logger.info(f"Lettre {lettre_id} deleted")
     return {"ok": True, "message": "Lettre supprimée"}
 
@@ -525,10 +698,10 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
         # Generate batch number
         tmp = temp_numero("BATCH", db)
         batch = q(db, """
-            INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut)
-            VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE')
+            INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut, compte_id)
+            VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE', %s)
             RETURNING id
-        """, (tmp, date_soumis, montant_total, devise, notes, user.get('id')), fetch_one=True)
+        """, (tmp, date_soumis, montant_total, devise, notes, user.get('id'), data.get('compte_id') or None), fetch_one=True)
         
         batch_id = batch['id']
         

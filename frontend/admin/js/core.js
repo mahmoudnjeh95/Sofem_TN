@@ -245,30 +245,32 @@ const RBAC_CONFIG = {
     label: 'Responsable',
     pages: ['all_except_user_settings']  // All except user management
   },
+  // NOTE: page keys below MUST match the `data-p` attributes in index.html.
+  // 'analytics-*' is a wildcard handled by isPageVisibleForRole().
   CHEF_ATELIER: {
     label: 'Chef Atelier',
-    pages: ['dashboard', 'of', 'monitoring', 'bl', 'stock', 'cancel', 'maintenance', 'planification']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'planning', 'machines', 'maintenance', 'bl', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'charges']
   },
   WAREHOUSE_MANAGER: {
     label: 'Chef Magasin',
-    pages: ['dashboard', 'stock', 'inventory', 'achats', 'bl', 'materiel']
+    pages: ['dashboard', 'inventory', 'warehouses', 'atp', 'mrp', 'materials', 'products', 'variants', 'da', 'bc', 'br', 'fa', 'fournisseurs', 'bl', 'demandes-prix', 'charges']
   },
   QUALITY_MANAGER: {
     label: 'Chef Qualité',
-    pages: ['dashboard', 'qualite', 'nc', 'analytics', 'bl']
+    pages: ['dashboard', 'qualite', 'nc', 'bl', 'reports', 'analytics-*']
   },
   FINANCE: {
     label: 'Finance',
-    pages: ['dashboard', 'facture', 'tresorerie', 'analytics', 'settings']
+    pages: ['dashboard', 'devis', 'commandes-client', 'factures', 'creances', 'tva', 'tresorerie', 'comptes-tresorerie', 'charges', 'paie', 'cloture', 'fa', 'reglements-fournisseurs', 'clients', 'reports', 'analytics-*', 'approvals', 'pricing', 'settings']
   },
   OPERATOR: {
     label: 'Opérateur',
-    pages: ['dashboard', 'operator_dashboard']
+    pages: ['dashboard', 'operator-dashboard']
   }
   ,
   SUPERVISOR: {
     label: 'Superviseur',
-    pages: ['dashboard', 'of', 'monitoring', 'bl', 'stock', 'qualite']
+    pages: ['dashboard', 'calendar', 'monitor', 'orders', 'bl', 'inventory', 'materials', 'qualite', 'nc', 'approvals', 'charges']
   }
 };
 
@@ -283,7 +285,10 @@ function isPageVisibleForRole(page, userRole) {
   const roleConfig = RBAC_CONFIG[userRole];
   if (roleConfig.pages.includes('all')) return true;
   if (roleConfig.pages.includes('all_except_user_settings') && page !== 'users') return true;
-  return roleConfig.pages.includes(page);
+  // Exact match, or wildcard like 'analytics-*' matching 'analytics-business'
+  return roleConfig.pages.some(p =>
+    p === page || (p.endsWith('*') && page.startsWith(p.slice(0, -1)))
+  );
 }
 
 /**
@@ -387,6 +392,12 @@ window.addEventListener('DOMContentLoaded', () => {
     navigate(restore);
   } else {
     navigate('dashboard');
+  }
+
+  // Live pending-approvals badge (refreshed on load + every 60s)
+  if (typeof refreshApprovalBadge === 'function') {
+    refreshApprovalBadge();
+    setInterval(refreshApprovalBadge, 60000);
   }
 });
 

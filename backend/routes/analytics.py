@@ -72,33 +72,56 @@ def analytics_production(db=Depends(get_db)):
         GROUP BY atelier ORDER BY n DESC
     """)
 
-    # Price evolution per product (from invoice snapshots)
+    # Price evolution per product — all catalogue products, enriched with OF/snapshot history
     try:
         price_history = q(db, """
             SELECT
-                ois.produit_nom   AS nom,
-                ois.produit_code  AS code,
-                COUNT(*)          AS nb_ofs,
-                ROUND(MIN(ois.produit_prix_unitaire)::numeric, 3) AS prix_min,
-                ROUND(AVG(ois.produit_prix_unitaire)::numeric, 3) AS prix_moyen,
-                ROUND(MAX(ois.produit_prix_unitaire)::numeric, 3) AS prix_max,
-                (
-                    SELECT ois2.produit_prix_unitaire
-                    FROM of_invoice_snapshot ois2
-                    JOIN ordres_fabrication o2 ON o2.id = ois2.of_id
-                    WHERE ois2.produit_nom = ois.produit_nom
-                    ORDER BY o2.created_at DESC LIMIT 1
-                ) AS dernier_prix
-            FROM of_invoice_snapshot ois
-            JOIN ordres_fabrication o ON o.id = ois.of_id
-            WHERE ois.produit_prix_unitaire > 0
-              AND ois.produit_nom IS NOT NULL
-            GROUP BY ois.produit_nom, ois.produit_code
-            ORDER BY nb_ofs DESC
-            LIMIT 15
+                p.nom                                                  AS nom,
+                p.code                                                 AS code,
+                COUNT(ois.of_id)                                       AS nb_ofs,
+                ROUND(MIN(ois.produit_prix_unitaire)::numeric, 3)      AS prix_min,
+                ROUND(AVG(ois.produit_prix_unitaire)::numeric, 3)      AS prix_moyen,
+                ROUND(MAX(ois.produit_prix_unitaire)::numeric, 3)      AS prix_max,
+                COALESCE(
+                    (SELECT ois2.produit_prix_unitaire
+                     FROM of_invoice_snapshot ois2
+                     JOIN ordres_fabrication o2 ON o2.id = ois2.of_id
+                     WHERE ois2.produit_nom = p.nom
+                       AND ois2.produit_prix_unitaire > 0
+                     ORDER BY o2.created_at DESC LIMIT 1),
+                    p.prix_vente_ht
+                )                                                      AS dernier_prix
+            FROM produits p
+            LEFT JOIN of_invoice_snapshot ois
+                   ON ois.produit_nom = p.nom
+                  AND ois.produit_prix_unitaire > 0
+            WHERE p.actif IS DISTINCT FROM FALSE
+            GROUP BY p.id, p.nom, p.code, p.prix_vente_ht
+            ORDER BY nb_ofs DESC, p.nom ASC
+            LIMIT 30
         """)
     except Exception:
         price_history = []
+
+    # Variant breakdown — production volume + estimated revenue per configured
+    # variant (configure-to-order snapshot on the OF).
+    try:
+        variants = q(db, """
+            SELECT p.nom AS produit_nom, p.code AS produit_code,
+                   o.variant_key,
+                   COUNT(o.id)        AS nb_ofs,
+                   SUM(o.quantite)    AS qte_totale,
+                   ROUND(AVG(o.variant_price_delta)::numeric, 3)            AS delta_moyen,
+                   ROUND(SUM(o.quantite * o.produit_prix_snapshot)::numeric, 3) AS ca_estime
+            FROM ordres_fabrication o
+            JOIN produits p ON p.id = o.produit_id
+            WHERE o.variant_key IS NOT NULL AND o.variant_key <> ''
+            GROUP BY p.id, p.nom, p.code, o.variant_key
+            ORDER BY nb_ofs DESC, qte_totale DESC
+            LIMIT 50
+        """)
+    except Exception:
+        variants = []
 
     return serialize({
         "par_mois": par_mois,
@@ -107,6 +130,7 @@ def analytics_production(db=Depends(get_db)):
         "couts_produits": couts,
         "ateliers": ateliers,
         "price_history": price_history or [],
+        "variants": variants or [],
     })
 
 
@@ -925,90 +949,120 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
     except Exception:
         days = 90
 
-    # BCs not yet received = future outflows
-    bc_outflows = []
+    # ── Actual inflows: client payments received in the period ──
+    # Unified encaissements (virement/chèque/espèces/traite), counted only when
+    # not still pending/bounced, + facture-level cash receipts.
+    entrees_rows = []
     try:
-        rows = q(db, f"""
-            SELECT
-                COALESCE(date_livraison_prevue, (created_at + INTERVAL '{days} days')::date)::date AS due_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur,
-                'BC' AS doc_type
-            FROM bons_commande
-            WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')
-            GROUP BY 1, fournisseur
-            ORDER BY due_date ASC
-            LIMIT 90
-        """)
-        bc_outflows = rows if rows else []
+        entrees_rows += q(db, f"""
+            SELECT DATE(date_paiement) AS d, SUM(COALESCE(montant,0)) AS m, COUNT(*) AS n
+            FROM encaissements
+            WHERE statut NOT IN ('EN_ATTENTE','REFUSE','ANNULE')
+              AND date_paiement >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(date_paiement)
+        """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow bc_outflows: {e}")
-
-    # FAs not yet paid = pending outflows
-    fa_outflows = []
+        logger.error(f"analytics_cashflow entrees (enc): {e}")
     try:
-        rows = q(db, f"""
-            SELECT
-                (created_at + INTERVAL '30 days')::date AS due_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur,
-                'FA' AS doc_type
-            FROM factures_achat
-            WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')
-              AND created_at >= NOW() - INTERVAL '{days} days'
-            GROUP BY 1, fournisseur
-            ORDER BY due_date ASC
-        """)
-        fa_outflows = rows if rows else []
+        entrees_rows += q(db, f"""
+            SELECT DATE(date_recu) AS d, SUM(COALESCE(montant,0)) AS m, COUNT(*) AS n
+            FROM encaissements_especes
+            WHERE date_recu >= NOW() - INTERVAL '{days} days'
+            GROUP BY DATE(date_recu)
+        """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow fa_outflows: {e}")
+        logger.error(f"analytics_cashflow entrees (especes): {e}")
 
-    # FAs paid = inflows
-    inflows = []
+    # ── Actual outflows (décaissements) in the period ──
+    sorties_rows = []
+    # (a) Supplier invoices actually paid (statut PAYEE, by real payment date)
     try:
-        rows = q(db, f"""
-            SELECT
-                DATE(updated_at) AS paid_date,
-                SUM(COALESCE(montant_ttc, 0)) AS montant,
-                COUNT(*) AS nb_docs,
-                fournisseur
-            FROM factures_achat
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(date_paiement, DATE(updated_at), date_facture) AS d,
+                   SUM(COALESCE(montant_ttc,0)) AS m, COUNT(*) AS n,
+                   COALESCE(fournisseur,'') AS tiers, 'FA' AS src
+            FROM factures_achat fa
             WHERE statut = 'PAYEE'
-              AND updated_at >= NOW() - INTERVAL '{days} days'
-            GROUP BY DATE(updated_at), fournisseur
-            ORDER BY paid_date ASC
-        """)
-        inflows = rows if rows else []
+              AND COALESCE(date_paiement, DATE(updated_at), date_facture) >= (NOW() - INTERVAL '{days} days')::date
+              -- invoices settled through recorded supplier payments are counted by (c)
+              AND NOT EXISTS (SELECT 1 FROM paiement_fournisseur_affectations a WHERE a.fa_id = fa.id)
+              AND NOT EXISTS (SELECT 1 FROM avoir_fournisseur_affectations a WHERE a.fa_id = fa.id)
+            GROUP BY COALESCE(date_paiement, DATE(updated_at), date_facture), fournisseur
+        """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow inflows: {e}")
+        logger.error(f"analytics_cashflow sorties (fa): {e}")
+        try: db.rollback()
+        except Exception: pass
+    # (c) Supplier payments actually out: cash/transfer on the payment day, cheques and
+    #     traites when the bank debited them. Withholding (RETENUE) goes to the tax office, not here.
+    try:
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(l.date_debit, p.date_paiement) AS d, SUM(l.montant - l.montant_rejete) AS m, COUNT(*) AS n,
+                   COALESCE(f.nom, '') AS tiers, 'PF' AS src
+            FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+            LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+            WHERE p.statut = 'VALIDE' AND l.methode IN ('ESPECES','VIREMENT','CHEQUE','TRAITE')
+              AND l.statut = 'DEBITE'
+              AND COALESCE(l.date_debit, p.date_paiement) >= (NOW() - INTERVAL '{days} days')::date
+            GROUP BY COALESCE(l.date_debit, p.date_paiement), f.nom
+        """) or []
+    except Exception as e:
+        logger.error(f"analytics_cashflow sorties (paiements fournisseurs): {e}")
+    # (b) Supplier bills of exchange (traites) honored — real cash out.
+    #     A traite linked to an FA already marked PAYEE is skipped (FA counts it) → no double-count.
+    try:
+        sorties_rows += q(db, f"""
+            SELECT COALESCE(l.date_encaisse, l.date_recu) AS d,
+                   SUM(COALESCE(l.montant,0)) AS m, COUNT(*) AS n,
+                   COALESCE(f.nom, l.destination_name, '') AS tiers, 'LC' AS src
+            FROM lettres_change l
+            LEFT JOIN fournisseurs f ON f.id = l.fournisseur_id
+            WHERE (l.fournisseur_id IS NOT NULL OR l.destination_type = 'SUPPLIER' OR l.fa_id IS NOT NULL)
+              AND l.statut IN ('ENCAISSE','PAYEE')
+              AND COALESCE(l.date_encaisse, l.date_recu) >= (NOW() - INTERVAL '{days} days')::date
+              AND NOT (l.fa_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM factures_achat fa WHERE fa.id = l.fa_id AND fa.statut = 'PAYEE'))
+            GROUP BY COALESCE(l.date_encaisse, l.date_recu), COALESCE(f.nom, l.destination_name, '')
+        """) or []
+    except Exception as e:
+        logger.error(f"analytics_cashflow sorties (lc): {e}")
 
-    all_outflows = bc_outflows + fa_outflows
-    total_sorties = sum(float(r.get("montant") or 0) for r in all_outflows)
-    total_entrees = sum(float(r.get("montant") or 0) for r in inflows)
-    en_attente    = sum(float(r.get("montant") or 0) for r in fa_outflows)
+    # ── Pending outflows (commitments): open BCs + unpaid supplier invoices ──
+    pending = 0.0
+    try:
+        r = q(db, """SELECT COALESCE(SUM(montant_total),0) AS m FROM bons_commande
+                     WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')""", fetch_one=True)
+        pending += float((r or {}).get("m") or 0)
+    except Exception as e:
+        logger.error(f"analytics_cashflow pending bc: {e}")
+    try:
+        r = q(db, """SELECT COALESCE(SUM(montant_ttc - COALESCE(montant_paye,0)),0) AS m FROM factures_achat
+                     WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')""", fetch_one=True)
+        # + cheques/traites issued but not debited yet
+        r2 = q(db, """SELECT COALESCE(SUM(l.montant),0) AS m FROM paiement_fournisseur_lignes l
+                      JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+                      WHERE p.statut='VALIDE' AND l.statut='EMIS'""", fetch_one=True)
+        pending += float((r2 or {}).get("m") or 0)
+        pending += float((r or {}).get("m") or 0)
+    except Exception as e:
+        logger.error(f"analytics_cashflow pending fa: {e}")
+
+    total_entrees = sum(float(r.get("m") or 0) for r in entrees_rows)
+    total_sorties = sum(float(r.get("m") or 0) for r in sorties_rows)
+    en_attente    = round(pending, 3)
 
     flux = []
-    for r in all_outflows:
+    for r in entrees_rows:
         flux.append({
-            "date":    str(r.get("due_date") or ""),
-            "type":    "SORTIE",
-            "numero":  r.get("doc_type") or "BC",
-            "tiers":   r.get("fournisseur") or "",
-            "montant": float(r.get("montant") or 0),
-            "statut":  "À régler",
-            "mois":    str(r.get("due_date") or "")[:7],
+            "date": str(r.get("d") or ""), "type": "ENTREE", "numero": "ENC",
+            "tiers": "Encaissement client", "montant": float(r.get("m") or 0),
+            "statut": "Reçu", "mois": str(r.get("d") or "")[:7],
         })
-    for r in inflows:
+    for r in sorties_rows:
         flux.append({
-            "date":    str(r.get("paid_date") or ""),
-            "type":    "ENTREE",
-            "numero":  "FA",
-            "tiers":   r.get("fournisseur") or "",
-            "montant": float(r.get("montant") or 0),
-            "statut":  "Payée",
-            "mois":    str(r.get("paid_date") or "")[:7],
+            "date": str(r.get("d") or ""), "type": "SORTIE", "numero": r.get("src") or "FA",
+            "tiers": r.get("tiers") or "", "montant": float(r.get("m") or 0),
+            "statut": "Payée", "mois": str(r.get("d") or "")[:7],
         })
     flux.sort(key=lambda x: x["date"])
 
@@ -1196,6 +1250,27 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
                 FROM non_conformites nc WHERE nc.br_id = %s
                 ORDER BY created_at
             """, (entity_id, entity_id))
+            links = rows if rows else []
+
+        elif entity_type == "FA":
+            rows = q(db, """
+                SELECT 'BC' AS type, bc.id, bc.numero, bc.statut, bc.created_at
+                FROM bons_commande bc
+                JOIN factures_achat fa ON fa.bc_id = bc.id
+                WHERE fa.id = %s
+                UNION ALL
+                SELECT 'BR', br.id, br.numero, br.statut, br.created_at
+                FROM bons_reception br
+                JOIN bons_commande bc ON br.bc_id = bc.id
+                JOIN factures_achat fa ON fa.bc_id = bc.id
+                WHERE fa.id = %s
+                UNION ALL
+                SELECT 'LC', lc.id, COALESCE(lc.reference, 'LC-' || lc.id::text),
+                       lc.statut, lc.created_at
+                FROM lettres_change lc
+                WHERE lc.fa_id = %s
+                ORDER BY created_at
+            """, (entity_id, entity_id, entity_id))
             links = rows if rows else []
 
     except Exception as e:

@@ -37,7 +37,8 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 def list_bl(db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
-    bad_bls = q(db, """SELECT id, numero FROM bons_livraison WHERE of_id IS NULL OR of_id = 0""", ())
+    bad_bls = q(db, """SELECT id, numero FROM bons_livraison
+                       WHERE COALESCE(type_bl, 'OF') = 'OF' AND (of_id IS NULL OR of_id = 0)""", ())
     if bad_bls:
         logger.warning(f"⚠️ Found {len(bad_bls)} BLs with missing/invalid of_id: {[b['numero'] for b in bad_bls]}")
     
@@ -57,18 +58,30 @@ def list_bl(db=Depends(get_db)):
             except Exception as e:
                 logger.error(f"✗ Failed to generate BL numero for id={bl_id}: {e}")
     
+    # Two kinds of BL: delivery of an OF (legacy) and sale from stock (lines, lots).
     return serialize(q(db, """
         SELECT bl.*,
                bl.numero AS bl_numero,
-               COALESCE(o.numero, 'ERROR: OF NOT FOUND') of_numero,
-               COALESCE(o.statut, 'ERROR') of_statut,
-               COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') produit_nom,
-               o.quantite,
-               c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email
+               COALESCE(bl.type_bl, 'OF') AS type_bl,
+               CASE WHEN bl.type_bl = 'STOCK' THEN NULL
+                    ELSE COALESCE(o.numero, 'ERROR: OF NOT FOUND') END of_numero,
+               CASE WHEN bl.type_bl = 'STOCK' THEN NULL ELSE COALESCE(o.statut, 'ERROR') END of_statut,
+               CASE WHEN bl.type_bl = 'STOCK' THEN
+                      (SELECT CASE WHEN COUNT(*) = 1 THEN MAX(bll.designation)
+                                   ELSE MIN(bll.designation) || ' + ' || (COUNT(*) - 1) || ' autre(s)' END
+                       FROM bl_lignes bll WHERE bll.bl_id = bl.id)
+                    ELSE COALESCE(p.nom, 'ERROR: PRODUCT NOT FOUND') END produit_nom,
+               CASE WHEN bl.type_bl = 'STOCK' THEN
+                      (SELECT SUM(bll.quantite) FROM bl_lignes bll WHERE bll.bl_id = bl.id)
+                    ELSE COALESCE(bl.quantite, o.quantite) END AS quantite,
+               c.id client_ref_id, c.nom client_nom, c.matricule_fiscal client_mf, c.email client_email,
+               cc.numero AS commande_numero, f.numero AS facture_numero, f.statut AS facture_statut
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
-        LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
+        LEFT JOIN commandes_client cc ON cc.id = bl.commande_id
+        LEFT JOIN factures f ON f.id = bl.facture_id AND f.statut <> 'ANNULEE'
         ORDER BY bl.created_at DESC
     """))
 
@@ -80,10 +93,10 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     if not data.of_id or data.of_id <= 0:
         raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
     
-    of = q(db, "SELECT id, numero FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
+    of = q(db, "SELECT id, numero, quantite FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, f"OF with ID {data.of_id} not found")
-    
+
     existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"BL already exists for OF {of['numero']}")
@@ -92,10 +105,10 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     tmp = temp_numero("BL", db)
     logger.info(f"Creating BL for OF {of['numero']} (id={data.of_id}, destinataire={data.destinataire})")
     bl_row = q(db, """
-        INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes)
-        VALUES (%s,%s,%s,%s,%s,%s)
+        INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (tmp, data.of_id, data.date_livraison, data.destinataire, data.adresse, data.notes), fetch_one=True)
+    """, (tmp, data.of_id, of.get("quantite"), data.date_livraison, data.destinataire, data.adresse, data.notes), fetch_one=True)
     bl_id = bl_row["id"] if bl_row else None
     if not bl_id:
         raise ValueError("Failed to create BL record")
@@ -121,19 +134,82 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 @router.post("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BL")
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
+    kind = q(db, "SELECT type_bl FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
+    if kind and kind.get("type_bl") == "STOCK":
+        raise HTTPException(400, "BL de stock: utilisez « Valider la livraison » (sortie de stock par lot)")
+    bl = q(db, """
+        SELECT bl.id, bl.of_id, bl.numero,
+               COALESCE(bl.quantite, o.quantite, 0) AS target
+        FROM bons_livraison bl LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
+        WHERE bl.id=%s
+    """, (bl_id,), fetch_one=True)
+    if not bl:
+        raise HTTPException(404, "BL introuvable")
+
+    target = float(bl.get("target") or 0)
+    eps = 0.001
+    if data.quantite_livree is None:
+        # Full delivery of this BL's quantity
+        ql = target if target > 0 else None
+        statut = 'LIVRE'
+    else:
+        ql = float(data.quantite_livree)
+        if ql < 0:
+            ql = 0
+        if target > 0:
+            ql = min(ql, target)
+        # Complete only when the BL's full quantity has been delivered
+        statut = 'LIVRE' if (target > 0 and ql >= target - eps) else 'LIVRE_PARTIEL'
+
+    # Persist current BL — also freeze its own target quantity
     exe(db, """
         UPDATE bons_livraison SET
-          statut='LIVRE',
+          statut=%s,
+          quantite=COALESCE(quantite, %s),
+          quantite_livree=%s,
           date_livraison=%s,
           destinataire=%s,
           adresse=%s,
           notes=%s
         WHERE id=%s
-    """, (data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
-    return {"message": "BL marqué livré"}
+    """, (statut, (target if target > 0 else None), ql,
+          data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
+
+    # ── Split-on-partial: close this BL, auto-create a DRAFT BL for the rest ──
+    nouveau_bl = None
+    if statut == 'LIVRE_PARTIEL' and target > 0:
+        reste = target - float(ql or 0)
+        if reste > eps:
+            year = datetime.now().year
+            tmp = temp_numero("BL", db)
+            child = q(db, """
+                INSERT INTO bons_livraison
+                    (numero, of_id, quantite, parent_bl_id, date_livraison,
+                     destinataire, adresse, notes, statut)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'DRAFT')
+                RETURNING id
+            """, (tmp, bl["of_id"], reste, bl_id, data.date_livraison,
+                  data.destinataire, data.adresse, f"Reliquat de {bl['numero']}"),
+                  fetch_one=True)
+            if child and child.get("id"):
+                child_num = finalize_number(db, "bons_livraison", "numero", child["id"], "BL", year)
+                nouveau_bl = {"id": child["id"], "numero": child_num, "quantite": reste}
+                logger.info(f"BL {bl['numero']} partiel ({ql:g}/{target:g}) → reliquat BL {child_num} ({reste:g})")
+
+    if statut == 'LIVRE':
+        msg = "BL marqué livré"
+    elif nouveau_bl:
+        msg = f"Livraison partielle ({ql:g}/{target:g}) · reliquat BL {nouveau_bl['numero']} créé ({nouveau_bl['quantite']:g})"
+    else:
+        msg = f"Livraison partielle enregistrée ({ql:g}/{target:g})"
+
+    resp = {"message": msg, "statut": statut, "quantite_livree": ql}
+    if nouveau_bl:
+        resp["nouveau_bl"] = nouveau_bl
+    return resp
 
 
-def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
+def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     S_NOM  = cfg.get("societe_nom",       "SOFEM")
     S_TAG  = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
@@ -143,6 +219,19 @@ def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
 
+    # Determine quantity: for partial deliveries use quantite_livree
+    is_partiel = bl.get("statut") == "LIVRE_PARTIEL"
+    if is_partiel and bl.get("quantite_livree"):
+        qty_display = float(bl.get("quantite_livree") or 0)
+    else:
+        qty_display = float(bl.get("quantite_livree") or bl.get("quantite") or 0)
+
+    # Price data for avec_prix mode
+    prix_ht  = float(bl.get("produit_prix_unitaire") or 0)
+    tva_pct  = float(bl.get("tva_pourcentage") or cfg.get("tva_pourcentage") or 19)
+    montant_ht  = qty_display * prix_ht
+    tva_montant = montant_ht * tva_pct / 100
+    montant_ttc = montant_ht + tva_montant
 
     W, H = A4
     buf = io.BytesIO()
@@ -189,38 +278,75 @@ def _build_bl_pdf(bl: dict, cfg: dict) -> bytes:
         for i, line in enumerate(str(sub or "").split("\n")):
             c.drawString(x, y+8*mm-i*4*mm, line[:40])
 
+    qte_label = f"Qté: {qty_display:g}" + (" (partielle)" if is_partiel else "")
     icol("OF", bl.get("of_numero", "—"), f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
-    icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\nQté: {str(float(bl.get('quantite') or 0))}", 75*mm)
+    icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\n{qte_label}", 75*mm)
     icol("Destinataire", bl.get("destinataire","—"), bl.get("adresse","—"), 145*mm)
 
-    # Items table
+    # Items table — wider columns when avec_prix to fit price columns
     y_cur = y - 15*mm
     c.setFillColor(RED); c.rect(15*mm, y_cur-0.5*mm, 3*mm, 5*mm, fill=1, stroke=0)
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "DÉSIGNATION")
     y_cur -= 10*mm
-    cols = [15*mm, 100*mm, 145*mm, 175*mm]
+
+    if avec_prix:
+        cols = [15*mm, 80*mm, 115*mm, 133*mm, 153*mm, 175*mm]
+        hdrs = ["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "QTÉ", "PU HT", "TVA", "TOTAL TTC"]
+    else:
+        cols = [15*mm, 100*mm, 145*mm, 175*mm]
+        hdrs = ["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "UNITÉ", "QUANTITÉ"]
+
     c.setFillColor(DARK); c.rect(15*mm, y_cur-6*mm, W-30*mm, 8*mm, fill=1, stroke=0)
-    for i, h in enumerate(["PRODUIT / DÉSIGNATION", "RÉFÉRENCE", "UNITÉ", "QUANTITÉ"]):
+    for i, h in enumerate(hdrs):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold", 7); c.drawString(cols[i]+2*mm, y_cur-3*mm, h)
     y_cur -= 14*mm
     c.setFillColor(LIGHT); c.rect(15*mm, y_cur, W-30*mm, 8*mm, fill=1, stroke=0)
     c.setFillColor(DARK);  c.setFont("Helvetica", 8)
     try:
-        qty = float(bl.get("quantite") or 0)
         c.drawString(cols[0]+2*mm, y_cur+2.5*mm, str(bl.get("produit_nom") or "—")[:40])
-        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
-        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, str(qty))
+        if avec_prix:
+            c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(cols[2]+2*mm, y_cur+2.5*mm, f"{qty_display:g}")
+            c.setFont("Helvetica", 8)
+            c.drawString(cols[3]+2*mm, y_cur+2.5*mm, f"{prix_ht:,.3f}")
+            c.drawString(cols[4]+2*mm, y_cur+2.5*mm, f"{tva_pct:g}%")
+            c.setFont("Helvetica-Bold", 8)
+            c.setFillColor(RED)
+            c.drawString(cols[5]+2*mm, y_cur+2.5*mm, f"{montant_ttc:,.3f}")
+            c.setFillColor(DARK)
+        else:
+            c.drawString(cols[1]+2*mm, y_cur+2.5*mm, str(bl.get("produit_code") or "—"))
+            c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(cols[3]+2*mm, y_cur+2.5*mm, f"{qty_display:g}")
     except (ValueError, TypeError):
         c.drawString(cols[0]+2*mm, y_cur+2.5*mm, "—")
-        c.drawString(cols[1]+2*mm, y_cur+2.5*mm, "—")
-        c.drawString(cols[2]+2*mm, y_cur+2.5*mm, "pcs")
-        c.drawString(cols[3]+2*mm, y_cur+2.5*mm, "—")
     c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm, y_cur, W-15*mm, y_cur)
 
+    # Amount summary block (avec_prix only)
+    if avec_prix and prix_ht > 0:
+        y_cur -= 10*mm
+        def _amt_row(label, value, bold=False, color=DARK):
+            nonlocal y_cur
+            c.setFillColor(GRAY); c.setFont("Helvetica", 7.5); c.drawRightString(W-50*mm, y_cur, label)
+            c.setFillColor(color)
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", 8 if bold else 7.5)
+            c.drawRightString(W-15*mm, y_cur, f"{value:,.3f} TND")
+            y_cur -= 5*mm
+        _amt_row("Montant HT :", montant_ht)
+        _amt_row(f"TVA ({tva_pct:g}%) :", tva_montant)
+        # separator line
+        c.setStrokeColor(BORDER); c.setLineWidth(0.4)
+        c.line(W-80*mm, y_cur+1*mm, W-15*mm, y_cur+1*mm)
+        y_cur -= 2*mm
+        _amt_row("TOTAL TTC :", montant_ttc, bold=True, color=RED)
+        y_cur -= 3*mm
+    else:
+        y_cur -= 8*mm
+
     # Signature
-    y_sig = y_cur - 30*mm
+    y_sig = y_cur - 12*mm
     c.setStrokeColor(BORDER); c.setLineWidth(0.5)
     for label, sx in [("Expéditeur / SOFEM", 15*mm), ("Récepteur", W/2+5*mm)]:
         c.roundRect(sx, y_sig-28*mm, 85*mm, 28*mm, 3, fill=0, stroke=1)
@@ -248,17 +374,20 @@ def _get_bl_for_pdf(bl_id: int, db):
         SELECT bl.*,
                bl.numero AS bl_numero,
                COALESCE(o.numero, 'OF INCONNU') of_numero,
-               o.quantite, o.atelier, o.date_echeance, o.id of_id,
+               COALESCE(bl.quantite, o.quantite) AS quantite, o.atelier, o.date_echeance, o.id of_id,
                COALESCE(p.nom, 'PRODUIT INCONNU') produit_nom,
                COALESCE(p.code, '') produit_code,
+               COALESCE(ois.produit_prix_unitaire, o.produit_prix_snapshot, p.prix_vente_ht, 0) produit_prix_unitaire,
+               COALESCE(o.tva_pourcentage, 19) tva_pourcentage,
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.email client_email,
                c.adresse client_adresse, c.ville client_ville
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN produits p ON o.produit_id = p.id
+        LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON o.chef_projet_id = cp.id
-        LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
         WHERE bl.id = %s
     """, (bl_id,), fetch_one=True)
     if not bl:
@@ -273,17 +402,24 @@ def _get_bl_for_pdf(bl_id: int, db):
 
 
 @router.get("/{bl_id}/pdf")
-def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depends(get_db)):
+    kind = q(db, "SELECT type_bl, numero FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
+    if kind and kind.get("type_bl") == "STOCK":
+        from routes.ventes_stock import build_bl_stock_pdf
+        return StreamingResponse(io.BytesIO(build_bl_stock_pdf(db, bl_id, bool(avec_prix))),
+                                 media_type="application/pdf",
+                                 headers={"Content-Disposition": f'inline; filename="BL_{kind["numero"]}.pdf"'})
     bl = _get_bl_for_pdf(bl_id, db)
     if not bl.get("bl_numero"):
         raise HTTPException(500, "Numero BL manquant")
     cfg = get_all_settings(db)
-    pdf_bytes = _build_bl_pdf(bl, cfg)
+    pdf_bytes = _build_bl_pdf(bl, cfg, avec_prix=bool(avec_prix))
     fname = bl.get("bl_numero", f"BL-{bl_id}")
+    suffix = "_prix" if avec_prix else ""
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="BL_{fname}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="BL_{fname}{suffix}.pdf"'},
     )
 
 
@@ -291,7 +427,11 @@ def print_bl(bl_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
 def email_bl(bl_id: int, data: EmailRequest, db=Depends(get_db)):
     bl  = _get_bl_for_pdf(bl_id, db)
     cfg = get_all_settings(db)
-    pdf_bytes = _build_bl_pdf(bl, cfg)
+    if bl.get("type_bl") == "STOCK":
+        from routes.ventes_stock import build_bl_stock_pdf
+        pdf_bytes = build_bl_stock_pdf(db, bl_id)
+    else:
+        pdf_bytes = _build_bl_pdf(bl, cfg)
     fname     = bl.get("bl_numero", f"BL-{bl_id}")
     subject   = data.subject or f"Bon de Livraison {fname} — {cfg.get('societe_nom','SOFEM')}"
     body      = data.message or (
@@ -330,11 +470,15 @@ def cancel_bl(
     bl = q(db, "SELECT * FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
+    if bl.get("type_bl") == "STOCK":
+        from routes.ventes_stock import cancel_stock_bl
+        cancel_stock_bl(db, bl_id, data.reason, user)
+        return {"message": f"BL {bl['numero']} annulé", "numero": bl["numero"]}
     if bl["statut"] == "ANNULE":
         raise HTTPException(400, "BL déjà annulé")
-    if bl["statut"] == "LIVRE":
+    if bl["statut"] in ("LIVRE", "LIVRE_PARTIEL"):
         raise HTTPException(400,
-                            "Un BL déjà livré ne peut pas être annulé. "
+                            "Un BL déjà livré (même partiellement) ne peut pas être annulé. "
                             "Créer une Non-Conformité si nécessaire.")
 
     user_id = user.get("id")

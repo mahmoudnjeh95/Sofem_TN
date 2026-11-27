@@ -16,6 +16,7 @@ from activity_logger import log_database_operation, log_status_transition, log_f
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
+from routes.variants import resolve_variant
 
 logger = logging.getLogger("sofem-of")
 
@@ -31,11 +32,13 @@ def get_of_full(db, of_id):
                (cp.prenom||' '||cp.nom) chef_projet_nom,
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville,
-               c.telephone client_tel
+               c.telephone client_tel,
+               cc.numero commande_numero
         FROM ordres_fabrication o
         JOIN produits p ON o.produit_id = p.id
         LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         WHERE o.id = %s
     """, (of_id,), fetch_one=True)
     if not of:
@@ -43,6 +46,8 @@ def get_of_full(db, of_id):
     of["operations"] = q(db, """
         SELECT op.id, op.of_id, op.ordre, op.nom as operation_nom, op.statut,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
+               COALESCE(op.mode_calcul_mo, 'AUTO') AS mode_calcul_mo,
+               op.montant_mo_pcs, op.montant_mo_heure,
                m.id machine_id, m.nom machine_nom, m.code machine_code,
                COALESCE(array_to_string(array_agg(DISTINCT (o2.prenom || ' ' || o2.nom) ORDER BY (o2.prenom || ' ' || o2.nom)), ', '), '') operateurs_noms
         FROM of_operations op
@@ -50,7 +55,8 @@ def get_of_full(db, of_id):
         LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id = %s
-        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut, op.debut, op.fin, op.duree_reelle, 
+        GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut, op.debut, op.fin, op.duree_reelle,
+                 op.mode_calcul_mo, op.montant_mo_pcs, op.montant_mo_heure,
                  op.machine_id, m.id, m.nom, m.code
         ORDER BY op.ordre, op.id
     """, (of_id,))
@@ -336,6 +342,23 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     
     produit_prix_snapshot = float(produit.get("prix_vente_ht", 0))
 
+    # ── Variant (configure-to-order) snapshot ──────────────────────────────
+    # Resolve the chosen options once: variant_key (ties to pricing), a price
+    # delta folded into the price snapshot, and option-driven extra components
+    # folded into the OF BOM below. The variant lives on this OF, not in product
+    # master data — no SKU explosion, no per-variant stock.
+    variant_key, variant_price_delta, variant_bom_extra = None, 0.0, []
+    if produit.get("is_configurable") and data.selections:
+        rv = resolve_variant(db, data.produit_id, data.selections)
+        variant_key = rv["variant_key"] or None
+        variant_price_delta = rv["price_delta"]
+        produit_prix_snapshot += variant_price_delta
+        variant_bom_extra = [(e["materiau_id"], float(e["quantity"]) * data.quantite)
+                             for e in rv["bom_extra"] if e.get("materiau_id")]
+    elif data.variant_key:
+        variant_key = data.variant_key
+    variant_selections_json = json.dumps(data.selections) if data.selections else None
+
     # ── Race-free OF numbering: check next ID, insert with auto-increment ──
     next_expected_id = get_next_id(db, "ordres_fabrication")
     _logger.debug(f"Creating OF: next expected ID = {next_expected_id}")
@@ -347,14 +370,16 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
            chef_projet_id, client_id, plan_numero,
            atelier, date_echeance, notes,
            sous_traitant, sous_traitant_op, sous_traitant_cout,
-           produit_prix_snapshot)
-        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           produit_prix_snapshot,
+           variant_key, variant_selections, variant_price_delta)
+        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
     """, (tmp, data.produit_id, data.quantite, data.priorite,
           data.chef_projet_id, data.client_id, data.plan_numero,
           data.atelier, data.date_echeance, data.notes,
           data.sous_traitant, data.sous_traitant_op, data.sous_traitant_cout,
-          produit_prix_snapshot), fetch_one=True)
+          produit_prix_snapshot,
+          variant_key, variant_selections_json, variant_price_delta), fetch_one=True)
     of_id = of_row["id"] if of_row else None
     if not of_id:
         raise ValueError("Failed to create OF record")
@@ -394,6 +419,17 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
             quantite_requise=round(float(b.quantite_requise), 6)
         ) for b in bom_src]
 
+    # ── Fold variant option-driven components into the BOM (aggregate by materiau)
+    if variant_bom_extra:
+        agg = {}
+        for b in bom_src:
+            if b.materiau_id:
+                agg[b.materiau_id] = agg.get(b.materiau_id, 0.0) + float(b.quantite_requise)
+        for mid, qte in variant_bom_extra:
+            agg[mid] = agg.get(mid, 0.0) + qte
+        bom_src = [BOMOverride(materiau_id=mid, quantite_requise=round(qte, 6))
+                   for mid, qte in agg.items()]
+
     # ── SAVE BOM TO of_bom TABLE ──
     # This allows the detail modal to display materials correctly
     for bom_item in bom_src:
@@ -420,10 +456,10 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         logger.debug(f"Auto-creating BL for OF {of_id}: dest={dest}, addr={addr}")
         
         bl_row = q(db, """
-            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
-            VALUES (%s,%s,%s,%s,'DRAFT')
+            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
+            VALUES (%s,%s,%s,%s,%s,'DRAFT')
             RETURNING id
-        """, (tmp_bl, of_id, dest, addr), fetch_one=True)
+        """, (tmp_bl, of_id, data.quantite, dest, addr), fetch_one=True)
         bl_id = bl_row["id"] if bl_row else None
         if bl_id:
             bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
@@ -438,18 +474,11 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     # Save immutable invoice snapshot for this OF
     # This data will be used when printing factures - never recalculated
     montant_vente_ht = data.quantite * produit_prix_snapshot
-    
-    # Calculate estimated material costs at OF creation
-    bom_src = data.bom_overrides if data.bom_overrides else []
-    if not bom_src:
-        raw = q(db, "SELECT materiau_id, quantite_par_unite*%s qr FROM bom WHERE produit_id=%s",
-                (data.quantite, data.produit_id))
-        try:
-            bom_src = [BOMOverride(materiau_id=r.get("materiau_id"),
-                                   quantite_requise=float(r.get("qr") or 0)) for r in raw]
-        except (ValueError, TypeError):
-            bom_src = []
-    
+
+    # Calculate estimated material costs at OF creation — reuse the merged BOM
+    # built above (product BOM/overrides + variant extras), so variant-driven
+    # components are reflected in the cost and margin snapshot.
+
     # Calculate material cost from BOM at creation time
     estimated_material_cost = 0
     for bom_item in bom_src:
@@ -532,11 +561,32 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
         application_module='OF.CREATE'
     )
 
+    # ─ ERP / ISO 9001: every OF belongs to a sales order ──────────────────
+    # Link to an existing order when provided (one CMD → many OFs), otherwise
+    # auto-create the order this production fulfils so it surfaces in Commandes
+    # Client with a real, derived production/invoicing status.
+    commande_id = None
+    try:
+        if data.commande_id:
+            exists = q(db, "SELECT id FROM commandes_client WHERE id=%s", (data.commande_id,), fetch_one=True)
+            if not exists:
+                raise HTTPException(404, "Commande client introuvable")
+            exe(db, "UPDATE ordres_fabrication SET commande_id=%s WHERE id=%s", (data.commande_id, of_id))
+            commande_id = data.commande_id
+        else:
+            from routes.devis import create_commande_from_of
+            commande_id = create_commande_from_of(db, of_id, user)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"OF→Commande linkage failed for OF {of_id}: {e}")
+
     return {
         "id": of_id,
         "numero": numero,
         "bl_numero": bl_numero,
         "das_crees": das,
+        "commande_id": commande_id,
         "message": f"OF {numero} créé" + (f" — {len(das)} DA(s)" if das else ""),
     }
 
@@ -827,10 +877,10 @@ def update_of(of_id: int, data: OFUpdate,
                 bl_tmp = temp_numero("BL", db)
                 of_numero = of.get("numero", of_id)
                 bl_row = q(db, """
-                    INSERT INTO bons_livraison (numero, of_id, date_livraison, destinataire, adresse, notes, statut)
-                    VALUES (%s, %s, %s, %s, %s, %s, 'DRAFT')
+                    INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
                     RETURNING id
-                """, (bl_tmp, of_id, datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
+                """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
                        f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
                 if bl_row:
                     bl_id = bl_row["id"]
@@ -965,13 +1015,20 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
         logger.debug(f"Auto-creating BL for duplicated OF {new_id}")
         
         bl_id = exe(db, """
-            INSERT INTO bons_livraison (numero, of_id, destinataire, adresse, statut)
-            VALUES (%s,%s,%s,%s,'DRAFT')
-        """, (tmp_bl, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
+            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
+            VALUES (%s,%s,(SELECT quantite FROM ordres_fabrication WHERE id=%s),%s,%s,'DRAFT')
+        """, (tmp_bl, new_id, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"))
         finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
         logger.info(f"Auto-created BL for duplicated OF {new_id}")
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
+
+    # ERP / ISO 9001: a duplicated OF is a new production → give it its own order
+    try:
+        from routes.devis import create_commande_from_of
+        create_commande_from_of(db, new_id)
+    except Exception as e:
+        logger.warning(f"OF→Commande linkage failed for duplicated OF {new_id}: {e}")
 
     return {"id": new_id, "numero": numero, "message": f"OF dupliqué → {numero}"}
 
@@ -1350,6 +1407,15 @@ def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user)
         """, (prix, prix, of_id))
     except Exception as e:
         _logger.warning(f"of_invoice_snapshot update skipped for OF {of_id}: {e}")
+
+    # Propagate the new price to the auto-generated sales order (resync its amount)
+    try:
+        cmd = q(db, "SELECT commande_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+        if cmd and cmd.get("commande_id"):
+            from routes.devis import resync_commande_amount
+            resync_commande_amount(db, cmd["commande_id"])
+    except Exception as e:
+        _logger.warning(f"Commande resync skipped for OF {of_id}: {e}")
 
     user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
     log_activity(

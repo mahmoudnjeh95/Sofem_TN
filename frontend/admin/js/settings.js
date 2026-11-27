@@ -196,11 +196,13 @@ function renderSettingsPage() {
       <button class="stab ${_activeTab==='affichage'?'stab-active':''}"    onclick="switchSettingsTab('affichage')">🖥️ Affichage</button>
       <button class="stab ${_activeTab==='utilisateurs'?'stab-active':''}" onclick="switchSettingsTab('utilisateurs')">🔐 Utilisateurs</button>
       <button class="stab ${_activeTab==='journal'?'stab-active':''}"      onclick="switchSettingsTab('journal')">📋 Journal</button>
+      <button class="stab ${_activeTab==='authz'?'stab-active':''}"        onclick="switchSettingsTab('authz')">🔑 Autorisations</button>
     </div>
     <div id="stab-systeme"      style="display:${_activeTab==='systeme'?'block':'none'}">${renderSystemeTab()}</div>
     <div id="stab-affichage"    style="display:${_activeTab==='affichage'?'block':'none'}">${renderAffichageTab()}</div>
     <div id="stab-utilisateurs" style="display:${_activeTab==='utilisateurs'?'block':'none'}">${renderUtilisateursTab()}</div>
     <div id="stab-journal"      style="display:${_activeTab==='journal'?'block':'none'}">${renderAuditTab()}</div>
+    <div id="stab-authz"        style="display:${_activeTab==='authz'?'block':'none'}"><div id="authz-body"><div class="loading"><div class="spin"></div></div></div></div>
   `;
   injectSettingsCSS();
 }
@@ -638,9 +640,60 @@ function switchSettingsTab(tab) {
   document.getElementById('stab-affichage').style.display    = tab === 'affichage'    ? 'block' : 'none';
   document.getElementById('stab-utilisateurs').style.display = tab === 'utilisateurs' ? 'block' : 'none';
   document.getElementById('stab-journal').style.display      = tab === 'journal'      ? 'block' : 'none';
+  document.getElementById('stab-authz').style.display        = tab === 'authz'        ? 'block' : 'none';
   if (tab === 'utilisateurs') loadSettingsUsers();
   if (tab === 'journal')      loadAuditLogs();
   if (tab === 'systeme')      loadApropos();
+  if (tab === 'authz')        loadApprovalLimits();
+}
+
+// ── Approval limits (value-level authorization) ────────────
+function _authzMoney(v) { return v == null || v === '' ? '' : (Number(v) || 0); }
+
+async function loadApprovalLimits() {
+  const el = $('authz-body');
+  if (!el) return;
+  el.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  try {
+    const d = await api('/api/authz/approval-limits');
+    const roles = d.roles || [], docs = d.document_types || [];
+    // index existing limits by role|doc
+    const cur = {};
+    (d.limits || []).forEach(l => { cur[`${l.role}|${l.document_type}`] = l.max_amount; });
+    const inp = 'width:110px;padding:5px;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);font-size:11px;text-align:right';
+    const head = `<tr><th style="text-align:left;padding:6px">RÔLE \\ DOCUMENT</th>${docs.map(dt => `<th style="padding:6px;text-align:right">${dt}</th>`).join('')}</tr>`;
+    const body = roles.map(r => `<tr style="border-top:1px solid var(--border)">
+        <td style="padding:6px;font-weight:600">${r}</td>
+        ${docs.map(dt => {
+          const v = cur[`${r}|${dt}`];
+          return `<td style="padding:4px;text-align:right"><input type="number" min="0" step="0.001" class="authz-cell" data-role="${r}" data-doc="${dt}" value="${v == null ? '' : (+v).toFixed(3)}" placeholder="∞" style="${inp}"></td>`;
+        }).join('')}
+      </tr>`).join('');
+    el.innerHTML = `
+      <div class="sec" style="padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem">
+          <div>
+            <div style="font-weight:600">Plafonds d'approbation par rôle</div>
+            <div style="font-size:11px;color:var(--muted)">Montant max (TND) qu'un rôle peut valider par type de document. Vide = illimité. ADMIN toujours illimité.</div>
+          </div>
+          <button class="btn" onclick="saveApprovalLimits()">💾 Enregistrer</button>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="color:var(--muted)">${head}</thead><tbody>${body}</tbody></table>
+      </div>`;
+  } catch (e) {
+    el.innerHTML = `<div style="padding:16px;color:var(--red)">Erreur: ${e.message}</div>`;
+  }
+}
+
+async function saveApprovalLimits() {
+  const limits = [...document.querySelectorAll('.authz-cell')].map(i => ({
+    role: i.dataset.role, document_type: i.dataset.doc,
+    max_amount: i.value === '' ? null : parseFloat(i.value),
+  }));
+  try {
+    await api('/api/authz/approval-limits', 'PUT', { limits });
+    toast('Plafonds enregistrés ✓', 'ok');
+  } catch (e) { toast('Erreur: ' + e.message, 'err'); }
 }
 
 // ── Helpers ───────────────────────────────────────────────
