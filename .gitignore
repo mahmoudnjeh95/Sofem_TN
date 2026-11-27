@@ -53,3 +53,7 @@ Thumbs.db
 *.pdf
 frontend/temp/
 backend/temp/
+
+# frontend v2
+frontend/app/
+frontend-v2/node_modules
