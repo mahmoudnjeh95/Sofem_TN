@@ -15,7 +15,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   production: { NON_PRODUIT: 'neutral', EN_PRODUCTION: 'warning', PARTIELLEMENT_LIVRE: 'info', LIVRE: 'success', ANNULEE: 'danger' },
   facturation: { NON_FACTURE: 'neutral', PARTIELLEMENT_FACTURE: 'info', FACTURE: 'success' },
   paiement: { NON_PAYE: 'neutral', PARTIELLEMENT_PAYE: 'warning', PAYE: 'success', ANNULEE: 'danger' },
-  facture: {},
+  facture: { BROUILLON: 'neutral', ENVOYEE: 'info', EN_REGLEMENT: 'warning', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
   client: { ACTIF: 'success', INACTIF: 'neutral' },
   bl: { DRAFT: 'neutral', LIVRE: 'success', LIVRE_PARTIEL: 'warning', ANNULE: 'danger' },
 }

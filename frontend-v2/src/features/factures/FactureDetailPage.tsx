@@ -1,0 +1,117 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { FileDown } from 'lucide-react'
+import { useT } from '../../i18n'
+import { PageHeader } from '../../components/PageHeader'
+import { QueryError } from '../../components/QueryState'
+import { StatusBadge } from '../../components/StatusBadge'
+import { ApiError, openDocument } from '../../lib/api'
+import { money } from '../../lib/format'
+import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
+
+const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
+const th = 'pb-2 font-medium'
+
+export function FactureDetailPage() {
+  const { t, i18n } = useT()
+  const id = Number(useParams().id)
+  const navigate = useNavigate()
+  const { data: f, isLoading, error, refetch } = useFacture(id)
+  const statut = useFactureStatut(id)
+  const del = useDeleteFacture(id)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [asking, setAsking] = useState(false)
+  const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
+
+  if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
+  if (error instanceof ApiError && error.status === 404)
+    return (
+      <div className="mt-12 text-center">
+        <p className="mb-3 font-medium">{t('invoices.notFound')}</p>
+        <Link to="/sales/invoices" className="text-accent hover:underline">{t('invoices.backToList')}</Link>
+      </div>
+    )
+  if (error || !f) return <QueryError error={error} onRetry={() => refetch()} />
+
+  const draft = f.statut === 'BROUILLON'
+  const canCancel = !draft && f.statut !== 'ANNULEE' && f.statut !== 'PAYEE'
+  const collecting = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE'].includes(f.statut)
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        title={`${t('nav.i.invoices')} ${f.numero}`}
+        subtitle={f.client_name}
+        actions={
+          <>
+            {draft && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) setMsg(t('invoices.issued')) }}>{t('invoices.issue')}</button>}
+            <button type="button" className={btn} onClick={() => run(() => openDocument(`/api/factures/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
+          </>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
+        <StatusBadge kind="facture" value={f.statut} />
+        <span>{t('invoices.date')} : <span className="num text-fg">{f.date_facture}</span></span>
+        {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{f.date_echeance}</span></span>}
+        {f.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{f.commande_numero}</span></span>}
+        {f.bls?.length > 0 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
+      </div>
+
+      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+
+      <section aria-label={t('invoices.lines')} className="rounded-xl border border-line bg-surface p-5">
+        <table className="w-full text-left">
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('invoices.designation')}</th><th className={`${th} text-right`}>{t('invoices.qty')}</th><th className={`${th} text-right`}>{t('invoices.unitPrice')}</th><th className={`${th} text-right`}>{t('invoices.discount')}</th><th className={`${th} text-right`}>{t('invoices.vatPct')}</th><th className={`${th} text-right`}>{t('invoices.lineTotal')}</th></tr></thead>
+          <tbody>
+            {f.lignes.map((l, i) => (
+              <tr key={l.id ?? i} className="border-t border-line">
+                <td className="py-2">{l.designation}{l.bl_numero && <span className="num ml-2 text-xs text-muted">{l.bl_numero}</span>}</td>
+                <td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
+                <td className="num py-2 text-right">{l.remise_pct ?? 0}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+          <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(f.montant_fodec)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('invoices.vat')}</dt><dd className="num">{fmt(f.montant_tva)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('invoices.stamp')}</dt><dd className="num">{fmt(f.timbre)}</dd></div>
+          <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('invoices.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(f.montant_ttc)}</dd></div>
+          <div className="flex justify-between text-sm"><dt className="text-muted">{t('invoices.paid')}</dt><dd className="num">{fmt(f.montant_paye)}</dd></div>
+          <div className="flex justify-between font-semibold"><dt>{t('invoices.remaining')}</dt><dd data-testid="remaining" className="num">{fmt(f.reste_a_payer)}</dd></div>
+        </dl>
+      </section>
+
+      {f.tva_recap?.length > 0 && (
+        <section aria-label={t('invoices.vatRecap')} className="mt-4 rounded-xl border border-line bg-surface p-5">
+          <h2 className="mb-2 text-base font-semibold">{t('invoices.vatRecap')}</h2>
+          <table className="w-full text-left text-sm">
+            <thead><tr className="text-muted"><th className={th}>{t('invoices.vatRate')}</th><th className={`${th} text-right`}>{t('invoices.vatBase')}</th><th className={`${th} text-right`}>{t('invoices.vat')}</th></tr></thead>
+            <tbody>{f.tva_recap.map((r) => <tr key={r.taux_tva} className="border-t border-line"><td className="num py-1.5">{r.taux_tva} %</td><td className="num py-1.5 text-right">{fmt(r.base)}</td><td className="num py-1.5 text-right">{fmt(r.montant_tva)}</td></tr>)}</tbody>
+          </table>
+        </section>
+      )}
+
+      {collecting && <p className="mt-4 text-sm text-muted">{t('invoices.payHint')}</p>}
+
+      {(draft || canCancel) && (
+        <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          {!asking ? (
+            <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{draft ? t('invoices.deleteDraft') : t('invoices.cancel')}</button>
+          ) : (
+            <>
+              <p>{draft ? t('invoices.deleteAsk') : t('invoices.cancelAsk')}</p>
+              <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={async () => { if (await run(() => del.mutateAsync())) navigate('/sales/invoices'); else setAsking(false) }}>{t('invoices.confirm')}</button>
+              <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

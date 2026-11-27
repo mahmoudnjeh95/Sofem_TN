@@ -1,0 +1,50 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { FAC, STATS } from './facturesFixtures'
+import { FacturesListPage } from './FacturesListPage'
+
+const LIST = [FAC, { ...FAC, id: 22, numero: 'FAC-0022', statut: 'PAYEE', montant_paye: 301.475, reste_a_payer: 0, client_name: 'Tunisie Câbles' }]
+const Where = () => <span data-testid="loc">{useLocation().pathname}</span>
+const mount = () => renderWithProviders(<><Routes><Route path="/sales/invoices" element={<FacturesListPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes><Where /></>, '/sales/invoices')
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
+
+test('shows headline totals from the stats endpoint and the invoices', async () => {
+  mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': STATS })
+  mount()
+  expect(await screen.findByText('FAC-0021')).toBeInTheDocument()
+  expect(await screen.findByText(/1\D?800/)).toBeInTheDocument() // still to collect
+  expect(screen.getByText('Reste à encaisser')).toBeInTheDocument()
+  expect(screen.getByText('Brouillon')).toBeInTheDocument()
+  expect(screen.getByText('Payée')).toBeInTheDocument()
+})
+test('list still works when the stats call fails', async () => {
+  mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': () => fail(500, 'stats cassées') })
+  mount()
+  expect(await screen.findByText('FAC-0021')).toBeInTheDocument()
+})
+test('status filter is a translated dropdown', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': STATS })
+  mount()
+  await screen.findByText('FAC-0021')
+  await u.click(screen.getByLabelText('Filtrer par statut'))
+  await u.click(screen.getByRole('option', { name: 'Payée' }))
+  expect(bodyRows()).toHaveLength(1)
+})
+test('row click opens the invoice and New is a link to the form', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': STATS })
+  mount()
+  expect(await screen.findByRole('link', { name: 'Nouvelle facture' })).toHaveAttribute('href', '/sales/invoices/new')
+  await u.click(await screen.findByText('FAC-0022'))
+  expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/22')
+})
+test('403 explains the missing access', async () => {
+  mockApi({ 'GET /api/factures': () => fail(403, 'Accès refusé'), 'GET /api/factures/stats': () => fail(403, 'Accès refusé') })
+  mount()
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
