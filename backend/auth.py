@@ -137,14 +137,10 @@ def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
     
     # Compute what we expect
     pin_sha256 = hashlib.sha256(pin.encode()).hexdigest()
-    logger.info(f"🔑 verify_pin: pin='{pin}' -> computed_sha256={pin_sha256}")
-    logger.info(f"🔑 verify_pin: stored_hash={hashed}")
-    logger.info(f"🔑 verify_pin: is_legacy={is_legacy_hash(hashed)}")
     
     if is_legacy_hash(hashed):
         # Legacy SHA-256 path
-        match = pin_sha256 == hashed
-        logger.info(f"🔑 verify_pin: SHA-256 comparison -> {match}")
+        match = secrets.compare_digest(pin_sha256, hashed)
         # If matches legacy hash, suggest rehashing to bcrypt for security
         return match, match  # Return (is_valid, should_rehash)
     
@@ -152,7 +148,7 @@ def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
     if not is_valid_bcrypt_hash(hashed):
         logger.warning(f"⚠️ verify_pin: Malformed bcrypt hash detected, attempting SHA256 fallback")
         # Try SHA256 as fallback (in case the hash got corrupted during migration)
-        match = pin_sha256 == hashed
+        match = secrets.compare_digest(pin_sha256, hashed)
         if match:
             logger.info(f"✓ SHA256 fallback matched - will rehash to bcrypt")
             return True, True  # (is_valid=True, should_rehash=True)
@@ -163,13 +159,11 @@ def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
     # Bcrypt path
     try:
         match = _bcrypt.verify(pin, hashed)
-        logger.info(f"✓ verify_pin: bcrypt verification -> {match}")
         return match, False  # (is_valid, should_rehash=False since it's valid bcrypt)
     except Exception as e:
         logger.warning(f"⚠️ verify_pin: bcrypt verification error -> {e}")
         # Try SHA256 as fallback
-        logger.info(f"🔄 verify_pin: Attempting SHA256 fallback...")
-        match = pin_sha256 == hashed
+        match = secrets.compare_digest(pin_sha256, hashed)
         if match:
             logger.info(f"✓ SHA256 fallback matched after bcrypt error")
             return True, True  # (is_valid=True, should_rehash=True)
@@ -227,7 +221,10 @@ def verify_signed_state(token: str, purpose: str) -> dict:
 def decode_token(token: str) -> dict:
     try:
         decoded = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        logger.debug(f"Token decoded successfully for user {decoded.get('sub')}")
+        # Routes (audit log, created_by, received_by...) read user["id"], but the
+        # JWT only carries "sub": expose the numeric id so "who" is never NULL.
+        if "id" not in decoded and str(decoded.get("sub", "")).isdigit():
+            decoded["id"] = int(decoded["sub"])
         return decoded
     except jwt.ExpiredSignatureError:
         logger.warning("Token expired")
@@ -252,7 +249,9 @@ def get_pdf_user(
 ) -> dict:
     """Accepts token from query param OR Authorization header (for PDF window.open())."""
     token = request.query_params.get("token")
-    if token:
+    if token and os.environ.get("ALLOW_QUERY_TOKEN", "1") == "1":
+        # Deprecated: the frontend now sends the Authorization header (core.js
+        # window.open shim). Set ALLOW_QUERY_TOKEN=0 once all clients are updated.
         return decode_token(token)
     if credentials:
         return decode_token(credentials.credentials)

@@ -299,7 +299,7 @@ def log_function_call(action: str = "EXECUTED", entity_type: str = None, module:
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
-                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    ip_address = request.client.host if request and getattr(request, 'client', None) else None
                     
                     log_event(
                         db,
@@ -364,7 +364,7 @@ def log_database_operation(action: str, entity_type: str = None):
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
-                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    ip_address = request.client.host if request and getattr(request, 'client', None) else None
                     
                     ActivityLogger.log_action(
                         db,
@@ -417,7 +417,7 @@ def log_status_transition(action: str = "STATUS_CHANGED", entity_type: str = Non
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
-                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    ip_address = request.client.host if request and getattr(request, 'client', None) else None
                     
                     # Try to extract status transition info from result
                     entity_id = None
@@ -477,7 +477,7 @@ def log_delete(entity_type: str = None, entity_id_param: str = None):
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
-                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    ip_address = request.client.host if request and getattr(request, 'client', None) else None
                     
                     ActivityLogger.log_delete(
                         db,
@@ -528,7 +528,7 @@ def log_with_data(action: str, entity_type: str, entity_id_param: str = None):
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
-                    ip_address = request.client.host if request and hasattr(request, 'client') else None
+                    ip_address = request.client.host if request and getattr(request, 'client', None) else None
                     
                     ActivityLogger.log_action(
                         db,

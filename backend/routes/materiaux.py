@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document
+from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document, exe_id
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
@@ -118,7 +118,7 @@ def create_materiau(data: MateriauCreate, request: Request,
         except: n = 1
         data.code = f"MAT-{str(n).zfill(3)}"
 
-    mid = exe(db, """
+    mid = exe_id(db, """
                 INSERT INTO materiaux (code,nom,unite,stock_actuel,stock_minimum,fournisseur,prix_unitaire,
                                                              lot_enabled, serial_enabled, valuation_method, reorder_point, reorder_qty)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)

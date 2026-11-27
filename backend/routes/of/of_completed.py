@@ -180,7 +180,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
             marge_pourcentage = (marge_brute_montant / montant_vente_ht) * 100
         
         # 6. Insert of_completed record
-        ofc_id = exe(db, """
+        ofc_id = q(db, """
             INSERT INTO of_completed (
                 of_id, of_numero,
                 client_id, client_nom, client_matricule_fiscal,
@@ -207,7 +207,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
                 %s,
                 %s, %s,
                 %s, NOW(), %s
-            )
+            ) RETURNING id
         """, (
             of_id, of.get('numero'),
             of.get('client_id'), of.get('client_nom'), of.get('client_mf'),
@@ -221,7 +221,7 @@ def create_of_completed_snapshot(db, of_id: int, created_by: int = None) -> bool
             str(cost_production_total),
             str(marge_brute_montant), str(marge_pourcentage),
             created_by, json.dumps({"version": "v9"}, default=str)
-        ))
+        ), fetch_one=True)["id"]   # exe() returns the row count, not the new id
         
         # 7. Insert material details into of_completed_materials
         for mat in materials:

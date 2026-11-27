@@ -1,7 +1,7 @@
 """SOFEM MES v6.0 — Machines (Commit 01 — ISO 9001 soft delete)"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
+from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -37,7 +37,7 @@ def create_machine(data: MachineCreate, request: Request,
     if not data.code:
         count = q(conn, "SELECT COUNT(*) as c FROM machines", fetch_one=True)["c"]
         data.code = f"MCH-{count+1:04d}"
-    mid = exe(conn, """
+    mid = exe_id(conn, """
         INSERT INTO machines
             (code,nom,type,marque,modele,numero_serie,atelier,statut,date_acquisition,notes)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)

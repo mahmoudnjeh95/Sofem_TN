@@ -7,6 +7,7 @@ from datetime import date
 # ── AUTH ──────────────────────────────────────────────────
 class PINLogin(BaseModel):
     pin: str
+    username: Optional[str] = None
     mfa_code: Optional[str] = None
 
 class UserCreate(BaseModel):

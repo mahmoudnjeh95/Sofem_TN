@@ -285,7 +285,7 @@ def create_commande_from_of(db, of_id, user=None):
     linked, the existing commande_id is returned and nothing is created.
     Establishes order→production traceability required by ISO 9001."""
     of = q(db, """
-        SELECT o.*, p.designation AS produit_designation, p.prix_vente_ht
+        SELECT o.*, p.nom AS produit_designation, p.prix_vente_ht
         FROM ordres_fabrication o
         LEFT JOIN produits p ON p.id = o.produit_id
         WHERE o.id = %s

@@ -5,7 +5,7 @@ import json
 import base64
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document
+from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user
 from models import ClientCreate, ClientUpdate, ClientFileCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -255,7 +255,7 @@ def upload_file(cid: int, data: ClientFileCreate, db=Depends(get_db)):
     if raw_size > MAX_FILE_SIZE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
 
-    fid = exe(db, """
+    fid = exe_id(db, """
         INSERT INTO client_files (client_id, filename, content_type, file_data, file_size)
         VALUES (%s,%s,%s,%s,%s)
     """, (cid, data.filename, data.content_type, data.file_data, raw_size))

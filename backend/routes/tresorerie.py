@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
 import logging
 import re
@@ -684,6 +684,7 @@ def list_batches(db=Depends(get_db), statut: str = None):
 
 
 @router.post("/batches", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@atomic
 def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new submission batch"""
     try:
@@ -729,6 +730,7 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
 
 
 @router.put("/batches/{batch_id}/submit", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
     """Mark batch as submitted to bank"""
     try:
@@ -762,6 +764,7 @@ def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
 
 
 @router.put("/batches/{batch_id}", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
     """Update batch status (e.g., mark as ENCAISSE when money received)"""
     try:

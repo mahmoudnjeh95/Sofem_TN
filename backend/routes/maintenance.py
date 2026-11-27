@@ -3,8 +3,10 @@ SOFEM MES v4.0 — Maintenance
 SMARTMOVE · Mahmoud Njeh
 """
 
+import logging
+logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MaintenanceCreate, MaintenanceUpdate, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete, log_status_transition
@@ -33,7 +35,7 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
             return serialize(rows)
         except Exception as schema_err:
             # Fallback to minimal schema (PostgreSQL deployment schema)
-            print(f"⚠️  Using fallback schema (columns missing): {schema_err}")
+            logger.warning(f"⚠️  Using fallback schema (columns missing): {schema_err}")
             
             # First try simple query without JOINs to get the data
             try:
@@ -71,20 +73,20 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
                         enriched.append(row)
                     rows = enriched
                 except Exception as e:
-                    print(f"⚠️  Could not enrich with machine/operator info: {e}")
+                    logger.warning(f"⚠️  Could not enrich with machine/operator info: {e}")
                     # Return rows as-is without enrichment
                     pass
                 
                 return serialize(rows)
             except Exception as fallback_err:
-                print(f"❌ Fallback query also failed: {fallback_err}")
+                logger.warning(f"❌ Fallback query also failed: {fallback_err}")
                 import traceback
                 traceback.print_exc()
                 # Return empty list
                 return []
                 
     except Exception as e:
-        print(f"❌ Maintenance list error: {e}")
+        logger.warning(f"❌ Maintenance list error: {e}")
         import traceback
         traceback.print_exc()
         return {"error": str(e), "data": []}
@@ -129,12 +131,13 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Get ordre error: {e}")
+        logger.warning(f"❌ Get ordre error: {e}")
         raise HTTPException(500, str(e))
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
+@atomic
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     try:
         count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
@@ -142,7 +145,7 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         
         # Try to insert with all columns first (full schema)
         try:
-            oid = exe(conn, """
+            oid = exe_id(conn, """
                 INSERT INTO ordres_maintenance
                 (om_numero,machine_id,type_maintenance,titre,description,priorite,statut,
                  technicien_id,date_planifiee,duree_estimee,cout_estime,notes)
@@ -153,8 +156,8 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         except Exception as e:
             # Fallback to minimal schema (missing columns)
             if "om_numero" in str(e) or "titre" in str(e) or "priorite" in str(e):
-                print(f"⚠️  Schema incomplete, using minimal insert: {e}")
-                oid = exe(conn, """
+                logger.warning(f"⚠️  Schema incomplete, using minimal insert: {e}")
+                oid = exe_id(conn, """
                     INSERT INTO ordres_maintenance
                     (machine_id,type_maintenance,description,statut,technicien_id,date_planifiee,cout)
                     VALUES (%s,%s,%s,%s,%s,%s,%s)
@@ -187,9 +190,9 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
                 },
                 changes_summary=f"Ordre de maintenance {om_num} créé - Priorité: {data.priorite}, Type: {data.type_maintenance}"
             )
-            print(f"✓ [Maintenance] Activity logged for OM creation: {om_num}")
+            logger.info(f"✓ [Maintenance] Activity logged for OM creation: {om_num}")
         except Exception as log_err:
-            print(f"⚠️  [Maintenance] Failed to log activity: {log_err}")
+            logger.warning(f"⚠️  [Maintenance] Failed to log activity: {log_err}")
             import traceback
             traceback.print_exc()
         
@@ -219,7 +222,7 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
             result["of_conflicts"] = of_conflicts
         return result
     except Exception as e:
-        print(f"❌ Create maintenance error: {e}")
+        logger.warning(f"❌ Create maintenance error: {e}")
         import traceback
         traceback.print_exc()
         raise HTTPException(500, f"Erreur création maintenance: {str(e)}")
@@ -227,6 +230,7 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
 
 @router.put("/{oid}")
 @log_with_data(action="UPDATE", entity_type="MAINTENANCE", entity_id_param="oid")
+@atomic
 def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Get old values for logging
     old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
@@ -285,7 +289,7 @@ def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admi
             cout_total = q(conn, "SELECT SUM(cout_reel) as total FROM ordres_maintenance WHERE statut='TERMINE'", fetch_one=True)["total"] or 0
         except Exception as e:
             # If cout_reel column doesn't exist, use 0
-            print(f"⚠️  Note: cout_reel column not available ({e}). Migration pending.")
+            logger.warning(f"⚠️  Note: cout_reel column not available ({e}). Migration pending.")
             cout_total = 0
         
         return serialize({
@@ -297,7 +301,7 @@ def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admi
             "cout_total": cout_total
         })
     except Exception as e:
-        print(f"❌ Maintenance stats error: {e}")
+        logger.warning(f"❌ Maintenance stats error: {e}")
         # Return default stats instead of crashing
         return serialize({
             "total": 0,

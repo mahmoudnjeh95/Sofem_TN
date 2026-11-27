@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, date
 
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import require_roles_decorator, get_current_user
 from routes.tresorerie import _recompute_facture_paid
 from routes.encaissements import _mirror_to_tresorerie, _next_enc_numero
@@ -261,6 +261,7 @@ def preview(data: dict, db=Depends(get_db)):
 
 
 @router.post("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+@atomic
 def create_plan(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Confirm a plan: persist the (possibly edited) lines + covered invoices.
 
@@ -412,6 +413,7 @@ def update_ligne(plan_id: int, ligne_id: int, data: dict, db=Depends(get_db)):
 
 @router.post("/{plan_id}/lignes/{ligne_id}/encaisser",
              dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def encaisser_ligne(plan_id: int, ligne_id: int, data: dict = None,
                     user=Depends(get_current_user), db=Depends(get_db)):
     """Mark a planned line as received → materialise into a real encaissement.
@@ -469,6 +471,7 @@ def encaisser_ligne(plan_id: int, ligne_id: int, data: dict = None,
 
 
 @router.delete("/{plan_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def cancel_plan(plan_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     """Cancel a plan. Already-encaissé lines keep their real payments untouched;
     only the remaining PLANIFIE lines are voided."""

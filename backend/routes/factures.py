@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, temp_numero, log_activity
+from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic
 from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
 from routes.settings import get_all_settings
@@ -315,6 +315,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
 # ── DELETE / CANCEL ────────────────────────────────────────────
 
 @router.delete("/{facture_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def delete_facture(facture_id: int, request: Request,
                    user=Depends(get_current_user), db=Depends(get_db)):
     """Hard-delete a draft invoice; otherwise mark it ANNULEE (audit-safe)."""

@@ -1,7 +1,9 @@
 """SOFEM MES v6.0 — Opérateurs"""
 
+import logging
+logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, exe_id
 from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin
 from models import OperateurCreate, OperateurUpdate, OperateurUserCreate
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -9,7 +11,7 @@ from activity_logger import log_database_operation, log_with_data, log_delete
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_any_role)])
 def list_operateurs(role: str = None, db=Depends(get_db)):
     try:
         sql = """
@@ -57,7 +59,7 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(req
     actif = data.actif if data.actif is not None else (statut == "ACTIF")
     
     try:
-        oid = exe(db, """
+        oid = exe_id(db, """
             INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
                                     taux_horaire,taux_piece,type_taux,statut,actif)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -67,7 +69,7 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(req
     except Exception as e:
         # Try without statut column if it doesn't exist yet (backward compatibility)
         try:
-            oid = exe(db, """
+            oid = exe_id(db, """
                 INSERT INTO operateurs (nom,prenom,specialite,role,telephone,email,
                                         taux_horaire,taux_piece,type_taux,actif)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -76,7 +78,7 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(req
                   data.taux_horaire, data.taux_piece, data.type_taux, actif))
         except Exception:
             # role column not yet migrated — insert without it
-            oid = exe(db, """
+            oid = exe_id(db, """
                 INSERT INTO operateurs (nom,prenom,specialite,telephone,email,
                                         taux_horaire,taux_piece,type_taux,actif)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -102,9 +104,9 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(req
             },
             changes_summary=f"Opérateur {data.nom} {data.prenom} créé - Spécialité: {data.specialite}"
         )
-        print(f"✓ [Operateurs] Activity logged for operateur creation: {data.nom}")
+        logger.info(f"✓ [Operateurs] Activity logged for operateur creation: {data.nom}")
     except Exception as log_err:
-        print(f"⚠️  [Operateurs] Failed to log operateur creation: {log_err}")
+        logger.warning(f"⚠️  [Operateurs] Failed to log operateur creation: {log_err}")
     
     return {"id": oid, "message": "Opérateur créé"}
 
@@ -159,9 +161,9 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
             new_value=data.dict(exclude_none=True),
             changes_summary=f"Opérateur {old_op.get('nom')} mis à jour"
         )
-        print(f"✓ [Operateurs] Activity logged for operateur update: op_id={op_id}")
+        logger.info(f"✓ [Operateurs] Activity logged for operateur update: op_id={op_id}")
     except Exception as log_err:
-        print(f"⚠️  [Operateurs] Failed to log operateur update: {log_err}")
+        logger.warning(f"⚠️  [Operateurs] Failed to log operateur update: {log_err}")
     
     return {"message": "Opérateur mis à jour"}
 
@@ -201,7 +203,7 @@ def create_user_for_operateur(
             changes_summary=f"Compte utilisateur créé pour l'opérateur {op['nom']} {op['prenom']} (rôle: {data.role})"
         )
     except Exception as log_err:
-        print(f"⚠️  [Operateurs] Failed to log user creation: {log_err}")
+        logger.warning(f"⚠️  [Operateurs] Failed to log user creation: {log_err}")
 
     return {"id": uid, "username": username, "message": "Compte utilisateur créé"}
 
@@ -230,8 +232,8 @@ def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(require_manage
             new_value={"actif": False},
             changes_summary=f"Opérateur {old_op.get('nom') if old_op else 'inconnu'} désactivé"
         )
-        print(f"✓ [Operateurs] Activity logged for operateur deletion: op_id={op_id}")
+        logger.info(f"✓ [Operateurs] Activity logged for operateur deletion: op_id={op_id}")
     except Exception as log_err:
-        print(f"⚠️  [Operateurs] Failed to log operateur deletion: {log_err}")
+        logger.warning(f"⚠️  [Operateurs] Failed to log operateur deletion: {log_err}")
     
     return {"message": "Opérateur désactivé"}

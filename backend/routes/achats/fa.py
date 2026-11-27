@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse, Response
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
 from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
@@ -92,7 +92,7 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
     return fa
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_any_role)])
 def list_fa(db=Depends(get_db)):
     try:
         fas = serialize(q(db, """
@@ -172,6 +172,7 @@ def list_fa(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="CREATE", entity_type="FA")
+@atomic
 def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     TVA_RATE = float(get_all_settings(db).get("tva_rate", 19))
     year = datetime.now().year
@@ -501,10 +502,10 @@ def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
         raise HTTPException(400, "Données base64 invalides")
     if raw_size > _FA_MAX_FILE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
-    file_id = exe(db, """
+    file_id = q(db, """
         INSERT INTO fa_files (fa_id, filename, content_type, file_data, file_size)
-        VALUES (%s,%s,%s,%s,%s)
-    """, (fa_id, data.filename, data.content_type, data.file_data, raw_size))
+        VALUES (%s,%s,%s,%s,%s) RETURNING id
+    """, (fa_id, data.filename, data.content_type, data.file_data, raw_size), fetch_one=True)["id"]
     return {"id": file_id, "message": "Fichier ajouté"}
 
 

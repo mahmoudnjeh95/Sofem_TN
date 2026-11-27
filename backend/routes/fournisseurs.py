@@ -4,7 +4,7 @@ import logging
 import base64
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import require_roles_decorator, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_with_data
@@ -138,6 +138,7 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
 
 
 @router.delete("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
+@atomic
 def delete_fournisseur(fid: int, force: bool = False, conn=Depends(get_db),
                        user=Depends(require_manager_or_admin), request: Request = None):
     _migrate(conn)
@@ -213,10 +214,10 @@ def upload_file(fid: int, data: FournisseurFileCreate, conn=Depends(get_db)):
         raise HTTPException(400, "Données base64 invalides")
     if raw_size > MAX_FILE_SIZE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
-    file_id = exe(conn, """
+    file_id = q(conn, """
         INSERT INTO fournisseur_files (fournisseur_id, filename, content_type, file_data, file_size)
-        VALUES (%s,%s,%s,%s,%s)
-    """, (fid, data.filename, data.content_type, data.file_data, raw_size))
+        VALUES (%s,%s,%s,%s,%s) RETURNING id
+    """, (fid, data.filename, data.content_type, data.file_data, raw_size), fetch_one=True)["id"]
     return {"id": file_id, "message": "Fichier ajouté"}
 
 

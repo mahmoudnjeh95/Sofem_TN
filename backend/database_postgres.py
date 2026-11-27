@@ -19,6 +19,8 @@ from datetime import date, datetime, timedelta
 import psycopg2
 from psycopg2 import pool, extras, Error
 from decimal import Decimal
+from contextlib import contextmanager
+import functools
 from dotenv import load_dotenv
 
 logger = logging.getLogger("sofem-postgres")
@@ -128,6 +130,9 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
             cursor.execute(query)
         return cursor.fetchone() if fetch_one else cursor.fetchall()
 
+    if id(db) in _TX_CONNECTIONS:
+        return _in_savepoint(db, _run)
+
     try:
         return _run(db)
     except Error as e:
@@ -157,6 +162,72 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
             if retry_conn and not retry_conn.closed:
                 connection_pool.putconn(retry_conn)
 
+_TX_CONNECTIONS: set = set()
+
+
+def _in_savepoint(db, fn):
+    """Run fn(db) inside a SAVEPOINT. If it fails only that statement is undone
+    (so a caller that catches the error can carry on) and the error is re-raised.
+    Never retries on another connection, which would break atomicity."""
+    cur = db.cursor()
+    cur.execute("SAVEPOINT sofem_sp")
+    try:
+        result = fn(db)
+        cur.execute("RELEASE SAVEPOINT sofem_sp")
+        return result
+    except Error as e:
+        logger.error(f"❌ SQL error (in transaction): {e}")
+        try:
+            cur.execute("ROLLBACK TO SAVEPOINT sofem_sp")
+        except Error:
+            pass
+        raise
+
+
+@contextmanager
+def transaction(db):
+    """Run several q()/exe() calls atomically.
+
+    exe() normally commits after every statement. Inside ``with transaction(db):``
+    commits are deferred; everything is committed on success and rolled back if
+    any exception escapes the block.
+
+        with transaction(db):
+            exe(db, "UPDATE stock ...")
+            exe(db, "INSERT INTO mouvements ...")
+    """
+    key = id(db)
+    if key in _TX_CONNECTIONS:      # nested: join the outer transaction
+        yield db
+        return
+    _TX_CONNECTIONS.add(key)
+    try:
+        yield db
+        db.commit()
+    except BaseException:
+        if db and not db.closed:
+            try:
+                db.rollback()
+            except (psycopg2.InterfaceError, psycopg2.OperationalError):
+                pass
+        raise
+    finally:
+        _TX_CONNECTIONS.discard(key)
+
+
+def atomic(fn):
+    """Decorator: run a whole route function in transaction(). Place it directly
+    above ``def`` (under @router/log decorators). Needs a ``db`` or ``conn`` param."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        conn = kwargs.get("db") or kwargs.get("conn")
+        if conn is None:
+            raise RuntimeError(f"@atomic on {fn.__name__}: no db/conn kwarg")
+        with transaction(conn):
+            return fn(*args, **kwargs)
+    return wrapper
+
+
 def exe(db, query: str, params: Tuple = None):
     """
     Execute INSERT/UPDATE/DELETE query (named 'exe' to match routes)
@@ -170,9 +241,12 @@ def exe(db, query: str, params: Tuple = None):
         else:
             cursor.execute(query)
         affected = cursor.rowcount
-        if conn and not conn.closed:
+        if conn and not conn.closed and id(conn) not in _TX_CONNECTIONS:
             conn.commit()
         return affected
+
+    if id(db) in _TX_CONNECTIONS:
+        return _in_savepoint(db, _run)
 
     try:
         return _run(db)
@@ -197,6 +271,18 @@ def exe(db, query: str, params: Tuple = None):
         finally:
             if retry_conn and not retry_conn.closed:
                 connection_pool.putconn(retry_conn)
+
+def exe_id(db, query: str, params: Tuple = None) -> int:
+    """INSERT and return the NEW ROW'S id (exe() returns the affected-row count,
+    which is always 1 for a single insert, never the id). Appends RETURNING id."""
+    sql = query.rstrip().rstrip(";")
+    if "returning" not in sql.lower():
+        sql += " RETURNING id"
+    row = q(db, sql, params, fetch_one=True)
+    if id(db) not in _TX_CONNECTIONS and db and not db.closed:
+        db.commit()
+    return row["id"] if row else None
+
 
 def exe_raw(db, query: str, params: Tuple = None):
     """
@@ -270,17 +356,14 @@ def temp_numero(prefix: str, db) -> str:
     year = datetime.now().year
     pattern = f"{prefix}-{year}-%"
     
-    # ── ATOMIC OPERATION: Lock-free get-next using PostgreSQL advisory lock ──
-    # Use a 32-bit hash of (prefix+year) as lock ID to prevent concurrent duplicates
-    lock_id = hash((prefix, year)) & 0x7FFFFFFF
-    
     try:
-        # Acquire advisory lock (non-blocking within transaction)
-        cursor.execute("SELECT pg_advisory_lock(%s)", (lock_id,))
-        
-        # Now get sequence without race condition
-        # Extract only the last numeric part (NNN from PREFIX-YYYY-NNN)
-        query = f"""
+        # Transaction-scoped advisory lock keyed on a *stable* server-side hash
+        # (Python's hash() is randomized per process). Released automatically at
+        # the caller's next commit/rollback, so it is never leaked into the pool.
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+
+        # Last numeric part (NNN of PREFIX-YYYY-NNN) across every numbered document table
+        query = """
         SELECT COALESCE(MAX(CAST(SPLIT_PART(numero, '-', 3) AS INTEGER)), 0) + 1 as next_num
         FROM (
             SELECT numero FROM demandes_achat WHERE numero LIKE %s
@@ -294,22 +377,19 @@ def temp_numero(prefix: str, db) -> str:
             UNION ALL SELECT numero FROM factures WHERE numero LIKE %s
         ) combined_docs
         """
-
-        cursor.execute(query, (pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern))
+        cursor.execute(query, (pattern,) * 9)
         result = cursor.fetchone()
         seq = result[0] if result else 1
-        
-        number = f"{prefix}-{year}-{seq:03d}"
-        
-        # Release lock
-        cursor.execute("SELECT pg_advisory_unlock(%s)", (lock_id,))
-        
-        return number
+        return f"{prefix}-{year}-{seq:03d}"
     except Exception as e:
         logger.error(f"Error generating temp_numero for {prefix}: {e}")
-        # Fallback to timestamp-based unique number
-        import time
-        return f"{prefix}-{year}-{int(time.time() * 1000) % 1000:03d}"
+        # Never invent a colliding number: surface the failure instead.
+        if id(db) not in _TX_CONNECTIONS:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        raise
 
 def get_next_id(db, table: str) -> int:
     """
@@ -412,7 +492,7 @@ def cancel_document(db, table: str, doc_id: int, reason: str = "") -> str:
         numero = doc.get(numero_col, f"{table}#{doc_id}") if doc else f"{table}#{doc_id}"
     except Exception as e:
         # If column doesn't exist, use fallback
-        print(f"[cancel_document] Warning: column {numero_col} not found in {table}: {e}")
+        logger.warning(f"[cancel_document] column {numero_col} not found in {table}: {e}")
         numero = f"{table}#{doc_id}"
     
     # Mark as cancelled
@@ -713,7 +793,8 @@ def create_document_snapshot(db, document_type: str, document_id: int, document_
         
         result = cursor.fetchone()
         snapshot_id = result[0] if result else None
-        db.commit()
+        if id(db) not in _TX_CONNECTIONS:
+            db.commit()
         
         logger.info(f"✅ Document snapshot created: {document_type}#{document_id} (snapshot_id={snapshot_id})")
         return snapshot_id
