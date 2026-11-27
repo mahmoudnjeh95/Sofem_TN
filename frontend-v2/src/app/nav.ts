@@ -79,3 +79,9 @@ export const allItems = (): NavItem[] => NAV.flatMap((g) => g.items)
 export function visibleGroups(role: string): NavGroup[] {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || i.roles.includes(role)) })).filter((g) => g.items.length > 0)
 }
+
+/** Nav item owning a route: exact match, or a nested route under the item's path (e.g. /sales/quotes/3). */
+export function itemForPath(pathname: string): NavItem | undefined {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  return allItems().find((i) => i.path === clean || (i.path !== '/' && clean.startsWith(i.path + '/')))
+}

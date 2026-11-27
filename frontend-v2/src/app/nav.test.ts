@@ -1,6 +1,6 @@
 import fr from '../i18n/fr.json'
 import en from '../i18n/en.json'
-import { NAV, allItems, visibleGroups } from './nav'
+import { NAV, allItems, itemForPath, visibleGroups } from './nav'
 
 test('item paths and ids are unique', () => {
   const items = allItems()
@@ -20,4 +20,19 @@ test('admin-only items are hidden for non-admins', () => {
 })
 test('empty groups are dropped', () => {
   expect(visibleGroups('operator').every((g) => g.items.length > 0)).toBe(true)
+})
+
+describe('itemForPath', () => {
+  test('matches exact and nested routes to their nav item', () => {
+    expect(itemForPath('/sales/quotes')?.id).toBe('quotes')
+    expect(itemForPath('/sales/quotes/3')?.id).toBe('quotes')
+    expect(itemForPath('/sales/quotes/new')?.id).toBe('quotes')
+  })
+  test('the dashboard only matches the root', () => {
+    expect(itemForPath('/')?.id).toBe('dashboard')
+    expect(itemForPath('/nowhere')).toBeUndefined()
+  })
+  test('does not confuse sibling prefixes', () => {
+    expect(itemForPath('/sales/quotes-archive')).toBeUndefined()
+  })
 })

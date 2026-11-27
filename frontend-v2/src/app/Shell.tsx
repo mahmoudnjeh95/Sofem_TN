@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { CommandPalette } from './CommandPalette'
-import { allItems } from './nav'
+import { itemForPath } from './nav'
 import { recordRecent } from './useNavState'
 
 export function Shell({ role, userName, onLogout }: { role: string; userName?: string; onLogout?: () => void }) {
@@ -22,7 +22,7 @@ export function Shell({ role, userName, onLogout }: { role: string; userName?: s
   }, [])
 
   useEffect(() => {
-    const hit = allItems().find((i) => i.path === pathname)
+    const hit = itemForPath(pathname)
     if (hit) recordRecent(hit.id)
   }, [pathname])
 

@@ -45,6 +45,14 @@ function scan() {
   return out
 }
 
+// Canned API so pages render with data (no backend needed).
+const SAMPLE = {
+  '/api/clients': [{ id: 5, code: 'C001', nom: 'Delta Mécanique', ville: 'Sfax', telephone: '74 000 000', mode_reglement: 'Virement', delai_paiement_jours: 30, plafond_credit: 5000, actif: true, pays: 'Tunisie' }, { id: 6, code: 'C002', nom: 'Tunisie Câbles', ville: 'Tunis', actif: true }],
+  '/api/produits': [{ id: 1, code: 'AX-120', nom: 'Axe transmission Ø120', unite: 'pièce', prix_vente_ht: 125, famille: 'Arbres' }],
+  '/api/settings/flat': { tva_rate: '19', fodec_rate: '1', timbre_montant: '1' },
+  '/api/devis': [{ id: 3, numero: 'DEV-0003', client_name: 'Delta Mécanique', date_devis: '2026-11-01', date_validite: '2026-12-01', montant_ht: 250, montant_ttc: 301.475, statut: 'ENVOYE' }, { id: 4, numero: 'DEV-0004', client_name: 'Tunisie Câbles', date_devis: '2026-11-02', montant_ht: 90, montant_ttc: 110, statut: 'REFUSE' }, { id: 5, numero: 'DEV-0005', client_name: 'Delta', date_devis: '2026-11-03', montant_ht: 90, montant_ttc: 110, statut: 'EXPIRE' }, { id: 6, numero: 'DEV-0006', client_name: 'Delta', date_devis: '2026-11-03', montant_ht: 90, montant_ttc: 110, statut: 'CONVERTI' }, { id: 7, numero: 'DEV-0007', client_name: 'Delta', date_devis: '2026-11-03', montant_ht: 90, montant_ttc: 110, statut: 'BROUILLON' }, { id: 8, numero: 'DEV-0008', client_name: 'Delta', date_devis: '2026-11-03', montant_ht: 90, montant_ttc: 110, statut: 'ACCEPTE' }],
+  '/api/devis/3': { id: 3, numero: 'DEV-0003', client_name: 'Delta Mécanique', date_devis: '2026-11-01', date_validite: '2026-12-01', montant_ht: 250, montant_fodec: 2.5, taux_tva: 19, montant_tva: 47.975, timbre: 1, montant_ttc: 301.475, statut: 'ENVOYE', notes: 'Livraison sous 15 j', lignes: [{ id: 1, produit_id: 1, designation: 'Axe transmission Ø120', quantite: 2, prix_unitaire_ht: 125, montant_ht: 250 }] },
+}
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' })
 let failures = 0
 for (const theme of ['dark', 'light']) {
@@ -53,11 +61,20 @@ for (const theme of ['dark', 'light']) {
     localStorage.setItem('sofem-theme', t)
     if (!location.pathname.endsWith('/login')) { localStorage.setItem('token', 'scan'); localStorage.setItem('role', 'ADMIN'); localStorage.setItem('prenom', 'Scan') }
   }, theme)
+  await ctx.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const body = SAMPLE[path] ?? (path.startsWith('/api/auth') ? {} : [])
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
   const page = await ctx.newPage()
   const states = []
   for (const r of routes) states.push([r, async () => {}])
   states.push(['/ (palette open)', async (p) => { await p.keyboard.press('Control+k') }])
-  states.push(['/sales/quotes (client list open)', async (p) => { await p.getByLabel('Client').click() }])
+  states.push(['/sales/quotes/new (client list open)', async (p) => { await p.getByLabel('Client').click() }])
+  states.push(['/sales/quotes/new (item chosen, line filled)', async (p) => { const r = p.getByRole('row').nth(1); await r.getByLabel('Article').click(); await p.keyboard.press('Enter') }])
+  states.push(['/sales/quotes/3', async () => {}])
+  states.push(['/sales/customers (drawer open)', async (p) => { await p.getByText('Delta Mécanique').click() }])
+  states.push(['/sales/customers (new drawer, name error)', async (p) => { await p.getByRole('button', { name: /Nouveau client|New customer/ }).click(); await p.getByRole('button', { name: /Enregistrer|Save/ }).click() }])
   for (const [label, act] of states) {
     const path = label.split(' ')[0]
     await page.goto(BASE + (path === '/' ? '/' : path), { waitUntil: 'networkidle' })

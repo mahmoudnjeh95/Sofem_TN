@@ -58,3 +58,9 @@ test('navigating to another group opens it', async () => {
   await u.click(screen.getByText('go'))
   expect(screen.getByRole('link', { name: 'Machines' })).toBeInTheDocument()
 })
+
+test('a nested route (quote detail) keeps its own group open', () => {
+  mount('admin', '/sales/quotes/3')
+  expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('link', { name: 'Devis' })).toHaveAttribute('aria-current', 'page')
+})

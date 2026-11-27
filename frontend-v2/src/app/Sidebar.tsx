@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useT } from '../i18n'
-import { allItems, visibleGroups, type NavItem } from './nav'
+import { allItems, itemForPath, visibleGroups, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
 
 export function Sidebar({ role }: { role: string }) {
@@ -11,12 +11,13 @@ export function Sidebar({ role }: { role: string }) {
   const { favs, toggle: toggleFav } = useFavorites()
   const { pathname } = useLocation()
   const groups = visibleGroups(role)
-  const { folded, toggle: toggleFold, unfold } = useFolded(groups.filter((g) => !g.items.some((i) => i.path === pathname)).map((g) => g.id))
+  const { folded, toggle: toggleFold, unfold } = useFolded(groups.filter((g) => !g.items.some((i) => i.id === itemForPath(pathname)?.id)).map((g) => g.id))
   const firstPath = useRef(pathname)
   useEffect(() => {
     if (pathname === firstPath.current) return
     firstPath.current = pathname
-    const g = groups.find((x) => x.items.some((i) => i.path === pathname))
+    const here = itemForPath(pathname)
+    const g = groups.find((x) => x.items.some((i) => i.id === here?.id))
     if (g) unfold(g.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
