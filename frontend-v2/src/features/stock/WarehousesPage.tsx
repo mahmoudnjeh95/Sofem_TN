@@ -46,7 +46,7 @@ export function WarehousesPage() {
   }
   const columns: Col<WH>[] = [
     { id: 'code', header: t('wh.code'), accessor: (w) => w.code },
-    { id: 'nom', header: t('wh.name'), accessor: (w) => w.nom, cell: (w) => <span className="font-medium">{w.nom}{w.is_default && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">{t('wh.default')}</span>}</span> },
+    { id: 'nom', header: t('wh.name'), accessor: (w) => w.nom, cell: (w) => <span className="font-medium">{w.nom}{w.is_default && <span className="ml-2 rounded-full bg-accent-bg px-2 py-0.5 text-xs font-semibold text-accent">{t('wh.default')}</span>}</span> },
     { id: 'adresse', header: t('wh.address'), accessor: (w) => w.adresse },
     { id: 'bins', header: t('wh.bins'), numeric: true, accessor: (w) => Number(w.nb_bins ?? 0) },
     { id: 'qte', header: t('wh.totalQty'), numeric: true, accessor: (w) => Number(w.qte_totale ?? 0) },
