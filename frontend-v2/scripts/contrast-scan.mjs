@@ -2,6 +2,7 @@
 // Usage: BASE_URL=http://localhost:5173/app npm run contrast   (SCAN_SELFTEST=1 must exit non-zero)
 import { readFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
+import { SAMPLE_PRODUCTION, STATES_PRODUCTION } from './scan-sample-production.mjs'
 
 const BASE = (process.env.BASE_URL ?? 'http://localhost:5173/app').replace(/\/$/, '')
 const nav = readFileSync(new URL('../src/app/nav.ts', import.meta.url), 'utf8')
@@ -82,6 +83,7 @@ const SAMPLE = {
   '/api/mrp/run': { rows: [{ id: 2, code: 'M-002', nom: 'Tôle acier S355', unite: 'm²', on_hand: 12, reserved: 30, incoming: 5, reorder_point: 20, reorder_qty: 10, net: -13, suggested_qty: 40, action: 'PURCHASE' }, { id: 5, code: 'M-005', nom: 'Visserie M12', unite: 'boîte', on_hand: 100, reserved: 0, incoming: 0, reorder_point: 10, reorder_qty: 0, net: 100, suggested_qty: 0, action: null }], nb_suggestions: 1, total_materials: 9 },
   '/api/devis/3': { id: 3, numero: 'DEV-0003', client_name: 'Delta Mécanique', date_devis: '2026-11-01', date_validite: '2026-12-01', montant_ht: 250, montant_fodec: 2.5, taux_tva: 19, montant_tva: 47.975, timbre: 1, montant_ttc: 301.475, statut: 'ENVOYE', notes: 'Livraison sous 15 j', lignes: [{ id: 1, produit_id: 1, designation: 'Axe transmission Ø120', quantite: 2, prix_unitaire_ht: 125, montant_ht: 250 }] },
 }
+Object.assign(SAMPLE, SAMPLE_PRODUCTION)
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' })
 let failures = 0
 let viewCount = 0
@@ -129,6 +131,7 @@ for (const theme of ['dark', 'light']) {
   states.push(['/sales/invoices/new (customer chosen)', async (p) => { await p.getByLabel(/Client avec des BL/).click(); await p.keyboard.press('Enter'); await p.waitForTimeout(400) }])
   states.push(['/sales/customers (drawer open)', async (p) => { await p.getByText('Delta Mécanique').click() }])
   states.push(['/sales/customers (new drawer, name error)', async (p) => { await p.getByRole('button', { name: /Nouveau client|New customer/ }).click(); await p.getByRole('button', { name: /Enregistrer|Save/ }).click() }])
+  states.push(...STATES_PRODUCTION)
   viewCount = states.length
   for (const [label, act] of states) {
     const path = label.split(' ')[0]
