@@ -61,6 +61,8 @@ export function useUpdateBLLignes(id: number) {
 
 export type LigneLivree = { id: number; quantite_livree: number; lots?: { lot_numero: string | null; quantite: number }[] }
 export type StockLot = { lot_numero: string | null; quantite: number; unit_cost?: number; date_expiration?: string | null }
-export type StockDisponible = { stocke: boolean; disponible: number; lots: StockLot[] }
+export type StockDisponible = { stocke: boolean; disponible: number; sans_lot?: number; lots: StockLot[] }
 export const useStockDisponible = (produitId: number | null | undefined) =>
-  useQuery({ queryKey: ['stock-disponible', produitId], enabled: produitId != null, queryFn: () => api<StockDisponible>('/api/bl/stock/disponible', { params: { produit_id: produitId } }) })
+  useQuery({ queryKey: ['stock-disponible', produitId], enabled: produitId != null, queryFn: () => api<StockDisponible>('/api/bl/stock/disponible', { params: { produit_id: produitId } }),
+    // Stock held without a lot number is an available pick too (shown as "Sans lot").
+    select: (d) => (Number(d.sans_lot) > 0 && !d.lots.some((l) => l.lot_numero == null) ? { ...d, lots: [...d.lots, { lot_numero: null, quantite: Number(d.sans_lot) }] } : d) })

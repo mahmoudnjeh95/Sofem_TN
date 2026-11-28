@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { SmartSelect, type Option } from '../../components/smart-select'
 import { reduceAuto, type AutoState } from '../../lib/autofill'
+import { api } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits, useRates } from '../../lib/queries'
@@ -35,6 +36,27 @@ export function DevisFormPage() {
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const h = head.values
+
+  // Price each catalogue line with the pricing engine (customer / volume conditions), like delivery notes do.
+  // Never touches a price the user typed; on any failure the catalogue price simply stays.
+  const priced = useRef<Record<number, string>>({})
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      lines.forEach((l, i) => {
+        const pid = l.values.produit_id
+        const base = produits.find((p) => p.id === pid)?.prix_vente_ht
+        if (pid == null || base == null || l.touched.has('prix_unitaire_ht')) return
+        const qty = l.values.quantite ?? 1
+        const key = `${h.client_id}|${pid}|${qty}`
+        if (priced.current[i] === key) return
+        priced.current[i] = key
+        api<{ unit_price: number }>('/api/pricing/quote', { method: 'POST', body: { produit_id: pid, client_id: h.client_id, quantity: qty, base_price: Number(base) } })
+          .then((r) => setLines((ls) => ls.map((s, j) => (j === i && s.values.produit_id === pid && !s.touched.has('prix_unitaire_ht') && s.values.prix_unitaire_ht !== r.unit_price ? reduceAuto(s, 'prix_unitaire_ht', r.unit_price, false, lineRules, { produits }) : s))))
+          .catch(() => { delete priced.current[i] })
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [lines, h.client_id, produits])
 
   const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, headRules, null))
   const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>

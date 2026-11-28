@@ -29,7 +29,7 @@ export function PricingPage() {
   const [errMsg, setErrMsg] = useState('')
   const [fieldErr, setFieldErr] = useState('')
   const [f, setF] = useState({ type: null as string | null, client: null as number | null, produit: null as number | null, minQty: '', valueType: 'PERCENT', value: '', from: '', to: '', notes: '' })
-  const [sim, setSim] = useState({ produit: null as number | null, client: null as number | null, qty: '1', base: '' })
+  const [sim, setSim] = useState({ produit: null as number | null, client: null as number | null, qty: '1', base: '', baseTouched: false })
   const [simResult, setSimResult] = useState<QuoteResult | null>(null)
   const [simErr, setSimErr] = useState('')
   const typeLabel = (v: string | number) => (i18n.exists(`pricing.type.${v}`) ? t(`pricing.type.${v}`) : String(v))
@@ -95,10 +95,10 @@ export function PricingPage() {
       <section aria-label={t('pricing.simulator')} className="mt-6 rounded-xl border border-line bg-surface p-5">
         <h2 className="mb-3 text-base font-semibold">{t('pricing.simulator')}</h2>
         <div className="grid gap-4 sm:grid-cols-4">
-          <Field label={t('pricing.simProduct')} htmlFor="s-prod"><SmartSelect id="s-prod" options={produitOptions} value={sim.produit} clearable onChange={(v) => setSim((s) => ({ ...s, produit: v === null ? null : Number(v) }))} /></Field>
+          <Field label={t('pricing.simProduct')} htmlFor="s-prod"><SmartSelect id="s-prod" options={produitOptions} value={sim.produit} clearable onChange={(v) => setSim((s) => { const id = v === null ? null : Number(v); const price = produits.find((p) => p.id === id)?.prix_vente_ht; return { ...s, produit: id, ...(!s.baseTouched ? { base: price != null ? String(price) : '' } : {}) } })} /></Field>
           <Field label={t('pricing.simCustomer')} htmlFor="s-cli"><SmartSelect id="s-cli" options={clientOptions} value={sim.client} clearable onChange={(v) => setSim((s) => ({ ...s, client: v === null ? null : Number(v) }))} /></Field>
           <Field label={t('pricing.qty')} htmlFor="s-qty"><input id="s-qty" inputMode="decimal" value={sim.qty} onChange={(e) => setSim((s) => ({ ...s, qty: e.target.value }))} className={`${inputCls} num`} /></Field>
-          <Field label={t('pricing.basePrice')} htmlFor="s-base"><input id="s-base" inputMode="decimal" value={sim.base} onChange={(e) => setSim((s) => ({ ...s, base: e.target.value }))} className={`${inputCls} num`} /></Field>
+          <Field label={t('pricing.basePrice')} htmlFor="s-base"><input id="s-base" inputMode="decimal" value={sim.base} onChange={(e) => setSim((s) => ({ ...s, base: e.target.value, baseTouched: e.target.value !== '' }))} className={`${inputCls} num`} /></Field>
         </div>
         <button type="button" onClick={simulate} className={`${btn} mt-4`}>{t('pricing.simulate')}</button>
         {simErr && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{simErr}</p>}

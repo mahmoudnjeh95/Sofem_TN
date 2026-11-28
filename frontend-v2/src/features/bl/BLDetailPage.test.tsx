@@ -205,3 +205,17 @@ test('the credit-limit refusal and force option also work from the lot panel', a
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'POST')[1].body).toEqual({ forcer: true, lignes: [{ id: 1, quantite_livree: 2 }] })
 })
+
+test('stock held without lot numbers is offered as "Sans lot" instead of "no lot in stock"', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/stock/disponible': { stocke: true, disponible: 100, sans_lot: 100, lots: [] }, 'POST /api/bl/10/valider': { ok: true } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Choisir les quantités et les lots' }))
+  expect(await screen.findByText('Disponible : 100')).toBeInTheDocument()
+  expect(screen.getByText('Sans lot')).toBeInTheDocument()
+  expect(screen.queryByText('Aucun lot en stock.')).toBeNull()
+  await u.type(screen.getByLabelText('Quantité prélevée dans le lot Sans lot'), '2')
+  await u.click(screen.getByRole('button', { name: 'Valider avec ces quantités' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ lignes: [{ id: 1, quantite_livree: 2, lots: [{ lot_numero: null, quantite: 2 }] }] })
+})
