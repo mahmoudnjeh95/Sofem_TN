@@ -20,7 +20,7 @@ test('signed-in users see the shell and the dashboard at /app/', () => {
 })
 test('unbuilt modules show the coming-soon page, not a blank screen', () => {
   signIn()
-  window.history.pushState({}, '', '/app/stock/products')
+  window.history.pushState({}, '', '/app/production/quality')
   render(<App />)
   expect(screen.getByText('Cette page arrive bientôt')).toBeInTheDocument()
 })
