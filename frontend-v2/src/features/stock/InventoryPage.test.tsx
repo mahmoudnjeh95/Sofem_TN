@@ -1,0 +1,50 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { DASH } from './stockFixtures'
+import { InventoryPage } from './InventoryPage'
+
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+
+test('shows the headline figures and the scope of the period', async () => {
+  mockApi({ 'GET /api/inventory/dashboard': DASH })
+  renderWithProviders(<InventoryPage />)
+  expect(await screen.findByText('Valeur du stock')).toBeInTheDocument()
+  expect(screen.getByText(/15\D?250/)).toBeInTheDocument()
+  expect(screen.getByText('12 derniers mois')).toBeInTheDocument()
+  expect(screen.getByTestId('kpi-alerts')).toHaveTextContent('2')
+  expect(screen.getByTestId('kpi-net')).toHaveTextContent('75')
+})
+test('lists items below their threshold with their level, and the recent movements with translated types', async () => {
+  mockApi({ 'GET /api/inventory/dashboard': DASH })
+  renderWithProviders(<InventoryPage />)
+  await screen.findByText('Articles sous le seuil')
+  expect(screen.getAllByText('Tôle acier S355').length).toBeGreaterThan(0)
+  expect(screen.getByText('0 %')).toBeInTheDocument()
+  expect(screen.getByText('60 %')).toBeInTheDocument()
+  expect(screen.getByText('Entrée')).toBeInTheDocument()
+  expect(screen.getByText('Sortie')).toBeInTheDocument()
+  expect(screen.getByText('OF-12')).toBeInTheDocument()
+})
+test('changing the period asks the server for that period', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/inventory/dashboard': DASH })
+  renderWithProviders(<InventoryPage />)
+  await screen.findByText('Valeur du stock')
+  await u.click(screen.getByRole('button', { name: 'Semaine' }))
+  await screen.findByText('Valeur du stock')
+  expect(calls.some((c) => c.url.includes('period=week'))).toBe(true)
+  expect(screen.getByRole('button', { name: 'Semaine' })).toHaveAttribute('aria-pressed', 'true')
+})
+test('empty states say so', async () => {
+  mockApi({ 'GET /api/inventory/dashboard': { ...DASH, alerts_list: [], movements: [], top_movers: [], timeline: [] } })
+  renderWithProviders(<InventoryPage />)
+  expect(await screen.findByText('Aucun article sous le seuil.')).toBeInTheDocument()
+  expect(screen.getByText('Aucun mouvement sur cette période.')).toBeInTheDocument()
+})
+test('403 explains the missing access', async () => {
+  mockApi({ 'GET /api/inventory/dashboard': () => fail(403, 'Accès refusé') })
+  renderWithProviders(<InventoryPage />)
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})

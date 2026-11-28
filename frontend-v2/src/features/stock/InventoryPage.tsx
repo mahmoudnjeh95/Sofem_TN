@@ -1,0 +1,86 @@
+import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useT } from '../../i18n'
+import { PageHeader } from '../../components/PageHeader'
+import { QueryError } from '../../components/QueryState'
+import { api } from '../../lib/api'
+import { money } from '../../lib/format'
+
+type Dash = {
+  scope_label?: string
+  summary: { materials: number; alerts: number; low_stock: number; value_total: number; mouvements: number; entree_qty: number; sortie_qty: number; net_qty: number }
+  alerts_list: { id: number; code: string; nom: string; unite: string; stock_actuel: number; stock_minimum: number; pct_stock: number }[]
+  movements: { id: number; type: string; quantite: number; stock_avant: number; stock_apres: number; motif?: string | null; created_at: string; materiau_nom: string; unite?: string; of_numero?: string | null }[]
+  timeline: { period_label: string; entree_qty: number; sortie_qty: number }[]
+  top_movers: { id: number; code: string; nom: string; unite: string; mouvements: number; quantite_totale: number }[]
+}
+const PERIODS = ['week', 'month', 'year'] as const
+const card = 'rounded-xl border border-line bg-surface p-4'
+
+export function InventoryPage() {
+  const { t, i18n } = useT()
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('month')
+  const { data, error, refetch, isLoading } = useQuery({ queryKey: ['inventory', 'dashboard', period], queryFn: () => api<Dash>(`/api/inventory/dashboard?period=${period}`), placeholderData: keepPreviousData })
+  const num = (v: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 }).format(v)
+  const kpis: [string, string, string][] = data ? [
+    ['materials', t('inv.kpi.materials'), num(data.summary.materials)],
+    ['alerts', t('inv.kpi.alerts'), num(data.summary.alerts)],
+    ['low', t('inv.kpi.low'), num(data.summary.low_stock)],
+    ['value', t('inv.kpi.value'), money(Number(data.summary.value_total), 'TND', i18n.language)],
+    ['moves', t('inv.kpi.moves'), num(data.summary.mouvements)],
+    ['in', t('inv.kpi.in'), num(data.summary.entree_qty)],
+    ['out', t('inv.kpi.out'), num(data.summary.sortie_qty)],
+    ['net', t('inv.kpi.net'), num(data.summary.net_qty)],
+  ] : []
+  return (
+    <div>
+      <PageHeader title={t('nav.i.inventory')} subtitle={data?.scope_label}
+        actions={<div role="group" aria-label={t('inv.periodLabel')} className="inline-flex rounded-md border border-line p-0.5">
+          {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)} className={`rounded px-3 py-1.5 font-medium ${period === p ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{t(`inv.period.${p}`)}</button>)}
+        </div>} />
+      {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading || !data ? <p className="text-muted">{t('common.loading')}</p> : (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {kpis.map(([k, label, v]) => <div key={k} className={card}><p className="text-sm text-muted">{label}</p><p data-testid={`kpi-${k}`} className="num mt-1 text-xl font-semibold">{v}</p></div>)}
+          </div>
+          <section className={card}>
+            <h2 className="mb-3 font-semibold">{t('inv.chart')}</h2>
+            {data.timeline.length > 0 && (
+              <div className="h-56"><ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.timeline}>
+                  <CartesianGrid stroke="var(--c-border)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="period_label" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)', color: 'var(--c-fg)' }} />
+                  <Bar dataKey="entree_qty" name={t('inv.in')} fill="var(--c-success)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sortie_qty" name={t('inv.out')} fill="var(--c-accent)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer></div>
+            )}
+          </section>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className={card}>
+              <h2 className="mb-3 font-semibold">{t('inv.alertsTitle')}</h2>
+              {data.alerts_list.length === 0 ? <p className="text-muted">{t('inv.alertsNone')}</p> : (
+                <table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.stock')}</th><th className="py-1 text-right font-medium">{t('inv.min')}</th><th className="py-1 text-right font-medium">{t('inv.level')}</th></tr></thead>
+                  <tbody>{data.alerts_list.map((a) => <tr key={a.id} className="border-t border-line"><td className="py-1.5">{a.nom}</td><td className="num py-1.5 text-right">{num(a.stock_actuel)} {a.unite}</td><td className="num py-1.5 text-right">{num(a.stock_minimum)}</td><td className="num py-1.5 text-right font-semibold text-danger">{Math.round(a.pct_stock)} %</td></tr>)}</tbody></table>
+              )}
+            </section>
+            <section className={card}>
+              <h2 className="mb-3 font-semibold">{t('inv.top')}</h2>
+              <ul>{data.top_movers.map((m) => <li key={m.id} className="flex justify-between border-t border-line py-1.5 first:border-0"><span>{m.nom}</span><span className="num text-muted">{m.mouvements} · {num(m.quantite_totale)} {m.unite}</span></li>)}</ul>
+            </section>
+          </div>
+          <section className={card}>
+            <h2 className="mb-3 font-semibold">{t('inv.recent')}</h2>
+            {data.movements.length === 0 ? <p className="text-muted">{t('inv.noMoves')}</p> : (
+              <div className="overflow-auto"><table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.date')}</th><th className="py-1 font-medium">{t('inv.type')}</th><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th className="py-1 text-right font-medium">{t('inv.before')}</th><th className="py-1 text-right font-medium">{t('inv.after')}</th><th className="py-1 font-medium">{t('inv.reason')}</th></tr></thead>
+                <tbody>{data.movements.map((m) => <tr key={m.id} className="border-t border-line"><td className="num py-1.5">{m.created_at.slice(0, 10)}</td><td className="py-1.5">{t(`inv.moveType.${m.type}`, { defaultValue: m.type })}</td><td className="py-1.5">{m.materiau_nom}</td><td className="num py-1.5 text-right">{num(m.quantite)} {m.unite}</td><td className="num py-1.5 text-right">{num(m.stock_avant)}</td><td className="num py-1.5 text-right">{num(m.stock_apres)}</td><td className="py-1.5">{m.of_numero ?? m.motif ?? ''}</td></tr>)}</tbody></table></div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -30,6 +30,9 @@ import { BCDetailPage } from './features/achats/BCDetailPage'
 import { BRListPage } from './features/achats/BRListPage'
 import { BRDetailPage } from './features/achats/BRDetailPage'
 import { MateriauxPage } from './features/stock/MateriauxPage'
+import { InventoryPage } from './features/stock/InventoryPage'
+import { WarehousesPage } from './features/stock/WarehousesPage'
+import { AvailabilityPage } from './features/stock/AvailabilityPage'
 import { FAListPage } from './features/achats/FAListPage'
 import { FAFormPage } from './features/achats/FAFormPage'
 import { FADetailPage } from './features/achats/FADetailPage'
@@ -41,7 +44,7 @@ import { RFQDetailPage } from './features/achats/RFQDetailPage'
 import { MRPPage } from './features/achats/MRPPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -76,6 +79,9 @@ export default function App() {
             <Route path="/purchasing/receipts" element={<BRListPage />} />
             <Route path="/purchasing/receipts/:id" element={<BRDetailPage />} />
             <Route path="/stock/materials" element={<MateriauxPage />} />
+            <Route path="/stock/inventory" element={<InventoryPage />} />
+            <Route path="/stock/warehouses" element={<WarehousesPage />} />
+            <Route path="/stock/availability" element={<AvailabilityPage />} />
             <Route path="/purchasing/invoices" element={<FAListPage />} />
             <Route path="/purchasing/invoices/new" element={<FAFormPage />} />
             <Route path="/purchasing/invoices/:id" element={<FADetailPage />} />
