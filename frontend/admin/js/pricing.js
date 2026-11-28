@@ -19,8 +19,8 @@ async function loadPricing() {
     const conds = await api('/api/pricing/conditions');
     const inp = 'padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px';
     const rows = (conds || []).map(c => `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:6px 8px">${_PC_TYPE[c.condition_type] || c.condition_type}</td>
-      <td style="padding:6px 8px">${escapeHtml(c.client_nom || '<span style="color:var(--muted)">tous</span>')}</td>
+      <td style="padding:6px 8px">${escapeHtml(_PC_TYPE[c.condition_type] || c.condition_type)}</td>
+      <td style="padding:6px 8px">${c.client_nom ? escapeHtml(c.client_nom) : '<span style="color:var(--muted)">tous</span>'}</td>
       <td style="padding:6px 8px">${c.produit_id ? 'P#' + c.produit_id : c.materiau_id ? 'M#' + c.materiau_id : '<span style="color:var(--muted)">tous</span>'}${escapeHtml(c.variant_key ? ' · ' + c.variant_key : '')}</td>
       <td style="padding:6px 8px;text-align:right">${_pcMoney(c.min_qty)}</td>
       <td style="padding:6px 8px;text-align:right;font-weight:600">${_pcMoney(c.value)}${escapeHtml(c.value_type === 'PERCENT' ? ' %' : ' ' + (c.devise || 'TND'))}</td>

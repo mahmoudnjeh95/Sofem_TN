@@ -405,7 +405,7 @@ function _renderActivityTable(logs) {
       onmouseout="this.style.background='${rowBg}'">
       <td style="padding:6px 10px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--muted);white-space:nowrap">${_fmtTs(log.created_at, true)}</td>
       <td style="padding:6px 10px">${_actionBadge(log.action)}</td>
-      <td style="padding:6px 10px;font-size:10px;font-weight:600">${escapeHtml(log.user_nom || '<span style="color:var(--muted)">—</span>')}</td>
+      <td style="padding:6px 10px;font-size:10px;font-weight:600">${log.user_nom ? escapeHtml(log.user_nom) : '<span style="color:var(--muted)">—</span>'}</td>
       <td style="padding:6px 10px">${_entityBadge(log.entity_type)}</td>
       <td style="padding:6px 10px">
         ${log.entity_numero

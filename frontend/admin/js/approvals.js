@@ -54,10 +54,10 @@ async function renderApprList() {
         : (r.motif ? `<span style="font-size:10px;color:var(--muted)">${escapeHtml(r.motif)}</span>` : '');
       return `<tr style="border-top:1px solid var(--border)">
         <td style="padding:8px"><b style="font-family:'IBM Plex Mono',monospace">${escapeHtml(r.document_numero || (r.document_type + '#' + r.document_id))}</b>
-          <div style="font-size:10px;color:var(--muted)">${r.document_type}</div></td>
+          <div style="font-size:10px;color:var(--muted)">${escapeHtml(r.document_type)}</div></td>
         <td style="padding:8px">${escapeHtml(r.action || '—')}</td>
         <td style="padding:8px;text-align:right">${_apprMoney(r.amount)} TND</td>
-        <td style="padding:8px">${escapeHtml(r.requested_by_nom || '—')}<div style="font-size:10px;color:var(--muted)">${r.requested_role || ''}</div></td>
+        <td style="padding:8px">${escapeHtml(r.requested_by_nom || '—')}<div style="font-size:10px;color:var(--muted)">${escapeHtml(r.requested_role || '')}</div></td>
         <td style="padding:8px;font-size:11px;color:var(--muted)">${when}</td>
         <td style="padding:8px;color:${st.c};font-weight:600">${escapeHtml(st.l)}${r.decided_by_nom ? `<div style="font-size:10px;color:var(--muted)">par ${escapeHtml(r.decided_by_nom)}</div>` : ''}</td>
         <td style="padding:8px;text-align:right;white-space:nowrap">${actions}</td>
