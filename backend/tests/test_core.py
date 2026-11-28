@@ -7,6 +7,13 @@ import pytest
 from fastapi import HTTPException
 
 
+@pytest.fixture(autouse=True)
+def _limiter_in_memory(monkeypatch):
+    # These unit tests inspect the in-process counters directly and need no database.
+    import rate_limit as rl
+    monkeypatch.setattr(rl, "BACKEND", "memory")
+
+
 def test_pin_never_logged(caplog):
     import logging
     from auth import verify_pin, hash_pin
