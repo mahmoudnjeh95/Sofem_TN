@@ -11,18 +11,22 @@ import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
+import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
+import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/parts'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 type Mode = 'detail' | 'pay' | 'remind'
+type Adj = 'retenue' | 'abandon' | 'refund' | null
 
 export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null; onClose: () => void }) {
   const { t, i18n } = useT()
   const { data, error, refetch } = useClientCreances(row?.client_id ?? null)
   const [mode, setMode] = useState<Mode>('detail')
   const [msg, setMsg] = useState('')
+  const [adj, setAdj] = useState<Adj>(null)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
 
   return (
@@ -36,6 +40,9 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={primary} onClick={() => { setMsg(''); setMode('pay') }}>{t('receivables.collect')}</button>
                 <button type="button" className={btn} onClick={() => { setMsg(''); setMode('remind') }}>{t('receivables.remind')}</button>
+                {hasRole(FINANCE) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('retenue') }}>{t('vadj.entry.retenue')}</button>}
+                {hasRole(CHIEF) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('abandon') }}>{t('vadj.entry.abandon')}</button>}
+                {hasRole(FINANCE) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('refund') }}>{t('vadj.entry.refund')}</button>}
               </div>
               <section>
                 <h3 className="mb-2 font-semibold">{t('receivables.openInvoices')}</h3>
@@ -73,6 +80,9 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
           {mode === 'remind' && <ReminderForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
         </div>
       )}
+      {row && <NewRetenueDrawer open={adj === 'retenue'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
+      {row && <NewAbandonDrawer open={adj === 'abandon'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
+      {row && <NewRemboursementDrawer open={adj === 'refund'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
     </Drawer>
   )
 }

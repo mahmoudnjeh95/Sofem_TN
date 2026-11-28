@@ -3,7 +3,7 @@ import {
   FileText, Handshake, HardHat, History, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
-  ClipboardList, type LucideIcon,
+  ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, type LucideIcon,
 } from 'lucide-react'
 
 export type NavItem = { id: string; labelKey: string; icon: LucideIcon; path: string; roles?: string[] }
@@ -29,6 +29,12 @@ export const NAV: NavGroup[] = [
     item('delivery', Truck, '/sales/delivery'),
     item('invoices', Receipt, '/sales/invoices'),
     item('receivables', Wallet, '/sales/receivables'),
+    item('collections', Banknote, '/sales/collections'),
+    item('paymentPlans', CalendarClock, '/sales/payment-plans'),
+    item('creditNotes', FileMinus, '/sales/credit-notes'),
+    item('withholdings', BadgePercent, '/sales/withholdings'),
+    item('writeoffs', Eraser, '/sales/write-offs'),
+    item('refunds', Undo2, '/sales/refunds'),
     item('customers', Users, '/sales/customers'),
     item('pricing', Tag, '/sales/pricing'),
   ]),

@@ -43,6 +43,12 @@ const MAP: Record<string, Record<string, Tone>> = {
   usr: { ACTIF: 'success', INACTIF: 'neutral' },
   trs: { ENTREE: 'success', SORTIE: 'danger', RECU: 'info', A_SOUMETTRE: 'warning', SOUMIS: 'info', ENCAISSE: 'success', REFUSE: 'danger', ANNULE: 'danger', PLANIFIE: 'info', PAYEE: 'success' },
   pay: { BROUILLON: 'neutral', VALIDE: 'info', PAYE: 'success', ANNULE: 'danger' },
+  venc: { VALIDE: 'success', ANNULE: 'danger', EN_ATTENTE: 'warning', RECU: 'info', ENCAISSE: 'success', REFUSE: 'danger', EN_COURS: 'warning', SOLDE: 'success', PLANIFIE: 'info', PLACE: 'warning' },
+  vadj: { ATTENDU: 'warning', RECU: 'success', VALIDE: 'success', ANNULE: 'danger' },
+  act: { CREATE: 'success', UPDATE: 'info', DELETE: 'danger', CANCEL: 'warning', LOGIN: 'neutral', STATUS_CHANGED: 'info', APPROVED: 'success', REJECTED: 'danger', STOCK_MOVEMENT: 'info', EXPORTED: 'neutral' },
+  ana: { CRITIQUE: 'danger', ATTENTION: 'warning', INFO: 'info', ENTREE: 'success', SORTIE: 'warning' },
+  exp: { BROUILLON: 'neutral', A_APPROUVER: 'warning', APPROUVEE: 'info', PAYEE: 'success', REJETEE: 'danger', ANNULEE: 'neutral' },
+  cal: { DRAFT: 'neutral', PENDING: 'warning', APPROVED: 'info', REJECTED: 'danger', ORDERED: 'info', RECEIVED: 'success', CANCELLED: 'danger', IN_PROGRESS: 'warning', COMPLETED: 'success', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger', EN_ATTENTE: 'warning', PARTIEL: 'info', COMPLET: 'success', CONFORME: 'success', NON_CONFORME: 'danger', EN_COURS: 'warning', PLANIFIE: 'info', TERMINE: 'success' },
 }
 
 /** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */
