@@ -52,8 +52,9 @@ export function DevisFormPage() {
         const key = `${h.client_id}|${pid}|${qty}`
         if (priced.current[i] === key) return
         priced.current[i] = key
+        const startPrice = l.values.prix_unitaire_ht
         api<{ unit_price: number }>('/api/pricing/quote', { method: 'POST', body: { produit_id: pid, client_id: h.client_id, quantity: qty, base_price: Number(base) } })
-          .then((r) => setLines((ls) => ls.map((s, j) => (j === i && s.values.produit_id === pid && !s.touched.has('prix_unitaire_ht') && s.values.prix_unitaire_ht !== r.unit_price ? reduceAuto(s, 'prix_unitaire_ht', r.unit_price, false, lineRules, { produits }) : s))))
+          .then((r) => setLines((ls) => ls.map((s, j) => (j === i && priced.current[i] === key && s.values.produit_id === pid && !s.touched.has('prix_unitaire_ht') && s.values.prix_unitaire_ht === startPrice && s.values.prix_unitaire_ht !== r.unit_price ? reduceAuto(s, 'prix_unitaire_ht', r.unit_price, false, lineRules, { produits }) : s))))
           .catch(() => { delete priced.current[i] })
       })
     }, 250)

@@ -32,6 +32,8 @@ type Props<L> = {
   onRemove: (rowIndex: number) => void
   /** True when a cell was filled automatically (shown with an accent tint). */
   isAuto?: (rowIndex: number, colId: string) => boolean
+  /** True for a highlighted "best" cell (e.g. the cheapest offer in a comparison). */
+  isBest?: (rowIndex: number, colId: string) => boolean
   addLabel: string
   removeLabel: string
   /** No adding or removing rows (e.g. allocating a payment over a fixed list of invoices). */
@@ -47,7 +49,7 @@ const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placehold
  * Enter / arrows move between rows, Ctrl+Delete removes a row, and blocks pasted from Excel fill cells
  * right and down (adding rows as needed).
  */
-export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
+export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBest, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
   const table = useRef<HTMLTableElement>(null)
   const pending = useRef<{ r: number; col: string } | null>(null)
   const editable = columns.filter((c) => c.kind !== 'readonly')
@@ -149,9 +151,10 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
                 {columns.map((c) => {
                   const v = c.value(line, r)
                   const auto = isAuto?.(r, c.id)
+                  const best = isBest?.(r, c.id)
                   return (
-                    <td key={c.id} {...(auto ? { 'data-auto': 'true' } : {})} title={auto ? undefined : undefined}
-                      className={`relative border border-line p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${auto ? 'bg-accent-bg' : ''}`}>
+                    <td key={c.id} {...(auto ? { 'data-auto': 'true' } : {})} {...(best ? { 'data-best': 'true' } : {})}
+                      className={`relative border border-line p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${best ? 'bg-success-bg' : auto ? 'bg-accent-bg' : ''}`}>
                       {c.kind === 'text' && (
                         <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
                       )}

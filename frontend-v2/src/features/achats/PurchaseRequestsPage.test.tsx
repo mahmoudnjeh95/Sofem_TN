@@ -155,3 +155,11 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<PurchaseRequestsPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+
+test('requests created by MRP carry the backend’s urgency NORMALE, shown as Normale not raw', async () => {
+  mockApi({ ...base, 'GET /api/achats/da': [{ ...DAS[0], id: 7, numero: 'DA-2026-007', da_numero: 'DA-2026-007', urgence: 'NORMALE' }] })
+  renderWithProviders(<PurchaseRequestsPage />)
+  expect(await screen.findByText('DA-2026-007')).toBeInTheDocument()
+  expect(screen.getByText('Normale')).toBeInTheDocument()
+  expect(screen.queryByText('NORMALE')).toBeNull()
+})

@@ -89,3 +89,43 @@ export function useCancelDA(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/da/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refreshDA(qc) })
 }
+
+export type DPOffre = { ligne_id: number; fournisseur_id: number; prix_unitaire: number; delai_jours?: number | null }
+export type DPLigne = { id: number; materiau_id?: number | null; description: string; quantite: number; unite?: string | null; dernier_prix_min?: number | null; offres: Record<string, DPOffre>; meilleur_fournisseur_id?: number | null; meilleur_prix?: number | null }
+export type DP = { id: number; numero: string; objet?: string | null; statut: string; date_limite?: string | null; notes?: string | null; nb_lignes?: number; nb_fournisseurs?: number; nb_reponses?: number; fournisseurs?: string | null }
+export type DPDetail = DP & { lignes: DPLigne[]; fournisseurs: { fournisseur_id: number; nom: string }[]; bcs: { id: number; numero: string; fournisseur?: string; statut?: string }[] }
+export type DPCreateBody = { objet?: string; date_limite?: string; notes?: string; fournisseur_ids: number[]; lignes: { materiau_id: number | null; description: string; quantite: number; unite: string }[] }
+const DPBASE = '/api/achats/demandes-prix'
+const refreshDP = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['rfq', 'bc']) qc.invalidateQueries({ queryKey: [k] }) }
+export const useDPList = () => useQuery({ queryKey: ['rfq'], queryFn: () => api<DP[]>(DPBASE) })
+export const useDPDetail = (id: number) => useQuery({ queryKey: ['rfq', id], queryFn: () => api<DPDetail>(`${DPBASE}/${id}`), enabled: Number.isFinite(id) })
+export function useCreateDP() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: DPCreateBody) => api<{ id: number }>(DPBASE, { method: 'POST', body: b }), onSuccess: () => refreshDP(qc) })
+}
+export function useSaveOffre(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: { fournisseur_id: number; offres: { ligne_id: number; prix_unitaire: number | null; delai_jours?: number }[] }) => api(`${DPBASE}/${id}/offres`, { method: 'PUT', body: b }), onSuccess: () => refreshDP(qc) })
+}
+export function useCommanderDP(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: { choix: { ligne_id: number; fournisseur_id: number }[]; date_livraison_prevue?: string }) => api<{ ok: boolean; bcs: { id: number; numero: string; fournisseur: string; montant: number }[]; non_commandees: string[] }>(`${DPBASE}/${id}/commander`, { method: 'POST', body: b }),
+    onSuccess: () => refreshDP(qc),
+  })
+}
+export function useAnnulerDP(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: () => api(`${DPBASE}/${id}/annuler`, { method: 'POST' }), onSuccess: () => refreshDP(qc) })
+}
+
+export type MRPRow = { id: number; code?: string; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; reorder_point: number; reorder_qty: number; net: number; suggested_qty: number; action: string | null }
+export type MRPResult = { rows: MRPRow[]; nb_suggestions: number; total_materials: number }
+export const useMRP = (includeOk: boolean) => useQuery({ queryKey: ['mrp', includeOk], queryFn: () => api<MRPResult>('/api/mrp/run', { params: { include_ok: includeOk ? 'true' : undefined } }) })
+export function useCreateDABulk() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (lines: { materiau_id: number; quantite: number; fournisseur_id?: number }[]) => api<{ created: number; das: { id: number; numero: string }[] }>('/api/mrp/create-da-bulk', { method: 'POST', body: { lines } }),
+    onSuccess: () => { for (const k of ['da', 'mrp']) qc.invalidateQueries({ queryKey: [k] }) },
+  })
+}

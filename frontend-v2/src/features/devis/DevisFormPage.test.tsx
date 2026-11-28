@@ -253,3 +253,19 @@ test('if the pricing service fails the catalogue price stays', async () => {
   await new Promise((r) => setTimeout(r, 600))
   expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue(125)
 })
+
+test('a slow price lookup that lands after the user started editing the price does not overwrite it', async () => {
+  const u = userEvent.setup()
+  let release: (v: unknown) => void = () => {}
+  mockApi({ ...base, 'POST /api/pricing/quote': () => new Promise((r) => { release = r }) })
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  const price = within(row()).getByLabelText('Prix unitaire HT')
+  await waitFor(() => expect(price).toHaveValue(125))
+  await new Promise((r) => setTimeout(r, 400)) // the lookup is now in flight
+  await u.clear(price)
+  release({ unit_price: 50, total: 50, quantity: 1, steps: [] })
+  await new Promise((r) => setTimeout(r, 200))
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue(null)
+})

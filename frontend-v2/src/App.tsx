@@ -35,9 +35,13 @@ import { FAFormPage } from './features/achats/FAFormPage'
 import { FADetailPage } from './features/achats/FADetailPage'
 import { SupplierPaymentsPage } from './features/achats/SupplierPaymentsPage'
 import { PurchaseRequestsPage } from './features/achats/PurchaseRequestsPage'
+import { RFQListPage } from './features/achats/RFQListPage'
+import { RFQFormPage } from './features/achats/RFQFormPage'
+import { RFQDetailPage } from './features/achats/RFQDetailPage'
+import { MRPPage } from './features/achats/MRPPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -77,6 +81,10 @@ export default function App() {
             <Route path="/purchasing/invoices/:id" element={<FADetailPage />} />
             <Route path="/purchasing/payments" element={<SupplierPaymentsPage />} />
             <Route path="/purchasing/requests" element={<PurchaseRequestsPage />} />
+            <Route path="/purchasing/rfq" element={<RFQListPage />} />
+            <Route path="/purchasing/rfq/new" element={<RFQFormPage />} />
+            <Route path="/purchasing/rfq/:id" element={<RFQDetailPage />} />
+            <Route path="/purchasing/mrp" element={<MRPPage />} />
             <Route path="/purchasing/orders" element={<BCListPage />} />
             <Route path="/purchasing/orders/new" element={<BCFormPage />} />
             <Route path="/purchasing/orders/:id" element={<BCDetailPage />} />

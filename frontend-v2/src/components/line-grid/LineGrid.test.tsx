@@ -160,3 +160,10 @@ test('the table minimum width can be lowered for narrow containers such as drawe
   expect(screen.getByRole('table').className).toContain('min-w-[480px]')
   expect(screen.getByRole('table').className).not.toContain('min-w-[820px]')
 })
+
+test('cells can be marked as "best" (e.g. the cheapest offer) without being marked auto', () => {
+  render(<LineGrid rows={[blank()]} columns={cols} addLabel="a" removeLabel="r" isBest={(i, c) => i === 0 && c === 'pr'} onAdd={() => {}} onRemove={() => {}} onCell={() => {}} />)
+  expect(cell(0, 'Prix').closest('td')).toHaveAttribute('data-best', 'true')
+  expect(cell(0, 'Prix').closest('td')).not.toHaveAttribute('data-auto')
+  expect(cell(0, 'Qté').closest('td')).not.toHaveAttribute('data-best')
+})
