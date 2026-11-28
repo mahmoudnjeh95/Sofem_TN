@@ -1,0 +1,157 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AuthProvider } from '../../../auth/AuthProvider'
+import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
+import { UsersPage } from './UsersPage'
+
+
+const USERS = [
+  { id: 1, nom: 'Ben Ali', prenom: 'Karim', role: 'ADMIN', operateur_id: null, actif: true, mfa_enabled: true, last_login: '2026-11-27T08:15:00' },
+  { id: 2, nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATOR', operateur_id: 1, actif: true, mfa_enabled: false, last_login: null },
+  { id: 3, nom: 'Gharbi', prenom: 'Leila', role: 'SUPERVISOR', operateur_id: null, actif: false, mfa_enabled: false, last_login: null },
+]
+const ROLES = {
+  ADMIN: { label: 'Administrator', level: 5 },
+  MANAGER: { label: 'Responsable', level: 4 },
+  SUPERVISOR: { label: 'Superviseur', level: 3 },
+  OPERATOR: { label: 'Opérateur', level: 1 },
+}
+const OPERATEURS = [{ id: 1, nom: 'Mabrouk', prenom: 'Hedi', actif: true }]
+const base = { 'GET /api/auth/users': USERS, 'GET /api/auth/roles': ROLES, 'GET /api/operateurs': OPERATEURS }
+const dlg = () => within(screen.getByRole('dialog'))
+type Call = { method: string; path: string; body: any }
+const bodyOf = (calls: Call[], method: string, path: string) => calls.find((c) => c.method === method && c.path === path)?.body
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem('token', 'test-token')
+  localStorage.setItem('role', 'ADMIN')
+})
+afterEach(() => vi.unstubAllGlobals())
+
+test('lists users with their role, linked operator and status', async () => {
+  mockApi(base)
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  expect(await screen.findByText('Trabelsi')).toBeInTheDocument()
+  expect(screen.getByText('Administrateur')).toBeInTheDocument()
+  expect(screen.getByText('Hedi Mabrouk')).toBeInTheDocument()
+  expect(screen.getByText('Inactif')).toBeInTheDocument()
+  expect(screen.getAllByText('Actif', { exact: true })).toHaveLength(2)
+})
+
+test('creating a user needs names, role and a 4-digit PIN; only filled fields are sent', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/auth/users': { id: 4, message: 'Utilisateur créé' } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await screen.findByText('Trabelsi')
+  await u.click(screen.getByRole('button', { name: 'Nouvel utilisateur' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findAllByText('Ce champ est requis.')).toHaveLength(3)
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+  await u.type(dlg().getByLabelText('Prénom'), 'Ahmed')
+  await u.type(dlg().getByLabelText('Nom'), 'Saidi')
+  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '12')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findByText('Le PIN doit comporter 4 chiffres.')).toBeInTheDocument()
+
+  await u.clear(dlg().getByLabelText('PIN (4 chiffres)'))
+  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '4821')
+  await u.click(dlg().getByLabelText('Rôle'))
+  await u.click(await screen.findByRole('option', { name: 'Superviseur' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'SUPERVISOR', pin: '4821' })
+})
+
+test('creating with a username, e-mail and linked operator sends them', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/auth/users': { id: 4 } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await screen.findByText('Trabelsi')
+  await u.click(screen.getByRole('button', { name: 'Nouvel utilisateur' }))
+  await u.type(dlg().getByLabelText('Prénom'), 'Ahmed')
+  await u.type(dlg().getByLabelText('Nom'), 'Saidi')
+  await u.type(dlg().getByLabelText('Identifiant de connexion'), 'a.saidi')
+  await u.type(dlg().getByLabelText('E-mail'), 'a.saidi@example.tn')
+  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '4821')
+  await u.click(dlg().getByLabelText('Opérateur lié'))
+  await u.click(await screen.findByRole('option', { name: 'Hedi Mabrouk' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'OPERATOR', pin: '4821', username: 'a.saidi', email: 'a.saidi@example.tn', operateur_id: 1 })
+})
+
+test('editing never prefills the PIN and sends it only when a new one is typed', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/auth/users/2': { message: 'ok' } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  expect(await dlg().findByDisplayValue('Sami')).toBeInTheDocument()
+  expect(dlg().getByLabelText('Nouveau PIN (facultatif)')).toHaveValue('')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toEqual({ nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATOR', operateur_id: 1 })
+})
+
+test('a new PIN is sent on edit', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/auth/users/2': { message: 'ok' } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  await u.type(await dlg().findByLabelText('Nouveau PIN (facultatif)'), '9999')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toMatchObject({ pin: '9999' })
+})
+
+test('deactivating asks for an in-page confirmation (no window.confirm)', async () => {
+  const u = userEvent.setup()
+  const confirmSpy = vi.fn(() => true)
+  vi.stubGlobal('confirm', confirmSpy)
+  const calls = mockApi({ ...base, 'PUT /api/auth/users/2': { message: 'ok' } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver le compte' }))
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toEqual({ actif: false })
+  expect(confirmSpy).not.toHaveBeenCalled()
+})
+
+test('deleting needs a confirmation and shows the server refusal (own account)', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'DELETE /api/auth/users/1': () => fail(400, 'Vous ne pouvez pas supprimer votre propre compte') })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Ben Ali'))
+  await u.click(await dlg().findByRole('button', { name: 'Supprimer l’utilisateur' }))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la suppression' }))
+  expect(await dlg().findByRole('alert')).toHaveTextContent('Vous ne pouvez pas supprimer votre propre compte')
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
+
+test('enabling MFA shows the secret and backup codes', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'POST /api/auth/users/2/mfa/setup': { mfa_secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/x', backup_codes: ['A1B2C3D4', 'E5F6G7H8'], mfa_enabled: true } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  await u.click(await dlg().findByRole('button', { name: 'Activer le MFA' }))
+  expect(await dlg().findByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument()
+  expect(dlg().getByText('A1B2C3D4')).toBeInTheDocument()
+})
+
+test('a 403 explains the missing access', async () => {
+  mockApi({ ...base, 'GET /api/auth/users': () => fail(403, 'Accès réservé aux administrateurs') })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+
+test('non-admin sessions see the access explanation and never call the endpoint', async () => {
+  localStorage.setItem('role', 'OPERATOR')
+  const calls = mockApi(base)
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/auth/users')).toBe(false)
+})

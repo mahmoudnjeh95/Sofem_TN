@@ -1,0 +1,250 @@
+import { useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useT } from '../../../i18n'
+import { useAuth } from '../../../auth/AuthProvider'
+import { DataTable, type Col } from '../../../components/data-table'
+import { Drawer } from '../../../components/Drawer'
+import { Field, inputCls } from '../../../components/Field'
+import { PageHeader } from '../../../components/PageHeader'
+import { QueryError } from '../../../components/QueryState'
+import { SmartSelect } from '../../../components/smart-select'
+import { StatusBadge } from '../../../components/StatusBadge'
+import { api, ApiError } from '../../../lib/api'
+
+type User = { id: number; nom: string; prenom: string; role: string; actif: boolean; operateur_id?: number | null; mfa_enabled?: boolean; last_login?: string | null }
+type Roles = Record<string, { label?: string | null; level?: number }>
+type Operateur = { id: number; nom: string; prenom: string }
+type MfaSetup = { mfa_secret: string; backup_codes: string[] }
+type F = { prenom: string; nom: string; role: string; username: string; email: string; operateur: string; pin: string }
+type Errs = Partial<Record<'prenom' | 'nom' | 'pin', string>>
+
+const FORM = 'usr-form'
+const PIN_RE = /^\d{4}$/
+const EMPTY: F = { prenom: '', nom: '', role: 'OPERATOR', username: '', email: '', operateur: '', pin: '' }
+const fromUser = (u: User): F => ({ ...EMPTY, prenom: u.prenom ?? '', nom: u.nom ?? '', role: u.role, operateur: u.operateur_id ? String(u.operateur_id) : '' })
+const statusOf = (u: User) => (u.actif ? 'ACTIF' : 'INACTIF')
+const fmtDate = (s?: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : null)
+const errOf = (x: unknown) => (x as Error).message
+const alertCls = 'rounded-md bg-danger-bg px-3 py-2 text-danger'
+const btnDanger = 'rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg'
+const btnOkDanger = 'rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60'
+
+export function UsersPage() {
+  const { t, i18n } = useT()
+  const { session } = useAuth()
+  const qc = useQueryClient()
+  const isAdmin = session?.role === 'ADMIN'
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/api/auth/users'), enabled: isAdmin })
+  const roles = useQuery({ queryKey: ['auth', 'roles'], queryFn: () => api<Roles>('/api/auth/roles'), enabled: isAdmin })
+  const ops = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Operateur[]>('/api/operateurs'), enabled: isAdmin })
+
+  const [open, setOpen] = useState(false)
+  const [cur, setCur] = useState<User | null>(null)
+  const [f, setF] = useState<F>(EMPTY)
+  const [errs, setErrs] = useState<Errs>({})
+  const [saveErr, setSaveErr] = useState('')
+  const [notice, setNotice] = useState('')
+  const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
+  const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
+
+  const roleLabel = (k: string) => (i18n.exists(`usr.role.${k}`) ? t(`usr.role.${k}`) : (roles.data?.[k]?.label ?? k))
+  const roleOptions = Object.entries(roles.data ?? {}).sort((a, b) => (b[1].level ?? 0) - (a[1].level ?? 0)).map(([k]) => ({ value: k, label: roleLabel(k) }))
+  if (f.role && !roleOptions.some((o) => o.value === f.role)) roleOptions.push({ value: f.role, label: roleLabel(f.role) })
+  const opName = (id?: number | null) => {
+    const o = (ops.data ?? []).find((x) => x.id === id)
+    return o ? `${o.prenom} ${o.nom}` : null
+  }
+  const opOptions = (ops.data ?? []).map((o) => ({ value: String(o.id), label: `${o.prenom} ${o.nom}` }))
+
+  const save = useMutation({
+    mutationFn: ({ id, body }: { id: number | null; body: Record<string, unknown> }) =>
+      id === null ? api('/api/auth/users', { method: 'POST', body }) : api(`/api/auth/users/${id}`, { method: 'PUT', body }),
+    onSuccess: refresh,
+  })
+
+  const openNew = () => { setCur(null); setF(EMPTY); setErrs({}); setSaveErr(''); setNotice(''); setOpen(true) }
+  const openRow = (u: User) => { setCur(u); setF(fromUser(u)); setErrs({}); setSaveErr(''); setNotice(''); setOpen(true) }
+  const selected = cur ? (users.data ?? []).find((u) => u.id === cur.id) ?? cur : null
+
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setSaveErr('')
+    const v: Errs = {}
+    if (!f.prenom.trim()) v.prenom = t('usr.err.required')
+    if (!f.nom.trim()) v.nom = t('usr.err.required')
+    if (!cur && !f.pin) v.pin = t('usr.err.required')
+    else if (f.pin && !PIN_RE.test(f.pin)) v.pin = t('usr.err.pin')
+    setErrs(v)
+    if (Object.keys(v).length) return
+    const body: Record<string, unknown> = cur
+      ? { prenom: f.prenom.trim(), nom: f.nom.trim(), role: f.role }
+      : { prenom: f.prenom.trim(), nom: f.nom.trim(), role: f.role, pin: f.pin }
+    if (cur && f.pin) body.pin = f.pin
+    if (!cur && f.username.trim()) body.username = f.username.trim()
+    if (!cur && f.email.trim()) body.email = f.email.trim()
+    if (f.operateur) body.operateur_id = Number(f.operateur)
+    try { await save.mutateAsync({ id: cur?.id ?? null, body }); setOpen(false) } catch (x) { setSaveErr(errOf(x)) }
+  }
+
+  const columns: Col<User>[] = [
+    { id: 'nom', header: t('usr.col.nom'), accessor: (u) => u.nom, cell: (u) => <span className="font-medium">{u.nom}</span> },
+    { id: 'prenom', header: t('usr.col.prenom'), accessor: (u) => u.prenom },
+    { id: 'role', header: t('usr.col.role'), accessor: (u) => roleLabel(u.role) },
+    { id: 'operateur', header: t('usr.col.operator'), accessor: (u) => opName(u.operateur_id), cell: (u) => opName(u.operateur_id) ?? '—' },
+    { id: 'mfa', header: t('usr.col.mfa'), accessor: (u) => (u.mfa_enabled ? t('usr.mfaOn') : t('usr.mfaOff')) },
+    { id: 'statut', header: t('usr.col.status'), accessor: (u) => statusOf(u), cell: (u) => <StatusBadge kind="usr" value={statusOf(u)} /> },
+    { id: 'last', header: t('usr.col.lastLogin'), accessor: (u) => u.last_login ?? '', cell: (u) => fmtDate(u.last_login) ?? t('usr.never') },
+  ]
+
+  if (!isAdmin) {
+    return (
+      <div>
+        <PageHeader title={t('nav.i.users')} />
+        <QueryError error={new ApiError('', 403, null)} />
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <PageHeader title={t('nav.i.users')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('usr.new')}</button>} />
+      {notice && <p role="status" className="mb-4 rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      {users.error ? <QueryError error={users.error} onRetry={() => users.refetch()} /> : (
+        <DataTable id="admin-users" rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"
+          facets={[
+            { id: 'role', label: t('usr.filter.role'), accessor: (u) => u.role, format: (v) => roleLabel(String(v)) },
+            { id: 'statut', label: t('usr.filter.status'), accessor: (u) => statusOf(u), format: (v) => t(`status.usr.${v}`) },
+          ]} />
+      )}
+      <Drawer open={open} onOpenChange={setOpen} title={selected ? `${selected.prenom} ${selected.nom}` : t('usr.new')} width="max-w-2xl"
+        footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
+        {open && (
+          <div className="space-y-8">
+            <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+              <Field label={t('usr.f.prenom')} htmlFor="usr-prenom">
+                <input id="usr-prenom" value={f.prenom} onChange={(e) => set('prenom', e.target.value)} className={inputCls} autoFocus />
+                {errs.prenom && <p className="mt-1 text-sm text-danger">{errs.prenom}</p>}
+              </Field>
+              <Field label={t('usr.f.nom')} htmlFor="usr-nom">
+                <input id="usr-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} />
+                {errs.nom && <p className="mt-1 text-sm text-danger">{errs.nom}</p>}
+              </Field>
+              <Field label={t('usr.f.role')} htmlFor="usr-role" className="sm:col-span-2">
+                <SmartSelect id="usr-role" options={roleOptions} value={f.role || null} onChange={(v) => set('role', v === null ? f.role : String(v))} />
+              </Field>
+              {!cur && (
+                <>
+                  <Field label={t('usr.f.username')} htmlFor="usr-username">
+                    <input id="usr-username" value={f.username} onChange={(e) => set('username', e.target.value)} className={inputCls} />
+                    <p className="mt-1 text-sm text-muted">{t('usr.f.usernameHint')}</p>
+                  </Field>
+                  <Field label={t('usr.f.email')} htmlFor="usr-email">
+                    <input id="usr-email" type="email" value={f.email} onChange={(e) => set('email', e.target.value)} className={inputCls} />
+                  </Field>
+                </>
+              )}
+              <Field label={t('usr.f.operator')} htmlFor="usr-op" className="sm:col-span-2">
+                <SmartSelect id="usr-op" options={opOptions} value={f.operateur || null} clearable={!cur} placeholder={t('usr.f.operatorNone')} onChange={(v) => set('operateur', v === null ? '' : String(v))} />
+                {cur && <p className="mt-1 text-sm text-muted">{t('usr.f.operatorLocked')}</p>}
+              </Field>
+              <Field label={cur ? t('usr.f.pinNew') : t('usr.f.pin')} htmlFor="usr-pin" className="sm:col-span-2">
+                <input id="usr-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={f.pin} onChange={(e) => set('pin', e.target.value)} className={inputCls} />
+                {cur && <p className="mt-1 text-sm text-muted">{t('usr.f.pinNewHint')}</p>}
+                {errs.pin && <p className="mt-1 text-sm text-danger">{errs.pin}</p>}
+              </Field>
+              {saveErr && <p role="alert" className={`${alertCls} sm:col-span-2`}>{saveErr}</p>}
+            </form>
+            {selected && (
+              <>
+                <StatusSection user={selected} onDone={() => { refresh(); setOpen(false) }} />
+                <MfaSection user={selected} />
+                <DeleteSection user={selected} onDone={(msg) => { setNotice(msg ?? ''); refresh(); setOpen(false) }} />
+              </>
+            )}
+          </div>
+        )}
+      </Drawer>
+    </div>
+  )
+}
+
+function StatusSection({ user, onDone }: { user: User; onDone: () => void }) {
+  const { t } = useT()
+  const [step, setStep] = useState(false)
+  const [err, setErr] = useState('')
+  const toggle = useMutation({ mutationFn: () => api(`/api/auth/users/${user.id}`, { method: 'PUT', body: { actif: !user.actif } }) })
+  async function run() { setErr(''); try { await toggle.mutateAsync(); onDone() } catch (x) { setErr(errOf(x)) } }
+  return (
+    <section className="border-t border-line pt-5">
+      <h3 className="mb-2 font-semibold">{t('usr.sec.status')}</h3>
+      {!step ? <button type="button" onClick={() => setStep(true)} className={btnDanger}>{user.actif ? t('usr.deactivate') : t('usr.activate')}</button> : (
+        <div className="space-y-3">
+          <p className="font-medium">{user.actif ? t('usr.deactivateConfirm') : t('usr.activateConfirm')}</p>
+          {err && <p role="alert" className={alertCls}>{err}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
+            <button type="button" onClick={run} disabled={toggle.isPending} className={btnOkDanger}>{user.actif ? t('usr.toggleOkOff') : t('usr.toggleOkOn')}</button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function MfaSection({ user }: { user: User }) {
+  const { t } = useT()
+  const qc = useQueryClient()
+  const [step, setStep] = useState(false)
+  const [setup, setSetup] = useState<MfaSetup | null>(null)
+  const [err, setErr] = useState('')
+  const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
+  const enable = useMutation({ mutationFn: () => api<MfaSetup>(`/api/auth/users/${user.id}/mfa/setup`, { method: 'POST' }), onSuccess: (r) => { setSetup(r); refresh() } })
+  const disable = useMutation({ mutationFn: () => api(`/api/auth/users/${user.id}/mfa/disable`, { method: 'POST' }), onSuccess: () => { setStep(false); refresh() } })
+  async function run(fn: () => Promise<unknown>) { setErr(''); try { await fn() } catch (x) { setErr(errOf(x)) } }
+  return (
+    <section className="border-t border-line pt-5">
+      <h3 className="mb-2 font-semibold">{t('usr.sec.mfa')}</h3>
+      <p className="mb-3 text-muted">{user.mfa_enabled ? t('usr.mfaOn') : t('usr.mfaOff')}</p>
+      {!user.mfa_enabled ? (
+        <button type="button" onClick={() => run(() => enable.mutateAsync())} disabled={enable.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60">{t('usr.mfaEnable')}</button>
+      ) : !step ? (
+        <button type="button" onClick={() => setStep(true)} className={btnDanger}>{t('usr.mfaDisable')}</button>
+      ) : (
+        <div className="space-y-3">
+          <p className="font-medium">{t('usr.mfaDisableConfirm')}</p>
+          <button type="button" onClick={() => run(() => disable.mutateAsync())} disabled={disable.isPending} className={btnOkDanger}>{t('usr.mfaDisableOk')}</button>
+        </div>
+      )}
+      {setup && (
+        <div role="status" className="mt-4 space-y-2 rounded-md border border-line p-3">
+          <p className="text-sm text-muted">{t('usr.mfaOnce')}</p>
+          <p className="text-sm font-medium">{t('usr.mfaSecret')}</p>
+          <p className="num font-mono break-all">{setup.mfa_secret}</p>
+          <p className="text-sm font-medium">{t('usr.mfaBackup')}</p>
+          <ul className="num font-mono">{setup.backup_codes.map((c) => <li key={c}>{c}</li>)}</ul>
+        </div>
+      )}
+      {err && <p role="alert" className={`mt-3 ${alertCls}`}>{err}</p>}
+    </section>
+  )
+}
+
+function DeleteSection({ user, onDone }: { user: User; onDone: (message?: string) => void }) {
+  const { t } = useT()
+  const [step, setStep] = useState(false)
+  const [err, setErr] = useState('')
+  const del = useMutation({ mutationFn: () => api<{ message?: string }>(`/api/auth/users/${user.id}`, { method: 'DELETE' }) })
+  async function run() { setErr(''); try { const r = await del.mutateAsync(); onDone(r?.message) } catch (x) { setErr(errOf(x)) } }
+  return (
+    <section className="border-t border-line pt-5">
+      <h3 className="mb-2 font-semibold">{t('usr.sec.delete')}</h3>
+      {!step ? <button type="button" onClick={() => setStep(true)} className={btnDanger}>{t('usr.delete')}</button> : (
+        <div className="space-y-3">
+          <p className="font-medium">{t('usr.deleteConfirm')}</p>
+          {err && <p role="alert" className={alertCls}>{err}</p>}
+          <button type="button" onClick={run} disabled={del.isPending} className={btnOkDanger}>{t('usr.deleteOk')}</button>
+        </div>
+      )}
+    </section>
+  )
+}

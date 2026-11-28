@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
@@ -28,6 +30,10 @@ export function FactureFormPage() {
   const [ofId, setOfId] = useState<number | null>(null)
   const ofs = useEligibleOFs(source === 'of')
   const selectedOf = (ofs.data ?? []).find((o) => o.id === ofId)
+  // Owner decision 2026-11-28: an order without a frozen price may be invoiced, but only after an explicit confirmation.
+  const ofDetail = useQuery({ queryKey: ['of', ofId], queryFn: () => api<{ produit_prix_snapshot?: number | null }>(`/api/of/${ofId}`), enabled: source === 'of' && ofId != null })
+  const unpriced = source === 'of' && ofId != null && !!ofDetail.data && !(Number(ofDetail.data.produit_prix_snapshot) > 0)
+  const [unpricedOk, setUnpricedOk] = useState(false)
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
   useEffect(() => { setSelected(bls.map((b) => b.id)) }, [clientId, mine.data]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -49,6 +55,7 @@ export function FactureFormPage() {
     if (source === 'of') {
       if (ofId == null) return setError(t('invoices.needOf'))
       if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
+      if (unpriced && !unpricedOk) return setError(t('invoices.unpricedNeedConfirm'))
       try {
         const r = await createOF.mutateAsync({ ofId, body: { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null } })
         navigate(`/sales/invoices/${r.id}`)
@@ -85,9 +92,16 @@ export function FactureFormPage() {
             ) : (
               <div className="sm:col-span-3">
                 <Field label={t('invoices.pickOf')} htmlFor="f-of">
-                  <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null) }} />
+                  <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null); setUnpricedOk(false) }} />
                 </Field>
                 {selectedOf && <p className="mt-2 text-muted">{t('invoices.ofSummary', { product: selectedOf.produit_nom, qty: selectedOf.quantite })}</p>}
+                {unpriced && (
+                  <div data-testid="of-unpriced" className="mt-3 space-y-2 rounded-md bg-warning-bg px-3 py-2 text-warning">
+                    <p className="font-medium">{t('invoices.unpricedWarn')}</p>
+                    <Link to={`/production/work-orders/${ofId}`} className="font-medium underline">{t('invoices.unpricedFix')}</Link>
+                    <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={unpricedOk} onChange={(e) => setUnpricedOk(e.target.checked)} />{t('invoices.unpricedConfirm')}</label>
+                  </div>
+                )}
                 {ofs.data && ofs.data.length === 0 && <p className="mt-2 text-muted">{t('invoices.noOf')}</p>}
               </div>
             )}

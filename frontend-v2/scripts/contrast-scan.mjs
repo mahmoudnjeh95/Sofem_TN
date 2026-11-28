@@ -1,6 +1,6 @@
 // Visits every route in both themes and fails if any visible text is below WCAG AA contrast.
 // Usage: BASE_URL=http://localhost:5173/app npm run contrast   (SCAN_SELFTEST=1 must exit non-zero)
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { SAMPLE_PRODUCTION, STATES_PRODUCTION } from './scan-sample-production.mjs'
 
@@ -84,6 +84,13 @@ const SAMPLE = {
   '/api/devis/3': { id: 3, numero: 'DEV-0003', client_name: 'Delta Mécanique', date_devis: '2026-11-01', date_validite: '2026-12-01', montant_ht: 250, montant_fodec: 2.5, taux_tva: 19, montant_tva: 47.975, timbre: 1, montant_ttc: 301.475, statut: 'ENVOYE', notes: 'Livraison sous 15 j', lignes: [{ id: 1, produit_id: 1, designation: 'Axe transmission Ø120', quantite: 2, prix_unitaire_ht: 125, montant_ht: 250 }] },
 }
 Object.assign(SAMPLE, SAMPLE_PRODUCTION)
+// One sample file per feature (scripts/scan-samples/*.mjs) exporting { SAMPLE, STATES }.
+const EXTRA_STATES = []
+for (const f of readdirSync(new URL('./scan-samples/', import.meta.url)).filter((x) => x.endsWith('.mjs')).sort()) {
+  const m = await import(new URL('./scan-samples/' + f, import.meta.url))
+  Object.assign(SAMPLE, m.SAMPLE ?? {})
+  EXTRA_STATES.push(...(m.STATES ?? []))
+}
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' })
 let failures = 0
 let viewCount = 0
@@ -132,16 +139,29 @@ for (const theme of ['dark', 'light']) {
   states.push(['/sales/customers (drawer open)', async (p) => { await p.getByText('Delta Mécanique').click() }])
   states.push(['/sales/customers (new drawer, name error)', async (p) => { await p.getByRole('button', { name: /Nouveau client|New customer/ }).click(); await p.getByRole('button', { name: /Enregistrer|Save/ }).click() }])
   states.push(...STATES_PRODUCTION)
-  viewCount = states.length
-  for (const [label, act] of states) {
+  states.push(...EXTRA_STATES)
+  // SCAN_ONLY=<regex> limits the run to matching view labels (e.g. to re-check views that timed out).
+  const only = process.env.SCAN_ONLY ? new RegExp(process.env.SCAN_ONLY) : null
+  const run = only ? states.filter(([label]) => only.test(label)) : states
+  viewCount = run.length
+  for (const [label, act] of run) {
     const path = label.split(' ')[0]
-    await page.goto(BASE + (path === '/' ? '/' : path), { waitUntil: 'networkidle' })
-    await page.waitForTimeout(150)
-    await act(page)
-    // SCAN_SELFTEST=1 injects deliberately unreadable text: the scan must then fail.
-    if (process.env.SCAN_SELFTEST) await page.addStyleTag({ content: 'h1,h2{color:#6b7280!important}' })
-    await page.waitForTimeout(150)
-    const bad = await page.evaluate(scan)
+    if (process.env.SCAN_VERBOSE) console.log(`[${theme}] ${label}`)
+    let bad
+    try {
+      await page.goto(BASE + (path === '/' ? '/' : path), { waitUntil: 'networkidle' })
+      await page.waitForTimeout(150)
+      await act(page)
+      // SCAN_SELFTEST=1 injects deliberately unreadable text: the scan must then fail.
+      if (process.env.SCAN_SELFTEST) await page.addStyleTag({ content: 'h1,h2{color:#6b7280!important}' })
+      await page.waitForTimeout(150)
+      // A late navigation (e.g. Vite reloading after optimizing a new dependency) destroys the context: measure again once.
+      bad = await page.evaluate(scan).catch(async () => { await page.waitForLoadState('networkidle'); return page.evaluate(scan) })
+    } catch (e) {
+      // A broken state is a failure of the scan, not a crash: report it with its label and keep going.
+      failures++; console.log(`ERROR [${theme}] ${label}: ${String(e.message).split('\n')[0]}`)
+      continue
+    }
     for (const b of bad) { failures++; console.log(`FAIL [${theme}] ${label}: "${b.text}" <${b.selector}> ${b.ratio} < ${b.need}`) }
   }
   await ctx.close()

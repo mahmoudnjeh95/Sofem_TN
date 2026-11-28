@@ -122,7 +122,36 @@ const OFS = [
   { id: 7, numero: 'OF-0007', quantite: 10, client_id: 5, client_nom: 'Delta Mécanique', produit_nom: 'Bague bronze Ø45' },
   { id: 8, numero: 'OF-0008', quantite: 4, client_id: 6, client_nom: 'Tunisie Câbles', produit_nom: 'Axe Ø120' },
 ]
-const ofBase = (extra = {}) => ({ ...base(), 'GET /api/factures/eligible-ofs': OFS, ...extra })
+const ofBase = (extra = {}) => ({ ...base(), 'GET /api/factures/eligible-ofs': OFS, 'GET /api/of/7': { id: 7, numero: 'OF-0007', produit_prix_snapshot: 25 }, 'GET /api/of/8': { id: 8, numero: 'OF-0008', produit_prix_snapshot: 0 }, ...extra })
+
+test('an order without a price is flagged and needs an explicit confirmation before invoicing', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(ofBase({ 'POST /api/factures/from-of/8': { id: 32 } }))
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  await u.click(await screen.findByRole('option', { name: /OF-0008/ }))
+  const warn = await screen.findByTestId('of-unpriced')
+  expect(warn).toHaveTextContent('Cet ordre de fabrication n’a pas de prix')
+  expect(within(warn).getByRole('link', { name: 'Fixer le prix sur l’ordre' })).toHaveAttribute('href', '/production/work-orders/8')
+  await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Confirmez la facturation sans prix ou fixez d’abord le prix.')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await u.click(within(warn).getByRole('checkbox', { name: 'Je confirme facturer cet ordre sans prix' }))
+  await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/32'))
+  expect(calls.find((c) => c.path === '/api/factures/from-of/8')!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 30), notes: null })
+})
+test('a priced order shows no price warning', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(ofBase())
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/of/7')).toBe(true))
+  expect(screen.queryByTestId('of-unpriced')).toBeNull()
+})
 
 test('a production order can be invoiced instead of delivery notes', async () => {
   const u = userEvent.setup()

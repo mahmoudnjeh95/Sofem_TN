@@ -33,6 +33,16 @@ const MAP: Record<string, Record<string, Tone>> = {
   bc: { DRAFT: 'neutral', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger', CANCELLED: 'danger' },
   br: { EN_ATTENTE: 'warning', PARTIEL: 'info', COMPLET: 'success', ANNULE: 'danger' },
   bl: { DRAFT: 'neutral', LIVRE: 'success', LIVRE_PARTIEL: 'warning', ANNULE: 'danger', CANCELLED: 'danger' },
+  apv: { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CONSUMED: 'neutral' },
+  mon: { RUNNING: 'warning', LATE: 'danger' },
+  vat: { FACTURE: 'neutral', AVOIR: 'warning', CHARGE: 'info', RECEPTION: 'info' },
+  clo: { OUVERTE: 'neutral', CLOTUREE: 'success', ROUVERTE: 'warning' },
+  me: { DANGER: 'danger', CRITICAL: 'danger', WARNING: 'warning', INFO: 'info', PENDING: 'neutral', IN_PROGRESS: 'info', URGENT: 'danger', HAUTE: 'warning', NORMAL: 'neutral' },
+  opd: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success', PAUSED: 'info', URGENTE: 'danger', URGENT: 'danger', HAUTE: 'warning', NORMALE: 'neutral', NORMAL: 'neutral', BASSE: 'neutral', CRITICAL: 'danger', WARNING: 'warning', INFO: 'info', OK: 'success', LOW: 'warning', MISSING: 'danger' },
+  opt: { ACTIF: 'success', INACTIF: 'neutral' },
+  usr: { ACTIF: 'success', INACTIF: 'neutral' },
+  trs: { ENTREE: 'success', SORTIE: 'danger', RECU: 'info', A_SOUMETTRE: 'warning', SOUMIS: 'info', ENCAISSE: 'success', REFUSE: 'danger', ANNULE: 'danger', PLANIFIE: 'info', PAYEE: 'success' },
+  pay: { BROUILLON: 'neutral', VALIDE: 'info', PAYE: 'success', ANNULE: 'danger' },
 }
 
 /** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */

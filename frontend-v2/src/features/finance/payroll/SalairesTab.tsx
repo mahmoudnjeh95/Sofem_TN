@@ -1,0 +1,195 @@
+import { useMemo, useState } from 'react'
+import { Ban, Check, FileText, Wallet } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useT } from '../../../i18n'
+import { DataTable, type Col } from '../../../components/data-table'
+import { Field, inputCls } from '../../../components/Field'
+import { LineGrid, type GridCol } from '../../../components/line-grid/LineGrid'
+import { QueryError } from '../../../components/QueryState'
+import { SmartSelect } from '../../../components/smart-select'
+import { StatusBadge } from '../../../components/StatusBadge'
+import { api, openDocument } from '../../../lib/api'
+import { isoToday } from '../../../lib/dates'
+import { money } from '../../../lib/format'
+import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
+import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
+import { calcSlip, toM, type SlipInput } from './payrollMath'
+
+const FIELDS = ['salaire_base', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
+type Key = (typeof FIELDS)[number]
+type Edit = Partial<Record<Key, number | undefined>>
+type Act = { kind: 'validate' | 'pay' | 'cancel'; ids: number[] }
+const iconBtn = 'rounded p-1.5 text-muted hover:bg-surface-3 hover:text-fg disabled:opacity-40'
+
+export function SalairesTab() {
+  const { t, i18n } = useT()
+  const qc = useQueryClient()
+  const chief = isChief()
+  const [periode, setPeriode] = useState(isoToday().slice(0, 7))
+  const [edits, setEdits] = useState<Record<number, Edit>>({})
+  const [act, setAct] = useState<Act | null>(null)
+  const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [pay, setPay] = useState<{ mode: string | null; compte: number | null; date: string; ref: string }>({ mode: null, compte: null, date: isoToday(), ref: '' })
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'salaires', periode], queryFn: () => api<SalairesResp>('/api/paie/salaires', { params: { periode } }) })
+  const comptes = useComptes()
+  const $ = (n: number) => money(n, 'TND', i18n.language)
+  const taux = data?.taux ?? { cnss_salarie: 9.18, cnss_patronal: 16.57 }
+  const rows = data?.salaires ?? []
+  const drafts = rows.filter((s) => s.statut === 'BROUILLON')
+  const others = rows.filter((s) => s.statut !== 'BROUILLON')
+  const valides = rows.filter((s) => s.statut === 'VALIDE')
+  const dirty = Object.keys(edits).length > 0
+  const refresh = () => qc.invalidateQueries({ queryKey: ['paie'] })
+
+  const val = (s: Salaire, k: Key) => (edits[s.id] && k in edits[s.id] ? edits[s.id][k] : s[k])
+  const input = (s: Salaire): SlipInput => Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as SlipInput
+  const calc = (s: Salaire) => calcSlip(input(s), taux.cnss_salarie, taux.cnss_patronal)
+  const advanceTooHigh = (s: Salaire) => toM(input(s).avances) > toM(s.avances_disponibles)
+  const blocked = drafts.some((s) => edits[s.id] && (!calc(s).ok || advanceTooHigh(s)))
+
+  const setCell = (i: number, col: string, v: unknown) => {
+    const s = drafts[i]
+    setNote('')
+    setEdits((e) => ({ ...e, [s.id]: { ...e[s.id], [col]: v === '' || v === null || v === undefined ? undefined : Number(v) } }))
+  }
+
+  async function attempt(fn: () => Promise<void>) {
+    setErr(''); setNote(''); setBusy(true)
+    try { await fn() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  const post = (url: string, body: unknown) => api<any>(url, { method: 'POST', body })
+  const done = async (msg: string) => { setNote(msg); setAct(null); await refresh() }
+
+  const onPrepare = () => attempt(async () => { const r = await post('/api/paie/salaires/preparer', { periode }); setEdits({}); await done(t('pay.prepared', { n: r.preparees })) })
+  const onSave = () => attempt(async () => {
+    for (const s of drafts) {
+      if (!edits[s.id]) continue
+      const i = input(s)
+      await api(`/api/paie/salaires/${s.id}`, { method: 'PUT', body: { salaire_base: i.salaire_base, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, irpp: i.irpp, autres_retenues: i.autres_retenues, avances: i.avances } })
+      setEdits((e) => { const rest = { ...e }; delete rest[s.id]; return rest })
+    }
+    await done(t('pay.saved'))
+  })
+  const onValidate = () => attempt(async () => { const r = await post('/api/paie/salaires/valider', { ids: act!.ids }); await done(t('pay.validated', { n: r.validees })) })
+  const onPay = () => attempt(async () => {
+    const body: Record<string, unknown> = { ids: act!.ids }
+    if (pay.mode) body.mode = pay.mode
+    if (pay.compte) body.compte_id = pay.compte
+    if (pay.date) body.date_paiement = pay.date
+    if (pay.ref.trim()) body.reference = pay.ref.trim()
+    const r = await post('/api/paie/salaires/payer', body)
+    await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
+  })
+  const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
+  const pdf = (s: Salaire) => openDocument(`/api/paie/salaires/${s.id}/fiche`).catch((x) => setErr((x as Error).message))
+  const open = (a: Act) => { setErr(''); setNote(''); setAct(a) }
+
+  const actions = (s: Salaire) => (
+    <span className="flex gap-1 whitespace-nowrap">
+      <button type="button" aria-label={t('pay.pdf')} title={t('pay.pdf')} onClick={() => pdf(s)} className={iconBtn}><FileText size={16} aria-hidden /></button>
+      {chief && s.statut === 'BROUILLON' && <button type="button" aria-label={t('pay.validate')} title={dirty ? t('pay.dirtyHint') : t('pay.validate')} disabled={dirty} onClick={() => open({ kind: 'validate', ids: [s.id] })} className={iconBtn}><Check size={16} aria-hidden /></button>}
+      {s.statut === 'VALIDE' && <button type="button" aria-label={t('pay.pay')} title={t('pay.pay')} onClick={() => open({ kind: 'pay', ids: [s.id] })} className={iconBtn}><Wallet size={16} aria-hidden /></button>}
+      {chief && s.statut !== 'ANNULE' && <button type="button" aria-label={t('pay.cancel')} title={t('pay.cancel')} onClick={() => open({ kind: 'cancel', ids: [s.id] })} className="rounded p-1.5 text-danger hover:bg-danger-bg"><Ban size={16} aria-hidden /></button>}
+    </span>
+  )
+
+  const num = (id: Key, header: string): GridCol<Salaire> => ({ id, header, kind: 'number', width: 'w-28', align: 'right', value: (s) => val(s, id) ?? '' })
+  const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
+  const cols: GridCol<Salaire>[] = [
+    { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ml-1 text-xs text-muted">{s.matricule}</span></span> },
+    { id: 'statut', header: t('pay.col.status'), kind: 'readonly', width: 'w-28', value: (s) => s.statut, render: (s) => <StatusBadge kind="pay" value={s.statut} /> },
+    num('salaire_base', t('pay.col.base')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
+    ro('brut', t('pay.col.brut'), (s) => { const c = calc(s); return c.ok ? $(c.brut) : '—' }),
+    ro('cnss', t('pay.col.cnss'), (s) => { const c = calc(s); return c.ok ? $(c.cnss_salarie) : '—' }),
+    num('irpp', t('pay.col.irpp')), num('autres_retenues', t('pay.col.other')), num('avances', t('pay.col.advance')),
+    ro('net', t('pay.col.net'), (s) => {
+      const c = calc(s)
+      if (!c.ok) return <span className="text-danger">{t(`pay.err.${c.error}`)}</span>
+      if (advanceTooHigh(s)) return <span className="text-xs text-danger">{t('pay.err.advance', { max: $(s.avances_disponibles) })}</span>
+      return <span className="font-semibold">{$(c.net_a_payer)}</span>
+    }, 'w-44'),
+    ro('act', t('pay.col.actions'), actions, 'w-28'),
+  ]
+
+  const m = (n: number) => <span className="num">{money(n, 'TND', i18n.language)}</span>
+  const tcols: Col<Salaire>[] = useMemo(() => [
+    { id: 'emp', header: t('pay.col.employee'), accessor: (s) => s.employe_nom, cell: (s) => <span><span className="font-medium">{s.employe_nom}</span> <span className="text-xs text-muted">{s.matricule}</span></span> },
+    { id: 'numero', header: t('pay.col.numero'), accessor: (s) => s.numero, hidden: true },
+    { id: 'brut', header: t('pay.col.brut'), accessor: (s) => s.brut, numeric: true, cell: (s) => m(s.brut) },
+    { id: 'cnss', header: t('pay.col.cnss'), accessor: (s) => s.cnss_salarie, numeric: true, cell: (s) => m(s.cnss_salarie) },
+    { id: 'irpp', header: t('pay.col.irpp'), accessor: (s) => s.irpp, numeric: true, hidden: true, cell: (s) => m(s.irpp) },
+    { id: 'avances', header: t('pay.col.advance'), accessor: (s) => s.avances, numeric: true, hidden: true, cell: (s) => m(s.avances) },
+    { id: 'net', header: t('pay.col.net'), accessor: (s) => s.net_a_payer, numeric: true, cell: (s) => <b className="num">{money(s.net_a_payer, 'TND', i18n.language)}</b> },
+    { id: 'patronal', header: t('pay.col.patronal'), accessor: (s) => s.cnss_patronal, numeric: true, hidden: true, cell: (s) => m(s.cnss_patronal) },
+    { id: 'statut', header: t('pay.col.status'), accessor: (s) => s.statut, cell: (s) => <StatusBadge kind="pay" value={s.statut} /> },
+    { id: 'paid', header: t('pay.col.paid'), accessor: (s) => (s.date_paiement ? `${s.date_paiement.slice(0, 10)} ${s.mode_paiement ?? ''}` : ''), cell: (s) => (s.statut === 'PAYE' ? <span className="text-sm text-muted">{s.date_paiement?.slice(0, 10)} · {s.mode_paiement ? t(`pay.mode.${s.mode_paiement}`) : ''}{s.reference ? ` · ${s.reference}` : ''}</span> : null) },
+    { id: 'act', header: t('pay.col.actions'), accessor: () => '', sortable: false, cell: actions },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [t, i18n.language, chief, dirty])
+
+  const payTotal = act?.kind === 'pay' ? act.ids.reduce((sum, id) => sum + toM(rows.find((r) => r.id === id)?.net_a_payer), 0) / 1000 : 0
+  const modeOpts = MODES.map((x) => ({ value: x, label: t(`pay.mode.${x}`) }))
+  const target = act ? rows.find((r) => r.id === act.ids[0]) : undefined
+  const kpis: [string, number | undefined][] = [['pay.kpi.brut', data?.totaux.brut], ['pay.kpi.cnss', data?.totaux.cnss_salarie], ['pay.kpi.irpp', data?.totaux.irpp], ['pay.kpi.avances', data?.totaux.avances], ['pay.kpi.net', data?.totaux.net_a_payer], ['pay.kpi.patronal', data?.totaux.cnss_patronal], ['pay.kpi.cout', data?.totaux.cout_total]]
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Field label={t('pay.period')} htmlFor="pay-periode"><input id="pay-periode" type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); setEdits({}); setAct(null); setNote(''); setErr('') }} className={`${inputCls} w-44`} /></Field>
+        <button type="button" onClick={onPrepare} disabled={busy || !periode} className={btnPrimary}>{t('pay.prepare')}</button>
+        {chief && drafts.length > 0 && <button type="button" onClick={() => open({ kind: 'validate', ids: drafts.map((s) => s.id) })} disabled={dirty} title={dirty ? t('pay.dirtyHint') : undefined} className={btn}>{t('pay.validateAll')}</button>}
+        {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
+        {data && <p className="ml-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie, p: taux.cnss_patronal })}</p>}
+      </div>
+      {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
+        <>
+          {data && data.employes_sans_fiche.length > 0 && <p className="mb-3 text-sm text-muted">{t('pay.missing', { names: data.employes_sans_fiche.map((e) => e.nom.trim()).join(', ') })}</p>}
+          {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+          {err && !act && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
+          {act?.kind === 'validate' && (
+            <Panel title={t('pay.validate')}>
+              <p>{t('pay.validateConfirm', { n: act.ids.length })}</p>
+              {err && <p role="alert" className={alertCls}>{err}</p>}
+              <div className="flex gap-2"><button type="button" onClick={onValidate} disabled={busy} className={btnPrimary}>{t('pay.validateOk')}</button><button type="button" onClick={() => setAct(null)} className={btn}>{t('pay.keep')}</button></div>
+            </Panel>
+          )}
+          {act?.kind === 'pay' && (
+            <Panel title={t('pay.payTitle', { n: act.ids.length, total: $(payTotal) })}>
+              <p className="text-muted">{t('pay.payHint')}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t('pay.mode')} htmlFor="pay-mode"><SmartSelect id="pay-mode" options={modeOpts} value={pay.mode} clearable placeholder={t('pay.modeEach')} onChange={(v) => setPay((p) => ({ ...p, mode: v === null ? null : String(v), compte: null }))} /></Field>
+                <Field label={t('pay.account')} htmlFor="pay-compte"><SmartSelect id="pay-compte" options={accountOptions(comptes.data?.comptes, pay.mode ?? 'VIREMENT')} value={pay.compte} clearable loading={comptes.isLoading} placeholder={t('pay.accountDefault')} onChange={(v) => setPay((p) => ({ ...p, compte: v === null ? null : Number(v) }))} /></Field>
+                <Field label={t('pay.date')} htmlFor="pay-date"><input id="pay-date" type="date" value={pay.date} onChange={(e) => setPay((p) => ({ ...p, date: e.target.value }))} className={inputCls} /></Field>
+                <Field label={t('pay.reference')} htmlFor="pay-ref"><input id="pay-ref" value={pay.ref} onChange={(e) => setPay((p) => ({ ...p, ref: e.target.value }))} className={inputCls} /></Field>
+              </div>
+              {err && <p role="alert" className={alertCls}>{err}</p>}
+              <div className="flex gap-2"><button type="button" onClick={onPay} disabled={busy} className={btnPrimary}>{t('pay.payConfirm')}</button><button type="button" onClick={() => setAct(null)} className={btn}>{t('pay.keep')}</button></div>
+            </Panel>
+          )}
+          {act?.kind === 'cancel' && <CancelPanel title={t('pay.cancelTitle', { numero: target?.numero ?? '' })} hint={t('pay.cancelHint')} onConfirm={onCancel} onClose={() => setAct(null)} />}
+
+          <dl className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+            {kpis.map(([k, v]) => <div key={k} className="rounded-xl border border-line bg-surface p-3"><dt className="text-sm text-muted">{t(k)}</dt><dd className="num text-lg font-semibold">{v === undefined ? '…' : $(v)}</dd></div>)}
+          </dl>
+
+          {!isLoading && rows.length === 0 && <p className="mb-4 text-muted">{t('pay.empty')}</p>}
+          {drafts.length > 0 && (
+            <section className="mb-6">
+              <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pay.drafts')}</h2>
+                <button type="button" onClick={onSave} disabled={busy || !dirty || blocked} className={btnPrimary}>{t('pay.save')}</button></div>
+              <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1650px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
+            </section>
+          )}
+          {(isLoading || others.length > 0) && (
+            <section><h2 className="mb-2 font-semibold">{t('pay.others')}</h2>
+              <DataTable id="pay-salaires" rows={others} columns={tcols} getRowId={(s) => s.id} loading={isLoading} exportName={`salaires-${periode}`}
+                facets={[{ id: 'statut', label: t('pay.col.status'), accessor: (s) => s.statut, format: (v) => t(`status.pay.${v}`, { defaultValue: String(v) }) }]} />
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

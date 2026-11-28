@@ -44,6 +44,18 @@ test('guard lets a signed-in user through', () => {
   app('/sales/quotes')
   expect(screen.getByText('secret')).toBeInTheDocument()
 })
+test('guard sends shop-floor roles to the in-app operator page', () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'OPERATOR')
+  app('/sales/quotes')
+  expect(screen.getByTestId('loc').textContent).toBe('/operator')
+  expect(screen.getByText('secret')).toBeInTheDocument()
+})
+test('guard lets a manager open the operator page', () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'MANAGER')
+  app('/operator')
+  expect(screen.getByTestId('loc').textContent).toBe('/operator')
+  expect(screen.getByText('secret')).toBeInTheDocument()
+})
 test('4 digits log in and return to the remembered route', async () => {
   const u = userEvent.setup()
   sessionStorage.setItem('sofem-return-to', '/sales/quotes?x=1')

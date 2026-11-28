@@ -8,7 +8,6 @@ import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
 import { allItems } from './app/nav'
-import { Dashboard } from './pages/mock/Dashboard'
 import { DevisListPage } from './features/devis/DevisListPage'
 import { DevisFormPage } from './features/devis/DevisFormPage'
 import { DevisDetailPage } from './features/devis/DevisDetailPage'
@@ -54,8 +53,21 @@ import { RFQFormPage } from './features/achats/RFQFormPage'
 import { RFQDetailPage } from './features/achats/RFQDetailPage'
 import { MRPPage } from './features/achats/MRPPage'
 import { ClientsPage } from './features/clients/ClientsPage'
+import { ReportsPage } from './features/pilotage/reports/ReportsPage'
+import { ApprovalsPage } from './features/pilotage/approvals/ApprovalsPage'
+import { MonitorPage } from './features/pilotage/monitor/MonitorPage'
+import { DashboardPage } from './features/pilotage/dashboard/DashboardPage'
+import { VatPage } from './features/finance/vat/VatPage'
+import { ClosingPage } from './features/finance/closing/ClosingPage'
+import { MySpacePage } from './features/pilotage/my-space/MySpacePage'
+import { OperatorPage } from './features/operator/OperatorPage'
+import { OperationTypesPage } from './features/admin/operation-types/OperationTypesPage'
+import { SettingsPage } from './features/admin/settings/SettingsPage'
+import { UsersPage } from './features/admin/users/UsersPage'
+import { TreasuryPage } from './features/finance/treasury/TreasuryPage'
+import { PayrollPage } from './features/finance/payroll/PayrollPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -72,8 +84,9 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<RequireAuth />}>
+          <Route path="/operator" element={<OperatorPage />} />
           <Route element={<AuthedShell />}>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<DashboardPage />} />
             <Route path="/sales/quotes" element={<DevisListPage />} />
             <Route path="/sales/quotes/new" element={<DevisFormPage />} />
             <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
@@ -120,6 +133,17 @@ export default function App() {
             <Route path="/sales/receivables" element={<ReceivablesPage />} />
             <Route path="/sales/orders" element={<CommandesListPage />} />
             <Route path="/sales/orders/:id" element={<CommandeDetailPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/monitor" element={<MonitorPage />} />
+            <Route path="/finance/vat" element={<VatPage />} />
+            <Route path="/finance/closing" element={<ClosingPage />} />
+            <Route path="/my-space" element={<MySpacePage />} />
+            <Route path="/admin/operation-types" element={<OperationTypesPage />} />
+            <Route path="/admin/settings" element={<SettingsPage />} />
+            <Route path="/admin/users" element={<UsersPage />} />
+            <Route path="/finance/treasury" element={<TreasuryPage />} />
+            <Route path="/finance/payroll" element={<PayrollPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />
           </Route>
