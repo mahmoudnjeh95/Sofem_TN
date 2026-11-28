@@ -19,7 +19,8 @@ const FORM = 'pr-form'
 const UNITS = ['pcs', 'kg', 'm', 'm²', 'm³', 'L', 'boîte', 'rouleau']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
-const CLOSED = ['RECEIVED', 'RECU', 'ANNULE', 'CANCELLED']
+const CLOSED = ['RECEIVED', 'RECU', 'ANNULE', 'CANCELLED', 'REJECTED']
+const OPEN = ['PENDING', 'DRAFT']
 
 export function PurchaseRequestsPage() {
   const { t, i18n } = useT()
@@ -35,6 +36,7 @@ export function PurchaseRequestsPage() {
   const [err, setErr] = useState('')
   const [fieldErr, setFieldErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [pageMsg, setPageMsg] = useState('')
   const [needSupplier, setNeedSupplier] = useState(false)
   const [supplier, setSupplier] = useState<number | null>(null)
   const [asking, setAsking] = useState(false)
@@ -59,7 +61,7 @@ export function PurchaseRequestsPage() {
     { id: 'statut', header: t('pr.status'), accessor: (d) => d.statut, cell: (d) => <StatusBadge kind="da" value={d.statut} /> },
   ]
 
-  const reset = () => { setErr(''); setFieldErr(''); setMsg(''); setNeedSupplier(false); setSupplier(null); setAsking(false); setReason('') }
+  const reset = () => { setPageMsg(''); setErr(''); setFieldErr(''); setMsg(''); setNeedSupplier(false); setSupplier(null); setAsking(false); setReason('') }
   const openNew = () => { reset(); setCurrent(null); setF({ materiau: null, description: '', descAuto: false, objet: '', qty: '', unite: 'pcs', urgence: 'NORMAL', notes: '' }); setMode('new') }
   const openRow = (d: DA) => { reset(); setCurrent(d); setF({ materiau: d.materiau_id ?? null, description: d.description ?? '', descAuto: false, objet: d.objet ?? '', qty: String(d.quantite), unite: d.unite ?? 'pcs', urgence: d.urgence, notes: d.notes ?? '' }); setMode('view') }
   const pickItem = (v: string | number | null) => {
@@ -97,13 +99,17 @@ export function PurchaseRequestsPage() {
       else setErr((x as Error).message)
     }
   }
+  async function reject() {
+    setErr(''); setMsg('')
+    try { await update.mutateAsync({ statut: 'REJECTED' }); setMode(null); setPageMsg(t('pr.rejected')) } catch (x) { setErr((x as Error).message) }
+  }
   async function doCancel() {
     if (!reason.trim()) return setErr(t('pr.cancelNeedReason'))
     setErr('')
     try { await cancel.mutateAsync(reason.trim()); setMode(null) } catch (x) { setErr((x as Error).message) }
   }
 
-  const pending = current?.statut === 'PENDING'
+  const pending = !!current && OPEN.includes(current.statut)
   const itemFields = (disabled: boolean) => (
     <>
       <Field label={t('pr.item')} htmlFor="pr-item" className="sm:col-span-2"><SmartSelect id="pr-item" options={itemOptions} value={f.materiau} loading={matQ.isLoading} disabled={disabled} clearable placeholder={t('pr.itemPlaceholder')} onChange={pickItem} /></Field>
@@ -119,6 +125,7 @@ export function PurchaseRequestsPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.purchaseRequests')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pr.new')}</button>} />
+      {pageMsg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{pageMsg}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="da" rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={openRow} exportName="demandes-achat"
           facets={[{ id: 'statut', label: t('pr.filterStatus'), accessor: (d) => d.statut, format: statusLabel }, { id: 'urgence', label: t('pr.filterUrgency'), accessor: (d) => d.urgence, format: urgencyLabel }]} />
@@ -151,6 +158,7 @@ export function PurchaseRequestsPage() {
               <div className="flex flex-wrap gap-2">
                 <button type="submit" form="pr-edit" disabled={update.isPending} className={btn}>{t('pr.update')}</button>
                 {!needSupplier && <button type="button" disabled={update.isPending} onClick={() => approve(false)} className={primary}>{t('pr.approve')}</button>}
+                <button type="button" disabled={update.isPending} onClick={reject} className={btn}>{t('pr.reject')}</button>
               </div>
             )}
             {needSupplier && (

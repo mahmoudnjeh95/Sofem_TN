@@ -81,6 +81,7 @@ export function RFQFormPage() {
             <h2 className="text-base font-semibold">{t('rfq.pickSuppliers')}</h2>
             <input placeholder={t('rfq.searchSuppliers')} aria-label={t('rfq.searchSuppliers')} value={filter} onChange={(e) => setFilter(e.target.value)} className={`${inputCls} max-w-xs`} />
           </div>
+          {fournQ.isLoading && <p className="text-muted">{t('common.loading')}</p>}
           <ul className="grid max-h-56 gap-1 overflow-auto sm:grid-cols-2">
             {shown.map((f) => (
               <li key={f.id}><label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-2"><input type="checkbox" checked={picked.includes(f.id)} onChange={() => toggle(f.id)} /><span>{f.nom}</span>{f.ville && <span className="text-sm text-muted">{f.ville}</span>}</label></li>

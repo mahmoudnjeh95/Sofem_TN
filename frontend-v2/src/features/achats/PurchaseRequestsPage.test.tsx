@@ -163,3 +163,39 @@ test('requests created by MRP carry the backend’s urgency NORMALE, shown as No
   expect(screen.getByText('Normale')).toBeInTheDocument()
   expect(screen.queryByText('NORMALE')).toBeNull()
 })
+
+const MORE = [
+  { id: 20, numero: 'DA-2026-020', da_numero: 'DA-2026-020', description: 'Brouillon item', quantite: 3, unite: 'pcs', urgence: 'NORMAL', statut: 'DRAFT', bc: null },
+  { id: 21, numero: 'DA-2026-021', da_numero: 'DA-2026-021', description: 'Rejetée item', quantite: 1, unite: 'pcs', urgence: 'URGENT', statut: 'REJECTED', bc: null },
+]
+test('legacy statuses DRAFT and REJECTED are labelled', async () => {
+  mockApi({ ...base, 'GET /api/achats/da': MORE })
+  renderWithProviders(<PurchaseRequestsPage />)
+  expect(await screen.findByText('Brouillon')).toBeInTheDocument()
+  expect(screen.getByText('Rejetée')).toBeInTheDocument()
+})
+test('a draft can be approved and edited like a pending request', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'GET /api/achats/da': MORE })
+  renderWithProviders(<PurchaseRequestsPage />)
+  await u.click(await screen.findByText('DA-2026-020'))
+  expect(dlg().getByRole('button', { name: 'Approuver' })).toBeInTheDocument()
+  expect(dlg().getByRole('button', { name: 'Enregistrer les modifications' })).toBeInTheDocument()
+})
+test('a rejected request is locked and cannot be approved', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'GET /api/achats/da': MORE })
+  renderWithProviders(<PurchaseRequestsPage />)
+  await u.click(await screen.findByText('DA-2026-021'))
+  expect(dlg().queryByRole('button', { name: 'Approuver' })).toBeNull()
+  expect(dlg().getByText('Cette demande n’est plus modifiable.')).toBeInTheDocument()
+})
+test('a pending request can be rejected with a PUT of statut REJECTED', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/achats/da/1': { message: 'DA mise à jour' } })
+  renderWithProviders(<PurchaseRequestsPage />)
+  await u.click(await screen.findByText('DA-2026-001'))
+  await u.click(dlg().getByRole('button', { name: 'Rejeter la demande' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Demande rejetée')
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ statut: 'REJECTED' })
+})

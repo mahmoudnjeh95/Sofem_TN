@@ -55,9 +55,14 @@ type Opts = {
 
 function messageOf(body: any, fallback: string): string {
   if (!body || typeof body !== 'object') return fallback
+  // HTTPException(detail={...}) reaches us nested: {error: {code, error}} and/or {detail: {code, error|message}}.
+  const nested = (v: any): string | undefined => (v && typeof v === 'object' ? (typeof v.error === 'string' ? v.error : typeof v.message === 'string' ? v.message : undefined) : undefined)
   if (typeof body.error === 'string' && body.error) return body.error
+  const fromError = nested(body.error)
+  if (fromError) return fromError
   if (typeof body.detail === 'string' && body.detail) return body.detail
-  if (body.detail && typeof body.detail.message === 'string') return body.detail.message
+  const fromDetail = nested(body.detail)
+  if (fromDetail) return fromDetail
   if (Array.isArray(body.detail) && body.detail[0]?.msg) return String(body.detail[0].msg)
   return fallback
 }
@@ -72,7 +77,8 @@ function expire() {
 async function toError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null)
   const e = new ApiError(messageOf(body, `Erreur ${res.status}`), res.status, body)
-  e.code = (body as any)?.code
+  // The backend sends a generic top-level code (HTTP_400…) next to the specific nested one: prefer the specific.
+  e.code = (body as any)?.error?.code ?? (body as any)?.detail?.code ?? (body as any)?.code
   e.mfaRequired = !!(body as any)?.detail?.mfa_required
   const ra = res.headers.get('Retry-After')
   if (ra) e.retryAfter = Number(ra)

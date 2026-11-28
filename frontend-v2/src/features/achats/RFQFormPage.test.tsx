@@ -79,3 +79,13 @@ test('the server message is shown when saving fails', async () => {
   await u.click(screen.getByRole('button', { name: 'Créer la demande de prix' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Fournisseur introuvable')
 })
+
+test('while suppliers are loading the list says so instead of looking empty', async () => {
+  let release: (v: unknown) => void = () => {}
+  mockApi({ ...base, 'GET /api/fournisseurs': () => new Promise((r) => { release = r }) })
+  mount()
+  expect(await screen.findByText('Chargement…')).toBeInTheDocument()
+  release(FOURNISSEURS)
+  expect(await screen.findByRole('checkbox', { name: /Aciers du Sahel/ })).toBeInTheDocument()
+  expect(screen.queryByText('Chargement…')).toBeNull()
+})

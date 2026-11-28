@@ -887,5 +887,9 @@
   "mrp.skipped": "{{n}} line(s) skipped by the server.",
   "mrp.viewRequests": "View purchase requests",
   "mrp.empty": "Nothing to restock: every item is above its reorder point.",
-  "mrp.rerun": "Recalculate"
+  "mrp.rerun": "Recalculate",
+  "status.da.DRAFT": "Draft",
+  "status.da.REJECTED": "Rejected",
+  "pr.reject": "Reject request",
+  "pr.rejected": "Request rejected"
 }

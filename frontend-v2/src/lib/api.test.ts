@@ -34,6 +34,18 @@ test('throws ApiError using the new error body shape', async () => {
   expect(e.status).toBe(422)
   expect(e.code).toBe('VALIDATION')
 })
+test('reads a message and code nested inside error/detail objects (HTTPException with a dict body)', async () => {
+  fetchMock.mockResolvedValue(json(400, { ok: false, error: { code: 'NO_SUPPLIER', error: 'Aucun fournisseur pour X' }, detail: { code: 'NO_SUPPLIER', error: 'Aucun fournisseur pour X' } }))
+  const e = await err(api('/api/achats/da/1', { method: 'PUT', body: {} }))
+  expect(e.message).toBe('Aucun fournisseur pour X')
+  expect(e.code).toBe('NO_SUPPLIER')
+})
+test('a specific nested code wins over the generic top-level HTTP_xxx code (the real backend sends both)', async () => {
+  fetchMock.mockResolvedValue(json(400, { ok: false, error: { code: 'NO_SUPPLIER', error: 'Aucun fournisseur' }, detail: { code: 'NO_SUPPLIER', error: 'Aucun fournisseur' }, code: 'HTTP_400' }))
+  expect((await err(api('/x', { method: 'PUT', body: {} }))).code).toBe('NO_SUPPLIER')
+  fetchMock.mockResolvedValue(json(409, { ok: false, error: 'Période clôturée', detail: 'Période clôturée', code: 'HTTP_409' }))
+  expect((await err(api('/x', { method: 'PUT', body: {} }))).code).toBe('HTTP_409')
+})
 test('falls back to string detail, then detail.message', async () => {
   fetchMock.mockResolvedValueOnce(json(400, { detail: 'Mauvais' }))
   expect((await err(api('/a'))).message).toBe('Mauvais')

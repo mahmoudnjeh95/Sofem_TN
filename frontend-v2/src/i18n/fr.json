@@ -887,5 +887,9 @@
   "mrp.skipped": "{{n}} ligne(s) ignorée(s) par le serveur.",
   "mrp.viewRequests": "Voir les demandes d’achat",
   "mrp.empty": "Aucun article à réapprovisionner : tout est au-dessus du point de commande.",
-  "mrp.rerun": "Recalculer"
+  "mrp.rerun": "Recalculer",
+  "status.da.DRAFT": "Brouillon",
+  "status.da.REJECTED": "Rejetée",
+  "pr.reject": "Rejeter la demande",
+  "pr.rejected": "Demande rejetée"
 }

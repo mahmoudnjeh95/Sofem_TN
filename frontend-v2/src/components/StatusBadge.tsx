@@ -18,7 +18,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   facture: { BROUILLON: 'neutral', ENVOYEE: 'info', EN_REGLEMENT: 'warning', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
   client: { ACTIF: 'success', INACTIF: 'neutral' },
   rfq: { OUVERTE: 'info', COMMANDEE: 'success', ANNULEE: 'danger' },
-  da: { PENDING: 'warning', APPROVED: 'info', ORDERED: 'info', RECEIVED: 'success', ANNULE: 'danger', CANCELLED: 'danger' },
+  da: { DRAFT: 'neutral', REJECTED: 'danger', PENDING: 'warning', APPROVED: 'info', ORDERED: 'info', RECEIVED: 'success', ANNULE: 'danger', CANCELLED: 'danger' },
   fa: { NEW: 'info', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
   bc: { DRAFT: 'neutral', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger', CANCELLED: 'danger' },
   br: { EN_ATTENTE: 'warning', PARTIEL: 'info', COMPLET: 'success', ANNULE: 'danger' },
