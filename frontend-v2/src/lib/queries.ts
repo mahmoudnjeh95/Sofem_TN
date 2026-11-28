@@ -42,3 +42,6 @@ export type Materiau = {
   prix_unitaire?: number | null; prix_wac?: number | null; fournisseur?: string | null; actif?: boolean | null; categorie?: string | null
 }
 export const useMateriaux = () => useQuery({ queryKey: ['materiaux'], queryFn: () => api<Materiau[]>('/api/materiaux') })
+
+export type OFLite = { id: number; numero: string; statut?: string; produit_nom?: string | null; client_nom?: string | null; quantite?: number }
+export const useOrdres = () => useQuery({ queryKey: ['of', 'lookup'], queryFn: () => api<OFLite[]>('/api/of?limit=500') })

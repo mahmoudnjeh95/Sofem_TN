@@ -32,6 +32,9 @@ import { BRDetailPage } from './features/achats/BRDetailPage'
 import { MateriauxPage } from './features/stock/MateriauxPage'
 import { InventoryPage } from './features/stock/InventoryPage'
 import { MachinesPage } from './features/production/MachinesPage'
+import { MaintenancePage } from './features/production/MaintenancePage'
+import { QualityPage } from './features/production/QualityPage'
+import { NonConformitiesPage } from './features/production/NonConformitiesPage'
 import { OperatorsPage } from './features/production/OperatorsPage'
 import { ProduitsPage } from './features/stock/ProduitsPage'
 import { VariantsPage } from './features/stock/VariantsPage'
@@ -48,7 +51,7 @@ import { RFQDetailPage } from './features/achats/RFQDetailPage'
 import { MRPPage } from './features/achats/MRPPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -85,6 +88,9 @@ export default function App() {
             <Route path="/stock/materials" element={<MateriauxPage />} />
             <Route path="/stock/inventory" element={<InventoryPage />} />
             <Route path="/production/machines" element={<MachinesPage />} />
+            <Route path="/production/maintenance" element={<MaintenancePage />} />
+            <Route path="/production/quality" element={<QualityPage />} />
+            <Route path="/production/non-conformities" element={<NonConformitiesPage />} />
             <Route path="/production/operators" element={<OperatorsPage />} />
             <Route path="/stock/products" element={<ProduitsPage />} />
             <Route path="/stock/variants" element={<VariantsPage />} />
