@@ -7,6 +7,7 @@ export type Client = {
   adresse?: string | null; ville?: string | null; pays?: string | null; telephone?: string | null; email?: string | null
   mode_reglement?: string | null; delai_paiement_jours?: number | null; plafond_credit?: number | null
   soumis_retenue?: boolean | null; actif?: boolean; notes?: string | null
+  alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null
 }
 export type Produit = {
   id: number; code?: string; nom: string; unite?: string | null; prix_vente_ht?: number | null

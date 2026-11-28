@@ -1,0 +1,50 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { OF_LIST } from './ofFixtures'
+import { OFListPage } from './OFListPage'
+
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T09:00:00')) })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+const page = () => renderWithProviders(<Routes><Route path="/" element={<OFListPage />} /><Route path="/production/work-orders/:id" element={<div>detail-page</div>} /><Route path="/production/work-orders/new" element={<div>new-page</div>} /></Routes>)
+
+test('lists work orders with translated status and priority, and operation progress', async () => {
+  mockApi({ 'GET /api/of': OF_LIST })
+  page()
+  expect(await screen.findByText('OF-2026-0007')).toBeInTheDocument()
+  expect(screen.getByText('Brouillon')).toBeInTheDocument()
+  expect(screen.getByText('Terminé')).toBeInTheDocument()
+  expect(screen.getByText('1/2')).toBeInTheDocument()
+})
+test('an open order past its due date is flagged late; a completed one is not', async () => {
+  mockApi({ 'GET /api/of': OF_LIST })
+  page()
+  await screen.findByText('OF-2026-0007')
+  expect(within(screen.getByText('OF-2026-0007').closest('tr')!).getByText('En retard')).toBeInTheDocument()
+  expect(within(screen.getByText('OF-2026-0009').closest('tr')!).queryByText('En retard')).toBeNull()
+  expect(within(screen.getByText('OF-2026-0008').closest('tr')!).queryByText('En retard')).toBeNull()
+  expect(screen.getByTestId('kpi-late')).toHaveTextContent('1')
+  expect(screen.getByTestId('kpi-urgent')).toHaveTextContent('1')
+  expect(screen.getByTestId('kpi-running')).toHaveTextContent('1')
+})
+test('a row opens the work order; "new" opens the form', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/of': OF_LIST })
+  page()
+  await u.click(await screen.findByText('OF-2026-0008'))
+  expect(await screen.findByText('detail-page')).toBeInTheDocument()
+})
+test('the new button goes to the form', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/of': OF_LIST })
+  page()
+  await screen.findByText('OF-2026-0007')
+  await u.click(screen.getByRole('button', { name: 'Nouvel ordre de fabrication' }))
+  expect(await screen.findByText('new-page')).toBeInTheDocument()
+})
+test('403 explains the missing access', async () => {
+  mockApi({ 'GET /api/of': () => fail(403, 'Accès refusé') })
+  page()
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})

@@ -1,0 +1,148 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { MATERIAUX } from '../achats/bcFixtures'
+import { OF_DETAIL } from './ofFixtures'
+import { OFFormPage } from './OFFormPage'
+
+const PRODUITS = [
+  { id: 1, code: 'SOFEM-001', nom: 'Axe transmission', unite: 'pièce', prix_vente_ht: 125, famille: 'Arbres', bom: [{ materiau_id: 2, quantite_par_unite: 2 }, { materiau_id: 3, quantite_par_unite: 0.5 }] },
+  { id: 2, code: 'SOFEM-002', nom: 'Bague configurable', unite: 'pièce', prix_vente_ht: 40, famille: 'Bagues', is_configurable: true, bom: [] },
+]
+const base = {
+  'GET /api/produits': PRODUITS, 'GET /api/clients': [{ id: 2, code: 'C-2', nom: 'Sotrapil' }, { id: 3, code: 'C-3', nom: 'Medis', alerte_paiement: true, alerte_paiement_motif: 'Impayés' }],
+  'GET /api/materiaux': MATERIAUX, 'GET /api/machines': [{ id: 1, code: 'M1', nom: 'Tour CNC', atelier: 'Atelier A' }], 'GET /api/operateurs': [{ id: 1, nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATEUR' }],
+  'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }], 'GET /api/auth/users': [{ id: 5, nom: 'Chef', prenom: 'Karim', role: 'CHEF_ATELIER', actif: true }, { id: 6, nom: 'Boss', prenom: 'Ali', role: 'ADMIN', actif: true }],
+  'GET /api/variants/product/1/config': { produit_id: 1, characteristics: [] },
+  'GET /api/variants/product/2/config': { produit_id: 2, characteristics: [{ id: 10, code: 'COULEUR', label: 'Couleur', required: true, values: [{ id: 100, value: 'ROUGE', label: 'Rouge' }, { id: 101, value: 'BLEU', label: 'Bleu' }] }] },
+}
+const page = (route = '/production/work-orders/new') => renderWithProviders(<Routes><Route path="/production/work-orders/new" element={<OFFormPage />} /><Route path="/production/work-orders/:id/edit" element={<OFFormPage />} /><Route path="/production/work-orders/:id" element={<div>detail-page</div>} /></Routes>, route)
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T09:00:00')) })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+async function pickProduct(u: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await u.click(await screen.findByLabelText('Produit'))
+  await u.click(await screen.findByRole('option', { name }))
+}
+const qtyValues = () => screen.getAllByLabelText('Quantité requise').map((i) => (i as HTMLInputElement).value)
+
+test('the due date defaults to two weeks out', async () => {
+  mockApi(base)
+  page()
+  expect(await screen.findByLabelText('Échéance')).toHaveValue('2026-12-12')
+})
+test('picking a product fills the materials from its bill of materials, scaled by the quantity', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  page()
+  await u.clear(await screen.findByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '10')
+  await pickProduct(u, /Axe/)
+  await waitFor(() => expect(qtyValues()).toEqual(['20', '5']))
+})
+test('changing the quantity rescales untouched materials but keeps hand-edited ones', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  page()
+  await pickProduct(u, /Axe/)
+  await waitFor(() => expect(qtyValues()).toEqual(['2', '0.5']))
+  const first = screen.getAllByLabelText('Quantité requise')[0]
+  await u.clear(first); await u.type(first, '7')
+  await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '4')
+  await waitFor(() => expect(qtyValues()).toEqual(['7', '2']))
+})
+test('creating posts the exact body (total material quantities) and opens the new order', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/of': { id: 21, numero: 'OF-2026-0021', das_crees: [] } })
+  page()
+  await pickProduct(u, /Axe/)
+  await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '10')
+  await u.click(screen.getByLabelText('Client'))
+  await u.click(await screen.findByRole('option', { name: /Sotrapil/ }))
+  await u.click(screen.getByLabelText('Priorité'))
+  await u.click(await screen.findByRole('option', { name: 'Urgente' }))
+  await u.click(screen.getByLabelText('Chef de projet'))
+  await u.click(await screen.findByRole('option', { name: /Karim/ }))
+  await u.click(screen.getAllByLabelText('Opération')[0])
+  await u.click(await screen.findByRole('option', { name: 'Tournage' }))
+  await u.click(screen.getAllByLabelText('Machine')[0])
+  await u.click(await screen.findByRole('option', { name: /Tour CNC/ }))
+  await u.click(screen.getAllByLabelText('Opérateur')[0])
+  await u.click(await screen.findByRole('option', { name: /Sami/ }))
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+    produit_id: 1, quantite: 10, priorite: 'URGENT', client_id: 2, chef_projet_id: 5, atelier: 'Atelier A', date_echeance: '2026-12-12',
+    operations: [{ operation_nom: 'Tournage', machine_id: 1, operateur_ids: [1] }],
+    bom_overrides: [{ materiau_id: 2, quantite_requise: 20 }, { materiau_id: 3, quantite_requise: 5 }],
+  })
+  expect(await screen.findByText('detail-page')).toBeInTheDocument()
+})
+test('a product and a quantity of at least 1 are required', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(base)
+  page()
+  await screen.findByLabelText('Produit')
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  expect(await screen.findByText('Choisissez un produit.')).toBeInTheDocument()
+  await pickProduct(u, /Axe/)
+  await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '0')
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  expect(await screen.findByText('La quantité doit être au moins 1.')).toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
+test('a customer with a payment alert shows the reason', async () => {
+  const u = userEvent.setup()
+  mockApi(base)
+  page()
+  await u.click(await screen.findByLabelText('Client'))
+  await u.click(await screen.findByRole('option', { name: /Medis/ }))
+  expect(await screen.findByText('Alerte paiement sur ce client : Impayés')).toBeInTheDocument()
+})
+test('a configurable product asks for its options and sends the selections', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/of': { id: 22, numero: 'OF-22' } })
+  page()
+  await pickProduct(u, /Bague/)
+  await u.click(await screen.findByRole('button', { name: 'Créer l’ordre' }))
+  expect(await screen.findByText('Choisissez une valeur pour : COULEUR.')).toBeInTheDocument()
+  await u.click(screen.getByLabelText('Couleur'))
+  await u.click(await screen.findByRole('option', { name: 'Bleu' }))
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body.selections).toEqual({ COULEUR: 'BLEU' })
+})
+test('a server error is shown and nothing navigates', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'POST /api/of': () => fail(400, 'Produit non trouvé') })
+  page()
+  await pickProduct(u, /Axe/)
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  expect(await screen.findByText('Produit non trouvé')).toBeInTheDocument()
+  expect(screen.queryByText('detail-page')).toBeNull()
+})
+test('editing loads the order and saves through the full update with per-unit material quantities', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'GET /api/of/7': OF_DETAIL, 'GET /api/of/7/operations': [{ id: 1, operation_nom: 'Tournage', machine_id: 1, operateurs: [{ id: 1 }], ordre: 1 }], 'PUT /api/of/7/full': { message: 'ok' } })
+  page('/production/work-orders/7/edit')
+  expect(await screen.findByDisplayValue('Livrer vite')).toBeInTheDocument()
+  expect(screen.getByLabelText('Quantité')).toHaveValue('10')
+  await waitFor(() => expect(qtyValues()).toEqual(['20', '5']))
+  await u.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const b = calls.find((c) => c.method === 'PUT')!.body
+  expect(b).toMatchObject({ produit_id: 1, quantite: 10, priorite: 'URGENT', client_id: 2, date_echeance: '2026-12-20', atelier: 'Atelier A', notes: 'Livrer vite' })
+  expect(b.bom_overrides).toEqual([{ materiau_id: 2, quantite_requise: 2 }, { materiau_id: 3, quantite_requise: 0.5 }])
+  expect(b.operations).toEqual([{ operation_nom: 'Tournage', machine_id: 1, operateur_ids: [1], ordre: 1 }])
+})
+test('a completed order cannot be edited', async () => {
+  mockApi({ ...base, 'GET /api/of/7': { ...OF_DETAIL, statut: 'COMPLETED' }, 'GET /api/of/7/operations': [] })
+  page('/production/work-orders/7/edit')
+  expect(await screen.findByText('Un ordre terminé ou annulé ne peut plus être modifié.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Enregistrer les modifications' })).toBeNull()
+})
+test('403 on the product list explains the missing access', async () => {
+  mockApi({ ...base, 'GET /api/produits': () => fail(403, 'Accès refusé') })
+  page()
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+void within

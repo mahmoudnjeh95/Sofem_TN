@@ -159,7 +159,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
                         <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
                       )}
                       {c.kind === 'number' && (
-                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} type="number" min={0} step="any" value={v == null ? '' : Number(v)} onChange={(e) => onCell(r, c.id, e.target.value === '' ? undefined : Number(e.target.value))}
+                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} type="number" min={0} step="any" value={v == null || v === '' ? '' : Number(v)} onChange={(e) => onCell(r, c.id, e.target.value === '' ? undefined : Number(e.target.value))}
                           className={`${inputBase} num text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} />
                       )}
                       {c.kind === 'select' && (
