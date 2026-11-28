@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { createQueryClient } from '../lib/queryClient'
 
 type Call = { method: string; path: string; url: string; body: any }
-type Handler = (call: Call) => unknown | Response
+type Handler = (call: Call) => unknown | Response | Promise<unknown | Response>
 export type Routes = Record<string, Handler | unknown>
 
 /** Stub fetch with `"METHOD /path"` routes (query string ignored when matching). Returns the call log. */
@@ -20,7 +20,7 @@ export function mockApi(routes: Routes) {
     const hit = Object.keys(routes).find((k) => k === key) ?? Object.keys(routes).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
     if (!hit) return new Response(JSON.stringify({ error: `no mock for ${key}` }), { status: 404 })
     const h = routes[hit]
-    const out = typeof h === 'function' ? (h as Handler)(call) : h
+    const out = await (typeof h === 'function' ? (h as Handler)(call) : h)
     if (out instanceof Response) return out
     return new Response(JSON.stringify(out), { status: 200, headers: { 'content-type': 'application/json' } })
   })

@@ -19,8 +19,10 @@ const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 -
 export function BLFormPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
-  const { data: clients = [] } = useClients()
-  const { data: produits = [] } = useProduits()
+  const clientsQ = useClients()
+  const clients = clientsQ.data ?? []
+  const produitsQ = useProduits()
+  const produits = produitsQ.data ?? []
   const { data: commandes = [] } = useCommandes()
   const create = useCreateBLStock()
   const editId = useParams().id ? Number(useParams().id) : null
@@ -57,7 +59,7 @@ export function BLFormPage() {
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
   const gridCols: GridCol<Line>[] = [
-    { id: 'produit_id', header: t('delivery.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, ariaLabel: t('delivery.item'), placeholder: t('delivery.itemPlaceholder'), storageKey: 'bl-item' },
+    { id: 'produit_id', header: t('delivery.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('delivery.item'), placeholder: t('delivery.itemPlaceholder'), storageKey: 'bl-item' },
     { id: 'designation', header: t('delivery.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('delivery.designation') },
     { id: 'unite', header: t('delivery.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
     { id: 'quantite', header: t('delivery.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('delivery.qty') },
@@ -114,7 +116,7 @@ export function BLFormPage() {
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('delivery.customer')} htmlFor="bl-client">
-              <SmartSelect id="bl-client" options={clientOptions} value={h.client_id} clearable disabled={editId != null}
+              <SmartSelect id="bl-client" options={clientOptions} loading={clientsQ.isLoading} value={h.client_id} clearable disabled={editId != null}
                 onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null) }} />
             </Field>
             <Field label={t('delivery.order')} htmlFor="bl-commande">

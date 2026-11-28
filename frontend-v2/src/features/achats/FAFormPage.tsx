@@ -35,7 +35,7 @@ export function FAFormPage() {
   const supplier = fournisseurs.find((f) => f.id === supplierId)
   const options = useMemo<Option[]>(() => {
     const m = new Map<number, { name: string; n: number }>()
-    for (const b of all) m.set(b.fournisseur_id, { name: b.fournisseur_nom ?? `#${b.fournisseur_id}`, n: (m.get(b.fournisseur_id)?.n ?? 0) + 1 })
+    for (const b of all) if (b.fournisseur_id != null) m.set(b.fournisseur_id, { name: b.fournisseur_nom ?? `#${b.fournisseur_id}`, n: (m.get(b.fournisseur_id)?.n ?? 0) + 1 })
     return [...m.entries()].map(([id, v]) => ({ value: id, label: v.name, hint: `${v.n} BR` }))
   }, [all])
 
@@ -51,6 +51,7 @@ export function FAFormPage() {
   const gap = paperNum === undefined ? null : Math.round((paperNum - est.ttc) * 1000) / 1000
   const fmt = (n: number) => money(n, 'TND', i18n.language)
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const orphans = all.filter((b) => b.fournisseur_id == null).length
   const litiges = (open.data?.litiges ?? []).filter((l) => l.fournisseur_id === supplierId)
 
   async function save() {
@@ -71,7 +72,7 @@ export function FAFormPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label={t('pinv.pickSupplier')} htmlFor="fa-sup" className="sm:col-span-3"><SmartSelect id="fa-sup" options={options} value={supplierId} clearable onChange={(v) => { setSupplierId(v === null ? null : Number(v)); setDueOverride(null); setTvaOverride(null) }} /></Field>
+            <Field label={t('pinv.pickSupplier')} htmlFor="fa-sup" className="sm:col-span-3"><SmartSelect id="fa-sup" options={options} value={supplierId} loading={open.isLoading} clearable onChange={(v) => { setSupplierId(v === null ? null : Number(v)); setDueOverride(null); setTvaOverride(null) }} />{orphans > 0 && <p className="mt-2 text-sm text-warning">{t('pinv.noSupplierBr', { n: orphans })}</p>}</Field>
             <Field label={t('pinv.supplierNumber')} htmlFor="fa-nf"><input id="fa-nf" value={numeroF} onChange={(e) => setNumeroF(e.target.value)} className={inputCls} /></Field>
             <Field label={t('pinv.date')} htmlFor="fa-date"><input id="fa-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <Field label={t('pinv.due')} htmlFor="fa-due"><AutoInput id="fa-due" type="date" value={due} auto={dueOverride === null && supplierId !== null} onChange={(e) => setDueOverride(e.target.value)} /></Field>

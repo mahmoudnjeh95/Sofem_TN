@@ -28,8 +28,10 @@ function initialHead(): AutoState<Head> {
 export function DevisFormPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
-  const { data: clients = [] } = useClients()
-  const { data: produits = [] } = useProduits()
+  const clientsQ = useClients()
+  const clients = clientsQ.data ?? []
+  const produitsQ = useProduits()
+  const produits = produitsQ.data ?? []
   const rates = useRates()
   const create = useCreateDevis()
   const [head, setHead] = useState(initialHead)
@@ -78,7 +80,7 @@ export function DevisFormPage() {
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
   const gridCols: GridCol<Line>[] = [
-    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item' },
+    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item' },
     { id: 'designation', header: t('quotes.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('quotes.designation') },
     { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
     { id: 'quantite', header: t('quotes.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('quotes.qty') },
@@ -111,7 +113,7 @@ export function DevisFormPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
               <SmartSelect
-                id="q-client" options={clientOptions} placeholder={t('quotes.customerPlaceholder')} clearable
+                id="q-client" options={clientOptions} loading={clientsQ.isLoading} placeholder={t('quotes.customerPlaceholder')} clearable
                 value={h.client_id ?? (h.client_nom ? PROSPECT : null)}
                 onChange={(v) => { setH('client_id', typeof v === 'number' ? v : null); if (v !== PROSPECT) setH('client_nom', '') }}
                 onCreate={(qy) => { setH('client_id', null); setH('client_nom', qy) }}

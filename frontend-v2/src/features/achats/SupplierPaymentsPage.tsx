@@ -116,7 +116,7 @@ export function SupplierPaymentsPage() {
         {mode === 'new' && (
           <form id={FORM} onSubmit={submit} className="space-y-5" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t('spay.pickSupplier')} htmlFor="sp-sup"><SmartSelect id="sp-sup" options={supplierOptions} value={supplier} clearable onChange={(v) => { setSupplier(v === null ? null : Number(v)); setLocked({}) }} /></Field>
+              <Field label={t('spay.pickSupplier')} htmlFor="sp-sup"><SmartSelect id="sp-sup" options={supplierOptions} loading={fas.isLoading} value={supplier} clearable onChange={(v) => { setSupplier(v === null ? null : Number(v)); setLocked({}) }} /></Field>
               <Field label={t('spay.date')} htmlFor="sp-date"><input id="sp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             </div>
             <section>

@@ -26,6 +26,7 @@ export function AvoirDrawer({ factureId, open, onOpenChange, onCreated }: { fact
   const [error, setError] = useState('')
   const fmt = (n: number) => money(n, 'TND', i18n.language)
   const lignes = prep.data?.lignes ?? []
+  const nothing = !!prep.data && Number(prep.data.ttc_max) <= 0.0005
 
   useEffect(() => { setSt(lignes.map((l) => ({ qty: 0, price: Number(l.prix_unitaire_ht), priceTouched: false, action: 'AUCUN' }))) }, [prep.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows: Row[] = useMemo(() => lignes.map((l, i) => ({ ...l, ...(st[i] ?? { priceTouched: false, action: 'AUCUN' }) })), [lignes, st])
@@ -73,13 +74,14 @@ export function AvoirDrawer({ factureId, open, onOpenChange, onCreated }: { fact
       open={open} onOpenChange={onOpenChange} title={t('credit.title')} width="max-w-4xl"
       footer={<>
         <button type="button" onClick={() => onOpenChange(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
-        <button type="submit" form={FORM_ID} disabled={create.isPending || !prep.data} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('credit.save')}</button>
+        <button type="submit" form={FORM_ID} disabled={create.isPending || !prep.data || nothing} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('credit.save')}</button>
       </>}
     >
       {prep.error && <QueryError error={prep.error} onRetry={() => prep.refetch()} />}
       {prep.data && (
         <form id={FORM_ID} onSubmit={submit} className="space-y-4" noValidate>
           <p className="text-muted">{t('credit.max', { amount: fmt(prep.data.ttc_max) })}</p>
+          {nothing && <p className="rounded-md bg-warning-bg px-3 py-2 text-warning">{t('credit.nothing')}</p>}
           {lignes.length > 0 ? (
             <LineGrid
               fixedRows rows={rows} columns={cols} addLabel="" removeLabel="" onAdd={() => {}} onRemove={() => {}}

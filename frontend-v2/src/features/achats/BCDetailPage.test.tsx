@@ -71,3 +71,10 @@ test('a missing order says so with a way back', async () => {
   expect(await screen.findByText('Bon de commande introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux bons de commande' })).toHaveAttribute('href', '/purchasing/orders')
 })
+
+test('a legacy CANCELLED order offers no workflow buttons', async () => {
+  mockApi({ 'GET /api/achats/bc/14': { ...BC, statut: 'CANCELLED' } })
+  mount()
+  await screen.findByRole('heading', { name: /BC-0014/ })
+  for (const n of ['Envoyer au fournisseur', 'Annuler le bon de commande']) expect(screen.queryByRole('button', { name: n })).toBeNull()
+})

@@ -19,8 +19,10 @@ const newLine = (): AutoState<Line> => ({ values: { materiau_id: null, descripti
 export function BCFormPage() {
   const { t } = useT()
   const navigate = useNavigate()
-  const { data: fournisseurs = [] } = useFournisseurs()
-  const { data: materiaux = [] } = useMateriaux()
+  const fournQ = useFournisseurs()
+  const fournisseurs = fournQ.data ?? []
+  const matQ = useMateriaux()
+  const materiaux = matQ.data ?? []
   const create = useCreateBC()
   const [supplier, setSupplier] = useState<string | null>(null)
   const [expected, setExpected] = useState('')
@@ -37,7 +39,7 @@ export function BCFormPage() {
   )
   const setL = (i: number, k: keyof Line, v: unknown) => setLines((ls) => ls.map((s, j) => (j === i ? reduceAuto(s, k, v as never, true, rules, { materiaux }) : s)))
   const cols: GridCol<Line>[] = [
-    { id: 'materiau_id', header: t('po.material'), kind: 'select', width: 'w-64', value: (l) => l.materiau_id, options: itemOptions, ariaLabel: t('po.material'), placeholder: t('po.materialPlaceholder'), storageKey: 'bc-item' },
+    { id: 'materiau_id', header: t('po.material'), kind: 'select', width: 'w-64', value: (l) => l.materiau_id, options: itemOptions, loading: matQ.isLoading, ariaLabel: t('po.material'), placeholder: t('po.materialPlaceholder'), storageKey: 'bc-item' },
     { id: 'description', header: t('po.description'), kind: 'text', value: (l) => l.description, ariaLabel: t('po.description') },
     { id: 'unite', header: t('po.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
     { id: 'quantite', header: t('po.qty'), kind: 'number', align: 'right', width: 'w-28', value: (l) => l.quantite, ariaLabel: t('po.qty') },
@@ -58,7 +60,7 @@ export function BCFormPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('po.supplier')} htmlFor="po-sup"><SmartSelect id="po-sup" options={supplierOptions} value={supplier} placeholder={t('po.supplierPlaceholder')} clearable onChange={(v) => setSupplier(v === null ? null : String(v))} /></Field>
+            <Field label={t('po.supplier')} htmlFor="po-sup"><SmartSelect id="po-sup" options={supplierOptions} loading={fournQ.isLoading} value={supplier} placeholder={t('po.supplierPlaceholder')} clearable onChange={(v) => setSupplier(v === null ? null : String(v))} /></Field>
             <Field label={t('po.expected')} htmlFor="po-exp"><input id="po-exp" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} className={inputCls} /></Field>
           </div>
         </section>

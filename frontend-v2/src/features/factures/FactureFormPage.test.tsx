@@ -166,3 +166,14 @@ test('an order must be chosen, and an empty list is explained', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Choisissez un ordre de fabrication.')
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
+
+test('while delivery notes are loading the customer list says "Chargement…"', async () => {
+  const u = userEvent.setup()
+  let release: (v: unknown) => void = () => {}
+  mockApi(base({ 'GET /api/factures/bl-a-facturer': () => new Promise((r) => { release = r }) }))
+  mount()
+  await u.click(await screen.findByLabelText('Client avec des BL à facturer'))
+  expect(await screen.findByText('Chargement…')).toBeInTheDocument()
+  release({ clients: A_FACTURER.clients, bls: [] })
+  expect(await screen.findByRole('option', { name: /Delta Mécanique/ })).toBeInTheDocument()
+})

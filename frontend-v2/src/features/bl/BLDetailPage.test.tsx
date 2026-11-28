@@ -219,3 +219,10 @@ test('stock held without lot numbers is offered as "Sans lot" instead of "no lot
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ lignes: [{ id: 1, quantite_livree: 2, lots: [{ lot_numero: null, quantite: 2 }] }] })
 })
+
+test('a legacy CANCELLED production note offers no delivery form', async () => {
+  mockApi({ 'GET /api/bl/11/detail': { ...BL_OF_OPEN, statut: 'CANCELLED' } })
+  mount(11)
+  await screen.findByRole('heading', { name: /BL-0011/ })
+  expect(screen.queryByRole('button', { name: 'Marquer comme livré' })).toBeNull()
+})

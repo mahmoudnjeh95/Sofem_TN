@@ -172,3 +172,12 @@ test('an invoice without lines is credited by amount', async () => {
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ facture_id: 21, motif: 'Geste commercial', date_avoir: isoToday(), montant_ht: 40, taux_tva: 19, designation: 'Geste commercial' })
 })
+
+test('when nothing is creditable the form says so and cannot be saved', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures/21': issued, 'GET /api/avoirs/preparation/21': { ...PREP, ttc_max: 0, lignes: [] } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Créer un avoir' }))
+  expect(await dlg().findByText(/Rien à créditer sur cette facture/)).toBeInTheDocument()
+  expect(dlg().getByRole('button', { name: 'Enregistrer l’avoir' })).toBeDisabled()
+})

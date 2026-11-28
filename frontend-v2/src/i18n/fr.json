@@ -769,5 +769,9 @@
   "spay.cashConfirm": "Je confirme ce paiement en espèces",
   "spay.recorded": "Règlement enregistré",
   "spay.detail": "Détail du règlement",
-  "spay.noOpen": "Aucune facture ouverte pour ce fournisseur."
+  "spay.noOpen": "Aucune facture ouverte pour ce fournisseur.",
+  "status.bc.CANCELLED": "Annulé",
+  "status.bl.CANCELLED": "Annulé",
+  "credit.nothing": "Rien à créditer sur cette facture : le timbre fiscal n’est pas crédité et tout le reste l’est déjà.",
+  "pinv.noSupplierBr": "{{n}} réception(s) sans fournisseur ne peuvent pas être facturées ici : renseignez le fournisseur sur leur bon de commande."
 }

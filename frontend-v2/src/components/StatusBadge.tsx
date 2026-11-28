@@ -18,9 +18,9 @@ const MAP: Record<string, Record<string, Tone>> = {
   facture: { BROUILLON: 'neutral', ENVOYEE: 'info', EN_REGLEMENT: 'warning', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
   client: { ACTIF: 'success', INACTIF: 'neutral' },
   fa: { NEW: 'info', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
-  bc: { DRAFT: 'neutral', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger' },
+  bc: { DRAFT: 'neutral', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger', CANCELLED: 'danger' },
   br: { EN_ATTENTE: 'warning', PARTIEL: 'info', COMPLET: 'success', ANNULE: 'danger' },
-  bl: { DRAFT: 'neutral', LIVRE: 'success', LIVRE_PARTIEL: 'warning', ANNULE: 'danger' },
+  bl: { DRAFT: 'neutral', LIVRE: 'success', LIVRE_PARTIEL: 'warning', ANNULE: 'danger', CANCELLED: 'danger' },
 }
 
 /** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */

@@ -80,7 +80,7 @@ export function FactureFormPage() {
             </div>
             {source === 'bl' ? (
               <Field label={t('invoices.pickCustomer')} htmlFor="f-client" className="sm:col-span-3">
-                <SmartSelect id="f-client" options={clientOptions} value={clientId} clearable onChange={(v) => { setClientId(v === null ? null : Number(v)); setDueOverride(null) }} />
+                <SmartSelect id="f-client" options={clientOptions} value={clientId} loading={all.isLoading} clearable onChange={(v) => { setClientId(v === null ? null : Number(v)); setDueOverride(null) }} />
               </Field>
             ) : (
               <div className="sm:col-span-3">

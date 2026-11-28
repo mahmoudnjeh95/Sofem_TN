@@ -19,3 +19,10 @@ test('empty value renders nothing', () => {
   const { container } = render(<StatusBadge kind="devis" value="" />)
   expect(container).toBeEmptyDOMElement()
 })
+
+test('the legacy English status CANCELLED reads as Annulé in the danger tone (purchase orders and delivery notes)', () => {
+  const { rerender } = render(<StatusBadge kind="bc" value="CANCELLED" />)
+  expect(screen.getByText('Annulé').className).toMatch(/text-danger/)
+  rerender(<StatusBadge kind="bl" value="CANCELLED" />)
+  expect(screen.getByText('Annulé').className).toMatch(/text-danger/)
+})

@@ -39,7 +39,7 @@ export function useCancelBR(id: number) {
 export type FA = { id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null }
 export type FALigne = { id?: number; description: string; quantite: number; unite?: string | null; prix_unitaire_snapshot?: number | null; montant?: number | null; taux_tva?: number | null; montant_tva?: number | null }
 export type FADetail = FA & { lignes?: FALigne[] }
-export type BRAFacturer = { id: number; numero: string; date_reception?: string; bc_numero?: string; fournisseur_id: number; fournisseur_nom?: string; montant_ht: number }
+export type BRAFacturer = { id: number; numero: string; date_reception?: string; bc_numero?: string; fournisseur_id: number | null; fournisseur_nom?: string; montant_ht: number }
 export type FAFromBRsBody = { br_ids: number[]; numero_fournisseur?: string; date_facture: string; date_echeance: string; montant_papier?: number; taux_tva: number; notes: string | null }
 export const useFAList = () => useQuery({ queryKey: ['fa'], queryFn: () => api<FA[]>('/api/achats/fa') })
 export const useFA = (id: number) => useQuery({ queryKey: ['fa', id], queryFn: () => api<FADetail>(`/api/achats/fa/${id}`), enabled: Number.isFinite(id) })

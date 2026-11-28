@@ -115,3 +115,25 @@ test('the server message is shown when creation fails', async () => {
   await u.click(screen.getByRole('button', { name: 'Créer la facture d’achat' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('déjà facturé')
 })
+
+test('while the receipts are still loading the supplier list says "Chargement…", not "Aucun résultat"', async () => {
+  const u = userEvent.setup()
+  let release: (v: unknown) => void = () => {}
+  mockApi(base({ 'GET /api/achats/br-a-facturer': () => new Promise((r) => { release = r }) }))
+  mount()
+  await u.click(await screen.findByLabelText('Fournisseur avec des BR à facturer'))
+  expect(await screen.findByText('Chargement…')).toBeInTheDocument()
+  expect(screen.queryByText('Aucun résultat')).toBeNull()
+  release(A_FACTURER)
+  expect(await screen.findByRole('option', { name: /Aciers du Sahel/ })).toBeInTheDocument()
+})
+test('receipts with no supplier are not offered as a supplier; the user is told why they cannot be invoiced', async () => {
+  const u = userEvent.setup()
+  const withLegacy = { ...A_FACTURER, brs: [...A_FACTURER.brs, { id: 90, numero: 'BR-0090', statut: 'COMPLET', bc_numero: 'BC-0001', fournisseur_id: null, fournisseur_nom: 'A DEFINIR', montant_ht: 100 }, { id: 91, numero: 'BR-0091', statut: 'COMPLET', bc_numero: 'BC-0002', fournisseur_id: null, fournisseur_nom: 'A DEFINIR', montant_ht: 50 }] }
+  mockApi(base({ 'GET /api/achats/br-a-facturer': withLegacy }))
+  mount()
+  await u.click(await screen.findByLabelText('Fournisseur avec des BR à facturer'))
+  await screen.findByRole('option', { name: /Aciers du Sahel/ })
+  expect(screen.queryByRole('option', { name: /A DEFINIR/ })).toBeNull()
+  expect(screen.getByText('2 réception(s) sans fournisseur ne peuvent pas être facturées ici : renseignez le fournisseur sur leur bon de commande.')).toBeInTheDocument()
+})

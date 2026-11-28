@@ -14,6 +14,8 @@ export type GridCol<L> = {
   kind: 'text' | 'number' | 'select' | 'readonly'
   value: (line: L, index: number) => CellValue
   options?: Option[]
+  /** Select columns: options are still being fetched (shows "Chargement…" instead of "no results"). */
+  loading?: boolean
   ariaLabel?: string
   placeholder?: string
   /** Remembers recent choices for select columns. */
@@ -158,7 +160,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, ad
                           className={`${inputBase} num text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} />
                       )}
                       {c.kind === 'select' && (
-                        <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} placeholder={c.placeholder}
+                        <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
                           value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)} />
                       )}
                       {c.kind === 'readonly' && (

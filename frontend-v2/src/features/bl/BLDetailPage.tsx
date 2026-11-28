@@ -116,7 +116,7 @@ export function BLDetailPage() {
         ) : (
           <>
             <p className="font-medium">{b.produit_nom} <span className="num text-muted">× {b.quantite}</span></p>
-            {!['LIVRE', 'LIVRE_PARTIEL', 'ANNULE'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
+            {!['LIVRE', 'LIVRE_PARTIEL', 'ANNULE', 'CANCELLED'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
           </>
         )}
       </section>

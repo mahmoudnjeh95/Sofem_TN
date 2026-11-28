@@ -769,5 +769,9 @@
   "spay.cashConfirm": "I confirm this cash payment",
   "spay.recorded": "Payment recorded",
   "spay.detail": "Payment details",
-  "spay.noOpen": "No open invoice for this supplier."
+  "spay.noOpen": "No open invoice for this supplier.",
+  "status.bc.CANCELLED": "Cancelled",
+  "status.bl.CANCELLED": "Cancelled",
+  "credit.nothing": "Nothing left to credit on this invoice: the stamp duty is not creditable and everything else already is.",
+  "pinv.noSupplierBr": "{{n}} receipt(s) have no supplier and cannot be invoiced here: set the supplier on their purchase order."
 }
