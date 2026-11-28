@@ -15,3 +15,22 @@ jobs:
         run: python backend/tests/integration_check.py
       - name: Legacy admin UI XSS / inline-handler sweep
         run: python frontend/tests/xss_sweep.py
+
+  deploy:
+    # Deploy to Render only after every check passed, and only for pushes to main.
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: render-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Secret RENDER_DEPLOY_HOOK_URL is not set (GitHub repo > Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$RENDER_DEPLOY_HOOK_URL"
