@@ -1,0 +1,66 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
+import { MachinesPage } from './MachinesPage'
+
+const MACHINES = [
+  { id: 1, code: 'MCH-0001', nom: 'Tour CNC', type: 'Tour', atelier: 'Atelier A', marque: 'Mazak', modele: 'QT-200', numero_serie: 'S1', statut: 'OPERATIONNELLE', date_acquisition: '2022-03-01', notes: 'RAS' },
+  { id: 2, code: 'MCH-0002', nom: 'Fraiseuse', type: 'Fraiseuse', atelier: 'Atelier B', statut: 'EN_PANNE' },
+]
+const base = { 'GET /api/machines': MACHINES, 'GET /api/machines/1': { ...MACHINES[0], historique_maintenance: [{ id: 5, numero: 'OM-1', type: 'PREVENTIVE', statut: 'TERMINE', created_at: '2026-10-01T10:00:00', technicien_nom: 'Ben' }] } }
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+const dlg = () => within(screen.getByRole('dialog'))
+
+test('lists machines with translated status', async () => {
+  mockApi(base)
+  renderWithProviders(<MachinesPage />)
+  expect(await screen.findByText('Tour CNC')).toBeInTheDocument()
+  expect(screen.getByText('Opérationnelle')).toBeInTheDocument()
+  expect(screen.getByText('En panne')).toBeInTheDocument()
+})
+test('a new machine posts only the filled fields; the name is required', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/machines': { id: 3 } })
+  renderWithProviders(<MachinesPage />)
+  await screen.findByText('Tour CNC')
+  await u.click(screen.getByRole('button', { name: 'Nouvelle machine' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findByText('Le nom est requis.')).toBeInTheDocument()
+  await u.type(dlg().getByLabelText('Nom'), 'Presse')
+  await u.click(dlg().getByLabelText('Atelier'))
+  await u.click(await screen.findByRole('option', { name: 'Atelier B' }))
+  await u.type(dlg().getByLabelText('Marque'), 'Bosch')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nom: 'Presse', atelier: 'Atelier B', marque: 'Bosch', statut: 'OPERATIONNELLE' })
+})
+test('editing shows maintenance history and saves the changed status', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/machines/1': { message: 'ok' } })
+  renderWithProviders(<MachinesPage />)
+  await u.click(await screen.findByText('Tour CNC'))
+  expect(await dlg().findByText('OM-1')).toBeInTheDocument()
+  await u.click(dlg().getByLabelText('Statut'))
+  await u.click(await screen.findByRole('option', { name: 'En panne' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Tour CNC', statut: 'EN_PANNE', atelier: 'Atelier A' })
+})
+test('deactivation needs a confirmation and shows the server refusal', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'DELETE /api/machines/1': () => fail(400, 'Machine liée à 1 ordre(s) de maintenance actif(s)') })
+  renderWithProviders(<MachinesPage />)
+  await u.click(await screen.findByText('Tour CNC'))
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver' }))
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  await u.type(dlg().getByLabelText('Motif (facultatif)'), 'vendue')
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation' }))
+  expect(await dlg().findByText('Machine liée à 1 ordre(s) de maintenance actif(s)')).toBeInTheDocument()
+  expect(calls.find((c) => c.method === 'DELETE')!.body).toEqual({ reason: 'vendue' })
+})
+test('403 explains the missing access', async () => {
+  mockApi({ ...base, 'GET /api/machines': () => fail(403, 'Accès refusé') })
+  renderWithProviders(<MachinesPage />)
+  expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})

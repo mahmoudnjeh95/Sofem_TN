@@ -17,6 +17,8 @@ const MAP: Record<string, Record<string, Tone>> = {
   paiement: { NON_PAYE: 'neutral', PARTIELLEMENT_PAYE: 'warning', PAYE: 'success', ANNULEE: 'danger' },
   facture: { BROUILLON: 'neutral', ENVOYEE: 'info', EN_REGLEMENT: 'warning', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
   client: { ACTIF: 'success', INACTIF: 'neutral' },
+  machine: { OPERATIONNELLE: 'success', EN_MAINTENANCE: 'warning', EN_PANNE: 'danger', ARRETEE: 'neutral' },
+  operateur: { ACTIF: 'success', CONGE: 'warning', INACTIF: 'neutral', RETRAITE: 'neutral', SUSPENDU: 'danger' },
   rfq: { OUVERTE: 'info', COMMANDEE: 'success', ANNULEE: 'danger' },
   da: { DRAFT: 'neutral', REJECTED: 'danger', PENDING: 'warning', APPROVED: 'info', ORDERED: 'info', RECEIVED: 'success', ANNULE: 'danger', CANCELLED: 'danger' },
   fa: { NEW: 'info', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },
