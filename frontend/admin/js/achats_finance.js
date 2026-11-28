@@ -11,7 +11,7 @@ const _af = { fourns: null, tab: 'echeancier', dp: null, brLines: null };
 function _afEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function _afN(v) { return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
 function _afQ(v) { return (Number(v) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 }); }
-function _afD(v) { return v ? String(v).slice(0, 10) : '—'; }
+function _afD(v) { return v ? escapeHtml(String(v).slice(0, 10)) : '—'; }
 function _afPdf(url) { window.open(`${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(localStorage.getItem('token') || '')}`, '_blank'); }
 function _afInvalidate() {
   if (typeof apiInvalidate === 'function') {

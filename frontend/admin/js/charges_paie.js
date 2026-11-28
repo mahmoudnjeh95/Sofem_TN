@@ -8,7 +8,7 @@ const _cp = { chTab: 'liste', mois: new Date().toISOString().slice(0, 7), statut
 
 function _cpEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function _cpN(v) { return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
-function _cpD(v) { return v ? String(v).slice(0, 10) : '—'; }
+function _cpD(v) { return v ? escapeHtml(String(v).slice(0, 10)) : '—'; }
 const _cpW = (w = '100%', x = '') => `style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px;width:${w};${x}"`;
 const _cpInp = _cpW();
 const _cpTH = (x = '') => `style="padding:6px;text-align:left;color:var(--muted);font-size:9px;${x}"`;

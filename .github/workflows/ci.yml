@@ -7,8 +7,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: pip install -r backend/requirements.txt pytest pgserver "httpx<0.28"
+      - run: pip install -r backend/requirements.txt pytest pgserver playwright "httpx<0.28"
+      - run: playwright install --with-deps chromium
       - name: Unit tests
         run: cd backend && SECRET_KEY=test DATABASE_URL=postgresql://u:p@localhost/db python -m pytest tests -q
-      - name: Integration checks (throwaway embedded PostgreSQL)
+      - name: Integration checks + real-browser smoke (throwaway embedded PostgreSQL)
         run: python backend/tests/integration_check.py
+      - name: Legacy admin UI XSS / inline-handler sweep
+        run: python frontend/tests/xss_sweep.py

@@ -8,7 +8,7 @@ const _tc = { tab: 'comptes', comptes: [], compte: null, du: null, au: null };
 
 function _tcEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function _tcN(v) { return (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
-function _tcD(v) { return v ? String(v).slice(0, 10) : '—'; }
+function _tcD(v) { return v ? escapeHtml(String(v).slice(0, 10)) : '—'; }
 const _tcInpS = (x = '') => `style="padding:6px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:11px;${x}"`;
 const _tcInp = _tcInpS();
 const _tcTH = (x = '') => `style="padding:6px;text-align:left;color:var(--muted);font-size:9px;${x}"`;

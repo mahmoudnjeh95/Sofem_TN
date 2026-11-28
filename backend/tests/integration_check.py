@@ -268,10 +268,94 @@ def run_checks():
               and db_one("select count(*) from bons_commande where id=%s and fournisseur_id is null", (bc_id,)) == 1)
 
 
+def ui_smoke():
+    """Real browser + real backend + the data the API checks just created (no mocks).
+
+    Logs in through the PIN pad, opens every admin page and reports JS errors and failing
+    API calls. Skipped (with a note) when Playwright is not installed.
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("== UI smoke: skipped (pip install playwright)")
+        return
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+    import main
+    import rate_limit
+
+    sys.path.insert(0, os.path.join(ROOT, "frontend", "tests"))
+    from xss_sweep import launch
+
+    rate_limit._failures.clear()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.1)
+    base = f"http://127.0.0.1:{port}"
+    print(f"== UI smoke: real browser against {base} (real backend + test database)")
+
+    js_errors, api_5xx, api_4xx = {}, {}, {}
+    with sync_playwright() as p:
+        browser = launch(p)
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        current = {"page": "(login)"}
+
+        def on_response(r):
+            if "/api/" in r.url and r.status >= 400:
+                bucket = api_5xx if r.status >= 500 else api_4xx
+                bucket.setdefault(current["page"], set()).add(f"{r.status} {r.request.method} {r.url.split(base)[-1][:70]}")
+
+        page.on("response", on_response)
+        page.on("pageerror", lambda e: js_errors.setdefault(current["page"], set()).add(str(e)[:140]))
+
+        # real login through the keypad page
+        page.goto(base + "/", wait_until="load")
+        page.wait_for_timeout(500)
+        page.keyboard.type("4821")
+        page.keyboard.press("Enter")
+        try:
+            page.wait_for_url("**/admin**", timeout=15000)
+        except Exception:
+            pass
+        check("UI: PIN login through the real login page reaches /admin", "/admin" in page.url, page.url)
+        page.wait_for_timeout(2500)
+
+        names = page.evaluate("Object.keys(window.pageLoaders || {})")
+        check("UI: admin app loads its page registry", len(names) > 40, f"{len(names)} pages")
+        for name in names:
+            current["page"] = name
+            page.evaluate("p => { try { navigate(p); } catch (e) {} }", name)
+            page.wait_for_timeout(900)
+        browser.close()
+    server.should_exit = True
+
+    n_err = sum(len(v) for v in js_errors.values())
+    n_5xx = sum(len(v) for v in api_5xx.values())
+    check(f"UI: {len(names)} pages opened with no uncaught JS errors", n_err == 0,
+          "; ".join(f"{k}: {sorted(v)[0]}" for k, v in js_errors.items()))
+    check("UI: no API call returned a 5xx while browsing every page", n_5xx == 0,
+          "; ".join(f"{k}: {sorted(v)[0]}" for k, v in api_5xx.items()))
+    if api_4xx:
+        print("   info: 4xx responses (often legitimate: missing optional data / permissions):")
+        for k, v in sorted(api_4xx.items()):
+            print(f"     {k}: {sorted(v)[:2]}")
+
+
 try:
     print("== loading schema")
     apply_sql_files()
     run_checks()
+    ui_smoke()
 finally:
     srv.cleanup()
     shutil.rmtree(tmp, ignore_errors=True)

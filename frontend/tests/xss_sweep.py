@@ -132,10 +132,24 @@ def main(shape="list"):
               exp:Math.floor(Date.now()/1000)+3600})+'.sig');""")
         page = ctx.new_page()
         page.route("**/api/**", api)
+        inflight = {"n": 0}
+        page.on("request", lambda r: inflight.__setitem__("n", inflight["n"] + 1) if "/api/" in r.url else None)
+        page.on("requestfinished", lambda r: inflight.__setitem__("n", max(0, inflight["n"] - 1)) if "/api/" in r.url else None)
+        page.on("requestfailed", lambda r: inflight.__setitem__("n", max(0, inflight["n"] - 1)) if "/api/" in r.url else None)
+
+        def settle(max_ms=4000):
+            """Wait until the page's async loaders have fetched AND rendered (no flaky fixed sleeps)."""
+            page.wait_for_timeout(120)
+            waited = 0
+            while inflight["n"] > 0 and waited < max_ms:
+                page.wait_for_timeout(50)
+                waited += 50
+            page.wait_for_timeout(200)           # let the render after the last response run
 
         def open_app():
             page.goto(base, wait_until="load")
-            page.wait_for_timeout(1500)
+            settle()
+            page.wait_for_timeout(600)
             return page.evaluate("Object.keys(window.pageLoaders || {})")
 
         # ---- 1. injection: initial load, every page, every modal -------------------------------
@@ -148,7 +162,7 @@ def main(shape="list"):
         for name in pages:
             page.evaluate("document.querySelectorAll('img[src=\"x\"]').forEach(i => i.remove()); window.__xss = 0")
             page.evaluate("p => { try { navigate(p); } catch (e) {} }", name)
-            page.wait_for_timeout(300)
+            settle()
             n, fired = page.evaluate("[document.querySelectorAll('img[src=\"x\"]').length, window.__xss || 0]")
             if n or fired:
                 ctx = page.evaluate("""() => { const i = document.querySelector('img[src="x"]');
@@ -158,7 +172,7 @@ def main(shape="list"):
         for m in modals:
             page.evaluate("document.querySelectorAll('img[src=\"x\"]').forEach(i => i.remove()); window.__xss = 0")
             page.evaluate("id => { try { openModal(id); } catch (e) {} }", m)
-            page.wait_for_timeout(300)
+            settle()
             n, fired = page.evaluate("[document.querySelectorAll('img[src=\"x\"]').length, window.__xss || 0]")
             if n or fired:
                 injected[f"modal {m}"] = (n, fired)
@@ -176,7 +190,7 @@ def main(shape="list"):
         bad_samples = []
         for name in pages:
             page.evaluate("p => { try { navigate(p); } catch (e) {} }", name)
-            page.wait_for_timeout(250)
+            settle()
             r = page.evaluate("""() => {
                 let t = 0, b = 0; const s = [];
                 document.querySelectorAll('[onclick],[onchange],[oninput]').forEach(el => {
@@ -201,14 +215,14 @@ def main(shape="list"):
         if stray:
             failures.append("stray backslash in visible text")
         # ---- 4. over-escaping: placeholders / markup must not show up as literal text ------------
-        literal = re.compile(r"</?(span|div|strong|br|b|i|em|td|tr|a|button|small)[^>]*>|&lt;|&amp;|&quot;|&#39;")
+        literal = re.compile(r"</?(span|div|strong|br|b|i|em|td|tr|a|button|small)\b[^>]*>|&lt;|&amp;|&quot;|&#39;")
         problems = {}
         for label, val in (("empty strings", ""), ("null values", None), ("plain text", "Alpha Beta")):
             payload["v"] = val
             open_app()
             for name in pages:
                 page.evaluate("p => { try { navigate(p); } catch (e) {} }", name)
-                page.wait_for_timeout(250)
+                settle()
                 hits = page.evaluate("""() => {
                     const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                     while (w.nextNode()) {
@@ -237,6 +251,10 @@ def main(shape="list"):
 
 
 if __name__ == "__main__":
-    # every phase runs twice: list responses, and wrapper-object responses ({rows: [...], ...})
-    results = [main(shape) for shape in ("list", "wrapped")]
+    # every phase runs twice: list responses, and wrapper-object responses ({rows: [...], ...});
+    # `--shape list` or `--shape wrapped` runs just one (handy while debugging)
+    shapes = ("list", "wrapped")
+    if "--shape" in sys.argv:
+        shapes = (sys.argv[sys.argv.index("--shape") + 1],)
+    results = [main(shape) for shape in shapes]
     sys.exit(0 if all(results) else 1)

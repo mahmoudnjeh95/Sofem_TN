@@ -21,7 +21,7 @@ Open http://localhost:8000/admin
 | `ALLOW_QUERY_TOKEN` | `1` (default) accepts `?token=` on document URLs; set `0` once clients use the Authorization header |
 
 ## Tests
-`cd backend && pytest -q` for unit tests, and `python backend/tests/integration_check.py` for end-to-end checks against a throwaway embedded PostgreSQL (`pip install pgserver`; never touches Neon). CI runs both. `test_every_api_route_requires_auth` fails if a new endpoint has no auth dependency.
+`cd backend && pytest -q` for unit tests; `python backend/tests/integration_check.py` for end-to-end checks against a throwaway embedded PostgreSQL (`pip install pgserver`; never touches Neon), ending with a real-browser run of every admin page (needs `pip install playwright && playwright install chromium`); `python frontend/tests/xss_sweep.py` makes every text field malicious and checks nothing injects, no inline handler breaks and nothing is over-escaped. CI runs all three. `test_every_api_route_requires_auth` fails if a new endpoint has no auth dependency.
 
 ## Conventions
 - Multi-step writes: decorate the route with `@atomic` (directly above `def`) or use `with transaction(db):` (`database.py`); plain `exe()` commits per statement. Errors inside a transaction roll back only the failing statement (savepoint) unless they propagate, in which case everything rolls back.
