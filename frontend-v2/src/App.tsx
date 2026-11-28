@@ -34,9 +34,10 @@ import { FAListPage } from './features/achats/FAListPage'
 import { FAFormPage } from './features/achats/FAFormPage'
 import { FADetailPage } from './features/achats/FADetailPage'
 import { SupplierPaymentsPage } from './features/achats/SupplierPaymentsPage'
+import { PurchaseRequestsPage } from './features/achats/PurchaseRequestsPage'
 import { ClientsPage } from './features/clients/ClientsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/purchasing/invoices', '/purchasing/payments'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="/purchasing/invoices/new" element={<FAFormPage />} />
             <Route path="/purchasing/invoices/:id" element={<FADetailPage />} />
             <Route path="/purchasing/payments" element={<SupplierPaymentsPage />} />
+            <Route path="/purchasing/requests" element={<PurchaseRequestsPage />} />
             <Route path="/purchasing/orders" element={<BCListPage />} />
             <Route path="/purchasing/orders/new" element={<BCFormPage />} />
             <Route path="/purchasing/orders/:id" element={<BCDetailPage />} />

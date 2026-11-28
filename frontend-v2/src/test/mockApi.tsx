@@ -28,8 +28,8 @@ export function mockApi(routes: Routes) {
   return calls
 }
 
-export const fail = (status: number, error: string) =>
-  new Response(JSON.stringify({ ok: false, error, detail: error }), { status, headers: { 'content-type': 'application/json' } })
+export const fail = (status: number, error: string, code?: string) =>
+  new Response(JSON.stringify({ ok: false, error, detail: error, ...(code ? { code } : {}) }), { status, headers: { 'content-type': 'application/json' } })
 
 export function renderWithProviders(ui: ReactElement, route = '/') {
   return render(

@@ -68,3 +68,24 @@ export function useCreatePaiement() {
     onSuccess: () => { for (const k of ['paiements', 'fa', 'br-a-facturer']) qc.invalidateQueries({ queryKey: [k] }) },
   })
 }
+
+export type DA = {
+  id: number; numero: string; da_numero?: string; materiau_id?: number | null; materiau_nom?: string | null; description: string; objet?: string | null
+  quantite: number; unite?: string | null; urgence: string; statut: string; notes?: string | null; demandeur_nom?: string | null; of_numero?: string | null
+  fournisseur_id?: number | null; fournisseur_nom?: string | null; bc?: { id?: number; bc_numero?: string; statut?: string; br_numero?: string } | null
+}
+export type DAPayload = { materiau_id?: number; description: string; objet?: string; quantite: number; unite: string; urgence: string; notes?: string }
+export const useDAList = () => useQuery({ queryKey: ['da'], queryFn: () => api<DA[]>('/api/achats/da') })
+const refreshDA = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['da', 'bc', 'br']) qc.invalidateQueries({ queryKey: [k] }) }
+export function useCreateDA() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: DAPayload) => api<{ id: number; da_numero: string }>('/api/achats/da', { method: 'POST', body: b }), onSuccess: () => refreshDA(qc) })
+}
+export function useUpdateDA(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: Record<string, unknown>) => api<{ message?: string }>(`/api/achats/da/${id}`, { method: 'PUT', body: b }), onSuccess: () => refreshDA(qc) })
+}
+export function useCancelDA(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (reason: string) => api(`/api/achats/da/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refreshDA(qc) })
+}
