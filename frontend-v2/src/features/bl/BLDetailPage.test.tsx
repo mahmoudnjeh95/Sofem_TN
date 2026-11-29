@@ -109,7 +109,7 @@ test('recipient and address are required, a quantity above the note is refused, 
 test('PDF with prices uses the stock endpoint and an Authorization header', async () => {
   const u = userEvent.setup()
   localStorage.setItem('token', 'T0K')
-  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/10/pdf-stock': new Response(new Blob(['%PDF'])) })
+  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/10/pdf-stock': new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } }) })
   const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
   const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
   URL.createObjectURL = vi.fn(() => 'blob:bl')

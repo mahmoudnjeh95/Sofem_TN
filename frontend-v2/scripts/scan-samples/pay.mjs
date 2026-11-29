@@ -31,7 +31,6 @@ export const SAMPLE = {
     { id: 2, numero: 'AVS-2026-0002', employe_id: 2, employe_nom: 'Gharbi Leila', date_avance: day(-40), montant: 150, montant_deduit: 150, reste: 0, statut: 'VALIDE', mode_paiement: 'VIREMENT', deduite_sur: '2026-10' },
     { id: 3, numero: 'AVS-2026-0003', employe_id: 3, employe_nom: 'Jlassi Omar', date_avance: day(-20), montant: 80, montant_deduit: 0, reste: 80, statut: 'ANNULE', mode_paiement: 'ESPECES', deduite_sur: null },
   ],
-  '/api/tresorerie/comptes': { comptes: [{ id: 1, code: 'CAISSE', nom: 'Caisse principale', type: 'CAISSE', actif: true, solde: 1200 }, { id: 2, code: 'BIAT', nom: 'BIAT Sfax', type: 'BANQUE', actif: true, solde: 25000 }], total_caisse: 1200, total_banque: 25000, total: 26200, periode_cloturee_au: null },
 }
 
 export const STATES = [

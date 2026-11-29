@@ -93,7 +93,7 @@ test('429 exposes Retry-After seconds', async () => {
 })
 test('openDocument fetches with the Authorization header and opens a blob, never a token URL', async () => {
   localStorage.setItem('token', 'T0K')
-  fetchMock.mockResolvedValue(new Response(new Blob(['%PDF']), { status: 200 }))
+  fetchMock.mockResolvedValue(new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } }))
   const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
   const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
   URL.createObjectURL = vi.fn(() => 'blob:xyz')
@@ -103,4 +103,23 @@ test('openDocument fetches with the Authorization header and opens a blob, never
   expect(String(fetchMock.mock.calls[0][0])).not.toMatch(/token=/)
   expect(win.location.href).toBe('blob:xyz')
   open.mockRestore()
+})
+test.each(['text/html', 'image/svg+xml', 'application/xhtml+xml', ''])('openDocument never renders a "%s" document in the app origin: it downloads inert bytes', async (type) => {
+  const disposition = { 'content-disposition': 'attachment; filename="recu.html"' }
+  const res = new Response('<script>alert(1)</script>', { status: 200, headers: { ...disposition, 'content-type': type || 'x' } })
+  if (!type) res.headers.delete('content-type')
+  fetchMock.mockResolvedValue(res)
+  const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
+  const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
+  const blobs: Blob[] = []
+  URL.createObjectURL = vi.fn((b: Blob) => { blobs.push(b); return 'blob:dl' })
+  URL.revokeObjectURL = vi.fn()
+  const names: string[] = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+  await openDocument('/api/charges/4/justificatif')
+  expect(win.location.href).toBe('')
+  expect(win.close).toHaveBeenCalled()
+  expect(names).toEqual(['recu.html'])
+  expect(blobs[0].type).toBe('application/octet-stream')
+  click.mockRestore(); open.mockRestore()
 })

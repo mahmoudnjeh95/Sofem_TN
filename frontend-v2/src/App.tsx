@@ -76,8 +76,9 @@ import { ActivityPage } from './features/pilotage/activity/ActivityPage'
 import { AnalyticsPage } from './features/pilotage/analytics/AnalyticsPage'
 import { ExpensesPage } from './features/finance/expenses/ExpensesPage'
 import { CalendarPage } from './features/pilotage/calendar/CalendarPage'
+import { AccountsPage } from './features/finance/accounts/AccountsPage'
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -164,6 +165,7 @@ export default function App() {
             <Route path="/analytics" element={<AnalyticsPage />} />
             <Route path="/finance/expenses" element={<ExpensesPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/finance/accounts" element={<AccountsPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
             <Route path="*" element={<ComingSoon />} />
           </Route>

@@ -66,7 +66,7 @@ test('refused quotes offer no workflow button', async () => {
 test('PDF is fetched with the Authorization header and opened as a blob', async () => {
   const u = userEvent.setup()
   localStorage.setItem('token', 'T0K')
-  const calls = mockApi({ 'GET /api/devis/3': mk('ENVOYE'), 'GET /api/devis/3/pdf': new Response(new Blob(['%PDF']), { status: 200 }) })
+  const calls = mockApi({ 'GET /api/devis/3': mk('ENVOYE'), 'GET /api/devis/3/pdf': new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } }) })
   const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
   const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
   URL.createObjectURL = vi.fn(() => 'blob:pdf')
