@@ -12,6 +12,12 @@ services:
       pip install -r backend/requirements.txt
       cd frontend-v2 && npm ci && npm run build
     
+    # One worker by default. The login brute-force limiter is database-backed (table
+    # login_failures), so it is shared by all workers and instances.
+    # To scale: set WEB_CONCURRENCY (uvicorn reads it for --workers) or add instances.
+    # Each process opens up to 20 DB connections (database_postgres.py), so keep
+    # workers x 20 under the PostgreSQL connection limit. Before scaling out, read
+    # docs/ARCHITECTURE.md section 6, gap 7 (startup migrations, pool thread-safety).
     startCommand: |
       cd backend && \
       uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 200

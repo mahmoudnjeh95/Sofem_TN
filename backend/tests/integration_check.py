@@ -105,10 +105,10 @@ def run_checks():
         check("brute force -> 429 after repeated failures", r.status_code == 429, str(r.status_code))
         r = c.post("/api/auth/login", json={"pin": "4821"})
         check("locked IP cannot log in even with the right PIN", r.status_code == 429, str(r.status_code))
-        rl._failures.clear()
+        rl.clear_all_for_tests()
         r = c.post("/api/auth/login", json={"pin": "4821", "username": "admin"})
         check("login with username + PIN works", r.status_code == 200 and "token" in r.json(), r.text[:120])
-        rl._failures.clear()
+        rl.clear_all_for_tests()
         r = c.post("/api/auth/login", json={"pin": "4821"})
         check("legacy PIN-only login still works", r.status_code == 200, r.text[:120])
         H = {"Authorization": "Bearer " + r.json()["token"]}
@@ -268,6 +268,81 @@ def run_checks():
               and db_one("select count(*) from bons_commande where id=%s and fournisseur_id is null", (bc_id,)) == 1)
 
 
+def limiter_checks():
+    """Login limiter on the shared PostgreSQL backend. Each block empties the in-process
+    counters to mimic a second worker that never saw these failures."""
+    from fastapi import HTTPException
+    import database_postgres as dbp
+    import rate_limit as rl
+
+    print("== login limiter: shared across workers (PostgreSQL)")
+    rl.BACKEND = "postgres"
+    if dbp.connection_pool is None:
+        dbp.init_postgres()
+
+    def locked(ip, username=None):
+        try:
+            rl.check_login_allowed(ip, username)
+            return False
+        except HTTPException as e:
+            return e.status_code == 429
+
+    def ip_rows(ip):
+        return db_one("SELECT count(*) FROM login_failures WHERE bucket=%s", (f"ip:{ip}",))
+
+    # 1. failures written by one worker are enforced by another with empty memory
+    rl.clear_all_for_tests()
+    ip = "198.51.100.7"  # TEST-NET-2 documentation range
+    for _ in range(rl.LIMITS["ip"]):
+        rl.record_login_failure(ip)
+    check("limiter: failures are stored in login_failures", ip_rows(ip) == rl.LIMITS["ip"], str(ip_rows(ip)))
+    rl._failures.clear()  # simulate another worker: empty in-process memory
+    check("limiter: shared lockout raises 429 in a worker with empty memory", locked(ip))
+
+    # 2. a successful login forgives exactly one IP failure (and clears that account)
+    rl.clear_all_for_tests()
+    ip2 = "198.51.100.8"
+    for _ in range(rl.LIMITS["ip"] - 1):
+        rl.record_login_failure(ip2, "attacker")
+    rl.reset_login_failures(ip2, "attacker")
+    check("limiter: success forgives exactly one IP failure",
+          ip_rows(ip2) == rl.LIMITS["ip"] - 2, str(ip_rows(ip2)))
+    check("limiter: success clears that account's counter",
+          db_one("SELECT count(*) FROM login_failures WHERE bucket='user:attacker'") == 0)
+    rl.record_login_failure(ip2)
+    check("limiter: one more failure after the reset is still allowed", not locked(ip2))
+    rl.record_login_failure(ip2)
+    check("limiter: the reset did not reopen the IP (locked again)", locked(ip2))
+
+    # 3. global failures slow every login down but never block a fresh IP
+    rl.clear_all_for_tests()
+    for i in range(rl.GLOBAL_SLOWDOWN_AFTER + 5):
+        rl.record_login_failure(f"10.1.{i // 250}.{i % 250}")
+    check("limiter: many global failures do not block a fresh IP", not locked("203.0.113.44"))
+    check("limiter: ...but logins are slowed down", rl.global_delay_seconds() > 0)
+
+    # 4. database outage: no exception reaches login, and in-process counters still apply
+    class _DownPool:
+        def getconn(self):
+            import psycopg2
+            raise psycopg2.OperationalError("simulated outage (integration check)")
+
+    real_pool, dbp.connection_pool = dbp.connection_pool, _DownPool()
+    rl._failures.clear()
+    try:
+        for _ in range(rl.LIMITS["ip"]):
+            rl.record_login_failure("198.51.100.9")
+        outage_locked = locked("198.51.100.9")
+        outage_ok = True
+    except Exception:
+        outage_ok, outage_locked = False, False
+    finally:
+        dbp.connection_pool = real_pool
+    check("limiter: database outage never raises into login", outage_ok)
+    check("limiter: during an outage the in-process counters still lock the IP", outage_locked)
+    rl.clear_all_for_tests()
+
+
 def ui_smoke():
     """Real browser + real backend + the data the API checks just created (no mocks).
 
@@ -290,7 +365,7 @@ def ui_smoke():
     sys.path.insert(0, os.path.join(ROOT, "frontend", "tests"))
     from xss_sweep import launch
 
-    rate_limit._failures.clear()
+    rate_limit.clear_all_for_tests()
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -355,6 +430,7 @@ try:
     print("== loading schema")
     apply_sql_files()
     run_checks()
+    limiter_checks()
     ui_smoke()
 finally:
     srv.cleanup()

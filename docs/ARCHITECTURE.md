@@ -37,7 +37,7 @@ The old UI at `/admin` stays live until each module of `/app` reaches parity. Bo
 backend/
   main.py              app wiring: middleware, exception handlers, 74 include_router, startup migrations, static mounts
   auth.py              JWT, bcrypt PIN hashing, MFA (TOTP), OIDC helpers, role dependencies
-  rate_limit.py        login brute-force limiter (in-memory)
+  rate_limit.py        login brute-force limiter (failures in PostgreSQL, shared by all workers)
   database_postgres.py pool, q()/exe()/exe_id(), transaction()/@atomic, temp_numero, audit helpers
   database.py          thin re-export used by routes
   activity_logger.py   decorators writing the audit trail
@@ -69,7 +69,7 @@ sequenceDiagram
 
 - **Auth**: PIN login (`POST /api/auth/login`, optional `username`), bcrypt hashes (legacy SHA-256 upgraded on login), 12 h JWT with `sub`, `role`, `operateur_id`; optional TOTP MFA and OIDC SSO. `get_current_user` exposes `id` derived from `sub`.
 - **Authorization**: `require_roles_decorator([...])` (about 260 uses), `require_manager_or_admin`, `require_any_role`, `require_admin`. A unit test fails if any new endpoint has no auth dependency (only login/SSO/roles are public). There are three overlapping role systems (`ROLE_PERMISSIONS`, `RBAC_ROLES` levels, per-route lists); consolidating them is open work.
-- **Brute-force protection**: per-IP (12) and per-account (8) lockouts over 10 minutes, returning 429 with `Retry-After`; a global counter only adds a delay. Client IP comes from the trusted-proxy hop of `X-Forwarded-For` (`TRUSTED_PROXY_COUNT`, default 1).
+- **Brute-force protection**: per-IP (12) and per-account (8) lockouts over 10 minutes, returning 429 with `Retry-After`; a global counter only adds a delay. Failures are rows in the `login_failures` table, so every worker and instance counts against the same budget (see `migrations_pending/login_failures.sql`). If the database call fails, that call falls back to per-process counters, so an outage never locks everyone out. Client IP comes from the trusted-proxy hop of `X-Forwarded-For` (`TRUSTED_PROXY_COUNT`, default 1).
 - **Documents** (PDF/CSV): reportlab. The frontend fetches them with an `Authorization` header and opens a blob. `?token=` still works while `ALLOW_QUERY_TOKEN=1`.
 
 ### 2.3 Domains (`backend/routes/`)
@@ -124,7 +124,7 @@ src/
 Principles: semantic colour tokens with tuned dark and light themes, one searchable combobox for every enumerable field, auto-fill wherever a value can be derived, pure logic in plain TS modules with unit tests. Built by `npm run build` into `frontend/app` and served by `backend/spa.py` at `/app` (hashed assets cached immutably, `index.html` never cached).
 
 ## 4. Deployment and operations
-- **Render**: `buildCommand` installs Python deps and builds `frontend-v2`; `startCommand` is `uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 200`. Single worker (the login limiter is per process).
+- **Render**: `buildCommand` installs Python deps and builds `frontend-v2`; `startCommand` is `uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 200`. Single worker by default (`uvicorn` reads `WEB_CONCURRENCY` for more). The login limiter is database-backed, so more workers or instances no longer weaken it; other per-process state is listed in section 6, gap 7.
 - **Docker**: stage 1 `node:22` builds the SPA; stage 2 `python:3.11-slim` runs the API and copies `frontend/`, `frontend/app` and `sql/`.
 - **Required env**: `DATABASE_URL`, `SECRET_KEY` (the app refuses to start without it). **Optional**: `ALLOWED_HOSTS`, `ALLOWED_ORIGINS`, `TRUSTED_PROXY_COUNT`, `ALLOW_QUERY_TOKEN`, Neo4j and SMTP settings.
 - **Backups**: `backup_utils.py` (`pg_dump`), admin endpoints under `/api/admin/backups`, nightly script in `scripts/`.
@@ -134,7 +134,7 @@ Principles: semantic colour tokens with tuned dark and light themes, one searcha
 | Gate | What it proves | Run |
 |---|---|---|
 | Unit tests | PIN not logged, rate limiter, default-deny auth, transaction/savepoint logic, SPA serving | `cd backend && pytest -q` |
-| Integration check | 51 checks against a throwaway embedded PostgreSQL: auth, BC to BR with partial reception, forced mid-flow failures roll back, ids returned match the DB, real-browser login and all 55 pages with no JS errors or 5xx | `python backend/tests/integration_check.py` |
+| Integration check | 61 checks against a throwaway embedded PostgreSQL: auth, BC to BR with partial reception, forced mid-flow failures roll back, ids returned match the DB, real-browser login and all 55 pages with no JS errors or 5xx | `python backend/tests/integration_check.py` |
 | XSS sweep | about 780 text fields made malicious over every page and modal: no injection, inline handlers still parse, nothing over-escaped (list and wrapped responses) | `python frontend/tests/xss_sweep.py` |
 | frontend-v2 | Vitest unit and component tests, contrast scan | `npm test` in `frontend-v2` |
 | CI | all of the above on every push (`.github/workflows/ci.yml`) | GitHub Actions |
@@ -146,5 +146,5 @@ Principles: semantic colour tokens with tuned dark and light themes, one searcha
 4. **RBAC**: three overlapping role models.
 5. **Atomicity**: about 14 write routes plus several deletes and updates are wrapped in `@atomic`; others (parts of OF update, completion, some finance flows) still commit per statement or use their own commits.
 6. **Structure**: large route modules mix SQL, business rules and PDF code (no service layer); about 30 `except: pass` blocks; dynamic `UPDATE ... SET {fields}` in about 10 routes needs a column whitelist.
-7. **Scale-out**: the rate limiter and 15 s API cache are per process; running more than one worker needs shared storage (Redis).
+7. **Scale-out**: the login limiter is shared through PostgreSQL, so it is safe with several workers or instances. The 15 s GET cache is per browser (`_apiCache` in `frontend/admin/js/core.js`), not per server, so it needs no sharing. Reviewed and safe per process: idempotent DDL flags (`_BR_MIGRATED` in `routes/achats/br.py`, `_MIGRATED` in `routes/planification.py`), the lazily loaded OCR reader in `routes/tresorerie.py` (costs RAM per worker only), the `_TX_CONNECTIONS` set (per connection), the JWT key (required env, not random). Still open before scaling out: `_run_column_migrations()` runs `ALTER`/`CREATE` in every worker at startup, so concurrent boots can race and fail; `SimpleConnectionPool` is not thread-safe (`ThreadedConnectionPool` is the fix); the 20-connection pool is per process, so keep workers x 20 under the database connection limit.
 8. **Migration**: `/admin` and `/app` coexist; `/app` still shows ComingSoon pages for unported modules.
