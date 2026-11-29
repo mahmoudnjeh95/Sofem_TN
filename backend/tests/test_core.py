@@ -161,3 +161,57 @@ def test_atomic_decorator_commits_once():
         exe(db, "UPDATE a SET x=1"); exe(db, "UPDATE b SET x=1")
     c = _FakeConn(); op(db=c)
     assert c.log.count("COMMIT") == 1
+
+
+def test_connection_pool_is_thread_safe():
+    """FastAPI serves sync routes from a threadpool: the pool must be a ThreadedConnectionPool."""
+    import inspect
+    import database_postgres
+    src = inspect.getsource(database_postgres.init_postgres)
+    assert "ThreadedConnectionPool" in src and "SimpleConnectionPool(" not in src
+
+
+# ── uploaded files: no stored XSS through a client-chosen content type ──
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+PDF = b"%PDF-1.4\n" + b"x" * 20
+HTML = b"<html><script>alert(1)</script></html>"
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'
+
+
+def test_validate_upload_rejects_active_types_and_mismatched_content():
+    from safe_files import validate_upload
+    for bad_type in ("text/html", "image/svg+xml", "application/xhtml+xml", "application/javascript", "text/xml", ""):
+        with pytest.raises(HTTPException):
+            validate_upload(bad_type, PNG)
+    with pytest.raises(HTTPException):          # HTML labelled as an image
+        validate_upload("image/png", HTML)
+    with pytest.raises(HTTPException):          # SVG labelled as an image
+        validate_upload("image/jpeg", SVG)
+    assert validate_upload("IMAGE/PNG; charset=x", PNG) == "image/png"
+    assert validate_upload("application/pdf", PDF) == "application/pdf"
+
+
+def test_download_never_trusts_stored_type_and_adds_security_headers():
+    from safe_files import safe_file_response
+    # a legacy row: HTML stored with a text/html type -> forced download, opaque type
+    r = safe_file_response(HTML, "text/html", 'evil".html')
+    assert r.media_type == "application/octet-stream"
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in r.headers["content-security-policy"]
+    assert 'evil"' not in r.headers["content-disposition"].split("filename*")[0].replace('filename="evil_', "")
+    # SVG stored as image/svg+xml -> never inline
+    assert safe_file_response(SVG, "image/svg+xml", "a.svg").headers["content-disposition"].startswith("attachment")
+    # a genuine PNG labelled text/html in the DB is shown by what it IS, not what the row says
+    r = safe_file_response(PNG, "text/html", "p.png")
+    assert r.media_type == "image/png" and r.headers["content-disposition"].startswith("inline")
+    # download=True forces attachment even for PDFs
+    assert safe_file_response(PDF, "application/pdf", "d.pdf", download=True).headers["content-disposition"].startswith("attachment")
+
+
+def test_filename_is_sanitized():
+    from safe_files import clean_filename, safe_file_response
+    assert clean_filename('..\..\etc/pass"wd;<x>.pdf') == "pass_wd__x_.pdf"
+    assert clean_filename("") == "fichier" and len(clean_filename("a" * 400)) <= 150
+    r = safe_file_response(PDF, "application/pdf", 'x"\r\nSet-Cookie: a=b.pdf')
+    assert "\r" not in r.headers["content-disposition"] and "\n" not in r.headers["content-disposition"]

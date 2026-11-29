@@ -22,7 +22,7 @@ flowchart LR
 | Piece | Tech | Where |
 |---|---|---|
 | API | Python 3.11, FastAPI 0.110, uvicorn, Pydantic 2 | `backend/` |
-| Database | PostgreSQL 14 on Neon, psycopg2 `SimpleConnectionPool(1..20)` | `backend/database_postgres.py`, `backend/migrations/` (schema), `backend/migrate.py` (runner) |
+| Database | PostgreSQL 14 on Neon, psycopg2 `ThreadedConnectionPool(1..20)` | `backend/database_postgres.py`, `backend/migrations/` (schema), `backend/migrate.py` (runner) |
 | Legacy admin UI | vanilla JS, about 55 global scripts, one 4,100-line `index.html` | `frontend/admin/` (served at `/admin`) |
 | Operator UI | single static page | `frontend/operator/` (`/operator`) |
 | New admin UI | React 19, Vite 8, TypeScript, Tailwind 4, TanStack Query, React Router 7, i18next, zod | `frontend-v2/` (built to `frontend/app`, served at `/app`) |
@@ -70,6 +70,7 @@ sequenceDiagram
 - **Auth**: PIN login (`POST /api/auth/login`, optional `username`), bcrypt hashes (legacy SHA-256 upgraded on login), 12 h JWT with `sub`, `role`, `operateur_id`; optional TOTP MFA and OIDC SSO. `get_current_user` exposes `id` derived from `sub`.
 - **Authorization**: `require_roles_decorator([...])` (about 260 uses), `require_manager_or_admin`, `require_any_role`, `require_admin`. A unit test fails if any new endpoint has no auth dependency (only login/SSO/roles are public). There are three overlapping role systems (`ROLE_PERMISSIONS`, `RBAC_ROLES` levels, per-route lists); consolidating them is open work.
 - **Brute-force protection**: per-IP (12) and per-account (8) lockouts over 10 minutes, returning 429 with `Retry-After`; a global counter only adds a delay. Failures are rows in the `login_failures` table, so every worker and instance counts against the same budget (see `migrations_pending/login_failures.sql`). If the database call fails, that call falls back to per-process counters, so an outage never locks everyone out. Client IP comes from the trusted-proxy hop of `X-Forwarded-For` (`TRUSTED_PROXY_COUNT`, default 1).
+- **Uploaded files** (`backend/safe_files.py`): uploads are checked against an allow-list and, for PDF/images, by magic bytes (an HTML file labelled `image/png` is rejected). Downloads decide the type by sniffing the bytes, never from the stored value; only PDF and PNG/JPEG/GIF/WebP are shown inline, everything else is a forced download served as an opaque type with `nosniff`, a sandboxing CSP and a sanitized filename. Applies to client, supplier, purchase-invoice, OF and expense (charges) attachments, including rows stored before the fix.
 - **Documents** (PDF/CSV): reportlab. The frontend fetches them with an `Authorization` header and opens a blob. `?token=` still works while `ALLOW_QUERY_TOKEN=1`.
 
 ### 2.3 Domains (`backend/routes/`)

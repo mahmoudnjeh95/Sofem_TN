@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse, Response
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
+from safe_files import validate_upload, safe_file_response, clean_filename
 from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
 from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
@@ -494,18 +495,18 @@ _FA_MAX_FILE = 5 * 1024 * 1024
 def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
     if not q(db, "SELECT id FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True):
         raise HTTPException(404, "FA introuvable")
-    if data.content_type not in _FA_ALLOWED_TYPES:
-        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
     try:
-        raw_size = len(base64.b64decode(data.file_data))
+        _raw = base64.b64decode(data.file_data)
     except Exception:
         raise HTTPException(400, "Données base64 invalides")
+    raw_size = len(_raw)
+    _ctype = validate_upload(data.content_type, _raw)
     if raw_size > _FA_MAX_FILE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
     file_id = q(db, """
         INSERT INTO fa_files (fa_id, filename, content_type, file_data, file_size)
         VALUES (%s,%s,%s,%s,%s) RETURNING id
-    """, (fa_id, data.filename, data.content_type, data.file_data, raw_size), fetch_one=True)["id"]
+    """, (fa_id, clean_filename(data.filename), _ctype, data.file_data, raw_size), fetch_one=True)["id"]
     return {"id": file_id, "message": "Fichier ajouté"}
 
 
@@ -526,5 +527,4 @@ def download_fa_file(fa_id: int, file_id: int, user=Depends(get_pdf_user), db=De
         raw = base64.b64decode(row["file_data"])
     except Exception:
         raise HTTPException(500, "Fichier corrompu")
-    return Response(content=raw, media_type=row["content_type"],
-                    headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
+    return safe_file_response(raw, row["content_type"], row["filename"])

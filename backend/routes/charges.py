@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from auth import get_current_user, get_pdf_user, require_roles_decorator
 from database import get_db, log_activity, q, serialize
+from safe_files import validate_upload, safe_file_response, clean_filename
 from routes.settings import get_all_settings
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
@@ -140,9 +141,10 @@ def create_charge(data: ChargeIn, request: Request, user=Depends(get_current_use
         if len(raw) * 3 / 4 > MAX_FILE:
             raise HTTPException(413, "Justificatif > 5 Mo")
         try:
-            base64.b64decode(raw, validate=True)
+            _decoded = base64.b64decode(raw, validate=True)
         except Exception:
             raise HTTPException(400, "Justificatif illisible")
+        _jtype = validate_upload(data.justificatif_type, _decoded)   # allow-list + magic-byte check
         fichier = raw
     chief = user.get("role") in CHIEF
     with tx(db) as cur:
@@ -170,7 +172,7 @@ def create_charge(data: ChargeIn, request: Request, user=Depends(get_current_use
                     (numero, d, data.categorie_id, data.fournisseur_id, fnom, data.libelle.strip(), data.numero_piece,
                      ht, D(data.taux_tva), tva, timbre, ttc, data.of_id, data.machine_id, statut, data.date_echeance or d,
                      user.get("id") if statut == "APPROUVEE" else None, datetime.now() if statut == "APPROUVEE" else None,
-                     fichier, data.justificatif_nom if fichier else None, data.justificatif_type if fichier else None,
+                     fichier, clean_filename(data.justificatif_nom, 'justificatif') if fichier else None, _jtype if fichier else None,
                      user.get("id")))
         ch = cur.fetchone()
         if data.payer_mode:
@@ -238,8 +240,7 @@ def get_justificatif(cid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     r = q(db, "SELECT justificatif, justificatif_nom, justificatif_type FROM charges WHERE id=%s", (cid,), fetch_one=True)
     if not r or not r["justificatif"]:
         raise HTTPException(404, "Pas de justificatif")
-    return Response(base64.b64decode(r["justificatif"]), media_type=r["justificatif_type"] or "application/octet-stream",
-                    headers={"Content-Disposition": f'inline; filename="{r["justificatif_nom"] or "justificatif"}"'})
+    return safe_file_response(base64.b64decode(r["justificatif"]), r["justificatif_type"], r["justificatif_nom"] or "justificatif")
 
 
 def _get_for_update(cur, cid):

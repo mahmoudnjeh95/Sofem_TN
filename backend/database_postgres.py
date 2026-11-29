@@ -61,7 +61,10 @@ def init_postgres():
             f"keepalives_idle=5"
         )
         
-        connection_pool = psycopg2.pool.SimpleConnectionPool(
+        # ThreadedConnectionPool: FastAPI runs the sync routes in a threadpool, and
+        # SimpleConnectionPool is documented as NOT thread-safe (two threads can be handed
+        # the same connection, interleaving their transactions).
+        connection_pool = psycopg2.pool.ThreadedConnectionPool(
             1,  # Minimum connections
             20,  # Maximum connections (Render free tier limit)
             database_url_with_options,

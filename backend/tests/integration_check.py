@@ -485,6 +485,46 @@ def run_checks():
         check("add_operation succeeds with its operator link", r.status_code in (200, 201) and n_ops() == before + 1
               and db_one("select count(*) from op_operateurs where of_operation_id=%s", (r.json().get("id"),)) == 1,
               f"{r.status_code} {r.text[:120]}")
+        print("== uploaded files: allow-list, magic bytes, safe serving (no stored XSS)")
+        import base64 as _b64
+        _PNG = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + bytes(24)
+        _HTML = b"<html><script>alert(1)</script></html>"
+        _SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'
+        b64 = lambda b: _b64.b64encode(b).decode()
+        cid_f = c.post("/api/clients", headers=H, json={"nom": "Client fichiers"}).json().get("id")
+        up = lambda body: c.post(f"/api/clients/{cid_f}/files", headers=H, json=body)
+        check("upload: text/html is rejected", up({"filename": "a.html", "content_type": "text/html", "file_data": b64(_HTML)}).status_code == 400)
+        check("upload: image/svg+xml is rejected", up({"filename": "a.svg", "content_type": "image/svg+xml", "file_data": b64(_SVG)}).status_code == 400)
+        check("upload: HTML disguised as image/png is rejected (magic bytes)",
+              up({"filename": "x.png", "content_type": "image/png", "file_data": b64(_HTML)}).status_code == 400)
+        r = up({"filename": 'ok".png', "content_type": "image/png", "file_data": b64(_PNG)})
+        check("upload: a real PNG is accepted", r.status_code == 201, f"{r.status_code} {r.text[:100]}")
+        fid_ok = r.json().get("id")
+        d = c.get(f"/api/clients/{cid_f}/files/{fid_ok}/download", headers=H)
+        cd = d.headers.get("content-disposition", "")
+        check("download: attachment + nosniff + sandbox CSP + sanitized filename",
+              d.status_code == 200 and cd.startswith("attachment") and d.headers.get("x-content-type-options") == "nosniff"
+              and "sandbox" in d.headers.get("content-security-policy", "") and 'ok"' not in cd.split("filename*")[0], cd)
+        # a row stored BEFORE this fix: HTML with a text/html type, planted directly in the database
+        _c2 = psycopg2.connect(uri)
+        _c2.autocommit = True
+        _c2.cursor().execute("insert into client_files (client_id, filename, content_type, file_data, file_size) values (%s,%s,%s,%s,%s)",
+                             (cid_f, "evil.html", "text/html", b64(_HTML), len(_HTML)))
+        _c2.close()
+        evil_id = db_one("select max(id) from client_files where content_type='text/html'")
+        d = c.get(f"/api/clients/{cid_f}/files/{evil_id}/download", headers=H)
+        check("download: a legacy text/html row is served as an opaque attachment, never as html",
+              d.status_code == 200 and d.headers["content-type"].startswith("application/octet-stream")
+              and d.headers["content-disposition"].startswith("attachment") and d.headers.get("x-content-type-options") == "nosniff",
+              f"{d.headers.get('content-type')} {d.headers.get('content-disposition')}")
+        ofx = db_one("select max(id) from ordres_fabrication")
+        r = c.post(f"/api/of/{ofx}/documents", headers=H, json={"filename": "p.png", "content_type": "image/png", "file_data": b64(_PNG)})
+        check("OF document: a real PNG is accepted", r.status_code == 201, f"{r.status_code} {r.text[:100]}")
+        r = c.post(f"/api/of/{ofx}/documents", headers=H, json={"filename": "p.png", "content_type": "image/png", "file_data": b64(_HTML)})
+        check("OF document: HTML disguised as an image is rejected", r.status_code == 400, f"{r.status_code}")
+        r = c.post(f"/api/of/{ofx}/documents", headers=H, json={"filename": "p.html", "content_type": "text/html", "file_data": b64(_HTML)})
+        check("OF document: text/html is rejected", r.status_code == 400, f"{r.status_code}")
+
 
 def server_log_guard():
     print("== server logs")

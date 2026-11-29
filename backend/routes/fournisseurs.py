@@ -5,6 +5,7 @@ import base64
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from database import get_db, q, exe, serialize, log_activity, atomic
+from safe_files import validate_upload, safe_file_response, clean_filename
 from auth import require_roles_decorator, require_manager_or_admin
 from models import FournisseurCreate, FournisseurUpdate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_with_data
@@ -195,18 +196,18 @@ def upload_file(fid: int, data: FournisseurFileCreate, conn=Depends(get_db)):
     _migrate(conn)
     if not q(conn, "SELECT id FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True):
         raise HTTPException(404, "Fournisseur introuvable")
-    if data.content_type not in ALLOWED_TYPES:
-        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
     try:
-        raw_size = len(base64.b64decode(data.file_data))
+        _raw = base64.b64decode(data.file_data)
     except Exception:
         raise HTTPException(400, "Données base64 invalides")
+    raw_size = len(_raw)
+    _ctype = validate_upload(data.content_type, _raw)
     if raw_size > MAX_FILE_SIZE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
     file_id = q(conn, """
         INSERT INTO fournisseur_files (fournisseur_id, filename, content_type, file_data, file_size)
         VALUES (%s,%s,%s,%s,%s) RETURNING id
-    """, (fid, data.filename, data.content_type, data.file_data, raw_size), fetch_one=True)["id"]
+    """, (fid, clean_filename(data.filename), _ctype, data.file_data, raw_size), fetch_one=True)["id"]
     return {"id": file_id, "message": "Fichier ajouté"}
 
 
@@ -219,8 +220,7 @@ def download_file(fid: int, file_id: int, conn=Depends(get_db)):
         raise HTTPException(404, "Fichier introuvable")
     try:
         raw = base64.b64decode(row["file_data"])
-        return Response(content=raw, media_type=row["content_type"],
-                        headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
+        return safe_file_response(raw, row["content_type"], row["filename"], download=True)
     except Exception:
         raise HTTPException(500, "Erreur lors du téléchargement")
 

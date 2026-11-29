@@ -38,3 +38,4 @@ Open http://localhost:8000/admin
   3. Do not add `BEGIN`/`COMMIT` (each file already runs in one transaction) or `CREATE INDEX CONCURRENTLY`.
   4. Run `python backend/migrate.py` (it uses `DATABASE_URL`); `--status` lists applied and pending files. The app also applies pending files at startup.
   5. Do not add DDL to route handlers or to `sql/`. Then run `python backend/tests/integration_check.py`, which builds the schema from an empty database and replays every file.
+- User-uploaded files (stored as base64): validate with `safe_files.validate_upload()` on the way in (allow-list plus magic-byte check) and always serve with `safe_files.safe_file_response()`. Never use a stored `content_type` as the response type, and never put a raw filename into `Content-Disposition`.

@@ -6,6 +6,7 @@ import base64
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
+from safe_files import validate_upload, safe_file_response, clean_filename
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user
 from models import ClientCreate, ClientUpdate, ClientFileCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -231,18 +232,20 @@ def upload_file(cid: int, data: ClientFileCreate, db=Depends(get_db)):
     c = q(db, "SELECT id FROM clients WHERE id=%s", (cid,), fetch_one=True)
     if not c: raise HTTPException(404, "Client introuvable")
 
-    if data.content_type not in ALLOWED_TYPES:
-        raise HTTPException(400, f"Type de fichier non autorisé: {data.content_type}")
-
-    # Rough size estimate from base64 length
+    # Rough size estimate from base64 length (checked before decoding)
     raw_size = len(data.file_data) * 3 // 4
     if raw_size > MAX_FILE_SIZE:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
+    try:
+        _raw = base64.b64decode(data.file_data)
+    except Exception:
+        raise HTTPException(400, "Données base64 invalides")
+    _ctype = validate_upload(data.content_type, _raw)
 
     fid = exe_id(db, """
         INSERT INTO client_files (client_id, filename, content_type, file_data, file_size)
         VALUES (%s,%s,%s,%s,%s)
-    """, (cid, data.filename, data.content_type, data.file_data, raw_size))
+    """, (cid, clean_filename(data.filename), _ctype, data.file_data, raw_size))
     return {"id": fid, "message": "Fichier ajouté"}
 
 
@@ -257,11 +260,7 @@ def download_file(cid: int, fid: int, db=Depends(get_db)):
         raw = base64.b64decode(row["file_data"])
     except Exception:
         raise HTTPException(500, "Données corrompues")
-    return Response(
-        content=raw,
-        media_type=row["content_type"],
-        headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'},
-    )
+    return safe_file_response(raw, row["content_type"], row["filename"], download=True)
 
 
 @router.delete("/{cid}/files/{fid}", dependencies=[Depends(require_manager_or_admin)])

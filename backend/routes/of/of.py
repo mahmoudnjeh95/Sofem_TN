@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id, transaction
+from safe_files import validate_upload, safe_file_response, clean_filename
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -1474,16 +1475,19 @@ def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
     _migrate_of_docs(db)
     if not q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True):
         raise HTTPException(404, "OF introuvable")
-    if data.content_type not in _OF_DOC_ALLOWED:
-        raise HTTPException(400, f"Type non autorisé: {data.content_type}")
     raw_size = len(data.file_data) * 3 // 4
     if raw_size > _OF_DOC_MAX:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
+    try:
+        _raw = base64.b64decode(data.file_data)
+    except Exception:
+        raise HTTPException(400, "Données base64 invalides")
+    _ctype = validate_upload(data.content_type, _raw)
     uploader = f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip() or None
     fid = exe_id(db, """
         INSERT INTO of_documents (of_id, filename, content_type, file_data, file_size, uploaded_by)
         VALUES (%s,%s,%s,%s,%s,%s)
-    """, (of_id, data.filename, data.content_type, data.file_data, raw_size, uploader))
+    """, (of_id, clean_filename(data.filename), _ctype, data.file_data, raw_size, uploader))
     return {"id": fid, "message": "Document ajouté"}
 
 @router.get("/{of_id}/documents/{doc_id}/download",
@@ -1496,8 +1500,7 @@ def download_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
         raw = base64.b64decode(row["file_data"])
     except Exception:
         raise HTTPException(500, "Données corrompues")
-    return Response(content=raw, media_type=row["content_type"],
-                    headers={"Content-Disposition": f'attachment; filename="{row["filename"]}"'})
+    return safe_file_response(raw, row["content_type"], row["filename"], download=True)
 
 @router.delete("/{of_id}/documents/{doc_id}",
                dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER"]))])
