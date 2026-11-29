@@ -1,13 +1,14 @@
 """Integration checks against a THROWAWAY embedded PostgreSQL (pgserver).
 
 Never touches Neon/production: it starts its own server in a temp dir and
-deletes it afterwards.  Run:   python backend/tests/integration_check.py
+deletes it afterwards. The schema is built ONLY by backend/migrate.py from an
+empty database.  Run:   python backend/tests/integration_check.py
 Requires:  pip install pgserver
 """
-import glob
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -62,24 +63,54 @@ def check(name, cond, detail=""):
     print(("  PASS " if cond else "  FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))
 
 
-def apply_sql_files():
-    """Best-effort: the repo has no single canonical schema, so load the full
-    PostgreSQL dump first, then every PG-compatible migration; skip MySQL/legacy files."""
-    first = ["DEPLOY_POSTGRESQL14_COMPLETE_WITH_DATA.sql"]
-    others = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "sql", "*.sql")))
-    skip = ("CLEANUP", "IMPORT_", "TEST_", "FIX_", "DEPLOY_", "UPDATE_",
-            "schema.sql", "schema_v2", "schema_v3", "schema_v4", "schema_v6", "schema_v7", "schema_v8",
-            "schema_v9_of_completed_snapshot.sql", "schema_postgresql14_base")
-    for f in first + [o for o in others if o not in first and not o.startswith(skip) and o not in skip]:
-        conn = psycopg2.connect(uri)
-        conn.autocommit = True
+MIGRATE_CLI = os.path.join(BACKEND, "migrate.py")
+
+
+def _run_migrate_cli():
+    """Run the real runner exactly as an operator would: python backend/migrate.py"""
+    return subprocess.run([sys.executable, MIGRATE_CLI], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=dict(os.environ, DATABASE_URL=uri))
+
+
+def apply_migrations():
+    """Start from an EMPTY database and rely ONLY on the migration runner (backend/migrate.py)."""
+    import migrate
+
+    c = psycopg2.connect(uri)
+    n_tables = c.cursor()
+    n_tables.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
+    tables_before = n_tables.fetchone()[0]
+    c.close()
+    check("database is empty before the first migrate.py run", tables_before == 0, f"{tables_before} tables")
+
+    expected = [v for v, _ in migrate.discover()]
+    r1 = _run_migrate_cli()
+    print("  migrate.py run 1:", (r1.stderr.strip().splitlines() or ["(no output)"])[-1][:110])
+    applied, pending = migrate.migration_status(uri)
+    check("migrate.py builds the whole schema from an empty database (exit 0)",
+          r1.returncode == 0 and applied == expected and not pending,
+          f"exit={r1.returncode} applied={applied} pending={pending} stderr={r1.stderr[-300:]}")
+
+    r2 = _run_migrate_cli()
+    check("second migrate.py run is a no-op (nothing re-applied)",
+          r2.returncode == 0 and "applied " not in r2.stderr and "schema up to date" in r2.stderr,
+          f"exit={r2.returncode} stderr={r2.stderr[-300:]}")
+
+    # Production already has these tables but no schema_migrations rows, so the
+    # first real run there replays every file against an existing schema. Simulate
+    # that: run each file once more, raw, outside the runner's bookkeeping.
+    failures = []
+    for version, path in migrate.discover():
+        c = psycopg2.connect(uri)
+        c.autocommit = True
         try:
-            conn.cursor().execute(open(os.path.join(ROOT, "sql", f), encoding="utf-8").read())
-            print("  applied", f)
+            c.cursor().execute(path.read_text(encoding="utf-8"))
         except Exception as e:
-            print("  skipped", f, "->", str(e).splitlines()[0][:90])
+            failures.append(f"{version}: {str(e).splitlines()[0][:100]}")
         finally:
-            conn.close()
+            c.close()
+    check("replaying every migration file on the existing schema raises nothing (prod-like re-run)",
+          not failures, "; ".join(failures))
 
 
 def db_one(sql, params=None):
@@ -617,8 +648,8 @@ def ui_smoke():
 
 
 try:
-    print("== loading schema")
-    apply_sql_files()
+    print("== schema: migrations from an empty database")
+    apply_migrations()
     run_checks()
     limiter_checks()
     ui_smoke()

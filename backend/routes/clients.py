@@ -20,24 +20,8 @@ ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp",
 
 
 def _migrate(db):
-    """Idempotent migrations — run on every request that touches clients."""
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS contact TEXT")
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS pays VARCHAR(50) DEFAULT 'Tunisie'")
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS mode_reglement VARCHAR(50)")
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS parametres_custom JSONB DEFAULT '{}'")
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS alerte_paiement BOOLEAN DEFAULT FALSE")
-    exe(db, "ALTER TABLE clients ADD COLUMN IF NOT EXISTS alerte_paiement_motif TEXT")
-    exe(db, """
-        CREATE TABLE IF NOT EXISTS client_files (
-            id            SERIAL PRIMARY KEY,
-            client_id     INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
-            filename      TEXT    NOT NULL,
-            content_type  TEXT    NOT NULL DEFAULT 'application/octet-stream',
-            file_data     TEXT    NOT NULL,
-            file_size     INTEGER DEFAULT 0,
-            uploaded_at   TIMESTAMP DEFAULT NOW()
-        )
-    """)
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 def next_code(db) -> str:

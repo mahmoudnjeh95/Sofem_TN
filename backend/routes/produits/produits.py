@@ -14,21 +14,8 @@ router = APIRouter(prefix="/api/produits", tags=["produits"])
 
 
 def _migrate(db):
-    """Idempotent: ensure famille + unite columns exist.
-
-    Some deployments shipped the produits table with an English 'unit' column,
-    but the frontend/models use the French 'unite' (like materiaux). Standardise
-    on 'unite': rename the legacy column if present, else create it.
-    """
-    exe(db, "ALTER TABLE produits ADD COLUMN IF NOT EXISTS famille VARCHAR(100)")
-    cols = {r["column_name"] for r in q(db,
-        """SELECT column_name FROM information_schema.columns
-           WHERE table_name='produits' AND column_name IN ('unit','unite')""")}
-    if "unite" not in cols:
-        if "unit" in cols:
-            exe(db, "ALTER TABLE produits RENAME COLUMN unit TO unite")
-        else:
-            exe(db, "ALTER TABLE produits ADD COLUMN unite VARCHAR(50) DEFAULT 'pcs'")
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 def next_code(db) -> str:

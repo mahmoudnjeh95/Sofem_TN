@@ -23,22 +23,10 @@ router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 # (reception-time frozen prices, separate from OF completion snapshots)
 # FA (Facture d'Achat) recalculates from these frozen br_lignes prices for invoicing
 
-_BR_MIGRATED = False
 
 def _run_br_migrations(conn):
-    global _BR_MIGRATED
-    if _BR_MIGRATED: return
-    try:
-        exe(conn, "ALTER TABLE materiaux ADD COLUMN IF NOT EXISTS prix_wac NUMERIC(12,4)")
-    except Exception:
-        pass
-    try:
-        exe(conn, "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)")
-        exe(conn, "ALTER TABLE br_lignes ADD COLUMN IF NOT EXISTS date_expiration DATE")
-        exe(conn, "ALTER TABLE mouvements_stock ADD COLUMN IF NOT EXISTS lot_numero VARCHAR(64)")
-    except Exception:
-        pass
-    _BR_MIGRATED = True
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 @router.get("", dependencies=[Depends(require_any_role)])

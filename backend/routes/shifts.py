@@ -9,17 +9,8 @@ router = APIRouter(prefix="/api/shifts", tags=["shifts"])
 
 
 def _ensure_table(db):
-    exe(db, """
-        CREATE TABLE IF NOT EXISTS shifts (
-            id          SERIAL PRIMARY KEY,
-            user_id     INTEGER REFERENCES users(id),
-            date        DATE    NOT NULL DEFAULT CURRENT_DATE,
-            start_time  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            end_time    TIMESTAMPTZ,
-            last_ping   TIMESTAMPTZ DEFAULT NOW(),
-            UNIQUE(user_id, date)
-        )
-    """)
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 @router.post("/start", dependencies=[Depends(require_any_role)])
