@@ -72,6 +72,21 @@ test('a new expense needs a category and a description; the body carries only th
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ categorie_id: 2, date_charge: isoToday(), libelle: 'Peinture pièces', montant_ht: 200, taux_tva: 19, timbre: 0, soumettre: true })
 })
+test('a receipt that is not an image or a PDF is refused before anything is sent', async () => {
+  const u = userEvent.setup({ applyAccept: false }) // a drag-and-drop or a renamed file bypasses the picker's accept filter
+  const calls = mockApi({ ...base, 'POST /api/charges': { id: 9, numero: 'DEP-2026-0005', statut: 'APPROUVEE' } })
+  page()
+  await screen.findByText('Gasoil camion')
+  await u.click(screen.getByRole('button', { name: 'Nouvelle charge' }))
+  await u.click(dlg().getByLabelText('Catégorie'))
+  await u.click(await screen.findByRole('option', { name: 'Sous-traitance' }))
+  await u.type(dlg().getByLabelText('Libellé'), 'Peinture pièces')
+  await u.type(dlg().getByLabelText('Montant HT'), '200')
+  await u.upload(dlg().getByLabelText(/Justificatif/), new File(['<script>alert(1)</script>'], 'recu.html', { type: 'text/html' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findByText('Le justificatif doit être une image (PNG, JPEG, WebP, GIF) ou un PDF.')).toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
 
 test('the draft button saves with soumettre=false and the live TTC preview uses TND', async () => {
   const u = userEvent.setup()

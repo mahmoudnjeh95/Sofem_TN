@@ -127,7 +127,19 @@ export function logout() {
   listeners.forEach((l) => l())
 }
 
-/** Open a PDF/CSV from an authenticated endpoint. The token travels in a header, never in the URL. */
+/** Types a browser renders without running script; anything else (HTML, SVG, XML, unknown…) must never open inline. */
+const INLINE_SAFE = /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp))$/
+const fileNameOf = (res: Response) => {
+  const cd = res.headers.get('content-disposition') ?? ''
+  const m = cd.match(/filename\*=UTF-8''([^;]+)/i) ?? cd.match(/filename="?([^";]+)"?/i)
+  try { return m ? decodeURIComponent(m[1]).replace(/[\\/]/g, '_') : 'document' } catch { return 'document' }
+}
+
+/**
+ * Open a document from an authenticated endpoint. The token travels in a header, never in the URL.
+ * A blob URL runs in the app's origin, so only PDFs and raster images are shown inline; any other type (e.g. an
+ * uploaded "receipt" that is really HTML) is downloaded as inert bytes instead of being rendered.
+ */
 export async function openDocument(url: string, target = '_blank'): Promise<void> {
   const win = window.open('', target) // opened synchronously so popup blockers allow it
   win?.document.write('<p style="font-family:sans-serif">…</p>')
@@ -135,7 +147,19 @@ export async function openDocument(url: string, target = '_blank'): Promise<void
     const token = localStorage.getItem('token')
     const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     if (!res.ok) throw await toError(res)
-    const href = URL.createObjectURL(await res.blob())
+    const blob = await res.blob()
+    if (!INLINE_SAFE.test(blob.type.split(';')[0].trim().toLowerCase())) {
+      win?.close()
+      const href = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }))
+      const a = document.createElement('a')
+      a.href = href
+      a.download = fileNameOf(res)
+      a.rel = 'noopener'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(href), 120_000)
+      return
+    }
+    const href = URL.createObjectURL(blob)
     if (win) win.location.href = href
     else window.open(href, target)
     setTimeout(() => URL.revokeObjectURL(href), 120_000)

@@ -49,6 +49,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   ana: { CRITIQUE: 'danger', ATTENTION: 'warning', INFO: 'info', ENTREE: 'success', SORTIE: 'warning' },
   exp: { BROUILLON: 'neutral', A_APPROUVER: 'warning', APPROUVEE: 'info', PAYEE: 'success', REJETEE: 'danger', ANNULEE: 'neutral' },
   cal: { DRAFT: 'neutral', PENDING: 'warning', APPROVED: 'info', REJECTED: 'danger', ORDERED: 'info', RECEIVED: 'success', CANCELLED: 'danger', IN_PROGRESS: 'warning', COMPLETED: 'success', ENVOYE: 'info', RECU: 'success', RECU_PARTIEL: 'warning', ANNULE: 'danger', EN_ATTENTE: 'warning', PARTIEL: 'info', COMPLET: 'success', CONFORME: 'success', NON_CONFORME: 'danger', EN_COURS: 'warning', PLANIFIE: 'info', TERMINE: 'success' },
+  acct: { ACTIF: 'success', INACTIF: 'neutral', VALIDE: 'success', ANNULE: 'danger', RAPPROCHE: 'success', NON_RAPPROCHE: 'neutral' },
 }
 
 /** Status pill. Always text + colour, never colour alone. Unknown values render raw and neutral. */

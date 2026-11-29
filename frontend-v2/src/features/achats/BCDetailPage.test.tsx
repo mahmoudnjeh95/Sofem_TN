@@ -55,7 +55,7 @@ test('received and cancelled orders offer no workflow buttons', async () => {
 test('PDF is fetched with the Authorization header', async () => {
   const u = userEvent.setup()
   localStorage.setItem('token', 'T0K')
-  const calls = mockApi({ 'GET /api/achats/bc/14': BC, 'GET /api/achats/bc/14/pdf': new Response(new Blob(['%PDF'])) })
+  const calls = mockApi({ 'GET /api/achats/bc/14': BC, 'GET /api/achats/bc/14/pdf': new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } }) })
   const win = { location: { href: '' }, close: vi.fn(), document: { write: vi.fn() } }
   const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window)
   URL.createObjectURL = vi.fn(() => 'blob:bc')

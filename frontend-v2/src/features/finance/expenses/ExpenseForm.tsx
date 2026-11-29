@@ -14,6 +14,8 @@ type F = {
 }
 type Errs = Partial<Record<'categorie' | 'libelle' | 'ht' | 'fichier', string>>
 const MAX_FILE = 5 * 1024 * 1024
+/** The stored type is served back as-is, so only types that cannot carry script are accepted (no HTML, no SVG). */
+const RECEIPT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const empty = (): F => ({ categorie: null, date: isoToday(), fournisseur: '', piece: '', libelle: '', ht: '', tva: 19, timbre: '', of: null, machine: null, echeance: '', payMode: null, compte: null, reference: '', fichier: null })
 
 type Props = { charges: Charge[]; seuil?: number; canPay: boolean; canMachine: boolean; onDone: () => void }
@@ -46,7 +48,8 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
     if (f.categorie === null) e.categorie = t('exp.form.categoryRequired')
     if (f.libelle.trim().length < 3) e.libelle = t('exp.form.labelRequired')
     if (!(ht > 0)) e.ht = t('exp.form.htRequired')
-    if (f.fichier && f.fichier.size > MAX_FILE) e.fichier = t('exp.form.attachmentTooBig')
+    if (f.fichier && !RECEIPT_TYPES.includes(f.fichier.type)) e.fichier = t('exp.form.attachmentType')
+    else if (f.fichier && f.fichier.size > MAX_FILE) e.fichier = t('exp.form.attachmentTooBig')
     setErrs(e)
     if (Object.keys(e).length) return
     const body: Record<string, unknown> = { categorie_id: f.categorie, libelle: f.libelle.trim(), montant_ht: ht, taux_tva: f.tva, timbre: Number(f.timbre) || 0, soumettre }
@@ -121,7 +124,7 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
         <input id="exp-due" type="date" value={f.echeance} onChange={(e) => set('echeance', e.target.value)} className={inputCls} />
       </Field>
       <Field label={t('exp.form.attachment')} htmlFor="exp-file" className="sm:col-span-2">
-        <input id="exp-file" type="file" accept="image/*,application/pdf" onChange={(e) => set('fichier', e.target.files?.[0] ?? null)} className="text-sm" />
+        <input id="exp-file" type="file" accept={RECEIPT_TYPES.join(",")} onChange={(e) => set('fichier', e.target.files?.[0] ?? null)} className="text-sm" />
         {errs.fichier && <p className="mt-1 text-sm text-danger">{errs.fichier}</p>}
       </Field>
       {canPay && (
