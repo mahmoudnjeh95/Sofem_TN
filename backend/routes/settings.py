@@ -139,19 +139,21 @@ def system_info(db=Depends(get_db)):
         _lg.warning(f"DB size query: {e}")
 
     counts: Dict[str, Any] = {}
-    for tbl, key in [("users","users"), ("ofs","ofs"), ("bons_commande","bcs"),
-                     ("materiaux","materiaux"), ("activity_log","logs")]:
+    for tbl, key in [("users","users"), ("ordres_fabrication","ofs"), ("bons_commande","bcs"),
+                     ("materiaux","materiaux"), ("audit_log","logs")]:
         try:
             row = q(db, f"SELECT COUNT(*) AS c FROM {tbl}", fetch_one=True)
             counts[key] = int(row["c"]) if row else 0
-        except:
+        except Exception:
+            _lg.error(f"system_info: count on {tbl} failed", exc_info=True)
             counts[key] = 0
 
     last_activity = None
     try:
-        row = q(db, "SELECT created_at FROM activity_log ORDER BY created_at DESC LIMIT 1", fetch_one=True)
+        row = q(db, "SELECT timestamp_utc AS created_at FROM audit_log ORDER BY timestamp_utc DESC LIMIT 1", fetch_one=True)
         if row: last_activity = str(row["created_at"])
-    except: pass
+    except Exception:
+        _lg.error("system_info: last activity query failed", exc_info=True)
 
     return {"version": "6.0.0", "db_size": size, "counts": counts, "last_activity": last_activity}
 

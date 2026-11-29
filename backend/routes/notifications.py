@@ -229,20 +229,9 @@ def get_activity(
         """, params or (limit,))
         return serialize(logs)
 
-    except Exception as e:
-        logger.warning(f"Error fetching audit_log: {e}")
-        # Fallback to old activity_log table if audit_log doesn't exist
-        try:
-            logs = q(db, """
-                SELECT al.*, u.prenom, u.nom
-                FROM activity_log al
-                LEFT JOIN users u ON u.id = al.user_id
-                ORDER BY al.created_at DESC
-                LIMIT %s
-            """, (limit,))
-            return serialize(logs)
-        except:
-            return []
+    except Exception:
+        logger.error("Error fetching audit_log, returning empty list", exc_info=True)
+        return []
 
 
 @router.get("/activity/stats", dependencies=[Depends(require_any_role)])
