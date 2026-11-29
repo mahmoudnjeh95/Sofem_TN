@@ -316,6 +316,7 @@ def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admi
 
 @router.put("/{oid}/cancel")
 @log_status_transition(entity_type="MAINTENANCE")
+@atomic
 def cancel_maintenance(
         oid: int,
         data: CancelRequest,

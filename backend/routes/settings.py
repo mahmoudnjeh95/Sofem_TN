@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends
 from typing import Optional, Dict, Any
 from pydantic import BaseModel
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, atomic
 from auth import require_any_role, require_admin
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -113,6 +113,7 @@ def get_flat_settings(db=Depends(get_db)):
 
 
 @router.put("/bulk", dependencies=[Depends(require_admin)])
+@atomic
 def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db)):
     """Update multiple settings at once."""
     for cle, valeur in data.settings.items():

@@ -13,7 +13,7 @@ import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import require_roles_decorator, get_current_user
 from routes.tresorerie import _recompute_facture_paid
 
@@ -203,6 +203,7 @@ def get_encaissement(enc_id: int, db=Depends(get_db)):
 
 
 @router.post("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+@atomic
 def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Record a payment and allocate it across invoices. Unallocated = avance."""
     methode = (data.get("methode") or "VIREMENT").upper()
@@ -265,6 +266,7 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
 
 
 @router.post("/batch", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+@atomic
 def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Composite règlement: several instrument lines (avance/espèces + chèque w/
     réf+échéance + virement…), the total lettré across invoices. Allocations are
@@ -321,6 +323,7 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
 
 
 @router.post("/{enc_id}/affecter", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Allocate (more of) an existing payment's remaining amount to invoices (lettrage d'une avance)."""
     enc = q(db, "SELECT id, montant FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
@@ -347,6 +350,7 @@ def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user
 
 
 @router.put("/{enc_id}/statut", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     statut = (data.get("statut") or "").upper()
     if statut not in {"RECU", "ENCAISSE", "REFUSE", "ANNULE"}:
@@ -364,6 +368,7 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
 
 
 @router.put("/{enc_id}/rapprocher", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db)):
     """Mark a payment as reconciled against the bank statement (rapprochement bancaire)."""
     data = data or {}
@@ -383,6 +388,7 @@ def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), d
 
 
 @router.delete("/{enc_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def delete_encaissement(enc_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
     if not enc:

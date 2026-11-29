@@ -7,7 +7,7 @@ Fixes:
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
 from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user
 from models import BCCreate,CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
@@ -82,6 +82,7 @@ def list_bc(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="BC")
+@atomic
 def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
     year = datetime.now().year
     
@@ -136,6 +137,7 @@ def get_bc(bc_id: int, db=Depends(get_db)):
 
 @router.put("/{bc_id}/statut", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BC")
+@atomic
 def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Request = None):
     # Valid statuses: DRAFT → ENVOYE → RECU/RECU_PARTIEL OR ANNULE
     valid = ("DRAFT", "ENVOYE", "RECU", "RECU_PARTIEL", "ANNULE")
@@ -438,6 +440,7 @@ def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
 
 @router.put("/{bc_id}/cancel")
 @log_delete(entity_type="BC")
+@atomic
 def cancel_bc(
         bc_id: int,
         data: CancelRequest,

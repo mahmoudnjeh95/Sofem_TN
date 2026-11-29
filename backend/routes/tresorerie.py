@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from datetime import datetime, timedelta
 from typing import Optional, List
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, transaction
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
 import logging
 import re
@@ -194,6 +194,7 @@ def list_cheques(
 
 
 @router.post("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+@atomic
 def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new cheque entry"""
     try:
@@ -237,19 +238,20 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
         reference_banque = data.get('reference_banque')
         notes = data.get('notes')
 
-        exe(db, """
-            UPDATE cheques
-            SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
-            WHERE id=%s
-        """, (statut, date_soumis, date_encaisse, reference_banque, notes, cheque_id))
+        with transaction(db):
+            exe(db, """
+                UPDATE cheques
+                SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
+                WHERE id=%s
+            """, (statut, date_soumis, date_encaisse, reference_banque, notes, cheque_id))
 
-        cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
-        _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
-        _sync_encaissement_status(db, (cheque or {}).get('encaissement_id'), statut)
-        _audit_tresorerie(db, user, "CHEQUE_STATUT", (cheque or {}).get('numero'), f"Chèque → {statut}")
+            cheque = q(db, "SELECT * FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
+            _recompute_facture_paid(db, (cheque or {}).get('facture_id'))
+            _sync_encaissement_status(db, (cheque or {}).get('encaissement_id'), statut)
+            _audit_tresorerie(db, user, "CHEQUE_STATUT", (cheque or {}).get('numero'), f"Chèque → {statut}")
         logger.info(f"Cheque {cheque_id} updated to {statut}")
 
-        # Send email notification on key status transitions
+        # Email is an external side effect: sent after the writes have committed
         if statut in ('SOUMIS', 'ENCAISSE'):
             _send_tresorerie_notif(db, 'CHEQUE', cheque, statut, user)
 
@@ -260,6 +262,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
     if not cheque:
@@ -297,6 +300,7 @@ def list_especes(client_id: Optional[int] = None, facture_id: Optional[int] = No
 
 
 @router.post("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+@atomic
 def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Record a cash payment. If linked to an invoice, recompute that invoice's paid amount/status."""
     try:
@@ -335,6 +339,7 @@ def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)
 
 
 @router.delete("/especes/{espece_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+@atomic
 def delete_espece(espece_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     e = q(db, "SELECT numero, facture_id FROM encaissements_especes WHERE id=%s", (espece_id,), fetch_one=True)
     if not e:
@@ -409,6 +414,7 @@ def list_lettres(
 
 
 @router.post("/lettres-change", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@atomic
 def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new bill of exchange"""
     try:
@@ -501,31 +507,33 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         update_values.append(notes)
         update_values.append(lettre_id)
 
-        exe(db, f"""
-            UPDATE lettres_change 
-            SET {', '.join(update_fields)}
-            WHERE id=%s
-        """, tuple(update_values))
-        
-        lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
-        _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
-        _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
-        _audit_tresorerie(db, user, "LETTRE_STATUT", (lettre or {}).get('numero'), f"Lettre → {data.get('statut')}")
-        logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
+        with transaction(db):
+            exe(db, f"""
+                UPDATE lettres_change 
+                SET {', '.join(update_fields)}
+                WHERE id=%s
+            """, tuple(update_values))
+            
+            lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
+            _recompute_facture_paid(db, (lettre or {}).get('facture_id'))
+            _sync_encaissement_status(db, (lettre or {}).get('encaissement_id'), data.get('statut'))
+            _audit_tresorerie(db, user, "LETTRE_STATUT", (lettre or {}).get('numero'), f"Lettre → {data.get('statut')}")
+            logger.info(f"Lettre de change {lettre_id} updated to {data.get('statut')}")
 
-        # When a supplier traite linked to an FA is honored, settle that FA too
-        # (keeps cash-flow SORTIES and EN ATTENTE consistent; cash-flow nets the traite out)
-        if (lettre or {}).get('fa_id') and (data.get('statut') or '').upper() in ('ENCAISSE', 'PAYEE'):
-            try:
-                exe(db, """UPDATE factures_achat
-                           SET statut='PAYEE',
-                               date_paiement=COALESCE(date_paiement, %s, CURRENT_DATE),
-                               updated_at=CURRENT_TIMESTAMP
-                           WHERE id=%s AND statut <> 'PAYEE'""",
-                    (lettre.get('date_encaisse'), lettre.get('fa_id')))
-            except Exception as e:
-                logger.warning(f"Failed to settle FA {lettre.get('fa_id')} from lettre {lettre_id}: {e}")
+            # When a supplier traite linked to an FA is honored, settle that FA too
+            # (keeps cash-flow SORTIES and EN ATTENTE consistent; cash-flow nets the traite out)
+            if (lettre or {}).get('fa_id') and (data.get('statut') or '').upper() in ('ENCAISSE', 'PAYEE'):
+                try:
+                    exe(db, """UPDATE factures_achat
+                               SET statut='PAYEE',
+                                   date_paiement=COALESCE(date_paiement, %s, CURRENT_DATE),
+                                   updated_at=CURRENT_TIMESTAMP
+                               WHERE id=%s AND statut <> 'PAYEE'""",
+                        (lettre.get('date_encaisse'), lettre.get('fa_id')))
+                except Exception as e:
+                    logger.warning(f"Failed to settle FA {lettre.get('fa_id')} from lettre {lettre_id}: {e}")
 
+        # Email is an external side effect: sent after the writes have committed
         if data.get('statut') in ('SOUMIS', 'ENCAISSE'):
             _send_tresorerie_notif(db, 'LETTRE', lettre, data.get('statut'), user)
 
@@ -536,6 +544,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
 
 
 @router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def delete_lettre(lettre_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
     if not lettre:

@@ -196,6 +196,7 @@ def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None
 
 
 @router.put("/{pid}/prix", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
                          request: Request = None, user=Depends(get_current_user),
                          db=Depends(get_db)):

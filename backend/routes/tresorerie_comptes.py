@@ -33,7 +33,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from auth import get_current_user, require_roles_decorator
-from database import get_db, log_activity, q, serialize
+from database import get_db, log_activity, q, serialize, atomic
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
 
@@ -819,6 +819,7 @@ class CreerDepuisLigne(BaseModel):
 
 
 @router.post("/releve-lignes/{lid}/creer-mouvement", status_code=201, dependencies=[Depends(require_roles_decorator(CHIEF))])
+@atomic
 def creer_depuis_ligne(lid: int, data: CreerDepuisLigne, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """A statement line with no document behind it (bank charges, agios…): post it and match it."""
     l = q(db, "SELECT * FROM releve_bancaire_lignes WHERE id=%s", (lid,), fetch_one=True)

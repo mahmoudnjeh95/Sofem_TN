@@ -411,6 +411,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
 
 @router.put("/{br_id}/quantite", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_with_data(action="UPDATE", entity_type="BR", entity_id_param="br_id")
+@atomic
 def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), request: Request = None):
     """Update the received quantity before confirming (partial reception)."""
     br = q(db, "SELECT id, statut FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)

@@ -5,7 +5,7 @@ Fix: race-free BL numbering using insert-first + id-based finalize.
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
 from auth import require_roles_decorator, get_pdf_user, get_current_user
 from models import BLCreate, BLUpdate, BLLivrer, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_with_data, log_delete
@@ -88,6 +88,7 @@ def list_bl(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_database_operation(action="CREATE", entity_type="BL")
+@atomic
 def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     # ── CRITICAL: Validate of_id is provided and valid ──
     if not data.of_id or data.of_id <= 0:
@@ -133,6 +134,7 @@ def update_bl(bl_id: int, data: BLUpdate, db=Depends(get_db), request: Request =
 @router.put("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @router.post("/{bl_id}/livrer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 @log_status_transition(entity_type="BL")
+@atomic
 def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request = None):
     kind = q(db, "SELECT type_bl FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
     if kind and kind.get("type_bl") == "STOCK":

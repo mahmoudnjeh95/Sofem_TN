@@ -3,7 +3,7 @@
 import logging
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, log_activity, exe_id
+from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
 from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin
 from models import OperateurCreate, OperateurUpdate, OperateurUserCreate
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -53,6 +53,7 @@ def get_operateur(op_id: int, db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 @log_database_operation(action="CREATE", entity_type="OPERATEUR")
+@atomic
 def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     # Determine statut and actif values
     statut = data.statut or "ACTIF"

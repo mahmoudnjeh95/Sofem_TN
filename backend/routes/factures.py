@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
 from routes.settings import get_all_settings
@@ -204,6 +204,7 @@ def get_facture(facture_id: int, db=Depends(get_db)):
 # ── CREATE FROM OF ─────────────────────────────────────────────
 
 @router.post("/from-of/{of_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+@atomic
 def create_facture_from_of(of_id: int, request: Request, data: dict = None,
                            user=Depends(get_current_user), db=Depends(get_db)):
     """Create a persisted sales invoice from a completed OF."""
@@ -290,25 +291,28 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
                                  "Utilisez « Encaisser » pour saisir un paiement partiel.")
     # Value-level authorization: issuing above the role's ceiling is parked as an
     # approval request (409) until a manager approves; then the retry proceeds.
+    # NOT @atomic: the approval gate above parks a PENDING request and raises 409, and
+    # that request must survive. Only the writes below are one transaction.
     if statut == "ENVOYEE":
         require_or_request_approval(db, user, "FACTURE", facture_id, fac["numero"],
                                     ttc, "STATUT:ENVOYEE")
-    exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
-        (statut, facture_id))
-    if statut == "ENVOYEE":
-        # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
-        from routes.tresorerie import _recompute_facture_paid
-        _recompute_facture_paid(db, facture_id)
-    log_activity(
-        db, action="FACTURE_STATUT", entity_type="FACTURE",
-        entity_id=facture_id, entity_numero=fac["numero"],
-        user_id=user.get("id"),
-        user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-        user_role=user.get("role"),
-        ip_address=request.client.host if request.client else None,
-        old_value={"statut": fac["statut"]}, new_value={"statut": statut},
-        changes_summary=f"Statut: {fac['statut']} → {statut}",
-    )
+    with transaction(db):
+        exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+            (statut, facture_id))
+        if statut == "ENVOYEE":
+            # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
+            from routes.tresorerie import _recompute_facture_paid
+            _recompute_facture_paid(db, facture_id)
+        log_activity(
+            db, action="FACTURE_STATUT", entity_type="FACTURE",
+            entity_id=facture_id, entity_numero=fac["numero"],
+            user_id=user.get("id"),
+            user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+            user_role=user.get("role"),
+            ip_address=request.client.host if request.client else None,
+            old_value={"statut": fac["statut"]}, new_value={"statut": statut},
+            changes_summary=f"Statut: {fac['statut']} → {statut}",
+        )
     return {"ok": True, "statut": statut}
 
 

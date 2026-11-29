@@ -21,6 +21,7 @@ from psycopg2 import pool, extras, Error
 from decimal import Decimal
 from contextlib import contextmanager
 import functools
+import inspect
 from dotenv import load_dotenv
 
 logger = logging.getLogger("sofem-postgres")
@@ -165,6 +166,11 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
 _TX_CONNECTIONS: set = set()
 
 
+def in_transaction(db) -> bool:
+    """True while ``db`` is inside a ``transaction()`` block."""
+    return id(db) in _TX_CONNECTIONS
+
+
 def _in_savepoint(db, fn):
     """Run fn(db) inside a SAVEPOINT. If it fails only that statement is undone
     (so a caller that catches the error can carry on) and the error is re-raised.
@@ -197,8 +203,20 @@ def transaction(db):
             exe(db, "INSERT INTO mouvements ...")
     """
     key = id(db)
-    if key in _TX_CONNECTIONS:      # nested: join the outer transaction
-        yield db
+    if key in _TX_CONNECTIONS:
+        # Nested: join the outer transaction inside a savepoint, so a failure here
+        # undoes only this block and the caller may catch it and carry on.
+        cur = db.cursor()
+        cur.execute("SAVEPOINT sofem_tx_sp")
+        try:
+            yield db
+        except BaseException:
+            try:
+                cur.execute("ROLLBACK TO SAVEPOINT sofem_tx_sp")
+            except Exception:
+                pass
+            raise
+        cur.execute("RELEASE SAVEPOINT sofem_tx_sp")
         return
     _TX_CONNECTIONS.add(key)
     try:
@@ -217,12 +235,18 @@ def transaction(db):
 
 def atomic(fn):
     """Decorator: run a whole route function in transaction(). Place it directly
-    above ``def`` (under @router/log decorators). Needs a ``db`` or ``conn`` param."""
+    above ``def`` (under @router/log decorators). Needs a ``db`` or ``conn`` param,
+    passed either by keyword (FastAPI) or positionally (direct Python calls)."""
+    sig = inspect.signature(fn)
+
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        conn = kwargs.get("db") or kwargs.get("conn")
+        bound = sig.bind_partial(*args, **kwargs).arguments
+        conn = bound.get("db")
         if conn is None:
-            raise RuntimeError(f"@atomic on {fn.__name__}: no db/conn kwarg")
+            conn = bound.get("conn")
+        if conn is None:
+            raise RuntimeError(f"@atomic on {fn.__name__}: no db/conn argument")
         with transaction(conn):
             return fn(*args, **kwargs)
     return wrapper

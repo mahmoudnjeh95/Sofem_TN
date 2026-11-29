@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document, exe_id
+from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
@@ -144,6 +144,7 @@ def create_materiau(data: MateriauCreate, request: Request,
 
 @router.post("/mouvement", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 @log_database_operation(action="CREATE", entity_type="STOCK_MOVEMENT")
+@atomic
 def mouvement_stock(data: MouvementCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s", (data.materiau_id,), fetch_one=True)
@@ -236,6 +237,7 @@ def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
 
 @router.put("/{mat_id}/prix", dependencies=[Depends(require_manager_or_admin)])
 @log_with_data(action="PRICE_UPDATE", entity_type="MATERIAU", entity_id_param="mat_id")
+@atomic
 def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
                           request: Request = None, user=Depends(get_current_user),
                           db=Depends(get_db)):

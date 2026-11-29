@@ -40,7 +40,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_any_role, require_roles_decorator
-from database import get_db, log_activity, q, serialize, temp_numero
+from database import get_db, log_activity, q, serialize, temp_numero, transaction
 from routes.settings import get_all_settings
 
 logger = logging.getLogger("sofem-ventes-stock")
@@ -87,15 +87,14 @@ def _user_nom(user):
 
 @contextmanager
 def tx(db):
-    """One real transaction. SOFEM's exe() commits after every statement, so
-    multi-step stock postings use their own cursor and commit once."""
+    """One real transaction, yielding a RealDictCursor. SOFEM's exe() commits after
+    every statement, so multi-step stock postings use this cursor. Delegates to
+    database.transaction(), so it also nests safely inside an @atomic route
+    (joins the outer transaction instead of committing it early)."""
     cur = db.cursor(cursor_factory=RealDictCursor)
     try:
-        yield cur
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+        with transaction(db):
+            yield cur
     finally:
         cur.close()
 

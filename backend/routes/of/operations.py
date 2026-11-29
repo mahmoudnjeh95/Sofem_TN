@@ -45,6 +45,7 @@ def list_operations(of_id: int, user=Depends(require_any_role), db=Depends(get_d
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
     # Auto-order: last + 1
     last = q(db, "SELECT MAX(ordre) mo FROM of_operations WHERE of_id=%s", (of_id,), fetch_one=True)
@@ -321,6 +322,7 @@ def delete_operation(of_id: int, op_id: int, db=Depends(get_db)):
 
 
 @router.put("/{op_id}/operateurs")
+@atomic
 def set_operateurs(of_id: int, op_id: int, operateur_ids: List[int],
                    user=Depends(require_manager_or_admin), db=Depends(get_db)):
     _get_op(db, of_id, op_id)

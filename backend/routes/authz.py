@@ -11,7 +11,7 @@ Usage from an approval/validation endpoint:
 """
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, atomic
 from auth import require_admin, require_any_role
 
 logger = logging.getLogger("sofem-authz")
@@ -71,6 +71,7 @@ def list_limits(db=Depends(get_db)):
 
 
 @router.put("/approval-limits", dependencies=[Depends(require_admin)])
+@atomic
 def set_limits(data: dict, db=Depends(get_db)):
     """Upsert a batch of limits. max_amount null/blank clears it (= unlimited)."""
     items = data.get("limits") or []

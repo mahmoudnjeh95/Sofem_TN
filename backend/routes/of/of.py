@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id, transaction
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -630,25 +630,28 @@ def update_of(of_id: int, data: OFUpdate,
             except (ValueError, TypeError) as e:
                 logger.warning(f"Error calculating stock for material {b.get('id')}: {e}")
         if shortfalls:
-            das = auto_create_das(db, of_id, of.get("numero"), of.get("produit_id"), float(of.get("quantite") or 0), [])
-            exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
+            # Commit DAs + APPROVED + audit together BEFORE the 409 below: the 409 is the
+            # expected outcome here, so it must not roll these writes back.
+            with transaction(db):
+                das = auto_create_das(db, of_id, of.get("numero"), of.get("produit_id"), float(of.get("quantite") or 0), [])
+                exe(db, "UPDATE ordres_fabrication SET statut='APPROVED' WHERE id=%s", (of_id,))
             
-            # Log approval with stock shortfall
-            log_activity(
-                db,
-                action="OF_APPROVED_WITH_SHORTFALL",
-                entity_type="OF",
-                entity_id=of_id,
-                entity_numero=of.get("numero"),
-                user_id=user_id,
-                user_email=user_email,
-                user_role=user_role,
-                old_value={"statut": of["statut"]},
-                new_value={"statut": "APPROVED"},
-                changes_summary=f"OF approved with stock shortfall ({len(shortfalls)} materials). {len(das)} purchase orders created.",
-                reason="Stock insufficient for production",
-                application_module="ordres_fabrication"
-            )
+                # Log approval with stock shortfall
+                log_activity(
+                    db,
+                    action="OF_APPROVED_WITH_SHORTFALL",
+                    entity_type="OF",
+                    entity_id=of_id,
+                    entity_numero=of.get("numero"),
+                    user_id=user_id,
+                    user_email=user_email,
+                    user_role=user_role,
+                    old_value={"statut": of["statut"]},
+                    new_value={"statut": "APPROVED"},
+                    changes_summary=f"OF approved with stock shortfall ({len(shortfalls)} materials). {len(das)} purchase orders created.",
+                    reason="Stock insufficient for production",
+                    application_module="ordres_fabrication"
+                )
             
             raise HTTPException(409, {
                 "message": "OF approuvé — stock insuffisant, DAs créées. Démarrage bloqué jusqu'à réception.",
@@ -703,100 +706,224 @@ def update_of(of_id: int, data: OFUpdate,
             WHERE ob.of_id = %s
         """, (of_id,))
 
-    # ── Atomic status update + stock deduction (psycopg2 auto-transaction) ──
-    try:
-        # 1. Update OF fields
-        if fields:
-            update_params = params + [of_id]
-            exe(db, "UPDATE ordres_fabrication SET " + ",".join(fields) + " WHERE id=%s", update_params)
+    # ── Atomic: status, stock deduction and (on COMPLETED) snapshot + BL commit together ──
+    with transaction(db):
+        try:
+            # 1. Update OF fields
+            if fields:
+                update_params = params + [of_id]
+                exe(db, "UPDATE ordres_fabrication SET " + ",".join(fields) + " WHERE id=%s", update_params)
         
-        # 2. Log status change if applicable
-        if data.statut and data.statut != of["statut"]:
-            old_status = of["statut"]
-            new_status = data.statut
-            log_activity(
-                db,
-                action="OF_STATUS_CHANGED",
-                entity_type="OF",
-                entity_id=of_id,
-                entity_numero=of.get("numero"),
-                user_id=user_id,
-                user_email=user_email,
-                user_role=user_role,
-                old_value={"statut": old_status},
-                new_value={"statut": new_status},
-                changes_summary=f"OF status changed from {old_status} to {new_status}",
-                application_module="ordres_fabrication"
-            )
+            # 2. Log status change if applicable
+            if data.statut and data.statut != of["statut"]:
+                old_status = of["statut"]
+                new_status = data.statut
+                log_activity(
+                    db,
+                    action="OF_STATUS_CHANGED",
+                    entity_type="OF",
+                    entity_id=of_id,
+                    entity_numero=of.get("numero"),
+                    user_id=user_id,
+                    user_email=user_email,
+                    user_role=user_role,
+                    old_value={"statut": old_status},
+                    new_value={"statut": new_status},
+                    changes_summary=f"OF status changed from {old_status} to {new_status}",
+                    application_module="ordres_fabrication"
+                )
 
-        # 3. Deduct stock atomically with the status change (on APPROVED or on START)
-        deducted_materials = []
-        if bom and (deduct_on_approve or deduct_on_start):
-            for b in bom:
-                try:
-                    materiau_id = b.get('materiau_id')
-                    avant  = float(b.get("stock_actuel") or 0)
-                    deduct = float(b.get("quantite_requise") or 0)
+            # 3. Deduct stock atomically with the status change (on APPROVED or on START)
+            deducted_materials = []
+            if bom and (deduct_on_approve or deduct_on_start):
+                for b in bom:
+                    try:
+                        materiau_id = b.get('materiau_id')
+                        avant  = float(b.get("stock_actuel") or 0)
+                        deduct = float(b.get("quantite_requise") or 0)
 
-                    # Avoid double-deduction: skip if a SORTIE movement already recorded for this OF+material
-                    exists = q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1", (of_id, materiau_id), fetch_one=True)
-                    if exists:
-                        logger.info(f"Skipping stock deduction for materiau {materiau_id} in OF {of_id}: already deducted")
-                        continue
+                        # Avoid double-deduction: skip if a SORTIE movement already recorded for this OF+material
+                        exists = q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1", (of_id, materiau_id), fetch_one=True)
+                        if exists:
+                            logger.info(f"Skipping stock deduction for materiau {materiau_id} in OF {of_id}: already deducted")
+                            continue
 
-                    apres  = max(0.0, avant - deduct)
-                    exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                        (apres, materiau_id))
-                    motif_text = (f"Réservation matériaux — OF {of.get('numero')} approuvée" if deduct_on_approve
-                                  else f"Sortie stock — OF {of.get('numero')} démarré")
+                        apres  = max(0.0, avant - deduct)
+                        exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
+                            (apres, materiau_id))
+                        motif_text = (f"Réservation matériaux — OF {of.get('numero')} approuvée" if deduct_on_approve
+                                      else f"Sortie stock — OF {of.get('numero')} démarré")
+                        exe(db, """
+                            INSERT INTO mouvements_stock
+                              (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
+                            VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
+                        """, (materiau_id, of_id, deduct, avant, apres, motif_text))
+
+                        # Track for summary logging
+                        deducted_materials.append({
+                            "materiau_nom": b.get('nom', 'Material'),
+                            "materiau_code": b.get('code', '—'),
+                            "quantite": deduct,
+                            "unite": b.get('unite', 'pcs'),
+                            "stock_avant": avant,
+                            "stock_apres": apres
+                        })
+
+                        # Log stock deduction for audit trail
+                        log_activity(
+                            db,
+                            action="STOCK_DEDUCTED",
+                            entity_type="STOCK_MOVEMENT",
+                            entity_id=of_id,
+                            entity_numero=of.get("numero"),
+                            user_id=user_id,
+                            user_email=user_email,
+                            user_role=user_role,
+                            old_value={"stock_materiau": avant},
+                            new_value={"stock_materiau": apres},
+                            changes_summary=(f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})" if deduct_on_approve
+                                             else f"Stock sorti: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})"),
+                            reason=("OF approved - materials reserved for production" if deduct_on_approve else "OF started - materials removed from stock"),
+                            application_module="stock_management"
+                        )
+                    except (ValueError, TypeError) as e:
+                        logger.warning(f"Stock deduction error for material {b.get('materiau_id')} in OF {of_id}: {e}")
+                        pass  # Skip if quantites invalid
+
+        
+            # 4. Log summary of stock deduction after successful commit
+            if deducted_materials:
+                materials_summary = "; ".join([
+                    f"{m['materiau_nom']} -{m['quantite']}{m['unite']}"
+                    for m in deducted_materials
+                ])
+                log_activity(
+                    db,
+                    action="OF_APPROVED_STOCK_RESERVED",
+                    entity_type="OF",
+                    entity_id=of_id,
+                    entity_numero=of.get("numero"),
+                    user_id=user_id,
+                    user_email=user_email,
+                    user_role=user_role,
+                    old_value={"statut": of["statut"]},
+                    new_value={"statut": "APPROVED", "stock_deducted": len(deducted_materials)},
+                    changes_summary=f"OF approved with {len(deducted_materials)} materials reserved: {materials_summary}",
+                    reason="Stock reservation for approved OF",
+                    application_module="ordres_fabrication"
+                )
+                logger.info(f"OF {of_id} ({of.get('numero')}): {len(deducted_materials)} materials reserved during approval")
+            
+        except Exception as e:
+            logger.error(f"update_of transaction failed for OF {of_id}: {e}")
+            raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
+
+        # ── SNAPSHOT UPDATE: When transitioning to COMPLETED ──
+        # Update of_invoice_snapshot with actual costs at completion
+        if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
+            try:
+                user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+            
+                # Calculate actual material and labor costs from of_completed_* tables
+                material_costs = q(db, """
+                    SELECT COALESCE(SUM(quantite_consommee * prix_unitaire), 0) as total
+                    FROM of_completed_materials WHERE of_id=%s
+                """, (of_id,), fetch_one=True)
+                actual_material_cost = material_costs.get("total", 0) if material_costs else 0
+            
+                labor_costs = q(db, """
+                    SELECT COALESCE(SUM(cout_reel), 0) as total
+                    FROM of_completed_operations WHERE of_id=%s
+                """, (of_id,), fetch_one=True)
+                actual_labor_cost = labor_costs.get("total", 0) if labor_costs else 0
+            
+                # Get current snapshot to calculate new margin
+                snapshot = q(db, """
+                    SELECT montant_vente_ht, cost_sous_traitance
+                    FROM of_invoice_snapshot WHERE of_id=%s
+                """, (of_id,), fetch_one=True)
+            
+                if snapshot:
+                    montant_vente_ht = snapshot.get("montant_vente_ht", 0)
+                    sous_traitance = snapshot.get("cost_sous_traitance", 0)
+                    total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
+                    actual_margin = montant_vente_ht - total_actual_cost
+                    actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
+                
+                    # UPDATE snapshot with actual costs at completion
                     exe(db, """
-                        INSERT INTO mouvements_stock
-                          (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
-                        VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
-                    """, (materiau_id, of_id, deduct, avant, apres, motif_text))
-
-                    # Track for summary logging
-                    deducted_materials.append({
-                        "materiau_nom": b.get('nom', 'Material'),
-                        "materiau_code": b.get('code', '—'),
-                        "quantite": deduct,
-                        "unite": b.get('unite', 'pcs'),
-                        "stock_avant": avant,
-                        "stock_apres": apres
-                    })
-
-                    # Log stock deduction for audit trail
-                    log_activity(
-                        db,
-                        action="STOCK_DEDUCTED",
-                        entity_type="STOCK_MOVEMENT",
-                        entity_id=of_id,
-                        entity_numero=of.get("numero"),
-                        user_id=user_id,
-                        user_email=user_email,
-                        user_role=user_role,
-                        old_value={"stock_materiau": avant},
-                        new_value={"stock_materiau": apres},
-                        changes_summary=(f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})" if deduct_on_approve
-                                         else f"Stock sorti: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})"),
-                        reason=("OF approved - materials reserved for production" if deduct_on_approve else "OF started - materials removed from stock"),
-                        application_module="stock_management"
-                    )
-                except (ValueError, TypeError) as e:
-                    logger.warning(f"Stock deduction error for material {b.get('materiau_id')} in OF {of_id}: {e}")
-                    pass  # Skip if quantites invalid
-
-        db.commit()
+                        UPDATE of_invoice_snapshot
+                        SET cost_materiel_reel = %s,
+                            cost_main_oeuvre_reel = %s,
+                            cost_total_reel = %s,
+                            marge_brute_reel = %s,
+                            marge_pourcentage_reel = %s,
+                            snapshot_at_completion = NOW(),
+                            updated_by = %s
+                        WHERE of_id = %s
+                    """, (actual_material_cost, actual_labor_cost, total_actual_cost,
+                          actual_margin, actual_margin_pct, user_id, of_id))
+                
+                    logger.info(f"OF {of_id}: Snapshot updated with actual costs - Material: {actual_material_cost}, Labor: {actual_labor_cost}")
+            
+                # Get snapshot data for notification
+                snapshot = q(db, """SELECT * FROM of_invoice_snapshot WHERE of_id=%s""", (of_id,), fetch_one=True)
+                materials_count = q(db, "SELECT COUNT(*) as count FROM of_completed_materials WHERE of_id=%s", 
+                                  (of_id,), fetch_one=True).get("count", 0) if q else 0
+                operations_count = q(db, "SELECT COUNT(*) as count FROM of_completed_operations WHERE of_id=%s",
+                                   (of_id,), fetch_one=True).get("count", 0) if q else 0
+            
+                # Try to auto-create BL
+                bl_message = "BL auto-creation skipped"
+                try:
+                    bl_year = datetime.now().year
+                    bl_tmp = temp_numero("BL", db)
+                    of_numero = of.get("numero", of_id)
+                    bl_row = q(db, """
+                        INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
+                        RETURNING id
+                    """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
+                           f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
+                    if bl_row:
+                        bl_id = bl_row["id"]
+                        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
+                        bl_message = f"BL #{bl_numero} automatically created"
+                        log_activity(db, user_id, 'BL_AUTO_CREATED',
+                                   f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
+                except Exception as e:
+                    logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+            
+                # Return detailed notification response
+                return {
+                    "success": True,
+                    "message": f"OF completed with updated immutable snapshot",
+                    "notification": {
+                        "type": "snapshot",
+                        "level": "success",
+                        "icon": "📸",
+                        "title": f"✅ Snapshot mis à jour",
+                        "summary": f"{materials_count} materials + {operations_count} operations with actual costs",
+                        "data": {
+                            "materials_captured": materials_count,
+                            "operations_captured": operations_count,
+                            "actual_material_cost": float(actual_material_cost),
+                            "actual_labor_cost": float(actual_labor_cost),
+                            "msg": "All data frozen at completion with actual costs"
+                        }
+                    },
+                    "bl_message": bl_message,
+                    "timestamp": datetime.now().isoformat()
+                }
+            except Exception as e:
+                logger.error(f"Snapshot update failed for OF {of_id}: {e}")
+                # Don't fail the whole operation if snapshot update fails, just continue
+                pass
         
-        # 4. Log summary of stock deduction after successful commit
-        if deducted_materials:
-            materials_summary = "; ".join([
-                f"{m['materiau_nom']} -{m['quantite']}{m['unite']}"
-                for m in deducted_materials
-            ])
+            # Log completion
             log_activity(
                 db,
-                action="OF_APPROVED_STOCK_RESERVED",
+                action="OF_COMPLETED",
                 entity_type="OF",
                 entity_id=of_id,
                 entity_numero=of.get("numero"),
@@ -804,135 +931,10 @@ def update_of(of_id: int, data: OFUpdate,
                 user_email=user_email,
                 user_role=user_role,
                 old_value={"statut": of["statut"]},
-                new_value={"statut": "APPROVED", "stock_deducted": len(deducted_materials)},
-                changes_summary=f"OF approved with {len(deducted_materials)} materials reserved: {materials_summary}",
-                reason="Stock reservation for approved OF",
+                new_value={"statut": "COMPLETED"},
+                changes_summary="OF marked as COMPLETED with snapshot frozen",
                 application_module="ordres_fabrication"
             )
-            logger.info(f"OF {of_id} ({of.get('numero')}): {len(deducted_materials)} materials reserved during approval")
-            
-    except Exception as e:
-        db.rollback()
-        logger.error(f"update_of transaction failed for OF {of_id}: {e}")
-        raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
-
-    # ── SNAPSHOT UPDATE: When transitioning to COMPLETED ──
-    # Update of_invoice_snapshot with actual costs at completion
-    if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
-        try:
-            user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
-            
-            # Calculate actual material and labor costs from of_completed_* tables
-            material_costs = q(db, """
-                SELECT COALESCE(SUM(quantite_consommee * prix_unitaire), 0) as total
-                FROM of_completed_materials WHERE of_id=%s
-            """, (of_id,), fetch_one=True)
-            actual_material_cost = material_costs.get("total", 0) if material_costs else 0
-            
-            labor_costs = q(db, """
-                SELECT COALESCE(SUM(cout_reel), 0) as total
-                FROM of_completed_operations WHERE of_id=%s
-            """, (of_id,), fetch_one=True)
-            actual_labor_cost = labor_costs.get("total", 0) if labor_costs else 0
-            
-            # Get current snapshot to calculate new margin
-            snapshot = q(db, """
-                SELECT montant_vente_ht, cost_sous_traitance
-                FROM of_invoice_snapshot WHERE of_id=%s
-            """, (of_id,), fetch_one=True)
-            
-            if snapshot:
-                montant_vente_ht = snapshot.get("montant_vente_ht", 0)
-                sous_traitance = snapshot.get("cost_sous_traitance", 0)
-                total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
-                actual_margin = montant_vente_ht - total_actual_cost
-                actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
-                
-                # UPDATE snapshot with actual costs at completion
-                exe(db, """
-                    UPDATE of_invoice_snapshot
-                    SET cost_materiel_reel = %s,
-                        cost_main_oeuvre_reel = %s,
-                        cost_total_reel = %s,
-                        marge_brute_reel = %s,
-                        marge_pourcentage_reel = %s,
-                        snapshot_at_completion = NOW(),
-                        updated_by = %s
-                    WHERE of_id = %s
-                """, (actual_material_cost, actual_labor_cost, total_actual_cost,
-                      actual_margin, actual_margin_pct, user_id, of_id))
-                
-                logger.info(f"OF {of_id}: Snapshot updated with actual costs - Material: {actual_material_cost}, Labor: {actual_labor_cost}")
-            
-            # Get snapshot data for notification
-            snapshot = q(db, """SELECT * FROM of_invoice_snapshot WHERE of_id=%s""", (of_id,), fetch_one=True)
-            materials_count = q(db, "SELECT COUNT(*) as count FROM of_completed_materials WHERE of_id=%s", 
-                              (of_id,), fetch_one=True).get("count", 0) if q else 0
-            operations_count = q(db, "SELECT COUNT(*) as count FROM of_completed_operations WHERE of_id=%s",
-                               (of_id,), fetch_one=True).get("count", 0) if q else 0
-            
-            # Try to auto-create BL
-            bl_message = "BL auto-creation skipped"
-            try:
-                bl_year = datetime.now().year
-                bl_tmp = temp_numero("BL", db)
-                of_numero = of.get("numero", of_id)
-                bl_row = q(db, """
-                    INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
-                    RETURNING id
-                """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
-                       f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
-                if bl_row:
-                    bl_id = bl_row["id"]
-                    bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
-                    bl_message = f"BL #{bl_numero} automatically created"
-                    log_activity(db, user_id, 'BL_AUTO_CREATED',
-                               f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
-            except Exception as e:
-                logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
-            
-            # Return detailed notification response
-            return {
-                "success": True,
-                "message": f"OF completed with updated immutable snapshot",
-                "notification": {
-                    "type": "snapshot",
-                    "level": "success",
-                    "icon": "📸",
-                    "title": f"✅ Snapshot mis à jour",
-                    "summary": f"{materials_count} materials + {operations_count} operations with actual costs",
-                    "data": {
-                        "materials_captured": materials_count,
-                        "operations_captured": operations_count,
-                        "actual_material_cost": float(actual_material_cost),
-                        "actual_labor_cost": float(actual_labor_cost),
-                        "msg": "All data frozen at completion with actual costs"
-                    }
-                },
-                "bl_message": bl_message,
-                "timestamp": datetime.now().isoformat()
-            }
-        except Exception as e:
-            logger.error(f"Snapshot update failed for OF {of_id}: {e}")
-            # Don't fail the whole operation if snapshot update fails, just continue
-            pass
-        
-        # Log completion
-        log_activity(
-            db,
-            action="OF_COMPLETED",
-            entity_type="OF",
-            entity_id=of_id,
-            entity_numero=of.get("numero"),
-            user_id=user_id,
-            user_email=user_email,
-            user_role=user_role,
-            old_value={"statut": of["statut"]},
-            new_value={"statut": "COMPLETED"},
-            changes_summary="OF marked as COMPLETED with snapshot frozen",
-            application_module="ordres_fabrication"
-        )
 
     return {"message": "OF mis à jour"}
 
@@ -1245,6 +1247,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
 
 @router.put("/{of_id}/cancel")
 @log_delete(entity_type="OF")
+@atomic
 def cancel_of(of_id: int, data: CancelRequest,
               user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """
