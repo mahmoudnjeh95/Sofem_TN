@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import List, Dict, Optional, Any, Tuple
 from datetime import date, datetime, timedelta
 import psycopg2
+from fastapi import HTTPException
 from psycopg2 import pool, extras, Error
 from decimal import Decimal
 from contextlib import contextmanager
@@ -90,7 +91,11 @@ def get_db():
         if conn and not conn.closed:
             conn.commit()
     except Exception as e:
-        logger.error(f"❌ Database error: {e}")
+        if isinstance(e, HTTPException) and e.status_code < 500:
+            # A 4xx raised by a route (wrong PIN, not found, rate limit) is a client error, not a DB fault.
+            logger.info(f"Request ended with HTTP {e.status_code}: {e.detail}")
+        else:
+            logger.error(f"❌ Database error: {e}")
         # Only try to rollback if connection is still open
         if conn and not conn.closed:
             try:

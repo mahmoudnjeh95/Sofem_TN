@@ -62,7 +62,9 @@ def analytics_production(db=Depends(get_db)):
             WHERE o.statut = 'COMPLETED'
             GROUP BY p.id ORDER BY nb_ofs DESC LIMIT 5
         """)
-    except: couts = []
+    except Exception:
+        logger.error("analytics_production: SQL block failed, returning empty result", exc_info=True)
+        couts = []
 
     # OF actifs par atelier
     ateliers = q(db, """
@@ -95,12 +97,12 @@ def analytics_production(db=Depends(get_db)):
             LEFT JOIN of_invoice_snapshot ois
                    ON ois.produit_nom = p.nom
                   AND ois.produit_prix_unitaire > 0
-            WHERE p.actif IS DISTINCT FROM FALSE
             GROUP BY p.id, p.nom, p.code, p.prix_vente_ht
             ORDER BY nb_ofs DESC, p.nom ASC
             LIMIT 30
         """)
     except Exception:
+        logger.error("analytics_production: SQL block failed, returning empty result", exc_info=True)
         price_history = []
 
     # Variant breakdown — production volume + estimated revenue per configured
@@ -121,6 +123,7 @@ def analytics_production(db=Depends(get_db)):
             LIMIT 50
         """)
     except Exception:
+        logger.error("analytics_production: SQL block failed, returning empty result", exc_info=True)
         variants = []
 
     return serialize({
@@ -210,7 +213,9 @@ def analytics_achats(db=Depends(get_db)):
               AND date_livraison_prevue < CURRENT_DATE
               AND statut NOT IN ('RECU','RECU_PARTIEL','ANNULE')
         """, fetch_one=True)
-    except: overdue = {"n": 0}
+    except Exception:
+        logger.error("analytics_achats: SQL block failed, returning empty result", exc_info=True)
+        overdue = {"n": 0}
 
     # Monthly spend from confirmed BRs — last 12 months (FIXED: uses br_lignes prices, not bc_lignes)
     depenses_mensuelles = q(db, """
@@ -253,7 +258,9 @@ def analytics_achats(db=Depends(get_db)):
               AND br.date_reception IS NOT NULL
               AND bc.created_at >= NOW() - INTERVAL '90 DAYS'
         """, fetch_one=True)
-    except: delai = {"delai_moyen_jours": None, "nb_commandes": 0}
+    except Exception:
+        logger.error("analytics_achats: SQL block failed, returning empty result", exc_info=True)
+        delai = {"delai_moyen_jours": None, "nb_commandes": 0}
 
     # Recent stock movements
     mouvements = q(db, """
@@ -279,7 +286,9 @@ def analytics_achats(db=Depends(get_db)):
             WHERE br.statut = 'EN_ATTENTE'
             ORDER BY br.created_at DESC
         """)
-    except: brs_attente = []
+    except Exception:
+        logger.error("analytics_achats: SQL block failed, returning empty result", exc_info=True)
+        brs_attente = []
 
     return serialize({
         "stock": stock,
@@ -428,7 +437,8 @@ def analytics_operateurs(db=Depends(get_db)):
             WHERE o.actif = TRUE
             GROUP BY o.id ORDER BY ops_terminees DESC
         """)
-    except:
+    except Exception:
+        logger.error("analytics_operateurs: SQL block failed, returning empty result", exc_info=True)
         perf = q(db, """
             SELECT o.id, o.nom, o.prenom, o.specialite,
                    'OPERATEUR' role,
@@ -463,7 +473,9 @@ def analytics_operateurs(db=Depends(get_db)):
             WHERE op.statut = 'COMPLETED' AND op.duree_reelle > 0
             GROUP BY op.nom ORDER BY cout_total DESC LIMIT 8
         """)
-    except: cout_ops = []
+    except Exception:
+        logger.error("analytics_operateurs: SQL block failed, returning empty result", exc_info=True)
+        cout_ops = []
 
     return serialize({
         "performance": perf,
@@ -592,6 +604,7 @@ def analytics_business(db=Depends(get_db)):
             "projection_annuelle": round(avg_mensuel * 12, 2),
         })
     except Exception as e:
+        logger.error("analytics_business: SQL block failed, returning empty result", exc_info=True)
         return serialize({
             "revenue_mensuel":[], "depenses_mensuel":[], "revenue_ytd":0,
             "depenses_ytd":0, "marge_ytd":0, "marge_pct_ytd":0, "cout_ytd":0,
@@ -625,6 +638,7 @@ def analytics_qualite(db=Depends(get_db)):
         elif isinstance(rows, dict): par_mois = [rows]
         else:                        par_mois = rows
     except Exception as e:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         par_mois = []
 
     # ── KPIs contrôles ───────────────────────────────────────
@@ -642,6 +656,7 @@ def analytics_qualite(db=Depends(get_db)):
             FROM controles_qualite
         """, fetch_one=True) or {}
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         kpis = {}
 
     # ── NC KPIs ──────────────────────────────────────────────
@@ -655,10 +670,11 @@ def analytics_qualite(db=Depends(get_db)):
               SUM(CASE WHEN severite='MAJEURE'  AND resultat IS NULL THEN 1 ELSE 0 END) majeures,
               SUM(CASE WHEN severite='MINEURE'  AND resultat IS NULL THEN 1 ELSE 0 END) mineures,
               ROUND(AVG(CASE WHEN date_resolution IS NOT NULL
-                THEN EXTRACT(EPOCH FROM (date_resolution - created_at)) / 86400 END), 1) delai_moy_jours
+                THEN EXTRACT(EPOCH FROM (date_resolution - date_detection)) / 86400 END), 1) delai_moy_jours
             FROM non_conformites
         """, fetch_one=True) or {}
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         nc_kpis = {}
 
     # ── NC par sévérité ──────────────────────────────────────
@@ -675,6 +691,7 @@ def analytics_qualite(db=Depends(get_db)):
         elif isinstance(rows, dict): nc_par_severite = [rows]
         else:                        nc_par_severite = rows
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         nc_par_severite = []
 
     # ── Types de défauts ─────────────────────────────────────
@@ -689,6 +706,7 @@ def analytics_qualite(db=Depends(get_db)):
         elif isinstance(rows, dict): defauts = [rows]
         else:                        defauts = rows
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         defauts = []
 
     # ── NCs ouvertes détaillées ──────────────────────────────
@@ -697,12 +715,12 @@ def analytics_qualite(db=Depends(get_db)):
         rows = q(db, """
             SELECT nc.id, nc.nc_numero, nc.type_defaut, nc.description,
                    nc.severite AS gravite,
-                   nc.action_corrective, nc.created_at,
+                   nc.action_corrective, nc.date_detection AS created_at,
                    of2.numero of_numero, p.nom produit_nom,
                    o.nom resp_nom, o.prenom resp_prenom,
-                   CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) age_jours,
+                   CAST(CURRENT_DATE - nc.date_detection::date AS INTEGER) age_jours,
                    CASE nc.severite WHEN 'CRITIQUE' THEN 3 WHEN 'MAJEURE' THEN 7 ELSE 14 END sla_target,
-                   CASE WHEN CAST(CURRENT_DATE - nc.created_at::date AS INTEGER) >
+                   CASE WHEN CAST(CURRENT_DATE - nc.date_detection::date AS INTEGER) >
                         CASE nc.severite WHEN 'CRITIQUE' THEN 3 WHEN 'MAJEURE' THEN 7 ELSE 14 END
                    THEN TRUE ELSE FALSE END sla_overdue
             FROM non_conformites nc
@@ -712,12 +730,13 @@ def analytics_qualite(db=Depends(get_db)):
             WHERE nc.resultat IS NULL
             ORDER BY
               CASE nc.severite WHEN 'CRITIQUE' THEN 1 WHEN 'MAJEURE' THEN 2 ELSE 3 END,
-              nc.created_at
+              nc.date_detection
         """)
         if rows is None:           nc_ouvertes = []
         elif isinstance(rows, dict): nc_ouvertes = [rows]
         else:                        nc_ouvertes = rows
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         nc_ouvertes = []
 
     # ── Rebuts par produit (top 8) ───────────────────────────
@@ -735,6 +754,7 @@ def analytics_qualite(db=Depends(get_db)):
         elif isinstance(rows, dict): rebuts_produit = [rows]
         else:                        rebuts_produit = rows
     except Exception:
+        logger.error("analytics_qualite: SQL block failed, returning empty result", exc_info=True)
         rebuts_produit = []
 
     return {
@@ -835,6 +855,7 @@ def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
             }
         }
     except Exception as e:
+        logger.error("analytics_materiau_detail: SQL block failed, returning empty result", exc_info=True)
         return {"error": str(e), "materiau": None, "mouvements": [], "stats": {}}
 
 
@@ -875,7 +896,7 @@ def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
         """)
         delivery = rows if rows else []
     except Exception as e:
-        logger.error(f"analytics_fournisseurs delivery error: {e}")
+        logger.error(f"analytics_fournisseurs delivery error: {e}", exc_info=True)
 
     price_var = []
     try:
@@ -896,7 +917,7 @@ def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
         """)
         price_var = rows if rows else []
     except Exception as e:
-        logger.error(f"analytics_fournisseurs price_var error: {e}")
+        logger.error(f"analytics_fournisseurs price_var error: {e}", exc_info=True)
 
     nc_rate = []
     try:
@@ -905,14 +926,14 @@ def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
             FROM non_conformites nc
             JOIN ordres_fabrication of2 ON nc.of_id = of2.id
             JOIN bons_commande bc ON bc.fournisseur IS NOT NULL
-            WHERE nc.created_at >= NOW() - INTERVAL '{days} days'
+            WHERE nc.date_detection >= NOW() - INTERVAL '{days} days'
               AND bc.created_at >= NOW() - INTERVAL '{days} days'
             GROUP BY bc.fournisseur
             LIMIT 15
         """)
         nc_rate = rows if rows else []
     except Exception as e:
-        logger.error(f"analytics_fournisseurs nc_rate error: {e}")
+        logger.error(f"analytics_fournisseurs nc_rate error: {e}", exc_info=True)
 
     pv_map = {r["fournisseur"]: r for r in price_var}
     nc_map = {r["fournisseur"]: r for r in nc_rate}
@@ -962,7 +983,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             GROUP BY DATE(date_paiement)
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow entrees (enc): {e}")
+        logger.error(f"analytics_cashflow entrees (enc): {e}", exc_info=True)
     try:
         entrees_rows += q(db, f"""
             SELECT DATE(date_recu) AS d, SUM(COALESCE(montant,0)) AS m, COUNT(*) AS n
@@ -971,7 +992,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             GROUP BY DATE(date_recu)
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow entrees (especes): {e}")
+        logger.error(f"analytics_cashflow entrees (especes): {e}", exc_info=True)
 
     # ── Actual outflows (décaissements) in the period ──
     sorties_rows = []
@@ -990,7 +1011,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             GROUP BY COALESCE(date_paiement, DATE(updated_at), date_facture), fournisseur
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow sorties (fa): {e}")
+        logger.error(f"analytics_cashflow sorties (fa): {e}", exc_info=True)
         try: db.rollback()
         except Exception: pass
     # (c) Supplier payments actually out: cash/transfer on the payment day, cheques and
@@ -1007,7 +1028,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             GROUP BY COALESCE(l.date_debit, p.date_paiement), f.nom
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow sorties (paiements fournisseurs): {e}")
+        logger.error(f"analytics_cashflow sorties (paiements fournisseurs): {e}", exc_info=True)
     # (b) Supplier bills of exchange (traites) honored — real cash out.
     #     A traite linked to an FA already marked PAYEE is skipped (FA counts it) → no double-count.
     try:
@@ -1025,7 +1046,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
             GROUP BY COALESCE(l.date_encaisse, l.date_recu), COALESCE(f.nom, l.destination_name, '')
         """) or []
     except Exception as e:
-        logger.error(f"analytics_cashflow sorties (lc): {e}")
+        logger.error(f"analytics_cashflow sorties (lc): {e}", exc_info=True)
 
     # ── Pending outflows (commitments): open BCs + unpaid supplier invoices ──
     pending = 0.0
@@ -1034,7 +1055,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
                      WHERE statut NOT IN ('RECU','RECU_PARTIEL','ANNULE','CANCELLED')""", fetch_one=True)
         pending += float((r or {}).get("m") or 0)
     except Exception as e:
-        logger.error(f"analytics_cashflow pending bc: {e}")
+        logger.error(f"analytics_cashflow pending bc: {e}", exc_info=True)
     try:
         r = q(db, """SELECT COALESCE(SUM(montant_ttc - COALESCE(montant_paye,0)),0) AS m FROM factures_achat
                      WHERE statut NOT IN ('PAYEE','ANNULEE','ANNULE')""", fetch_one=True)
@@ -1045,7 +1066,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
         pending += float((r2 or {}).get("m") or 0)
         pending += float((r or {}).get("m") or 0)
     except Exception as e:
-        logger.error(f"analytics_cashflow pending fa: {e}")
+        logger.error(f"analytics_cashflow pending fa: {e}", exc_info=True)
 
     total_entrees = sum(float(r.get("m") or 0) for r in entrees_rows)
     total_sorties = sum(float(r.get("m") or 0) for r in sorties_rows)
@@ -1105,7 +1126,7 @@ def analytics_oee(db=Depends(get_db), periode: str = "30"):
                 (SELECT COUNT(*) FROM of_operations oo
                  WHERE oo.machine_id = m.id
                    AND oo.statut = 'COMPLETED'
-                   AND oo.updated_at >= NOW() - INTERVAL '{days} days') AS ops_completes,
+                   AND COALESCE(oo.fin, oo.debut) >= NOW() - INTERVAL '{days} days') AS ops_completes,
                 (SELECT COUNT(*) FROM ordres_maintenance om
                  WHERE om.machine_id = m.id
                    AND om.type_maintenance IN ('CORRECTIVE','URGENCE')
@@ -1119,7 +1140,7 @@ def analytics_oee(db=Depends(get_db), periode: str = "30"):
             if m:
                 m["oee_pct"] = m.get("disponibilite_pct") or 0
     except Exception as e:
-        logger.error(f"analytics_oee machines error: {e}")
+        logger.error(f"analytics_oee machines error: {e}", exc_info=True)
 
     trend = []
     try:
@@ -1135,7 +1156,7 @@ def analytics_oee(db=Depends(get_db), periode: str = "30"):
         """)
         trend = rows if rows else []
     except Exception as e:
-        logger.error(f"analytics_oee trend error: {e}")
+        logger.error(f"analytics_oee trend error: {e}", exc_info=True)
 
     return {"machines": machines, "trend": trend}
 
@@ -1208,7 +1229,7 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
                 SELECT 'BL', bl.id, bl.numero, bl.statut, bl.created_at
                 FROM bons_livraison bl WHERE bl.of_id = %s
                 UNION ALL
-                SELECT 'NC', nc.id, nc.numero, COALESCE(nc.resultat,'OUVERTE'), nc.created_at
+                SELECT 'NC', nc.id, nc.nc_numero, COALESCE(nc.resultat,'OUVERTE'), nc.date_detection
                 FROM non_conformites nc WHERE nc.of_id = %s
                 ORDER BY created_at
             """, (entity_id, entity_id, entity_id))
@@ -1245,11 +1266,8 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
                 JOIN bons_commande bc ON fa.bc_id = bc.id
                 JOIN bons_reception br ON br.bc_id = bc.id
                 WHERE br.id = %s
-                UNION ALL
-                SELECT 'NC', nc.id, nc.numero, COALESCE(nc.resultat,'OUVERTE'), nc.created_at
-                FROM non_conformites nc WHERE nc.br_id = %s
                 ORDER BY created_at
-            """, (entity_id, entity_id))
+            """, (entity_id,))
             links = rows if rows else []
 
         elif entity_type == "FA":
@@ -1265,7 +1283,7 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
                 JOIN factures_achat fa ON fa.bc_id = bc.id
                 WHERE fa.id = %s
                 UNION ALL
-                SELECT 'LC', lc.id, COALESCE(lc.reference, 'LC-' || lc.id::text),
+                SELECT 'LC', lc.id, COALESCE(lc.numero, 'LC-' || lc.id::text),
                        lc.statut, lc.created_at
                 FROM lettres_change lc
                 WHERE lc.fa_id = %s
@@ -1274,6 +1292,7 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
             links = rows if rows else []
 
     except Exception as e:
+        logger.error("get_traceabilite: SQL block failed, returning empty result", exc_info=True)
         return {"links": [], "error": str(e)}
 
     result = []
@@ -1337,7 +1356,7 @@ def analytics_alerts(db=Depends(get_db)):
             avg = float(s.get("avg_daily_consumption") or 0)
             _add("STOCK", level, s.get("nom", "—"), f"{msg} · Conso moy: {round(avg,2)}/j", "Créer une DA", "achats")
     except Exception as e:
-        logger.error(f"alerts/stock: {e}")
+        logger.error(f"alerts/stock: {e}", exc_info=True)
 
     # 2. OFs en retard
     try:
@@ -1357,7 +1376,7 @@ def analytics_alerts(db=Depends(get_db)):
                  f"Client: {r.get('client_nom') or 'Interne'} · Priorité: {r.get('priorite','NORMAL')}",
                  "Voir les OFs", "production")
     except Exception as e:
-        logger.error(f"alerts/retards: {e}")
+        logger.error(f"alerts/retards: {e}", exc_info=True)
 
     # 3. NCs critiques/majeures ouvertes hors SLA
     try:
@@ -1379,7 +1398,7 @@ def analytics_alerts(db=Depends(get_db)):
                  f"{nc.get('type_defaut') or 'Sans type'} · Ouverte depuis {age}j (SLA: {sla}j)",
                  "Voir qualité", "analytics-qualite")
     except Exception as e:
-        logger.error(f"alerts/nc: {e}")
+        logger.error(f"alerts/nc: {e}", exc_info=True)
 
     # 4. BCs en retard de livraison
     try:
@@ -1399,7 +1418,7 @@ def analytics_alerts(db=Depends(get_db)):
                  f"Fournisseur: {bc.get('fournisseur') or '—'}",
                  "Voir achats", "achats")
     except Exception as e:
-        logger.error(f"alerts/bcs: {e}")
+        logger.error(f"alerts/bcs: {e}", exc_info=True)
 
     # 5. Taux conformité ce mois vs mois dernier (chute > 5 pts)
     try:
@@ -1420,7 +1439,7 @@ def analytics_alerts(db=Depends(get_db)):
                      f"Chute de {round(prev - cur, 1)} points ce mois",
                      "Voir qualité", "analytics-qualite")
     except Exception as e:
-        logger.error(f"alerts/qc_mom: {e}")
+        logger.error(f"alerts/qc_mom: {e}", exc_info=True)
 
     # 6. Fournisseurs avec taux livraison < 60% (≥3 commandes sur 90j)
     try:
@@ -1444,7 +1463,7 @@ def analytics_alerts(db=Depends(get_db)):
                  f"Taux livraison: {s.get('taux')}% sur {s.get('nb_bc')} commandes (90j)",
                  "Voir scorecard", "analytics-fournisseurs")
     except Exception as e:
-        logger.error(f"alerts/suppliers: {e}")
+        logger.error(f"alerts/suppliers: {e}", exc_info=True)
 
     order = {"CRITIQUE": 0, "ATTENTION": 1, "INFO": 2}
     alerts.sort(key=lambda x: order.get(x.get("level", "INFO"), 3))
@@ -1476,7 +1495,7 @@ def analytics_alerts(db=Depends(get_db)):
         """)
         stock_predictions = [dict(r) for r in (preds or [])]
     except Exception as e:
-        logger.error(f"alerts/predictions: {e}")
+        logger.error(f"alerts/predictions: {e}", exc_info=True)
 
     return serialize({
         "alerts": alerts,
@@ -1522,6 +1541,7 @@ def analytics_mom(db=Depends(get_db)):
             "completes_cur": int(r.get("cc") or 0),
         }
     except Exception:
+        logger.error("analytics_mom: SQL block failed, returning empty result", exc_info=True)
         result["production"] = {}
 
     try:
@@ -1540,6 +1560,7 @@ def analytics_mom(db=Depends(get_db)):
             "dep_cur": round(float(r.get("dep_c") or 0), 2),
         }
     except Exception:
+        logger.error("analytics_mom: SQL block failed, returning empty result", exc_info=True)
         result["achats"] = {}
 
     try:
@@ -1562,13 +1583,14 @@ def analytics_mom(db=Depends(get_db)):
             "taux_cur": tc,
         }
     except Exception:
+        logger.error("analytics_mom: SQL block failed, returning empty result", exc_info=True)
         result["qualite"] = {}
 
     try:
         r = q(db, """
             SELECT
-                SUM(CASE WHEN DATE_TRUNC('month',op.updated_at)=DATE_TRUNC('month',NOW()) AND op.statut='COMPLETED' THEN 1 ELSE 0 END) oc,
-                SUM(CASE WHEN DATE_TRUNC('month',op.updated_at)=DATE_TRUNC('month',NOW())-INTERVAL'1 month' AND op.statut='COMPLETED' THEN 1 ELSE 0 END) op2
+                SUM(CASE WHEN DATE_TRUNC('month',COALESCE(op.fin, op.debut))=DATE_TRUNC('month',NOW()) AND op.statut='COMPLETED' THEN 1 ELSE 0 END) oc,
+                SUM(CASE WHEN DATE_TRUNC('month',COALESCE(op.fin, op.debut))=DATE_TRUNC('month',NOW())-INTERVAL'1 month' AND op.statut='COMPLETED' THEN 1 ELSE 0 END) op2
             FROM of_operations op
         """, fetch_one=True) or {}
         result["operateurs"] = {
@@ -1576,6 +1598,7 @@ def analytics_mom(db=Depends(get_db)):
             "ops_cur": int(r.get("oc") or 0),
         }
     except Exception:
+        logger.error("analytics_mom: SQL block failed, returning empty result", exc_info=True)
         result["operateurs"] = {}
 
     return result

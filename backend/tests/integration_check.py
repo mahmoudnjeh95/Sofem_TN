@@ -5,6 +5,7 @@ deletes it afterwards.  Run:   python backend/tests/integration_check.py
 Requires:  pip install pgserver
 """
 import glob
+import logging
 import os
 import shutil
 import sys
@@ -15,6 +16,26 @@ for _s in (sys.stdout, sys.stderr):
         _s.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+
+class _ServerErrors(logging.Handler):
+    """Collects ERROR records from every logger for the whole run (checked at the end)."""
+
+    def __init__(self):
+        super().__init__(level=logging.ERROR)
+        self.messages = []
+
+    def emit(self, record):
+        try:
+            msg = record.getMessage()
+        except Exception:
+            msg = str(record.msg)
+        if "forced failure (integration check)" in msg:
+            return
+        self.messages.append(f"{record.name}: {msg}")
+
+
+SERVER_ERRORS = _ServerErrors()
+logging.getLogger().addHandler(SERVER_ERRORS)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BACKEND = os.path.join(ROOT, "backend")
@@ -267,6 +288,43 @@ def run_checks():
               db_one("select count(*) from fournisseurs where id=%s", (fid,)) == 0
               and db_one("select count(*) from bons_commande where id=%s and fournisseur_id is null", (bc_id,)) == 1)
 
+        print("== analytics sweep (no assertions: the server-log guard fails on any SQL error)")
+        sweep = {}
+        for path, params in [
+            ("/api/analytics/production", None),
+            ("/api/analytics/price-history", {"produit_nom": "Pièce X"}),
+            ("/api/analytics/achats", None),
+            ("/api/analytics/inventory", {"period": "week"}),
+            ("/api/analytics/inventory", {"period": "month"}),
+            ("/api/analytics/inventory", {"period": "year"}),
+            ("/api/analytics/operateurs", None),
+            ("/api/analytics/business", None),
+            ("/api/analytics/qualite", None),
+            ("/api/analytics/materiaux", None),
+            (f"/api/analytics/materiaux/{mat_id}", None),
+            ("/api/analytics/fournisseurs", None),
+            ("/api/analytics/cashflow", None),
+            ("/api/analytics/oee", None),
+            ("/api/analytics/fournisseurs/F Test/bcs", None),
+            (f"/api/analytics/traceabilite/OF/{of_id}", None),
+            (f"/api/analytics/traceabilite/BC/{bc_id}", None),
+            (f"/api/analytics/traceabilite/BR/{br_id}", None),
+            ("/api/analytics/alerts", None),
+            ("/api/analytics/mom", None),
+            ("/api/dashboard", None),
+            ("/api/settings/info", None),
+        ]:
+            sweep[path] = c.get(path, headers=H, params=params).status_code
+        print("   statuses:", sweep)
+
+
+def server_log_guard():
+    print("== server logs")
+    bad = SERVER_ERRORS.messages
+    check("no unexpected SQL errors in server logs", not bad, f"{len(bad)} ERROR record(s) logged")
+    for msg in bad:
+        print("   offending:", msg)
+
 
 def ui_smoke():
     """Real browser + real backend + the data the API checks just created (no mocks).
@@ -356,6 +414,7 @@ try:
     apply_sql_files()
     run_checks()
     ui_smoke()
+    server_log_guard()
 finally:
     srv.cleanup()
     shutil.rmtree(tmp, ignore_errors=True)
