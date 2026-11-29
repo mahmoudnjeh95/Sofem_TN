@@ -1,9 +1,11 @@
 """SOFEM MES v10.0 — Settings"""
 
-from fastapi import APIRouter, Depends
+import re
+
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional, Dict, Any
 from pydantic import BaseModel
-from database import get_db, q, exe, serialize, atomic
+from database import get_db, q, exe, serialize, atomic, log_activity
 from auth import require_any_role, require_admin
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -15,6 +17,17 @@ class SettingUpdate(BaseModel):
 
 class SettingsBulkUpdate(BaseModel):
     settings: Dict[str, Any]
+
+
+_KEY_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,100}$")
+_MAX_BULK_KEYS = 200
+_MAX_VALUE_LEN = 5000
+_SECRET_RE = re.compile(r"pass|secret|token|key|pwd", re.I)
+
+
+def _mask(key, value):
+    """Never write secrets (SMTP password, API keys...) into the audit trail."""
+    return "***" if value not in (None, "") and _SECRET_RE.search(key) else value
 
 
 def get_all_settings(db) -> dict:
@@ -114,15 +127,37 @@ def get_flat_settings(db=Depends(get_db)):
 
 @router.put("/bulk", dependencies=[Depends(require_admin)])
 @atomic
-def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db)):
-    """Update multiple settings at once."""
+def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db), user=Depends(require_admin)):
+    """Update multiple settings at once (validated, and audited)."""
+    if not data.settings:
+        raise HTTPException(400, "Aucun paramètre")
+    if len(data.settings) > _MAX_BULK_KEYS:
+        raise HTTPException(400, f"Trop de paramètres (max {_MAX_BULK_KEYS})")
+    bad = [k for k in data.settings if not isinstance(k, str) or not _KEY_RE.match(k)]
+    if bad:
+        raise HTTPException(400, f"Clé(s) de paramètre invalide(s): {', '.join(map(str, bad[:5]))}")
+    too_long = [k for k, v in data.settings.items() if len(str(v)) > _MAX_VALUE_LEN]
+    if too_long:
+        raise HTTPException(400, f"Valeur trop longue pour: {', '.join(too_long[:5])}")
+
+    old = {r["cle"]: r["valeur"] for r in (q(db, "SELECT cle, valeur FROM settings WHERE cle = ANY(%s)",
+                                               (list(data.settings.keys()),)) or [])}
+    new = {}
     for cle, valeur in data.settings.items():
         str_val = str(valeur).lower() if isinstance(valeur, bool) else str(valeur)
+        new[cle] = str_val
         exe(db, """
             INSERT INTO settings (cle, valeur)
             VALUES (%s, %s)
             ON CONFLICT (cle) DO UPDATE SET valeur = %s, updated_at = CURRENT_TIMESTAMP
         """, (cle, str_val, str_val))
+
+    changed = [k for k in new if old.get(k) != new[k]]
+    log_activity(db, action="UPDATE", entity_type="SETTINGS", entity_numero="settings",
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(),
+                 old_value={k: _mask(k, old.get(k)) for k in changed},
+                 new_value={k: _mask(k, new[k]) for k in changed},
+                 changes_summary=f"{len(changed)} paramètre(s) modifié(s): {', '.join(changed[:8])}"[:500])
     return {"message": f"{len(data.settings)} paramètre(s) mis à jour"}
 
 

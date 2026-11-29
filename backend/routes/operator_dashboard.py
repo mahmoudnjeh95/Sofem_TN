@@ -76,7 +76,13 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
         """, (opId,))
 
         for task in overdue_tasks or []:
-            hours_overdue = (now - task['date_echeance'].replace(tzinfo=None).replace(time=datetime.min.time())).total_seconds() / 3600 if task['date_echeance'] else 0
+            due = task['date_echeance']
+            if due is None:
+                hours_overdue = 0
+            else:
+                # date_echeance is a DATE (or a timestamp): compare from the start of that day
+                due_dt = due if isinstance(due, datetime) else datetime.combine(due, datetime.min.time())
+                hours_overdue = (now - due_dt.replace(tzinfo=None)).total_seconds() / 3600
             alerts.append({
                 'type': 'SCHEDULE_OVERDUE',
                 'severity': 'CRITICAL' if hours_overdue > 2 else 'WARNING',
@@ -106,7 +112,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
         # This requires a quality/defects table if it exists
         
     except Exception as e:
-        logger.warning(f"Error fetching alerts for operator {opId}: {e}")
+        logger.error(f"Error fetching alerts for operator {opId}: {e}", exc_info=True)
 
     return {
         'alerts': sorted(alerts, key=lambda x: {'CRITICAL': 0, 'WARNING': 1, 'INFO': 2}.get(x.get('severity', 'INFO')), reverse=True)[:10],

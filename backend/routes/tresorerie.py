@@ -680,11 +680,13 @@ def dashboard(db=Depends(get_db)):
 def list_batches(db=Depends(get_db), statut: str = None):
     """List submission batches, optionally filtered by statut"""
     query = "SELECT * FROM batch_soumissions"
+    params = None
     if statut:
-        query += f" WHERE statut = '{statut}'"
+        query += " WHERE statut = %s"          # parameterised: never interpolate request input into SQL
+        params = (statut,)
     query += " ORDER BY date_soumis DESC"
-    
-    batches = serialize(q(db, query))
+
+    batches = serialize(q(db, query, params))
     if batches is None:
         return []
     elif isinstance(batches, dict):

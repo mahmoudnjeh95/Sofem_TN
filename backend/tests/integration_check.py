@@ -526,6 +526,65 @@ def run_checks():
         check("OF document: text/html is rejected", r.status_code == 400, f"{r.status_code}")
 
 
+        print("== reported items: audit-log page, operator alerts, SQL filter, admin lock-out, settings")
+        # 1) the Activity page reads audit_log (the table log_activity writes)
+        r = c.get("/api/auth/activity-logs?hours=24", headers=H)
+        j = r.json() if r.status_code == 200 else {}
+        check("activity-logs returns the real audit rows (action / created_at present)",
+              r.status_code == 200 and j.get("total", 0) > 0 and bool(j.get("rows"))
+              and "action" in j["rows"][0] and "created_at" in j["rows"][0], f"{r.status_code} {str(j)[:120]}")
+        r = c.get("/api/auth/activity-logs?hours=24&action=CREATE", headers=H)
+        check("activity-logs filters by action", r.status_code == 200 and all(x.get("action") == "CREATE" for x in r.json().get("rows", [])))
+        r = c.get("/api/auth/activity-logs/stats?hours=24", headers=H)
+        check("activity-logs stats are not empty", r.status_code == 200 and len(r.json().get("by_action_type", [])) > 0, r.text[:100])
+        r = c.get("/api/auth/users", headers=H)
+        check("users list (last_login from audit_log) works", r.status_code == 200 and len(r.json()) >= 1, f"{r.status_code}")
+
+        # 2) operator alerts: an overdue OF must produce a SCHEDULE_OVERDUE alert (date.replace(time=...) used to raise)
+        _op = db_one("select max(id) from operateurs")
+        _ofo = db_one("select max(id) from ordres_fabrication")
+        _c3 = psycopg2.connect(uri)
+        _c3.autocommit = True
+        _c3.cursor().execute("update ordres_fabrication set operateur_id=%s, statut='IN_PROGRESS', date_echeance='2020-01-01' where id=%s", (_op, _ofo))
+        _c3.close()
+        r = c.get(f"/api/dashboard/operator/{_op}/alerts", headers=H)
+        kinds = [a.get("type") for a in r.json().get("alerts", [])] if r.status_code == 200 else []
+        check("operator alerts include the overdue task (no swallowed exception)", "SCHEDULE_OVERDUE" in kinds, f"{r.status_code} {kinds}")
+
+        # 3) the batches filter is parameterised
+        r = c.get("/api/tresorerie/batches", params={"statut": "x' OR '1'='1"}, headers=H)
+        check("batches filter: an injection string is treated as a plain value", r.status_code == 200 and r.json() == [], f"{r.status_code} {r.text[:100]}")
+        r = c.get("/api/tresorerie/batches", params={"statut": "'"}, headers=H)
+        check("batches filter: a lone quote no longer breaks the SQL", r.status_code == 200, f"{r.status_code}")
+
+        # 4) an admin cannot lock the system out through PUT /api/auth/users/{id}
+        r = c.put(f"/api/auth/users/{admin_id}", headers=H, json={"actif": False})
+        check("an admin cannot deactivate their own account", r.status_code == 400
+              and db_one("select actif from users where id=%s", (admin_id,)) is True, f"{r.status_code} {r.text[:100]}")
+        if db_one("select count(*) from users where role='ADMIN' and actif") == 1:
+            r = c.put(f"/api/auth/users/{admin_id}", headers=H, json={"role": "OPERATOR"})
+            check("the last active admin cannot be demoted", r.status_code == 400
+                  and db_one("select role from users where id=%s", (admin_id,)) == "ADMIN", f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/auth/users", headers=H, json={"nom": "Second", "prenom": "Admin", "role": "ADMIN", "pin": "7391", "username": "admin2"})
+        a2 = db_one("select id from users where username='admin2'")
+        check("a second admin can be created", r.status_code in (200, 201) and a2 is not None, f"{r.status_code} {r.text[:100]}")
+        if a2:
+            r = c.put(f"/api/auth/users/{a2}", headers=H, json={"actif": False})
+            check("with another active admin left, an admin can be deactivated", r.status_code == 200
+                  and db_one("select actif from users where id=%s", (a2,)) is False, f"{r.status_code} {r.text[:100]}")
+
+        # 5) settings bulk: key validation + audit entry (secrets masked)
+        r = c.put("/api/settings/bulk", headers=H, json={"settings": {"bad key; drop table": "x"}})
+        check("settings bulk rejects an invalid key", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.put("/api/settings/bulk", headers=H, json={"settings": {"x" * 100: "v" * 6000}})
+        check("settings bulk rejects an oversized value", r.status_code == 400, f"{r.status_code}")
+        r = c.put("/api/settings/bulk", headers=H, json={"settings": {"currency": "EUR", "smtp_password": "topsecret123"}})
+        check("settings bulk accepts valid keys", r.status_code == 200, f"{r.status_code} {r.text[:100]}")
+        _row = db_one("select new_value::text from audit_log where entity_type='SETTINGS' order by id desc limit 1")
+        check("settings bulk is audited and the password is masked in the audit trail",
+              _row is not None and "EUR" in _row and "topsecret123" not in _row and "***" in _row, str(_row)[:140])
+
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages

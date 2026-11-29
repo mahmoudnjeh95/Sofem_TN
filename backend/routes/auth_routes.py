@@ -309,16 +309,16 @@ def list_roles():
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 def list_users(db=Depends(get_db)):
-    # Guard against databases that haven't run the activity_log migration yet
-    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    # Guard against databases that haven't run the audit migration yet
+    tbl = q(db, "SELECT to_regclass('audit_log') AS t", fetch_one=True)
     has_log = tbl and tbl.get("t") is not None
     if has_log:
         sql = """
             SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
                    u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
-                   (SELECT a.created_at FROM activity_log a
-                    WHERE a.user_id = u.id AND a.action = 'LOGIN'
-                    ORDER BY a.created_at DESC LIMIT 1) AS last_login
+                   (SELECT a.timestamp_utc FROM audit_log a
+                    WHERE a.user_id = u.id AND a.action_type = 'LOGIN'
+                    ORDER BY a.timestamp_utc DESC LIMIT 1) AS last_login
             FROM users u ORDER BY u.role, u.nom
         """
     else:
@@ -378,7 +378,18 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
     old_user = q(db, "SELECT nom, prenom, role, pin_hash, actif, operateur_id, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
     if not old_user:
         raise HTTPException(404, "Utilisateur non trouvé")
-    
+
+    # Lock-out protection (DELETE already had it; PUT did not)
+    _self = str(user.get("id")) == str(uid)
+    _deactivating = data.actif is False
+    _demoting = data.role is not None and data.role != "ADMIN"
+    if _self and _deactivating:
+        raise HTTPException(400, "Vous ne pouvez pas désactiver votre propre compte")
+    if (_deactivating or _demoting) and old_user.get("role") == "ADMIN" and old_user.get("actif") is not False:
+        _others = q(db, "SELECT COUNT(*) AS n FROM users WHERE role='ADMIN' AND actif=TRUE AND id<>%s", (uid,), fetch_one=True)
+        if not _others or int(_others["n"]) == 0:
+            raise HTTPException(400, "Impossible: c'est le dernier administrateur actif")
+
     fields, params = [], []
     if data.nom    is not None: fields.append("nom=%s");      params.append(data.nom)
     if data.prenom is not None: fields.append("prenom=%s");   params.append(data.prenom)
@@ -489,8 +500,8 @@ def list_activity_logs(
     """
     limit = min(limit, 500)  # Cap at 500
 
-    # Return empty result if activity_log table doesn't exist yet
-    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    # Return empty result if the audit_log table doesn't exist yet
+    tbl = q(db, "SELECT to_regclass('audit_log') AS t", fetch_one=True)
     if not tbl or tbl.get("t") is None:
         return {"total": 0, "offset": offset, "limit": limit, "rows": [], "has_more": False}
 
@@ -499,7 +510,7 @@ def list_activity_logs(
     params = []
 
     # Time filter
-    where_clauses.append("a.created_at > NOW() - INTERVAL '%s hours'")
+    where_clauses.append("a.timestamp_utc > NOW() - INTERVAL '%s hours'")
     params.append(hours)
 
     if entity_type:
@@ -507,7 +518,7 @@ def list_activity_logs(
         params.append(entity_type)
 
     if action:
-        where_clauses.append("a.action = %s")
+        where_clauses.append("a.action_type = %s")
         params.append(action)
 
     if user_id:
@@ -517,20 +528,20 @@ def list_activity_logs(
     where_clause = " AND ".join(where_clauses)
 
     # Get total count
-    count_query = f"SELECT COUNT(*) as cnt FROM activity_log a WHERE {where_clause}"
+    count_query = f"SELECT COUNT(*) as cnt FROM audit_log a WHERE {where_clause}"
     total = q(db, count_query, params, fetch_one=True)["cnt"]
 
     # Get paginated results
     rows = q(db, f"""
         SELECT
-            a.id, a.action, a.entity_type, a.entity_id, a.document_numero,
+            a.id, a.action_type AS action, a.entity_type, a.entity_id, a.entity_numero AS document_numero,
             a.user_id, a.user_nom, a.old_value, a.new_value, a.changes_summary,
-            a.created_at,
+            a.timestamp_utc AS created_at,
             u.nom as user_nom_db, u.prenom as user_prenom_db
-        FROM activity_log a
+        FROM audit_log a
         LEFT JOIN users u ON u.id = a.user_id
         WHERE {where_clause}
-        ORDER BY a.created_at DESC
+        ORDER BY a.timestamp_utc DESC
         LIMIT %s OFFSET %s
     """, params + [limit, offset])
 
@@ -546,25 +557,25 @@ def list_activity_logs(
 @router.get("/activity-logs/stats", dependencies=[Depends(require_admin)])
 def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
     """Get activity statistics for the last N hours"""
-    tbl = q(db, "SELECT to_regclass('activity_log') AS t", fetch_one=True)
+    tbl = q(db, "SELECT to_regclass('audit_log') AS t", fetch_one=True)
     if not tbl or tbl.get("t") is None:
         return {"by_action_type": [], "top_active_users": []}
 
     stats = q(db, """
         SELECT
-            action, entity_type,
+            action_type AS action, entity_type,
             COUNT(*) as count
-        FROM activity_log
-        WHERE created_at > NOW() - INTERVAL '%s hours'
-        GROUP BY action, entity_type
-        ORDER BY action, entity_type
+        FROM audit_log
+        WHERE timestamp_utc > NOW() - INTERVAL '%s hours'
+        GROUP BY action_type, entity_type
+        ORDER BY action_type, entity_type
     """ % hours)
 
     top_users = q(db, """
         SELECT
             user_nom, COUNT(*) as activity_count
-        FROM activity_log
-        WHERE created_at > NOW() - INTERVAL '%s hours' AND user_id IS NOT NULL
+        FROM audit_log
+        WHERE timestamp_utc > NOW() - INTERVAL '%s hours' AND user_id IS NOT NULL
         GROUP BY user_nom
         ORDER BY activity_count DESC
         LIMIT 10
