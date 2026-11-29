@@ -39,7 +39,9 @@ router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
 
 
 def _migrate_bc(db):
-    exe(db, "ALTER TABLE bons_commande ADD COLUMN IF NOT EXISTS date_livraison_prevue DATE")
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
+
 
 @router.get("", dependencies=[Depends(require_any_role)])
 def list_bc(db=Depends(get_db)):

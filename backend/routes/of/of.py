@@ -1451,18 +1451,9 @@ class OFDocCreate(BaseModel):
     file_data:    str  # base64-encoded
 
 def _migrate_of_docs(db):
-    exe(db, """
-        CREATE TABLE IF NOT EXISTS of_documents (
-            id           SERIAL PRIMARY KEY,
-            of_id        INTEGER NOT NULL REFERENCES ordres_fabrication(id) ON DELETE CASCADE,
-            filename     TEXT    NOT NULL,
-            content_type TEXT    NOT NULL DEFAULT 'application/octet-stream',
-            file_data    TEXT    NOT NULL,
-            file_size    INTEGER DEFAULT 0,
-            uploaded_by  TEXT,
-            uploaded_at  TIMESTAMP DEFAULT NOW()
-        )
-    """)
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
+
 
 @router.get("/{of_id}/documents",
             dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])

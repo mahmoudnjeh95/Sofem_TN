@@ -10,27 +10,10 @@ from models import PlanningCreate, PlanningUpdate
 
 router = APIRouter(prefix="/api/planning", tags=["planning"])
 
-_MIGRATED = False
 
 def _run_migrations(conn):
-    global _MIGRATED
-    if _MIGRATED:
-        return
-    migrations = [
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS type VARCHAR(20) DEFAULT 'PRODUCTION'",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS titre VARCHAR(255)",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS priorite VARCHAR(10) DEFAULT 'NORMALE'",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS progression INT DEFAULT 0",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS maintenance_id INT",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS bl_id INT",
-        "ALTER TABLE planning_production ADD COLUMN IF NOT EXISTS bc_id INT",
-    ]
-    for sql in migrations:
-        try:
-            exe(conn, sql)
-        except Exception:
-            pass
-    _MIGRATED = True
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 _DEPS = [Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))]

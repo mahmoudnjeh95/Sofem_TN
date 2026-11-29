@@ -32,3 +32,9 @@ Open http://localhost:8000/admin
   - Inside an inline handler string, e.g. `onclick="open('${escapeJs(x.nom)}')"`: use `escapeJs` (JS-escape, then HTML-escape). `escapeHtml` alone is not enough there: the browser HTML-decodes the attribute before the JS runs.
   - JSON in an attribute: `data-x='${escapeHtml(JSON.stringify(obj))}'`.
 - Inserting rows (backend): `exe()` returns the **affected-row count**, not the new id. Use `exe_id(db, "INSERT ...")` (or `q(... RETURNING id, fetch_one=True)`) when you need the id.
+- **Schema changes (migrations)**: the schema lives only in `backend/migrations/`. To change it:
+  1. Add `backend/migrations/NNNN_short_name.sql`, where `NNNN` is the next number and the name is lowercase snake_case. Never edit a file that has already been applied; add a new one.
+  2. Make it idempotent, because production already has most objects: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `DROP ... IF EXISTS` before re-adding a constraint, or a guarded `DO $$ ... $$` block (for example, check `pg_constraint` first).
+  3. Do not add `BEGIN`/`COMMIT` (each file already runs in one transaction) or `CREATE INDEX CONCURRENTLY`.
+  4. Run `python backend/migrate.py` (it uses `DATABASE_URL`); `--status` lists applied and pending files. The app also applies pending files at startup.
+  5. Do not add DDL to route handlers or to `sql/`. Then run `python backend/tests/integration_check.py`, which builds the schema from an empty database and replays every file.

@@ -37,19 +37,8 @@ def _next_code(db) -> str:
 
 
 def _migrate(db):
-    exe(db, "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS mode_reglement VARCHAR(50)")
-    exe(db, "ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS parametres_custom JSONB DEFAULT '{}'")
-    exe(db, """
-        CREATE TABLE IF NOT EXISTS fournisseur_files (
-            id               SERIAL PRIMARY KEY,
-            fournisseur_id   INTEGER NOT NULL REFERENCES fournisseurs(id) ON DELETE CASCADE,
-            filename         TEXT    NOT NULL,
-            content_type     TEXT    NOT NULL DEFAULT 'application/octet-stream',
-            file_data        TEXT    NOT NULL,
-            file_size        INTEGER DEFAULT 0,
-            uploaded_at      TIMESTAMP DEFAULT NOW()
-        )
-    """)
+    """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
+    return None
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])

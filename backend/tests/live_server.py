@@ -16,7 +16,6 @@ The backend runs its normal startup migrations on that database, and a test admi
 it refuses to start without LIVE_CONFIRM_COPY=1, and LIVE_REFUSE_HOST (comma-separated host fragments,
 e.g. the production endpoint name) blocks known production hosts.
 """
-import glob
 import os
 import sys
 import tempfile
@@ -59,27 +58,15 @@ os.environ.setdefault("SECRET_KEY", "live-test-secret")
 os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1"
 
 
-def apply_sql_files():
-    """Same best-effort schema load as integration_check.py: full dump first, then PG-compatible migrations."""
-    first = ["DEPLOY_POSTGRESQL14_COMPLETE_WITH_DATA.sql"]
-    others = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "sql", "*.sql")))
-    skip = ("CLEANUP", "IMPORT_", "TEST_", "FIX_", "DEPLOY_", "UPDATE_",
-            "schema.sql", "schema_v2", "schema_v3", "schema_v4", "schema_v6", "schema_v7", "schema_v8",
-            "schema_v9_of_completed_snapshot.sql", "schema_postgresql14_base")
-    for f in first + [o for o in others if o not in first and not o.startswith(skip) and o not in skip]:
-        conn = psycopg2.connect(uri)
-        conn.autocommit = True
-        try:
-            conn.cursor().execute(open(os.path.join(ROOT, "sql", f), encoding="utf-8").read())
-            print("  applied", f, flush=True)
-        except Exception as e:
-            print("  skipped", f, "->", str(e).splitlines()[0][:90], flush=True)
-        finally:
-            conn.close()
+def apply_migrations():
+    """Build the schema from an empty embedded database with the migration runner (backend/migrate.py)."""
+    import migrate
+    applied = migrate.run_migrations(uri)
+    print("  migrations applied:", ", ".join(applied) or "(none)", flush=True)
 
 
 if not EXTERNAL:
-    apply_sql_files()
+    apply_migrations()
 
 import auth  # noqa: E402
 

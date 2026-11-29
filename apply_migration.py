@@ -22,7 +22,7 @@ def apply_migration():
         return False
 
     # Read migration file
-    migration_path = Path(__file__).parent / "sql" / "ADD_MAINTENANCE_COST_COLUMNS.sql"
+    migration_path = Path(__file__).parent / "sql" / "legacy" / "ADD_MAINTENANCE_COST_COLUMNS.sql"
     if not migration_path.exists():
         print(f"❌ Migration file not found: {migration_path}")
         return False

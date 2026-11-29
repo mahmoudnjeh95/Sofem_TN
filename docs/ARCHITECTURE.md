@@ -22,7 +22,7 @@ flowchart LR
 | Piece | Tech | Where |
 |---|---|---|
 | API | Python 3.11, FastAPI 0.110, uvicorn, Pydantic 2 | `backend/` |
-| Database | PostgreSQL 14 on Neon, psycopg2 `SimpleConnectionPool(1..20)` | `backend/database_postgres.py`, `sql/` |
+| Database | PostgreSQL 14 on Neon, psycopg2 `SimpleConnectionPool(1..20)` | `backend/database_postgres.py`, `backend/migrations/` (schema), `backend/migrate.py` (runner) |
 | Legacy admin UI | vanilla JS, about 55 global scripts, one 4,100-line `index.html` | `frontend/admin/` (served at `/admin`) |
 | Operator UI | single static page | `frontend/operator/` (`/operator`) |
 | New admin UI | React 19, Vite 8, TypeScript, Tailwind 4, TanStack Query, React Router 7, i18next, zod | `frontend-v2/` (built to `frontend/app`, served at `/app`) |
@@ -86,7 +86,7 @@ sequenceDiagram
 - Multi-step writes use `@atomic` or `with transaction(db):`. Inside a transaction every statement runs in a savepoint: a statement error rolls back only that statement unless it propagates, in which case everything rolls back.
 - Document numbers (`PREFIX-YYYY-NNN`) come from `temp_numero()`: a transaction-scoped advisory lock keyed on a stable server-side hash, then the max over every numbered table plus one.
 - Audit: `log_activity()` writes `audit_log` (who, when, what, old/new, reason) for ISO 9001 traceability. Soft-delete and cancellation cascades are explicit (`cancel_document`, `_cancel_of_cascade`).
-- **Schema management** is the weakest part: about 63 SQL files (some MySQL-era), idempotent `ALTER TABLE` migrations run on every startup from `main.py`, and lazy `_migrate()` helpers inside routes. There is no single source of truth yet (Alembic is the recommended fix).
+- **Schema management**: the schema is defined only by `backend/migrations/NNNN_*.sql` (plain, idempotent PostgreSQL). `backend/migrate.py` applies the pending files in order, each in its own transaction, under a `pg_advisory_lock`, and records them in `schema_migrations`. The app calls it once at startup (`main.py::_apply_schema_migrations`). `0001_baseline.sql` is the schema as it existed before this change (DDL only); `0002` and `0003` hold the DDL that used to run on every startup or lazily inside routes. The route `_migrate()` / `_ensure_table()` helpers are now no-ops. `sql/` is historical: the old scripts live in `sql/legacy/`.
 
 ### 2.5 Core business flows
 ```mermaid
@@ -140,7 +140,7 @@ Principles: semantic colour tokens with tuned dark and light themes, one searcha
 | CI | all of the above on every push (`.github/workflows/ci.yml`) | GitHub Actions |
 
 ## 6. Known gaps and risks
-1. **Schema**: no single source of truth; startup DDL on every deploy. Recommend Alembic.
+1. **Schema**: one source of truth now (`backend/migrations`, applied by `backend/migrate.py`, tracked in `schema_migrations`). Still open: migrations are hand-written SQL with no down-migrations, and `0001_baseline.sql` was assembled from the old scripts, so it has not been diffed against the live Neon schema. Before relying on it, compare `pg_dump --schema-only` of Neon with a database built from the migrations. Alembic would add autogeneration, but is not needed for now.
 2. **Silent SQL failures**: a few analytics queries use columns missing from the repo SQL (`nc.created_at`, `p.actif`, `oo.updated_at`, `op.updated_at`) and return empty results instead of failing. Verify against Neon.
 3. **Auth**: PIN-only login (4 digits) relies on rate limiting; JWT lives in `localStorage` (cookie plus CSP would be stronger); no refresh or revocation.
 4. **RBAC**: three overlapping role models.
