@@ -119,6 +119,15 @@ test('deactivating asks for an in-page confirmation (no window.confirm)', async 
   expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toEqual({ actif: false })
   expect(confirmSpy).not.toHaveBeenCalled()
 })
+test('deactivating the last active admin shows the server refusal and keeps the drawer open', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'PUT /api/auth/users/1': () => fail(400, 'Impossible de désactiver le dernier administrateur actif') })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Ben Ali'))
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver le compte' }))
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation' }))
+  expect(await dlg().findByRole('alert')).toHaveTextContent('Impossible de désactiver le dernier administrateur actif')
+})
 
 test('deleting needs a confirmation and shows the server refusal (own account)', async () => {
   const u = userEvent.setup()
