@@ -5,7 +5,7 @@ Updates of_invoice_snapshot with actual costs when OF transitions to COMPLETED
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from datetime import datetime
-from database import get_db, q, exe, serialize, log_activity, temp_numero, finalize_number
+from database import get_db, q, exe, serialize, log_activity, temp_numero, finalize_number, atomic
 from auth import require_manager_or_admin, get_current_user
 from routes.of.of_completed import (
     get_of_completed,
@@ -61,6 +61,7 @@ def _get_snapshot_statistics(db, of_id):
 
 
 @router.post("/{of_id}/complete")
+@atomic
 def complete_of(
     of_id: int,
     user=Depends(require_manager_or_admin),

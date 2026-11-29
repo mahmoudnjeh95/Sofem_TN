@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends
 from typing import List
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, atomic
 from auth import require_any_role, require_manager_or_admin
 from models import BOMLine
 
@@ -33,6 +33,7 @@ def add_line(pid: int, data: BOMLine, db=Depends(get_db)):
 
 
 @router.put("", dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def replace_bom(pid: int, lines: List[BOMLine], db=Depends(get_db)):
     exe(db, "DELETE FROM bom WHERE produit_id=%s", (pid,))
     for l in lines:

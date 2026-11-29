@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from typing import List
-from database import get_db, q, exe, serialize
+from database import get_db, q, exe, serialize, atomic
 from auth import require_any_role, require_manager_or_admin
 from models import BOMOverride
 
@@ -20,6 +20,7 @@ def get_of_bom(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 
 
 @router.put("")
+@atomic
 def replace_of_bom(of_id: int, lines: List[BOMOverride],
                    user=Depends(require_manager_or_admin), db=Depends(get_db)):
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))

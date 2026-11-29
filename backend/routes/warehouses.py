@@ -34,6 +34,7 @@ def list_warehouses(db=Depends(get_db)):
 
 
 @router.post("", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@atomic
 def create_warehouse(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     code = (data.get("code") or "").strip().upper()
     nom = (data.get("nom") or "").strip()

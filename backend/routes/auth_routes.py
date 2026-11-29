@@ -9,7 +9,7 @@ import secrets
 import psycopg2
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import (
     create_token, create_mfa_challenge_token, require_admin, get_current_user,
     RBAC_ROLES,
@@ -372,6 +372,7 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
 
 @router.put("/users/{uid}", dependencies=[Depends(require_admin)])
 @log_with_data(action="UPDATE", entity_type="USER", entity_id_param="uid")
+@atomic
 def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     # Get old values for logging
     old_user = q(db, "SELECT nom, prenom, role, pin_hash, actif, operateur_id, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
@@ -415,6 +416,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
 
 
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])
+@atomic
 def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     old_user = q(db, "SELECT nom, prenom, role FROM users WHERE id=%s", (uid,), fetch_one=True)
     if not old_user:
@@ -435,8 +437,9 @@ def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), reque
         exe(db, "DELETE FROM users WHERE id=%s", (uid,))
         hard_deleted = True
     except psycopg2.errors.ForeignKeyViolation:
-        # User is referenced by other records — soft delete instead
-        db.rollback()
+        # User is referenced by other records — soft delete instead.
+        # (exe() undoes only its own failed statement, so no db.rollback() here:
+        # that would also discard the rest of this @atomic transaction.)
         exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
 
     try:

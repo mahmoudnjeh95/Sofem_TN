@@ -21,7 +21,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from database import get_db, q, exe, serialize, temp_numero, log_activity
+from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic
 from auth import require_roles_decorator, get_current_user, get_pdf_user
 from routes.settings import get_all_settings
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
@@ -421,6 +421,7 @@ def get_devis(devis_id: int, db=Depends(get_db)):
 
 
 @router.post("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+@atomic
 def create_devis(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     lignes, total_ht = _clean_lignes(data.get("lignes"))
     if not lignes:
@@ -506,6 +507,7 @@ def delete_devis(devis_id: int, request: Request, user=Depends(get_current_user)
 
 
 @router.post("/{devis_id}/convert", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+@atomic
 def convert_devis(devis_id: int, request: Request, data: dict = None,
                   user=Depends(get_current_user), db=Depends(get_db)):
     """Convert an accepted quotation into a sales order, copying its lines."""

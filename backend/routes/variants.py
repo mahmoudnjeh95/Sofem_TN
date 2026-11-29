@@ -12,7 +12,7 @@ When a base_price is supplied, the configurator runs the pricing engine on
 """
 import logging
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize, log_activity
+from database import get_db, q, exe, serialize, log_activity, atomic
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from routes.pricing import compute_price
 
@@ -80,6 +80,7 @@ def product_config(produit_id: int, db=Depends(get_db)):
 
 
 @router.post("/characteristics", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@atomic
 def add_characteristic(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     pid = data.get("produit_id")
     code = (data.get("code") or "").strip().upper()

@@ -4,7 +4,7 @@ SMARTMOVE · Mahmoud Njeh
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, log_activity, exe_id
+from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user, require_any_role
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
@@ -270,6 +270,7 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
 
 @router.put("/nc/{nid}")
 @log_with_data(action="UPDATE", entity_type="NON_CONFORMITE", entity_id_param="nid")
+@atomic
 def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
     cols = _nc_columns(conn)
     status_col = _pick_col(cols, "statut", "resultat") or "resultat"

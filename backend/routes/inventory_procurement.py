@@ -105,6 +105,7 @@ def inventory_procurement(db=Depends(get_db)):
 
 
 @router.post("/requisitions", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]))])
+@atomic
 def create_inventory_requisition(
     data: InventoryRequisitionCreate,
     user=Depends(get_current_user),
@@ -151,6 +152,7 @@ def create_inventory_requisition(
 
 
 @router.post("/purchase-orders", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@atomic
 def create_inventory_purchase_order(
     data: InventoryPurchaseOrderCreate,
     user=Depends(get_current_user),

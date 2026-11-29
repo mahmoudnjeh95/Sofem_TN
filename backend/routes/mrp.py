@@ -15,7 +15,7 @@ import logging
 import math
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, serialize, temp_numero, finalize_number, log_activity
+from database import get_db, q, serialize, temp_numero, finalize_number, log_activity, transaction, atomic
 from auth import require_any_role, require_roles_decorator, get_current_user
 
 logger = logging.getLogger("sofem-mrp")
@@ -106,6 +106,7 @@ def _create_da(db, user, materiau_id, quantite, fournisseur_id=None, notes=None)
 
 
 @router.post("/create-da", dependencies=[Depends(require_roles_decorator(DA_ROLES))], status_code=201)
+@atomic
 def create_da_from_suggestion(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Turn a single MRP suggestion into a demande d'achat."""
     return _create_da(db, user, data.get("materiau_id"), data.get("quantite"),
@@ -118,8 +119,10 @@ def create_da_bulk(data: dict, user=Depends(get_current_user), db=Depends(get_db
     created = []
     for l in (data.get("lines") or []):
         try:
-            created.append(_create_da(db, user, l.get("materiau_id"), l.get("quantite"),
-                                      l.get("fournisseur_id") or None, l.get("notes")))
+            # One transaction per DA: a skipped/failed line leaves no half-written DA behind.
+            with transaction(db):
+                created.append(_create_da(db, user, l.get("materiau_id"), l.get("quantite"),
+                                          l.get("fournisseur_id") or None, l.get("notes")))
         except HTTPException as e:
             logger.warning(f"MRP bulk DA skipped materiau {l.get('materiau_id')}: {e.detail}")
     return {"created": len(created), "das": created}

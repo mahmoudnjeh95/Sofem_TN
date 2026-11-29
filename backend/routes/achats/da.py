@@ -8,7 +8,7 @@ Fixes:
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, transaction
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin
 from models import DACreate, DAUpdate, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete
@@ -181,6 +181,7 @@ def list_da(db=Depends(get_db)):
 
 @router.post("", status_code=201, dependencies=[Depends(require_any_role)])
 @log_database_operation(action="CREATE", entity_type="DA")
+@atomic
 def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     year = datetime.now().year
     tmp = temp_numero("DA", db)
@@ -470,24 +471,26 @@ def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_
 
     results = []
     for da_id in ids:
+        # One transaction per DA: a failure undoes that DA's writes only; the others go on.
         try:
-            da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
-            if not da or da["statut"] not in ("EN_ATTENTE", "PENDING", "DRAFT"):
-                results.append({"id": da_id, "ok": False, "error": "Statut invalide"})
-                continue
-            existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
-            if existing:
-                exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
-                results.append({"id": da_id, "ok": True, "message": "Déjà commandé"})
-                continue
-            result = _make_bc_br(db, da_id)
-            if result:
-                log_activity(db, "APPROVED", "DA", da_id, da["numero"],
-                             user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                             changes_summary=f"DA {da['numero']} approuvée en masse")
-                results.append({"id": da_id, "ok": True, **result})
-            else:
-                results.append({"id": da_id, "ok": False, "error": "Échec création BC/BR"})
+            with transaction(db):
+                da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
+                if not da or da["statut"] not in ("EN_ATTENTE", "PENDING", "DRAFT"):
+                    results.append({"id": da_id, "ok": False, "error": "Statut invalide"})
+                    continue
+                existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
+                if existing:
+                    exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
+                    results.append({"id": da_id, "ok": True, "message": "Déjà commandé"})
+                    continue
+                result = _make_bc_br(db, da_id)
+                if result:
+                    log_activity(db, "APPROVED", "DA", da_id, da["numero"],
+                                 user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                                 changes_summary=f"DA {da['numero']} approuvée en masse")
+                    results.append({"id": da_id, "ok": True, **result})
+                else:
+                    results.append({"id": da_id, "ok": False, "error": "Échec création BC/BR"})
         except Exception as e:
             results.append({"id": da_id, "ok": False, "error": str(e)})
 
@@ -497,6 +500,7 @@ def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_
 
 @router.put("/{da_id}/cancel")
 @log_delete(entity_type="DA")
+@atomic
 def cancel_da(
         da_id: int,
         data: CancelRequest,

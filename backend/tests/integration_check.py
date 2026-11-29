@@ -318,6 +318,128 @@ def run_checks():
         print("   statuses:", sweep)
 
 
+        print("== forced failures in more @atomic routes (all-or-nothing)")
+        # 1) warehouse: un-sets the old default, then inserts the new one; a late failure must keep the old default
+        import routes.warehouses as whmod
+        real_whl = whmod.log_activity
+        r = c.post("/api/warehouses", headers=H, json={"code": "WH1", "nom": "Principal", "is_default": True})
+        check("create default warehouse WH1", r.status_code in (200, 201), r.text[:150])
+        wh_state = lambda: (db_one("select count(*) from warehouses"), db_one("select code from warehouses where is_default=true"))
+        before = wh_state()
+        whmod.log_activity = boom
+        r = c.post("/api/warehouses", headers=H, json={"code": "WH2", "nom": "Second", "is_default": True})
+        whmod.log_activity = real_whl
+        check("forced failure in create_warehouse -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...WH1 still the default and WH2 not created (rolled back)", wh_state() == before,
+              f"before={before} after={wh_state()}")
+        r = c.post("/api/warehouses", headers=H, json={"code": "WH2", "nom": "Second", "is_default": True})
+        check("create_warehouse succeeds: WH2 is now the only default",
+              r.status_code in (200, 201) and wh_state() == (before[0] + 1, "WH2"), f"{r.status_code} {wh_state()}")
+
+        # 2) stock movement: updates materiaux.stock_actuel AND inserts the ledger row
+        import routes.materiaux as matmod
+        real_matl = matmod.log_activity
+        mv_state = lambda: (float(db_one("select stock_actuel from materiaux where id=%s", (mat_id,))), movs())
+        before = mv_state()
+        matmod.log_activity = boom
+        r = c.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": mat_id, "type": "ENTREE", "quantite": 2, "motif": "test"})
+        matmod.log_activity = real_matl
+        check("forced failure in mouvement_stock -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...stock and ledger unchanged (rolled back)", mv_state() == before, f"before={before} after={mv_state()}")
+        r = c.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": mat_id, "type": "ENTREE", "quantite": 2, "motif": "test"})
+        check("mouvement_stock succeeds: stock +2 and one ledger row",
+              r.status_code == 200 and mv_state() == (before[0] + 2, before[1] + 1), f"{r.status_code} {mv_state()}")
+
+        # 3) product price change: updates produits.prix_vente_ht AND writes price_history
+        r = c.post("/api/produits", headers=H, json={"nom": "Pièce Y", "prix_vente_ht": 100})
+        pidy = db_one("select id from produits where nom='Pièce Y'")
+        real_plc = prodmod.log_price_change
+        ph = lambda: db_one("select count(*) from price_history")
+        price = lambda: float(db_one("select prix_vente_ht from produits where id=%s", (pidy,)))
+        before = (price(), ph())
+        prodmod.log_price_change = boom
+        r = c.put(f"/api/produits/{pidy}/prix?new_price=150&reason=test", headers=H)
+        prodmod.log_price_change = real_plc
+        check("forced failure in update_produit_price -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...price unchanged and no history row (rolled back)", (price(), ph()) == before,
+              f"before={before} after={(price(), ph())}")
+        r = c.put(f"/api/produits/{pidy}/prix?new_price=150&reason=test", headers=H)
+        check("update_produit_price succeeds", r.status_code == 200 and price() == 150.0, f"{r.status_code} {r.text[:100]}")
+
+        # 4) product BOM replace: DELETE of the old lines, then INSERTs; a failing INSERT must restore the old BOM
+        import routes.produits.bom as pbommod
+        real_pbex = pbommod.exe
+        r = c.put(f"/api/produits/{pidy}/bom", headers=H, json=[{"materiau_id": mat_id, "quantite_par_unite": 2}])
+        check("set initial product BOM", r.status_code == 200, r.text[:120])
+        bom_state = lambda: db_one("select count(*) || ':' || coalesce(sum(quantite_par_unite),0) from bom where produit_id=%s", (pidy,))
+        before = bom_state()
+        def _fail_bom_insert(db, query, params=None):
+            if "INSERT INTO bom" in query:
+                boom()
+            return real_pbex(db, query, params)
+        pbommod.exe = _fail_bom_insert
+        r = c.put(f"/api/produits/{pidy}/bom", headers=H, json=[{"materiau_id": mat_id, "quantite_par_unite": 5}])
+        pbommod.exe = real_pbex
+        check("forced failure in replace_bom -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...old BOM lines restored (DELETE rolled back)", bom_state() == before, f"before={before} after={bom_state()}")
+
+        # 5) cancel a BC that already has an auto-created BR: BC + BR cascade commit together or not at all
+        r = c.post("/api/fournisseurs", headers=H, json={"nom": "F Cancel"})
+        r = c.post("/api/achats/bc", headers=H, json={"fournisseur": "F Cancel", "lignes": [
+            {"materiau_id": mat_id, "description": "Acier", "quantite": 1, "unite": "kg"}]})
+        bcx = r.json().get("id")
+        r = c.put(f"/api/achats/bc/{bcx}/statut?statut=ENVOYE", headers=H)
+        check("BC -> ENVOYE (BR auto-created) for the cancel test", r.status_code == 200, r.text[:120])
+        import routes.achats.bc as bcmod
+        real_bcl = bcmod.log_activity
+        cancel_state = lambda: (db_one("select statut from bons_commande where id=%s", (bcx,)),
+                                db_one("select statut from bons_reception where bc_id=%s", (bcx,)))
+        before = cancel_state()
+        bcmod.log_activity = boom
+        r = c.put(f"/api/achats/bc/{bcx}/cancel", headers=H, json={"reason": "test annulation"})
+        bcmod.log_activity = real_bcl
+        check("forced failure in cancel_bc -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...BC and its BR keep their statuses (rolled back)", cancel_state() == before,
+              f"before={before} after={cancel_state()}")
+        r = c.put(f"/api/achats/bc/{bcx}/cancel", headers=H, json={"reason": "test annulation"})
+        check("cancel_bc succeeds: BC and BR both ANNULE", r.status_code == 200 and cancel_state() == ("ANNULE", "ANNULE"),
+              f"{r.status_code} {cancel_state()}")
+
+        # 6) OF approval: status change + audit; a failing audit must leave the OF in DRAFT
+        r = c.post("/api/of", headers=H, json={"produit_id": pidy, "quantite": 3, "date_echeance": "2026-12-31"})
+        ofy = db_one("select max(id) from ordres_fabrication")
+        import routes.of.of as ofmod2
+        real_ofl2 = ofmod2.log_activity
+        of_status = lambda: db_one("select statut from ordres_fabrication where id=%s", (ofy,))
+        before = of_status()
+        ofmod2.log_activity = boom
+        r = c.put(f"/api/of/{ofy}", headers=H, json={"statut": "APPROVED"})
+        ofmod2.log_activity = real_ofl2
+        check("forced failure in update_of -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...OF status unchanged (rolled back)", of_status() == before, f"before={before} after={of_status()}")
+        r = c.put(f"/api/of/{ofy}", headers=H, json={"statut": "APPROVED"})
+        check("update_of succeeds: OF APPROVED", r.status_code == 200 and of_status() == "APPROVED", f"{r.status_code} {r.text[:120]} {of_status()}")
+
+        # 7) operation + its operators: the operation row must not survive a failed operator insert
+        import routes.of.operations as opsmod
+        real_opsex = opsmod.exe
+        op_operator = db_one("select min(id) from operateurs")
+        n_ops = lambda: db_one("select count(*) from of_operations where of_id=%s", (ofy,))
+        before = n_ops()
+        def _fail_op_operateur(db, query, params=None):
+            if "INSERT INTO op_operateurs" in query:
+                boom()
+            return real_opsex(db, query, params)
+        opsmod.exe = _fail_op_operateur
+        r = c.post(f"/api/of/{ofy}/operations", headers=H, json={"operation_nom": "Découpe", "operateur_ids": [op_operator]})
+        opsmod.exe = real_opsex
+        check("forced failure in add_operation -> 500", r.status_code == 500, f"{r.status_code} {r.text[:100]}")
+        check("...no orphan operation row (rolled back)", n_ops() == before, f"before={before} after={n_ops()}")
+        r = c.post(f"/api/of/{ofy}/operations", headers=H, json={"operation_nom": "Découpe", "operateur_ids": [op_operator]})
+        check("add_operation succeeds with its operator link", r.status_code in (200, 201) and n_ops() == before + 1
+              and db_one("select count(*) from op_operateurs where of_operation_id=%s", (r.json().get("id"),)) == 1,
+              f"{r.status_code} {r.text[:120]}")
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages
