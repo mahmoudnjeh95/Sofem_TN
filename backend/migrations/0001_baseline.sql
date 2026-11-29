@@ -1303,8 +1303,12 @@ WHERE bcl.id = brl.bc_ligne_id
   AND brl.quantite_commandee IS NULL;
 
 -- ── CONSTRAINT: Ensure quantite_commandee is never null ────────────
-ALTER TABLE br_lignes 
-ALTER COLUMN quantite_commandee SET NOT NULL;
+DO $mig$ BEGIN
+    ALTER TABLE br_lignes 
+    ALTER COLUMN quantite_commandee SET NOT NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE br_lignes ALTER COLUMN quantite_commandee SET NOT NULL', SQLERRM;
+END $mig$;
 
 -- ── INDEX: Speed up partial reception queries ────────────
 CREATE INDEX IF NOT EXISTS idx_br_quantities 

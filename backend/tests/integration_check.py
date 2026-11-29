@@ -243,7 +243,12 @@ def run_checks():
         ids_match("create client", "/api/clients", {"nom": "Client Z"}, "clients", None, None)
 
         mach = db_one("select max(id) from machines")
-        some_of = db_one("select min(id) from ordres_fabrication")
+        # an OF of our own: a database built only from the migrations has no seed data
+        c.post("/api/produits", headers=H, json={"nom": "Pièce OF-ref", "prix_vente_ht": 10})
+        _pref = db_one("select id from produits where nom='Pièce OF-ref'")
+        c.post("/api/of", headers=H, json={"produit_id": _pref, "quantite": 1, "date_echeance": "2026-12-31"})
+        some_of = db_one("select max(id) from ordres_fabrication")
+        check("fixture OF for planning / quality checks exists", some_of is not None)
         ids_match("create maintenance order", "/api/maintenance", {"machine_id": mach, "titre": "Graissage", "type_maintenance": "PREVENTIVE"}, "ordres_maintenance", None, None)
         ids_match("create planning slot", "/api/planning", {"of_id": some_of, "titre": "Slot", "date_debut": "2026-12-01", "date_fin": "2026-12-02"}, "planning_production", None, None)
         ids_match("create quality control", "/api/qualite/controles", {"of_id": some_of, "type_controle": "FINAL", "date_controle": "2026-12-01"}, "controles_qualite", None, None)

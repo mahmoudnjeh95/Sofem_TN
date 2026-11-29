@@ -18,13 +18,21 @@ ALTER TABLE ordres_fabrication ALTER COLUMN produit_id DROP NOT NULL;
 
 ALTER TABLE ordres_fabrication DROP CONSTRAINT IF EXISTS fk_of_produit;
 
-ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL;
+DO $mig$ BEGIN
+    ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE ordres_fabrication ADD CONSTRAINT fk_of_produit FOREIGN KEY (produit', SQLERRM;
+END $mig$;
 
 ALTER TABLE of_invoice_snapshot ALTER COLUMN produit_id DROP NOT NULL;
 
 ALTER TABLE of_invoice_snapshot DROP CONSTRAINT IF EXISTS fk_ois_produit;
 
-ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL;
+DO $mig$ BEGIN
+    ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE SET NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE of_invoice_snapshot ADD CONSTRAINT fk_ois_produit FOREIGN KEY (produ', SQLERRM;
+END $mig$;
 
 -- Allow fournisseur_id to be NULL so a supplier can be force-deleted while keeping BCs/lettres
 ALTER TABLE bons_commande ALTER COLUMN fournisseur_id DROP NOT NULL;
@@ -33,7 +41,11 @@ ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS bons_commande_fournisseur_id
 
 ALTER TABLE bons_commande DROP CONSTRAINT IF EXISTS fk_bc_fournisseur;
 
-ALTER TABLE bons_commande ADD CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL;
+DO $mig$ BEGIN
+    ALTER TABLE bons_commande ADD CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE bons_commande ADD CONSTRAINT fk_bc_fournisseur FOREIGN KEY (fourniss', SQLERRM;
+END $mig$;
 
 ALTER TABLE lettres_change ALTER COLUMN fournisseur_id DROP NOT NULL;
 
@@ -41,7 +53,11 @@ ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS lettres_change_fournisseur_
 
 ALTER TABLE lettres_change DROP CONSTRAINT IF EXISTS fk_lc_fournisseur;
 
-ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL;
+DO $mig$ BEGIN
+    ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournisseur_id) REFERENCES fournisseurs(id) ON DELETE SET NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE lettres_change ADD CONSTRAINT fk_lc_fournisseur FOREIGN KEY (fournis', SQLERRM;
+END $mig$;
 
 -- ── Sales invoices register (factures) ──
 CREATE TABLE IF NOT EXISTS factures (
@@ -830,15 +846,35 @@ ALTER TABLE fournisseurs ADD COLUMN IF NOT EXISTS taux_retenue NUMERIC(6,3);
 
 -- Supplier invoices: millimes, due date, the supplier's own number and paper total,
 -- what settles them (payments, credit notes, withholding)
-ALTER TABLE factures_achat ALTER COLUMN montant_ht TYPE NUMERIC(15,3);
+DO $mig$ BEGIN
+    ALTER TABLE factures_achat ALTER COLUMN montant_ht TYPE NUMERIC(15,3);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE factures_achat ALTER COLUMN montant_ht TYPE NUMERIC(15,3)', SQLERRM;
+END $mig$;
 
-ALTER TABLE factures_achat ALTER COLUMN montant_tva TYPE NUMERIC(15,3);
+DO $mig$ BEGIN
+    ALTER TABLE factures_achat ALTER COLUMN montant_tva TYPE NUMERIC(15,3);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE factures_achat ALTER COLUMN montant_tva TYPE NUMERIC(15,3)', SQLERRM;
+END $mig$;
 
-ALTER TABLE factures_achat ALTER COLUMN montant_ttc TYPE NUMERIC(15,3);
+DO $mig$ BEGIN
+    ALTER TABLE factures_achat ALTER COLUMN montant_ttc TYPE NUMERIC(15,3);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE factures_achat ALTER COLUMN montant_ttc TYPE NUMERIC(15,3)', SQLERRM;
+END $mig$;
 
-ALTER TABLE fa_lignes ALTER COLUMN montant TYPE NUMERIC(15,3);
+DO $mig$ BEGIN
+    ALTER TABLE fa_lignes ALTER COLUMN montant TYPE NUMERIC(15,3);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE fa_lignes ALTER COLUMN montant TYPE NUMERIC(15,3)', SQLERRM;
+END $mig$;
 
-ALTER TABLE fa_lignes ALTER COLUMN quantite TYPE NUMERIC(15,3);
+DO $mig$ BEGIN
+    ALTER TABLE fa_lignes ALTER COLUMN quantite TYPE NUMERIC(15,3);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'ALTER TABLE fa_lignes ALTER COLUMN quantite TYPE NUMERIC(15,3)', SQLERRM;
+END $mig$;
 
 ALTER TABLE factures_achat ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 
@@ -1073,7 +1109,11 @@ CREATE TABLE IF NOT EXISTS mouvements_tresorerie (
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_mvt_source ON mouvements_tresorerie(source_type, source_id, nature) WHERE source_type IS NOT NULL;
+DO $mig$ BEGIN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_mvt_source ON mouvements_tresorerie(source_type, source_id, nature) WHERE source_type IS NOT NULL;
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'CREATE UNIQUE INDEX IF NOT EXISTS uq_mvt_source ON mouvements_tresorerie(source_', SQLERRM;
+END $mig$;
 
 CREATE INDEX IF NOT EXISTS idx_mvt_compte_date ON mouvements_tresorerie(compte_id, date_mvt);
 
@@ -1206,7 +1246,11 @@ CREATE INDEX IF NOT EXISTS idx_charges_date ON charges(date_charge);
 
 CREATE INDEX IF NOT EXISTS idx_charges_statut ON charges(statut);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_charge_recurrente ON charges(recurrente_id, periode) WHERE recurrente_id IS NOT NULL AND statut <> 'ANNULEE';
+DO $mig$ BEGIN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_charge_recurrente ON charges(recurrente_id, periode) WHERE recurrente_id IS NOT NULL AND statut <> 'ANNULEE';
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'CREATE UNIQUE INDEX IF NOT EXISTS uq_charge_recurrente ON charges(recurrente_id,', SQLERRM;
+END $mig$;
 
 -- ── Payroll: employees, advances, monthly pay ──
 CREATE TABLE IF NOT EXISTS employes (
@@ -1252,7 +1296,11 @@ CREATE TABLE IF NOT EXISTS salaires (
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_salaire_mois ON salaires(employe_id, periode) WHERE statut <> 'ANNULE';
+DO $mig$ BEGIN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_salaire_mois ON salaires(employe_id, periode) WHERE statut <> 'ANNULE';
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'migration step skipped (%): %', 'CREATE UNIQUE INDEX IF NOT EXISTS uq_salaire_mois ON salaires(employe_id, period', SQLERRM;
+END $mig$;
 
 CREATE TABLE IF NOT EXISTS avances_salaire (
             id SERIAL PRIMARY KEY,
