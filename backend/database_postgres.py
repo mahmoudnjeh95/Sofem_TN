@@ -527,8 +527,12 @@ def cancel_document(db, table: str, doc_id: int, reason: str = "") -> str:
     # Mark as cancelled
     query = f"UPDATE {table} SET statut = %s, notes = %s WHERE id = %s"
     exe(db, query, ("CANCELLED", reason, doc_id))
-    log_activity(db, f"Document {table} #{doc_id} cancelled: {reason}", doc_id)
-    
+    # (the old call put this whole sentence into the 50-char action_type column, so the
+    # insert failed silently and cancellations were never audited)
+    log_activity(db, action="CANCEL", entity_type=table[:50], entity_id=doc_id,
+                 entity_numero=str(numero)[:100] if numero else None, reason=reason,
+                 changes_summary=f"Document {table} #{doc_id} cancelled: {reason}")
+
     return numero
 
 def log_id_allocation(db, doc_type: str, doc_id: int, doc_numero: str, action: str = "ALLOCATED", user_id: int = None, reason: str = None):

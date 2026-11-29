@@ -469,20 +469,28 @@ def log_delete(entity_type: str = None, entity_id_param: str = None):
             user = bound_args.arguments.get("user")
             request = bound_args.arguments.get("request")
             entity_id = bound_args.arguments.get(entity_id_param) if entity_id_param else None
-            
+            if entity_id is None:
+                # no explicit parameter: use the route's id argument (bc_id, cid, pid, ...)
+                for _n, _v in bound_args.arguments.items():
+                    if isinstance(_v, int) and not isinstance(_v, bool) and (_n == "id" or _n.endswith("id")):
+                        entity_id = _v
+                        break
+
             # Execute the function
             result = func(*args, **kwargs)
-            
+            if entity_id is None and isinstance(result, int) and not isinstance(result, bool):
+                entity_id = result
+
             # Log if we have db and user
             if db and user:
                 try:
                     user_id, user_email, user_role = ActivityLogger.extract_user_info(user)
                     ip_address = request.client.host if request and getattr(request, 'client', None) else None
-                    
+
                     ActivityLogger.log_delete(
                         db,
                         entity_type=entity_type or func.__name__.upper(),
-                        entity_id=entity_id or result,
+                        entity_id=entity_id,
                         user_id=user_id,
                         user_email=user_email,
                         user_role=user_role,

@@ -494,6 +494,9 @@ def cancel_bc(
         doc_id=bc_id,
         reason=data.reason,
     )
+    # A cancelled BC is ANNULE (the BC status list, the UI and the BR cascade all use it);
+    # cancel_document writes the generic CANCELLED.
+    exe(db, "UPDATE bons_commande SET statut='ANNULE' WHERE id=%s", (bc_id,))
 
     # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
     brs = q(db, """

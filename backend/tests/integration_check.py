@@ -404,6 +404,16 @@ def run_checks():
         r = c.put(f"/api/achats/bc/{bcx}/cancel", headers=H, json={"reason": "test annulation"})
         check("cancel_bc succeeds: BC and BR both ANNULE", r.status_code == 200 and cancel_state() == ("ANNULE", "ANNULE"),
               f"{r.status_code} {cancel_state()}")
+        # regression: cancel_document used to put a sentence into the 50-char action column, so the
+        # audit insert failed silently and cancellations were never recorded
+        check("cancel_bc wrote its audit row (action CANCEL on bons_commande)",
+              db_one("select count(*) from audit_log where action_type='CANCEL' and entity_type='bons_commande' and entity_id=%s", (bcx,)) >= 1)
+        # regression: @log_delete used to log the response dict as entity_id (psycopg2 can't adapt it)
+        dcl = c.post("/api/clients", headers=H, json={"nom": "Client a supprimer"}).json().get("id")
+        r = c.request("DELETE", f"/api/clients/{dcl}", headers=H, json={"reason": "test"})
+        check("deleting a client is audited (@log_delete resolves the entity id)",
+              r.status_code in (200, 204) and db_one("select count(*) from audit_log where action_type='DELETE' and entity_id=%s", (dcl,)) >= 1,
+              f"{r.status_code} {r.text[:100]}")
 
         # 6) OF approval: status change + audit; a failing audit must leave the OF in DRAFT
         r = c.post("/api/of", headers=H, json={"produit_id": pidy, "quantite": 3, "date_echeance": "2026-12-31"})
