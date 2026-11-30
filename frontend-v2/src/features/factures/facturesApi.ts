@@ -10,7 +10,7 @@ export type FactureLigne = { id?: number; designation: string; quantite: number;
 export type FactureDetail = Facture & {
   lignes: FactureLigne[]; tva_recap: { taux_tva: number; base: number; montant_tva: number }[]; bls: { id: number; numero: string; date_livraison?: string }[]
 }
-export type FactureStats = { total: number; brouillon: number; envoyee: number; partielle: number; payee: number; total_ttc: number; total_paye: number; total_du: number }
+export type FactureStats = { total: number; brouillon: number; envoyee: number; partielle: number; payee: number; total_ttc: number; total_paye: number; total_du: number; en_retard?: number }
 export type BLAFacturer = { id: number; numero: string; client_id: number; client_nom?: string; date_livraison?: string; montant_ht?: number; montant_ttc?: number; commande_numero?: string | null }
 export type ClientAFacturer = { client_id: number; client_nom: string; nb_bl: number; montant_ttc: number }
 export type Estimate = { totaux: { montant_ht: number; montant_fodec: number; montant_tva: number; timbre: number; montant_ttc: number }; tva_recap: { taux_tva: number; base: number; montant_tva: number }[] }

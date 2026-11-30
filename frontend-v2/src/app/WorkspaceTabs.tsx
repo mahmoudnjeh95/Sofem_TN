@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useT } from '../i18n'
 import { entryForPath, isTabRoot, itemForPath, visibleGroups } from './nav'
-import { useNavBadges } from './useNavBadges'
+import { badgeLabel, useNavBadges } from './useNavBadges'
 
 /**
  * Tab strip of the workspace owning the current page (e.g. Comptes clients: Créances | Encaissements | …).
@@ -10,7 +10,7 @@ import { useNavBadges } from './useNavBadges'
 export function WorkspaceTabs({ role }: { role: string }) {
   const { t } = useT()
   const { pathname } = useLocation()
-  const badgeOf = useNavBadges()
+  const badgeOf = useNavBadges(role)
   const owner = entryForPath(pathname)
   if (!owner?.tabs || !isTabRoot(pathname, owner)) return null
   const entry = visibleGroups(role).flatMap((g) => g.items).find((e) => e.id === owner.id)
@@ -26,13 +26,14 @@ export function WorkspaceTabs({ role }: { role: string }) {
       <ul className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface p-1">
         {entry.tabs.map((tab) => {
           const active = tab.id === here
-          const n = badgeOf(tab)
+          const badge = badgeOf(tab)
+          const n = badge.n
           return (
             <li key={tab.id}>
               <Link
                 to={tab.path}
                 aria-current={active ? 'page' : undefined}
-                aria-label={n > 0 ? `${t(tab.tabLabelKey ?? tab.labelKey)} (${t('nav.pending', { n })})` : undefined}
+                aria-label={badgeLabel(t(tab.tabLabelKey ?? tab.labelKey), badge, t)}
                 className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${
                   active ? 'bg-accent-bg font-semibold text-accent' : 'text-muted hover:bg-surface-3 hover:text-fg'
                 }`}

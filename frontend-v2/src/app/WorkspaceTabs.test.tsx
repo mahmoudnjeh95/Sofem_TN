@@ -18,7 +18,15 @@ const mount = (path: string, role = 'admin') =>
     </QueryClientProvider>,
   )
 let pending = 0
-beforeEach(() => { setLang('fr'); pending = 0; mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }) }) })
+beforeEach(() => {
+  setLang('fr'); pending = 0
+  mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': { en_retard: 3 } })
+})
+
+test('the Créances tab shows the overdue invoice count', async () => {
+  mount('/sales/collections')
+  expect(await screen.findByRole('link', { name: 'Créances (3 factures en retard)' })).toHaveAttribute('href', '/sales/receivables')
+})
 
 test('a workspace page shows its sibling tabs with short labels, the current one marked', () => {
   mount('/sales/collections')

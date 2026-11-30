@@ -10,7 +10,36 @@ import { Sidebar } from './Sidebar'
 const Q = ({ children }: { children: ReactNode }) => <QueryClientProvider client={createQueryClient({ retry: false })}>{children}</QueryClientProvider>
 const mount = (role = 'admin', path = '/sales/quotes') => render(<Q><MemoryRouter initialEntries={[path]}><Sidebar role={role} /></MemoryRouter></Q>)
 let pending = 0
-beforeEach(() => { localStorage.clear(); pending = 0; mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }) }) })
+let late = 0
+let calls: { path: string }[] = []
+beforeEach(() => {
+  localStorage.clear(); pending = 0; late = 0
+  calls = mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': () => ({ total: 9, en_retard: late }) })
+})
+
+test('overdue invoices show as a count on Comptes clients, for finance roles', async () => {
+  late = 2
+  mount('finance', '/sales/receivables')
+  expect(await screen.findByTestId('badge-receivablesWs')).toHaveTextContent('2')
+  expect(screen.getByRole('link', { name: 'Comptes clients (2 factures en retard)' })).toBeInTheDocument()
+})
+test('a folded group shows the counts of its rows on its header; opening it moves them to the rows', async () => {
+  const u = userEvent.setup()
+  late = 1
+  mount('admin', '/sales/quotes')
+  const header = await screen.findByRole('button', { name: 'Finance (1 facture en retard)' })
+  expect(screen.getByTestId('badge-group-finance')).toHaveTextContent('1')
+  await u.click(header)
+  expect(screen.queryByTestId('badge-group-finance')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Comptes clients (1 facture en retard)' })).toBeInTheDocument()
+})
+test('roles that cannot read invoices never ask for the overdue count', async () => {
+  late = 2
+  mount('operator', '/sales/quotes')
+  await new Promise((r) => setTimeout(r, 50))
+  expect(calls.some((c) => c.path === '/api/factures/stats')).toBe(false)
+  expect(screen.queryByTestId('badge-receivablesWs')).toBeNull()
+})
 
 test('renders workflow groups with items', () => {
   mount()

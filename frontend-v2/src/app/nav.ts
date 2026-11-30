@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import type { BadgeKind } from './useNavBadges'
 
-/** A routed page. `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
+/** A routed page. `badge`: a to-do count shown on its menu row / tab (see useNavBadges). `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
 export type NavItem = { id: string; labelKey: string; icon: LucideIcon; path: string; roles?: string[]; tabLabelKey?: string; badge?: BadgeKind }
 /**
  * One sidebar row. A workspace (`tabs` set) gathers sibling pages behind a single row: it opens its first tab, and
@@ -67,7 +67,7 @@ export const NAV: NavGroup[] = [
   ]),
   group('finance', [
     workspace('receivablesWs', Wallet, [
-      short(item('receivables', Wallet, '/sales/receivables')),
+      { ...short(item('receivables', Wallet, '/sales/receivables')), badge: 'overdueInvoices' },
       item('collections', Banknote, '/sales/collections'),
       short(item('paymentPlans', CalendarClock, '/sales/payment-plans')),
       item('withholdings', BadgePercent, '/sales/withholdings'),

@@ -4,7 +4,7 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useT } from '../i18n'
 import { entryForPath, findNav, itemForPath, visibleGroups, type NavEntry, type NavGroup, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
-import { useNavBadges } from './useNavBadges'
+import { badgeLabel, sumBadges, useNavBadges } from './useNavBadges'
 
 /** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
 export function Sidebar({ role, mobile = false }: { role: string; mobile?: boolean }) {
@@ -12,7 +12,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
   const [collapsedPref, setCollapsed] = useState(() => localStorage.getItem('sofem-sidebar-collapsed') === '1')
   const collapsed = mobile ? false : collapsedPref
   const { favs, toggle: toggleFav } = useFavorites()
-  const badgeOf = useNavBadges()
+  const badgeOf = useNavBadges(role)
   const { pathname } = useLocation()
   const groups = visibleGroups(role)
   const foldable = groups.filter((g) => g.labelKey !== null).map((g) => g.id)
@@ -45,13 +45,14 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
   const row = (i: NavItem | NavEntry) => {
     const pinned = favs.includes(i.id)
     const active = activeIds.has(i.id)
-    const n = badgeOf(i)
+    const badge = badgeOf(i)
+    const n = badge.n
     return (
       <li key={i.id} className="group relative">
         <Link
           to={i.path}
           aria-current={active ? 'page' : undefined}
-          aria-label={n > 0 ? `${t(i.labelKey)} (${t('nav.pending', { n })})` : undefined}
+          aria-label={badgeLabel(t(i.labelKey), badge, t)}
           title={collapsed ? t(i.labelKey) : undefined}
           className={`flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
             active ? 'bg-accent-bg font-semibold text-accent' : 'text-fg hover:bg-surface-3'
@@ -126,17 +127,25 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
 
       {groups.map((g) => {
         const isFolded = !collapsed && g.labelKey !== null && folded.includes(g.id)
+        // A folded group carries its rows' counts on its header, so nothing to do hides in a closed group.
+        const sum = isFolded ? sumBadges(g.items.map(badgeOf)) : { n: 0, parts: [] }
         return (
           <section key={g.id} className="px-2 pb-1">
             {!collapsed && g.labelKey !== null && (
               <button
                 type="button"
                 aria-expanded={!isFolded}
+                aria-label={badgeLabel(t(g.labelKey), sum, t)}
                 onClick={() => onHeader(g)}
-                className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg"
+                className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg"
               >
                 <span>{t(g.labelKey)}</span>
-                <ChevronDown size={14} aria-hidden className={isFolded ? '-rotate-90' : ''} />
+                {sum.n > 0 && (
+                  <span aria-hidden data-testid={`badge-group-${g.id}`} className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-on-accent">
+                    {sum.n > 99 ? '99+' : sum.n}
+                  </span>
+                )}
+                <ChevronDown size={14} aria-hidden className={`ml-auto ${isFolded ? '-rotate-90' : ''}`} />
               </button>
             )}
             {!isFolded && <ul>{rows(g.items)}</ul>}

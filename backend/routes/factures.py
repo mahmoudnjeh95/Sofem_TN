@@ -170,7 +170,10 @@ def factures_stats(db=Depends(get_db)):
             COALESCE(SUM(montant_avoir) FILTER (WHERE statut<>'ANNULEE'), 0)                    AS total_avoir,
             COALESCE(SUM(montant_retenue) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_retenue,
             COALESCE(SUM(montant_abandon) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_abandon,
-            COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du
+            COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du,
+            -- same rule as the receivables aging (creances.py): not cancelled, balance due, due date passed
+            COUNT(*) FILTER (WHERE statut<>'ANNULEE' AND montant_ttc - montant_paye > 0.001
+                             AND date_echeance < CURRENT_DATE)                                  AS en_retard
         FROM factures
     """, fetch_one=True)
     return serialize(row) or {}

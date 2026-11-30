@@ -885,6 +885,25 @@ def qa_fix_checks():
         check("a cancelled invoice cannot be reopened (409)", r.status_code == 409
               and db_one("select statut from factures where id=%s", (f2,)) == "ANNULEE", f"{r.status_code}")
 
+        print("== QA: overdue invoice count (menu badge)")
+        late = lambda: c.get("/api/factures/stats", headers=H).json().get("en_retard")
+        before = late()
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cur = cx.cursor()
+        for num, paye, statut, due in (("FAC-LATE-1", 0, "ENVOYEE", "-5 days"),     # overdue
+                                       ("FAC-LATE-2", 20, "PARTIELLE", "-40 days"),  # overdue, part paid
+                                       ("FAC-LATE-3", 120, "PAYEE", "-5 days"),      # paid
+                                       ("FAC-LATE-4", 0, "ANNULEE", "-5 days"),      # cancelled
+                                       ("FAC-LATE-5", 0, "ENVOYEE", "+5 days"),      # not due yet
+                                       ("FAC-LATE-6", 0, "ENVOYEE", None)):          # no due date
+            cur.execute("""INSERT INTO factures (numero, client_id, montant_ht, montant_ttc, montant_paye, statut, date_echeance)
+                           VALUES (%s, %s, 100, 120, %s, %s, (CURRENT_DATE + %s::interval)::date)""",
+                        (num, cl, paye, statut, due))
+        cx.close()
+        after = late()
+        check("stats.en_retard counts only unpaid, uncancelled invoices past due", isinstance(before, int) and after == before + 2,
+              f"{before} -> {after}")
+
         print("== QA: stock movement race")
         mat = c.post("/api/materiaux", headers=H, json={"nom": "Race", "unite": "pcs", "stock_actuel": 0}).json()["id"]
         errs = []
