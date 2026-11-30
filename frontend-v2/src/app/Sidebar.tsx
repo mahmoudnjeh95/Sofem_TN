@@ -98,8 +98,15 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
       data-collapsed={collapsed}
       className={`flex h-full shrink-0 flex-col overflow-y-auto border-r border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
     >
-      <div className={`flex items-center p-3 ${collapsed ? 'justify-center' : 'justify-between'}`}>
-        {!collapsed && <span className="text-lg font-bold tracking-tight">Sofem</span>}
+      <div className={`flex items-center p-3 ${collapsed ? 'flex-col gap-2' : 'justify-between'}`}>
+        <Link to="/" aria-label="Sofem" className="flex items-center gap-2 rounded-md">
+          <img
+            src={`${import.meta.env.BASE_URL}sofem-logo.png`}
+            alt=""
+            className="h-9 w-auto shrink-0 rounded-md bg-white p-0.5"
+          />
+          {!collapsed && <span className="text-lg font-bold tracking-tight">Sofem</span>}
+        </Link>
         <button
           type="button"
           aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
