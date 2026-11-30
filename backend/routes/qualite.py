@@ -158,6 +158,15 @@ def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(rows)
 
 
+@router.get("/nc/open-count", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
+def open_nc_count(conn=Depends(get_db)):
+    """Non-conformities not yet closed (OUVERTE or EN_COURS), for the menu badge. Same status reading as list_nc;
+    declared before "/nc/{nid}", which would otherwise capture "open-count"."""
+    status_col = _pick_col(_nc_columns(conn), "statut", "resultat") or "resultat"
+    row = q(conn, f"SELECT COUNT(*) AS n FROM non_conformites WHERE COALESCE({status_col}, 'OUVERTE') <> 'CLOTUREE'", fetch_one=True)
+    return {"count": int((row or {}).get("n") or 0)}
+
+
 @router.get("/nc/{nid}/timeline")
 def get_nc_timeline(nid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     rows = q(conn, """

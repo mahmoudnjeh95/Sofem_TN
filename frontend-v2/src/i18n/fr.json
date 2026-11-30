@@ -3032,6 +3032,8 @@
   "nav.badge.approvals": "{{n}} en attente",
   "nav.badge.overdueInvoices": "{{n}} facture(s) en retard",
   "nav.badge.lowStock": "{{n}} matière(s) sous le minimum",
+  "nav.badge.lateWorkOrders": "{{n}} ordre(s) en retard",
+  "nav.badge.openNonConformities": "{{n}} non-conformité(s) ouverte(s)",
   "nav.w.myDay": "Ma journée",
   "nav.w.insights": "Pilotage",
   "nav.w.invoicing": "Factures & avoirs",

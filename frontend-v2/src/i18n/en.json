@@ -3032,6 +3032,8 @@
   "nav.badge.approvals": "{{n}} pending",
   "nav.badge.overdueInvoices": "{{n}} overdue invoice(s)",
   "nav.badge.lowStock": "{{n}} material(s) below minimum",
+  "nav.badge.lateWorkOrders": "{{n}} late work order(s)",
+  "nav.badge.openNonConformities": "{{n}} open non-conformance(s)",
   "nav.w.myDay": "My day",
   "nav.w.insights": "Insights",
   "nav.w.invoicing": "Invoices & credit notes",

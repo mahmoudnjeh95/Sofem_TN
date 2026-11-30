@@ -42,11 +42,11 @@ export const NAV: NavGroup[] = [
     master(item('pricing', Tag, '/sales/pricing')),
   ]),
   group('production', [
-    item('workOrders', Factory, '/production/work-orders'),
+    { ...item('workOrders', Factory, '/production/work-orders'), badge: 'lateWorkOrders' },
     item('planning', CalendarRange, '/production/planning'),
     // Maintenance belongs to the machines it services, not between machines and people.
     workspace('machinesWs', Cog, [item('machines', Activity, '/production/machines'), item('maintenance', Wrench, '/production/maintenance')]),
-    workspace('qualityWs', ShieldCheck, [short(item('quality', ShieldCheck, '/production/quality')), item('nonConformities', AlertTriangle, '/production/non-conformities')]),
+    workspace('qualityWs', ShieldCheck, [short(item('quality', ShieldCheck, '/production/quality')), { ...item('nonConformities', AlertTriangle, '/production/non-conformities'), badge: 'openNonConformities' }]),
   ]),
   group('purchasing', [
     workspace('needs', Calculator, [item('mrp', Calculator, '/purchasing/mrp'), item('purchaseRequests', FilePlus, '/purchasing/requests')]),

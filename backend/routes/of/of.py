@@ -174,6 +174,19 @@ def _can_access_of(db, of_row: dict, user: dict) -> bool:
     return True
 
 
+# ── LATE COUNT (menu badge) ───────────────────────────────
+# Declared before "/{of_id}", which would otherwise capture "late-count".
+
+@router.get("/late-count")
+def late_of_count(user=Depends(require_any_role), db=Depends(get_db)):
+    """Open work orders past their due date: same rule as `retard` on the dashboard and `isLate` on the OF list."""
+    row = q(db, """
+        SELECT COUNT(*) AS n FROM ordres_fabrication
+        WHERE date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED', 'CANCELLED')
+    """, fetch_one=True)
+    return {"count": int((row or {}).get("n") or 0)}
+
+
 # ── LIST OF ───────────────────────────────────────────────
 
 @router.get("")

@@ -924,6 +924,48 @@ def qa_fix_checks():
         r = c.get("/api/inventory/low-stock-count")
         check("low-stock-count needs a login", r.status_code in (401, 403), f"{r.status_code}")
 
+        print("== QA: late work-order count (menu badge)")
+        r = c.get("/api/of/late-count", headers=H)
+        check("late-count is its own route (not taken for /api/of/{id})", r.status_code == 200 and "count" in r.json(), f"{r.status_code} {r.text[:100]}")
+        late_of = lambda: c.get("/api/of/late-count", headers=H).json().get("count")
+        before = late_of()
+        c.post("/api/produits", headers=H, json={"nom": "Pièce LATE", "prix_vente_ht": 1})
+        p_late = db_one("select id from produits where nom='Pièce LATE'")
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cur = cx.cursor()
+        for num, statut, due in (("OF-LATE-1", "DRAFT", "-3 days"),        # late
+                                 ("OF-LATE-2", "IN_PROGRESS", "-20 days"), # late
+                                 ("OF-LATE-3", "COMPLETED", "-3 days"),    # done
+                                 ("OF-LATE-4", "CANCELLED", "-3 days"),    # cancelled
+                                 ("OF-LATE-5", "IN_PROGRESS", "0 days"),   # due today: not late yet
+                                 ("OF-LATE-6", "APPROVED", "+3 days")):    # due later
+            cur.execute("""INSERT INTO ordres_fabrication (numero, produit_id, quantite, statut, date_echeance)
+                           VALUES (%s, %s, 1, %s, (CURRENT_DATE + %s::interval)::date)""", (num, p_late, statut, due))
+        cx.close()
+        after = late_of()
+        check("late-count counts open work orders past their due date", isinstance(before, int) and after == before + 2,
+              f"{before} -> {after}")
+        r = c.get("/api/of/late-count")
+        check("late-count needs a login", r.status_code in (401, 403), f"{r.status_code}")
+
+        print("== QA: open non-conformity count (menu badge)")
+        r = c.get("/api/qualite/nc/open-count", headers=H)
+        check("nc/open-count is its own route (not taken for /nc/{id})", r.status_code == 200 and "count" in r.json(), f"{r.status_code} {r.text[:100]}")
+        open_nc = lambda: c.get("/api/qualite/nc/open-count", headers=H).json().get("count")
+        before = open_nc()
+        of_nc = db_one("select id from ordres_fabrication where numero='OF-LATE-1'")
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cur = cx.cursor()
+        for res in (None, "OUVERTE", "EN_COURS", "CLOTUREE"):   # unset counts as open (like the NC list)
+            cur.execute("INSERT INTO non_conformites (of_id, description, resultat) VALUES (%s, 'badge', %s)", (of_nc, res))
+        cx.close()
+        after = open_nc()
+        check("nc/open-count counts every non-conformity not closed", isinstance(before, int) and after == before + 3,
+              f"{before} -> {after}")
+        check("nc/open-count agrees with the NC list", after == sum(1 for n in c.get("/api/qualite/nc", headers=H).json() if n["statut"] != "CLOTUREE"))
+        r = c.get("/api/qualite/nc/open-count")
+        check("nc/open-count needs a login", r.status_code in (401, 403), f"{r.status_code}")
+
         print("== QA: stock movement race")
         mat = c.post("/api/materiaux", headers=H, json={"nom": "Race", "unite": "pcs", "stock_actuel": 0}).json()["id"]
         errs = []

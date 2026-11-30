@@ -12,10 +12,12 @@ const mount = (role = 'admin', path = '/sales/quotes') => render(<Q><MemoryRoute
 let pending = 0
 let late = 0
 let low = 0
+let lateOf = 0
+let openNc = 0
 let calls: { path: string }[] = []
 beforeEach(() => {
-  localStorage.clear(); pending = 0; late = 0; low = 0
-  calls = mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': () => ({ total: 9, en_retard: late }), 'GET /api/inventory/low-stock-count': () => ({ count: low }) })
+  localStorage.clear(); pending = 0; late = 0; low = 0; lateOf = 0; openNc = 0
+  calls = mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': () => ({ total: 9, en_retard: late }), 'GET /api/inventory/low-stock-count': () => ({ count: low }), 'GET /api/of/late-count': () => ({ count: lateOf }), 'GET /api/qualite/nc/open-count': () => ({ count: openNc }) })
 })
 
 test('overdue invoices show as a count on Comptes clients, for finance roles', async () => {
@@ -156,4 +158,40 @@ test('materials below minimum show on État du stock, for every role', async () 
   mount('operator', '/stock/availability')
   expect(await screen.findByTestId('badge-stockLevels')).toHaveTextContent('5')
   expect(screen.getByRole('link', { name: 'État du stock (5 matières sous le minimum)' })).toBeInTheDocument()
+})
+
+test('late work orders show on Ordres de fabrication, and on the folded Production header', async () => {
+  const u = userEvent.setup()
+  lateOf = 2
+  mount('admin', '/sales/quotes')
+  const header = await screen.findByRole('button', { name: 'Production (2 ordres en retard)' })
+  await u.click(header)
+  expect(screen.getByTestId('badge-workOrders')).toHaveTextContent('2')
+  expect(screen.getByRole('link', { name: 'Ordres de fabrication (2 ordres en retard)' })).toHaveAttribute('href', '/production/work-orders')
+})
+test('each folded group carries its own count, singular or plural', async () => {
+  lateOf = 1; late = 2
+  localStorage.setItem('sofem-nav-folded', JSON.stringify(['sales', 'production', 'purchasing', 'stock', 'finance', 'admin']))
+  mount('admin', '/')
+  expect(await screen.findByRole('button', { name: 'Finance (2 factures en retard)' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Production (1 ordre en retard)' })).toBeInTheDocument()
+})
+
+test('open non-conformities add to late orders on the folded Production header, each named', async () => {
+  lateOf = 2; openNc = 1
+  mount('quality_manager', '/sales/quotes')
+  expect(await screen.findByRole('button', { name: 'Production (2 ordres en retard, 1 non-conformité ouverte)' })).toBeInTheDocument()
+  expect(screen.getByTestId('badge-group-production')).toHaveTextContent('3')
+})
+test('open non-conformities show on the Qualité row; roles without access never ask', async () => {
+  openNc = 4
+  mount('admin', '/production/quality')
+  expect(await screen.findByRole('link', { name: 'Qualité (4 non-conformités ouvertes)' })).toBeInTheDocument()
+})
+test('finance does not ask for non-conformities', async () => {
+  openNc = 4
+  mount('finance', '/production/quality')
+  await new Promise((r) => setTimeout(r, 50))
+  expect(calls.some((c) => c.path === '/api/qualite/nc/open-count')).toBe(false)
+  expect(screen.queryByTestId('badge-qualityWs')).toBeNull()
 })
