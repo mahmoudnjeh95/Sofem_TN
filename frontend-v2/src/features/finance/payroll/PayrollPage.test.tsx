@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { PayrollPage } from './PayrollPage'
+import { EmployeesPage } from '../../people/EmployeesPage'
 import { isoToday } from '../../../lib/dates'
 
 
@@ -166,11 +167,18 @@ test('403 shows the explanation', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(/droits|autoris|accès/i)
 })
 
+test('employee records live under Personnel: Paie has no Employés tab and links there', async () => {
+  mockApi(base)
+  renderWithProviders(<PayrollPage />)
+  expect(await screen.findByRole('tab', { name: 'Avances' })).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Employés' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Gérer les employés' })).toHaveAttribute('href', '/people/employees')
+})
+
 test('employees: a new employee posts only filled fields; the name is required', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/paie/employes': { id: 9 } })
-  renderWithProviders(<PayrollPage />)
-  await u.click(await screen.findByRole('tab', { name: 'Employés' }))
+  renderWithProviders(<EmployeesPage />)
   expect(await screen.findByText('Fraiseur')).toBeInTheDocument()
   await u.click(btn('Nouvel employé'))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
@@ -189,8 +197,7 @@ test('employees: a new employee posts only filled fields; the name is required',
 test('employees: edit sends a PUT; import from operators reports the count', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'PUT /api/paie/employes/1': { ok: true }, 'POST /api/paie/employes/depuis-operateurs': { crees: 2 } })
-  renderWithProviders(<PayrollPage />)
-  await u.click(await screen.findByRole('tab', { name: 'Employés' }))
+  renderWithProviders(<EmployeesPage />)
   await u.click(await screen.findByText('Fraiseur'))
   const base1 = dlg().getByLabelText('Salaire de base (TND)')
   await u.clear(base1)

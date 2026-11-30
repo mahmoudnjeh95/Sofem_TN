@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, Boxes, Calculator, Calendar, CalendarRange, CheckCheck, Cog, Coins, CreditCard, Factory, FilePlus,
-  FileText, Gauge, Handshake, HardHat, History, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
+  FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
   ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, type LucideIcon,
@@ -46,7 +46,6 @@ export const NAV: NavGroup[] = [
     item('planning', CalendarRange, '/production/planning'),
     // Maintenance belongs to the machines it services, not between machines and people.
     workspace('machinesWs', Cog, [item('machines', Activity, '/production/machines'), item('maintenance', Wrench, '/production/maintenance')]),
-    item('operators', HardHat, '/production/operators'),
     workspace('qualityWs', ShieldCheck, [short(item('quality', ShieldCheck, '/production/quality')), item('nonConformities', AlertTriangle, '/production/non-conformities')]),
   ]),
   group('purchasing', [
@@ -79,6 +78,11 @@ export const NAV: NavGroup[] = [
     workspace('bankCash', Landmark, [item('accounts', Landmark, '/finance/accounts'), item('treasury', Wallet, '/finance/treasury')]),
     workspace('spending', Coins, [item('expenses', ReceiptText, '/finance/expenses'), item('payroll', UsersRound, '/finance/payroll')]),
     workspace('taxClosing', Percent, [item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing')]),
+  ]),
+  // People: employee records (payroll identity) and shop-floor operators (an employee may be linked to one).
+  // Opérateurs keeps its /production URL so bookmarks still work; salaries stay in Finance › Paie.
+  group('people', [
+    workspace('staff', IdCard, [item('employees', IdCard, '/people/employees'), item('operators', HardHat, '/production/operators')]),
   ]),
   group('admin', [
     item('users', KeyRound, '/admin/users', ['admin']),

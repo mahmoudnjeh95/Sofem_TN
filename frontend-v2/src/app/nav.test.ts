@@ -50,6 +50,12 @@ describe('itemForPath', () => {
 })
 
 describe('entryForPath', () => {
+  test('operators sit with employees under Personnel; maintenance with machines', () => {
+    expect(entryForPath('/production/operators')?.id).toBe('staff')
+    expect(entryForPath('/people/employees')?.id).toBe('staff')
+    expect(entryForPath('/production/maintenance')?.id).toBe('machinesWs')
+    expect(NAV.find((g) => g.items.some((e) => e.id === 'staff'))?.id).toBe('people')
+  })
   test('a workspace tab and the routes under it belong to the workspace row', () => {
     expect(entryForPath('/sales/collections')?.id).toBe('receivablesWs')
     expect(entryForPath('/sales/credit-notes/4')?.id).toBe('invoicing')
