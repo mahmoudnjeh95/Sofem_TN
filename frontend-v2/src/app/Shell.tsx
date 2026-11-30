@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { CommandPalette } from './CommandPalette'
+import { WorkspaceTabs } from './WorkspaceTabs'
 import { itemForPath } from './nav'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
@@ -43,6 +44,7 @@ export function Shell({ role, userName, onLogout }: { role: string; userName?: s
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
+          <WorkspaceTabs role={role} />
           <Outlet />
         </main>
       </div>

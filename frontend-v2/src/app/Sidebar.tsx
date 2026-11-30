@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useT } from '../i18n'
-import { allItems, itemForPath, visibleGroups, type NavItem } from './nav'
+import { entryForPath, findNav, itemForPath, visibleGroups, type NavEntry, type NavGroup, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
 
 /** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
@@ -13,43 +13,50 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
   const { favs, toggle: toggleFav } = useFavorites()
   const { pathname } = useLocation()
   const groups = visibleGroups(role)
-  const { folded, toggle: toggleFold, unfold } = useFolded(groups.filter((g) => !g.items.some((i) => i.id === itemForPath(pathname)?.id)).map((g) => g.id))
-  const firstPath = useRef(pathname)
+  const foldable = groups.filter((g) => g.labelKey !== null).map((g) => g.id)
+  const groupOf = (path: string) => {
+    const here = entryForPath(path)
+    return groups.find((g) => g.items.some((e) => e.id === here?.id))
+  }
+  const { folded, toggle: toggleFold, only } = useFolded(foldable.filter((id) => id !== groupOf(pathname)?.id))
+  // Accordion: moving to a page of another group opens that group and folds the rest.
+  const lastGroup = useRef(groupOf(pathname)?.id)
   useEffect(() => {
-    if (pathname === firstPath.current) return
-    firstPath.current = pathname
-    const here = itemForPath(pathname)
-    const g = groups.find((x) => x.items.some((i) => i.id === here?.id))
-    if (g) unfold(g.id)
+    const g = groupOf(pathname)
+    if (!g || g.id === lastGroup.current) return
+    lastGroup.current = g.id
+    if (g.labelKey !== null) only(g.id, foldable)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
-  const visible = new Set(groups.flatMap((g) => g.items.map((i) => i.id)))
-  const favItems = favs.map((id) => allItems().find((i) => i.id === id)).filter((i): i is NavItem => !!i && visible.has(i.id))
+
+  const visible = new Set(groups.flatMap((g) => g.items.flatMap((e) => [e.id, ...(e.tabs ?? []).map((x) => x.id)])))
+  const favItems = favs.map(findNav).filter((i): i is NavItem => !!i && visible.has(i.id))
+  const activeIds = new Set([entryForPath(pathname)?.id, itemForPath(pathname)?.id])
 
   const toggleCollapsed = () => {
     const next = !collapsedPref
     localStorage.setItem('sofem-sidebar-collapsed', next ? '1' : '0')
     setCollapsed(next)
   }
+  const onHeader = (g: NavGroup) => (folded.includes(g.id) ? only(g.id, foldable) : toggleFold(g.id))
 
-  const row = (i: NavItem) => {
+  const row = (i: NavItem | NavEntry) => {
     const pinned = favs.includes(i.id)
+    const active = activeIds.has(i.id)
     return (
       <li key={i.id} className="group relative">
-        <NavLink
+        <Link
           to={i.path}
-          end={i.path === '/'}
+          aria-current={active ? 'page' : undefined}
           title={collapsed ? t(i.labelKey) : undefined}
-          className={({ isActive }) =>
-            `flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
-              isActive ? 'bg-accent-bg font-semibold text-accent' : 'text-fg hover:bg-surface-3'
-            }`
-          }
+          className={`flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
+            active ? 'bg-accent-bg font-semibold text-accent' : 'text-fg hover:bg-surface-3'
+          }`}
         >
           <i.icon size={18} aria-hidden className="shrink-0" />
           {!collapsed && <span className="truncate">{t(i.labelKey)}</span>}
           {collapsed && <span className="sr-only">{t(i.labelKey)}</span>}
-        </NavLink>
+        </Link>
         {!collapsed && (
           <button
             type="button"
@@ -63,6 +70,14 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
         )}
       </li>
     )
+  }
+
+  /** Document flow first, then master data below a thin divider. */
+  const rows = (items: NavEntry[]) => {
+    const firstMaster = items.findIndex((e) => e.master)
+    return items.flatMap((e, idx) => (idx === firstMaster && idx > 0
+      ? [<li key={`div-${e.id}`} role="separator" aria-hidden className="mx-3 my-1 border-t border-line" />, row(e)]
+      : [row(e)]))
   }
 
   return (
@@ -86,33 +101,29 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
       {favItems.length > 0 && !collapsed && (
         <section role="region" aria-label={t('nav.favorites')} className="px-2 pb-2">
           <h2 className="px-3 py-1 text-xs font-semibold text-muted">{t('nav.favorites')}</h2>
-          <ul>{favItems.map((i) => <FavRow key={i.id} item={i} />)}</ul>
+          <ul>{favItems.map(row)}</ul>
         </section>
       )}
 
       {groups.map((g) => {
-        const isFolded = !collapsed && folded.includes(g.id)
+        const isFolded = !collapsed && g.labelKey !== null && folded.includes(g.id)
         return (
           <section key={g.id} className="px-2 pb-1">
-            {!collapsed && (
+            {!collapsed && g.labelKey !== null && (
               <button
                 type="button"
                 aria-expanded={!isFolded}
-                onClick={() => toggleFold(g.id)}
+                onClick={() => onHeader(g)}
                 className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg"
               >
                 <span>{t(g.labelKey)}</span>
                 <ChevronDown size={14} aria-hidden className={isFolded ? '-rotate-90' : ''} />
               </button>
             )}
-            {!isFolded && <ul>{g.items.map(row)}</ul>}
+            {!isFolded && <ul>{rows(g.items)}</ul>}
           </section>
         )
       })}
     </nav>
   )
-
-  function FavRow({ item }: { item: NavItem }) {
-    return row(item)
-  }
 }

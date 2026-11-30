@@ -11,7 +11,9 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
   const { t } = useT()
   const navigate = useNavigate()
   const groups = visibleGroups(role)
-  const visible = new Set(groups.flatMap((g) => g.items.map((i) => i.id)))
+  // Ctrl+K lists every page, workspace tabs included, each tagged with its workspace ("Comptes clients · Encaissements").
+  const pages = (g: (typeof groups)[number]) => g.items.flatMap((e) => (e.tabs ? e.tabs.map((tab) => ({ i: tab, ws: t(e.labelKey) })) : [{ i: e as NavItem, ws: '' }]))
+  const visible = new Set(groups.flatMap((g) => pages(g).map((p) => p.i.id)))
   const recents = open ? readRecents().map((id) => allItems().find((i) => i.id === id)).filter((i): i is NavItem => !!i && visible.has(i.id)) : []
 
   const go = (i: NavItem) => {
@@ -19,10 +21,11 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
     navigate(i.path)
     onOpenChange(false)
   }
-  const entry = (i: NavItem, key = i.id) => (
-    <Command.Item key={key} value={`${t(i.labelKey)} ${key}`} onSelect={() => go(i)} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-fg data-[selected=true]:bg-accent-bg data-[selected=true]:text-accent">
+  const entry = (i: NavItem, key = i.id, ws = '') => (
+    <Command.Item key={key} value={`${t(i.labelKey)} ${ws} ${key}`} onSelect={() => go(i)} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-fg data-[selected=true]:bg-accent-bg data-[selected=true]:text-accent">
       <i.icon size={16} aria-hidden />
       <span>{t(i.labelKey)}</span>
+      {ws && <span className="ml-auto text-xs text-muted">{ws}</span>}
     </Command.Item>
   )
 
@@ -42,8 +45,8 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
                 </Command.Group>
               )}
               {groups.map((g) => (
-                <Command.Group key={g.id} heading={t(g.labelKey)} className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted">
-                  {g.items.map((i) => entry(i))}
+                <Command.Group key={g.id} heading={g.labelKey ? t(g.labelKey) : t('nav.home')} className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted">
+                  {pages(g).map((p) => entry(p.i, p.i.id, p.ws))}
                 </Command.Group>
               ))}
             </Command.List>

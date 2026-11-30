@@ -37,5 +37,11 @@ export function useFolded(defaults: string[] = []) {
     })
   }, [])
   const unfold = useCallback((id: string) => setFolded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur)), [])
-  return { folded, toggle, unfold }
+  /** Accordion: open `id`, fold every other group in `all`. */
+  const only = useCallback((id: string, all: string[]) => {
+    const next = all.filter((x) => x !== id)
+    localStorage.setItem('sofem-nav-folded', JSON.stringify(next))
+    setFolded(next)
+  }, [])
+  return { folded, toggle, unfold, only }
 }

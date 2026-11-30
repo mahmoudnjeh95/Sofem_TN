@@ -1,16 +1,28 @@
 import fr from '../i18n/fr.json'
 import en from '../i18n/en.json'
-import { NAV, allItems, itemForPath, visibleGroups } from './nav'
+import { NAV, allEntries, allItems, entryForPath, isTabRoot, itemForPath, visibleGroups } from './nav'
 
-test('item paths and ids are unique', () => {
+test('page paths and all ids (pages and workspaces) are unique', () => {
   const items = allItems()
   expect(new Set(items.map((i) => i.path)).size).toBe(items.length)
-  expect(new Set(items.map((i) => i.id)).size).toBe(items.length)
+  const ids = [...items.map((i) => i.id), ...allEntries().filter((e) => e.tabs).map((e) => e.id)]
+  expect(new Set(ids).size).toBe(ids.length)
 })
 test('every label key exists in fr and en', () => {
-  for (const g of NAV) {
-    expect(fr).toHaveProperty([g.labelKey]); expect(en).toHaveProperty([g.labelKey])
-    for (const i of g.items) { expect(fr).toHaveProperty([i.labelKey]); expect(en).toHaveProperty([i.labelKey]) }
+  const keys = NAV.flatMap((g) => [
+    ...(g.labelKey ? [g.labelKey] : []),
+    ...g.items.flatMap((e) => [e.labelKey, ...(e.tabs ?? []).flatMap((t) => [t.labelKey, ...(t.tabLabelKey ? [t.tabLabelKey] : [])])]),
+  ])
+  for (const k of keys) { expect(fr).toHaveProperty([k]); expect(en).toHaveProperty([k]) }
+})
+test('the sidebar stays short: at most 7 rows per group, 32 in all', () => {
+  for (const g of NAV) expect(g.items.length).toBeLessThanOrEqual(7)
+  expect(allEntries().length).toBeLessThanOrEqual(32)
+})
+test('a workspace has at least two tabs and opens its first one', () => {
+  for (const e of allEntries().filter((x) => x.tabs)) {
+    expect(e.tabs!.length).toBeGreaterThanOrEqual(2)
+    expect(e.path).toBe(e.tabs![0].path)
   }
 })
 test('admin-only items are hidden for non-admins', () => {
@@ -34,5 +46,19 @@ describe('itemForPath', () => {
   })
   test('does not confuse sibling prefixes', () => {
     expect(itemForPath('/sales/quotes-archive')).toBeUndefined()
+  })
+})
+
+describe('entryForPath', () => {
+  test('a workspace tab and the routes under it belong to the workspace row', () => {
+    expect(entryForPath('/sales/collections')?.id).toBe('receivablesWs')
+    expect(entryForPath('/sales/credit-notes/4')?.id).toBe('invoicing')
+    expect(entryForPath('/sales/quotes/4')?.id).toBe('quotes')
+  })
+  test('tabs show on list pages only', () => {
+    const ws = entryForPath('/sales/invoices')!
+    expect(isTabRoot('/sales/invoices', ws)).toBe(true)
+    expect(isTabRoot('/sales/invoices/', ws)).toBe(true)
+    expect(isTabRoot('/sales/invoices/12', ws)).toBe(false)
   })
 })
