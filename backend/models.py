@@ -174,7 +174,7 @@ class OperateurUpdate(BaseModel):
     statut: Optional[str]=None
 
 class OperateurUserCreate(BaseModel):
-    pin: str
+    pin: Optional[str] = None      # ADMIN only; for anyone else the server generates it
     role: str = "OPERATOR"
 
 # ── OF ────────────────────────────────────────────────────

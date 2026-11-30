@@ -182,9 +182,13 @@ def create_user_for_operateur(
     if existing:
         raise HTTPException(400, "Cet opérateur a déjà un compte utilisateur")
 
-    from pin_policy import new_pin_columns, validate_role
-    role = validate_role(data.role, actor_role=(user or {}).get("role"))
-    pin_hash, pin_lk = new_pin_columns(db, q, data.pin)
+    from pin_policy import generate_unique_pin, new_pin_columns, validate_role
+    actor_role = (user or {}).get("role")
+    role = validate_role(data.role, actor_role=actor_role)
+    # Only an admin (who can reset any PIN anyway) may choose it. For a manager, a
+    # "PIN already used" answer would reveal another user's PIN: the server picks it.
+    pin = data.pin if actor_role == "ADMIN" and data.pin else generate_unique_pin(db, q)
+    pin_hash, pin_lk = new_pin_columns(db, q, pin)
     base_username = f"{op['prenom'][0].lower()}{op['nom'].lower()}".replace(" ", "")
     username = base_username
     i = 1
@@ -209,7 +213,7 @@ def create_user_for_operateur(
     except Exception as log_err:
         logger.warning(f"⚠️  [Operateurs] Failed to log user creation: {log_err}")
 
-    return {"id": uid, "username": username, "message": "Compte utilisateur créé"}
+    return {"id": uid, "username": username, "pin": pin, "message": "Compte utilisateur créé"}
 
 
 @router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])

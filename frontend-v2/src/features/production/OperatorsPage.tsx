@@ -10,7 +10,7 @@ import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { parseNumber } from '../../components/line-grid/gridLogic'
-import { api } from '../../lib/api'
+import { api, getSession } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
 
 type Op = { id: number; nom: string; prenom: string; specialite?: string | null; role?: string | null; telephone?: string | null; email?: string | null; taux_horaire?: number; taux_piece?: number; type_taux?: string | null; statut?: string | null; actif?: boolean; user_id?: number | null; user_role?: string | null; operations_recentes?: { operation_nom: string; statut?: string; of_numero?: string; debut?: string | null }[] }
@@ -121,11 +121,18 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
   const [role, setRole] = useState('OPERATOR')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
-  const create = useMutation({ mutationFn: () => api<{ username: string }>(`/api/operateurs/${op.id}/create-user`, { method: 'POST', body: { pin: pin.trim(), role } }), onSuccess: onDone })
+  // Only an admin chooses the PIN; for a manager the server generates it (a "PIN already used"
+  // answer would otherwise reveal another user's PIN) and it is shown once here.
+  const isAdmin = (getSession()?.role ?? '').toUpperCase() === 'ADMIN'
+  const create = useMutation({ mutationFn: () => api<{ username: string; pin?: string }>(`/api/operateurs/${op.id}/create-user`, { method: 'POST', body: isAdmin ? { pin: pin.trim(), role } : { role } }), onSuccess: onDone })
   async function run() {
     setErr(''); setOk('')
-    if (!pin.trim()) return setErr(t('opr.accountPinNeeded'))
-    try { const r = await create.mutateAsync(); setOk(t('opr.accountCreated', { username: r.username })); setPin('') } catch (x) { setErr((x as Error).message) }
+    if (isAdmin && !pin.trim()) return setErr(t('opr.accountPinNeeded'))
+    try {
+      const r = await create.mutateAsync()
+      setOk(isAdmin || !r.pin ? t('opr.accountCreated', { username: r.username }) : t('opr.accountCreatedPin', { username: r.username, pin: r.pin }))
+      setPin('')
+    } catch (x) { setErr((x as Error).message) }
   }
   return (
     <section className="border-t border-line pt-5">
@@ -133,7 +140,7 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
       {op.user_id ? <p>{t('opr.accountHas', { role: op.user_role ?? '' })}</p> : (
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('opr.accountPin')} htmlFor="o-pin"><input id="o-pin" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} className={inputCls} /></Field>
+            {isAdmin && <Field label={t('opr.accountPin')} htmlFor="o-pin"><input id="o-pin" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} className={inputCls} /></Field>}
             <Field label={t('opr.accountRole')} htmlFor="o-urole"><SmartSelect id="o-urole" options={USER_ROLES.map((v) => ({ value: v, label: t(`opr.urole.${v}`) }))} value={role} onChange={(v) => setRole(v === null ? 'OPERATOR' : String(v))} /></Field>
           </div>
           {ok && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{ok}</p>}

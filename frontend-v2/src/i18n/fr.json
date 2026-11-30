@@ -3042,5 +3042,6 @@
   "quotes.np.needName": "Indiquez le nom de chaque nouveau produit.",
   "quotes.np.needUnit": "« {{nom}} » : indiquez l'unité (pcs, kg, m²…).",
   "quotes.np.needPrice": "« {{nom}} » : prix de vente invalide.",
-  "quotes.np.managerOnly": "Seul un responsable (Manager / Admin) peut ajouter des produits au catalogue. Décochez les lignes ou demandez-lui de convertir ce devis."
+  "quotes.np.managerOnly": "Seul un responsable (Manager / Admin) peut ajouter des produits au catalogue. Décochez les lignes ou demandez-lui de convertir ce devis.",
+  "opr.accountCreatedPin": "Compte {{username}} créé. PIN attribué : {{pin}} — communiquez-le à l'opérateur, il ne sera plus affiché."
 }

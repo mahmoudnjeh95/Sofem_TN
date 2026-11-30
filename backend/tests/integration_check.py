@@ -610,6 +610,22 @@ def qa_fix_checks():
         check("unknown role refused (400)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
         r = c.post("/api/auth/users", headers=H, json={"nom": "Fin", "prenom": "Ance", "role": "FINANCE", "pin": "5093", "username": "fin1"})
         check("a user with a unique PIN is created", r.status_code in (200, 201), f"{r.status_code} {r.text[:100]}")
+        # a MANAGER creating an operator login cannot choose (and so cannot probe) PINs
+        import auth as _auth
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO users (username,nom,prenom,role,pin_hash,pin_lookup,actif) VALUES ('mgr','M','G','MANAGER',%s,%s,TRUE)",
+                            (_auth.hash_pin("6284"), __import__("pin_policy").pin_lookup("6284")))
+        cx.close()
+        rl.clear_all_for_tests()
+        HM = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "6284"}).json()["token"]}
+        op_id = c.post("/api/operateurs", headers=H, json={"nom": "Op", "prenom": "Probe", "specialite": "X"}).json().get("id")
+        r = c.post(f"/api/operateurs/{op_id}/create-user", headers=HM, json={"pin": "4821", "role": "OPERATOR"})
+        got = r.json().get("pin") if r.status_code == 200 else None
+        check("a manager trying the admin's PIN gets no 'already used' answer; the server assigns another PIN",
+              r.status_code == 200 and got and got != "4821" and len(got) == 4, f"{r.status_code} {r.text[:120]}")
+        op2 = c.post("/api/operateurs", headers=H, json={"nom": "Op", "prenom": "Deux", "specialite": "X"}).json().get("id")
+        r = c.post(f"/api/operateurs/{op2}/create-user", headers=HM, json={"role": "ADMIN"})
+        check("a manager cannot create an ADMIN account (403)", r.status_code == 403, f"{r.status_code} {r.text[:100]}")
         rl.clear_all_for_tests()
         r = c.post("/api/auth/login", json={"pin": "5093"})
         check("PIN-only login returns the right account", r.status_code == 200 and r.json().get("role") == "FINANCE", r.text[:120])

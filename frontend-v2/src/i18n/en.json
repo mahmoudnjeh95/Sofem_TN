@@ -3042,5 +3042,6 @@
   "quotes.np.needName": "Enter a name for each new product.",
   "quotes.np.needUnit": "\"{{nom}}\": enter the unit (pcs, kg, m²…).",
   "quotes.np.needPrice": "\"{{nom}}\": invalid selling price.",
-  "quotes.np.managerOnly": "Only a Manager / Admin can add products to the catalogue. Untick the lines or ask one to convert this quote."
+  "quotes.np.managerOnly": "Only a Manager / Admin can add products to the catalogue. Untick the lines or ask one to convert this quote.",
+  "opr.accountCreatedPin": "Account {{username}} created. Assigned PIN: {{pin}} — give it to the operator, it will not be shown again."
 }

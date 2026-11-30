@@ -94,6 +94,22 @@ AMBIGUOUS = ("Ce PIN est utilisé par plusieurs comptes. Connectez-vous avec vot
              "d'utilisateur, puis demandez à l'administrateur de changer le PIN.")
 
 
+def generate_unique_pin(db, q) -> str:
+    """A random valid PIN no active user has. Used whenever the person creating the
+    account is not an admin: letting them choose would turn the "PIN already used"
+    answer into a way to discover other users' PINs (e.g. the admin's)."""
+    import secrets
+    for _ in range(200):
+        pin = f"{secrets.randbelow(10 ** PIN_MIN):0{PIN_MIN}d}"
+        try:
+            validate_pin(pin)
+            ensure_pin_available(db, q, pin)
+        except HTTPException:
+            continue
+        return pin
+    raise HTTPException(503, "Impossible de générer un PIN libre, réessayez")
+
+
 def find_user_by_pin(db, q, exe, pin: str, username: str | None = None):
     """Return (user_row, needs_rehash) or (None, False). One bcrypt check in the
     normal case; legacy rows without a lookup are scanned and then upgraded.

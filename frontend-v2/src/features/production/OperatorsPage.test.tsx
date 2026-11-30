@@ -58,6 +58,7 @@ test('editing shows recent operations and saves status', async () => {
 })
 test('creates a user account for an operator without one, and shows the linked one otherwise', async () => {
   const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'ADMIN')
   const calls = mockApi({ ...base, 'POST /api/operateurs/1/create-user': { id: 5, username: 'strabelsi' } })
   renderWithProviders(<OperatorsPage />)
   await u.click(await screen.findByText('Trabelsi'))
@@ -67,6 +68,17 @@ test('creates a user account for an operator without one, and shows the linked o
   await u.click(dlg().getByRole('button', { name: 'Créer un compte' }))
   expect(await dlg().findByText('Compte créé : strabelsi')).toBeInTheDocument()
   expect(calls.find((c) => c.path.endsWith('/create-user'))!.body).toEqual({ pin: '4821', role: 'OPERATOR' })
+})
+test('a manager does not choose the PIN: the server generates it and it is shown once', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
+  const calls = mockApi({ ...base, 'POST /api/operateurs/1/create-user': { id: 5, username: 'strabelsi', pin: '3958' } })
+  renderWithProviders(<OperatorsPage />)
+  await u.click(await screen.findByText('Trabelsi'))
+  expect(dlg().queryByLabelText('Code PIN du compte')).toBeNull()
+  await u.click(await dlg().findByRole('button', { name: 'Créer un compte' }))
+  expect(await dlg().findByText(/PIN attribué : 3958/)).toBeInTheDocument()
+  expect(calls.find((c) => c.path.endsWith('/create-user'))!.body).toEqual({ role: 'OPERATOR' })
 })
 test('deactivation is confirmed first', async () => {
   const u = userEvent.setup()

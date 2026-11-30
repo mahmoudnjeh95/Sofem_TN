@@ -226,8 +226,9 @@ async function saveOperateurUser() {
   try {
     const res = await api(`/api/operateurs/${opId}/create-user`, 'POST', { pin, role });
     closeModal('m-op-user');
-    if (navigator.clipboard) navigator.clipboard.writeText(pin).catch(() => {});
-    toast(`Compte créé · PIN: ${pin} (copié dans le presse-papiers)`, 'ok');
+    const finalPin = (res && res.pin) || pin;   // non-admins get a server-generated PIN
+    if (navigator.clipboard) navigator.clipboard.writeText(finalPin).catch(() => {});
+    toast(`Compte créé · PIN: ${finalPin} (copié dans le presse-papiers)`, 'ok');
     loadOperators();
   } catch(e) { toast(e.message, 'err'); }
 }
