@@ -6,6 +6,7 @@ import { Field, inputCls } from '../../../components/Field'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { fmtDay, useRefresh } from './api'
+import { DateInput } from '../../../components/DateInput'
 
 /** Closed period (période clôturée): nothing dated on or before it can be written. Only ADMIN can close or reopen. */
 export function PeriodPanel({ lockedUntil, isAdmin }: { lockedUntil: string | null; isAdmin: boolean }) {
@@ -39,7 +40,7 @@ export function PeriodPanel({ lockedUntil, isAdmin }: { lockedUntil: string | nu
       {!isAdmin ? <p className="text-sm text-muted">{t('acct.period.adminOnly')}</p> : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Field label={t('acct.period.until')} htmlFor="acct-period-date"><input id="acct-period-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('acct.period.until')} htmlFor="acct-period-date"><DateInput id="acct-period-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <button type="button" onClick={askClose} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('acct.period.close')}</button>
             {lockedUntil && <button type="button" onClick={() => setStep('reopen')} className="rounded-md border border-line px-4 py-2 hover:border-accent">{t('acct.period.reopen')}</button>}
           </div>

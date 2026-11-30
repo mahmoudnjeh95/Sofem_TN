@@ -203,9 +203,17 @@ def lots_on_hand(cur_or_db, materiau_id: int, on_day: Optional[date] = None):
             "disponible": max(Decimal(0), disponible), "expire_qte": expired_qty}
 
 
-def allocate(stock_info: dict, qte: Decimal, lots_choisis: Optional[list] = None):
+def _qfr(v) -> str:
+    """Quantity for a message: 5.000 -> "5", 2.5 -> "2,5"."""
+    d = D(v).normalize()
+    txt = f"{d:f}"
+    return txt.replace(".", ",")
+
+
+def allocate(stock_info: dict, qte: Decimal, lots_choisis: Optional[list] = None, article: Optional[str] = None):
     """Pick lots for `qte`. Default FEFO; or the lots the user chose.
     Returns [{lot_numero, quantite, unit_cost, date_expiration}] or raises 409."""
+    quoi = f"« {article} » : " if article else ""
     by_lot = {l["lot_numero"]: l for l in stock_info["lots"]}
     picks, reste = [], D(qte)
     if lots_choisis:
@@ -219,12 +227,13 @@ def allocate(stock_info: dict, qte: Decimal, lots_choisis: Optional[list] = None
             else:
                 l = by_lot.get(lot_no)
                 if not l:
-                    raise HTTPException(409, f"Lot {lot_no} sans stock")
+                    raise HTTPException(409, f"{quoi}le lot {lot_no} n'a plus de stock")
                 if l["expire"]:
-                    raise HTTPException(409, f"Lot {lot_no} expiré le {l['date_expiration']}: vente interdite")
+                    raise HTTPException(409, f"{quoi}le lot {lot_no} est expiré depuis le {l['date_expiration']} : vente interdite")
                 avail, cost, exp = l["quantite"], l["unit_cost"], l["date_expiration"]
             if want > avail + EPS:
-                raise HTTPException(409, f"Lot {lot_no or 'SANS LOT'}: {avail} disponible, {want} demandé")
+                raise HTTPException(409, f"{quoi}stock insuffisant dans le lot {lot_no or '(sans lot)'} — "
+                                         f"{_qfr(avail)} disponible(s), {_qfr(want)} demandé(s)")
             picks.append({"lot_numero": lot_no, "quantite": want, "unit_cost": cost, "date_expiration": exp})
             reste -= want
         if abs(reste) > EPS:
@@ -232,8 +241,9 @@ def allocate(stock_info: dict, qte: Decimal, lots_choisis: Optional[list] = None
         return picks
 
     if qte > stock_info["disponible"] + EPS:
-        raise HTTPException(409, f"Stock insuffisant: {stock_info['disponible']} disponible "
-                                 f"(hors lots expirés), {qte} demandé")
+        raise HTTPException(409, f"{quoi}stock insuffisant — {_qfr(stock_info['disponible'])} disponible(s) "
+                                 f"(hors lots expirés), {_qfr(qte)} demandé(s). Réduisez la quantité livrée "
+                                 f"ou réceptionnez du stock d'abord.")
     for l in stock_info["lots"]:
         if reste <= EPS:
             break
@@ -682,7 +692,8 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
             picks = []
             if livre > EPS:
                 info = lots_on_hand(cur, int(l["materiau_id"]), day)
-                picks = allocate(info, livre, [c.dict() for c in (a.lots or [])] if a and a.lots else None)
+                picks = allocate(info, livre, [c.dict() for c in (a.lots or [])] if a and a.lots else None,
+                                 article=l.get("designation"))
             cout = Decimal(0)
             for p in picks:
                 cout += p["quantite"] * D(p["unit_cost"])

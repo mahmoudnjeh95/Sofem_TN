@@ -10,6 +10,7 @@ import { SmartSelect, type Option } from '../../components/smart-select'
 import { reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 import { useCreateBC, type BCPayload } from './achatsApi'
+import { DateInput } from '../../components/DateInput'
 
 type Line = { materiau_id: number | null; description: string; quantite?: number; unite?: string }
 const rules: AutoRule<Line>[] = [{
@@ -74,12 +75,12 @@ export function BCFormPage() {
 
   return (
     <div>
-      <PageHeader title={t('po.new')} />
+      <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={t('po.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('po.supplier')} htmlFor="po-sup"><SmartSelect id="po-sup" options={supplierOptions} loading={fournQ.isLoading} value={supplier} placeholder={t('po.supplierPlaceholder')} clearable onChange={(v) => setSupplier(v === null ? null : String(v))} /></Field>
-            <Field label={t('po.expected')} htmlFor="po-exp"><input id="po-exp" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('po.expected')} htmlFor="po-exp"><DateInput id="po-exp" value={expected} onChange={(e) => setExpected(e.target.value)} className={inputCls} /></Field>
           </div>
         </section>
         <section className="rounded-xl border border-line bg-surface p-5">

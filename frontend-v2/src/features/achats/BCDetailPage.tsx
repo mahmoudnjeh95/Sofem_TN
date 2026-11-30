@@ -8,6 +8,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useBC, useBCStatut, useCancelBC } from './achatsApi'
+import { fmtDate } from '../../lib/format'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -33,15 +34,15 @@ export function BCDetailPage() {
   const canCancel = b.statut === 'DRAFT' || b.statut === 'ENVOYE'
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title={`${t('nav.i.purchaseOrders')} ${b.numero}`} subtitle={b.fournisseur}
+      <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={`${t('nav.i.purchaseOrders')} ${b.numero}`} subtitle={b.fournisseur}
         actions={<>
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}
           <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('nav.i.purchaseOrders')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bc" value={b.statut} />
-        {b.date_commande && <span>{t('po.date')} : <span className="num text-fg">{b.date_commande}</span></span>}
-        {b.date_livraison_prevue && <span>{t('po.expected')} : <span className="num text-fg">{b.date_livraison_prevue}</span></span>}
+        {b.date_commande && <span>{t('po.date')} : <span className="num text-fg">{fmtDate(b.date_commande)}</span></span>}
+        {b.date_livraison_prevue && <span>{t('po.expected')} : <span className="num text-fg">{fmtDate(b.date_livraison_prevue)}</span></span>}
         {b.da_numero && <span>{t('po.fromRequest')} : <span className="num text-fg">{b.da_numero}</span></span>}
       </div>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}

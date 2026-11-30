@@ -16,6 +16,7 @@ import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { METHODES, r3, useOpenInvoices, type Plan, type PlanDetail, type PlanLigne } from './paymentsApi'
+import { DateInput } from '../../../components/DateInput'
 
 const NEED_REF = ['TRAITE', 'CHEQUE']
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -144,7 +145,7 @@ function PlanForm({ onDone }: { onDone: () => void }) {
         <div className="self-end text-sm text-muted">{clientId && inv.data ? <>{t('venc.ech.dueTotal')} : <button type="button" onClick={() => setTotal(String(inv.data!.total_du))} className="num font-medium text-accent hover:underline">{fmt(inv.data.total_du)}</button> ({inv.data.factures.length} {t('venc.ech.invoices')})</> : null}</div>
         <Field label={t('venc.ech.total')} htmlFor="ec-total"><input id="ec-total" inputMode="decimal" value={total} onChange={(e) => { setTotal(e.target.value); setLines(null) }} className={inputCls} /></Field>
         <Field label={t('venc.ech.deposit')} htmlFor="ec-acompte"><input id="ec-acompte" inputMode="decimal" value={acompte} onChange={(e) => { setAcompte(e.target.value); setLines(null) }} className={inputCls} /></Field>
-        <Field label={t('venc.ech.first')} htmlFor="ec-first"><input id="ec-first" type="date" value={first} onChange={(e) => setFirst(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('venc.ech.first')} htmlFor="ec-first"><DateInput id="ec-first" value={first} onChange={(e) => setFirst(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.ech.mode')} htmlFor="ec-mode"><SmartSelect id="ec-mode" options={modeOptions} value={mode} onChange={(v) => setMode(v === null ? 'NB' : String(v))} /></Field>
         {mode === 'NB'
           ? <Field label={t('venc.ech.count')} htmlFor="ec-nb"><input id="ec-nb" inputMode="numeric" value={nb} onChange={(e) => setNb(e.target.value)} className={inputCls} /></Field>
@@ -251,7 +252,7 @@ function LineEdit({ planId, line, onClose, onSaved }: { planId: number; line: Pl
     <section className="space-y-3 rounded-md border border-line p-4">
       <h3 className="font-semibold">{t('venc.ech.editLine')}</h3>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label={t('venc.dueDate')} htmlFor="el-date"><input id="el-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('venc.dueDate')} htmlFor="el-date"><DateInput id="el-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.amount')} htmlFor="el-montant"><input id="el-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.ech.instrument')} htmlFor="el-inst"><SmartSelect id="el-inst" options={options} value={instrument} onChange={(v) => setInstrument(v === null ? line.instrument : String(v))} /></Field>
         <Field label={t('venc.enc.reference')} htmlFor="el-ref"><input id="el-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>

@@ -16,7 +16,7 @@ test('lists items, flags those below minimum and counts them', async () => {
   expect(await screen.findByText('Tôle acier S355')).toBeInTheDocument()
   expect(screen.getByText('Sous le minimum')).toBeInTheDocument()
   expect(screen.getByText('Suffisant')).toBeInTheDocument()
-  expect(screen.getByText('1 article(s) sous le minimum')).toBeInTheDocument()
+  expect(screen.getByText('1 article sous le minimum')).toBeInTheDocument()
 })
 test('level and supplier filters are dropdowns', async () => {
   const u = userEvent.setup()

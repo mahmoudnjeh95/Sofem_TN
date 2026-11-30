@@ -5,7 +5,7 @@ Fix: 7 independent serial queries collapsed into 2 queries (one aggregated OF st
 import logging
 from fastapi import APIRouter, Depends
 from database import get_db, q, serialize
-from auth import require_any_role
+from auth import require_any_role, require_roles_decorator
 
 logger = logging.getLogger("sofem-dashboard")
 
@@ -110,3 +110,30 @@ def dashboard_operator(operateur_id: int, db=Depends(get_db)):
         "etapes_en_cours": etapes_en_cours,
         "performance":    performance,
     }
+
+
+@router.get("/finance", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def dashboard_finance(db=Depends(get_db)):
+    """Money at a glance for the home page: invoiced this month (HT) vs last month,
+    cash collected this month, and the treasury balance (all accounts)."""
+    row = q(db, """
+        SELECT
+          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('month', date_facture) = date_trunc('month', CURRENT_DATE)), 0) AS ca_mois,
+          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('month', date_facture) = date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'), 0) AS ca_mois_prec,
+          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('year', date_facture) = date_trunc('year', CURRENT_DATE)), 0) AS ca_annee
+        FROM factures WHERE statut NOT IN ('BROUILLON', 'ANNULEE')
+    """, fetch_one=True) or {}
+    enc = q(db, """
+        SELECT COALESCE(SUM(montant), 0) AS s FROM encaissements
+        WHERE statut NOT IN ('REFUSE', 'ANNULE') AND date_trunc('month', date_paiement) = date_trunc('month', CURRENT_DATE)
+    """, fetch_one=True) or {}
+    tresorerie = None
+    try:
+        from routes.tresorerie_comptes import soldes
+        comptes = [r for r in (soldes(db) or []) if r.get("actif")]
+        tresorerie = round(sum(float(r["solde"] or 0) for r in comptes), 3) if comptes else None
+    except Exception as e:  # treasury accounts not set up: show the other figures anyway
+        logger.warning(f"dashboard finance: treasury balance unavailable ({e})")
+    f = lambda v: round(float(v or 0), 3)
+    return {"ca_mois": f(row.get("ca_mois")), "ca_mois_prec": f(row.get("ca_mois_prec")), "ca_annee": f(row.get("ca_annee")),
+            "encaisse_mois": f(enc.get("s")), "tresorerie": tresorerie}

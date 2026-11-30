@@ -13,6 +13,7 @@ import { api } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { optionsFrom } from '../../lib/options'
 import { useClients, useMateriaux } from '../../lib/queries'
+import { DateInput } from '../../components/DateInput'
 
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
@@ -129,7 +130,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
   return (
     <div className="space-y-6">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
-      <PageHeader title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
+      <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
       {edit && <p className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.editWarn')}</p>}
       <section aria-label={t('wf.header')} className={`${card} grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
         <Field label={t('wo.product')} htmlFor="of-prod" className="lg:col-span-2"><SmartSelect id="of-prod" options={prodOptions} value={f.produit} onChange={(v) => pickProduct(v === null ? null : Number(v))} />{err1('produit')}</Field>
@@ -138,7 +139,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
         <Field label={t('wo.priority')} htmlFor="of-prio"><SmartSelect id="of-prio" options={prioOptions} value={f.prio} onChange={(v) => set('prio', v === null ? 'NORMAL' : String(v))} /></Field>
         <Field label={t('wo.manager')} htmlFor="of-chef"><SmartSelect id="of-chef" options={chefOptions} value={f.chef} clearable loading={users.isLoading} onChange={(v) => set('chef', v === null ? null : Number(v))} />{users.isError && <p className="mt-1 text-sm text-muted">{t('wf.noChef')}</p>}</Field>
         <Field label={t('wo.workshop')} htmlFor="of-atelier"><SmartSelect id="of-atelier" options={workshopOptions} value={f.atelier || null} onChange={(v) => set('atelier', v === null ? '' : String(v))} onCreate={(x) => set('atelier', x)} /></Field>
-        <Field label={t('wo.due')} htmlFor="of-due"><input id="of-due" type="date" value={f.due} onChange={(e) => set('due', e.target.value)} className={inputCls} />{err1('due')}</Field>
+        <Field label={t('wo.due')} htmlFor="of-due"><DateInput id="of-due" value={f.due} onChange={(e) => set('due', e.target.value)} className={inputCls} />{err1('due')}</Field>
         <Field label={t('wf.plan')} htmlFor="of-plan"><input id="of-plan" value={f.plan} onChange={(e) => set('plan', e.target.value)} className={inputCls} /></Field>
         {client?.alerte_paiement && <p role="alert" className="rounded-md bg-warning-bg px-3 py-2 text-warning sm:col-span-2 lg:col-span-3">{t('wf.clientAlert', { motif: client.alerte_paiement_motif ?? '' })}</p>}
         <Field label={t('wo.notes')} htmlFor="of-notes" className="sm:col-span-2 lg:col-span-3"><textarea id="of-notes" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>

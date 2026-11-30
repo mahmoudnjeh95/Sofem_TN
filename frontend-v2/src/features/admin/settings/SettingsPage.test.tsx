@@ -51,7 +51,7 @@ test('shows stored values in typed inputs, grouped in sections; nothing to save 
 
 test('only the changed keys are sent, in the bulk shape', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ ...base, 'PUT /api/settings/bulk': { message: '2 paramètre(s) mis à jour' } })
+  const calls = mockApi({ ...base, 'PUT /api/settings/bulk': { message: '2 paramètres mis à jour' } })
   renderPage()
   const tva = await screen.findByLabelText('TVA (%)')
   await u.clear(tva)

@@ -26,6 +26,9 @@ test('a draft can be issued', async () => {
   const calls = mockApi({ 'GET /api/factures/21': FAC_DETAIL, 'PUT /api/factures/21/statut': { ok: true } })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Émettre la facture' }))
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false) // a legal act: asks first
+  expect(screen.getByText(/document légal/)).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Oui, émettre la facture' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ statut: 'ENVOYEE' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Facture émise')
 })
@@ -34,6 +37,7 @@ test('an approval or validation refusal on issue is shown to the user', async ()
   mockApi({ 'GET /api/factures/21': FAC_DETAIL, 'PUT /api/factures/21/statut': () => fail(409, 'Approbation requise au-delà de 5 000 TND') })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Émettre la facture' }))
+  await u.click(screen.getByRole('button', { name: 'Oui, émettre la facture' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Approbation requise')
 })
 test('an issued invoice has no issue button, shows payment progress and explains where to collect', async () => {

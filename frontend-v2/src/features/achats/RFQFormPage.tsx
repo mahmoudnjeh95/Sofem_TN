@@ -9,6 +9,7 @@ import { norm } from '../../components/smart-select/filterOptions'
 import { reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 import { useCreateDP, type DPCreateBody } from './achatsApi'
+import { DateInput } from '../../components/DateInput'
 
 type Line = { materiau_id: number | null; description: string; quantite?: number; unite?: string }
 const rules: AutoRule<Line>[] = [{
@@ -68,12 +69,12 @@ export function RFQFormPage() {
 
   return (
     <div>
-      <PageHeader title={t('rfq.new')} />
+      <PageHeader back={{ to: '/purchasing/rfq', label: t('nav.i.rfq') }} title={t('rfq.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('rfq.object')} htmlFor="rfq-obj"><input id="rfq-obj" value={objet} onChange={(e) => setObjet(e.target.value)} className={inputCls} /></Field>
-            <Field label={t('rfq.deadline')} htmlFor="rfq-lim"><input id="rfq-lim" type="date" value={limite} onChange={(e) => setLimite(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('rfq.deadline')} htmlFor="rfq-lim"><DateInput id="rfq-lim" value={limite} onChange={(e) => setLimite(e.target.value)} className={inputCls} /></Field>
           </div>
         </section>
         <section className="rounded-xl border border-line bg-surface p-5">

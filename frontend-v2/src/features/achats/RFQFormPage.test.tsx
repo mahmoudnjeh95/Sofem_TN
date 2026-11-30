@@ -23,7 +23,7 @@ test('suppliers are ticked from a filterable list and counted', async () => {
   mount()
   await screen.findByRole('checkbox', { name: /Aciers du Sahel/ })
   await u.click(screen.getByRole('checkbox', { name: /Aciers du Sahel/ }))
-  expect(screen.getByText('1 fournisseur(s) sélectionné(s)')).toBeInTheDocument()
+  expect(screen.getByText('1 fournisseur sélectionné')).toBeInTheDocument()
   await u.type(screen.getByPlaceholderText('Filtrer les fournisseurs…'), 'bronze')
   expect(screen.queryByRole('checkbox', { name: /Aciers du Sahel/ })).toBeNull()
   expect(screen.getByRole('checkbox', { name: /Bronze Import/ })).toBeInTheDocument()

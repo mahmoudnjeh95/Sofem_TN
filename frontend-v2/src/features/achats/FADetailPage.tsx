@@ -7,7 +7,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useFA } from './achatsApi'
 
 const th = 'pb-2 font-medium'
@@ -24,13 +24,13 @@ export function FADetailPage() {
   const reste = Number(f.montant_ttc) - Number(f.montant_paye ?? 0)
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title={`${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}`} subtitle={f.fournisseur}
+      <PageHeader back={{ to: '/purchasing/invoices', label: t('nav.i.purchaseInvoices') }} title={`${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}`} subtitle={f.fournisseur}
         actions={<button type="button" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent" onClick={async () => { setErr(''); try { await previewPdf(`/api/achats/fa/${id}/pdf`, { title: `${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}` }) } catch (e) { setErr((e as Error).message) } }}><FileDown size={16} aria-hidden />{t('pinv.pdf')}</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="fa" value={f.statut} />
         {f.numero_fournisseur && <span>{t('pinv.supplierNumber')} : <span className="num text-fg">{f.numero_fournisseur}</span></span>}
-        <span>{t('pinv.date')} : <span className="num text-fg">{f.date_facture}</span></span>
-        {f.date_echeance && <span>{t('pinv.due')} : <span className="num text-fg">{f.date_echeance}</span></span>}
+        <span>{t('pinv.date')} : <span className="num text-fg">{fmtDate(f.date_facture)}</span></span>
+        {f.date_echeance && <span>{t('pinv.due')} : <span className="num text-fg">{fmtDate(f.date_echeance)}</span></span>}
         {f.bc_numero && <span>{t('po.number')} : <span className="num text-fg">{f.bc_numero}</span></span>}
       </div>
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}

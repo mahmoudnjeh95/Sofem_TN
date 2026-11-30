@@ -12,6 +12,7 @@ import { api } from '../../../lib/api'
 import { money } from '../../../lib/format'
 import { useClients, useFournisseurs } from '../../../lib/queries'
 import { INSTRUMENT_STATUSES, TRS_KEYS, useCheques, useEspeces, useLettres, type Cheque, type Espece, type Lettre } from './trsApi'
+import { DateInput } from '../../../components/DateInput'
 
 const FORM = 'trs-inst-form'
 const btn = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
@@ -104,15 +105,15 @@ function InstrumentDrawer({ kind, cur, open, onOpenChange, manager }: { kind: 'c
               <p className="text-sm text-muted sm:col-span-2">{t('trs.edit.hint')}</p>
               <Field label={t('trs.status')} htmlFor="ti-statut"><SmartSelect id="ti-statut" options={statusOpts} value={f.statut} onChange={(v) => set('statut', v === null ? 'RECU' : String(v))} /></Field>
               <Field label={t('trs.refBank')} htmlFor="ti-ref"><input id="ti-ref" value={f.ref} onChange={(e) => set('ref', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('trs.dateSoumis')} htmlFor="ti-dsoumis"><input id="ti-dsoumis" type="date" value={f.dSoumis} onChange={(e) => set('dSoumis', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('trs.dateEncaisse')} htmlFor="ti-dencaisse"><input id="ti-dencaisse" type="date" value={f.dEncaisse} onChange={(e) => set('dEncaisse', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('trs.dateSoumis')} htmlFor="ti-dsoumis"><DateInput id="ti-dsoumis" value={f.dSoumis} onChange={(e) => set('dSoumis', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('trs.dateEncaisse')} htmlFor="ti-dencaisse"><DateInput id="ti-dencaisse" value={f.dEncaisse} onChange={(e) => set('dEncaisse', e.target.value)} className={inputCls} /></Field>
             </>
           ) : (
             <>
               <Field label={t('trs.num')} htmlFor="ti-num"><input id="ti-num" value={f.numero} onChange={(e) => set('numero', e.target.value)} className={inputCls} autoFocus /></Field>
               <Field label={t('trs.bank')} htmlFor="ti-banque"><input id="ti-banque" value={f.banque} onChange={(e) => set('banque', e.target.value)} className={inputCls} /></Field>
               <Field label={t('trs.amount')} htmlFor="ti-montant"><input id="ti-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('trs.dateRecu')} htmlFor="ti-date"><input id="ti-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('trs.dateRecu')} htmlFor="ti-date"><DateInput id="ti-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
               <Field label={t('trs.client')} htmlFor="ti-client"><SmartSelect id="ti-client" options={clientOpts} value={f.client} loading={clients.isLoading} clearable onChange={(v) => set('client', v === null ? null : Number(v))} /></Field>
               {kind === 'lettre' && (
                 <>
@@ -214,7 +215,7 @@ function EspeceDrawer({ cur, open, onOpenChange }: { cur: Espece | null; open: b
       ) : (
         <form id={FORM} onSubmit={submit} className="grid gap-4" noValidate>
           <Field label={t('trs.amount')} htmlFor="te-montant"><input id="te-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} autoFocus /></Field>
-          <Field label={t('trs.dateRecu')} htmlFor="te-date"><input id="te-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('trs.dateRecu')} htmlFor="te-date"><DateInput id="te-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
           <Field label={t('trs.client')} htmlFor="te-client"><SmartSelect id="te-client" options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.nom }))} value={client} loading={clients.isLoading} clearable onChange={(v) => setClient(v === null ? null : Number(v))} /></Field>
           <Field label={t('trs.notes')} htmlFor="te-notes"><textarea id="te-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
           {formErr && <p role="alert" className={alertCls}>{formErr}</p>}

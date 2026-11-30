@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Search } from 'lucide-react'
 import { useT } from '../../i18n'
 import { SmartSelect } from '../smart-select'
+import { fmtDate } from '../../lib/format'
 import { applyFacets, searchRows, sortRows, toCsv, type Col, type Dir, type Facet } from './tableLogic'
 
 type Props<T> = {
@@ -147,7 +148,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
                 <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
                   className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2' : ''}`}>
                   {visible.map((c) => (
-                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-right' : ''}`}>{c.cell ? c.cell(r) : (c.accessor(r) ?? '')}</td>
+                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-right whitespace-nowrap' : ''}`}>{c.cell ? c.cell(r) : displayValue(c.accessor(r))}</td>
                   ))}
                 </tr>
               ))
@@ -157,7 +158,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
-        <span>{t('table.count', { n: filtered.length })}</span>
+        <span>{loading ? t('common.loading') : t('table.count', { n: filtered.length })}</span>
         <div className="flex items-center gap-2">
           <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => update({ pageSize: Number(v) || defaultSize })} /></div>
           <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => setPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} /></button>
@@ -167,4 +168,11 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       </div>
     </div>
   )
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?$/
+/** Plain cells: ISO dates are shown as dd/mm/yyyy (sorting and search still use the raw value). */
+function displayValue(v: unknown): ReactNode {
+  if (typeof v === 'string' && ISO_DATE.test(v)) return <span className="whitespace-nowrap">{fmtDate(v, v.length > 10)}</span>
+  return (v ?? '') as ReactNode
 }

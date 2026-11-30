@@ -22,7 +22,7 @@ const REFRESH_MS = 30_000
 const big = 'min-h-14 rounded-xl px-5 text-lg font-semibold disabled:opacity-60 active:scale-[0.98]'
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
-const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const hm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 function normalize(ofs: Of[]): Op[] {
   const out: Op[] = []
@@ -74,7 +74,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
           {shiftStart && elapsed !== null ? <>{t('opd.shiftSince', { time: hm(shiftStart) })} · <span className="font-mono text-fg">{hms(elapsed)}</span></> : t('opd.noShift')}
         </p>
       </div>
-      <span className="font-mono text-2xl font-semibold tabular-nums">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      <span className="font-mono text-2xl font-semibold tabular-nums">{now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
       <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-lg border border-line">
         {(['fr', 'en'] as const).map((l) => (
           <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => setLang(l)} className={`min-h-11 px-4 text-sm font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{l.toUpperCase()}</button>

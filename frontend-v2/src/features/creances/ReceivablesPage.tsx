@@ -13,7 +13,7 @@ export function ReceivablesPage() {
   const { t, i18n } = useT()
   const { data, isLoading, error, refetch } = useCreancesSummary()
   const [row, setRow] = useState<CreanceRow | null>(null)
-  const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language, 0)
+  const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
   const num = (key: keyof CreanceRow) => (r: CreanceRow) => Number(r[key]) || 0
   const columns: Col<CreanceRow>[] = [

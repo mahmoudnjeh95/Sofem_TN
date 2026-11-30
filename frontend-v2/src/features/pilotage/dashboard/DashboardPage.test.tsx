@@ -19,7 +19,8 @@ const MATS = [
   { id: 2, nom: 'Bronze', unite: 'kg', stock_actuel: 80, stock_minimum: 30, alerte: false },
 ]
 const CRE = { clients: [{ client_id: 1, client_nom: 'Delta Mécanique', total_du: 5000 }], totals: { total_du: 5000, non_echu: 3000, j_1_30: 1500, j_31_60: 500, j_61_90: 0, j_90_plus: 0 } }
-const base = { 'GET /api/dashboard': DASH, 'GET /api/of': OFS, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
+const FIN = { ca_mois: 12500, ca_mois_prec: 9800, ca_annee: 140000, encaisse_mois: 7300, tresorerie: 41250.5 }
+const base = { 'GET /api/dashboard': DASH, 'GET /api/dashboard/finance': FIN, 'GET /api/of': OFS, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
 
 function setup(role: string) {
   localStorage.setItem('token', 't')
@@ -59,4 +60,11 @@ test('operators neither call nor see receivables and stock widgets', async () =>
   expect(await screen.findByText('62.5 %')).toBeInTheDocument()
   await screen.findByRole('link', { name: /OF-0007/ })
   expect(calls.some((c) => c.path.includes('creances') || c.path.includes('materiaux'))).toBe(false)
+})
+test('finance roles see the money figures: invoiced this month, last month, collected, cash', async () => {
+  mockApi(base)
+  setup('FINANCE')
+  expect(await screen.findByText('Facturé ce mois (HT)')).toBeInTheDocument()
+  expect(screen.getByText(/12\s500,000/)).toBeInTheDocument()
+  expect(screen.getByText(/41\s250,500/)).toBeInTheDocument()
 })

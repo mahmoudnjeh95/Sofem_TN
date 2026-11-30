@@ -112,12 +112,12 @@ test('history failure shows a note and the form still works', async () => {
 test('deleting a product used by work orders shows the server message and offers a forced delete', async () => {
   const u = userEvent.setup()
   let n = 0
-  const calls = mockApi({ ...base, 'DELETE /api/produits/1': () => (++n === 1 ? fail(409, 'Ce produit est lié à 3 ordre(s) de fabrication.') : { message: 'ok' }) })
+  const calls = mockApi({ ...base, 'DELETE /api/produits/1': () => (++n === 1 ? fail(409, 'Ce produit est lié à 3 ordres de fabrication.') : { message: 'ok' }) })
   renderWithProviders(<ProduitsPage />)
   await u.click(await screen.findByText('Axe transmission'))
   await u.click(await dlg().findByRole('button', { name: 'Supprimer' }))
   await u.click(await dlg().findByRole('button', { name: 'Confirmer la suppression' }))
-  expect(await dlg().findByText('Ce produit est lié à 3 ordre(s) de fabrication.')).toBeInTheDocument()
+  expect(await dlg().findByText('Ce produit est lié à 3 ordres de fabrication.')).toBeInTheDocument()
   await u.click(dlg().getByRole('button', { name: 'Supprimer quand même' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'DELETE')[1].url).toContain('force=true')

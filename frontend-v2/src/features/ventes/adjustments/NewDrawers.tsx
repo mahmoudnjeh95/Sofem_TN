@@ -10,6 +10,7 @@ import { useClients, useSettingsFlat } from '../../../lib/queries'
 import { amountOk, motifOk, REMB_METHODS, r3, RETENUE_RATES, retenueAmount, retenueBase } from './adjustLogic'
 import { useClientAvances, useClientAvoirs, useComptes, useCreateAbandon, useCreateRemb, useCreateRetenue, useOpenFactures, useRetenues, type OpenFacture } from './adjustApi'
 import { Alert, btn, primary } from './parts'
+import { DateInput } from '../../../components/DateInput'
 
 type Common = { open: boolean; onOpenChange: (o: boolean) => void; clientId?: number | null; onCreated?: (msg: string) => void }
 const reste = (f: OpenFacture) => Number(f.reste_a_payer) || 0
@@ -72,7 +73,7 @@ export function NewRetenueDrawer({ open, onOpenChange, clientId, onCreated }: Co
           <Field label={t('vadj.ret.base')} htmlFor="vr-base"><output id="vr-base" className={`${inputCls} num block`}>{f ? fmt(retenueBase(Number(f.montant_ttc), Number(f.timbre))) : '—'}</output></Field>
           <Field label={t('vadj.amount')} htmlFor="vr-montant"><input id="vr-montant" inputMode="decimal" value={montantStr} onChange={(e) => setMTouched(e.target.value)} className={`${inputCls} num`} />{f && <p className="mt-1 text-sm text-muted">{t('vadj.max', { max: fmt(reste(f)) })}</p>}</Field>
           <Field label={t('vadj.ret.certificate')} htmlFor="vr-cert"><input id="vr-cert" value={cert} onChange={(e) => setCert(e.target.value)} className={inputCls} /></Field>
-          <Field label={t('vadj.ret.certDate')} htmlFor="vr-date"><input id="vr-date" type="date" value={dateCert} onChange={(e) => setDateCert(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('vadj.ret.certDate')} htmlFor="vr-date"><DateInput id="vr-date" value={dateCert} onChange={(e) => setDateCert(e.target.value)} className={inputCls} /></Field>
           <Field label={t('vadj.notes')} htmlFor="vr-notes" className="sm:col-span-2"><textarea id="vr-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
           <p className="text-sm text-muted sm:col-span-2">{t('vadj.ret.hint')}</p>
           {err && <div className="sm:col-span-2"><Alert>{err}</Alert></div>}
@@ -173,7 +174,7 @@ export function NewRemboursementDrawer({ open, onOpenChange, clientId, onCreated
           <Field label={t('vadj.rb.source')} htmlFor="vb-src"><SmartSelect id="vb-src" options={sourceOptions} value={src} loading={avoirs.isLoading || avances.isLoading} onChange={(v) => { setSrc(v === null ? null : Number(v)); setMTouched(null) }} /></Field>
           <Field label={t('vadj.amount')} htmlFor="vb-montant"><input id="vb-montant" inputMode="decimal" value={montantStr} onChange={(e) => setMTouched(e.target.value)} className={`${inputCls} num`} />{cur && <p className="mt-1 text-sm text-muted">{t('vadj.max', { max: fmt(cur.dispo) })}</p>}</Field>
           <Field label={t('vadj.rb.methodLabel')} htmlFor="vb-method"><SmartSelect id="vb-method" options={methods} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
-          <Field label={t('vadj.date')} htmlFor="vb-date"><input id="vb-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('vadj.date')} htmlFor="vb-date"><DateInput id="vb-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
           <Field label={t('vadj.rb.account')} htmlFor="vb-compte"><SmartSelect id="vb-compte" options={accounts} value={compte} clearable loading={comptes.isLoading} onChange={(v) => setCompte(v === null ? null : Number(v))} /></Field>
           <Field label={t('vadj.rb.reference')} htmlFor="vb-ref" className="sm:col-span-2"><input id="vb-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
           <Field label={t('vadj.notes')} htmlFor="vb-notes" className="sm:col-span-2"><textarea id="vb-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { DevisFormPage } from './DevisFormPage'
+import { isoToDisplay } from '../../components/DateInput'
 
 const CLIENTS = [
   { id: 5, code: 'C001', nom: 'Delta Mécanique', ville: 'Sfax', adresse: 'Route de Gabès km 4', mode_reglement: 'Virement', delai_paiement_jours: 30, plafond_credit: 5000, actif: true },
@@ -94,10 +95,10 @@ test('validity date follows the quote date (+30 days) until edited by hand', asy
   mount()
   const date = await screen.findByLabelText('Date')
   const valid = screen.getByLabelText('Valable jusqu’au')
-  expect(valid).toHaveValue(addDays(isoToday(), 30))
+  expect(valid).toHaveValue(isoToDisplay(addDays(isoToday(), 30)))
   await userEvent.setup().clear(date)
   await userEvent.setup().type(date, '2027-01-10')
-  await waitFor(() => expect(valid).toHaveValue('2027-02-09'))
+  await waitFor(() => expect(valid).toHaveValue('09/02/2027'))
 })
 test('saves with the exact API body and opens the new quote', async () => {
   const u = userEvent.setup()
@@ -215,7 +216,7 @@ test('the price comes from the pricing engine for this customer and quantity (ma
   await screen.findByLabelText('Client')
   await pickClient(u, 'Delta')
   await pickItem(u, row(), 'axe')
-  await waitFor(() => expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('112.5'))
+  await waitFor(() => expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('112,5'))
   expect(within(row()).getByLabelText('Prix unitaire HT').closest('td')).toHaveAttribute('data-auto', 'true')
   expect(calls.filter((c) => c.path === '/api/pricing/quote').pop()!.body).toEqual({ produit_id: 1, client_id: 5, quantity: 1, base_price: 125 })
 })

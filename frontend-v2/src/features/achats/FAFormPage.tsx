@@ -6,10 +6,11 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { PageHeader } from '../../components/PageHeader'
 import { SmartSelect, type Option } from '../../components/smart-select'
 import { addDays, isoToday } from '../../lib/dates'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useFournisseurs, useSettingsFlat } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
 import { useBRsAFacturer, useCreateFAFromBRs } from './achatsApi'
+import { DateInput } from '../../components/DateInput'
 
 export function FAFormPage() {
   const { t, i18n } = useT()
@@ -68,13 +69,13 @@ export function FAFormPage() {
 
   return (
     <div>
-      <PageHeader title={t('pinv.new')} />
+      <PageHeader back={{ to: '/purchasing/invoices', label: t('nav.i.purchaseInvoices') }} title={t('pinv.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('pinv.pickSupplier')} htmlFor="fa-sup" className="sm:col-span-3"><SmartSelect id="fa-sup" options={options} value={supplierId} loading={open.isLoading} clearable onChange={(v) => { setSupplierId(v === null ? null : Number(v)); setDueOverride(null); setTvaOverride(null) }} />{orphans > 0 && <p className="mt-2 text-sm text-warning">{t('pinv.noSupplierBr', { n: orphans })}</p>}</Field>
             <Field label={t('pinv.supplierNumber')} htmlFor="fa-nf"><input id="fa-nf" value={numeroF} onChange={(e) => setNumeroF(e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pinv.date')} htmlFor="fa-date"><input id="fa-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pinv.date')} htmlFor="fa-date"><DateInput id="fa-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <Field label={t('pinv.due')} htmlFor="fa-due"><AutoInput id="fa-due" type="date" value={due} auto={dueOverride === null && supplierId !== null} onChange={(e) => setDueOverride(e.target.value)} /></Field>
             <Field label={t('pinv.vatDefault')} htmlFor="fa-tva"><AutoInput id="fa-tva" inputMode="decimal" value={tvaText} auto={tvaOverride === null && supplier?.tva_defaut != null} onChange={(e) => setTvaOverride(e.target.value)} className="num" /></Field>
             <Field label={t('pinv.paperAmount')} htmlFor="fa-paper"><input id="fa-paper" inputMode="decimal" value={paper} onChange={(e) => setPaper(e.target.value)} className={`${inputCls} num`} /></Field>
@@ -85,7 +86,7 @@ export function FAFormPage() {
             <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold">{t('pinv.toInvoice')}</h2>{brs.length > 0 && <button type="button" className="text-sm text-accent hover:underline" onClick={() => setSelected(selected.length === brs.length ? [] : brs.map((b) => b.id))}>{t('pinv.selectAll')}</button>}</div>
             {brs.length === 0 ? <p className="text-muted">{t('pinv.noBr')}</p> : (
               <ul className="divide-y divide-line">{brs.map((b) => (
-                <li key={b.id}><label className="flex cursor-pointer flex-wrap items-center gap-4 py-2.5"><input type="checkbox" checked={selected.includes(b.id)} onChange={() => toggle(b.id)} /><span className="num font-medium">{b.numero}</span><span className="text-muted">{b.date_reception}</span><span className="num text-muted">{b.bc_numero}</span><span className="num ml-auto">{fmt(Number(b.montant_ht))}</span></label></li>
+                <li key={b.id}><label className="flex cursor-pointer flex-wrap items-center gap-4 py-2.5"><input type="checkbox" checked={selected.includes(b.id)} onChange={() => toggle(b.id)} /><span className="num font-medium">{b.numero}</span><span className="text-muted">{fmtDate(b.date_reception)}</span><span className="num text-muted">{b.bc_numero}</span><span className="num ml-auto">{fmt(Number(b.montant_ht))}</span></label></li>
               ))}</ul>
             )}
             {litiges.length > 0 && <p className="mt-3 text-sm text-warning">{t('pinv.disputed', { list: litiges.map((l) => l.numero).join(', ') })}</p>}

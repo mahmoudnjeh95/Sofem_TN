@@ -14,6 +14,7 @@ import { useClients, useProduits } from '../../lib/queries'
 import { useCommandes } from '../commandes/commandesApi'
 import { useBL, useCreateBLStock, useUpdateBLLignes, type BLStockPayload } from './blApi'
 import { headRules, lineRules, type Head, type Line } from './blRules'
+import { DateInput } from '../../components/DateInput'
 
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
 const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 - (l.remise_pct ?? 0) / 100)
@@ -136,7 +137,7 @@ export function BLFormPage() {
 
   return (
     <div>
-      <PageHeader title={editId ? t('delivery.edit') : t('delivery.new')} />
+      <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }} title={editId ? t('delivery.edit') : t('delivery.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -149,7 +150,7 @@ export function BLFormPage() {
                 onChange={(v) => setH('commande_id', v === null ? null : Number(v))} />
             </Field>
             <Field label={t('delivery.recipient')} htmlFor="bl-dest"><AutoInput id="bl-dest" value={h.destinataire} auto={head.auto.has('destinataire')} onChange={(e) => setH('destinataire', e.target.value)} /></Field>
-            <Field label={t('delivery.date')} htmlFor="bl-date"><input id="bl-date" type="date" value={h.date_livraison} onChange={(e) => setH('date_livraison', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('delivery.date')} htmlFor="bl-date"><DateInput id="bl-date" value={h.date_livraison} onChange={(e) => setH('date_livraison', e.target.value)} className={inputCls} /></Field>
             <Field label={t('delivery.address')} htmlFor="bl-adresse" className="sm:col-span-2"><AutoInput id="bl-adresse" value={h.adresse} auto={head.auto.has('adresse')} onChange={(e) => setH('adresse', e.target.value)} /></Field>
           </div>
         </section>

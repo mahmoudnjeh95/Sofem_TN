@@ -6,6 +6,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { fmtDay, refreshAccounts, type Banque, type Compte } from './api'
+import { DateInput } from '../../../components/DateInput'
 
 type Form = {
   code: string; nom: string; type: 'CAISSE' | 'BANQUE'; banque: number | null; rib: string; solde: string; date: string
@@ -84,7 +85,7 @@ export function AccountForm({ compte, banques, canEdit, onDone }: { compte: Comp
         <Field label={t('acct.form.opening')} htmlFor="acct-solde">
           <input id="acct-solde" inputMode="decimal" value={f.solde} onChange={(e) => set('solde', e.target.value)} className={`${inputCls} num`} />
         </Field>
-        <Field label={t('acct.form.openingDate')} htmlFor="acct-date"><input id="acct-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+        <Field label={t('acct.form.openingDate')} htmlFor="acct-date"><DateInput id="acct-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
         <label className="flex items-start gap-2 sm:col-span-2">
           <input type="checkbox" checked={f.par_defaut} onChange={(e) => set('par_defaut', e.target.checked)} className="mt-1" />
           <span>{t('acct.form.default')}</span>

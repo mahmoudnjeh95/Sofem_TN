@@ -7,11 +7,12 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { Field, inputCls } from '../../components/Field'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { isoToday } from '../../lib/dates'
 import { useAnnulerBL, useBL, useLivrerOF, useStockDisponible, useValiderBL, type BLDetail, type BLLigne, type LigneLivree, type StockDisponible } from './blApi'
+import { DateInput } from '../../components/DateInput'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -64,7 +65,7 @@ export function BLDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader
+      <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }}
         title={`${t('nav.i.delivery')} ${b.numero}`}
         subtitle={b.client_nom ?? undefined}
         actions={
@@ -82,7 +83,7 @@ export function BLDetailPage() {
         {b.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{b.commande_numero}</span></span>}
         {b.of_numero && <span>{t('delivery.of')} : <span className="num text-fg">{b.of_numero}</span></span>}
         {b.facture_numero && <span>{t('delivery.invoice')} : <span className="num text-fg">{b.facture_numero}</span></span>}
-        {b.date_livraison && <span>{t('delivery.date')} : <span className="num text-fg">{b.date_livraison}</span></span>}
+        {b.date_livraison && <span>{t('delivery.date')} : <span className="num text-fg">{fmtDate(b.date_livraison)}</span></span>}
         {b.marge != null && <span>{t('delivery.margin')} : <span className="num text-fg">{fmt(b.marge)}</span></span>}
       </div>
 
@@ -164,7 +165,7 @@ function OfDeliveryForm({ b, onDone, onFail }: { b: BLDetail; onDone: (m: string
     <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
       <h3 className="font-semibold sm:col-span-2">{t('delivery.of.title')}</h3>
       <Field label={t('delivery.recipient')} htmlFor="of-dest"><input id="of-dest" value={dest} onChange={(e) => setDest(e.target.value)} className={inputCls} /></Field>
-      <Field label={t('delivery.date')} htmlFor="of-date"><input id="of-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+      <Field label={t('delivery.date')} htmlFor="of-date"><DateInput id="of-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
       <Field label={t('delivery.address')} htmlFor="of-adr" className="sm:col-span-2"><input id="of-adr" value={adr} onChange={(e) => setAdr(e.target.value)} className={inputCls} /></Field>
       <Field label={t('delivery.of.qtyDelivered')} htmlFor="of-qty"><input id="of-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} /></Field>
       <Field label={t('delivery.notes')} htmlFor="of-notes"><input id="of-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

@@ -10,6 +10,7 @@ import { api, openDocument } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { MANUAL_CATEGORIES, fmtDay, refreshAccounts, tnd, useRefresh, useReleve, type Compte, type Mouvement } from './api'
 import { MotifForm } from './MotifForm'
+import { DateInput } from '../../../components/DateInput'
 
 /** Movements that a user may move to another account: payments only (not transfers, cash counts or manual lines). */
 const NOT_MOVABLE = ['VIR', 'ARR', 'MAN']
@@ -71,8 +72,8 @@ export function Ledger({ compte, comptes, canChief }: { compte: Compte; comptes:
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={t('acct.ledger.from')} htmlFor="acct-du"><input id="acct-du" type="date" value={du || r?.du || ''} onChange={(e) => setDu(e.target.value)} className={inputCls} /></Field>
-        <Field label={t('acct.ledger.to')} htmlFor="acct-au"><input id="acct-au" type="date" value={au || r?.au || ''} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('acct.ledger.from')} htmlFor="acct-du"><DateInput id="acct-du" value={du || r?.du || ''} onChange={(e) => setDu(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('acct.ledger.to')} htmlFor="acct-au"><DateInput id="acct-au" value={au || r?.au || ''} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
         <button type="button" onClick={exportCsv} className="rounded-md border border-line px-3 py-2 hover:border-accent">{t('acct.ledger.csv')}</button>
         {canChief && (
           <button type="button" onClick={() => setPending({ kind: 'new' })} className="ml-auto inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
@@ -153,7 +154,7 @@ function MovementForm({ compte, comptes, onDone }: { compte: Compte; comptes: Co
   return (
     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" noValidate>
       <Field label={t('acct.mv.account')} htmlFor="acct-mv-compte"><SmartSelect id="acct-mv-compte" options={accounts} value={f.compte} onChange={(v) => set('compte', v === null ? null : Number(v))} /></Field>
-      <Field label={t('acct.mv.date')} htmlFor="acct-mv-date"><input id="acct-mv-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+      <Field label={t('acct.mv.date')} htmlFor="acct-mv-date"><DateInput id="acct-mv-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
       <Field label={t('acct.mv.sens')} htmlFor="acct-mv-sens"><SmartSelect id="acct-mv-sens" options={sensOpts} value={f.sens} onChange={(v) => set('sens', v === 'ENTREE' ? 'ENTREE' : 'SORTIE')} /></Field>
       <Field label={t('acct.mv.category')} htmlFor="acct-mv-cat"><SmartSelect id="acct-mv-cat" options={catOpts} value={f.categorie} onChange={(v) => set('categorie', v === null ? 'AUTRE' : String(v))} /></Field>
       <Field label={t('acct.mv.amount')} htmlFor="acct-mv-montant"><input id="acct-mv-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={`${inputCls} num`} /></Field>

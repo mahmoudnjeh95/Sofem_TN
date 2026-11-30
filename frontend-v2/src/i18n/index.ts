@@ -7,7 +7,32 @@ export type Lang = 'fr' | 'en'
 const KEY = 'sofem-lang'
 const saved = (typeof localStorage !== 'undefined' && (localStorage.getItem(KEY) as Lang)) || 'fr'
 
-i18n.use(initReactI18next).init({
+/** Resolves "(s)" after interpolation: "1 ligne(s) importée(s), 3 rapprochée(s)" → "1 ligne importée, 3 rapprochées".
+ *  Each "(s)" follows the closest number written before it (French: 0 and 1 are singular; English: only 1). */
+export function resolvePlurals(value: string, lang: string, fallback?: number): string {
+  if (!value.includes('(')) return value
+  let last: number | undefined = fallback
+  return value.replace(/(\d[\d   ]*(?:[.,]\d+)?)|\((s|es|x)\)/g, (m, num?: string, suf?: string) => {
+    if (num !== undefined) { last = Number(num.replace(/[\s  ]/g, '').replace(',', '.')); return m }
+    if (last === undefined || !Number.isFinite(last)) return m
+    const plural = lang === 'en' ? Math.abs(last) !== 1 : Math.abs(last) >= 2
+    return plural ? (suf as string) : ''
+  })
+}
+
+const pluralS = {
+  type: 'postProcessor' as const,
+  name: 'plural-s',
+  process(value: string, _key: string | string[], options: Record<string, unknown>) {
+    if (typeof value !== 'string') return value
+    const raw = options?.n ?? options?.count
+    const n = raw === undefined ? undefined : Number(raw)
+    return resolvePlurals(value, i18n.language, Number.isFinite(n) ? n : undefined)
+  },
+}
+
+i18n.use(initReactI18next).use(pluralS).init({
+  postProcess: ['plural-s'],
   resources: { fr: { translation: fr }, en: { translation: en } },
   lng: saved,
   fallbackLng: 'fr',

@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { SmartSelect, type Option } from '../smart-select'
 import { matchOption, parseClipboard, parseNumber } from './gridLogic'
 import { normalizeDecimalText, parseDecimal } from '../../lib/decimal'
+import { fmtNum } from '../../lib/format'
 
 export type CellValue = string | number | null | undefined
 
@@ -188,7 +189,9 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
  *  comma and silently turns 1250,5 into 12505). Keeps the typed text while focused, emits numbers. */
 function DecimalCell({ value, onValue, ...rest }: { value: CellValue; onValue: (n: number | undefined) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
   const [draft, setDraft] = useState<string | null>(null)
-  const shown = draft ?? (value == null || value === '' ? '' : String(value))
+  const raw = value == null || value === '' ? '' : String(value)
+  // Shown as "8 633,647"; whatever is typed (comma or dot, spaces) is read back by parseDecimal.
+  const shown = draft ?? fmtNum(raw)
   return (
     <input {...rest} inputMode="decimal" autoComplete="off" value={shown}
       onChange={(e) => {

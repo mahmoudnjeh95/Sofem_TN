@@ -67,7 +67,7 @@ test('editing can deactivate a type and sends the full set of fields', async () 
 
 test('deleting needs a confirmation and reports what the server did', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ ...base, 'DELETE /api/operation-types/1': { message: 'Opération désactivée (2 OF(s) liés)' } })
+  const calls = mockApi({ ...base, 'DELETE /api/operation-types/1': { message: 'Opération désactivée (2 OFs liés)' } })
   renderWithProviders(<OperationTypesPage />)
   await u.click(await screen.findByText('Usinage'))
   await u.click(dlg().getByRole('button', { name: 'Supprimer' }))
@@ -75,7 +75,7 @@ test('deleting needs a confirmation and reports what the server did', async () =
   expect(dlg().getByText(/désactivée au lieu d’être supprimée/)).toBeInTheDocument()
   await u.click(dlg().getByRole('button', { name: 'Confirmer la suppression' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
-  expect(await screen.findByRole('status')).toHaveTextContent('Opération désactivée (2 OF(s) liés)')
+  expect(await screen.findByRole('status')).toHaveTextContent('Opération désactivée (2 OFs liés)')
 })
 
 test('a refused deletion keeps the drawer open and shows the error', async () => {

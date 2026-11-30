@@ -7,7 +7,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate, fmtCode } from '../../lib/format'
 import { useBLFromCommande } from '../bl/blApi'
 import { useCommande, useCommandeStatut, useDeleteCommande, useLaunchProduction } from './commandesApi'
 
@@ -58,7 +58,7 @@ export function CommandeDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader
+      <PageHeader back={{ to: '/sales/orders', label: t('nav.i.orders') }}
         title={`${t('nav.i.orders')} ${c.numero}`}
         subtitle={c.client_name}
         actions={
@@ -75,8 +75,8 @@ export function CommandeDetailPage() {
         <span>{t('orders.invoicing')} <StatusBadge kind="facturation" value={c.statut_facturation} /></span>
         <span>{t('orders.payment')} <StatusBadge kind="paiement" value={c.statut_paiement} /></span>
         {c.devis_id && <Link to={`/sales/quotes/${c.devis_id}`} className="text-accent hover:underline">{t('orders.fromQuote', { numero: c.devis_numero })}</Link>}
-        <span>{t('orders.date')} : <span className="num text-fg">{c.date_commande}</span></span>
-        {c.date_livraison_prevue && <span>{t('orders.delivery')} : <span className="num text-fg">{c.date_livraison_prevue}</span></span>}
+        <span>{t('orders.date')} : <span className="num text-fg">{fmtDate(c.date_commande)}</span></span>
+        {c.date_livraison_prevue && <span>{t('orders.delivery')} : <span className="num text-fg">{fmtDate(c.date_livraison_prevue)}</span></span>}
       </div>
 
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
@@ -119,7 +119,7 @@ export function CommandeDetailPage() {
         <Section label={t('orders.deliveries')}>
           <ul className="divide-y divide-line">
             {c.bons_livraison.map((b) => (
-              <li key={b.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{b.numero}</span><span className="text-muted">{b.date_livraison ?? ''}</span><span className="num">{fmt(b.montant_ttc)}</span><span className="num text-muted">{b.facture_numero ?? '—'}</span></li>
+              <li key={b.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{b.numero}</span><span className="text-muted">{fmtDate(b.date_livraison) || ''}</span><span className="num">{fmt(b.montant_ttc)}</span><span className="num text-muted">{b.facture_numero ?? '—'}</span></li>
             ))}
           </ul>
         </Section>
@@ -142,7 +142,7 @@ export function CommandeDetailPage() {
         <Section label={t('orders.payments')}>
           <ul className="divide-y divide-line">
             {c.encaissements.map((e) => (
-              <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{e.numero}</span><span className="text-muted">{e.methode} · {e.date_paiement}</span><span className="num">{fmt(e.montant_affecte ?? e.montant)}</span></li>
+              <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2"><span className="num font-medium">{e.numero}</span><span className="text-muted">{fmtCode(e.methode)} · {fmtDate(e.date_paiement)}</span><span className="num">{fmt(e.montant_affecte ?? e.montant)}</span></li>
             ))}
           </ul>
         </Section>

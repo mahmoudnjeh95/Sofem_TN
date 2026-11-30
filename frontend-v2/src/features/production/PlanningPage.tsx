@@ -14,6 +14,7 @@ import { api } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { useOrdres } from '../../lib/queries'
 import { barLayout, groupLanes, parseStamp } from './ganttLogic'
+import { DateInput } from '../../components/DateInput'
 
 type Slot = { id: number; type: string; titre?: string | null; priorite?: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; machine_id?: number | null; machine_nom?: string | null; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_debut: string; date_fin: string; statut: string; progression?: number | null; notes?: string | null }
 type Machine = { id: number; code: string; nom: string }
@@ -118,7 +119,7 @@ export function PlanningPage() {
           <div className="mb-4 flex flex-wrap items-end gap-3">
             <button type="button" aria-label={t('pl.prev')} title={t('pl.prev')} onClick={() => setFrom(addDays(from, -days))} className="rounded-md border border-line p-2 hover:border-accent"><ChevronLeft size={16} /></button>
             <button type="button" aria-label={t('pl.next')} title={t('pl.next')} onClick={() => setFrom(addDays(from, days))} className="rounded-md border border-line p-2 hover:border-accent"><ChevronRight size={16} /></button>
-            <Field label={t('pl.from')} htmlFor="pl-from"><input id="pl-from" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pl.from')} htmlFor="pl-from"><DateInput id="pl-from" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={inputCls} /></Field>
             <div className="inline-flex rounded-md border border-line p-0.5">{[7, 14, 30].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={`rounded px-3 py-1.5 font-medium ${days === d ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{t(`pl.days${d}`)}</button>)}</div>
           </div>
           {isLoading ? <p className="text-muted">{t('common.loading')}</p> : lanes.length === 0 ? <p className="text-muted">{t('pl.empty')}</p> : (

@@ -11,6 +11,7 @@ import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { TRS_KEYS, useBatches, useCheques, useLettres, type Batch } from './trsApi'
+import { DateInput } from '../../../components/DateInput'
 
 const FORM = 'trs-batch-form'
 const btn = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
@@ -54,7 +55,7 @@ function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }
   return (
     <Drawer open onOpenChange={onOpenChange} title={t('trs.batch.new')} footer={<><button type="button" onClick={() => onOpenChange(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={create.isPending} className={btn}>{create.isPending ? t('common.saving') : t('common.save')}</button></>}>
       <form id={FORM} onSubmit={submit} className="space-y-4" noValidate>
-        <Field label={t('trs.batch.date')} htmlFor="tb-date"><input id="tb-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('trs.batch.date')} htmlFor="tb-date"><DateInput id="tb-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
         <fieldset>
           <legend className="mb-1 text-sm font-medium text-muted">{t('trs.batch.pick')}</legend>
           {items.length === 0 ? <p className="text-muted">{t('trs.batch.pickNone')}</p> : (
@@ -106,13 +107,13 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
         {batch.statut === 'PLANIFIE' && (
           <div className="space-y-3 border-t border-line pt-5">
             <Field label={t('trs.refBank')} htmlFor="tb-ref"><input id="tb-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={inputCls} /></Field>
-            <Field label={t('trs.dateSoumis')} htmlFor="tb-dsub"><input id="tb-dsub" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('trs.dateSoumis')} htmlFor="tb-dsub"><DateInput id="tb-dsub" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <button type="button" onClick={() => run(submitBatch)} disabled={submitBatch.isPending} className={btn}>{t('trs.batch.submit')}</button>
           </div>
         )}
         {batch.statut === 'SOUMIS' && (
           <div className="space-y-3 border-t border-line pt-5">
-            <Field label={t('trs.dateEncaisse')} htmlFor="tb-denc"><input id="tb-denc" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('trs.dateEncaisse')} htmlFor="tb-denc"><DateInput id="tb-denc" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <button type="button" onClick={() => run(cash)} disabled={cash.isPending} className={btn}>{t('trs.batch.encaisser')}</button>
           </div>
         )}

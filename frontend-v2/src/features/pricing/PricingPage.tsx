@@ -11,6 +11,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { money } from '../../lib/format'
 import { useClients, useProduits } from '../../lib/queries'
 import { CONDITION_TYPES, useConditions, useCreateCondition, useDeleteCondition, useQuote, type Condition, type QuoteResult } from './pricingApi'
+import { DateInput } from '../../components/DateInput'
 
 const FORM_ID = 'pricing-form'
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -157,8 +158,8 @@ export function PricingPage() {
             <Field label={t('pricing.valueType')} htmlFor="p-vtype"><SmartSelect id="p-vtype" options={valueTypeOptions} value={f.valueType} onChange={(v) => set('valueType', v === null ? 'PERCENT' : String(v))} /></Field>
             <Field label={t('pricing.value')} htmlFor="p-value"><input id="p-value" inputMode="decimal" value={f.value} onChange={(e) => set('value', e.target.value)} className={`${inputCls} num`} /></Field>
             <span />
-            <Field label={t('pricing.validFrom')} htmlFor="p-from"><input id="p-from" type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pricing.validTo')} htmlFor="p-to"><input id="p-to" type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pricing.validFrom')} htmlFor="p-from"><DateInput id="p-from" value={f.from} onChange={(e) => set('from', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pricing.validTo')} htmlFor="p-to"><DateInput id="p-to" value={f.to} onChange={(e) => set('to', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pricing.notes')} htmlFor="p-notes" className="sm:col-span-2"><textarea id="p-notes" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>
             {fieldErr && <p className="text-danger sm:col-span-2">{fieldErr}</p>}
             {errMsg && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{errMsg}</p>}

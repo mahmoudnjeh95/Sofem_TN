@@ -13,6 +13,7 @@ import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, useEmployes, type Avance } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls } from './Panels'
+import { DateInput } from '../../../components/DateInput'
 
 type F = { employe: number | null; montant: string; date: string; mode: string; compte: number | null; notes: string }
 const FORM = 'pay-adv-form'
@@ -87,7 +88,7 @@ export function AvancesTab() {
           <form id={FORM} onSubmit={submit} className="grid gap-4" noValidate>
             <Field label={t('pay.adv.employee')} htmlFor="pa-emp"><SmartSelect id="pa-emp" options={empOptions} value={f.employe} loading={emps.isLoading} onChange={(v) => set('employe', v === null ? null : Number(v))} />{fe.employe && <p className="mt-1 text-sm text-danger">{fe.employe}</p>}</Field>
             <Field label={t('pay.adv.amount')} htmlFor="pa-montant"><input id="pa-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={inputCls} />{fe.montant && <p className="mt-1 text-sm text-danger">{fe.montant}</p>}</Field>
-            <Field label={t('pay.adv.date')} htmlFor="pa-date"><input id="pa-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pay.adv.date')} htmlFor="pa-date"><DateInput id="pa-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.mode')} htmlFor="pa-mode"><SmartSelect id="pa-mode" options={modeOptions} value={f.mode} onChange={(v) => setF((s) => ({ ...s, mode: v === null ? 'ESPECES' : String(v), compte: null }))} /></Field>
             <Field label={t('pay.account')} htmlFor="pa-compte"><SmartSelect id="pa-compte" options={accountOptions(comptes.data?.comptes, f.mode)} value={f.compte} clearable loading={comptes.isLoading} placeholder={t('pay.accountDefault')} onChange={(v) => set('compte', v === null ? null : Number(v))} /></Field>
             <Field label={t('pay.adv.notes')} htmlFor="pa-notes"><textarea id="pa-notes" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>

@@ -9,9 +9,10 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { isoToday } from '../../lib/dates'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { allocate } from '../creances/receivablesLogic'
 import { useCreatePaiement, useFAList, usePaiement, usePaiements, type FA, type Paiement } from './achatsApi'
+import { DateInput } from '../../components/DateInput'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const EFFETS = ['CHEQUE', 'TRAITE']
@@ -70,7 +71,7 @@ export function SupplierPaymentsPage() {
   ]
   const allocCols: GridCol<FA>[] = [
     { id: 'numero', header: t('spay.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.fa_numero ?? f.numero}</span> },
-    { id: 'due', header: t('spay.invoiceDue'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{f.date_echeance ?? '—'}</span> },
+    { id: 'due', header: t('spay.invoiceDue'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{fmtDate(f.date_echeance) || '—'}</span> },
     { id: 'reste', header: t('spay.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => reste(f), render: (f) => fmt(reste(f)) },
     { id: 'aff', header: t('spay.allocated'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('spay.allocated'), value: (f) => alloc.amounts[f.id] ?? 0 },
   ]
@@ -117,7 +118,7 @@ export function SupplierPaymentsPage() {
           <form id={FORM} onSubmit={submit} className="space-y-5" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t('spay.pickSupplier')} htmlFor="sp-sup"><SmartSelect id="sp-sup" options={supplierOptions} loading={fas.isLoading} value={supplier} clearable onChange={(v) => { setSupplier(v === null ? null : Number(v)); setLocked({}) }} /></Field>
-              <Field label={t('spay.date')} htmlFor="sp-date"><input id="sp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+              <Field label={t('spay.date')} htmlFor="sp-date"><DateInput id="sp-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             </div>
             <section>
               <h3 className="mb-2 font-semibold">{t('spay.lines')}</h3>
@@ -144,7 +145,7 @@ export function SupplierPaymentsPage() {
         )}
         {mode === 'view' && detail.data && (
           <div className="space-y-5">
-            <p className="text-muted">{detail.data.fournisseur_nom} · <span className="num">{detail.data.date_paiement}</span> · <span className="num font-semibold text-fg">{fmt(detail.data.montant_total)}</span></p>
+            <p className="text-muted">{detail.data.fournisseur_nom} · <span className="num">{fmtDate(detail.data.date_paiement)}</span> · <span className="num font-semibold text-fg">{fmt(detail.data.montant_total)}</span></p>
             <section><h3 className="mb-2 font-semibold">{t('spay.means')}</h3><ul className="divide-y divide-line text-sm">{detail.data.lignes.map((l) => <li key={l.id} className="flex flex-wrap justify-between gap-3 py-1.5"><span>{methodLabel(l.methode)}</span><span className="num text-muted">{l.reference}</span><span className="num">{fmt(l.montant)}</span></li>)}</ul></section>
             <section><h3 className="mb-2 font-semibold">{t('spay.invoices')}</h3><ul className="divide-y divide-line text-sm">{detail.data.affectations.map((a) => <li key={a.id} className="flex justify-between py-1.5"><span className="num">{a.fa_numero}</span><span className="num">{fmt(a.montant)}</span></li>)}</ul></section>
           </div>

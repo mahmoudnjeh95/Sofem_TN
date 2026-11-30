@@ -25,7 +25,7 @@ function setup(role: string, routes: Record<string, unknown> = {}) {
   localStorage.setItem('token', 't'); localStorage.setItem('role', role)
   const calls = mockApi({
     'GET /api/cloture': LIST,
-    'GET /api/cloture/*': (c: { path: string }) => { const p = c.path.split('/').pop()!; return p === '2025-10' ? preview(p, closedExtra) : preview(p, {}, p === '2025-09' ? ['2 facture(s) client en brouillon'] : [], p === '2025-09' ? ['1 BL non facturé'] : []) },
+    'GET /api/cloture/*': (c: { path: string }) => { const p = c.path.split('/').pop()!; return p === '2025-10' ? preview(p, closedExtra) : preview(p, {}, p === '2025-09' ? ['2 factures client en brouillon'] : [], p === '2025-09' ? ['1 BL non facturé'] : []) },
     ...routes,
   })
   renderWithProviders(<AuthProvider><ClosingPage /></AuthProvider>)
@@ -42,7 +42,7 @@ test('lists closings with status, lock banner, and shows blockers and warnings o
   expect(within(row('2025-10')).getByText('Clôturé')).toBeInTheDocument()
   expect(within(row('2025-09')).getByText('Rouvert')).toBeInTheDocument()
   await u.click(row('2025-09'))
-  expect(await screen.findByText('2 facture(s) client en brouillon')).toBeInTheDocument()
+  expect(await screen.findByText('2 factures client en brouillon')).toBeInTheDocument()
   expect(screen.getByText('1 BL non facturé')).toBeInTheDocument()
   expect(screen.getByText(/1\s?710,000/)).toBeInTheDocument()
 })
@@ -70,7 +70,7 @@ test('blocking issues disable closing for a manager', async () => {
 
 test('admin forcing sends forcer true; the server refusal is shown', async () => {
   const u = userEvent.setup()
-  const calls = setup('ADMIN', { 'POST /api/cloture/2025-09': () => fail(409, 'Clôture impossible : 2 facture(s) client en brouillon') })
+  const calls = setup('ADMIN', { 'POST /api/cloture/2025-09': () => fail(409, 'Clôture impossible : 2 factures client en brouillon') })
   await u.click(await screen.findByRole('row', { name: /^2025-09/ }))
   await u.click(await screen.findByRole('button', { name: 'Clôturer le mois' }))
   await u.click(screen.getByLabelText(/Forcer la clôture/))

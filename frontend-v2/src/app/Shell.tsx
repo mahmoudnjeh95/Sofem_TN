@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
@@ -45,7 +45,7 @@ export function Shell({ role, userName, onLogout }: { role: string; userName?: s
         <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />
-          <Outlet />
+          <Suspense fallback={<p role="status" className="text-muted">{t('common.loading')}</p>}><Outlet /></Suspense>
         </main>
       </div>
       <CommandPalette role={role} open={palette} onOpenChange={setPalette} />

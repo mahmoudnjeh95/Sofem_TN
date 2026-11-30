@@ -48,10 +48,10 @@ test('approval with missing stock still approves: the shortfall and the created 
 })
 test('starting is blocked while purchase requests are pending: the server reason is shown', async () => {
   const u = userEvent.setup()
-  mockApi({ ...base(withStatus('APPROVED')), 'PUT /api/of/7': () => fail(409, 'Démarrage bloqué — 2 DA(s) en attente de réception') })
+  mockApi({ ...base(withStatus('APPROVED')), 'PUT /api/of/7': () => fail(409, 'Démarrage bloqué — 2 DAs en attente de réception') })
   page()
   await u.click(await screen.findByRole('button', { name: 'Démarrer' }))
-  expect(await screen.findByText('Démarrage bloqué — 2 DA(s) en attente de réception')).toBeInTheDocument()
+  expect(await screen.findByText('Démarrage bloqué — 2 DAs en attente de réception')).toBeInTheDocument()
 })
 test('an order in progress can be completed', async () => {
   const u = userEvent.setup()

@@ -14,6 +14,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api } from '../../lib/api'
 import { isoToday } from '../../lib/dates'
 import { useOrdres } from '../../lib/queries'
+import { DateInput } from '../../components/DateInput'
 
 type CQ = { id: number; cq_numero: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; type_controle?: string; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_control?: string; statut: string; quantite_conforme?: number; quantite_rebut?: number; notes?: string | null; [k: string]: unknown }
 type Op = { id: number; nom: string; prenom: string }
@@ -108,7 +109,7 @@ export function QualityPage() {
             <Field label={t('qc.of')} htmlFor="q-of">{cur ? <input id="q-of" readOnly value={cur.of_numero ?? ''} className={inputCls} /> : <SmartSelect id="q-of" options={ofOptions} value={f.of} clearable loading={ofsLoading} onChange={(v) => setF((s) => ({ ...s, of: v === null ? null : Number(v) }))} />}</Field>
             <Field label={t('qc.type')} htmlFor="q-type"><SmartSelect id="q-type" options={typeOptions} value={f.type} disabled={!!cur} onChange={(v) => setF((s) => ({ ...s, type: v === null ? 'FINAL' : String(v) }))} /></Field>
             <Field label={t('qc.inspector')} htmlFor="q-op">{cur ? <input id="q-op" readOnly value={[cur.operateur_prenom, cur.operateur_nom].filter(Boolean).join(' ')} className={inputCls} /> : <SmartSelect id="q-op" options={opOptions} value={f.op} clearable loading={opsLoading} onChange={(v) => setF((s) => ({ ...s, op: v === null ? null : Number(v) }))} />}</Field>
-            <Field label={t('qc.date')} htmlFor="q-date"><input id="q-date" type="date" value={f.date} disabled={!!cur} onChange={(e) => setF((s) => ({ ...s, date: e.target.value }))} className={inputCls} /></Field>
+            <Field label={t('qc.date')} htmlFor="q-date"><DateInput id="q-date" value={f.date} disabled={!!cur} onChange={(e) => setF((s) => ({ ...s, date: e.target.value }))} className={inputCls} /></Field>
             <Field label={t('qc.checked')} htmlFor="q-checked"><input id="q-checked" inputMode="decimal" value={f.checked} onChange={(e) => setQty({ checked: e.target.value })} className={`${inputCls} num`} /></Field>
             <Field label={t('qc.good')} htmlFor="q-good"><input id="q-good" inputMode="decimal" value={f.good} onChange={(e) => setQty({ good: e.target.value })} className={`${inputCls} num`} /></Field>
             <Field label={t('qc.scrap')} htmlFor="q-scrap"><input id="q-scrap" inputMode="decimal" value={f.scrap} onChange={(e) => { setTouched((s) => ({ ...s, scrap: true })); setQty({ scrap: e.target.value }) }} className={`${inputCls} num`} /></Field>

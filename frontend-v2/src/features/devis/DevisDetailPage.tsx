@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, FileDown, Pencil, Trash2 } from 'lucide-react'
+import { FileDown, Pencil, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
 import { NewProductsForm, draftsError, draftsFor, draftsPayload, type NewProductDraft } from './NewProductsForm'
 
@@ -63,8 +63,7 @@ export function DevisDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link to="/sales/quotes" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-accent"><ArrowLeft size={14} aria-hidden />{t('quotes.backToList')}</Link>
-      <PageHeader
+      <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }}
         title={`${t('nav.i.quotes')} ${d.numero}`}
         subtitle={d.client_name ?? d.client_nom ?? undefined}
         actions={
@@ -93,8 +92,8 @@ export function DevisDetailPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-muted">
         <StatusBadge kind="devis" value={d.statut} />
-        <span>{t('quotes.date')} : <span className="num text-fg">{d.date_devis}</span></span>
-        <span>{t('quotes.validUntil')} : <span className="num text-fg">{d.date_validite ?? '—'}</span></span>
+        <span>{t('quotes.date')} : <span className="num text-fg">{fmtDate(d.date_devis)}</span></span>
+        <span>{t('quotes.validUntil')} : <span className="num text-fg">{fmtDate(d.date_validite) || '—'}</span></span>
       </div>
 
       {flash && !msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{flash}</p>}

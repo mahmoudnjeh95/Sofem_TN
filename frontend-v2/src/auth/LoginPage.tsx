@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Delete } from 'lucide-react'
-import { useT } from '../i18n'
+import { setLang, useT } from '../i18n'
 import { ApiError } from '../lib/api'
 import { inputCls } from '../components/Field'
 import { useAuth } from './AuthProvider'
@@ -9,7 +9,7 @@ import { useAuth } from './AuthProvider'
 const PIN_LEN = 4
 
 export function LoginPage() {
-  const { t } = useT()
+  const { t, i18n } = useT()
   const { signIn } = useAuth()
   const navigate = useNavigate()
   const [pin, setPin] = useState('')
@@ -66,6 +66,15 @@ export function LoginPage() {
   return (
     <main className="grid min-h-full place-items-center bg-bg p-6">
       <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-8 shadow-xl">
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <img src={`${import.meta.env.BASE_URL}sofem-logo.png`} alt="SOFEM" className="h-14 w-auto rounded-md bg-white p-1" />
+          <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-md border border-line">
+            {(['fr', 'en'] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => setLang(l)}
+                className={`px-2.5 py-1.5 text-xs font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{l.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight">{t('login.title')}</h1>
         <p className="mb-6 text-muted">{t('login.subtitle')}</p>
 

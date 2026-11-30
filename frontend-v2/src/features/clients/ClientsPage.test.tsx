@@ -87,7 +87,7 @@ test('editing prefills the form and sends a PUT with the changes', async () => {
 })
 test('deactivating asks for confirmation and surfaces the server message', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'DELETE /api/clients/5': () => fail(400, 'Client lié à 2 OF(s) actif(s) — impossible de désactiver') })
+  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'DELETE /api/clients/5': () => fail(400, 'Client lié à 2 OFs actifs — impossible de désactiver') })
   renderWithProviders(<ClientsPage />)
   await u.click(await screen.findByText('Delta Mécanique'))
   await u.click(screen.getByRole('button', { name: 'Désactiver' }))
@@ -95,7 +95,7 @@ test('deactivating asks for confirmation and surfaces the server message', async
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   await u.type(screen.getByLabelText('Motif (facultatif)'), 'doublon')
   await u.click(screen.getByRole('button', { name: 'Confirmer la désactivation' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Client lié à 2 OF(s) actif(s)')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Client lié à 2 OFs actifs')
   expect(calls.find((c) => c.method === 'DELETE')!.body).toEqual({ reason: 'doublon' })
 })
 test('a 403 explains the missing access instead of showing a blank page', async () => {

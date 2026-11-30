@@ -11,6 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
+import { DateInput } from '../../components/DateInput'
 
 type OM = { id: number; om_numero: string; titre: string; type_maintenance?: string; priorite?: string; statut: string; machine_id: number; machine_nom?: string | null; technicien_id?: number | null; technicien_nom?: string | null; technicien_prenom?: string | null; date_planifiee?: string | null; duree_estimee?: number; cout_estime?: number; cout_reel?: number | null; description?: string | null }
 type Machine = { id: number; code: string; nom: string; atelier?: string | null }
@@ -120,7 +121,7 @@ export function MaintenancePage() {
               <Field label={t('mnt.priority')} htmlFor="mt-prio"><SmartSelect id="mt-prio" options={prioOptions} value={f.priorite} onChange={(v) => { setPrioTouched(true); set('priorite', v === null ? 'NORMAL' : String(v)) }} /></Field>
               {cur && <Field label={t('mnt.status')} htmlFor="mt-statut"><SmartSelect id="mt-statut" options={statusOptions} value={f.statut} disabled={closed} onChange={(v) => set('statut', v === null ? 'PLANIFIE' : String(v))} /></Field>}
               <Field label={t('mnt.tech')} htmlFor="mt-tech"><SmartSelect id="mt-tech" options={techOptions} value={f.tech} clearable loading={opsLoading} placeholder={t('mnt.noTech')} onChange={(v) => set('tech', v === null ? null : Number(v))} /></Field>
-              <Field label={t('mnt.date')} htmlFor="mt-date"><input id="mt-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('mnt.date')} htmlFor="mt-date"><DateInput id="mt-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
               <Field label={t('mnt.duration')} htmlFor="mt-duree"><input id="mt-duree" inputMode="numeric" value={f.duree} onChange={(e) => set('duree', e.target.value)} className={`${inputCls} num`} /></Field>
               <Field label={t('mnt.estCost')} htmlFor="mt-cost"><input id="mt-cost" inputMode="decimal" value={f.cost} onChange={(e) => set('cost', e.target.value)} className={`${inputCls} num`} /></Field>
               {cur && f.statut === 'TERMINE' && <Field label={t('mnt.realCost')} htmlFor="mt-real"><input id="mt-real" inputMode="decimal" value={f.real} onChange={(e) => set('real', e.target.value)} className={`${inputCls} num`} /></Field>}

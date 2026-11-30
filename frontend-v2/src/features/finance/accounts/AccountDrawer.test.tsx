@@ -129,6 +129,6 @@ test('a pasted statement is imported and the result is reported', async () => {
   await tab(u, 'Rapprochement bancaire')
   await u.type(await screen.findByLabelText('Ou collez les lignes ici'), '2026-11-05;VIR RECU ALPHA;2000')
   await u.click(screen.getByRole('button', { name: 'Importer et rapprocher' }))
-  expect(await screen.findByText('1 ligne(s) importée(s), 1 rapprochée(s), 0 déjà importée(s).')).toBeInTheDocument()
+  expect(await screen.findByText('1 ligne importée, 1 rapprochée, 0 déjà importée.')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ csv: '2026-11-05;VIR RECU ALPHA;2000' })
 })

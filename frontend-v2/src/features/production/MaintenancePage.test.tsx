@@ -69,7 +69,7 @@ test('a conflict warning from the server is shown before closing', async () => {
   await u.click(dlg().getByLabelText('Machine'))
   await u.click(await screen.findByRole('option', { name: /Tour/ }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
-  expect(await dlg().findByText(/2 ordre\(s\) de fabrication actif\(s\)/)).toBeInTheDocument()
+  expect(await dlg().findByText(/2 ordres de fabrication actifs/)).toBeInTheDocument()
   expect(dlg().getByText('OF-1', { exact: false })).toBeInTheDocument()
 })
 test('finishing an order records the actual cost', async () => {

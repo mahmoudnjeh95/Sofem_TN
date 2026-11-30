@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { createQueryClient } from './lib/queryClient'
@@ -8,76 +8,79 @@ import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
 import { allItems } from './app/nav'
-import { DevisListPage } from './features/devis/DevisListPage'
-import { DevisFormPage } from './features/devis/DevisFormPage'
-import { DevisDetailPage } from './features/devis/DevisDetailPage'
 import { ComingSoon } from './pages/ComingSoon'
+import { NotFound } from './pages/NotFound'
 import { PdfViewerHost } from './components/PdfViewer'
-import { CommandesListPage } from './features/commandes/CommandesListPage'
-import { CommandeDetailPage } from './features/commandes/CommandeDetailPage'
-import { BLListPage } from './features/bl/BLListPage'
-import { BLFormPage } from './features/bl/BLFormPage'
-import { BLDetailPage } from './features/bl/BLDetailPage'
-import { FacturesListPage } from './features/factures/FacturesListPage'
-import { FactureFormPage } from './features/factures/FactureFormPage'
-import { FactureDetailPage } from './features/factures/FactureDetailPage'
-import { PricingPage } from './features/pricing/PricingPage'
-import { ReceivablesPage } from './features/creances/ReceivablesPage'
-import { SuppliersPage } from './features/fournisseurs/SuppliersPage'
-import { BCListPage } from './features/achats/BCListPage'
-import { BCFormPage } from './features/achats/BCFormPage'
-import { BCDetailPage } from './features/achats/BCDetailPage'
-import { BRListPage } from './features/achats/BRListPage'
-import { BRDetailPage } from './features/achats/BRDetailPage'
-import { MateriauxPage } from './features/stock/MateriauxPage'
-import { InventoryPage } from './features/stock/InventoryPage'
-import { MachinesPage } from './features/production/MachinesPage'
-import { OFListPage } from './features/production/OFListPage'
-import { OFDetailPage } from './features/production/OFDetailPage'
-import { OFFormPage } from './features/production/OFFormPage'
-import { PlanningPage } from './features/production/PlanningPage'
-import { MaintenancePage } from './features/production/MaintenancePage'
-import { QualityPage } from './features/production/QualityPage'
-import { NonConformitiesPage } from './features/production/NonConformitiesPage'
-import { OperatorsPage } from './features/production/OperatorsPage'
-import { ProduitsPage } from './features/stock/ProduitsPage'
-import { VariantsPage } from './features/stock/VariantsPage'
-import { WarehousesPage } from './features/stock/WarehousesPage'
-import { AvailabilityPage } from './features/stock/AvailabilityPage'
-import { FAListPage } from './features/achats/FAListPage'
-import { FAFormPage } from './features/achats/FAFormPage'
-import { FADetailPage } from './features/achats/FADetailPage'
-import { SupplierPaymentsPage } from './features/achats/SupplierPaymentsPage'
-import { PurchaseRequestsPage } from './features/achats/PurchaseRequestsPage'
-import { RFQListPage } from './features/achats/RFQListPage'
-import { RFQFormPage } from './features/achats/RFQFormPage'
-import { RFQDetailPage } from './features/achats/RFQDetailPage'
-import { MRPPage } from './features/achats/MRPPage'
-import { ClientsPage } from './features/clients/ClientsPage'
-import { ReportsPage } from './features/pilotage/reports/ReportsPage'
-import { ApprovalsPage } from './features/pilotage/approvals/ApprovalsPage'
-import { MonitorPage } from './features/pilotage/monitor/MonitorPage'
-import { DashboardPage } from './features/pilotage/dashboard/DashboardPage'
-import { VatPage } from './features/finance/vat/VatPage'
-import { ClosingPage } from './features/finance/closing/ClosingPage'
-import { MySpacePage } from './features/pilotage/my-space/MySpacePage'
-import { OperatorPage } from './features/operator/OperatorPage'
-import { OperationTypesPage } from './features/admin/operation-types/OperationTypesPage'
-import { SettingsPage } from './features/admin/settings/SettingsPage'
-import { UsersPage } from './features/admin/users/UsersPage'
-import { TreasuryPage } from './features/finance/treasury/TreasuryPage'
-import { PayrollPage } from './features/finance/payroll/PayrollPage'
-import { AvoirsPage } from './features/ventes/payments/AvoirsPage'
-import { EncaissementsPage } from './features/ventes/payments/EncaissementsPage'
-import { EcheanciersPage } from './features/ventes/payments/EcheanciersPage'
-import { RetenuesPage } from './features/ventes/adjustments/RetenuesPage'
-import { AbandonsPage } from './features/ventes/adjustments/AbandonsPage'
-import { RemboursementsPage } from './features/ventes/adjustments/RemboursementsPage'
-import { ActivityPage } from './features/pilotage/activity/ActivityPage'
-import { AnalyticsPage } from './features/pilotage/analytics/AnalyticsPage'
-import { ExpensesPage } from './features/finance/expenses/ExpensesPage'
-import { CalendarPage } from './features/pilotage/calendar/CalendarPage'
-import { AccountsPage } from './features/finance/accounts/AccountsPage'
+
+// Pages load on demand: the first screen no longer downloads the whole application.
+const DevisListPage = lazy(() => import('./features/devis/DevisListPage').then((m) => ({ default: m.DevisListPage })))
+const DevisFormPage = lazy(() => import('./features/devis/DevisFormPage').then((m) => ({ default: m.DevisFormPage })))
+const DevisDetailPage = lazy(() => import('./features/devis/DevisDetailPage').then((m) => ({ default: m.DevisDetailPage })))
+const CommandesListPage = lazy(() => import('./features/commandes/CommandesListPage').then((m) => ({ default: m.CommandesListPage })))
+const CommandeDetailPage = lazy(() => import('./features/commandes/CommandeDetailPage').then((m) => ({ default: m.CommandeDetailPage })))
+const BLListPage = lazy(() => import('./features/bl/BLListPage').then((m) => ({ default: m.BLListPage })))
+const BLFormPage = lazy(() => import('./features/bl/BLFormPage').then((m) => ({ default: m.BLFormPage })))
+const BLDetailPage = lazy(() => import('./features/bl/BLDetailPage').then((m) => ({ default: m.BLDetailPage })))
+const FacturesListPage = lazy(() => import('./features/factures/FacturesListPage').then((m) => ({ default: m.FacturesListPage })))
+const FactureFormPage = lazy(() => import('./features/factures/FactureFormPage').then((m) => ({ default: m.FactureFormPage })))
+const FactureDetailPage = lazy(() => import('./features/factures/FactureDetailPage').then((m) => ({ default: m.FactureDetailPage })))
+const PricingPage = lazy(() => import('./features/pricing/PricingPage').then((m) => ({ default: m.PricingPage })))
+const ReceivablesPage = lazy(() => import('./features/creances/ReceivablesPage').then((m) => ({ default: m.ReceivablesPage })))
+const SuppliersPage = lazy(() => import('./features/fournisseurs/SuppliersPage').then((m) => ({ default: m.SuppliersPage })))
+const BCListPage = lazy(() => import('./features/achats/BCListPage').then((m) => ({ default: m.BCListPage })))
+const BCFormPage = lazy(() => import('./features/achats/BCFormPage').then((m) => ({ default: m.BCFormPage })))
+const BCDetailPage = lazy(() => import('./features/achats/BCDetailPage').then((m) => ({ default: m.BCDetailPage })))
+const BRListPage = lazy(() => import('./features/achats/BRListPage').then((m) => ({ default: m.BRListPage })))
+const BRDetailPage = lazy(() => import('./features/achats/BRDetailPage').then((m) => ({ default: m.BRDetailPage })))
+const MateriauxPage = lazy(() => import('./features/stock/MateriauxPage').then((m) => ({ default: m.MateriauxPage })))
+const InventoryPage = lazy(() => import('./features/stock/InventoryPage').then((m) => ({ default: m.InventoryPage })))
+const MachinesPage = lazy(() => import('./features/production/MachinesPage').then((m) => ({ default: m.MachinesPage })))
+const OFListPage = lazy(() => import('./features/production/OFListPage').then((m) => ({ default: m.OFListPage })))
+const OFDetailPage = lazy(() => import('./features/production/OFDetailPage').then((m) => ({ default: m.OFDetailPage })))
+const OFFormPage = lazy(() => import('./features/production/OFFormPage').then((m) => ({ default: m.OFFormPage })))
+const PlanningPage = lazy(() => import('./features/production/PlanningPage').then((m) => ({ default: m.PlanningPage })))
+const MaintenancePage = lazy(() => import('./features/production/MaintenancePage').then((m) => ({ default: m.MaintenancePage })))
+const QualityPage = lazy(() => import('./features/production/QualityPage').then((m) => ({ default: m.QualityPage })))
+const NonConformitiesPage = lazy(() => import('./features/production/NonConformitiesPage').then((m) => ({ default: m.NonConformitiesPage })))
+const OperatorsPage = lazy(() => import('./features/production/OperatorsPage').then((m) => ({ default: m.OperatorsPage })))
+const ProduitsPage = lazy(() => import('./features/stock/ProduitsPage').then((m) => ({ default: m.ProduitsPage })))
+const VariantsPage = lazy(() => import('./features/stock/VariantsPage').then((m) => ({ default: m.VariantsPage })))
+const WarehousesPage = lazy(() => import('./features/stock/WarehousesPage').then((m) => ({ default: m.WarehousesPage })))
+const AvailabilityPage = lazy(() => import('./features/stock/AvailabilityPage').then((m) => ({ default: m.AvailabilityPage })))
+const FAListPage = lazy(() => import('./features/achats/FAListPage').then((m) => ({ default: m.FAListPage })))
+const FAFormPage = lazy(() => import('./features/achats/FAFormPage').then((m) => ({ default: m.FAFormPage })))
+const FADetailPage = lazy(() => import('./features/achats/FADetailPage').then((m) => ({ default: m.FADetailPage })))
+const SupplierPaymentsPage = lazy(() => import('./features/achats/SupplierPaymentsPage').then((m) => ({ default: m.SupplierPaymentsPage })))
+const PurchaseRequestsPage = lazy(() => import('./features/achats/PurchaseRequestsPage').then((m) => ({ default: m.PurchaseRequestsPage })))
+const RFQListPage = lazy(() => import('./features/achats/RFQListPage').then((m) => ({ default: m.RFQListPage })))
+const RFQFormPage = lazy(() => import('./features/achats/RFQFormPage').then((m) => ({ default: m.RFQFormPage })))
+const RFQDetailPage = lazy(() => import('./features/achats/RFQDetailPage').then((m) => ({ default: m.RFQDetailPage })))
+const MRPPage = lazy(() => import('./features/achats/MRPPage').then((m) => ({ default: m.MRPPage })))
+const ClientsPage = lazy(() => import('./features/clients/ClientsPage').then((m) => ({ default: m.ClientsPage })))
+const ReportsPage = lazy(() => import('./features/pilotage/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const ApprovalsPage = lazy(() => import('./features/pilotage/approvals/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
+const MonitorPage = lazy(() => import('./features/pilotage/monitor/MonitorPage').then((m) => ({ default: m.MonitorPage })))
+const DashboardPage = lazy(() => import('./features/pilotage/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const VatPage = lazy(() => import('./features/finance/vat/VatPage').then((m) => ({ default: m.VatPage })))
+const ClosingPage = lazy(() => import('./features/finance/closing/ClosingPage').then((m) => ({ default: m.ClosingPage })))
+const MySpacePage = lazy(() => import('./features/pilotage/my-space/MySpacePage').then((m) => ({ default: m.MySpacePage })))
+const OperatorPage = lazy(() => import('./features/operator/OperatorPage').then((m) => ({ default: m.OperatorPage })))
+const OperationTypesPage = lazy(() => import('./features/admin/operation-types/OperationTypesPage').then((m) => ({ default: m.OperationTypesPage })))
+const SettingsPage = lazy(() => import('./features/admin/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const UsersPage = lazy(() => import('./features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })))
+const TreasuryPage = lazy(() => import('./features/finance/treasury/TreasuryPage').then((m) => ({ default: m.TreasuryPage })))
+const PayrollPage = lazy(() => import('./features/finance/payroll/PayrollPage').then((m) => ({ default: m.PayrollPage })))
+const AvoirsPage = lazy(() => import('./features/ventes/payments/AvoirsPage').then((m) => ({ default: m.AvoirsPage })))
+const EncaissementsPage = lazy(() => import('./features/ventes/payments/EncaissementsPage').then((m) => ({ default: m.EncaissementsPage })))
+const EcheanciersPage = lazy(() => import('./features/ventes/payments/EcheanciersPage').then((m) => ({ default: m.EcheanciersPage })))
+const RetenuesPage = lazy(() => import('./features/ventes/adjustments/RetenuesPage').then((m) => ({ default: m.RetenuesPage })))
+const AbandonsPage = lazy(() => import('./features/ventes/adjustments/AbandonsPage').then((m) => ({ default: m.AbandonsPage })))
+const RemboursementsPage = lazy(() => import('./features/ventes/adjustments/RemboursementsPage').then((m) => ({ default: m.RemboursementsPage })))
+const ActivityPage = lazy(() => import('./features/pilotage/activity/ActivityPage').then((m) => ({ default: m.ActivityPage })))
+const AnalyticsPage = lazy(() => import('./features/pilotage/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
+const ExpensesPage = lazy(() => import('./features/finance/expenses/ExpensesPage').then((m) => ({ default: m.ExpensesPage })))
+const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })))
+const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
 const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
 
@@ -94,6 +97,7 @@ export default function App() {
       <AuthProvider>
       <PdfViewerHost />
       <BrowserRouter basename="/app">
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<RequireAuth />}>
@@ -170,13 +174,18 @@ export default function App() {
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/finance/accounts" element={<AccountsPage />} />
             {allItems().filter((i) => !BUILT.has(i.path)).map((i) => <Route key={i.id} path={i.path} element={<ComingSoon />} />)}
-            <Route path="*" element={<ComingSoon />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
       </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
   )
+}
+
+function PageLoading() {
+  return <p role="status" className="p-6 text-muted">…</p>
 }

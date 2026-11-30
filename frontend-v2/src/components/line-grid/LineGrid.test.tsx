@@ -93,9 +93,9 @@ test('pasting a block from Excel fills cells right and down and adds rows', asyn
   expect(screen.getAllByRole('row')).toHaveLength(3)
   expect(cell(0, 'Désignation')).toHaveValue('Boulon')
   expect(cell(0, 'Qté')).toHaveValue('10')
-  expect(cell(0, 'Prix')).toHaveValue('1.5')
+  expect(cell(0, 'Prix')).toHaveValue('1,5')
   expect(cell(1, 'Désignation')).toHaveValue('Écrou')
-  expect(cell(1, 'Prix')).toHaveValue('1234.5')
+  expect((cell(1, 'Prix') as HTMLInputElement).value.replace(/\s/g, '')).toBe('1234,5') // shown as 1 234,5
 })
 test('pasted article codes resolve to the dropdown value; unknown ones are ignored', async () => {
   const u = userEvent.setup()

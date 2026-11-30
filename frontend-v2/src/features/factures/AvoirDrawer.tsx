@@ -8,6 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useAvoirPrep, useCreateAvoir, type PrepLigne } from './facturesApi'
+import { DateInput } from '../../components/DateInput'
 
 const FORM_ID = 'avoir-form'
 type St = { qty?: number; price?: number; priceTouched: boolean; action: string }
@@ -101,7 +102,7 @@ export function AvoirDrawer({ factureId, open, onOpenChange, onCreated }: { fact
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('credit.motif')} htmlFor="av-motif" className="sm:col-span-2"><input id="av-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} /></Field>
-            <Field label={t('credit.date')} htmlFor="av-date"><input id="av-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('credit.date')} htmlFor="av-date"><DateInput id="av-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
           </div>
           {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
         </form>

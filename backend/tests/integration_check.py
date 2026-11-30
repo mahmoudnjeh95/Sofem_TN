@@ -760,6 +760,18 @@ def qa_fix_checks():
               db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Transport'", (r.json().get("id"),)) is None
               and db_one("select count(*) from produits where nom='Transport'") == 0)
 
+        print("== QA P2: tax id, finance summary")
+        r = c.post("/api/clients", headers=H, json={"nom": "MF Bad", "matricule_fiscal": "abc"})
+        check("a Tunisian customer with a malformed tax id is refused (400)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/clients", headers=H, json={"nom": "MF Ok", "matricule_fiscal": "1234567 a / a / m / 000"})
+        cid_mf = r.json().get("id")
+        check("a well-formed tax id is accepted and normalised", r.status_code == 201
+              and db_one("select matricule_fiscal from clients where id=%s", (cid_mf,)) == "1234567A/A/M/000", r.text[:100])
+        r = c.post("/api/clients", headers=H, json={"nom": "Foreign", "pays": "France", "matricule_fiscal": "FR12345678901"})
+        check("a foreign customer's tax id is free text", r.status_code == 201, f"{r.status_code} {r.text[:100]}")
+        r = c.get("/api/dashboard/finance", headers=H)
+        check("dashboard finance figures load", r.status_code == 200 and {"ca_mois", "encaisse_mois", "tresorerie"} <= set(r.json()), r.text[:150])
+
         print("== QA: payments and invoice cancellation")
         cx = psycopg2.connect(uri); cx.autocommit = True
         cur = cx.cursor()

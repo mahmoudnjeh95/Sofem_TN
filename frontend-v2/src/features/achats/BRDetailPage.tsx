@@ -8,7 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useBRList, useCancelBR, useConfirmBR, type BRLigne } from './achatsApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -86,12 +86,12 @@ export function BRDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title={`${t('nav.i.receipts')} ${br.numero}`} subtitle={br.fournisseur}
+      <PageHeader back={{ to: '/purchasing/receipts', label: t('nav.i.receipts') }} title={`${t('nav.i.receipts')} ${br.numero}`} subtitle={br.fournisseur}
         actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('nav.i.receipts')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="br" value={br.statut} />
         <span>{t('gr.order')} : <Link to={`/purchasing/orders/${br.bc_id}`} className="num text-accent hover:underline">{br.bc_numero}</Link></span>
-        {br.date_reception && <span>{t('gr.date')} : <span className="num text-fg">{br.date_reception}</span></span>}
+        {br.date_reception && <span>{t('gr.date')} : <span className="num text-fg">{fmtDate(br.date_reception)}</span></span>}
         {br.posted_to_stock && <span className="font-medium text-success">{t('gr.posted')}</span>}
       </div>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}

@@ -29,7 +29,7 @@ const qtyValues = () => screen.getAllByLabelText('Quantité requise').map((i) =>
 test('the due date defaults to two weeks out', async () => {
   mockApi(base)
   page()
-  expect(await screen.findByLabelText('Échéance')).toHaveValue('2026-12-12')
+  expect(await screen.findByLabelText('Échéance')).toHaveValue('12/12/2026')
 })
 test('picking a product fills the materials from its bill of materials, scaled by the quantity', async () => {
   const u = userEvent.setup()
@@ -44,7 +44,7 @@ test('changing the quantity rescales untouched materials but keeps hand-edited o
   mockApi(base)
   page()
   await pickProduct(u, /Axe/)
-  await waitFor(() => expect(qtyValues()).toEqual(['2', '0.5']))
+  await waitFor(() => expect(qtyValues()).toEqual(['2', '0,5']))
   const first = screen.getAllByLabelText('Quantité requise')[0]
   await u.clear(first); await u.type(first, '7')
   await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '4')

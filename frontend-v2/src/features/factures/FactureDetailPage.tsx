@@ -7,8 +7,10 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { AvoirDrawer } from './AvoirDrawer'
+import { Drawer } from '../../components/Drawer'
+import { PaymentForm } from '../creances/ClientCreancesDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -26,6 +28,8 @@ export function FactureDetailPage() {
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const [creditOpen, setCreditOpen] = useState(false)
+  const [confirmIssue, setConfirmIssue] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
 
@@ -46,12 +50,13 @@ export function FactureDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader
+      <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }}
         title={`${t('nav.i.invoices')} ${f.numero}`}
         subtitle={f.client_name}
         actions={
           <>
-            {draft && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) setMsg(t('invoices.issued')) }}>{t('invoices.issue')}</button>}
+            {draft && <button type="button" className={primary} onClick={() => setConfirmIssue(true)}>{t('invoices.issue')}</button>}
+            {collecting && f.client_id != null && Number(f.reste_a_payer) > 0.001 && <button type="button" className={primary} onClick={() => setPayOpen(true)}>{t('invoices.recordPayment')}</button>}
             {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
             <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf`, { title: `${t('nav.i.invoices')} ${f.numero}` }))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
           </>
@@ -59,12 +64,22 @@ export function FactureDetailPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="facture" value={f.statut} />
-        <span>{t('invoices.date')} : <span className="num text-fg">{f.date_facture}</span></span>
-        {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{f.date_echeance}</span></span>}
+        <span>{t('invoices.date')} : <span className="num text-fg">{fmtDate(f.date_facture)}</span></span>
+        {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{fmtDate(f.date_echeance)}</span></span>}
         {f.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{f.commande_numero}</span></span>}
         {f.bls?.length > 0 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
       </div>
 
+      {confirmIssue && (
+        <section role="dialog" aria-label={t('invoices.issue')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
+          <p className="font-medium">{t('invoices.issueAsk', { numero: f.numero, total: fmt(f.montant_ttc) })}</p>
+          <p className="text-sm text-muted">{t('invoices.issueWarn')}</p>
+          <div className="flex gap-3">
+            <button type="button" className={primary} disabled={statut.isPending} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) { setConfirmIssue(false); setMsg(t('invoices.issued')) } }}>{t('invoices.issueConfirm')}</button>
+            <button type="button" className={btn} onClick={() => setConfirmIssue(false)}>{t('common.cancel')}</button>
+          </div>
+        </section>
+      )}
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
@@ -117,6 +132,13 @@ export function FactureDetailPage() {
           )}
         </section>
       )}
+      <Drawer open={payOpen} onOpenChange={setPayOpen} title={t('invoices.recordPaymentFor', { numero: f.numero })} width="max-w-2xl">
+        {payOpen && f.client_id != null && (
+          <PaymentForm clientId={f.client_id} fmt={fmt} initialAmount={Number(f.reste_a_payer)}
+            factures={[{ id: f.id, numero: f.numero, date_facture: f.date_facture, date_echeance: f.date_echeance, montant_ttc: Number(f.montant_ttc), montant_paye: Number(f.montant_paye), reste: Number(f.reste_a_payer), statut: f.statut, jours_retard: 0 }]}
+            onDone={(m) => { setPayOpen(false); setMsg(m); void refetch() }} onBack={() => setPayOpen(false)} />
+        )}
+      </Drawer>
       <AvoirDrawer factureId={id} open={creditOpen} onOpenChange={setCreditOpen} onCreated={(n) => { setErr(''); setMsg(n ? `${t('credit.created')} ${n}` : t('credit.created')) }} />
     </div>
   )

@@ -24,6 +24,8 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
   const save = useSaveClient()
   const deactivate = useDeactivateClient()
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }))
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
+  const duplicate = f.nom.trim().length >= 2 ? all.find((c) => c.id !== client?.id && norm(c.nom ?? '') === norm(f.nom)) : undefined
 
   const cities = useMemo(() => optionsFrom(all.map((c) => c.ville), f.ville ? [f.ville] : []), [all, f.ville])
   const countries = useMemo(() => optionsFrom(all.map((c) => c.pays), [...COUNTRIES, ...(f.pays ? [f.pays] : [])]), [all, f.pays])
@@ -40,6 +42,7 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
     setNameErr('')
     const limit = parseDecimal(f.plafond_credit)
     if (limit !== undefined && !(limit >= 0)) return onError(t('customers.creditLimitInvalid'))
+    if (!mfOk(f.matricule_fiscal, f.pays)) return onError(t('customers.taxIdInvalid'))
     onBusy(true)
     try {
       await save.mutateAsync({ id: client?.id, form: f })
@@ -67,9 +70,13 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
         <Field label={t('customers.name')} htmlFor="c-nom" className="sm:col-span-2">
           <input id="c-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} aria-invalid={!!nameErr} autoFocus />
           {nameErr && <p className="mt-1 text-sm text-danger">{nameErr}</p>}
+          {!nameErr && duplicate && <p role="status" className="mt-1 text-sm text-warning">{t('customers.duplicateWarn', { nom: duplicate.nom, code: duplicate.code ?? '' })}</p>}
         </Field>
         <Field label={t('customers.contact')} htmlFor="c-contact"><input id="c-contact" value={f.contact} onChange={(e) => set('contact', e.target.value)} className={inputCls} /></Field>
-        <Field label={t('customers.taxId')} htmlFor="c-mf"><input id="c-mf" value={f.matricule_fiscal} onChange={(e) => set('matricule_fiscal', e.target.value)} className={`${inputCls} num`} /></Field>
+        <Field label={t('customers.taxId')} htmlFor="c-mf">
+          <input id="c-mf" value={f.matricule_fiscal} placeholder="1234567A/A/M/000" aria-invalid={!mfOk(f.matricule_fiscal, f.pays)} onChange={(e) => set('matricule_fiscal', e.target.value)} className={`${inputCls} num`} />
+          {!mfOk(f.matricule_fiscal, f.pays) && <p className="mt-1 text-sm text-danger">{t('customers.taxIdInvalid')}</p>}
+        </Field>
         <Field label={t('customers.address')} htmlFor="c-adresse" className="sm:col-span-2"><input id="c-adresse" value={f.adresse} onChange={(e) => set('adresse', e.target.value)} className={inputCls} /></Field>
         <Field label={t('customers.city')} htmlFor="c-ville"><SmartSelect id="c-ville" options={cities} value={f.ville || null} onChange={(v) => set('ville', v === null ? '' : String(v))} onCreate={(q) => set('ville', q)} clearable /></Field>
         <Field label={t('customers.country')} htmlFor="c-pays"><SmartSelect id="c-pays" options={countries} value={f.pays || null} onChange={(v) => set('pays', v === null ? '' : String(v))} onCreate={(q) => set('pays', q)} /></Field>
@@ -102,4 +109,12 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
       )}
     </>
   )
+}
+
+/** Same rule as the server: a Tunisian customer's tax id looks like 1234567A/A/M/000 (empty is allowed). */
+export function mfOk(mf: string, pays: string): boolean {
+  const v = mf.replace(/\s+/g, '').toUpperCase()
+  if (!v) return true
+  if (!['tunisie', 'tunisia', 'tn', ''].includes(pays.trim().toLowerCase())) return true
+  return /^\d{6,9}[A-Z](?:\/[A-Z]\/[A-Z]\/\d{3})?$/.test(v)
 }

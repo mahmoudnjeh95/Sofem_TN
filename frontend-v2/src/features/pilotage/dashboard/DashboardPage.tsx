@@ -14,6 +14,7 @@ type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; a
 type OF = { id: number; numero: string; statut: string; priorite?: string | null; produit_nom?: string | null; client_nom?: string | null; date_echeance?: string | null }
 type Mat = { id: number; nom: string; unite?: string; stock_actuel: number | string; stock_minimum: number | string; alerte?: boolean }
 type Q = { isLoading: boolean; error: unknown; refetch: () => unknown }
+type Fin = { ca_mois: number; ca_mois_prec: number; ca_annee: number; encaisse_mois: number; tresorerie: number | null }
 
 const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE']
 const STOCK = [...FINANCE, 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'QUALITY_MANAGER']
@@ -61,6 +62,7 @@ export function DashboardPage() {
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dash>('/api/dashboard') })
   const ofs = useQuery({ queryKey: ['of', 'dashboard'], queryFn: () => api<OF[]>('/api/of?limit=100') })
   const mats = useQuery({ queryKey: ['materiaux', 'dashboard'], queryFn: () => api<Mat[]>('/api/materiaux'), enabled: canStock })
+  const fin = useQuery({ queryKey: ['dashboard', 'finance'], queryFn: () => api<Fin>('/api/dashboard/finance'), enabled: canFinance })
   const cre = useQuery({ queryKey: ['creances', 'summary'], queryFn: () => api<CreanceSummary>('/api/creances/summary'), enabled: canFinance })
   const today = isoToday()
 
@@ -81,6 +83,19 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">{t('home.title')}</h1>
+
+      {canFinance && (
+        <section aria-label={t('home.money')} className="rounded-xl border border-line bg-surface">
+          {fin.isLoading ? <Skeleton rows={1} /> : fin.error ? <QueryError error={fin.error} onRetry={() => fin.refetch()} /> : fin.data && (
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line md:grid-cols-4">
+              <Kpi label={t('home.kpi.caMois')} value={money(fin.data.ca_mois, 'TND', lang)} to="/sales/invoices" />
+              <Kpi label={t('home.kpi.caPrec')} value={money(fin.data.ca_mois_prec, 'TND', lang)} />
+              <Kpi label={t('home.kpi.encaisse')} value={money(fin.data.encaisse_mois, 'TND', lang)} to="/sales/collections" />
+              <Kpi label={t('home.kpi.tresorerie')} value={fin.data.tresorerie == null ? '—' : money(fin.data.tresorerie, 'TND', lang)} to="/finance/accounts" tone={fin.data.tresorerie != null && fin.data.tresorerie < 0 ? 'danger' : undefined} />
+            </dl>
+          )}
+        </section>
+      )}
 
       <section className="rounded-xl border border-line bg-surface">
         {dash.isLoading ? <Skeleton rows={2} /> : dash.error ? <QueryError error={dash.error} onRetry={() => dash.refetch()} /> : d && (

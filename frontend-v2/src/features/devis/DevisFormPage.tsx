@@ -16,6 +16,7 @@ import { computeTotals } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
+import { DateInput } from '../../components/DateInput'
 
 const PROSPECT = 'prospect'
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1 }, touched: new Set(), auto: new Set() })
@@ -179,7 +180,7 @@ export function DevisFormPage() {
   const none = t('quotes.customerCard.none')
   return (
     <div>
-      <PageHeader title={editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
+      <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }} title={editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -202,7 +203,7 @@ export function DevisFormPage() {
                 </p>
               </section>
             )}
-            <Field label={t('quotes.date')} htmlFor="q-date"><input id="q-date" type="date" value={h.date_devis} onChange={(e) => setH('date_devis', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('quotes.date')} htmlFor="q-date"><DateInput id="q-date" value={h.date_devis} onChange={(e) => setH('date_devis', e.target.value)} className={inputCls} /></Field>
             <Field label={t('quotes.validUntil')} htmlFor="q-valid">
               <AutoInput id="q-valid" type="date" value={h.date_validite} auto={head.auto.has('date_validite')} onChange={(e) => setH('date_validite', e.target.value)} />
             </Field>

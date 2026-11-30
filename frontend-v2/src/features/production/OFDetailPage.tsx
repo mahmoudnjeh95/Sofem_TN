@@ -16,6 +16,7 @@ import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { isLate } from './OFListPage'
+import { DateInput } from '../../components/DateInput'
 
 type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null }
 type BomLine = { id?: number; materiau_id: number; materiau_nom?: string; unite?: string; stock_actuel?: number; quantite_requise: number }
@@ -77,7 +78,7 @@ export function OFDetailPage() {
   return (
     <div className="space-y-6">
       <button type="button" onClick={() => nav('/production/work-orders')} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
-      <PageHeader title={of.numero} subtitle={of.produit_nom}
+      <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
         actions={<div className="flex flex-wrap items-center gap-3">
           <StatusBadge kind="of" value={of.statut} />
           {next && <button type="button" onClick={() => move(next.to)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
@@ -140,7 +141,7 @@ function Duplicate({ of, onDone }: { of: OF; onDone: (id: number) => void }) {
   return (
     <div className="space-y-4">
       <Field label={t('wo.dupQty')} htmlFor="dp-qty"><input id="dp-qty" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} /></Field>
-      <Field label={t('wo.dupDue')} htmlFor="dp-due"><input id="dp-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} className={inputCls} /></Field>
+      <Field label={t('wo.dupDue')} htmlFor="dp-due"><DateInput id="dp-due" value={due} onChange={(e) => setDue(e.target.value)} className={inputCls} /></Field>
       {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       <button type="button" onClick={run} disabled={dup.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('wo.dupConfirm')}</button>
     </div>

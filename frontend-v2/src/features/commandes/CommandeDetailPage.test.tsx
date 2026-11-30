@@ -44,7 +44,7 @@ test('production can be launched when no work order exists yet', async () => {
   const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'POST /api/commandes-client/40/create-ofs': { created: ['OF-1', 'OF-2'], skipped: [], count: 2 } })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Lancer la production' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('2 ordre(s) de fabrication créé(s)')
+  expect(await screen.findByRole('status')).toHaveTextContent('2 ordres de fabrication créés')
   expect(calls.filter((c) => c.method === 'POST').length).toBe(1)
 })
 test('lines skipped by the server (no catalogue item) are called out', async () => {

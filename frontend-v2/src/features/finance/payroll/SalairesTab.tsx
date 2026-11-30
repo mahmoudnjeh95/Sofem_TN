@@ -15,6 +15,7 @@ import { money } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
 import { calcSlip, toM, type SlipInput } from './payrollMath'
+import { DateInput } from '../../../components/DateInput'
 
 const FIELDS = ['salaire_base', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
 type Key = (typeof FIELDS)[number]
@@ -162,7 +163,7 @@ export function SalairesTab() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t('pay.mode')} htmlFor="pay-mode"><SmartSelect id="pay-mode" options={modeOpts} value={pay.mode} clearable placeholder={t('pay.modeEach')} onChange={(v) => setPay((p) => ({ ...p, mode: v === null ? null : String(v), compte: null }))} /></Field>
                 <Field label={t('pay.account')} htmlFor="pay-compte"><SmartSelect id="pay-compte" options={accountOptions(comptes.data?.comptes, pay.mode ?? 'VIREMENT')} value={pay.compte} clearable loading={comptes.isLoading} placeholder={t('pay.accountDefault')} onChange={(v) => setPay((p) => ({ ...p, compte: v === null ? null : Number(v) }))} /></Field>
-                <Field label={t('pay.date')} htmlFor="pay-date"><input id="pay-date" type="date" value={pay.date} onChange={(e) => setPay((p) => ({ ...p, date: e.target.value }))} className={inputCls} /></Field>
+                <Field label={t('pay.date')} htmlFor="pay-date"><DateInput id="pay-date" value={pay.date} onChange={(e) => setPay((p) => ({ ...p, date: e.target.value }))} className={inputCls} /></Field>
                 <Field label={t('pay.reference')} htmlFor="pay-ref"><input id="pay-ref" value={pay.ref} onChange={(e) => setPay((p) => ({ ...p, ref: e.target.value }))} className={inputCls} /></Field>
               </div>
               {err && <p role="alert" className={alertCls}>{err}</p>}

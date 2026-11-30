@@ -9,9 +9,10 @@ import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
 import { SmartSelect, type Option } from '../../components/smart-select'
 import { addDays, isoToday } from '../../lib/dates'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useClients, useSettingsFlat } from '../../lib/queries'
 import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate } from './facturesApi'
+import { DateInput } from '../../components/DateInput'
 
 export function FactureFormPage() {
   const { t, i18n } = useT()
@@ -98,7 +99,7 @@ export function FactureFormPage() {
 
   return (
     <div>
-      <PageHeader title={t('invoices.new')} />
+      <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }} title={t('invoices.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
@@ -128,7 +129,7 @@ export function FactureFormPage() {
                 {ofs.data && ofs.data.length === 0 && <p className="mt-2 text-muted">{t('invoices.noOf')}</p>}
               </div>
             )}
-            <Field label={t('invoices.date')} htmlFor="f-date"><input id="f-date" type="date" value={dateFacture} onChange={(e) => setDateFacture(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('invoices.date')} htmlFor="f-date"><DateInput id="f-date" value={dateFacture} onChange={(e) => setDateFacture(e.target.value)} className={inputCls} /></Field>
             <Field label={t('invoices.due')} htmlFor="f-due">
               <AutoInput id="f-due" type="date" value={due} auto={dueOverride === null && (source === 'bl' ? clientId !== null : selectedOf != null)} title={t('invoices.dueAuto')} onChange={(e) => setDueOverride(e.target.value)} />
             </Field>
@@ -150,7 +151,7 @@ export function FactureFormPage() {
                     <label className="flex cursor-pointer flex-wrap items-center gap-4 py-2.5">
                       <input type="checkbox" checked={selected.includes(b.id)} onChange={() => toggle(b.id)} />
                       <span className="num font-medium">{b.numero}</span>
-                      <span className="text-muted">{b.date_livraison}</span>
+                      <span className="text-muted">{fmtDate(b.date_livraison)}</span>
                       {b.commande_numero && <span className="num text-muted">{b.commande_numero}</span>}
                       <span className="num ml-auto">{fmt(b.montant_ttc)}</span>
                     </label>

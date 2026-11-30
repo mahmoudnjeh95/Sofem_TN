@@ -9,8 +9,9 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useAnnulerDP, useCommanderDP, useDPDetail, useSaveOffre, type DPLigne } from './achatsApi'
+import { DateInput } from '../../components/DateInput'
 
 type Cell = { prix?: number; delai?: number }
 type Offers = Record<number, Record<number, Cell>> // supplier -> ligne -> cell
@@ -107,11 +108,11 @@ export function RFQDetailPage() {
   const bcs = created ?? dp.bcs
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={`${t('nav.i.rfq')} ${dp.numero}`} subtitle={dp.objet ?? undefined}
+      <PageHeader back={{ to: '/purchasing/rfq', label: t('nav.i.rfq') }} title={`${t('nav.i.rfq')} ${dp.numero}`} subtitle={dp.objet ?? undefined}
         actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/demandes-prix/${id}/pdf`, { title: `${t('nav.i.rfq')} ${dp.numero}` }))}><FileDown size={16} aria-hidden />{t('rfq.pdf')}</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="rfq" value={dp.statut} />
-        {dp.date_limite && <span>{t('rfq.deadline')} : <span className="num text-fg">{dp.date_limite}</span></span>}
+        {dp.date_limite && <span>{t('rfq.deadline')} : <span className="num text-fg">{fmtDate(dp.date_limite)}</span></span>}
       </div>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
@@ -144,7 +145,7 @@ export function RFQDetailPage() {
 
       {open && (
         <section className="mt-6 flex flex-wrap items-end gap-4 rounded-xl border border-line bg-surface p-5">
-          <Field label={t('rfq.deliveryDate')} htmlFor="rfq-del" className="w-48"><input id="rfq-del" type="date" value={delivery} onChange={(e) => setDelivery(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('rfq.deliveryDate')} htmlFor="rfq-del" className="w-48"><DateInput id="rfq-del" value={delivery} onChange={(e) => setDelivery(e.target.value)} className={inputCls} /></Field>
           <button type="button" disabled={commander.isPending} onClick={order} className={primary}>{t('rfq.order')}</button>
         </section>
       )}

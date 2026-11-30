@@ -13,6 +13,7 @@ import { amountOk, r3 } from './adjustLogic'
 import { useRetenues, useUpdateRetenue, type CertBody, type Retenue } from './adjustApi'
 import { NewRetenueDrawer } from './NewDrawers'
 import { Alert, CancelBox, Dl, FINANCE, addBtn, hasRole, primary } from './parts'
+import { DateInput } from '../../../components/DateInput'
 
 export function RetenuesPage() {
   const { t, i18n } = useT()
@@ -85,7 +86,7 @@ function CertForm({ row, onDone }: { row: Retenue; onDone: () => void }) {
       <h3 className="font-semibold">{row.statut === 'ATTENDU' ? t('vadj.ret.recordCert') : t('vadj.ret.editCert')}</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('vadj.ret.certificate')} htmlFor="rc-cert"><input id="rc-cert" value={cert} onChange={(e) => setCert(e.target.value)} className={inputCls} /></Field>
-        <Field label={t('vadj.ret.certDate')} htmlFor="rc-date"><input id="rc-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('vadj.ret.certDate')} htmlFor="rc-date"><DateInput id="rc-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
         <Field label={t('vadj.ret.amount')} htmlFor="rc-montant"><input id="rc-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={`${inputCls} num`} /></Field>
         <Field label={t('vadj.notes')} htmlFor="rc-notes"><input id="rc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
       </div>

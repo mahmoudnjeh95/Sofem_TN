@@ -72,13 +72,13 @@ test('editing prefills, and a cleared payment term is sent as null so the defaul
 test('deleting asks first; when documents are linked the refusal is shown and a forced delete is offered', async () => {
   const u = userEvent.setup()
   let n = 0
-  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'DELETE /api/fournisseurs/3': () => (++n === 1 ? fail(409, '2 bon(s) de commande liés') : { ok: true }) })
+  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'DELETE /api/fournisseurs/3': () => (++n === 1 ? fail(409, '2 bons de commande liés') : { ok: true }) })
   renderWithProviders(<SuppliersPage />)
   await u.click(await screen.findByText('Aciers du Sahel'))
   await u.click(dlg().getByRole('button', { name: 'Supprimer' }))
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   await u.click(dlg().getByRole('button', { name: 'Confirmer la suppression' }))
-  expect(await dlg().findByRole('alert')).toHaveTextContent('2 bon(s) de commande liés')
+  expect(await dlg().findByRole('alert')).toHaveTextContent('2 bons de commande liés')
   await u.click(dlg().getByRole('button', { name: 'Supprimer quand même' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'DELETE')[1].url).toContain('force=true')

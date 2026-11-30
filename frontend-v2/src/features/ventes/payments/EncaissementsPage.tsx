@@ -15,6 +15,7 @@ import { money } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { AllocGrid, allocBody, allocTotal, type Amounts } from './AllocGrid'
 import { METHODES, r3, useOpenInvoices, type Encaissement, type EncaissementDetail } from './paymentsApi'
+import { DateInput } from '../../../components/DateInput'
 
 const SET_STATUTS = ['RECU', 'ENCAISSE', 'REFUSE', 'ANNULE']
 const DESTRUCTIVE = ['REFUSE', 'ANNULE']
@@ -105,7 +106,7 @@ function EncForm({ onDone }: { onDone: () => void }) {
         <Field label={t('venc.client')} htmlFor="en-client"><SmartSelect id="en-client" options={clientOptions} value={clientId} loading={clients.isLoading} clearable onChange={(v) => { setClientId(v === null ? null : Number(v)); setAmounts({}) }} /></Field>
         <Field label={t('venc.enc.method')} htmlFor="en-methode"><SmartSelect id="en-methode" options={methodOptions} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
         <Field label={t('venc.amount')} htmlFor="en-montant"><input id="en-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} /></Field>
-        <Field label={t('venc.date')} htmlFor="en-date"><input id="en-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('venc.date')} htmlFor="en-date"><DateInput id="en-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.enc.reference')} htmlFor="en-ref"><input id="en-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.bank')} htmlFor="en-banque"><input id="en-banque" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.notes')} htmlFor="en-notes" className="sm:col-span-2"><input id="en-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

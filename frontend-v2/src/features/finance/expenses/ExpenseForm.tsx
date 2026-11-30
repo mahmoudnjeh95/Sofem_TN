@@ -7,6 +7,7 @@ import { money } from '../../../lib/format'
 import { optionsFrom } from '../../../lib/options'
 import { useOrdres } from '../../../lib/queries'
 import { type Charge, MODES, type Mode, TVA_RATES, readBase64, ttcOf, useCategories, useComptes, useCreateExpense, useMachines } from './api'
+import { DateInput } from '../../../components/DateInput'
 
 type F = {
   categorie: number | null; date: string; fournisseur: string; piece: string; libelle: string; ht: string; tva: number; timbre: string
@@ -84,7 +85,7 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
         {errs.categorie && <p className="mt-1 text-sm text-danger">{errs.categorie}</p>}
       </Field>
       <Field label={t('exp.form.date')} htmlFor="exp-date">
-        <input id="exp-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} />
+        <DateInput id="exp-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} />
       </Field>
       <Field label={t('exp.form.label')} htmlFor="exp-libelle" className="sm:col-span-2">
         <input id="exp-libelle" value={f.libelle} onChange={(e) => set('libelle', e.target.value)} className={inputCls} />
@@ -121,7 +122,7 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
         </Field>
       )}
       <Field label={t('exp.form.due')} htmlFor="exp-due">
-        <input id="exp-due" type="date" value={f.echeance} onChange={(e) => set('echeance', e.target.value)} className={inputCls} />
+        <DateInput id="exp-due" value={f.echeance} onChange={(e) => set('echeance', e.target.value)} className={inputCls} />
       </Field>
       <Field label={t('exp.form.attachment')} htmlFor="exp-file" className="sm:col-span-2">
         <input id="exp-file" type="file" accept={RECEIPT_TYPES.join(",")} onChange={(e) => set('fichier', e.target.files?.[0] ?? null)} className="text-sm" />

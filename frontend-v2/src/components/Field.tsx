@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { DateInput } from './DateInput'
 import { useT } from '../i18n'
 
 export function AutoBadge() {
@@ -20,6 +21,16 @@ export const inputCls =
 
 /** Text/number input that shows an "auto" mark and accent border while its value is auto-filled. */
 export function AutoInput({ auto, ...props }: { auto?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
+  if (props.type === 'date') {
+    const { type: _type, value, onChange, ...rest } = props
+    void _type
+    return (
+      <div className="relative">
+        <DateInput {...rest} value={value as string} onChange={onChange} className={`${inputCls} ${auto ? 'border-accent' : ''} ${props.className ?? ''}`} />
+        {auto && <span className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2"><AutoBadge /></span>}
+      </div>
+    )
+  }
   return (
     <div className="relative">
       <input {...props} className={`${inputCls} ${auto ? 'border-accent pr-14' : ''} ${props.className ?? ''}`} />

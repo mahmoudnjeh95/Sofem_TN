@@ -83,7 +83,7 @@ test('prepare the month posts the period', async () => {
   await u.click(btn('Préparer le mois'))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ periode: PERIODE })
-  expect(await screen.findByText('1 fiche(s) préparée(s).')).toBeInTheDocument()
+  expect(await screen.findByText('1 fiche préparée.')).toBeInTheDocument()
 })
 
 test('validating drafts needs an in-page confirmation', async () => {
@@ -93,11 +93,11 @@ test('validating drafts needs an in-page confirmation', async () => {
   await screen.findByLabelText('Primes')
   await u.click(btn('Valider les brouillons'))
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  expect(screen.getByText(/Valider 1 fiche\(s\)/)).toBeInTheDocument()
+  expect(screen.getByText(/Valider 1 fiche/)).toBeInTheDocument()
   await u.click(btn('Confirmer la validation'))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ ids: [1] })
-  expect(await screen.findByText('1 fiche(s) validée(s).')).toBeInTheDocument()
+  expect(await screen.findByText('1 fiche validée.')).toBeInTheDocument()
 })
 
 test('paying validated slips sends only what was chosen', async () => {
@@ -106,13 +106,13 @@ test('paying validated slips sends only what was chosen', async () => {
   renderWithProviders(<PayrollPage />)
   await screen.findByLabelText('Primes')
   await u.click(btn('Payer les fiches validées'))
-  expect(screen.getByText(/Payer 1 fiche\(s\) pour/)).toBeInTheDocument()
+  expect(screen.getByText(/Payer 1 fiche pour/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-25' } })
   await u.type(screen.getByLabelText(/Référence/), 'VIR-1')
   await u.click(btn('Confirmer le paiement'))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ ids: [2], date_paiement: '2026-11-25', reference: 'VIR-1' })
-  expect(await screen.findByText(/1 salaire\(s\) payé\(s\), 908,200/)).toBeInTheDocument()
+  expect(await screen.findByText(/1 salaire payé, 908,200/)).toBeInTheDocument()
 })
 
 test('cash payment offers only cash accounts and sends mode and account', async () => {
@@ -199,7 +199,7 @@ test('employees: edit sends a PUT; import from operators reports the count', asy
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ matricule: 'EMP-001', nom: 'Trabelsi', salaire_base: 1600, mode_paiement: 'VIREMENT', actif: true, operateur_id: 1 })
   await u.click(btn('Importer depuis les opérateurs'))
-  expect(await screen.findByText(/2 employé\(s\) créé\(s\)/)).toBeInTheDocument()
+  expect(await screen.findByText(/2 employés créés/)).toBeInTheDocument()
 })
 
 test('advances: create posts the exact body; cancel needs a reason', async () => {

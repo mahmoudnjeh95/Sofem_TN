@@ -7,9 +7,9 @@ const ME = { id: 7, sub: '7', role: 'OPERATOR', nom: 'Trabelsi', prenom: 'Sami',
 const NOTIFS = {
   total: 3, danger: 2, warning: 0, info: 1, refreshed_at: '10:00',
   items: [
-    { type: 'retard', level: 'danger', doc_id: 12, title: 'OF en retard — OF-12', detail: 'Axe · +2 jour(s) de retard' },
+    { type: 'retard', level: 'danger', doc_id: 12, title: 'OF en retard — OF-12', detail: 'Axe · +2 jours de retard' },
     { type: 'stock', level: 'danger', doc_id: 2, title: 'Stock critique — Tôle', detail: 'Stock: 1 / Min: 5' },
-    { type: 'da', level: 'info', title: '2 demande(s) d’achat à approuver', detail: 'En attente' },
+    { type: 'da', level: 'info', title: '2 demandes d’achat à approuver', detail: 'En attente' },
   ],
 }
 const base = {

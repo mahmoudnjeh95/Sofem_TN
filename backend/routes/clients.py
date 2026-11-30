@@ -74,12 +74,33 @@ def get_client(cid: int, db=Depends(get_db)):
     return serialize(c)
 
 
+import re as _re
+# Tunisian "matricule fiscal": 7 digits (older ones padded to 8–9) + control letter,
+# optionally followed by "/code TVA/catégorie/établissement", e.g. 1234567A/A/M/000.
+_MF_RE = _re.compile(r"^\d{6,9}[A-Z](?:/[A-Z]/[A-Z]/\d{3})?$")
+
+
+def clean_matricule(mf, pays):
+    """Normalised tax id ('1234567 a / a / m / 000' -> '1234567A/A/M/000'); 400 when a
+    Tunisian customer's id does not have the official shape. Other countries: free text."""
+    if mf is None:
+        return None
+    v = _re.sub(r"\s+", "", str(mf)).upper()
+    if not v:
+        return None
+    if (pays or "Tunisie").strip().lower() in ("tunisie", "tunisia", "tn") and not _MF_RE.match(v):
+        raise HTTPException(400, "Matricule fiscal invalide : format attendu 1234567A/A/M/000 (7 chiffres, une lettre, "
+                                 "puis code TVA / catégorie / n° d'établissement)")
+    return v
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_client(data: ClientCreate, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
     _migrate(db)
     code = next_code(db)
     params_json = json.dumps(data.parametres_custom or {})
+    data.matricule_fiscal = clean_matricule(data.matricule_fiscal, data.pays)
     if data.plafond_credit is not None and data.plafond_credit < 0:
         raise HTTPException(400, "Plafond de crédit invalide")
     row = q(db, """
@@ -115,6 +136,8 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
     if not old: raise HTTPException(404, "Client introuvable")
 
     update_dict = data.dict(exclude_none=True)
+    if "matricule_fiscal" in update_dict:
+        update_dict["matricule_fiscal"] = clean_matricule(update_dict["matricule_fiscal"], update_dict.get("pays") or old.get("pays"))
     # These may be cleared on purpose (null = no limit / company default)
     for k in ("plafond_credit", "delai_paiement_jours"):
         if k in data.__fields_set__:

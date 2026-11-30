@@ -7,6 +7,7 @@ import { openDocument } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { type Charge, MODES, type Mode, useComptes, useExpenseAction } from './api'
+import { DateInput } from '../../../components/DateInput'
 
 type Step = null | 'refuse' | 'pay' | 'cancel'
 type Props = { charge: Charge; canEnter: boolean; canPay: boolean; canChief: boolean }
@@ -148,7 +149,7 @@ function PayForm({ onSubmit, disabled }: { disabled: boolean; onSubmit: (body: R
           <SmartSelect id="exp-pay-compte" options={opts} value={compte} clearable placeholder={t('exp.pay.defaultAccount')} onChange={(v) => setCompte(v === null ? null : Number(v))} />
         </Field>
         <Field label={t('exp.pay.date')} htmlFor="exp-pay-date">
-          <input id="exp-pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+          <DateInput id="exp-pay-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
         </Field>
         <Field label={t('exp.pay.reference')} htmlFor="exp-pay-ref">
           <input id="exp-pay-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={inputCls} />

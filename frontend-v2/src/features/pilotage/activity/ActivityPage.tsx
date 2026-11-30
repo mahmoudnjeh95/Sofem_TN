@@ -11,6 +11,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { addDays, isoToday } from '../../../lib/dates'
 import { PAGE_SIZE, diffRows, fmtDateTime, hoursForRange, inRange, parsePayload, refOf, userName, type ActivityPage as LogPage, type ActivityRow, type ActivityStats, type Period } from './activityLogic'
+import { DateInput } from '../../../components/DateInput'
 
 type AuthUser = { id: number; nom: string; prenom: string }
 
@@ -87,8 +88,8 @@ export function ActivityPage() {
         <div className="w-52"><SmartSelect ariaLabel={t('act.fPeriod')} options={periodOptions} value={period} onChange={(v) => setPeriod((v === null ? '24' : String(v)) as Period)} /></div>
         {custom && (
           <>
-            <Field label={t('act.fFrom')} htmlFor="act-from" className="w-44"><input id="act-from" type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} className={inputCls} /></Field>
-            <Field label={t('act.fTo')} htmlFor="act-to" className="w-44"><input id="act-to" type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} className={inputCls} /></Field>
+            <Field label={t('act.fFrom')} htmlFor="act-from" className="w-44"><DateInput id="act-from" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} className={inputCls} /></Field>
+            <Field label={t('act.fTo')} htmlFor="act-to" className="w-44"><DateInput id="act-to" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} className={inputCls} /></Field>
           </>
         )}
         <div className="w-56"><SmartSelect ariaLabel={t('act.fUser')} options={userOptions} value={userId} clearable onChange={(v) => setUserId(v === null ? null : Number(v))} /></div>

@@ -11,6 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { api } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
+import { DateInput } from '../../components/DateInput'
 
 type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
@@ -84,7 +85,7 @@ export function MachinesPage() {
               <Field label={t('mch.model')} htmlFor="mc-modele"><input id="mc-modele" value={f.modele} onChange={(e) => set('modele', e.target.value)} className={inputCls} /></Field>
               <Field label={t('mch.serial')} htmlFor="mc-serie"><input id="mc-serie" value={f.serie} onChange={(e) => set('serie', e.target.value)} className={inputCls} /></Field>
               <Field label={t('mch.status')} htmlFor="mc-statut"><SmartSelect id="mc-statut" options={statusOptions} value={f.statut} onChange={(v) => set('statut', v === null ? 'OPERATIONNELLE' : String(v))} /></Field>
-              <Field label={t('mch.acquired')} htmlFor="mc-date"><input id="mc-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('mch.acquired')} htmlFor="mc-date"><DateInput id="mc-date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
               <Field label={t('mch.notes')} htmlFor="mc-notes" className="sm:col-span-2"><textarea id="mc-notes" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             </form>

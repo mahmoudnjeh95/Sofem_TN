@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FactureFormPage } from './FactureFormPage'
+import { isoToDisplay } from '../../components/DateInput'
 
 const A_FACTURER = {
   clients: [{ client_id: 5, client_nom: 'Delta Mécanique', nb_bl: 2, montant_ttc: 400 }, { client_id: 6, client_nom: 'Tunisie Câbles', nb_bl: 1, montant_ttc: 90 }],
@@ -58,10 +59,10 @@ test('due date follows the customer terms (45 days), then the company default wh
   mockApi(base())
   mount()
   await pickClient(u, 'Delta')
-  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(addDays(isoToday(), 45)))
+  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(isoToDisplay(addDays(isoToday(), 45))))
   await u.click(screen.getByLabelText('Client avec des BL à facturer'))
   await u.click(await screen.findByRole('option', { name: /Tunisie/ }))
-  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(addDays(isoToday(), 30)))
+  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(isoToDisplay(addDays(isoToday(), 30))))
 })
 test('creates the invoice with the exact body and opens it', async () => {
   const u = userEvent.setup()
@@ -170,7 +171,7 @@ test('choosing an order shows what is invoiced and derives the due date from the
   await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
   await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
   expect(screen.getByText('Bague bronze Ø45 × 10')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(addDays(isoToday(), 45)))
+  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(isoToDisplay(addDays(isoToday(), 45))))
 })
 test('creates from the order with the exact body and opens the invoice', async () => {
   const u = userEvent.setup()

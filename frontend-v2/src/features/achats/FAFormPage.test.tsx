@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FAFormPage } from './FAFormPage'
+import { isoToDisplay } from '../../components/DateInput'
 
 const A_FACTURER = {
   brs: [
@@ -40,7 +41,7 @@ test('choosing a supplier ticks its receipts, derives the due date from its term
   expect(await screen.findByRole('checkbox', { name: /BR-0030/ })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: /BR-0031/ })).toBeChecked()
   expect(screen.queryByRole('checkbox', { name: /BR-0032/ })).toBeNull()
-  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(addDays(isoToday(), 60)))
+  await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(isoToDisplay(addDays(isoToday(), 60))))
   expect(screen.getByLabelText('Taux de TVA (%)')).toHaveValue('13')
   // 1500 HT + 13 % + 1 stamp = 1696
   expect(screen.getByTestId('estimate-ttc').textContent).toMatch(/1\D?696[,.]000/)
@@ -135,5 +136,5 @@ test('receipts with no supplier are not offered as a supplier; the user is told 
   await u.click(await screen.findByLabelText('Fournisseur avec des BR à facturer'))
   await screen.findByRole('option', { name: /Aciers du Sahel/ })
   expect(screen.queryByRole('option', { name: /A DEFINIR/ })).toBeNull()
-  expect(screen.getByText('2 réception(s) sans fournisseur ne peuvent pas être facturées ici : renseignez le fournisseur sur leur bon de commande.')).toBeInTheDocument()
+  expect(screen.getByText('2 réceptions sans fournisseur ne peuvent pas être facturées ici : renseignez le fournisseur sur leur bon de commande.')).toBeInTheDocument()
 })

@@ -8,11 +8,12 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { SmartSelect } from '../../components/smart-select'
 import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
-import { money } from '../../lib/format'
+import { money, fmtDate, fmtCode } from '../../lib/format'
 import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/parts'
+import { DateInput } from '../../components/DateInput'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
@@ -53,7 +54,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
                       {data.factures.map((f) => (
                         <tr key={f.id} className="border-t border-line">
                           <td className="py-1.5"><Link to={`/sales/invoices/${f.id}`} className="num font-medium text-accent hover:underline">{f.numero}</Link></td>
-                          <td className="num py-1.5">{f.date_echeance ?? '—'}</td>
+                          <td className="num py-1.5">{fmtDate(f.date_echeance) || '—'}</td>
                           <td className="num py-1.5 text-right">{fmt(f.reste)}</td>
                           <td className="py-1.5 text-right text-danger">{f.jours_retard > 0 ? t('receivables.daysLate', { n: f.jours_retard }) : ''}</td>
                         </tr>
@@ -65,13 +66,13 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
               {data.paiements.length > 0 && (
                 <section>
                   <h3 className="mb-2 font-semibold">{t('receivables.payments')}</h3>
-                  <ul className="divide-y divide-line text-sm">{data.paiements.map((p) => <li key={`${p.source}-${p.id}`} className="flex justify-between py-1.5"><span className="num">{p.numero}</span><span className="text-muted">{p.type} · {p.date_paiement}</span><span className="num">{fmt(p.montant)}</span></li>)}</ul>
+                  <ul className="divide-y divide-line text-sm">{data.paiements.map((p) => <li key={`${p.source}-${p.id}`} className="flex justify-between py-1.5"><span className="num">{p.numero}</span><span className="text-muted">{fmtCode(p.type)} · {fmtDate(p.date_paiement)}</span><span className="num">{fmt(p.montant)}</span></li>)}</ul>
                 </section>
               )}
               {data.relances.length > 0 && (
                 <section>
                   <h3 className="mb-2 font-semibold">{t('receivables.reminders')}</h3>
-                  <ul className="divide-y divide-line text-sm">{data.relances.map((r) => <li key={r.id} className="py-1.5"><span className="font-medium">{t('receivables.levelN', { n: r.niveau })}</span> <span className="text-muted">· {r.canal} · {r.date_relance}</span>{r.notes && <p>{r.notes}</p>}</li>)}</ul>
+                  <ul className="divide-y divide-line text-sm">{data.relances.map((r) => <li key={r.id} className="py-1.5"><span className="font-medium">{t('receivables.levelN', { n: r.niveau })}</span> <span className="text-muted">· {t(`receivables.channel.${r.canal}`, { defaultValue: fmtCode(r.canal) })} · {fmtDate(r.date_relance)}</span>{r.notes && <p>{r.notes}</p>}</li>)}</ul>
                 </section>
               )}
             </>
@@ -87,11 +88,12 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
   )
 }
 
-function PaymentForm({ clientId, factures, onDone, onBack, fmt }: { clientId: number; factures: OpenInvoice[]; onDone: (m: string) => void; onBack: () => void; fmt: (n: number) => string }) {
+/** Record a customer payment and allocate it to open invoices. Also used from an invoice page (one invoice, amount pre-filled). */
+export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAmount }: { clientId: number; factures: OpenInvoice[]; onDone: (m: string) => void; onBack: () => void; fmt: (n: number) => string; initialAmount?: number }) {
   const { t } = useT()
   const record = useRecordPayment()
   const [methode, setMethode] = useState('VIREMENT')
-  const [montant, setMontant] = useState('')
+  const [montant, setMontant] = useState(initialAmount ? String(initialAmount) : '')
   const [date, setDate] = useState(isoToday())
   const [banque, setBanque] = useState('')
   const [reference, setReference] = useState('')
@@ -104,7 +106,7 @@ function PaymentForm({ clientId, factures, onDone, onBack, fmt }: { clientId: nu
 
   const cols: GridCol<OpenInvoice>[] = [
     { id: 'numero', header: t('receivables.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.numero}</span> },
-    { id: 'echeance', header: t('receivables.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{f.date_echeance ?? '—'}</span> },
+    { id: 'echeance', header: t('receivables.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{fmtDate(f.date_echeance) || '—'}</span> },
     { id: 'reste', header: t('receivables.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => f.reste, render: (f) => fmt(Number(f.reste)) },
     { id: 'affecte', header: t('receivables.allocated'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('receivables.allocated'), value: (f) => alloc.amounts[f.id] ?? 0 },
   ]
@@ -130,7 +132,7 @@ function PaymentForm({ clientId, factures, onDone, onBack, fmt }: { clientId: nu
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('receivables.method')} htmlFor="pay-method"><SmartSelect id="pay-method" options={methodOptions} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
         <Field label={t('receivables.amount')} htmlFor="pay-amount"><input id="pay-amount" inputMode="decimal" value={montant} onChange={(e) => { setMontant(e.target.value); setLocked({}) }} className={`${inputCls} num`} /></Field>
-        <Field label={t('receivables.payDate')} htmlFor="pay-date"><input id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('receivables.payDate')} htmlFor="pay-date"><DateInput id="pay-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
         <Field label={t('receivables.bank')} htmlFor="pay-bank"><input id="pay-bank" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
         <Field label={t('receivables.reference')} htmlFor="pay-ref" className="sm:col-span-2"><input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
       </div>
