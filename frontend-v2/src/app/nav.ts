@@ -44,11 +44,9 @@ export const NAV: NavGroup[] = [
   group('production', [
     item('workOrders', Factory, '/production/work-orders'),
     item('planning', CalendarRange, '/production/planning'),
-    workspace('resources', Cog, [
-      item('machines', Activity, '/production/machines'),
-      item('maintenance', Wrench, '/production/maintenance'),
-      item('operators', HardHat, '/production/operators'),
-    ]),
+    // Maintenance belongs to the machines it services, not between machines and people.
+    workspace('machinesWs', Cog, [item('machines', Activity, '/production/machines'), item('maintenance', Wrench, '/production/maintenance')]),
+    item('operators', HardHat, '/production/operators'),
     workspace('qualityWs', ShieldCheck, [short(item('quality', ShieldCheck, '/production/quality')), item('nonConformities', AlertTriangle, '/production/non-conformities')]),
   ]),
   group('purchasing', [

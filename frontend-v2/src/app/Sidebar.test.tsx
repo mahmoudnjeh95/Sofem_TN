@@ -48,7 +48,7 @@ test('only the group of the current page starts open', () => {
   mount('admin', '/sales/quotes')
   expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('button', { name: 'Production' })).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByRole('link', { name: 'Ressources' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Machines & maintenance' })).toBeNull()
 })
 test('the home block has no header and is always shown', () => {
   mount('admin', '/sales/quotes')
@@ -95,9 +95,9 @@ test('navigating to another group opens it and folds the previous one', async ()
   const u = userEvent.setup()
   function Go() { const nav = useNavigate(); return <button onClick={() => nav('/production/machines')}>go</button> }
   render(<Q><MemoryRouter initialEntries={['/sales/quotes']}><Sidebar role="admin" /><Go /></MemoryRouter></Q>)
-  expect(screen.queryByRole('link', { name: 'Ressources' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Machines & maintenance' })).toBeNull()
   await u.click(screen.getByText('go'))
-  expect(screen.getByRole('link', { name: 'Ressources' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: 'Machines & maintenance' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'false')
 })
 
