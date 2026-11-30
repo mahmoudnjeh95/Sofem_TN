@@ -40,7 +40,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from auth import get_current_user, get_pdf_user, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import get_db, log_activity, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, EPS, Q4, company_rates, line_amounts, r3, tx, _post_movement, _rows, _user_nom
@@ -534,7 +534,7 @@ def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
 
 
 @router_avoirs.get("/{avoir_id}/pdf")
-def avoir_pdf(avoir_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
     from routes.devis import _load_cfg, _pdf_colors, _draw_client_block, _draw_notes, _draw_signature
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     a = avoir_detail(db, avoir_id)

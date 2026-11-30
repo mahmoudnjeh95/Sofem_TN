@@ -5,7 +5,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { openDocument } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { type Charge, MODES, type Mode, useComptes, useExpenseAction } from './api'
 import { DateInput } from '../../../components/DateInput'
 
@@ -55,7 +55,7 @@ export function ExpenseDetail({ charge: c, canEnter, canPay, canChief }: Props) 
         <p className="text-sm text-muted">{c.categorie_nom}</p>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        <Item label={t('exp.detail.date')}><span className="num">{c.date_charge.slice(0, 10)}</span></Item>
+        <Item label={t('exp.detail.date')}><span className="num">{fmtDate(c.date_charge)}</span></Item>
         <Item label={t('exp.detail.supplier')}>{c.fournisseur_nom || '—'}</Item>
         <Item label={t('exp.detail.piece')}>{c.numero_piece || '—'}</Item>
         <Item label={t('exp.detail.allocation')}>
@@ -67,11 +67,11 @@ export function ExpenseDetail({ charge: c, canEnter, canPay, canChief }: Props) 
           ) : t('exp.detail.noAllocation')}
         </Item>
         {(c.statut === 'A_APPROUVER' || c.statut === 'APPROUVEE') && c.date_echeance && (
-          <Item label={t('exp.detail.due')}><span className="num">{c.date_echeance.slice(0, 10)}</span></Item>
+          <Item label={t('exp.detail.due')}><span className="num">{fmtDate(c.date_echeance)}</span></Item>
         )}
         {c.statut === 'PAYEE' && c.date_paiement && (
           <Item label={t('exp.pay.title')}>
-            <div>{t('exp.detail.paidOn', { date: c.date_paiement.slice(0, 10) })}</div>
+            <div>{t('exp.detail.paidOn', { date: fmtDate(c.date_paiement) })}</div>
             <div className="text-muted">{[c.mode_paiement && t(`exp.mode.${c.mode_paiement}`), c.compte_nom, c.reference_paiement].filter(Boolean).join(' · ')}</div>
           </Item>
         )}

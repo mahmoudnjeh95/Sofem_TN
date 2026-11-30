@@ -3013,7 +3013,7 @@
   "quotes.created": "Quote {{numero}} created.",
   "quotes.previewTitle": "Quote preview",
   "quotes.editTitle": "Edit quote {{numero}}",
-  "quotes.freeTextWarn": "New products (not in the catalogue yet): {{lines}}. Nothing is added to the catalogue until the customer accepts: when the quote becomes an order you will fill in their product record. If the quote is refused they are never listed in your products.",
+  "quotes.freeTextWarn": "Not in the catalogue: {{lines}}. Nothing is added to the catalogue until the customer accepts. When converting to an order you choose for each line: create the product record, or keep it as a service (transport, assembly…) invoiced with the delivery note. If the quote is refused, nothing is created.",
   "quotes.edit": "Edit",
   "quotes.backToDraft": "Back to draft",
   "quotes.openOrderNum": "Open order {{numero}}",
@@ -3059,7 +3059,7 @@
   "quotes.np.family": "Family",
   "quotes.np.stockItem": "Stock item (to deliver from stock)",
   "quotes.np.stockHint": "Optional. Without a stock item the product is delivered through a work order. The bill of materials can be completed later in Products.",
-  "quotes.np.keepText": "This line stays plain text on the order (service, transport…) and is not added to the catalogue.",
+  "quotes.np.keepText": "This line stays a service on the order (transport, assembly…): delivered and invoiced with the delivery note, with no stock movement, and not added to the catalogue.",
   "quotes.np.needName": "Enter a name for each new product.",
   "quotes.np.needUnit": "\"{{nom}}\": enter the unit (pcs, kg, m²…).",
   "quotes.np.needPrice": "\"{{nom}}\": invalid selling price.",
@@ -3089,5 +3089,6 @@
   "enum.ENCAISSEMENT": "Payment",
   "enum.EMAIL": "E-mail",
   "enum.TELEPHONE": "Phone",
-  "enum.COURRIER": "Letter"
+  "enum.COURRIER": "Letter",
+  "delivery.serviceLine": "Service (no stock item): invoiced with this delivery note, no stock leaves."
 }

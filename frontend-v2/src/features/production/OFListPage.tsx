@@ -8,6 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { api } from '../../lib/api'
 import { isoToday } from '../../lib/dates'
+import { fmtDate } from '../../lib/format'
 
 export type OFRow = { id: number; numero: string; produit_nom?: string; produit_code?: string; quantite: number; priorite?: string; statut: string; client_nom?: string | null; date_echeance?: string | null; atelier?: string | null; chef_projet_nom?: string | null; operations?: { id: number; statut: string }[] }
 const card = 'rounded-xl border border-line bg-surface p-4'
@@ -32,7 +33,7 @@ export function OFListPage() {
     { id: 'client', header: t('wo.client'), accessor: (o) => o.client_nom },
     { id: 'prio', header: t('wo.priority'), accessor: (o) => o.priorite, cell: (o) => <StatusBadge kind="priorite" value={o.priorite} /> },
     { id: 'statut', header: t('wo.status'), accessor: (o) => o.statut, cell: (o) => <StatusBadge kind="of" value={o.statut} /> },
-    { id: 'due', header: t('wo.due'), accessor: (o) => o.date_echeance, cell: (o) => <span className={isLate(o, today) ? 'font-semibold text-danger' : ''}>{(o.date_echeance ?? '').slice(0, 10)}{isLate(o, today) && <span className="ml-2 rounded-full bg-danger-bg px-2 py-0.5 text-xs">{t('wo.late')}</span>}</span> },
+    { id: 'due', header: t('wo.due'), accessor: (o) => o.date_echeance, cell: (o) => <span className={isLate(o, today) ? 'font-semibold text-danger' : ''}>{fmtDate(o.date_echeance)}{isLate(o, today) && <span className="ml-2 rounded-full bg-danger-bg px-2 py-0.5 text-xs">{t('wo.late')}</span>}</span> },
     { id: 'atelier', header: t('wo.workshop'), accessor: (o) => o.atelier },
     { id: 'ops', header: t('wo.progress'), accessor: (o) => (o.operations ?? []).filter((x) => x.statut === 'COMPLETED').length, numeric: true, cell: (o) => ((o.operations ?? []).length ? `${(o.operations ?? []).filter((x) => x.statut === 'COMPLETED').length}/${(o.operations ?? []).length}` : '—') },
   ]

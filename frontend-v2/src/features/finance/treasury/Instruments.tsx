@@ -9,7 +9,7 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { useClients, useFournisseurs } from '../../../lib/queries'
 import { INSTRUMENT_STATUSES, TRS_KEYS, useCheques, useEspeces, useLettres, type Cheque, type Espece, type Lettre } from './trsApi'
 import { DateInput } from '../../../components/DateInput'
@@ -151,7 +151,7 @@ function InstrumentTab<T extends Cheque | Lettre>({ kind, rows, loading, error, 
     { id: 'banque', header: t('trs.bank'), accessor: (r) => r.banque },
     { id: 'tiers', header: kind === 'cheque' ? t('trs.client') : `${t('trs.client')} / ${t('trs.supplier')}`, accessor: (r) => counterparty(r) },
     { id: 'montant', header: t('trs.amount'), accessor: (r) => r.montant, numeric: true, cell: (r) => <span className="num">{fmt(r.montant, r.devise)}</span> },
-    { id: 'date', header: t('trs.dateRecu'), accessor: (r) => (r.date_recu ?? '').slice(0, 10), cell: (r) => <span className="num">{(r.date_recu ?? '').slice(0, 10)}</span> },
+    { id: 'date', header: t('trs.dateRecu'), accessor: (r) => (r.date_recu ?? '').slice(0, 10), cell: (r) => <span className="num">{fmtDate(r.date_recu)}</span> },
     { id: 'statut', header: t('trs.status'), accessor: (r) => r.statut, cell: (r) => <StatusBadge kind="trs" value={r.statut} /> },
   ]
   if (error) return <QueryError error={error} onRetry={retry} />
@@ -206,7 +206,7 @@ function EspeceDrawer({ cur, open, onOpenChange }: { cur: Espece | null; open: b
         <div className="space-y-6">
           <dl className="grid grid-cols-2 gap-3">
             <div><dt className="text-sm text-muted">{t('trs.amount')}</dt><dd className="num font-semibold">{fmt(cur.montant, cur.devise)}</dd></div>
-            <div><dt className="text-sm text-muted">{t('trs.dateRecu')}</dt><dd className="num">{(cur.date_recu ?? '').slice(0, 10)}</dd></div>
+            <div><dt className="text-sm text-muted">{t('trs.dateRecu')}</dt><dd className="num">{fmtDate(cur.date_recu)}</dd></div>
             <div><dt className="text-sm text-muted">{t('trs.client')}</dt><dd>{cur.client_nom || '—'}</dd></div>
             <div><dt className="text-sm text-muted">{t('trs.invoice')}</dt><dd className="num">{cur.facture_numero || '—'}</dd></div>
           </dl>
@@ -239,7 +239,7 @@ export function EspecesTab() {
     { id: 'client', header: t('trs.client'), accessor: (r) => r.client_nom },
     { id: 'facture', header: t('trs.invoice'), accessor: (r) => r.facture_numero },
     { id: 'montant', header: t('trs.amount'), accessor: (r) => r.montant, numeric: true, cell: (r) => <span className="num">{fmt(r.montant, r.devise)}</span> },
-    { id: 'date', header: t('trs.dateRecu'), accessor: (r) => (r.date_recu ?? '').slice(0, 10), cell: (r) => <span className="num">{(r.date_recu ?? '').slice(0, 10)}</span> },
+    { id: 'date', header: t('trs.dateRecu'), accessor: (r) => (r.date_recu ?? '').slice(0, 10), cell: (r) => <span className="num">{fmtDate(r.date_recu)}</span> },
   ]
   if (q.error) return <QueryError error={q.error} onRetry={() => q.refetch()} />
   return (

@@ -12,7 +12,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { r3, roleOf, useOpenInvoices, type Avoir, type AvoirDetail } from './paymentsApi'
 
 const CHIEF = ['ADMIN', 'MANAGER']
@@ -64,7 +64,7 @@ function AvoirPanel({ avoir, onClosed }: { avoir: Avoir; onClosed: () => void })
         <button type="button" onClick={() => previewPdf(`/api/avoirs/${a.id}/pdf`, { title: a.numero }).catch((x: Error) => alert(x.message))} className="ml-auto inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 hover:border-accent"><FileDown size={16} aria-hidden />{t('venc.pdf')}</button>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {([['venc.date', a.date_avoir.slice(0, 10)], ['venc.av.ttc', fmt(a.montant_ttc)], ['venc.av.allocated', fmt(a.montant_affecte)], ['venc.av.refunded', fmt(a.montant_rembourse)], ['venc.av.available', fmt(a.disponible)]] as const).map(([k, v]) => (
+        {([['venc.date', fmtDate(a.date_avoir)], ['venc.av.ttc', fmt(a.montant_ttc)], ['venc.av.allocated', fmt(a.montant_affecte)], ['venc.av.refunded', fmt(a.montant_rembourse)], ['venc.av.available', fmt(a.disponible)]] as const).map(([k, v]) => (
           <div key={k}><dt className="text-sm text-muted">{t(k)}</dt><dd className="num font-medium">{v}</dd></div>
         ))}
       </dl>

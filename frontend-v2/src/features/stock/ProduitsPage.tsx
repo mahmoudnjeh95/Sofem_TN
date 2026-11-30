@@ -11,7 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { optionsFrom } from '../../lib/options'
 import { useMateriaux, useSettingsFlat } from '../../lib/queries'
 
@@ -153,7 +153,7 @@ function History({ id }: { id: number }) {
     <section className="border-t border-line pt-5">
       <h3 className="mb-3 font-semibold">{t('prd.history')}</h3>
       {isLoading ? <p className="text-muted">{t('common.loading')}</p> : isError ? <p className="text-muted">{t('prd.historyError')}</p> : !data || data.length === 0 ? <p className="text-muted">{t('prd.historyNone')}</p> : (
-        <ul>{data.map((h) => <li key={h.id} className="flex justify-between gap-4 border-t border-line py-1.5"><span className="num">{String(h.date_changement).slice(0, 10)}</span><span>{h.reason_change}</span><span className="num text-muted">{fmt(h.price_ancien)} → {fmt(h.price_nouveau)}</span></li>)}</ul>
+        <ul>{data.map((h) => <li key={h.id} className="flex justify-between gap-4 border-t border-line py-1.5"><span className="num">{fmtDate(h.date_changement)}</span><span>{h.reason_change}</span><span className="num text-muted">{fmt(h.price_ancien)} → {fmt(h.price_nouveau)}</span></li>)}</ul>
       )}
     </section>
   )

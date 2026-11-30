@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { api } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
 import { DateInput } from '../../components/DateInput'
+import { fmtDate } from '../../lib/format'
 
 type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
@@ -93,7 +94,7 @@ export function MachinesPage() {
               <section className="border-t border-line pt-5">
                 <h3 className="mb-2 font-semibold">{t('mch.history')}</h3>
                 {(detail.data?.historique_maintenance ?? []).length === 0 ? <p className="text-muted">{t('mch.historyNone')}</p> : (
-                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.numero}</span><span>{h.type}</span><span className="text-muted">{h.technicien_nom}</span><span className="num text-muted">{(h.created_at ?? '').slice(0, 10)}</span></li>)}</ul>
+                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.numero}</span><span>{h.type}</span><span className="text-muted">{h.technicien_nom}</span><span className="num text-muted">{fmtDate(h.created_at)}</span></li>)}</ul>
                 )}
               </section>
             )}

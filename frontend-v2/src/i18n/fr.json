@@ -3013,7 +3013,7 @@
   "quotes.created": "Devis {{numero}} créé.",
   "quotes.previewTitle": "Aperçu du devis",
   "quotes.editTitle": "Modifier le devis {{numero}}",
-  "quotes.freeTextWarn": "Nouveaux produits (pas encore au catalogue) : {{lines}}. Rien n'est ajouté au catalogue tant que le client n'a pas accepté : à la conversion du devis en commande, vous compléterez leur fiche produit. Si le devis est refusé, ils ne seront jamais listés dans vos produits.",
+  "quotes.freeTextWarn": "Hors catalogue : {{lines}}. Rien n'est ajouté au catalogue tant que le client n'a pas accepté. À la conversion en commande, vous choisirez pour chaque ligne : créer la fiche produit, ou la garder comme prestation (transport, montage…) facturée avec le BL. Si le devis est refusé, rien n'est créé.",
   "quotes.edit": "Modifier",
   "quotes.backToDraft": "Repasser en brouillon",
   "quotes.openOrderNum": "Ouvrir la commande {{numero}}",
@@ -3059,7 +3059,7 @@
   "quotes.np.family": "Famille",
   "quotes.np.stockItem": "Article de stock (pour livrer depuis le stock)",
   "quotes.np.stockHint": "Facultatif. Sans article de stock, le produit se livre via un ordre de fabrication. La nomenclature peut être complétée ensuite dans Produits.",
-  "quotes.np.keepText": "Cette ligne restera un simple texte sur la commande (prestation, transport…) et ne sera pas ajoutée au catalogue.",
+  "quotes.np.keepText": "Cette ligne restera une prestation sur la commande (transport, montage…) : elle sera livrée et facturée avec le BL, sans sortie de stock, et ne sera pas ajoutée au catalogue.",
   "quotes.np.needName": "Indiquez le nom de chaque nouveau produit.",
   "quotes.np.needUnit": "« {{nom}} » : indiquez l'unité (pcs, kg, m²…).",
   "quotes.np.needPrice": "« {{nom}} » : prix de vente invalide.",
@@ -3089,5 +3089,6 @@
   "enum.ENCAISSEMENT": "Encaissement",
   "enum.EMAIL": "E-mail",
   "enum.TELEPHONE": "Téléphone",
-  "enum.COURRIER": "Courrier"
+  "enum.COURRIER": "Courrier",
+  "delivery.serviceLine": "Prestation (sans article de stock) : facturée avec ce BL, aucune sortie de stock."
 }

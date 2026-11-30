@@ -9,13 +9,13 @@ export type BL = {
   /** OF delivery notes: quantity actually delivered (set when delivered). */
   quantite_livree?: number | null
 }
-export type BLLigne = { id: number; produit_id?: number | null; remise_pct?: number | null; unite?: string | null; designation: string; quantite: number; quantite_livree?: number | null; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
+export type BLLigne = { id: number; produit_id?: number | null; materiau_id?: number | null; commande_ligne_id?: number | null; remise_pct?: number | null; unite?: string | null; designation: string; quantite: number; quantite_livree?: number | null; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
 export type BLDetail = BL & { lignes: BLLigne[] }
 
 /** Body of POST /api/bl/stock. `prix_unitaire_ht` is only sent when the user typed it (otherwise the server prices the line). */
 export type BLStockPayload = {
   client_id: number; commande_id: number | null; date_livraison: string; destinataire: string | null; adresse: string | null; notes: string | null
-  lignes: { produit_id: number; designation: string; quantite: number; remise_pct: number; prix_unitaire_ht?: number }[]
+  lignes: { produit_id: number | null; designation: string; quantite: number; remise_pct: number; prix_unitaire_ht?: number; commande_ligne_id?: number | null }[]
 }
 
 export const useBLList = () => useQuery({ queryKey: ['bl'], queryFn: () => api<BL[]>('/api/bl') })

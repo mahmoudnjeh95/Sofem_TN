@@ -258,6 +258,23 @@ def get_pdf_user(
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Non authentifié")
 
 
+def require_pdf_roles(roles):
+    """Same authentication as get_pdf_user (header or legacy ?token=), plus a role check.
+    Documents (quotes, invoices, payslips…) were readable by ANY logged-in user who guessed
+    an id; each PDF now requires the roles of the screen that shows that document."""
+    allowed = set(roles)
+
+    def _dependency(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer(auto_error=False)),
+    ) -> dict:
+        user = get_pdf_user(request, credentials)
+        if (user or {}).get("role") not in allowed:
+            raise HTTPException(403, "Accès refusé à ce document")
+        return user
+    return _dependency
+
+
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user.get("role") != "ADMIN":
         raise HTTPException(403, "Accès réservé aux administrateurs")

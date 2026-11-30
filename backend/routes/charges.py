@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from auth import get_current_user, get_pdf_user, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import get_db, log_activity, q, serialize
 from safe_files import validate_upload, safe_file_response, clean_filename
 from routes.settings import get_all_settings
@@ -236,7 +236,7 @@ def get_charge(cid: int, db=Depends(get_db)):
 
 
 @router.get("/{cid}/justificatif")
-def get_justificatif(cid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def get_justificatif(cid: int, user=Depends(require_pdf_roles(ENTRY_ROLES)), db=Depends(get_db)):
     r = q(db, "SELECT justificatif, justificatif_nom, justificatif_type FROM charges WHERE id=%s", (cid,), fetch_one=True)
     if not r or not r["justificatif"]:
         raise HTTPException(404, "Pas de justificatif")

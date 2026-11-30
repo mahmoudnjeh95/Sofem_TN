@@ -8,7 +8,7 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 
 type Line = { numero?: string | null; date_facture?: string | null; tiers?: string | null; montant_ht: number; montant_tva: number; montant_ttc: number; source?: string }
 type Decl = {
@@ -61,7 +61,7 @@ export function VatPage() {
   const natureLabel = (v: string | number) => t(`status.vat.${v}`, { defaultValue: String(v) })
   const cols: Col<Row>[] = [
     { id: 'numero', header: t('vat.number'), accessor: (r) => r.numero ?? '', cell: (r) => <span className="num font-medium">{r.numero || '—'}</span> },
-    { id: 'date', header: t('vat.date'), accessor: (r) => dateOnly(r.date_facture), cell: (r) => <span className="num">{dateOnly(r.date_facture)}</span> },
+    { id: 'date', header: t('vat.date'), accessor: (r) => dateOnly(r.date_facture), cell: (r) => <span className="num">{fmtDate(r.date_facture)}</span> },
     { id: 'tiers', header: t('vat.party'), accessor: (r) => r.tiers ?? '' },
     { id: 'nature', header: t('vat.source'), accessor: (r) => r.nature, cell: (r) => <StatusBadge kind="vat" value={r.nature} /> },
     { id: 'ht', header: t('vat.base'), numeric: true, accessor: (r) => r.montant_ht, cell: (r) => <span className="num">{m(r.montant_ht)}</span> },

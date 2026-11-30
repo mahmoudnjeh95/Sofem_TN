@@ -2,7 +2,9 @@ import type { AutoRule } from '../../lib/autofill'
 import type { Client, Produit } from '../../lib/queries'
 
 export type Head = { client_id: number | null; commande_id: number | null; date_livraison: string; destinataire: string; adresse: string; notes: string }
-export type Line = { produit_id: number | null; designation: string; unite?: string; quantite?: number; prix_unitaire_ht?: number; remise_pct?: number }
+/** `service`: a line with no stock article (transport, assembly…) carried over from the order: priced, no stock movement.
+ *  `commande_ligne_id`: keeps the link to the order line so the order's "left to deliver" stays right after an edit. */
+export type Line = { produit_id: number | null; designation: string; unite?: string; quantite?: number; prix_unitaire_ht?: number; remise_pct?: number; service?: boolean; commande_ligne_id?: number | null }
 
 /** Customer → recipient and delivery address (editable). */
 export const headRules: AutoRule<Head>[] = [

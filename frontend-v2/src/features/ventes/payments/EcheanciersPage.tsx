@@ -13,7 +13,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { METHODES, r3, useOpenInvoices, type Plan, type PlanDetail, type PlanLigne } from './paymentsApi'
 import { DateInput } from '../../../components/DateInput'
@@ -199,7 +199,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
           <tbody>
             {p.lignes.map((l) => (
               <tr key={l.id} className="border-t border-line">
-                <td className="py-1.5">{l.rang}</td><td className="num">{l.date_echeance.slice(0, 10)}</td><td className="num text-right">{fmt(l.montant)}</td>
+                <td className="py-1.5">{l.rang}</td><td className="num">{fmtDate(l.date_echeance)}</td><td className="num text-right">{fmt(l.montant)}</td>
                 <td className="pl-3">{t(`venc.method.${l.instrument}`, { defaultValue: l.instrument })}</td><td className="num">{l.reference}</td>
                 <td><StatusBadge kind="venc" value={l.statut} /></td>
                 <td className="space-x-2 text-right">

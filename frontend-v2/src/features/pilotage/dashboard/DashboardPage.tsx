@@ -6,7 +6,7 @@ import { useAuth } from '../../../auth/AuthProvider'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { api } from '../../../lib/api'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { isoToday } from '../../../lib/dates'
 import type { CreanceSummary } from '../../creances/creancesApi'
 
@@ -117,7 +117,7 @@ export function DashboardPage() {
                 <li key={o.id} className="flex items-center gap-3 px-5 py-2.5">
                   <Link to={`/production/work-orders/${o.id}`} className="min-w-0 flex-1 hover:text-accent">
                     <span className="num font-medium">{o.numero}</span> <span className="text-muted">{o.produit_nom ?? ''}{o.client_nom ? ` · ${o.client_nom}` : ''}</span>
-                    {o.date_echeance && <span className="block text-sm text-muted">{t('home.attention.due', { date: o.date_echeance.slice(0, 10) })}</span>}
+                    {o.date_echeance && <span className="block text-sm text-muted">{t('home.attention.due', { date: fmtDate(o.date_echeance) })}</span>}
                   </Link>
                   {late && <span className="rounded-md bg-danger-bg px-2 py-0.5 text-sm font-medium text-danger">{t('home.attention.late')}</span>}
                   {urgent && <span className="rounded-md bg-warning-bg px-2 py-0.5 text-sm font-medium text-warning">{t('home.attention.urgent')}</span>}

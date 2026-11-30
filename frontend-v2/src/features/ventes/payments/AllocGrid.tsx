@@ -1,7 +1,7 @@
 import { useT } from '../../../i18n'
 import { LineGrid, type GridCol } from '../../../components/line-grid'
 import { parseNumber } from '../../../components/line-grid/gridLogic'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { r3, type OpenInvoice } from './paymentsApi'
 
 export type Amounts = Record<number, number | undefined>
@@ -12,7 +12,7 @@ export function AllocGrid({ invoices, amounts, onChange }: { invoices: OpenInvoi
   const fmt = (n: number) => money(n, 'TND', i18n.language)
   const cols: GridCol<OpenInvoice>[] = [
     { id: 'numero', header: t('venc.invoice'), kind: 'readonly', value: (f) => f.numero },
-    { id: 'echeance', header: t('venc.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => (f.date_echeance ?? '').slice(0, 10) },
+    { id: 'echeance', header: t('venc.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => (f.date_echeance ?? '').slice(0, 10), render: (f) => fmtDate(f.date_echeance) },
     { id: 'reste', header: t('venc.rest'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => f.reste, render: (f) => <span className="num">{fmt(Number(f.reste))}</span> },
     { id: 'alloc', header: t('venc.allocated'), kind: 'number', align: 'right', width: 'w-40', ariaLabel: t('venc.allocated'), value: (f) => amounts[f.id] },
   ]

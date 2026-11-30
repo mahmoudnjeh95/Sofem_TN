@@ -13,7 +13,7 @@ import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { isLate } from './OFListPage'
 import { DateInput } from '../../components/DateInput'
@@ -106,7 +106,7 @@ export function OFDetailPage() {
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {row(t('wo.product'), of.produit_nom)}{row(t('wo.qty'), of.quantite)}{row(t('wo.client'), of.client_nom)}{row(t('wo.order'), of.commande_numero)}
           {row(t('wo.priority'), <StatusBadge kind="priorite" value={of.priorite} />)}
-          {row(t('wo.due'), <span className={isLate(of) ? 'text-danger' : ''}>{(of.date_echeance ?? '').slice(0, 10)}{isLate(of) ? ` — ${t('wo.late')}` : ''}</span>)}
+          {row(t('wo.due'), <span className={isLate(of) ? 'text-danger' : ''}>{fmtDate(of.date_echeance)}{isLate(of) ? ` — ${t('wo.late')}` : ''}</span>)}
           {row(t('wo.workshop'), of.atelier)}{row(t('wo.manager'), of.chef_projet_nom)}
           {of.sous_traitant ? row(t('wo.subcontractor'), of.sous_traitant) : null}
         </dl>

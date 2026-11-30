@@ -23,7 +23,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, preview_rollback
 from validation import num
-from auth import require_roles_decorator, get_current_user, get_pdf_user
+from auth import require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
 from routes.settings import get_all_settings
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
 
@@ -1128,7 +1128,7 @@ def _load_cfg(db):
 # ════════════════════════════════════════════════════════════════
 
 @router.get("/{devis_id}/pdf")
-def get_devis_pdf(devis_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
     d = q(db, """
         SELECT d.*, COALESCE(c.nom, d.client_nom) AS client_name,
                c.adresse, c.ville, c.telephone, c.matricule_fiscal
@@ -1236,7 +1236,7 @@ def get_devis_pdf(devis_id: int, user=Depends(get_pdf_user), db=Depends(get_db))
 # ════════════════════════════════════════════════════════════════
 
 @router_cmd.get("/{cmd_id}/pdf")
-def get_commande_pdf(cmd_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
     cc = q(db, """
         SELECT cc.*, COALESCE(c.nom, cc.client_nom) AS client_name,
                c.adresse, c.ville, c.telephone, c.matricule_fiscal,

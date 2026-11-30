@@ -23,7 +23,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from auth import get_current_user, get_pdf_user, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import get_db, log_activity, q, serialize, temp_numero
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
@@ -260,7 +260,7 @@ def annuler_dp(did: int, request: Request, user=Depends(get_current_user), db=De
 
 
 @router.get("/{did}/pdf")
-def dp_pdf(did: int, fournisseur_id: Optional[int] = None, user=Depends(get_pdf_user), db=Depends(get_db)):
+def dp_pdf(did: int, fournisseur_id: Optional[int] = None, user=Depends(require_pdf_roles(ROLES)), db=Depends(get_db)):
     """The request to send to a supplier: materials and quantities, no prices."""
     from routes.devis import _load_cfg, _pdf_colors, _draw_client_block, _draw_notes, _draw_signature
     from routes.facture import draw_header, draw_footer

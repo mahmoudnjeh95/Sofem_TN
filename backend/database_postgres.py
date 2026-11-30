@@ -80,6 +80,31 @@ def init_postgres():
 # CONNECTION CONTEXT MANAGER
 # ════════════════════════════════════════════════════════════
 
+POOL_WAIT_SECONDS = float(os.environ.get("DB_POOL_WAIT_SECONDS", "15"))
+
+
+def getconn_waiting(timeout: float = None):
+    """Take a pooled connection, waiting for one to be released instead of failing at once.
+
+    psycopg2's pool raises PoolError the instant all connections are busy; the web server
+    runs more request threads than the pool holds, so a burst of requests used to end in
+    random HTTP 500s. Now a request waits (short back-off) and, if the database stays
+    saturated, gets a clear 503 asking to retry."""
+    import time as _time
+    deadline = _time.monotonic() + (POOL_WAIT_SECONDS if timeout is None else timeout)
+    pause = 0.02
+    while True:
+        try:
+            return connection_pool.getconn()
+        except pool.PoolError:
+            if _time.monotonic() >= deadline:
+                logger.warning("Connection pool exhausted for %.0fs: answering 503", POOL_WAIT_SECONDS)
+                raise HTTPException(503, "Serveur très sollicité : réessayez dans quelques secondes",
+                                    headers={"Retry-After": "5"})
+            _time.sleep(pause)
+            pause = min(pause * 2, 0.25)
+
+
 def get_db():
     """
     FastAPI dependency — yields a database connection
@@ -89,7 +114,7 @@ def get_db():
     if connection_pool is None:
         init_postgres()
     
-    conn = connection_pool.getconn()
+    conn = getconn_waiting()
     try:
         yield conn
         # Try to commit if connection is still alive
@@ -163,7 +188,7 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
         logger.warning("⚠️ Retrying query once with a fresh pooled connection")
         retry_conn = None
         try:
-            retry_conn = connection_pool.getconn()
+            retry_conn = getconn_waiting(5)
             result = _run(retry_conn)
             if retry_conn and not retry_conn.closed:
                 retry_conn.commit()
@@ -325,7 +350,7 @@ def exe(db, query: str, params: Tuple = None):
         logger.warning("⚠️ Retrying execute once with a fresh pooled connection")
         retry_conn = None
         try:
-            retry_conn = connection_pool.getconn()
+            retry_conn = getconn_waiting(5)
             return _run(retry_conn)
         finally:
             if retry_conn and not retry_conn.closed:

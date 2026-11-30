@@ -156,3 +156,22 @@ test('a server refusal on save is shown', async () => {
   await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('brouillon')
 })
+test('editing a BL from an order keeps its service line (no stock article) and the order-line links', async () => {
+  const u = userEvent.setup()
+  const withService = {
+    ...BL_STOCK,
+    lignes: [
+      { ...BL_STOCK.lignes[0], materiau_id: 3, commande_ligne_id: 41 },
+      { id: 99, produit_id: null, materiau_id: null, commande_ligne_id: 42, designation: 'Transport', unite: null, quantite: 1, prix_unitaire_ht: 60, remise_pct: 0, montant_ht: 60 },
+    ],
+  }
+  const calls = mockApi({ ...base, 'GET /api/bl/10/detail': withService, 'PUT /api/bl/10/lignes': { ok: true } })
+  mountEdit()
+  expect(await screen.findByDisplayValue('Transport')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const sent = (calls.find((c) => c.method === 'PUT')!.body as { lignes: Record<string, unknown>[] }).lignes
+  expect(sent).toHaveLength(2)
+  expect(sent[0]).toMatchObject({ produit_id: 1, commande_ligne_id: 41 })
+  expect(sent[1]).toMatchObject({ produit_id: null, designation: 'Transport', commande_ligne_id: 42, prix_unitaire_ht: 60 })
+})

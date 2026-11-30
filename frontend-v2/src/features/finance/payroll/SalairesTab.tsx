@@ -11,7 +11,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
 import { calcSlip, toM, type SlipInput } from './payrollMath'
@@ -126,7 +126,7 @@ export function SalairesTab() {
     { id: 'net', header: t('pay.col.net'), accessor: (s) => s.net_a_payer, numeric: true, cell: (s) => <b className="num">{money(s.net_a_payer, 'TND', i18n.language)}</b> },
     { id: 'patronal', header: t('pay.col.patronal'), accessor: (s) => s.cnss_patronal, numeric: true, hidden: true, cell: (s) => m(s.cnss_patronal) },
     { id: 'statut', header: t('pay.col.status'), accessor: (s) => s.statut, cell: (s) => <StatusBadge kind="pay" value={s.statut} /> },
-    { id: 'paid', header: t('pay.col.paid'), accessor: (s) => (s.date_paiement ? `${s.date_paiement.slice(0, 10)} ${s.mode_paiement ?? ''}` : ''), cell: (s) => (s.statut === 'PAYE' ? <span className="text-sm text-muted">{s.date_paiement?.slice(0, 10)} · {s.mode_paiement ? t(`pay.mode.${s.mode_paiement}`) : ''}{s.reference ? ` · ${s.reference}` : ''}</span> : null) },
+    { id: 'paid', header: t('pay.col.paid'), accessor: (s) => (s.date_paiement ? `${s.date_paiement.slice(0, 10)} ${s.mode_paiement ?? ''}` : ''), cell: (s) => (s.statut === 'PAYE' ? <span className="text-sm text-muted">{fmtDate(s.date_paiement)} · {s.mode_paiement ? t(`pay.mode.${s.mode_paiement}`) : ''}{s.reference ? ` · ${s.reference}` : ''}</span> : null) },
     { id: 'act', header: t('pay.col.actions'), accessor: () => '', sortable: false, cell: actions },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [t, i18n.language, chief, dirty])

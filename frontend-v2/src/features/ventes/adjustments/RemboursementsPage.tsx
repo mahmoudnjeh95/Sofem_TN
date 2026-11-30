@@ -6,7 +6,7 @@ import { Drawer } from '../../../components/Drawer'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { useRemboursements, type Remboursement } from './adjustApi'
 import { NewRemboursementDrawer } from './NewDrawers'
 import { CancelBox, CHIEF, Dl, FINANCE, addBtn, hasRole } from './parts'
@@ -42,7 +42,7 @@ export function RemboursementsPage() {
       <Drawer open={cur != null} onOpenChange={(o) => { if (!o) setCur(null) }} title={cur?.numero ?? ''} width="max-w-xl">
         {cur && (
           <div className="space-y-6">
-            <Dl rows={[[t('vadj.client'), cur.client_nom], [t('vadj.rb.source'), source(cur)], [t('vadj.amount'), fmt(cur.montant)], [t('vadj.rb.methodLabel'), mt(cur.methode)], [t('vadj.date'), (cur.date_remboursement ?? '').slice(0, 10)], [t('vadj.rb.reference'), cur.reference], [t('vadj.status'), <StatusBadge key="s" kind="vadj" value={cur.statut} />]]} />
+            <Dl rows={[[t('vadj.client'), cur.client_nom], [t('vadj.rb.source'), source(cur)], [t('vadj.amount'), fmt(cur.montant)], [t('vadj.rb.methodLabel'), mt(cur.methode)], [t('vadj.date'), fmtDate(cur.date_remboursement)], [t('vadj.rb.reference'), cur.reference], [t('vadj.status'), <StatusBadge key="s" kind="vadj" value={cur.statut} />]]} />
             {cur.notes && <p className="whitespace-pre-line text-sm">{cur.notes}</p>}
             {cur.statut === 'VALIDE' && hasRole(CHIEF) && <CancelBox path={`/api/remboursements/${cur.id}/annuler`} what={cur.numero} label={t('vadj.rb.cancel')} onDone={() => setCur(null)} />}
           </div>

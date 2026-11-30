@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
 import { DateInput } from '../../components/DateInput'
+import { fmtDate } from '../../lib/format'
 
 type OM = { id: number; om_numero: string; titre: string; type_maintenance?: string; priorite?: string; statut: string; machine_id: number; machine_nom?: string | null; technicien_id?: number | null; technicien_nom?: string | null; technicien_prenom?: string | null; date_planifiee?: string | null; duree_estimee?: number; cout_estime?: number; cout_reel?: number | null; description?: string | null }
 type Machine = { id: number; code: string; nom: string; atelier?: string | null }
@@ -89,7 +90,7 @@ export function MaintenancePage() {
     { id: 'prio', header: t('mnt.priority'), accessor: (o) => o.priorite, cell: (o) => <StatusBadge kind="priorite" value={o.priorite} /> },
     { id: 'statut', header: t('mnt.status'), accessor: (o) => o.statut, cell: (o) => <StatusBadge kind="maintenance" value={o.statut} /> },
     { id: 'tech', header: t('mnt.tech'), accessor: tech },
-    { id: 'date', header: t('mnt.date'), accessor: (o) => o.date_planifiee, cell: (o) => (o.date_planifiee ?? '').slice(0, 10) },
+    { id: 'date', header: t('mnt.date'), accessor: (o) => o.date_planifiee, cell: (o) => fmtDate(o.date_planifiee) },
   ]
   const kpis: [string, string, number | undefined][] = [['total', t('mnt.kpi.total'), stats?.total], ['running', t('mnt.kpi.running'), stats?.en_cours], ['planned', t('mnt.kpi.planned'), stats?.planifies], ['urgent', t('mnt.kpi.urgent'), stats?.urgences]]
   return (

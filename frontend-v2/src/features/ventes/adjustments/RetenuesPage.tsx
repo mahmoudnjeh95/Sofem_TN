@@ -8,7 +8,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { parseNumber } from '../../../components/line-grid/gridLogic'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { amountOk, r3 } from './adjustLogic'
 import { useRetenues, useUpdateRetenue, type CertBody, type Retenue } from './adjustApi'
 import { NewRetenueDrawer } from './NewDrawers'
@@ -31,7 +31,7 @@ export function RetenuesPage() {
     { id: 'base', header: t('vadj.ret.base'), numeric: true, accessor: (r) => Number(r.base), cell: (r) => fmt(r.base) },
     { id: 'taux', header: t('vadj.ret.rate'), numeric: true, accessor: (r) => Number(r.taux), cell: (r) => `${Number(r.taux)} %` },
     { id: 'montant', header: t('vadj.ret.amount'), numeric: true, accessor: (r) => Number(r.montant), cell: (r) => <span className="font-semibold">{fmt(r.montant)}</span> },
-    { id: 'cert', header: t('vadj.ret.certificate'), accessor: (r) => r.numero_certificat, cell: (r) => (r.numero_certificat ? <span>{r.numero_certificat} <span className="text-muted">{(r.date_certificat ?? '').slice(0, 10)}</span></span> : '—') },
+    { id: 'cert', header: t('vadj.ret.certificate'), accessor: (r) => r.numero_certificat, cell: (r) => (r.numero_certificat ? <span>{r.numero_certificat} <span className="text-muted">{fmtDate(r.date_certificat)}</span></span> : '—') },
     { id: 'statut', header: t('vadj.status'), accessor: (r) => r.statut, cell: (r) => <StatusBadge kind="vadj" value={r.statut} /> },
   ]
   return (

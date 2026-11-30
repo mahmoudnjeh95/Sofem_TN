@@ -9,7 +9,7 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { Field } from '../../../components/Field'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { BatchesTab } from './BatchesTab'
 import { ChequesTab, EspecesTab, LettresTab } from './Instruments'
 import { useCashFlow, useDashboard, type Flux } from './trsApi'
@@ -56,7 +56,7 @@ export function TreasuryPage() {
   ] : []
 
   const fluxCols: Col<Flux>[] = [
-    { id: 'date', header: t('trs.flux.date'), accessor: (f) => (f.date ?? '').slice(0, 10), cell: (f) => <span className="num">{(f.date ?? '').slice(0, 10)}</span> },
+    { id: 'date', header: t('trs.flux.date'), accessor: (f) => (f.date ?? '').slice(0, 10), cell: (f) => <span className="num">{fmtDate(f.date)}</span> },
     { id: 'type', header: t('trs.flux.type'), accessor: (f) => f.type, cell: (f) => <StatusBadge kind="trs" value={f.type} /> },
     { id: 'source', header: t('trs.flux.source'), accessor: (f) => t(`trs.flux.src.${f.numero}`, { defaultValue: f.numero }) },
     { id: 'tiers', header: t('trs.flux.tiers'), accessor: (f) => f.tiers },

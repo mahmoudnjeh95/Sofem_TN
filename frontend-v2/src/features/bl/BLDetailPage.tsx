@@ -176,7 +176,8 @@ function OfDeliveryForm({ b, onDone, onFail }: { b: BLDetail; onDone: (m: string
 
 function LineLots({ l, qty, setQty, picks, setPicks, onData }: { l: BLLigne; qty: string; setQty: (v: string) => void; picks: Record<string, string>; setPicks: (p: Record<string, string>) => void; onData: (d: StockDisponible) => void }) {
   const { t } = useT()
-  const q = useStockDisponible(l.produit_id)
+  const service = l.materiau_id === null // the server sends null for a line with no stock article
+  const q = useStockDisponible(service ? null : l.produit_id)
   useEffect(() => { if (q.data) onData(q.data) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <li className="py-3">
@@ -184,7 +185,8 @@ function LineLots({ l, qty, setQty, picks, setPicks, onData }: { l: BLLigne; qty
         <p className="font-medium">{l.designation}</p>
         <Field label={t('delivery.lots.deliver')} htmlFor={`lq-${l.id}`} className="w-32"><input id={`lq-${l.id}`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} /></Field>
       </div>
-      {q.data && !q.data.stocke && <p className="mt-2 text-sm text-warning">{t('delivery.lots.noStock')}</p>}
+      {service && <p className="mt-2 text-sm text-muted">{t('delivery.serviceLine')}</p>}
+      {!service && q.data && !q.data.stocke && <p className="mt-2 text-sm text-warning">{t('delivery.lots.noStock')}</p>}
       {q.data?.stocke && q.data.lots.length === 0 && <p className="mt-2 text-sm text-muted">{t('delivery.lots.none')}</p>}
       {q.data?.stocke && q.data.lots.length > 0 && (
         <ul className="mt-2 space-y-1.5">

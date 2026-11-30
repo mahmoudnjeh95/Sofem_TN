@@ -126,7 +126,7 @@ def _run(fn):
     pool = _dbp.connection_pool
     if pool is None:
         raise _NoPool()
-    conn = pool.getconn()
+    conn = _dbp.getconn_waiting(5)   # waits for a free connection (503 if the pool stays full)
     discard = False
     try:
         _ensure_schema(conn)

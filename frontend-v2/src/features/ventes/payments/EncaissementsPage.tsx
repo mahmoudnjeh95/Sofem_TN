@@ -11,7 +11,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { AllocGrid, allocBody, allocTotal, type Amounts } from './AllocGrid'
 import { METHODES, r3, useOpenInvoices, type Encaissement, type EncaissementDetail } from './paymentsApi'
@@ -155,13 +155,13 @@ function EncPanel({ enc, onGone }: { enc: Encaissement; onGone: () => void }) {
         {e.reference && <span className="num text-muted">{e.reference}</span>}
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {([['venc.date', e.date_paiement.slice(0, 10)], ['venc.amount', fmt(e.montant)], ['venc.allocated', fmt(e.montant_affecte)], ['venc.enc.refunded', fmt(detail.data?.montant_rembourse ?? 0)], ['venc.enc.advance', fmt(e.montant_avance)]] as const).map(([k, v]) => (
+        {([['venc.date', fmtDate(e.date_paiement)], ['venc.amount', fmt(e.montant)], ['venc.allocated', fmt(e.montant_affecte)], ['venc.enc.refunded', fmt(detail.data?.montant_rembourse ?? 0)], ['venc.enc.advance', fmt(e.montant_avance)]] as const).map(([k, v]) => (
           <div key={k}><dt className="text-sm text-muted">{t(k)}</dt><dd className="num font-medium">{v}</dd></div>
         ))}
       </dl>
       <p className="text-sm">
-        <span className="text-muted">{t('venc.enc.reconciled')} : </span>{e.rapproche ? `${t('venc.yes')} (${(e.date_rapprochement ?? '').slice(0, 10)})` : t('venc.no')}
-        {e.date_echeance && <span className="ml-4 text-muted">{t('venc.dueDate')} : {e.date_echeance.slice(0, 10)}</span>}
+        <span className="text-muted">{t('venc.enc.reconciled')} : </span>{e.rapproche ? `${t('venc.yes')} (${fmtDate(e.date_rapprochement)})` : t('venc.no')}
+        {e.date_echeance && <span className="ml-4 text-muted">{t('venc.dueDate')} : {fmtDate(e.date_echeance)}</span>}
       </p>
       {detail.error && <QueryError error={detail.error} onRetry={() => detail.refetch()} />}
       {detail.data && (

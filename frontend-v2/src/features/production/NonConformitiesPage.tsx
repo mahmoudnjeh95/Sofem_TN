@@ -13,6 +13,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, api } from '../../lib/api'
 import { isoToday } from '../../lib/dates'
 import { useOrdres } from '../../lib/queries'
+import { fmtDate } from '../../lib/format'
 
 type NC = { id: number; nc_numero: string; type_defaut: string; description?: string | null; gravite: string; statut: string; of_id?: number | null; of_numero?: string | null; cq_id?: number | null; cq_numero?: string | null; responsable_id?: number | null; responsable_nom?: string | null; responsable_prenom?: string | null; detected_at?: string; sla_age_days?: number; sla_target_days?: number; sla_overdue?: boolean; action_corrective?: string | null }
 type Op = { id: number; nom: string; prenom: string }
@@ -87,7 +88,7 @@ export function NonConformitiesPage() {
     { id: 'of', header: t('nc.of'), accessor: (n) => n.of_numero },
     { id: 'cq', header: t('nc.cq'), accessor: (n) => n.cq_numero },
     { id: 'owner', header: t('nc.owner'), accessor: owner },
-    { id: 'det', header: t('nc.detected'), accessor: (n) => n.detected_at, cell: (n) => (n.detected_at ?? '').slice(0, 10) },
+    { id: 'det', header: t('nc.detected'), accessor: (n) => n.detected_at, cell: (n) => fmtDate(n.detected_at) },
     { id: 'sla', header: t('nc.sla'), accessor: (n) => (n.statut === 'CLOTUREE' ? 0 : Number(n.sla_age_days ?? 0) - Number(n.sla_target_days ?? 0)), numeric: true, cell: (n) => (n.statut === 'CLOTUREE' ? '' : <span className={n.sla_overdue ? 'font-semibold text-danger' : 'text-muted'}>{sla(n)}</span>) },
   ]
   return (
@@ -167,7 +168,7 @@ function Timeline({ id }: { id: number }) {
     <section className="border-t border-line pt-5">
       <h3 className="mb-2 font-semibold">{t('nc.timeline')}</h3>
       {isLoading ? <p className="text-muted">{t('common.loading')}</p> : data.length === 0 ? <p className="text-muted">{t('nc.timelineNone')}</p> : (
-        <ul>{data.map((e) => <li key={e.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span>{e.changes_summary}</span><span className="num text-muted">{e.user_nom ? `${e.user_nom} · ` : ''}{(e.timestamp_utc ?? '').slice(0, 10)}</span></li>)}</ul>
+        <ul>{data.map((e) => <li key={e.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span>{e.changes_summary}</span><span className="num text-muted">{e.user_nom ? `${e.user_nom} · ` : ''}{fmtDate(e.timestamp_utc)}</span></li>)}</ul>
       )}
     </section>
   )

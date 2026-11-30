@@ -44,7 +44,7 @@ export function BLFormPage() {
     setHead({ values: { client_id: d.client_id ?? null, commande_id: null, date_livraison: d.date_livraison ?? isoToday(), destinataire: d.destinataire ?? '', adresse: d.adresse ?? '', notes: '' }, touched: new Set(), auto: new Set() })
     // Existing lines keep their server-computed price: mark it as "typed" so it is sent back unchanged.
     setLines(d.lignes.map((l) => ({
-      values: { produit_id: l.produit_id ?? null, designation: l.designation, unite: l.unite ?? undefined, quantite: Number(l.quantite), prix_unitaire_ht: l.prix_unitaire_ht == null ? undefined : Number(l.prix_unitaire_ht), remise_pct: Number(l.remise_pct ?? 0) },
+      values: { produit_id: l.produit_id ?? null, designation: l.designation, unite: l.unite ?? undefined, quantite: Number(l.quantite), prix_unitaire_ht: l.prix_unitaire_ht == null ? undefined : Number(l.prix_unitaire_ht), remise_pct: Number(l.remise_pct ?? 0), service: l.materiau_id === null, commande_ligne_id: l.commande_ligne_id ?? null },
       touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(),
     })))
   }, [detail.data, editId])
@@ -71,7 +71,7 @@ export function BLFormPage() {
     { id: 'total', header: t('delivery.lineTotal'), kind: 'readonly', align: 'right', width: 'w-36', value: (l) => lineHt(l), render: (l) => fmt(lineHt(l)) },
   ]
 
-  const valid = lines.filter((l) => l.values.produit_id != null && (l.values.quantite ?? 0) > 0)
+  const valid = lines.filter((l) => (l.values.produit_id != null || (l.values.service && l.values.designation.trim() !== '')) && (l.values.quantite ?? 0) > 0)
   const estimate = valid.reduce((s, l) => s + lineHt(l.values), 0)
 
   const [previewing, setPreviewing] = useState(false)
@@ -92,7 +92,8 @@ export function BLFormPage() {
 
   function lignesOf() {
     return valid.map(({ values: l, touched }) => ({
-      produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
+      produit_id: l.produit_id, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
+      ...(l.commande_ligne_id ? { commande_ligne_id: l.commande_ligne_id } : {}),
       ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
     }))
   }
@@ -101,11 +102,7 @@ export function BLFormPage() {
     setError('')
     if (h.client_id == null) return setError(t('delivery.needCustomer'))
     if (valid.length === 0) return setError(t('delivery.needLine'))
-    const lignesBody = valid.map(({ values: l, touched }) => ({
-      produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
-      // Only a price typed by the user is sent; otherwise the server applies the customer's pricing.
-      ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
-    }))
+    const lignesBody = lignesOf()
     if (editId) {
       try {
         await update.mutateAsync({ date_livraison: h.date_livraison || isoToday(), destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null, lignes: lignesBody })

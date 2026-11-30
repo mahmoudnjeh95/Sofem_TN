@@ -772,6 +772,71 @@ def qa_fix_checks():
         r = c.get("/api/dashboard/finance", headers=H)
         check("dashboard finance figures load", r.status_code == 200 and {"ca_mois", "encaisse_mois", "tresorerie"} <= set(r.json()), r.text[:150])
 
+        print("== QA retest: service lines, PDF roles, pool")
+        # an order with a service line (no product) can be delivered and invoiced; no stock leaves for it
+        pr_s = c.post("/api/materiaux", headers=H, json={"nom": "Svc stock", "unite": "pcs", "stock_actuel": 10}).json()["id"]
+        prod_s = c.post("/api/produits", headers=H, json={"nom": "Axe service-test", "prix_vente_ht": 50, "unite": "pcs", "materiau_id": pr_s}).json()["id"]
+        prod_of = c.post("/api/produits", headers=H, json={"nom": "Made to order", "prix_vente_ht": 900, "unite": "pcs"}).json()["id"]
+        dsv = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [
+            {"produit_id": prod_s, "designation": "Axe service-test", "quantite": 2, "prix_unitaire_ht": 50},
+            {"designation": "Transport", "quantite": 1, "prix_unitaire_ht": 60},
+            {"produit_id": prod_of, "designation": "Made to order", "quantite": 1, "prix_unitaire_ht": 900}]}).json()["id"]
+        c.put(f"/api/devis/{dsv}/statut", headers=H, json={"statut": "ACCEPTE"})
+        csv = c.post(f"/api/devis/{dsv}/convert", headers=H, json={}).json()["id"]
+        r = c.post(f"/api/bl/from-commande/{csv}", headers=H, json={})
+        blsv = r.json().get("id")
+        lines_sv = db_one("select count(*) from bl_lignes where bl_id=%s", (blsv,)) if blsv else None
+        check("a BL from an order keeps the service line and leaves out the made-to-order product",
+              r.status_code == 201 and lines_sv == 2 and "Made to order" in r.json().get("message", ""), f"{r.status_code} {r.text[:160]} lines={lines_sv}")
+        before_mv = db_one("select count(*) from mouvements_stock")
+        r = c.post(f"/api/bl/{blsv}/valider", headers=H, json={})
+        check("validating it moves stock for the article only (1 movement), not for the service",
+              r.status_code == 200 and db_one("select count(*) from mouvements_stock") == before_mv + 1
+              and float(db_one("select stock_actuel from materiaux where id=%s", (pr_s,))) == 8.0, f"{r.status_code} {r.text[:160]}")
+        r = c.post("/api/factures/from-bls", headers=H, json={"bl_ids": [blsv]})
+        check("the invoice carries the service line", r.status_code == 201
+              and db_one("select count(*) from facture_lignes where facture_id=%s and designation='Transport'", (r.json().get("id"),)) == 1, r.text[:160])
+        # PDFs need the document's roles
+        rl.clear_all_for_tests()
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO users (username,nom,prenom,role,pin_hash,pin_lookup,actif) VALUES ('oppdf','O','P','OPERATOR',%s,%s,TRUE)",
+                            (auth.hash_pin("7406"), __import__("pin_policy").pin_lookup("7406")))
+        cx.close()
+        HO = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "7406"}).json()["token"]}
+        for label, url in (("quote", f"/api/devis/{dsv}/pdf"), ("order", f"/api/commandes-client/{csv}/pdf"),
+                           ("invoice", f"/api/factures/{r.json().get('id')}/pdf"), ("delivery note", f"/api/bl/{blsv}/pdf")):
+            ro = c.get(url, headers=HO)
+            ra = c.get(url, headers=H)
+            check(f"{label} PDF: refused to an operator (403), allowed to an admin", ro.status_code == 403 and ra.status_code == 200,
+                  f"op={ro.status_code} admin={ra.status_code}")
+        # a full pool makes a request wait, then answer 503 (never an instant 500)
+        import database_postgres as dbp
+        from fastapi import HTTPException as _HE
+        held = []
+        try:
+            while True:
+                held.append(dbp.connection_pool.getconn())
+        except Exception:
+            pass
+        t0 = __import__("time").monotonic()
+        try:
+            dbp.getconn_waiting(0.6)
+            got = "connection"
+        except _HE as e:
+            got = e.status_code
+        waited = __import__("time").monotonic() - t0
+        for h in held:
+            dbp.connection_pool.putconn(h)
+        check("with the pool full, a request waits then gets 503 (not an instant 500)", got == 503 and waited >= 0.5, f"{got} after {waited:.2f}s")
+        held = [dbp.connection_pool.getconn() for _ in range(3)]
+        import threading as _th
+        _th.Timer(0.3, lambda: [dbp.connection_pool.putconn(h) for h in held]).start()
+        try:
+            conn = dbp.getconn_waiting(3); dbp.connection_pool.putconn(conn); ok = True
+        except _HE:
+            ok = False
+        check("a request gets a connection as soon as one is released", ok)
+
         print("== QA: payments and invoice cancellation")
         cx = psycopg2.connect(uri); cx.autocommit = True
         cur = cx.cursor()

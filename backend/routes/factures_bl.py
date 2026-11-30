@@ -28,7 +28,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from auth import get_current_user, get_pdf_user, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import exe, get_db, log_activity, preview_rollback, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, company_rates, line_amounts, tx, _rows, _user_nom
@@ -252,7 +252,7 @@ def facture_detail(db, facture_id: int):
 # ════════════════════════════════════════════════════════════════
 
 @router.get("/{facture_id}/pdf")
-def facture_pdf(facture_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def facture_pdf(facture_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
     from routes.devis import _load_cfg, _pdf_colors, _draw_client_block, _draw_notes, _draw_signature
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     f = facture_detail(db, facture_id)

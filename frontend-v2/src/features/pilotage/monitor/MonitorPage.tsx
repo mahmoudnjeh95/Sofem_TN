@@ -9,6 +9,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
+import { fmtDate } from '../../../lib/format'
 
 type Op = { id: number; of_id?: number; ordre?: number; operation_nom?: string; statut?: string; debut?: string | null; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string | null }
 type OF = { id: number; numero: string; statut: string; produit_nom?: string; quantite?: number; client_nom?: string | null; date_echeance?: string | null; created_at?: string; operations?: Op[] }
@@ -123,7 +124,7 @@ export function MonitorPage() {
               <h2 className="mb-2 font-semibold">{t('mon.alerts')}</h2>
               {!late.length && !down.length && !bottleneck ? <p className="text-sm text-muted">{t('mon.alerts.none')}</p> : (
                 <ul className="space-y-1 text-sm">
-                  {late.map((o) => <li key={`l${o.id}`} className="rounded bg-danger-bg px-2 py-1 text-danger">{t('mon.alert.late', { numero: o.numero, date: (o.date_echeance ?? '').slice(0, 10) })}</li>)}
+                  {late.map((o) => <li key={`l${o.id}`} className="rounded bg-danger-bg px-2 py-1 text-danger">{t('mon.alert.late', { numero: o.numero, date: fmtDate(o.date_echeance) })}</li>)}
                   {down.map((m) => <li key={`m${m.id}`} className={`rounded px-2 py-1 ${m.statut === 'EN_PANNE' ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}>{t('mon.alert.machine', { nom: m.nom, statut: machineStatus(m.statut) })}</li>)}
                   {bottleneck && <li className="rounded bg-warning-bg px-2 py-1 text-warning">{t('mon.alert.bottleneck', bottleneck)}</li>}
                 </ul>
@@ -214,7 +215,7 @@ export function MonitorPage() {
                               : o.statut !== 'COMPLETED' && ops.length && ops.every((x) => x.statut === 'COMPLETED') ? <span className="text-success">{t('mon.allDone')}</span>
                               : o.statut !== 'COMPLETED' ? <span className="text-muted">{t('mon.waiting')}</span> : null}
                           </td>
-                          <td className={isLate(o) ? 'text-danger' : 'text-muted'}>{(o.date_echeance ?? '').slice(0, 10)}</td>
+                          <td className={isLate(o) ? 'text-danger' : 'text-muted'}>{fmtDate(o.date_echeance)}</td>
                         </tr>
                       )
                     })}

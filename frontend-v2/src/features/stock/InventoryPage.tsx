@@ -5,7 +5,7 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { api } from '../../lib/api'
-import { money } from '../../lib/format'
+import { money, fmtDate } from '../../lib/format'
 
 type Dash = {
   scope_label?: string
@@ -76,7 +76,7 @@ export function InventoryPage() {
             <h2 className="mb-3 font-semibold">{t('inv.recent')}</h2>
             {data.movements.length === 0 ? <p className="text-muted">{t('inv.noMoves')}</p> : (
               <div className="overflow-auto"><table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.date')}</th><th className="py-1 font-medium">{t('inv.type')}</th><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th className="py-1 text-right font-medium">{t('inv.before')}</th><th className="py-1 text-right font-medium">{t('inv.after')}</th><th className="py-1 font-medium">{t('inv.reason')}</th></tr></thead>
-                <tbody>{data.movements.map((m) => <tr key={m.id} className="border-t border-line"><td className="num py-1.5">{m.created_at.slice(0, 10)}</td><td className="py-1.5">{t(`inv.moveType.${m.type}`, { defaultValue: m.type })}</td><td className="py-1.5">{m.materiau_nom}</td><td className="num py-1.5 text-right">{num(m.quantite)} {m.unite}</td><td className="num py-1.5 text-right">{num(m.stock_avant)}</td><td className="num py-1.5 text-right">{num(m.stock_apres)}</td><td className="py-1.5">{m.of_numero ?? m.motif ?? ''}</td></tr>)}</tbody></table></div>
+                <tbody>{data.movements.map((m) => <tr key={m.id} className="border-t border-line"><td className="num py-1.5">{fmtDate(m.created_at)}</td><td className="py-1.5">{t(`inv.moveType.${m.type}`, { defaultValue: m.type })}</td><td className="py-1.5">{m.materiau_nom}</td><td className="num py-1.5 text-right">{num(m.quantite)} {m.unite}</td><td className="num py-1.5 text-right">{num(m.stock_avant)}</td><td className="num py-1.5 text-right">{num(m.stock_apres)}</td><td className="py-1.5">{m.of_numero ?? m.motif ?? ''}</td></tr>)}</tbody></table></div>
             )}
           </section>
         </div>

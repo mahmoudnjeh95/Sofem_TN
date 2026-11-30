@@ -15,6 +15,7 @@ import { api } from '../../lib/api'
 import { isoToday } from '../../lib/dates'
 import { useOrdres } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
+import { fmtDate } from '../../lib/format'
 
 type CQ = { id: number; cq_numero: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; type_controle?: string; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_control?: string; statut: string; quantite_conforme?: number; quantite_rebut?: number; notes?: string | null; [k: string]: unknown }
 type Op = { id: number; nom: string; prenom: string }
@@ -88,7 +89,7 @@ export function QualityPage() {
     { id: 'prod', header: t('qc.product'), accessor: (c) => c.produit_nom },
     { id: 'type', header: t('qc.type'), accessor: (c) => c.type_controle, cell: (c) => t(`qc.type.${c.type_controle}`, { defaultValue: c.type_controle ?? '' }) },
     { id: 'op', header: t('qc.inspector'), accessor: (c) => [c.operateur_prenom, c.operateur_nom].filter(Boolean).join(' ') },
-    { id: 'date', header: t('qc.date'), accessor: (c) => c.date_control, cell: (c) => (c.date_control ?? '').slice(0, 10) },
+    { id: 'date', header: t('qc.date'), accessor: (c) => c.date_control, cell: (c) => fmtDate(c.date_control) },
     { id: 'checked', header: t('qc.checked'), numeric: true, accessor: checkedOf },
     { id: 'rebut', header: t('qc.scrap'), numeric: true, accessor: (c) => Number(c.quantite_rebut ?? 0) },
     { id: 'statut', header: t('qc.status'), accessor: (c) => c.statut, cell: (c) => <StatusBadge kind="cq" value={c.statut} /> },

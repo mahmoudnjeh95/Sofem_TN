@@ -39,7 +39,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from auth import get_current_user, get_pdf_user, require_any_role, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_any_role, require_pdf_roles, require_roles_decorator
 from database import exe, get_db, log_activity, preview_rollback, q, serialize, temp_numero, transaction
 from routes.settings import get_all_settings
 
@@ -342,8 +342,10 @@ class BLAnnuler(BaseModel):
     reason: str
 
 
-def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: dict):
-    """Validate lines and fill product defaults: article, unit, price, VAT, FODEC."""
+def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: dict, allow_service: bool = False):
+    """Validate lines and fill product defaults: article, unit, price, VAT, FODEC.
+    allow_service: a line with no stock article (transport, assembly, a service sold on the
+    order) is kept as a *service line*: priced and invoiced with the BL, no stock movement."""
     from routes.pricing import compute_price
     tva_def, fodec_rate, _ = company_rates(cfg)
     out = []
@@ -359,16 +361,22 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
             if not prod:
                 raise HTTPException(404, f"Ligne {i}: produit {l.produit_id} introuvable")
         materiau_id = l.materiau_id or (prod or {}).get("materiau_id")
-        if not materiau_id:
+        mat = None
+        if materiau_id:
+            cur.execute("SELECT id, nom, unite FROM materiaux WHERE id=%s", (materiau_id,))
+            mat = cur.fetchone()
+            if not mat:
+                raise HTTPException(404, f"Ligne {i}: article de stock {materiau_id} introuvable")
+        elif not allow_service:
             raise HTTPException(400, f"Ligne {i}: « {(prod or {}).get('nom') or l.designation} » "
                                      "n'est lié à aucun article de stock (Produits › article de stock)")
-        cur.execute("SELECT id, nom, unite FROM materiaux WHERE id=%s", (materiau_id,))
-        mat = cur.fetchone()
-        if not mat:
-            raise HTTPException(404, f"Ligne {i}: article de stock {materiau_id} introuvable")
+        elif not (l.designation or (prod or {}).get("nom")):
+            raise HTTPException(400, f"Ligne {i}: désignation manquante")
 
         if l.prix_unitaire_ht is not None:
             pu = D(l.prix_unitaire_ht)
+        elif mat is None:
+            pu = D((prod or {}).get("prix_vente_ht"))
         else:
             base = (prod or {}).get("prix_vente_ht")
             try:
@@ -387,6 +395,8 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
             fodec_flag = bool(l.soumis_fodec)
         elif prod is not None:
             fodec_flag = bool(prod.get("soumis_fodec", True))
+        elif mat is None:
+            fodec_flag = True   # a service line of the order: same totals as the quote / order
         else:
             fodec_flag = False  # a raw stock article sold as is
         remise = D(l.remise_pct or 0)
@@ -397,8 +407,8 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
         out.append({
             "produit_id": l.produit_id, "materiau_id": materiau_id,
             "commande_ligne_id": l.commande_ligne_id,
-            "designation": (l.designation or (prod or {}).get("nom") or mat["nom"]).strip(),
-            "unite": (prod or {}).get("unite") or mat.get("unite"),
+            "designation": (l.designation or (prod or {}).get("nom") or (mat or {}).get("nom") or "").strip(),
+            "unite": (prod or {}).get("unite") or (mat or {}).get("unite"),
             "quantite": qte, "prix_unitaire_ht": pu, "remise_pct": remise,
             "taux_tva": taux, "soumis_fodec": fodec_flag,
             "montant_ht": line_amounts(qte, pu, remise, taux, fodec_flag, fodec_rate)["montant_ht"],
@@ -530,22 +540,37 @@ def create_bl_from_commande(commande_id: int, request: Request, data: dict = Non
             raise HTTPException(400, "Commande annulée")
         if not cmd.get("client_id"):
             raise HTTPException(400, "La commande n'a pas de client enregistré")
-        raw = []
+        raw, via_of = [], []
         for r in commande_restes(cur, commande_id):
             if r["reste"] <= EPS:
                 continue
+            if r["produit_id"]:
+                cur.execute("SELECT materiau_id FROM produits WHERE id=%s", (r["produit_id"],))
+                pr = cur.fetchone()
+                if pr and not pr.get("materiau_id"):
+                    # a catalogue product with no stock article is made to order: it leaves
+                    # through its work order's BL, never as a stock (or service) line here
+                    via_of.append(r["designation"])
+                    continue
+            # lines with no product at all (transport, assembly…) become service lines
             raw.append(BLLigneIn(produit_id=r["produit_id"], commande_ligne_id=r["id"],
                                  designation=r["designation"], quantite=float(r["reste"]),
                                  prix_unitaire_ht=float(r["prix_unitaire_ht"] or 0)))
         if not raw:
+            if via_of:
+                raise HTTPException(400, "Ces lignes se livrent avec leur ordre de fabrication (produit sans article "
+                                         f"de stock) : {', '.join(via_of)}. Utilisez « Lancer la production ».")
             raise HTTPException(400, "Rien à livrer: toutes les lignes sont livrées ou déjà sur un BL brouillon")
-        lignes = _resolve_lignes(cur, raw, cmd["client_id"], cfg)
+        lignes = _resolve_lignes(cur, raw, cmd["client_id"], cfg, allow_service=True)
         client, adresse = _client_addr(cur, cmd["client_id"])
         bl_id, numero = _new_bl(cur, db, cmd["client_id"], commande_id, data.get("date_livraison"),
                                 client["nom"], adresse, data.get("notes") or f"Commande {cmd['numero']}",
                                 lignes, cfg)
     _log(db, user, request, "CREATE", bl_id, numero, f"BL {numero} créé depuis la commande {cmd['numero']}")
-    return {"id": bl_id, "numero": numero, "bl_numero": numero, "message": f"BL {numero} créé (brouillon)"}
+    msg = f"BL {numero} créé (brouillon)"
+    if via_of:
+        msg += f" — non inclus (à livrer avec leur ordre de fabrication) : {', '.join(via_of)}"
+    return {"id": bl_id, "numero": numero, "bl_numero": numero, "message": msg, "non_inclus": via_of}
 
 
 def _get_bl_for_update(cur, bl_id):
@@ -567,7 +592,8 @@ def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
         bl = _get_bl_for_update(cur, bl_id)
         if bl["statut"] != "DRAFT":
             raise HTTPException(409, "Seul un BL brouillon peut être modifié")
-        lignes = _resolve_lignes(cur, data.lignes, bl["client_id"], cfg)
+        # service lines (no stock article) that came from the order stay on the edited BL
+        lignes = _resolve_lignes(cur, data.lignes, bl["client_id"], cfg, allow_service=True)
         cur.execute("DELETE FROM bl_lignes WHERE bl_id=%s", (bl_id,))
         _insert_lignes(cur, bl_id, lignes)
         cur.execute("""UPDATE bons_livraison SET date_livraison=COALESCE(%s, date_livraison),
@@ -687,10 +713,8 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
                 raise HTTPException(400, f"Quantité livrée négative ({l['designation']})")
             if livre < prevu - EPS:
                 partiel = True
-            if not l.get("materiau_id"):
-                raise HTTPException(400, f"« {l['designation']} » n'a pas d'article de stock")
             picks = []
-            if livre > EPS:
+            if livre > EPS and l.get("materiau_id"):   # service lines (no stock article) move no stock
                 info = lots_on_hand(cur, int(l["materiau_id"]), day)
                 picks = allocate(info, livre, [c.dict() for c in (a.lots or [])] if a and a.lots else None,
                                  article=l.get("designation"))
@@ -872,7 +896,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
 
 
 @router.get("/{bl_id}/pdf-stock")
-def get_bl_stock_pdf(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depends(get_db)):
+def get_bl_stock_pdf(bl_id: int, avec_prix: int = 0, user=Depends(require_pdf_roles(BL_READ_ROLES)), db=Depends(get_db)):
     pdf = build_bl_stock_pdf(db, bl_id, bool(avec_prix))
     num = q(db, "SELECT numero FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True) or {}
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",

@@ -9,6 +9,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { setLang, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { useTheme } from '../../lib/theme'
+import { fmtDate } from '../../lib/format'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
@@ -115,7 +116,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
         <span className="font-mono font-semibold">{op.ofNumero}</span>
         <span className="text-muted">{op.produit}</span>
         <StatusBadge kind="opd" value={op.priorite} />
-        {op.echeance && <span className="text-muted">{t('opd.due', { date: op.echeance.slice(0, 10) })}</span>}
+        {op.echeance && <span className="text-muted">{t('opd.due', { date: fmtDate(op.echeance) })}</span>}
         {op.quantite != null && <span className="text-muted">{t('opd.qty', { n: op.quantite })}</span>}
       </div>
       <div className="flex flex-wrap items-start justify-between gap-3">

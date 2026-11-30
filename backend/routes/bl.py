@@ -6,7 +6,10 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
-from auth import require_roles_decorator, get_pdf_user, get_current_user
+from auth import require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
+
+# Same readers as the delivery-note screens (routes/ventes_stock.BL_READ_ROLES)
+BL_PDF_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]
 from models import BLCreate, BLUpdate, BLLivrer, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_with_data, log_delete
 from datetime import datetime
@@ -404,7 +407,7 @@ def _get_bl_for_pdf(bl_id: int, db):
 
 
 @router.get("/{bl_id}/pdf")
-def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_bl(bl_id: int, avec_prix: int = 0, user=Depends(require_pdf_roles(BL_PDF_ROLES)), db=Depends(get_db)):
     kind = q(db, "SELECT type_bl, numero FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
     if kind and kind.get("type_bl") == "STOCK":
         from routes.ventes_stock import build_bl_stock_pdf

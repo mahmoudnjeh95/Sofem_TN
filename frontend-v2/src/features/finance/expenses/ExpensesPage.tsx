@@ -7,7 +7,7 @@ import { Drawer } from '../../../components/Drawer'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { CHIEF_ROLES, ENTRY_ROLES, MACHINE_ROLES, PAY_ROLES, type Charge, useCharges } from './api'
 import { ExpenseDetail } from './ExpenseDetail'
 import { ExpenseForm } from './ExpenseForm'
@@ -40,7 +40,7 @@ export function ExpensesPage() {
 
   const columns: Col<Charge>[] = [
     { id: 'numero', header: t('exp.col.numero'), accessor: (c) => c.numero, cell: (c) => <span className="num font-medium">{c.numero}</span> },
-    { id: 'date', header: t('exp.col.date'), accessor: (c) => c.date_charge, cell: (c) => <span className="num">{c.date_charge.slice(0, 10)}</span> },
+    { id: 'date', header: t('exp.col.date'), accessor: (c) => c.date_charge, cell: (c) => <span className="num">{fmtDate(c.date_charge)}</span> },
     { id: 'categorie', header: t('exp.col.category'), accessor: (c) => c.categorie_nom },
     {
       id: 'libelle', header: t('exp.col.label'), accessor: (c) => [c.libelle, c.fournisseur_nom].filter(Boolean).join(' '),

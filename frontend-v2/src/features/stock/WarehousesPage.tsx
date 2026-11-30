@@ -10,6 +10,7 @@ import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api } from '../../lib/api'
+import { fmtDate } from '../../lib/format'
 
 type WH = { id: number; code: string; nom: string; adresse?: string | null; is_default?: boolean; nb_bins?: number; qte_totale?: number }
 type Bin = { id: number; code: string; zone?: string | null; description?: string | null; qte?: number }
@@ -63,7 +64,7 @@ export function WarehousesPage() {
           <div className="mt-3 space-y-3">
             <p className="font-medium">{t('wh.traceTotal', { qty: trace.total_on_hand })}</p>
             <ul>{trace.quants.map((q, i) => <li key={i} className="flex justify-between border-t border-line py-1.5"><span>{q.materiau_nom}</span><span className="num text-muted">{q.warehouse_code}{q.bin_code ? ` / ${q.bin_code}` : ''} · {q.quantity}</span></li>)}</ul>
-            {trace.moves.length > 0 && <><h3 className="font-semibold">{t('wh.traceMoves')}</h3><ul>{trace.moves.map((m, i) => <li key={i} className="flex justify-between border-t border-line py-1.5"><span>{m.type} {m.from_wh ?? ''}{m.to_wh ? ` → ${m.to_wh}` : ''}</span><span className="num text-muted">{m.quantity} · {m.created_at.slice(0, 10)}{m.user_nom ? ` · ${m.user_nom}` : ''}</span></li>)}</ul></>}
+            {trace.moves.length > 0 && <><h3 className="font-semibold">{t('wh.traceMoves')}</h3><ul>{trace.moves.map((m, i) => <li key={i} className="flex justify-between border-t border-line py-1.5"><span>{m.type} {m.from_wh ?? ''}{m.to_wh ? ` → ${m.to_wh}` : ''}</span><span className="num text-muted">{m.quantity} · {fmtDate(m.created_at)}{m.user_nom ? ` · ${m.user_nom}` : ''}</span></li>)}</ul></>}
           </div>
         ))}
       </section>

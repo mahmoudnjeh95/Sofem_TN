@@ -9,7 +9,7 @@ import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 import { TRS_KEYS, useBatches, useCheques, useLettres, type Batch } from './trsApi'
 import { DateInput } from '../../../components/DateInput'
 
@@ -101,7 +101,7 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
         <dl className="grid grid-cols-2 gap-3">
           <div><dt className="text-sm text-muted">{t('trs.status')}</dt><dd><StatusBadge kind="trs" value={batch.statut} /></dd></div>
           <div><dt className="text-sm text-muted">{t('trs.batch.total')}</dt><dd className="num font-semibold">{money(Number(batch.montant_total), batch.devise, i18n.language)}</dd></div>
-          <div><dt className="text-sm text-muted">{t('trs.batch.date')}</dt><dd className="num">{(batch.date_soumis ?? '').slice(0, 10) || '—'}</dd></div>
+          <div><dt className="text-sm text-muted">{t('trs.batch.date')}</dt><dd className="num">{fmtDate(batch.date_soumis) || '—'}</dd></div>
           <div><dt className="text-sm text-muted">{t('trs.refBank')}</dt><dd>{batch.reference_banque || '—'}</dd></div>
         </dl>
         {batch.statut === 'PLANIFIE' && (
@@ -130,7 +130,7 @@ export function BatchesTab() {
   const [cur, setCur] = useState<Batch | null>(null)
   const columns: Col<Batch>[] = [
     { id: 'numero', header: t('trs.num'), accessor: (b) => b.numero, cell: (b) => <span className="num font-medium">{b.numero}</span> },
-    { id: 'date', header: t('trs.batch.date'), accessor: (b) => (b.date_soumis ?? '').slice(0, 10), cell: (b) => <span className="num">{(b.date_soumis ?? '').slice(0, 10)}</span> },
+    { id: 'date', header: t('trs.batch.date'), accessor: (b) => (b.date_soumis ?? '').slice(0, 10), cell: (b) => <span className="num">{fmtDate(b.date_soumis)}</span> },
     { id: 'total', header: t('trs.batch.total'), accessor: (b) => b.montant_total, numeric: true, cell: (b) => <span className="num">{money(Number(b.montant_total), b.devise, i18n.language)}</span> },
     { id: 'ref', header: t('trs.refBank'), accessor: (b) => b.reference_banque },
     { id: 'statut', header: t('trs.status'), accessor: (b) => b.statut, cell: (b) => <StatusBadge kind="trs" value={b.statut} /> },

@@ -27,7 +27,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from auth import get_current_user, get_pdf_user, require_roles_decorator
+from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import get_db, log_activity, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, EPS, Q4, company_rates, r3, tx, _post_movement, _rows, _user_nom
@@ -632,7 +632,7 @@ def list_retenues_fournisseurs(year: Optional[int] = None, month: Optional[int] 
 
 
 @router.get("/api/achats/retenues/{lid}/certificat")
-def certificat_retenue(lid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db=Depends(get_db)):
     from routes.devis import _load_cfg, _pdf_colors
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     r = q(db, """SELECT l.*, p.date_paiement, fa.numero AS fa_numero, fa.numero_fournisseur, fa.date_facture,

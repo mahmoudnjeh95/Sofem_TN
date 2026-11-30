@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api, getSession } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
+import { fmtDate } from '../../lib/format'
 
 type Op = { id: number; nom: string; prenom: string; specialite?: string | null; role?: string | null; telephone?: string | null; email?: string | null; taux_horaire?: number; taux_piece?: number; type_taux?: string | null; statut?: string | null; actif?: boolean; user_id?: number | null; user_role?: string | null; operations_recentes?: { operation_nom: string; statut?: string; of_numero?: string; debut?: string | null }[] }
 type F = { prenom: string; nom: string; specialite: string; role: string; tel: string; email: string; type: string; hourly: string; piece: string; statut: string }
@@ -102,7 +103,7 @@ export function OperatorsPage() {
               <section className="border-t border-line pt-5">
                 <h3 className="mb-2 font-semibold">{t('opr.recent')}</h3>
                 {(detail.data?.operations_recentes ?? []).length === 0 ? <p className="text-muted">{t('opr.recentNone')}</p> : (
-                  <ul>{detail.data!.operations_recentes!.map((r, i) => <li key={i} className="flex justify-between gap-3 border-t border-line py-1.5"><span>{r.operation_nom}</span><span className="num font-medium">{r.of_numero}</span><span className="num text-muted">{(r.debut ?? '').slice(0, 10)}</span></li>)}</ul>
+                  <ul>{detail.data!.operations_recentes!.map((r, i) => <li key={i} className="flex justify-between gap-3 border-t border-line py-1.5"><span>{r.operation_nom}</span><span className="num font-medium">{r.of_numero}</span><span className="num text-muted">{fmtDate(r.debut)}</span></li>)}</ul>
                 )}
               </section>
             )}

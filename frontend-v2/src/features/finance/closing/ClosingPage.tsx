@@ -10,7 +10,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { useT } from '../../../i18n'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money } from '../../../lib/format'
+import { money, fmtDate } from '../../../lib/format'
 
 type Closure = { id: number; periode: string; statut: string; cloture_le?: string | null; rouvert_le?: string | null; motif_reouverture?: string | null; resultat_gestion?: number | null; chiffre_affaires_ht?: number | null }
 type List = { clotures: Closure[]; periode_cloturee_au: string | null }
@@ -55,8 +55,8 @@ export function ClosingPage() {
     { id: 'statut', header: t('clo.colStatus'), accessor: (c) => c.statut, cell: (c) => <StatusBadge kind="clo" value={c.statut} /> },
     { id: 'ca', header: t('clo.colRevenue'), accessor: (c) => c.chiffre_affaires_ht ?? 0, cell: (c) => <span className="num">{c.chiffre_affaires_ht == null ? '' : money(c.chiffre_affaires_ht)}</span> },
     { id: 'res', header: t('clo.colResult'), accessor: (c) => c.resultat_gestion ?? 0, cell: (c) => <span className="num">{c.resultat_gestion == null ? '' : money(c.resultat_gestion)}</span> },
-    { id: 'cl', header: t('clo.colClosedAt'), accessor: (c) => day(c.cloture_le), cell: (c) => <span className="num">{day(c.cloture_le)}</span> },
-    { id: 'ro', header: t('clo.colReopenedAt'), accessor: (c) => day(c.rouvert_le), cell: (c) => <span className="num">{day(c.rouvert_le)}</span> },
+    { id: 'cl', header: t('clo.colClosedAt'), accessor: (c) => day(c.cloture_le), cell: (c) => <span className="num">{fmtDate(c.cloture_le)}</span> },
+    { id: 'ro', header: t('clo.colReopenedAt'), accessor: (c) => day(c.rouvert_le), cell: (c) => <span className="num">{fmtDate(c.rouvert_le)}</span> },
     { id: 'mo', header: t('clo.colReason'), accessor: (c) => c.motif_reouverture },
   ]
 
@@ -146,8 +146,8 @@ function Actions({ period, month, closed, canClose, isAdmin, finished, blocked, 
   )
   return (
     <div className="space-y-2">
-      {info?.cloture_le && closed && <p className="text-muted">{t('clo.closedInfo', { date: day(info.cloture_le) })}</p>}
-      {info?.rouvert_le && !closed && <p className="text-muted">{t('clo.colReopenedAt')} {day(info.rouvert_le)} : {info.motif_reouverture}</p>}
+      {info?.cloture_le && closed && <p className="text-muted">{t('clo.closedInfo', { date: fmtDate(info.cloture_le) })}</p>}
+      {info?.rouvert_le && !closed && <p className="text-muted">{t('clo.colReopenedAt')} {fmtDate(info.rouvert_le)} : {info.motif_reouverture}</p>}
       {step === '' && canClose && !closed && (
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => { setForce(false); setErr(''); setStep('close') }} disabled={!finished || (blocked && !isAdmin)} className={`${btn} bg-accent text-on-accent hover:bg-accent-hover`}>{t('clo.close')}</button>
