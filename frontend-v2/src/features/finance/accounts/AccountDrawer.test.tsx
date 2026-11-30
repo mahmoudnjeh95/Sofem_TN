@@ -91,7 +91,7 @@ test('a cash count with a difference needs a justification, then posts the notes
   await screen.findByText('Caisse atelier')
   await tab(u, 'Arrêtés de caisse')
   await u.type(screen.getByLabelText('20 DT'), '15')
-  expect(screen.getByLabelText('Total compté (TND)')).toHaveValue(300)
+  expect(screen.getByLabelText('Total compté (TND)')).toHaveValue('300.000')
   await u.click(screen.getByRole('button', { name: 'Arrêter la caisse' }))
   expect(await screen.findByText('Justification obligatoire en cas d’écart.')).toBeInTheDocument()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)

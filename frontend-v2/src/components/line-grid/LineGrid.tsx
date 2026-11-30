@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import { SmartSelect, type Option } from '../smart-select'
 import { matchOption, parseClipboard, parseNumber } from './gridLogic'
+import { normalizeDecimalText, parseDecimal } from '../../lib/decimal'
 
 export type CellValue = string | number | null | undefined
 
@@ -105,7 +106,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
     const start = editable.findIndex((c) => c.id === at.col)
     if (start < 0 || matrix.length === 0) return
     const single = matrix.length === 1 && matrix[0].length === 1
-    if (single && editable[start].kind !== 'select') return // plain text: let the browser paste it
+    if (single && editable[start].kind === 'text') return // plain text: let the browser paste it
     e.preventDefault()
     if (!fixedRows) for (let k = rows.length; k < at.r + matrix.length; k++) onAdd()
     matrix.forEach((line, i) =>
@@ -159,8 +160,8 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
                         <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
                       )}
                       {c.kind === 'number' && (
-                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} type="number" min={0} step="any" value={v == null || v === '' ? '' : Number(v)} onChange={(e) => onCell(r, c.id, e.target.value === '' ? undefined : Number(e.target.value))}
-                          className={`${inputBase} num text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} />
+                        <DecimalCell data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} value={v} onValue={(n) => onCell(r, c.id, n)}
+                          className={`${inputBase} num text-right`} />
                       )}
                       {c.kind === 'select' && (
                         <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
@@ -179,5 +180,24 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
       </div>
       {!fixedRows && <button type="button" onClick={onAdd} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{addLabel}</button>}
     </div>
+  )
+}
+
+
+/** Number cell as a text field: accepts "1250,5" or "1 250.5" (a browser number input drops the
+ *  comma and silently turns 1250,5 into 12505). Keeps the typed text while focused, emits numbers. */
+function DecimalCell({ value, onValue, ...rest }: { value: CellValue; onValue: (n: number | undefined) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? (value == null || value === '' ? '' : String(value))
+  return (
+    <input {...rest} inputMode="decimal" autoComplete="off" value={shown}
+      onChange={(e) => {
+        const text = normalizeDecimalText(e.target.value).replace(/[^0-9.]/g, '')
+        setDraft(text)
+        if (text === '') return onValue(undefined)
+        const n = parseDecimal(text)
+        if (n !== undefined && Number.isFinite(n)) onValue(n)
+      }}
+      onBlur={(e) => { setDraft(null); rest.onBlur?.(e) }} />
   )
 }

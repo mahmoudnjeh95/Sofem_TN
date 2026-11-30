@@ -1,23 +1,27 @@
-import { LogOut, Moon, Search, Sun } from 'lucide-react'
+import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/theme'
 
-export function Topbar({ userName, onOpenPalette, onLogout }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void }) {
+export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void }) {
   const { t, i18n } = useT()
   const { resolved, setTheme } = useTheme()
   const lang = i18n.language
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
+      {onOpenNav && (
+        <button type="button" onClick={onOpenNav} aria-label={t('nav.openMenu')} className="rounded-md border border-line p-2 text-muted hover:text-fg lg:hidden"><Menu size={18} /></button>
+      )}
       <button
         type="button"
         onClick={onOpenPalette}
-        className="flex w-full max-w-md items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-left text-muted hover:border-accent"
+        aria-label={t('palette.placeholder')}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-left text-muted hover:border-accent sm:max-w-md"
       >
         <Search size={16} aria-hidden />
-        <span className="flex-1 truncate">{t('palette.placeholder')}</span>
-        <kbd className="rounded border border-line px-1.5 text-xs">Ctrl K</kbd>
+        <span className="hidden flex-1 truncate sm:inline">{t('palette.placeholder')}</span>
+        <kbd className="hidden rounded border border-line px-1.5 text-xs sm:inline">Ctrl K</kbd>
       </button>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-md border border-line">
           {(['fr', 'en'] as const).map((l) => (
             <button
@@ -39,7 +43,7 @@ export function Topbar({ userName, onOpenPalette, onLogout }: { userName?: strin
         >
           {resolved === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
-        {userName && <span className="rounded-full bg-accent-bg px-3 py-1 text-sm font-medium text-accent">{userName}</span>}
+        {userName && <span className="hidden rounded-full bg-accent-bg px-3 py-1 text-sm font-medium text-accent sm:inline">{userName}</span>}
         {onLogout && (
           <button type="button" aria-label={t('common.logout')} title={t('common.logout')} onClick={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg"><LogOut size={16} /></button>
         )}

@@ -1,21 +1,26 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { FileDown, Trash2 } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, FileDown, Pencil, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError, getSession } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
+import { NewProductsForm, draftsError, draftsFor, draftsPayload, type NewProductDraft } from './NewProductsForm'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
+/** Same rule as the server: an accepted or converted quote is the record of the customer's agreement. */
+const DELETABLE = new Set(['BROUILLON', 'ENVOYE', 'REFUSE', 'EXPIRE'])
 
 export function DevisDetailPage() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
   const navigate = useNavigate()
+  const flash = (useLocation().state as { flash?: string } | null)?.flash
   const { data: d, isLoading, error, refetch } = useDevis(id)
   const statut = useDevisStatut(id)
   const convert = useConvertDevis(id)
@@ -23,6 +28,9 @@ export function DevisDetailPage() {
   const [msg, setMsg] = useState<{ text: string; orderId: number } | null>(null)
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
+  const [confirmConvert, setConfirmConvert] = useState(false)
+  const [drafts, setDrafts] = useState<NewProductDraft[]>([])
+  const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -40,29 +48,46 @@ export function DevisDetailPage() {
     )
   if (error || !d) return <QueryError error={error} onRetry={() => refetch()} />
 
+  const freeText = (d.lignes ?? []).filter((l) => l.produit_id == null)
+  const prospect = !d.client_id
   const change = (s: DevisStatut) => run(() => statut.mutateAsync(s))
+  const openConvert = () => { setDrafts(draftsFor(d.lignes ?? [])); setConfirmConvert(true) }
   const doConvert = () => run(async () => {
-    const o = await convert.mutateAsync()
-    setMsg({ text: t(d.statut === 'CONVERTI' ? 'quotes.order' : 'quotes.converted', { numero: o.numero }), orderId: o.id })
+    const problem = draftsError(drafts, (k, o) => String(t(k, o ?? {})))
+    if (problem) throw new Error(problem)
+    if (!canCreateProducts && drafts.some((x) => x.create)) throw new Error(t('quotes.np.managerOnly'))
+    const o = await convert.mutateAsync(drafts.length ? { nouveaux_produits: draftsPayload(drafts) } : undefined)
+    setConfirmConvert(false)
+    setMsg({ text: t('quotes.converted', { numero: o.numero }), orderId: o.id })
   })
 
   return (
     <div className="mx-auto max-w-5xl">
+      <Link to="/sales/quotes" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-accent"><ArrowLeft size={14} aria-hidden />{t('quotes.backToList')}</Link>
       <PageHeader
         title={`${t('nav.i.quotes')} ${d.numero}`}
         subtitle={d.client_name ?? d.client_nom ?? undefined}
         actions={
           <>
-            {d.statut === 'BROUILLON' && <button type="button" className={primary} onClick={() => change('ENVOYE')}>{t('quotes.markSent')}</button>}
+            {d.statut === 'BROUILLON' && (
+              <>
+                <Link to={`/sales/quotes/${id}/edit`} className={`${btn} inline-flex items-center gap-2`}><Pencil size={16} aria-hidden />{t('quotes.edit')}</Link>
+                <button type="button" className={primary} onClick={() => change('ENVOYE')}>{t('quotes.markSent')}</button>
+              </>
+            )}
             {d.statut === 'ENVOYE' && (
               <>
                 <button type="button" className={primary} onClick={() => change('ACCEPTE')}>{t('quotes.markAccepted')}</button>
                 <button type="button" className={btn} onClick={() => change('REFUSE')}>{t('quotes.markRefused')}</button>
+                <button type="button" className={btn} onClick={() => change('BROUILLON')}>{t('quotes.backToDraft')}</button>
               </>
             )}
-            {d.statut === 'ACCEPTE' && <button type="button" className={primary} onClick={doConvert}>{t('quotes.convert')}</button>}
-            {d.statut === 'CONVERTI' && <button type="button" className={primary} onClick={doConvert}>{t('quotes.openOrder')}</button>}
-            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => openDocument(`/api/devis/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
+            {(d.statut === 'REFUSE' || d.statut === 'EXPIRE') && <button type="button" className={btn} onClick={() => change('BROUILLON')}>{t('quotes.backToDraft')}</button>}
+            {d.statut === 'ACCEPTE' && <button type="button" className={primary} onClick={openConvert}>{t('quotes.convert')}</button>}
+            {d.statut === 'CONVERTI' && (d.commande_id
+              ? <Link to={`/sales/orders/${d.commande_id}`} className={primary}>{t('quotes.openOrderNum', { numero: d.commande_numero ?? '' })}</Link>
+              : <button type="button" className={primary} onClick={doConvert}>{t('quotes.recreateOrder')}</button>)}
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/pdf`, { title: `${t('nav.i.quotes')} ${d.numero}` }))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
           </>
         }
       />
@@ -72,13 +97,31 @@ export function DevisDetailPage() {
         <span>{t('quotes.validUntil')} : <span className="num text-fg">{d.date_validite ?? '—'}</span></span>
       </div>
 
+      {flash && !msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{flash}</p>}
       {msg && (
         <p role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-success-bg px-4 py-3 text-success">
           {msg.text}
           <Link to={`/sales/orders/${msg.orderId}`} className="font-semibold underline">{t('quotes.openOrderLink')}</Link>
         </p>
       )}
-      {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+      {err && !confirmConvert && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+
+      {confirmConvert && (
+        <section role="dialog" aria-label={t('quotes.convert')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
+          <p className="font-medium">{t('quotes.convertAsk', { numero: d.numero, total: fmt(d.montant_ttc) })}</p>
+          {prospect && <p className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">{t('quotes.convertProspect', { nom: d.client_nom ?? '' })}</p>}
+          {drafts.length > 0 && <NewProductsForm drafts={drafts} onChange={setDrafts} />}
+          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">{err}</p>}
+          <div className="flex gap-3">
+            <button type="button" className={primary} disabled={convert.isPending} onClick={doConvert}>{t('quotes.convertConfirm')}</button>
+            <button type="button" className={btn} onClick={() => setConfirmConvert(false)}>{t('common.cancel')}</button>
+          </div>
+        </section>
+      )}
+
+      {freeText.length > 0 && !confirmConvert && d.statut !== 'CONVERTI' && (
+        <p role="status" className="mb-4 rounded-md bg-warning-bg px-4 py-3 text-sm text-warning">{t('quotes.freeTextWarn', { lines: freeText.map((l) => `« ${l.designation} »`).join(', ') })}</p>
+      )}
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <table className="w-full text-left">
@@ -86,7 +129,7 @@ export function DevisDetailPage() {
           <tbody>
             {(d.lignes ?? []).map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
-                <td className="py-2">{l.designation}</td>
+                <td className="py-2">{l.designation}{l.produit_id == null && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>}</td>
                 <td className="num py-2 text-right">{l.quantite}</td>
                 <td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
                 <td className="num py-2 text-right font-medium">{fmt(l.montant_ht ?? l.quantite * l.prix_unitaire_ht)}</td>
@@ -105,17 +148,19 @@ export function DevisDetailPage() {
 
       {d.notes && <section className="mt-4 rounded-xl border border-line bg-surface p-5"><h2 className="mb-1 text-sm font-medium text-muted">{t('quotes.notes')}</h2><p>{d.notes}</p></section>}
 
-      <section className="mt-8 border-t border-line pt-4">
-        {!asking ? (
-          <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('quotes.delete')}</button>
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <p>{t('quotes.deleteAsk')}</p>
-            <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await del.mutateAsync(); navigate('/sales/quotes') })}>{t('quotes.confirmDelete')}</button>
-            <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-          </div>
-        )}
-      </section>
+      {DELETABLE.has(d.statut) && (
+        <section className="mt-8 border-t border-line pt-4">
+          {!asking ? (
+            <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('quotes.delete')}</button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p>{t('quotes.deleteAsk')}</p>
+              <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await del.mutateAsync(); navigate('/sales/quotes') })}>{t('quotes.confirmDelete')}</button>
+              <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

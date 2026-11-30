@@ -6,6 +6,8 @@ export type Devis = {
   id: number; numero: string; client_id: number | null; client_nom?: string | null; client_name?: string
   date_devis: string; date_validite?: string | null; montant_ht: number; montant_fodec: number; taux_tva: number
   montant_tva: number; timbre: number; montant_ttc: number; statut: string; notes?: string | null; lignes?: DevisLigne[]
+  /** Sales order created from this quote, if any. */
+  commande_id?: number | null; commande_numero?: string | null
 }
 export type DevisStatut = 'BROUILLON' | 'ENVOYE' | 'ACCEPTE' | 'REFUSE' | 'EXPIRE' | 'CONVERTI'
 export const DEVIS_STATUTS: DevisStatut[] = ['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE', 'CONVERTI']
@@ -26,6 +28,13 @@ export function useCreateDevis() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
   })
 }
+export function useUpdateDevis(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: DevisPayload) => api<{ id: number; numero: string }>(`/api/devis/${id}`, { method: 'PUT', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
+  })
+}
 export function useDevisStatut(id: number) {
   const qc = useQueryClient()
   return useMutation({
@@ -36,8 +45,8 @@ export function useDevisStatut(id: number) {
 export function useConvertDevis(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<{ id: number; numero: string }>(`/api/devis/${id}/convert`, { method: 'POST', body: {} }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['devis'] }); qc.invalidateQueries({ queryKey: ['commandes'] }) },
+    mutationFn: (body: { nouveaux_produits?: unknown[] } | void) => api<{ id: number; numero: string }>(`/api/devis/${id}/convert`, { method: 'POST', body: body ?? {} }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['devis'] }); qc.invalidateQueries({ queryKey: ['commandes'] }); qc.invalidateQueries({ queryKey: ['produits'] }) },
   })
 }
 export function useDeleteDevis(id: number) {

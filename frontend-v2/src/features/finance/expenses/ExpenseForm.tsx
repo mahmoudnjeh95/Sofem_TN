@@ -98,14 +98,14 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
       </Field>
       <div className="grid gap-4 sm:col-span-2 sm:grid-cols-4">
         <Field label={t('exp.form.ht')} htmlFor="exp-ht" className="sm:col-span-1">
-          <input id="exp-ht" type="number" min="0" step="0.001" value={f.ht} onChange={(e) => set('ht', e.target.value)} className={inputCls} />
+          <input id="exp-ht" inputMode="decimal" value={f.ht} onChange={(e) => set('ht', e.target.value)} className={inputCls} />
           {errs.ht && <p className="mt-1 text-sm text-danger">{errs.ht}</p>}
         </Field>
         <Field label={t('exp.form.vat')} htmlFor="exp-tva">
           <SmartSelect id="exp-tva" options={TVA_RATES.map((r) => ({ value: r, label: `${r} %` }))} value={f.tva} onChange={(v) => set('tva', v === null ? 0 : Number(v))} />
         </Field>
         <Field label={t('exp.form.stamp')} htmlFor="exp-timbre">
-          <input id="exp-timbre" type="number" min="0" step="0.001" value={f.timbre} onChange={(e) => set('timbre', e.target.value)} className={inputCls} />
+          <input id="exp-timbre" inputMode="decimal" value={f.timbre} onChange={(e) => set('timbre', e.target.value)} className={inputCls} />
         </Field>
         <div>
           <p className="mb-1 block text-sm font-medium text-muted">{t('exp.form.ttc')}</p>

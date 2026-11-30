@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { useBC, useBCStatut, useCancelBC } from './achatsApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -35,7 +36,7 @@ export function BCDetailPage() {
       <PageHeader title={`${t('nav.i.purchaseOrders')} ${b.numero}`} subtitle={b.fournisseur}
         actions={<>
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}
-          <button type="button" className={btn} onClick={() => run(() => openDocument(`/api/achats/bc/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
+          <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('nav.i.purchaseOrders')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bc" value={b.statut} />

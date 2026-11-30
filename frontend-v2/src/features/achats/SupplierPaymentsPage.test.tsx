@@ -55,8 +55,8 @@ test('the amount is spread over the oldest invoices automatically', async () => 
   const u = await openForm()
   await u.type(within(lineRow()).getByLabelText('Montant'), '1000')
   const alloc = rowsOf(1)
-  expect(within(alloc[1]).getByLabelText('Affecté')).toHaveValue(400)
-  expect(within(alloc[2]).getByLabelText('Affecté')).toHaveValue(600)
+  expect(within(alloc[1]).getByLabelText('Affecté')).toHaveValue('400')
+  expect(within(alloc[2]).getByLabelText('Affecté')).toHaveValue('600')
 })
 test('an amount above all balances shows the advance', async () => {
   mockApi(base)

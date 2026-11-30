@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useT } from '../i18n'
 
 type Props = {
@@ -13,14 +13,37 @@ type Props = {
   width?: string
 }
 
-/** Right-hand detail panel. Replaces stacked modals: record details, quick edit, previews. */
+/** Right-hand detail panel. Replaces stacked modals: record details, quick edit, previews.
+ *  - Escape inside an open dropdown only closes the dropdown, never the whole panel.
+ *  - Once something was typed in a form inside the panel, closing it with Escape, the overlay
+ *    or the X asks before discarding. (The panel's own Cancel / Save buttons close it directly.) */
 export function Drawer({ open, onOpenChange, title, children, footer, width = 'max-w-xl' }: Props) {
   const { t } = useT()
+  const dirty = useRef(false)
+  useEffect(() => { if (open) dirty.current = false }, [open])
+
+  const markDirty = (e: React.SyntheticEvent) => {
+    if ((e.target as HTMLElement | null)?.closest?.('form')) dirty.current = true
+  }
+  const requestChange = (o: boolean) => {
+    if (!o && dirty.current && !window.confirm(t('drawer.discardAsk'))) return
+    onOpenChange(o)
+  }
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={requestChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-        <Dialog.Content aria-describedby={undefined} className={`drawer-in fixed top-0 right-0 z-50 flex h-full w-full ${width} flex-col border-l border-line bg-surface shadow-2xl`}>
+        <Dialog.Content
+          aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            // The dialog hears Escape before the focused field does: leave it to an open combobox.
+            if (document.activeElement?.getAttribute('aria-expanded') === 'true') e.preventDefault()
+          }}
+          onInputCapture={markDirty}
+          onChangeCapture={markDirty}
+          className={`drawer-in fixed top-0 right-0 z-50 flex h-full w-full ${width} flex-col border-l border-line bg-surface shadow-2xl`}
+        >
           <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
             <Dialog.Close aria-label={t('drawer.close')} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-fg"><X size={18} /></Dialog.Close>

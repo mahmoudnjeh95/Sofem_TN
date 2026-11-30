@@ -143,7 +143,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
         <div className="mt-4 space-y-3 rounded-xl bg-surface-2 p-4">
           <p className="text-lg font-semibold">{t('opd.finishTitle', { name: op.nom })}</p>
           <Field label={t('opd.duration')} htmlFor={`dur-${op.id}`}>
-            <input id={`dur-${op.id}`} type="number" inputMode="numeric" min={1} value={dur} onChange={(e) => setDur(e.target.value)} className={`${inputCls} h-16 text-3xl font-semibold`} />
+            <input id={`dur-${op.id}`} inputMode="numeric" value={dur} onChange={(e) => setDur(e.target.value)} className={`${inputCls} h-16 text-3xl font-semibold`} />
             <p className="mt-1 text-sm text-muted">{t('opd.durationHint')}</p>
           </Field>
           <Field label={t('opd.notes')} htmlFor={`notes-${op.id}`}>

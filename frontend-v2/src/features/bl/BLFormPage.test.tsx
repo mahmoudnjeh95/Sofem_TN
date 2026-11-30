@@ -61,7 +61,7 @@ test('picking an item fills description; the typed price is sent but the catalog
   await pickClient(u, 'Delta')
   await pickItem(u)
   expect(within(row()).getByLabelText('Désignation')).toHaveValue('Axe transmission Ø120')
-  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue(125)
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('125')
   await u.clear(within(row()).getByLabelText('Qté'))
   await u.type(within(row()).getByLabelText('Qté'), '3')
   await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
@@ -125,7 +125,7 @@ test('edit mode loads the draft: customer is fixed, lines and address are prefil
   expect(screen.getByRole('heading', { name: 'Modifier le bon de livraison' })).toBeInTheDocument()
   expect(screen.getByLabelText('Client')).toBeDisabled()
   expect(screen.getByLabelText('Adresse de livraison')).toHaveValue('Route de Gabès')
-  expect(within(screen.getAllByRole('row')[1]).getByLabelText('Qté')).toHaveValue(2)
+  expect(within(screen.getAllByRole('row')[1]).getByLabelText('Qté')).toHaveValue('2')
 })
 test('saving sends a PUT with the full replacement lines (prices kept) and opens the note', async () => {
   const u = userEvent.setup()

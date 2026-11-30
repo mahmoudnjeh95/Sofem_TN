@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { isLate } from './OFListPage'
@@ -82,7 +83,7 @@ export function OFDetailPage() {
           {next && <button type="button" onClick={() => move(next.to)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
           <button type="button" onClick={() => setDup(true)} className={btn}>{t('wo.act.duplicate')}</button>
-          <button type="button" onClick={() => openDocument(`/api/of/${of.id}/fiche`).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>
+          <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>
           {open && <button type="button" onClick={() => { setCancelling(true); setErr('') }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('wo.act.cancel')}</button>}
         </div>} />
       {short && (

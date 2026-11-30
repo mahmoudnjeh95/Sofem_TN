@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import type { Client } from '../../lib/queries'
+import { parseDecimal } from '../../lib/decimal'
 
 /** Exact body accepted by POST/PUT /api/clients (ClientCreate / ClientUpdate). */
 export type ClientPayload = {
@@ -29,7 +30,7 @@ export const formFromClient = (c: Client): ClientForm => ({
 const nul = (s: string) => (s.trim() === '' ? null : s.trim())
 
 export function toPayload(f: ClientForm): ClientPayload {
-  const limit = f.plafond_credit.trim() === '' ? null : Number(f.plafond_credit.replace(',', '.'))
+  const limit = parseDecimal(f.plafond_credit) ?? null
   return {
     nom: f.nom.trim(), contact: nul(f.contact), matricule_fiscal: nul(f.matricule_fiscal), adresse: nul(f.adresse), ville: nul(f.ville),
     pays: f.pays.trim() || 'Tunisie', telephone: nul(f.telephone), email: nul(f.email), mode_reglement: nul(f.mode_reglement), notes: nul(f.notes),

@@ -147,9 +147,9 @@ function PlanForm({ onDone }: { onDone: () => void }) {
         <Field label={t('venc.ech.first')} htmlFor="ec-first"><input id="ec-first" type="date" value={first} onChange={(e) => setFirst(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.ech.mode')} htmlFor="ec-mode"><SmartSelect id="ec-mode" options={modeOptions} value={mode} onChange={(v) => setMode(v === null ? 'NB' : String(v))} /></Field>
         {mode === 'NB'
-          ? <Field label={t('venc.ech.count')} htmlFor="ec-nb"><input id="ec-nb" type="number" min={1} value={nb} onChange={(e) => setNb(e.target.value)} className={inputCls} /></Field>
+          ? <Field label={t('venc.ech.count')} htmlFor="ec-nb"><input id="ec-nb" inputMode="numeric" value={nb} onChange={(e) => setNb(e.target.value)} className={inputCls} /></Field>
           : <Field label={t('venc.ech.each')} htmlFor="ec-each"><input id="ec-each" inputMode="decimal" value={each} onChange={(e) => setEach(e.target.value)} className={inputCls} /></Field>}
-        <Field label={t('venc.ech.period')} htmlFor="ec-period"><input id="ec-period" type="number" min={1} value={periode} onChange={(e) => setPeriode(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('venc.ech.period')} htmlFor="ec-period"><input id="ec-period" inputMode="numeric" value={periode} onChange={(e) => setPeriode(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.ech.defaultInstrument')} htmlFor="ec-inst"><SmartSelect id="ec-inst" options={instOptions} value={instrument} onChange={(v) => setInstrument(v === null ? 'TRAITE' : String(v))} /></Field>
         <Field label={t('venc.bank')} htmlFor="ec-banque"><input id="ec-banque" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.notes')} htmlFor="ec-notes" className="sm:col-span-3"><input id="ec-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
+import { previewPdf } from '../../lib/pdfViewer'
 import { Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
@@ -45,13 +47,29 @@ export function BCFormPage() {
     { id: 'quantite', header: t('po.qty'), kind: 'number', align: 'right', width: 'w-28', value: (l) => l.quantite, ariaLabel: t('po.qty') },
   ]
 
+  function buildBody(): BCPayload | null {
+    if (!supplier) { setError(t('po.needSupplier')); return null }
+    const valid = lines.map((l) => l.values).filter((l) => l.description.trim() && (l.quantite ?? 0) > 0)
+    if (valid.length === 0) { setError(t('po.needLine')); return null }
+    return { fournisseur: supplier, da_id: null, date_livraison_prevue: expected || null, notes: notes.trim() || null, lignes: valid.map((l) => ({ materiau_id: l.materiau_id, description: l.description.trim(), quantite: l.quantite as number, unite: l.unite || 'pcs' })) }
+  }
+
   async function save() {
     setError('')
-    if (!supplier) return setError(t('po.needSupplier'))
-    const valid = lines.map((l) => l.values).filter((l) => l.description.trim() && (l.quantite ?? 0) > 0)
-    if (valid.length === 0) return setError(t('po.needLine'))
-    const body: BCPayload = { fournisseur: supplier, da_id: null, date_livraison_prevue: expected || null, notes: notes.trim() || null, lignes: valid.map((l) => ({ materiau_id: l.materiau_id, description: l.description.trim(), quantite: l.quantite as number, unite: l.unite || 'pcs' })) }
+    const body = buildBody()
+    if (!body) return
     try { const r = await create.mutateAsync(body); navigate(`/purchasing/orders/${r.id}`) } catch (e) { setError((e as Error).message) }
+  }
+
+  const [previewing, setPreviewing] = useState(false)
+  async function preview() {
+    setError('')
+    const body = buildBody()
+    if (!body) return
+    setPreviewing(true)
+    try { await previewPdf('/api/achats/bc/preview/pdf', { body, title: t('po.previewTitle'), draft: true }) }
+    catch (e) { setError((e as Error).message) }
+    finally { setPreviewing(false) }
   }
 
   return (
@@ -74,7 +92,8 @@ export function BCFormPage() {
         <section className="rounded-xl border border-line bg-surface p-5"><Field label={t('po.notes')} htmlFor="po-notes"><textarea id="po-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field></section>
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end border-t border-line bg-surface px-6 py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end gap-3 border-t border-line bg-surface px-6 py-3">
+        <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
         <button type="button" onClick={save} disabled={create.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('po.save')}</button>
       </div>
     </div>

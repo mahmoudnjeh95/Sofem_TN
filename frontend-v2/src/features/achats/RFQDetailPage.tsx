@@ -7,7 +7,8 @@ import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useAnnulerDP, useCommanderDP, useDPDetail, useSaveOffre, type DPLigne } from './achatsApi'
 
@@ -107,7 +108,7 @@ export function RFQDetailPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title={`${t('nav.i.rfq')} ${dp.numero}`} subtitle={dp.objet ?? undefined}
-        actions={<button type="button" className={btn} onClick={() => run(() => openDocument(`/api/achats/demandes-prix/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('rfq.pdf')}</button>} />
+        actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/demandes-prix/${id}/pdf`, { title: `${t('nav.i.rfq')} ${dp.numero}` }))}><FileDown size={16} aria-hidden />{t('rfq.pdf')}</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="rfq" value={dp.statut} />
         {dp.date_limite && <span>{t('rfq.deadline')} : <span className="num text-fg">{dp.date_limite}</span></span>}

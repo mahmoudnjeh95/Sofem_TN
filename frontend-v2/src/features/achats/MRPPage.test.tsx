@@ -16,7 +16,7 @@ test('shows the plan: stock, reserved, incoming, net and the suggested quantity,
   expect(await screen.findByText('Tôle acier S355')).toBeInTheDocument()
   expect(screen.getByText('2 article(s) à réapprovisionner sur 9')).toBeInTheDocument()
   expect(within(row(1)).getByText('-13')).toBeInTheDocument()
-  expect(within(row(1)).getByLabelText('Quantité à commander')).toHaveValue(40)
+  expect(within(row(1)).getByLabelText('Quantité à commander')).toHaveValue('40')
 })
 test('every suggestion starts ticked and the supplier already linked to the item is preselected', async () => {
   mockApi(base)

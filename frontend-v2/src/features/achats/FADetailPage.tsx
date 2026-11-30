@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useFA } from './achatsApi'
 
@@ -24,7 +25,7 @@ export function FADetailPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title={`${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}`} subtitle={f.fournisseur}
-        actions={<button type="button" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent" onClick={async () => { setErr(''); try { await openDocument(`/api/achats/fa/${id}/pdf`) } catch (e) { setErr((e as Error).message) } }}><FileDown size={16} aria-hidden />{t('pinv.pdf')}</button>} />
+        actions={<button type="button" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent" onClick={async () => { setErr(''); try { await previewPdf(`/api/achats/fa/${id}/pdf`, { title: `${t('nav.i.purchaseInvoices')} ${f.fa_numero ?? f.numero}` }) } catch (e) { setErr((e as Error).message) } }}><FileDown size={16} aria-hidden />{t('pinv.pdf')}</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="fa" value={f.statut} />
         {f.numero_fournisseur && <span>{t('pinv.supplierNumber')} : <span className="num text-fg">{f.numero_fournisseur}</span></span>}

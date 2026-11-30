@@ -100,7 +100,7 @@ export function EmployesTab() {
             <Field label={t('pay.emp.cin')} htmlFor="pe-cin"><input id="pe-cin" value={f.cin} onChange={(e) => set('cin', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.cnss')} htmlFor="pe-cnss"><input id="pe-cnss" value={f.cnss} onChange={(e) => set('cnss', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.hired')} htmlFor="pe-hired"><input id="pe-hired" type="date" value={f.hired} onChange={(e) => set('hired', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pay.emp.base')} htmlFor="pe-base"><input id="pe-base" type="number" step="0.001" min="0" value={f.base} onChange={(e) => set('base', e.target.value)} className={inputCls} />{fe.base && <p className="mt-1 text-sm text-danger">{fe.base}</p>}</Field>
+            <Field label={t('pay.emp.base')} htmlFor="pe-base"><input id="pe-base" inputMode="decimal" value={f.base} onChange={(e) => set('base', e.target.value)} className={inputCls} />{fe.base && <p className="mt-1 text-sm text-danger">{fe.base}</p>}</Field>
             <Field label={t('pay.mode')} htmlFor="pe-mode"><SmartSelect id="pe-mode" options={modeOptions} value={f.mode} onChange={(v) => set('mode', v === null ? 'VIREMENT' : String(v))} /></Field>
             <Field label={t('pay.emp.rib')} htmlFor="pe-rib"><input id="pe-rib" value={f.rib} onChange={(e) => set('rib', e.target.value)} className={inputCls} /></Field>
             <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={f.actif} onChange={(e) => set('actif', e.target.checked)} />{t('pay.emp.active')}</label>

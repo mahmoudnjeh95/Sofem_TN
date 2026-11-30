@@ -12,6 +12,7 @@ import { DevisListPage } from './features/devis/DevisListPage'
 import { DevisFormPage } from './features/devis/DevisFormPage'
 import { DevisDetailPage } from './features/devis/DevisDetailPage'
 import { ComingSoon } from './pages/ComingSoon'
+import { PdfViewerHost } from './components/PdfViewer'
 import { CommandesListPage } from './features/commandes/CommandesListPage'
 import { CommandeDetailPage } from './features/commandes/CommandeDetailPage'
 import { BLListPage } from './features/bl/BLListPage'
@@ -91,6 +92,7 @@ export default function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
       <AuthProvider>
+      <PdfViewerHost />
       <BrowserRouter basename="/app">
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -100,6 +102,7 @@ export default function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/sales/quotes" element={<DevisListPage />} />
             <Route path="/sales/quotes/new" element={<DevisFormPage />} />
+            <Route path="/sales/quotes/:id/edit" element={<DevisFormPage />} />
             <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
             <Route path="/sales/customers" element={<ClientsPage />} />
             <Route path="/sales/delivery" element={<BLListPage />} />

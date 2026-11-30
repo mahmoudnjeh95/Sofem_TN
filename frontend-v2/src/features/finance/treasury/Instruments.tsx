@@ -111,7 +111,7 @@ function InstrumentDrawer({ kind, cur, open, onOpenChange, manager }: { kind: 'c
             <>
               <Field label={t('trs.num')} htmlFor="ti-num"><input id="ti-num" value={f.numero} onChange={(e) => set('numero', e.target.value)} className={inputCls} autoFocus /></Field>
               <Field label={t('trs.bank')} htmlFor="ti-banque"><input id="ti-banque" value={f.banque} onChange={(e) => set('banque', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('trs.amount')} htmlFor="ti-montant"><input id="ti-montant" type="number" step="0.001" min="0" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={inputCls} /></Field>
+              <Field label={t('trs.amount')} htmlFor="ti-montant"><input id="ti-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={inputCls} /></Field>
               <Field label={t('trs.dateRecu')} htmlFor="ti-date"><input id="ti-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
               <Field label={t('trs.client')} htmlFor="ti-client"><SmartSelect id="ti-client" options={clientOpts} value={f.client} loading={clients.isLoading} clearable onChange={(v) => set('client', v === null ? null : Number(v))} /></Field>
               {kind === 'lettre' && (
@@ -213,7 +213,7 @@ function EspeceDrawer({ cur, open, onOpenChange }: { cur: Espece | null; open: b
         </div>
       ) : (
         <form id={FORM} onSubmit={submit} className="grid gap-4" noValidate>
-          <Field label={t('trs.amount')} htmlFor="te-montant"><input id="te-montant" type="number" step="0.001" min="0" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} autoFocus /></Field>
+          <Field label={t('trs.amount')} htmlFor="te-montant"><input id="te-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} autoFocus /></Field>
           <Field label={t('trs.dateRecu')} htmlFor="te-date"><input id="te-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
           <Field label={t('trs.client')} htmlFor="te-client"><SmartSelect id="te-client" options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.nom }))} value={client} loading={clients.isLoading} clearable onChange={(v) => setClient(v === null ? null : Number(v))} /></Field>
           <Field label={t('trs.notes')} htmlFor="te-notes"><textarea id="te-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

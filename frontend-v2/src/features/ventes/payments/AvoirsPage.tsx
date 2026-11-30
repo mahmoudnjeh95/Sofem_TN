@@ -10,7 +10,8 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api, openDocument } from '../../../lib/api'
+import { api } from '../../../lib/api'
+import { previewPdf } from '../../../lib/pdfViewer'
 import { money } from '../../../lib/format'
 import { r3, roleOf, useOpenInvoices, type Avoir, type AvoirDetail } from './paymentsApi'
 
@@ -60,7 +61,7 @@ function AvoirPanel({ avoir, onClosed }: { avoir: Avoir; onClosed: () => void })
         <StatusBadge kind="venc" value={a.statut} />
         <span className="text-muted">{a.client_nom}</span>
         <Link to={`/sales/invoices/${a.facture_id}`} className="text-accent hover:underline">{t('venc.av.invoice')} {a.facture_numero}</Link>
-        <button type="button" onClick={() => openDocument(`/api/avoirs/${a.id}/pdf`)} className="ml-auto inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 hover:border-accent"><FileDown size={16} aria-hidden />{t('venc.pdf')}</button>
+        <button type="button" onClick={() => previewPdf(`/api/avoirs/${a.id}/pdf`, { title: a.numero }).catch((x: Error) => alert(x.message))} className="ml-auto inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 hover:border-accent"><FileDown size={16} aria-hidden />{t('venc.pdf')}</button>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {([['venc.date', a.date_avoir.slice(0, 10)], ['venc.av.ttc', fmt(a.montant_ttc)], ['venc.av.allocated', fmt(a.montant_affecte)], ['venc.av.refunded', fmt(a.montant_rembourse)], ['venc.av.available', fmt(a.disponible)]] as const).map(([k, v]) => (

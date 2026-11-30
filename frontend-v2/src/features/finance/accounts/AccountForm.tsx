@@ -82,7 +82,7 @@ export function AccountForm({ compte, banques, canEdit, onDone }: { compte: Comp
           </>
         )}
         <Field label={t('acct.form.opening')} htmlFor="acct-solde">
-          <input id="acct-solde" type="number" step="0.001" value={f.solde} onChange={(e) => set('solde', e.target.value)} className={`${inputCls} num`} />
+          <input id="acct-solde" inputMode="decimal" value={f.solde} onChange={(e) => set('solde', e.target.value)} className={`${inputCls} num`} />
         </Field>
         <Field label={t('acct.form.openingDate')} htmlFor="acct-date"><input id="acct-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
         <label className="flex items-start gap-2 sm:col-span-2">

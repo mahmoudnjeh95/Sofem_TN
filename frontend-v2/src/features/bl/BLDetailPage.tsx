@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, getSession, openDocument } from '../../lib/api'
+import { ApiError, getSession } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { Field, inputCls } from '../../components/Field'
 import { parseNumber } from '../../components/line-grid/gridLogic'
@@ -44,9 +45,10 @@ export function BLDetailPage() {
   if (error || !b) return <QueryError error={error} onRetry={() => refetch()} />
 
   const stock = b.type_bl === 'STOCK'
+  const delivered = ['LIVRE', 'LIVRE_PARTIEL'].includes(b?.statut ?? '')
   const canForce = role === 'ADMIN' || role === 'MANAGER'
   const canCancel = stock && b.statut !== 'ANNULE' && ['ADMIN', 'MANAGER', 'FINANCE'].includes(role)
-  const pdf = (prices: boolean) => openDocument(`/api/bl/${id}/${stock ? 'pdf-stock' : 'pdf'}?avec_prix=${prices ? 1 : 0}`)
+  const pdf = (prices: boolean) => previewPdf(`/api/bl/${id}/${stock ? 'pdf-stock' : 'pdf'}?avec_prix=${prices ? 1 : 0}`, { title: `${t('nav.i.delivery')} ${b?.numero ?? ''}` })
 
   const deliver = async (force: boolean, lignes?: LigneLivree[]) => {
     setCreditBlocked(false)
@@ -104,7 +106,7 @@ export function BLDetailPage() {
               <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-right`}>{t('delivery.qty')}</th><th className={`${th} text-right`}>{t('delivery.unitPrice')}</th><th className={`${th} text-right`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (
-                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
+                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -115,7 +117,7 @@ export function BLDetailPage() {
           </>
         ) : (
           <>
-            <p className="font-medium">{b.produit_nom} <span className="num text-muted">× {b.quantite}</span></p>
+            <p className="font-medium">{b.produit_nom} <span className="num text-muted">× <DeliveredQty planned={b.quantite} delivered={delivered ? b.quantite_livree : null} /></span></p>
             {!['LIVRE', 'LIVRE_PARTIEL', 'ANNULE', 'CANCELLED'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
           </>
         )}
@@ -241,4 +243,12 @@ function LotPicker({ lignes, onSubmit, onFail }: { lignes: BLLigne[]; onSubmit: 
       <button type="button" onClick={submit} className={`${primary} mt-3`}>{t('delivery.lots.confirm')}</button>
     </section>
   )
+}
+
+/** After delivery, show what actually left (and what was planned when it differs). */
+function DeliveredQty({ planned, delivered }: { planned?: number | null; delivered?: number | null }) {
+  const { t } = useT()
+  if (delivered == null) return <>{planned ?? '—'}</>
+  if (planned == null || Number(delivered) === Number(planned)) return <>{delivered}</>
+  return <>{delivered} <span className="text-xs text-muted">{t('delivery.plannedQty', { qty: planned ?? 0 })}</span></>
 }

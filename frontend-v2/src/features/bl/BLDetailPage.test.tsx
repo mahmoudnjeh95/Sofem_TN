@@ -115,7 +115,7 @@ test('PDF with prices uses the stock endpoint and an Authorization header', asyn
   URL.createObjectURL = vi.fn(() => 'blob:bl')
   mount()
   await u.click(await screen.findByRole('button', { name: 'PDF avec prix' }))
-  await waitFor(() => expect(win.location.href).toBe('blob:bl'))
+  await waitFor(() => expect(open).toHaveBeenCalledWith('blob:bl', '_blank', 'noopener'))
   expect(calls.find((c) => c.path === '/api/bl/10/pdf-stock')!.url).toContain('avec_prix=1')
   open.mockRestore()
 })

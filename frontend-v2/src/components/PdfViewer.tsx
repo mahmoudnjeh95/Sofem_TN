@@ -1,0 +1,62 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { Download, Printer, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n'
+import { subscribePdf, type PdfDoc } from '../lib/pdfViewer'
+
+/** One viewer for the whole app: every "PDF" / "Aperçu" button shows the document here first,
+ *  so it can be checked before printing or downloading. Mounted once, in App. */
+export function PdfViewerHost() {
+  const { t } = useT()
+  const [doc, setDoc] = useState<PdfDoc | null>(null)
+  const [url, setUrl] = useState<string | null>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+
+  useEffect(() => subscribePdf((d) => setDoc(d)), [])
+  useEffect(() => {
+    if (!doc) return
+    const u = URL.createObjectURL(doc.blob)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [doc])
+
+  const close = () => { setDoc(null); setUrl(null) }
+  const print = () => {
+    const w = frame.current?.contentWindow
+    try {
+      w?.focus()
+      w?.print()
+    } catch {
+      if (url) window.open(url, '_blank', 'noopener')
+    }
+  }
+
+  return (
+    <Dialog.Root open={!!doc} onOpenChange={(o) => { if (!o) close() }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/60" />
+        <Dialog.Content aria-describedby={undefined} className="fixed inset-2 z-[70] flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl sm:inset-6">
+          <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+            <Dialog.Title className="mr-auto text-lg font-semibold">
+              {doc?.title ?? t('pdf.title')}
+              {doc?.draft && <span className="ml-3 rounded bg-warning-bg px-2 py-0.5 align-middle text-sm font-medium text-warning">{t('pdf.draftBadge')}</span>}
+            </Dialog.Title>
+            <button type="button" onClick={print} disabled={!url} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">
+              <Printer size={16} aria-hidden />{t('pdf.print')}
+            </button>
+            {url && (
+              <a href={url} download={doc?.filename ?? 'document.pdf'} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent">
+                <Download size={16} aria-hidden />{t('pdf.download')}
+              </a>
+            )}
+            <Dialog.Close aria-label={t('drawer.close')} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-fg"><X size={18} /></Dialog.Close>
+          </header>
+          {doc?.draft && <p className="border-b border-line bg-warning-bg px-4 py-2 text-sm text-warning">{t('pdf.draftHint')}</p>}
+          <div className="min-h-0 flex-1 bg-surface-2">
+            {url && <iframe ref={frame} title={doc?.title ?? t('pdf.title')} src={url} className="h-full w-full border-0" />}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

@@ -14,10 +14,10 @@ test('a pending receipt shows its lines prefilled: quantity = ordered, price = a
   mockApi({ 'GET /api/achats/br': BR_LIST })
   mount()
   expect(await screen.findByRole('heading', { name: /BR-0030/ })).toBeInTheDocument()
-  expect(within(row(1)).getByLabelText('Quantité reçue')).toHaveValue(20)
-  expect(within(row(1)).getByLabelText('Prix unitaire')).toHaveValue(96)
+  expect(within(row(1)).getByLabelText('Quantité reçue')).toHaveValue('20')
+  expect(within(row(1)).getByLabelText('Prix unitaire')).toHaveValue('96')
   expect(within(row(1)).getByLabelText('Prix unitaire').closest('td')).toHaveAttribute('data-auto', 'true')
-  expect(within(row(2)).getByLabelText('Prix unitaire')).toHaveValue(null)
+  expect(within(row(2)).getByLabelText('Prix unitaire')).toHaveValue('')
 })
 test('confirming sends per-line quantities, prices, lots and expiries', async () => {
   const u = userEvent.setup()

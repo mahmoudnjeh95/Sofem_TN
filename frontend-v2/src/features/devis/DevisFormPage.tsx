@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
@@ -11,7 +13,8 @@ import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
-import { useCreateDevis, type DevisPayload } from './devisApi'
+import { previewPdf } from '../../lib/pdfViewer'
+import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
 
 const PROSPECT = 'prospect'
@@ -34,10 +37,29 @@ export function DevisFormPage() {
   const produits = produitsQ.data ?? []
   const rates = useRates()
   const create = useCreateDevis()
+  const editId = Number(useParams().id) || null
+  const existing = useDevis(editId ?? NaN)
+  const update = useUpdateDevis(editId ?? 0)
+  const qc = useQueryClient()
   const [head, setHead] = useState(initialHead)
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [previewing, setPreviewing] = useState(false)
   const h = head.values
+
+  // Edit mode: load the draft once into the form (header + lines, all treated as typed by the user).
+  const loaded = useRef(false)
+  useEffect(() => {
+    const d = existing.data
+    if (!editId || !d || loaded.current) return
+    loaded.current = true
+    const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
+    setHead(typed<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
+    setLines((d.lignes ?? []).length > 0
+      ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht) }))
+      : [newLine()])
+  }, [editId, existing.data])
 
   // Price each catalogue line with the pricing engine (customer / volume conditions), like delivery notes do.
   // Never touches a price the user typed; on any failure the catalogue price simply stays.
@@ -89,26 +111,75 @@ export function DevisFormPage() {
     { id: 'total', header: t('quotes.lineTotal'), kind: 'readonly', align: 'right', width: 'w-40', value: (l) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), render: (l) => fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)) },
   ]
 
-  async function save() {
-    setError('')
-    if (validLines.length === 0) return setError(t('quotes.needLine'))
-    const body: DevisPayload = {
+  // Lines typed by hand (no catalogue article) can be quoted, but cannot be delivered from stock,
+  // produced or invoiced from a delivery: say so now, not when the order is stuck.
+  const freeText = validLines.filter((l) => l.produit_id == null)
+
+  async function createClient(nom: string) {
+    setInfo('')
+    try {
+      const r = await api<{ id: number }>('/api/clients', { method: 'POST', body: { nom: nom.trim() } })
+      await qc.invalidateQueries({ queryKey: ['clients'] })
+      setH('client_nom', '')
+      setH('client_id', r.id)
+      setInfo(t('quotes.clientCreated', { nom: nom.trim() }))
+    } catch {
+      // No right to create customers (or the server refused): keep it as a prospect name.
+      // The customer record is created when the accepted quote is converted into an order.
+      setH('client_id', null)
+      setH('client_nom', nom)
+      setInfo(t('quotes.prospectKept'))
+    }
+  }
+
+  function buildBody(): DevisPayload | null {
+    if (validLines.length === 0) { setError(t('quotes.needLine')); return null }
+    const bad = validLines.findIndex((l) => !(Number(l.quantite) > 0) || Number(l.prix_unitaire_ht ?? 0) < 0)
+    if (bad >= 0) { setError(t('quotes.badLine', { n: bad + 1 })); return null }
+    return {
       client_id: h.client_id, client_nom: h.client_id ? null : h.client_nom.trim() || null,
       date_devis: h.date_devis || isoToday(), date_validite: h.date_validite || addDays(h.date_devis || isoToday(), 30), notes: h.notes,
       lignes: validLines.map((l) => ({ produit_id: l.produit_id, designation: l.designation.trim(), quantite: l.quantite ?? 0, prix_unitaire_ht: l.prix_unitaire_ht ?? 0 })),
     }
+  }
+
+  async function save() {
+    setError('')
+    const body = buildBody()
+    if (!body) return
     try {
-      const res = await create.mutateAsync(body)
-      navigate(`/sales/quotes/${res.id}`)
+      if (editId) {
+        await update.mutateAsync(body)
+        navigate(`/sales/quotes/${editId}`, { state: { flash: t('quotes.saved') } })
+      } else {
+        const res = await create.mutateAsync(body)
+        navigate(`/sales/quotes/${res.id}`, { state: { flash: t('quotes.created', { numero: res.numero }) } })
+      }
     } catch (e) {
       setError((e as Error).message)
     }
   }
 
+  async function preview() {
+    setError('')
+    const body = buildBody()
+    if (!body) return
+    setPreviewing(true)
+    try {
+      await previewPdf('/api/devis/preview/pdf', { body, title: t('quotes.previewTitle'), draft: true })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
+  const busy = create.isPending || update.isPending
+
   const none = t('quotes.customerCard.none')
   return (
     <div>
-      <PageHeader title={t('quotes.new')} />
+      <PageHeader title={editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
       <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -117,9 +188,10 @@ export function DevisFormPage() {
                 id="q-client" options={clientOptions} loading={clientsQ.isLoading} placeholder={t('quotes.customerPlaceholder')} clearable
                 value={h.client_id ?? (h.client_nom ? PROSPECT : null)}
                 onChange={(v) => { setH('client_id', typeof v === 'number' ? v : null); if (v !== PROSPECT) setH('client_nom', '') }}
-                onCreate={(qy) => { setH('client_id', null); setH('client_nom', qy) }}
+                onCreate={(qy) => { void createClient(qy) }}
               />
             </Field>
+            {info && <p role="status" className="text-sm text-success sm:col-span-2">{info}</p>}
             {client && (
               <section role="region" aria-label={t('quotes.customerInfo')} className="rounded-md bg-surface-2 px-4 py-3 text-sm sm:col-span-2">
                 <p className="mb-1">{[client.adresse, client.ville].filter(Boolean).join(', ') || none}</p>
@@ -150,6 +222,11 @@ export function DevisFormPage() {
             onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
           />
           <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')}</p>
+          {freeText.length > 0 && (
+            <p role="status" data-testid="free-text-warning" className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
+              {t('quotes.freeTextWarn', { lines: freeText.map((l) => `« ${l.designation.trim()} »`).join(', ') })}
+            </p>
+          )}
         </section>
 
         <section className="rounded-xl border border-line bg-surface p-5">
@@ -167,7 +244,11 @@ export function DevisFormPage() {
           <div className="flex gap-2"><dt className="text-muted">{t('quotes.stamp')}</dt><dd data-testid="total-timbre" className="num">{fmt(totals.timbre)}</dd></div>
           <div className="flex gap-2 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
         </dl>
-        <button type="button" onClick={save} disabled={create.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('quotes.saveDraft')}</button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : '/sales/quotes')} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('common.cancel')}</button>
+          <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
+          <button type="button" onClick={save} disabled={busy} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{busy ? t('common.saving') : t('quotes.saveDraft')}</button>
+        </div>
       </div>
     </div>
   )

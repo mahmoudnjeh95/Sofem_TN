@@ -30,7 +30,7 @@ test('a new type posts the name, description and suggested order; the name is re
   renderWithProviders(<OperationTypesPage />)
   await screen.findByText('Usinage')
   await u.click(screen.getByRole('button', { name: 'Nouvelle opération' }))
-  expect(dlg().getByLabelText('Ordre')).toHaveValue(4)
+  expect(dlg().getByLabelText('Ordre')).toHaveValue('4')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   expect(await dlg().findByText('Le nom est requis.')).toBeInTheDocument()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)

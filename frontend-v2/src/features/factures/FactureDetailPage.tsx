@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { AvoirDrawer } from './AvoirDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
@@ -52,7 +53,7 @@ export function FactureDetailPage() {
           <>
             {draft && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) setMsg(t('invoices.issued')) }}>{t('invoices.issue')}</button>}
             {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
-            <button type="button" className={btn} onClick={() => run(() => openDocument(`/api/factures/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
+            <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf`, { title: `${t('nav.i.invoices')} ${f.numero}` }))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
           </>
         }
       />

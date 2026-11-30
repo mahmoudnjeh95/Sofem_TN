@@ -5,9 +5,11 @@ import { useT } from '../i18n'
 import { allItems, itemForPath, visibleGroups, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
 
-export function Sidebar({ role }: { role: string }) {
+/** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
+export function Sidebar({ role, mobile = false }: { role: string; mobile?: boolean }) {
   const { t } = useT()
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sofem-sidebar-collapsed') === '1')
+  const [collapsedPref, setCollapsed] = useState(() => localStorage.getItem('sofem-sidebar-collapsed') === '1')
+  const collapsed = mobile ? false : collapsedPref
   const { favs, toggle: toggleFav } = useFavorites()
   const { pathname } = useLocation()
   const groups = visibleGroups(role)
@@ -25,7 +27,7 @@ export function Sidebar({ role }: { role: string }) {
   const favItems = favs.map((id) => allItems().find((i) => i.id === id)).filter((i): i is NavItem => !!i && visible.has(i.id))
 
   const toggleCollapsed = () => {
-    const next = !collapsed
+    const next = !collapsedPref
     localStorage.setItem('sofem-sidebar-collapsed', next ? '1' : '0')
     setCollapsed(next)
   }

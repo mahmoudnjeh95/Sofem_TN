@@ -85,7 +85,7 @@ export function OperationTypesPage() {
             <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
               <Field label={t('opt.name')} htmlFor="opt-nom" className="sm:col-span-2"><input id="opt-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} autoFocus />{nameErr && <p className="mt-1 text-sm text-danger">{nameErr}</p>}</Field>
               <Field label={t('opt.description')} htmlFor="opt-description" className="sm:col-span-2"><textarea id="opt-description" rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('opt.order')} htmlFor="opt-ordre"><input id="opt-ordre" type="number" step={1} value={f.ordre} onChange={(e) => set('ordre', e.target.value)} className={inputCls} />{orderErr && <p className="mt-1 text-sm text-danger">{orderErr}</p>}</Field>
+              <Field label={t('opt.order')} htmlFor="opt-ordre"><input id="opt-ordre" inputMode="numeric" step={1} value={f.ordre} onChange={(e) => set('ordre', e.target.value)} className={inputCls} />{orderErr && <p className="mt-1 text-sm text-danger">{orderErr}</p>}</Field>
               {cur && <Field label={t('opt.status')} htmlFor="opt-actif"><SmartSelect id="opt-actif" options={statusOptions} value={f.actif} onChange={(v) => set('actif', v === 'INACTIF' ? 'INACTIF' : 'ACTIF')} /></Field>}
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             </form>

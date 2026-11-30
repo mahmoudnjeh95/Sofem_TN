@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Eye } from 'lucide-react'
 import { api } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
@@ -70,6 +72,27 @@ export function FactureFormPage() {
       navigate(`/sales/invoices/${r.id}`)
     } catch (e) {
       setError((e as Error).message)
+    }
+  }
+
+  const [previewing, setPreviewing] = useState(false)
+  async function preview() {
+    setError('')
+    setPreviewing(true)
+    try {
+      if (source === 'of') {
+        if (ofId == null) return setError(t('invoices.needOf'))
+        await previewPdf(`/api/facture/${ofId}`, { title: t('invoices.previewTitle'), draft: true })
+      } else {
+        if (clientId == null) return setError(t('invoices.needCustomer'))
+        if (selected.length === 0) return setError(t('invoices.needBl'))
+        if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
+        await previewPdf('/api/factures/preview-bls/pdf', { body: { bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }, title: t('invoices.previewTitle'), draft: true })
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPreviewing(false)
     }
   }
 
@@ -157,7 +180,8 @@ export function FactureFormPage() {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end border-t border-line bg-surface px-6 py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex justify-end gap-3 border-t border-line bg-surface px-6 py-3">
+        <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
         <button type="button" onClick={save} disabled={create.isPending || createOF.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('invoices.create')}</button>
       </div>
     </div>

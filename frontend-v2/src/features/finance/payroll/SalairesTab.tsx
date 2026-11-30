@@ -8,7 +8,8 @@ import { LineGrid, type GridCol } from '../../../components/line-grid/LineGrid'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api, openDocument } from '../../../lib/api'
+import { api } from '../../../lib/api'
+import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
@@ -83,7 +84,7 @@ export function SalairesTab() {
     await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
   })
   const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
-  const pdf = (s: Salaire) => openDocument(`/api/paie/salaires/${s.id}/fiche`).catch((x) => setErr((x as Error).message))
+  const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche`, { title: t('pdf.payslip') }).catch((x) => setErr((x as Error).message))
   const open = (a: Act) => { setErr(''); setNote(''); setAct(a) }
 
   const actions = (s: Salaire) => (

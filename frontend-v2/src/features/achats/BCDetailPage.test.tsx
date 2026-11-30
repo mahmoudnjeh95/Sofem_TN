@@ -61,7 +61,7 @@ test('PDF is fetched with the Authorization header', async () => {
   URL.createObjectURL = vi.fn(() => 'blob:bc')
   mount()
   await u.click(await screen.findByRole('button', { name: 'Télécharger le PDF' }))
-  await waitFor(() => expect(win.location.href).toBe('blob:bc'))
+  await waitFor(() => expect(open).toHaveBeenCalledWith('blob:bc', '_blank', 'noopener'))
   expect(calls.find((c) => c.path === '/api/achats/bc/14/pdf')!.url).not.toMatch(/token=/)
   open.mockRestore()
 })

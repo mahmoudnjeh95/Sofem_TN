@@ -41,8 +41,8 @@ test('collecting spreads the amount over the oldest invoices automatically', asy
   await u.click(dlg().getByRole('button', { name: 'Encaisser' }))
   await u.type(dlg().getByLabelText('Montant reçu'), '350')
   const rows = dlg().getAllByRole('row')
-  expect(within(rows[1]).getByLabelText('Affecté')).toHaveValue(300)
-  expect(within(rows[2]).getByLabelText('Affecté')).toHaveValue(50)
+  expect(within(rows[1]).getByLabelText('Affecté')).toHaveValue('300')
+  expect(within(rows[2]).getByLabelText('Affecté')).toHaveValue('50')
 })
 test('an amount above every balance shows the advance', async () => {
   mockApi(base)

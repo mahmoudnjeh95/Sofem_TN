@@ -44,7 +44,7 @@ export function TransferForm({ comptes, onDone }: { comptes: Compte[]; onDone: (
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('acct.tr.from')} htmlFor="acct-tr-src"><SmartSelect id="acct-tr-src" options={opts} value={f.src} onChange={(v) => set('src', v === null ? null : Number(v))} /></Field>
         <Field label={t('acct.tr.to')} htmlFor="acct-tr-dst"><SmartSelect id="acct-tr-dst" options={opts} value={f.dst} onChange={(v) => set('dst', v === null ? null : Number(v))} /></Field>
-        <Field label={t('acct.mv.amount')} htmlFor="acct-tr-montant"><input id="acct-tr-montant" type="number" min="0" step="0.001" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={`${inputCls} num`} /></Field>
+        <Field label={t('acct.mv.amount')} htmlFor="acct-tr-montant"><input id="acct-tr-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={`${inputCls} num`} /></Field>
         <Field label={t('acct.tr.date')} htmlFor="acct-tr-date"><input id="acct-tr-date" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} className={inputCls} /></Field>
         <Field label={t('acct.tr.reference')} htmlFor="acct-tr-ref"><input id="acct-tr-ref" value={f.reference} onChange={(e) => set('reference', e.target.value)} placeholder={t('acct.tr.refHint')} className={inputCls} /></Field>
         <Field label={t('acct.tr.libelle')} htmlFor="acct-tr-libelle"><input id="acct-tr-libelle" value={f.libelle} onChange={(e) => set('libelle', e.target.value)} className={inputCls} /></Field>

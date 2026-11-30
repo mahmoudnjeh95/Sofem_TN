@@ -108,8 +108,8 @@ test('the form shows what is still creditable per line and in total', async () =
   await openCredit()
   expect(dlg().getByText(/Montant maximal créditable/)).toHaveTextContent(/300/)
   const rows = dlg().getAllByRole('row')
-  expect(within(rows[1]).getByLabelText('À créditer')).toHaveValue(0)
-  expect(within(rows[1]).getByLabelText('Prix crédité HT')).toHaveValue(125)
+  expect(within(rows[1]).getByLabelText('À créditer')).toHaveValue('0')
+  expect(within(rows[1]).getByLabelText('Prix crédité HT')).toHaveValue('125')
 })
 test('posts the exact body: only lines with a quantity, price only if edited', async () => {
   const { u, calls } = await openCredit({ 'POST /api/avoirs': { id: 5, numero: 'AV-0005' } })

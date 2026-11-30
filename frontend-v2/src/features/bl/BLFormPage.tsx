@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
+import { previewPdf } from '../../lib/pdfViewer'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
@@ -70,6 +72,29 @@ export function BLFormPage() {
 
   const valid = lines.filter((l) => l.values.produit_id != null && (l.values.quantite ?? 0) > 0)
   const estimate = valid.reduce((s, l) => s + lineHt(l.values), 0)
+
+  const [previewing, setPreviewing] = useState(false)
+  async function preview() {
+    setError('')
+    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (valid.length === 0) return setError(t('delivery.needLine'))
+    const body: BLStockPayload = {
+      client_id: h.client_id, commande_id: h.commande_id, date_livraison: h.date_livraison || isoToday(),
+      destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null,
+      lignes: lignesOf(),
+    }
+    setPreviewing(true)
+    try { await previewPdf('/api/bl/stock/preview/pdf?avec_prix=1', { body, title: t('delivery.previewTitle'), draft: true }) }
+    catch (e) { setError((e as Error).message) }
+    finally { setPreviewing(false) }
+  }
+
+  function lignesOf() {
+    return valid.map(({ values: l, touched }) => ({
+      produit_id: l.produit_id as number, designation: l.designation.trim(), quantite: l.quantite as number, remise_pct: l.remise_pct ?? 0,
+      ...(touched.has('prix_unitaire_ht') && l.prix_unitaire_ht != null ? { prix_unitaire_ht: l.prix_unitaire_ht } : {}),
+    }))
+  }
 
   async function save() {
     setError('')
@@ -152,7 +177,10 @@ export function BLFormPage() {
 
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-6 py-3">
         <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
-        <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
+          <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
+        </div>
       </div>
     </div>
   )

@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError, openDocument } from '../../lib/api'
+import { ApiError } from '../../lib/api'
+import { previewPdf } from '../../lib/pdfViewer'
 import { money } from '../../lib/format'
 import { useBLFromCommande } from '../bl/blApi'
 import { useCommande, useCommandeStatut, useDeleteCommande, useLaunchProduction } from './commandesApi'
@@ -64,7 +65,7 @@ export function CommandeDetailPage() {
           <>
             {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
-            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => openDocument(`/api/commandes-client/${id}/pdf`))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('nav.i.orders')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
           </>
         }
       />

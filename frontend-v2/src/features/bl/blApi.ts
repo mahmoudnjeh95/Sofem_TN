@@ -6,8 +6,10 @@ export type BL = {
   commande_numero?: string | null; of_numero?: string | null; produit_nom?: string | null; quantite?: number | null
   date_livraison?: string | null; destinataire?: string | null; adresse?: string | null; montant_ht?: number | null
   montant_ttc?: number | null; facture_numero?: string | null; marge?: number | null
+  /** OF delivery notes: quantity actually delivered (set when delivered). */
+  quantite_livree?: number | null
 }
-export type BLLigne = { id: number; produit_id?: number | null; remise_pct?: number | null; unite?: string | null; designation: string; quantite: number; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
+export type BLLigne = { id: number; produit_id?: number | null; remise_pct?: number | null; unite?: string | null; designation: string; quantite: number; quantite_livree?: number | null; prix_unitaire_ht?: number | null; montant_ht?: number | null; lots?: { lot_numero?: string | null; quantite: number }[] }
 export type BLDetail = BL & { lignes: BLLigne[] }
 
 /** Body of POST /api/bl/stock. `prix_unitaire_ht` is only sent when the user typed it (otherwise the server prices the line). */

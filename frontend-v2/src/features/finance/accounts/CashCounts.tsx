@@ -69,13 +69,13 @@ export function CashCounts({ compte }: { compte: Compte }) {
           {BILLETS.map((d) => (
             <label key={d} className="flex flex-col items-center gap-1 text-xs text-muted">
               {t('acct.cc.unit', { v: d })}
-              <input type="number" min="0" step="1" value={billets[d] ?? ''} onChange={(e) => onBillet(d, e.target.value)} className={`${inputCls} num w-20 px-2 py-1 text-center`} />
+              <input inputMode="numeric" value={billets[d] ?? ''} onChange={(e) => onBillet(d, e.target.value)} className={`${inputCls} num w-20 px-2 py-1 text-center`} />
             </label>
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('acct.cc.total')} htmlFor="acct-cc-total">
-            <input id="acct-cc-total" type="number" step="0.001" value={total} onChange={(e) => setTotal(e.target.value)} className={`${inputCls} num`} />
+            <input id="acct-cc-total" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} className={`${inputCls} num`} />
           </Field>
           <Field label={t('acct.cc.justification')} htmlFor="acct-cc-just">
             <input id="acct-cc-just" value={just} onChange={(e) => setJust(e.target.value)} className={inputCls} />

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { parseDecimal } from '../../lib/decimal'
 import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
 import { SmartSelect } from '../../components/smart-select'
@@ -37,6 +38,8 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
     onError('')
     if (!f.nom.trim()) return setNameErr(t('customers.nameRequired'))
     setNameErr('')
+    const limit = parseDecimal(f.plafond_credit)
+    if (limit !== undefined && !(limit >= 0)) return onError(t('customers.creditLimitInvalid'))
     onBusy(true)
     try {
       await save.mutateAsync({ id: client?.id, form: f })
