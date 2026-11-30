@@ -4,6 +4,7 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useT } from '../i18n'
 import { entryForPath, findNav, itemForPath, visibleGroups, type NavEntry, type NavGroup, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
+import { useNavBadges } from './useNavBadges'
 
 /** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
 export function Sidebar({ role, mobile = false }: { role: string; mobile?: boolean }) {
@@ -11,6 +12,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
   const [collapsedPref, setCollapsed] = useState(() => localStorage.getItem('sofem-sidebar-collapsed') === '1')
   const collapsed = mobile ? false : collapsedPref
   const { favs, toggle: toggleFav } = useFavorites()
+  const badgeOf = useNavBadges()
   const { pathname } = useLocation()
   const groups = visibleGroups(role)
   const foldable = groups.filter((g) => g.labelKey !== null).map((g) => g.id)
@@ -43,19 +45,29 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
   const row = (i: NavItem | NavEntry) => {
     const pinned = favs.includes(i.id)
     const active = activeIds.has(i.id)
+    const n = badgeOf(i)
     return (
       <li key={i.id} className="group relative">
         <Link
           to={i.path}
           aria-current={active ? 'page' : undefined}
+          aria-label={n > 0 ? `${t(i.labelKey)} (${t('nav.pending', { n })})` : undefined}
           title={collapsed ? t(i.labelKey) : undefined}
           className={`flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
             active ? 'bg-accent-bg font-semibold text-accent' : 'text-fg hover:bg-surface-3'
           }`}
         >
-          <i.icon size={18} aria-hidden className="shrink-0" />
+          <span className="relative shrink-0">
+            <i.icon size={18} aria-hidden />
+            {collapsed && n > 0 && <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full bg-accent" />}
+          </span>
           {!collapsed && <span className="truncate">{t(i.labelKey)}</span>}
           {collapsed && <span className="sr-only">{t(i.labelKey)}</span>}
+          {!collapsed && n > 0 && (
+            <span aria-hidden data-testid={`badge-${i.id}`} className={`ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-on-accent ${pinned ? 'mr-6' : 'group-hover:mr-6'}`}>
+              {n > 99 ? '99+' : n}
+            </span>
+          )}
         </Link>
         {!collapsed && (
           <button

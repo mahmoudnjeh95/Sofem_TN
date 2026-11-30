@@ -2,17 +2,23 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { setLang } from '../i18n'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createQueryClient } from '../lib/queryClient'
+import { mockApi } from '../test/mockApi'
 import { WorkspaceTabs } from './WorkspaceTabs'
 
 function Where() { return <p data-testid="where">{useLocation().pathname}</p> }
 const mount = (path: string, role = 'admin') =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <WorkspaceTabs role={role} />
-      <Routes><Route path="*" element={<Where />} /></Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={createQueryClient({ retry: false })}>
+      <MemoryRouter initialEntries={[path]}>
+        <WorkspaceTabs role={role} />
+        <Routes><Route path="*" element={<Where />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
-beforeEach(() => setLang('fr'))
+let pending = 0
+beforeEach(() => { setLang('fr'); pending = 0; mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }) }) })
 
 test('a workspace page shows its sibling tabs with short labels, the current one marked', () => {
   mount('/sales/collections')
@@ -39,4 +45,9 @@ test('no tabs on a detail route under a tab', () => {
 test('admin-only tabs are hidden from other roles', () => {
   mount('/admin/settings', 'manager')
   expect(screen.queryByTestId('workspace-tabs')).toBeNull()
+})
+test('the Approbations tab shows the pending count', async () => {
+  pending = 2
+  mount('/my-space')
+  expect(await screen.findByRole('link', { name: 'Approbations (2 en attente)' })).toHaveAttribute('href', '/approvals')
 })

@@ -1,10 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { createQueryClient } from '../lib/queryClient'
+import { mockApi } from '../test/mockApi'
 import { Sidebar } from './Sidebar'
 
-const mount = (role = 'admin', path = '/sales/quotes') => render(<MemoryRouter initialEntries={[path]}><Sidebar role={role} /></MemoryRouter>)
-beforeEach(() => localStorage.clear())
+const Q = ({ children }: { children: ReactNode }) => <QueryClientProvider client={createQueryClient({ retry: false })}>{children}</QueryClientProvider>
+const mount = (role = 'admin', path = '/sales/quotes') => render(<Q><MemoryRouter initialEntries={[path]}><Sidebar role={role} /></MemoryRouter></Q>)
+let pending = 0
+beforeEach(() => { localStorage.clear(); pending = 0; mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }) }) })
 
 test('renders workflow groups with items', () => {
   mount()
@@ -88,7 +94,7 @@ test('a saved fold choice wins over the default', () => {
 test('navigating to another group opens it and folds the previous one', async () => {
   const u = userEvent.setup()
   function Go() { const nav = useNavigate(); return <button onClick={() => nav('/production/machines')}>go</button> }
-  render(<MemoryRouter initialEntries={['/sales/quotes']}><Sidebar role="admin" /><Go /></MemoryRouter>)
+  render(<Q><MemoryRouter initialEntries={['/sales/quotes']}><Sidebar role="admin" /><Go /></MemoryRouter></Q>)
   expect(screen.queryByRole('link', { name: 'Ressources' })).toBeNull()
   await u.click(screen.getByText('go'))
   expect(screen.getByRole('link', { name: 'Ressources' })).toHaveAttribute('aria-current', 'page')
@@ -99,4 +105,18 @@ test('a nested route (quote detail) keeps its own group open', () => {
   mount('admin', '/sales/quotes/3')
   expect(screen.getByRole('button', { name: 'Ventes' })).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('link', { name: 'Devis' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('pending approvals show as a count on Ma journée', async () => {
+  pending = 3
+  mount('admin', '/sales/quotes')
+  expect(await screen.findByTestId('badge-myDay')).toHaveTextContent('3')
+  expect(screen.getByRole('link', { name: 'Ma journée (3 en attente)' })).toBeInTheDocument()
+})
+test('no badge when nothing is pending, nor when the count fails', async () => {
+  mockApi({})
+  mount('admin', '/sales/quotes')
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.queryByTestId('badge-myDay')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Ma journée' })).toBeInTheDocument()
 })

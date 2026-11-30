@@ -3027,6 +3027,7 @@
   "nav.openMenu": "Open menu",
   "nav.closeMenu": "Close menu",
   "nav.home": "Home",
+  "nav.pending": "{{n}} pending",
   "nav.w.myDay": "My day",
   "nav.w.insights": "Insights",
   "nav.w.invoicing": "Invoices & credit notes",

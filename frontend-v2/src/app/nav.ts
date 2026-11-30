@@ -5,9 +5,10 @@ import {
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
   ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, type LucideIcon,
 } from 'lucide-react'
+import type { BadgeKind } from './useNavBadges'
 
 /** A routed page. `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
-export type NavItem = { id: string; labelKey: string; icon: LucideIcon; path: string; roles?: string[]; tabLabelKey?: string }
+export type NavItem = { id: string; labelKey: string; icon: LucideIcon; path: string; roles?: string[]; tabLabelKey?: string; badge?: BadgeKind }
 /**
  * One sidebar row. A workspace (`tabs` set) gathers sibling pages behind a single row: it opens its first tab, and
  * each tab keeps its own URL so bookmarks, the back button and Ctrl+K still reach it directly.
@@ -29,7 +30,7 @@ const group = (id: string, items: NavEntry[], labelled = true): NavGroup => ({ i
 export const NAV: NavGroup[] = [
   group('home', [
     item('dashboard', LayoutDashboard, '/'),
-    workspace('myDay', Sun, [item('mySpace', UserRound, '/my-space'), item('approvals', CheckCheck, '/approvals'), item('calendar', Calendar, '/calendar')]),
+    workspace('myDay', Sun, [item('mySpace', UserRound, '/my-space'), { ...item('approvals', CheckCheck, '/approvals'), badge: 'approvals' }, item('calendar', Calendar, '/calendar')]),
     workspace('insights', Gauge, [item('monitor', Radar, '/monitor'), item('analytics', LineChart, '/analytics'), item('reports', FileBarChart, '/reports')]),
   ], false),
   group('sales', [
