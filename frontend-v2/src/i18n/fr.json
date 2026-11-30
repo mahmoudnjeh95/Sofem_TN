@@ -359,7 +359,7 @@
   "invoices.pdf": "Télécharger le PDF",
   "invoices.notFound": "Facture introuvable",
   "invoices.backToList": "Retour aux factures",
-  "invoices.payHint": "Les règlements s’enregistrent depuis les créances clients.",
+  "invoices.payHint": "Un règlement qui couvre plusieurs factures du client s'enregistre depuis Créances clients.",
   "invoices.kpi.billed": "Facturé",
   "invoices.kpi.collected": "Encaissé",
   "invoices.kpi.due": "Reste à encaisser",
@@ -3090,5 +3090,18 @@
   "enum.EMAIL": "E-mail",
   "enum.TELEPHONE": "Téléphone",
   "enum.COURRIER": "Courrier",
-  "delivery.serviceLine": "Prestation (sans article de stock) : facturée avec ce BL, aucune sortie de stock."
+  "delivery.serviceLine": "Prestation (sans article de stock) : facturée avec ce BL, aucune sortie de stock.",
+  "doc.quote": "Devis",
+  "doc.order": "Commande",
+  "doc.delivery": "Bon de livraison",
+  "doc.invoice": "Facture",
+  "doc.po": "Bon de commande",
+  "doc.receipt": "Réception",
+  "doc.pinvoice": "Facture fournisseur",
+  "doc.rfq": "Demande de prix",
+  "delivery.createInvoice": "Créer la facture",
+  "delivery.validateAsk": "Valider la livraison du {{numero}} ?",
+  "delivery.validateWarn": "Les quantités sortent du stock maintenant (lots les plus anciens d'abord). Pour choisir les quantités ou les lots, utilisez « Choisir les quantités et les lots ».",
+  "delivery.validateConfirm": "Oui, valider la livraison",
+  "usr.err.operatorRequired": "Un compte Opérateur doit être relié à sa fiche opérateur : choisissez-la (ou créez-la d'abord dans Production › Opérateurs)."
 }

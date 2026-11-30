@@ -47,7 +47,8 @@ test('an issued invoice has no issue button, shows payment progress and explains
   expect(screen.queryByRole('button', { name: 'Émettre la facture' })).toBeNull()
   expect(screen.getByText('Partiellement payée')).toBeInTheDocument()
   expect(screen.getByTestId('remaining').textContent).toMatch(/201[,.]475/)
-  expect(screen.getByText('Les règlements s’enregistrent depuis les créances clients.')).toBeInTheDocument()
+  expect(screen.getByText(/couvre plusieurs factures/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Enregistrer un paiement' })).toBeInTheDocument()
 })
 test('deleting a draft needs confirmation and returns to the list', async () => {
   const u = userEvent.setup()

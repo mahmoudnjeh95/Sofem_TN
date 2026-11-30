@@ -8,7 +8,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { SmartSelect } from '../../components/smart-select'
 import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
-import { money, fmtDate, fmtCode } from '../../lib/format'
+import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
@@ -93,7 +93,7 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
   const { t } = useT()
   const record = useRecordPayment()
   const [methode, setMethode] = useState('VIREMENT')
-  const [montant, setMontant] = useState(initialAmount ? String(initialAmount) : '')
+  const [montant, setMontant] = useState(initialAmount ? fmtNum(initialAmount).replace(/[\s\u202f\u00a0]/g, '') : '')
   const [date, setDate] = useState(isoToday())
   const [banque, setBanque] = useState('')
   const [reference, setReference] = useState('')

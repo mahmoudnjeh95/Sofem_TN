@@ -161,18 +161,67 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: FARequest, exc: StarletteHTTPException):
+    status, detail, headers = exc.status_code, exc.detail, getattr(exc, "headers", None)
+    # FastAPI's HTTPBearer answers 403 "Not authenticated" when no token is sent: that is a 401.
+    if status == 403 and detail == "Not authenticated":
+        status, detail, headers = 401, "Non authentifié : connectez-vous", {"WWW-Authenticate": "Bearer"}
     return JSONResponse(
-        status_code=exc.status_code,
-        content={"ok": False, "error": exc.detail, "detail": exc.detail, "code": f"HTTP_{exc.status_code}"},
-        headers=getattr(exc, "headers", None),
+        status_code=status,
+        content={"ok": False, "error": detail, "detail": detail, "code": f"HTTP_{status}"},
+        headers=headers,
     )
+
+
+# Field-validation messages in French (pydantic writes them in English).
+_PYDANTIC_FR = {
+    "missing": "champ obligatoire",
+    "greater_than_equal": "doit être supérieur ou égal à {ge}",
+    "greater_than": "doit être supérieur à {gt}",
+    "less_than_equal": "doit être inférieur ou égal à {le}",
+    "less_than": "doit être inférieur à {lt}",
+    "finite_number": "nombre invalide",
+    "float_parsing": "nombre attendu",
+    "float_type": "nombre attendu",
+    "int_parsing": "nombre entier attendu",
+    "int_type": "nombre entier attendu",
+    "int_from_float": "nombre entier attendu",
+    "bool_parsing": "oui / non attendu",
+    "bool_type": "oui / non attendu",
+    "string_type": "texte attendu",
+    "string_too_long": "texte trop long ({max_length} caractères max)",
+    "string_too_short": "texte trop court",
+    "date_parsing": "date invalide (format AAAA-MM-JJ)",
+    "date_from_datetime_parsing": "date invalide (format AAAA-MM-JJ)",
+    "date_type": "date invalide (format AAAA-MM-JJ)",
+    "datetime_parsing": "date et heure invalides",
+    "list_type": "liste attendue",
+    "dict_type": "objet attendu",
+    "model_type": "objet attendu",
+    "literal_error": "valeur non autorisée",
+    "enum": "valeur non autorisée",
+    "json_invalid": "JSON invalide",
+}
+
+
+def _fr_validation_message(err: dict) -> str:
+    kind = err.get("type") or ""
+    if kind == "value_error":           # our own validators already speak French
+        return str(err.get("msg") or "").replace("Value error, ", "")
+    tpl = _PYDANTIC_FR.get(kind)
+    if tpl:
+        try:
+            return tpl.format(**(err.get("ctx") or {}))
+        except (KeyError, IndexError, ValueError):
+            return tpl
+    return str(err.get("msg") or "valeur invalide")
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: FARequest, exc: RequestValidationError):
     parts = []
     for err in exc.errors()[:3]:
         field = next((str(x) for x in reversed(err.get("loc") or ()) if not isinstance(x, int) and x != "body"), "")
-        msg = str(err.get("msg") or "").replace("Value error, ", "")
+        field = field.replace("_", " ")
+        msg = _fr_validation_message(err)
         parts.append(f"{field} : {msg}" if field else msg)
     readable = "Données invalides — " + " ; ".join(parts) if parts else "Données invalides"
     return JSONResponse(

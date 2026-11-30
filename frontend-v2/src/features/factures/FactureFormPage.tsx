@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Eye } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -20,7 +20,8 @@ export function FactureFormPage() {
   const { data: clients = [] } = useClients()
   const { data: settings } = useSettingsFlat()
   const all = useBLsAFacturer(null)
-  const [clientId, setClientId] = useState<number | null>(null)
+  const fromBl = Number(useSearchParams()[0].get('client')) || null   // "Créer la facture" on a delivered BL
+  const [clientId, setClientId] = useState<number | null>(fromBl)
   const mine = useBLsAFacturer(clientId)
   const [selected, setSelected] = useState<number[]>([])
   const [dateFacture, setDateFacture] = useState(isoToday())

@@ -19,11 +19,13 @@ test('shows a stock delivery note with lines, totals and links', async () => {
   expect(screen.getByTestId('total-ttc').textContent).toMatch(/301[,.]475/)
   expect(screen.getByText('CMD-0040')).toBeInTheDocument()
 })
-test('a draft is delivered with one click and the user is told stock moved', async () => {
+test('a draft is delivered after a confirmation and the user is told stock moved', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'POST /api/bl/10/valider': { ok: true } })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Valider la livraison' }))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false) // stock leaves only after the confirmation
+  await u.click(screen.getByRole('button', { name: 'Oui, valider la livraison' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Livraison validée')
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({})
 })
@@ -33,6 +35,7 @@ test('a credit-limit refusal is shown and an admin can force the delivery', asyn
   const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'POST /api/bl/10/valider': () => (++n === 1 ? fail(409, 'Plafond de crédit dépassé : 5 200 > 5 000') : { ok: true }) })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Valider la livraison' }))
+  await u.click(screen.getByRole('button', { name: 'Oui, valider la livraison' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Plafond de crédit dépassé')
   await u.click(screen.getByRole('button', { name: 'Livrer malgré le plafond de crédit' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
@@ -44,6 +47,7 @@ test('the force option is not offered to roles that cannot use it', async () => 
   mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'POST /api/bl/10/valider': () => fail(409, 'Plafond de crédit dépassé') })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Valider la livraison' }))
+  await u.click(screen.getByRole('button', { name: 'Oui, valider la livraison' }))
   await screen.findByRole('alert')
   expect(screen.queryByRole('button', { name: 'Livrer malgré le plafond de crédit' })).toBeNull()
 })
@@ -225,4 +229,10 @@ test('a legacy CANCELLED production note offers no delivery form', async () => {
   mount(11)
   await screen.findByRole('heading', { name: /BL-0011/ })
   expect(screen.queryByRole('button', { name: 'Marquer comme livré' })).toBeNull()
+})
+test('a delivered, not yet invoiced note offers "Créer la facture" for its customer', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'FINANCE')
+  mockApi({ 'GET /api/bl/10/detail': { ...BL_STOCK, statut: 'LIVRE', client_id: 5, facture_numero: null } })
+  mount()
+  expect(await screen.findByRole('link', { name: 'Créer la facture' })).toHaveAttribute('href', '/sales/invoices/new?client=5')
 })

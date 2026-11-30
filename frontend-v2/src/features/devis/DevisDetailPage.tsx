@@ -64,7 +64,7 @@ export function DevisDetailPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }}
-        title={`${t('nav.i.quotes')} ${d.numero}`}
+        title={`${t('doc.quote')} ${d.numero}`}
         subtitle={d.client_name ?? d.client_nom ?? undefined}
         actions={
           <>
@@ -86,7 +86,7 @@ export function DevisDetailPage() {
             {d.statut === 'CONVERTI' && (d.commande_id
               ? <Link to={`/sales/orders/${d.commande_id}`} className={primary}>{t('quotes.openOrderNum', { numero: d.commande_numero ?? '' })}</Link>
               : <button type="button" className={primary} onClick={doConvert}>{t('quotes.recreateOrder')}</button>)}
-            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/pdf`, { title: `${t('nav.i.quotes')} ${d.numero}` }))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/pdf`, { title: `${t('doc.quote')} ${d.numero}` }))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
           </>
         }
       />

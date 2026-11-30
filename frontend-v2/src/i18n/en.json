@@ -359,7 +359,7 @@
   "invoices.pdf": "Download PDF",
   "invoices.notFound": "Invoice not found",
   "invoices.backToList": "Back to invoices",
-  "invoices.payHint": "Payments are recorded from customer receivables.",
+  "invoices.payHint": "A payment covering several of the customer's invoices is recorded from Customer receivables.",
   "invoices.kpi.billed": "Billed",
   "invoices.kpi.collected": "Collected",
   "invoices.kpi.due": "Still to collect",
@@ -3090,5 +3090,18 @@
   "enum.EMAIL": "E-mail",
   "enum.TELEPHONE": "Phone",
   "enum.COURRIER": "Letter",
-  "delivery.serviceLine": "Service (no stock item): invoiced with this delivery note, no stock leaves."
+  "delivery.serviceLine": "Service (no stock item): invoiced with this delivery note, no stock leaves.",
+  "doc.quote": "Quote",
+  "doc.order": "Order",
+  "doc.delivery": "Delivery note",
+  "doc.invoice": "Invoice",
+  "doc.po": "Purchase order",
+  "doc.receipt": "Goods receipt",
+  "doc.pinvoice": "Supplier invoice",
+  "doc.rfq": "Request for quotation",
+  "delivery.createInvoice": "Create the invoice",
+  "delivery.validateAsk": "Validate delivery {{numero}}?",
+  "delivery.validateWarn": "The quantities leave stock now (oldest lots first). To choose quantities or lots, use \"Choose quantities and lots\".",
+  "delivery.validateConfirm": "Yes, validate the delivery",
+  "usr.err.operatorRequired": "An Operator account must be linked to its operator record: pick it (or create it first in Production › Operators)."
 }

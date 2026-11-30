@@ -59,13 +59,13 @@ export function CommandeDetailPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader back={{ to: '/sales/orders', label: t('nav.i.orders') }}
-        title={`${t('nav.i.orders')} ${c.numero}`}
+        title={`${t('doc.order')} ${c.numero}`}
         subtitle={c.client_name}
         actions={
           <>
             {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
-            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('nav.i.orders')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('doc.order')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
           </>
         }
       />

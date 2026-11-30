@@ -30,6 +30,7 @@ export function BLDetailPage() {
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const [picker, setPicker] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [pendingLignes, setPendingLignes] = useState<LigneLivree[] | undefined>(undefined)
   const role = getSession()?.role ?? ''
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
@@ -49,7 +50,7 @@ export function BLDetailPage() {
   const delivered = ['LIVRE', 'LIVRE_PARTIEL'].includes(b?.statut ?? '')
   const canForce = role === 'ADMIN' || role === 'MANAGER'
   const canCancel = stock && b.statut !== 'ANNULE' && ['ADMIN', 'MANAGER', 'FINANCE'].includes(role)
-  const pdf = (prices: boolean) => previewPdf(`/api/bl/${id}/${stock ? 'pdf-stock' : 'pdf'}?avec_prix=${prices ? 1 : 0}`, { title: `${t('nav.i.delivery')} ${b?.numero ?? ''}` })
+  const pdf = (prices: boolean) => previewPdf(`/api/bl/${id}/${stock ? 'pdf-stock' : 'pdf'}?avec_prix=${prices ? 1 : 0}`, { title: `${t('doc.delivery')} ${b?.numero ?? ''}` })
 
   const deliver = async (force: boolean, lignes?: LigneLivree[]) => {
     setCreditBlocked(false)
@@ -66,13 +67,16 @@ export function BLDetailPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }}
-        title={`${t('nav.i.delivery')} ${b.numero}`}
+        title={`${t('doc.delivery')} ${b.numero}`}
         subtitle={b.client_nom ?? undefined}
         actions={
           <>
             {stock && b.statut === 'DRAFT' && <Link to={`/sales/delivery/${id}/edit`} className={btn}>{t('delivery.editBtn')}</Link>}
             {stock && b.statut === 'DRAFT' && <button type="button" className={btn} onClick={() => setPicker((o) => !o)}>{t('delivery.detailed')}</button>}
-            {stock && b.statut === 'DRAFT' && <button type="button" className={primary} onClick={() => deliver(false)}>{t('delivery.validate')}</button>}
+            {stock && b.statut === 'DRAFT' && <button type="button" className={primary} onClick={() => { setPicker(false); setConfirming(true) }}>{t('delivery.validate')}</button>}
+            {stock && delivered && !b.facture_numero && b.client_id != null && ['ADMIN', 'MANAGER', 'FINANCE'].includes(role) && (
+              <Link to={`/sales/invoices/new?client=${b.client_id}`} className={primary}>{t('delivery.createInvoice')}</Link>
+            )}
             <button type="button" className={btn} onClick={() => run(() => pdf(false))}><FileDown size={16} aria-hidden />{t('delivery.pdf')}</button>
             <button type="button" className={btn} onClick={() => run(() => pdf(true))}>{t('delivery.pdfPrices')}</button>
           </>
@@ -87,6 +91,16 @@ export function BLDetailPage() {
         {b.marge != null && <span>{t('delivery.margin')} : <span className="num text-fg">{fmt(b.marge)}</span></span>}
       </div>
 
+      {confirming && stock && b.statut === 'DRAFT' && (
+        <section role="dialog" aria-label={t('delivery.validate')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
+          <p className="font-medium">{t('delivery.validateAsk', { numero: b.numero })}</p>
+          <p className="text-sm text-muted">{t('delivery.validateWarn')}</p>
+          <div className="flex gap-3">
+            <button type="button" className={primary} disabled={valider.isPending} onClick={async () => { await deliver(false); setConfirming(false) }}>{t('delivery.validateConfirm')}</button>
+            <button type="button" className={btn} onClick={() => setConfirming(false)}>{t('common.cancel')}</button>
+          </div>
+        </section>
+      )}
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && (
         <div role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">

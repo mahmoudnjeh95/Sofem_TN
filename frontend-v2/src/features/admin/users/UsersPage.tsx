@@ -17,7 +17,7 @@ type Roles = Record<string, { label?: string | null; level?: number }>
 type Operateur = { id: number; nom: string; prenom: string }
 type MfaSetup = { mfa_secret: string; backup_codes: string[] }
 type F = { prenom: string; nom: string; role: string; username: string; email: string; operateur: string; pin: string }
-type Errs = Partial<Record<'prenom' | 'nom' | 'pin', string>>
+type Errs = Partial<Record<'prenom' | 'nom' | 'pin' | 'operateur', string>>
 
 const FORM = 'usr-form'
 const PIN_RE = /^\d{4}$/
@@ -74,6 +74,8 @@ export function UsersPage() {
     if (!f.nom.trim()) v.nom = t('usr.err.required')
     if (!cur && !f.pin) v.pin = t('usr.err.required')
     else if (f.pin && !PIN_RE.test(f.pin)) v.pin = t('usr.err.pin')
+    // An operator account must be tied to its operator record, or the operator screen shows nothing.
+    if (!cur && f.role === 'OPERATOR' && !f.operateur) v.operateur = t('usr.err.operatorRequired')
     setErrs(v)
     if (Object.keys(v).length) return
     const body: Record<string, unknown> = cur
@@ -146,6 +148,7 @@ export function UsersPage() {
               <Field label={t('usr.f.operator')} htmlFor="usr-op" className="sm:col-span-2">
                 <SmartSelect id="usr-op" options={opOptions} value={f.operateur || null} clearable={!cur} placeholder={t('usr.f.operatorNone')} onChange={(v) => set('operateur', v === null ? '' : String(v))} />
                 {cur && <p className="mt-1 text-sm text-muted">{t('usr.f.operatorLocked')}</p>}
+                {errs.operateur && <p className="mt-1 text-sm text-danger">{errs.operateur}</p>}
               </Field>
               <Field label={cur ? t('usr.f.pinNew') : t('usr.f.pin')} htmlFor="usr-pin" className="sm:col-span-2">
                 <input id="usr-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={f.pin} onChange={(e) => set('pin', e.target.value)} className={inputCls} />

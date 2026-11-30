@@ -51,14 +51,14 @@ export function FactureDetailPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }}
-        title={`${t('nav.i.invoices')} ${f.numero}`}
+        title={`${t('doc.invoice')} ${f.numero}`}
         subtitle={f.client_name}
         actions={
           <>
             {draft && <button type="button" className={primary} onClick={() => setConfirmIssue(true)}>{t('invoices.issue')}</button>}
             {collecting && f.client_id != null && Number(f.reste_a_payer) > 0.001 && <button type="button" className={primary} onClick={() => setPayOpen(true)}>{t('invoices.recordPayment')}</button>}
             {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
-            <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf`, { title: `${t('nav.i.invoices')} ${f.numero}` }))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
+            <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf`, { title: `${t('doc.invoice')} ${f.numero}` }))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
           </>
         }
       />

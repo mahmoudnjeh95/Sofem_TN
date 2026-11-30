@@ -837,6 +837,17 @@ def qa_fix_checks():
             ok = False
         check("a request gets a connection as soon as one is released", ok)
 
+        print("== QA should-fix: 401, French messages")
+        r = c.get("/api/devis")
+        check("no token -> 401 with a French message", r.status_code == 401 and "connectez-vous" in r.json().get("detail", ""), f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/materiaux", headers=H, json={"nom": "Neg2", "unite": "kg", "stock_actuel": -1})
+        check("field validation messages are in French", r.status_code == 422 and "supérieur ou égal à 0" in r.json().get("detail", "")
+              and "Input should" not in r.json().get("detail", ""), r.text[:140])
+        m_sf = c.post("/api/materiaux", headers=H, json={"nom": "Tôle S355", "unite": "kg", "stock_actuel": 2.5}).json()["id"]
+        r = c.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": m_sf, "type": "SORTIE", "quantite": 4})
+        check("a stock shortage names the article with readable quantities", r.status_code == 400
+              and "Tôle S355" in r.json()["detail"] and "2,5" in r.json()["detail"], r.text[:140])
+
         print("== QA: payments and invoice cancellation")
         cx = psycopg2.connect(uri); cx.autocommit = True
         cur = cx.cursor()

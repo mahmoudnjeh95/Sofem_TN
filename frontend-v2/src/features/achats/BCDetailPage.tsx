@@ -34,10 +34,10 @@ export function BCDetailPage() {
   const canCancel = b.statut === 'DRAFT' || b.statut === 'ENVOYE'
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={`${t('nav.i.purchaseOrders')} ${b.numero}`} subtitle={b.fournisseur}
+      <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={`${t('doc.po')} ${b.numero}`} subtitle={b.fournisseur}
         actions={<>
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}
-          <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('nav.i.purchaseOrders')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
+          <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('doc.po')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bc" value={b.statut} />

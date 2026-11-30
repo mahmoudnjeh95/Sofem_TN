@@ -160,7 +160,9 @@ def mouvement_stock(data: MouvementCreate, request: Request,
         else avant - data.quantite if data.type=="SORTIE" \
         else data.quantite
     if apres < 0:
-        raise HTTPException(400, f"Stock insuffisant (disponible: {avant})")
+        dispo = f"{avant:g}".replace(".", ",")
+        raise HTTPException(400, f"Stock insuffisant pour « {mat.get('nom')} » : {dispo} disponible(s), "
+                                 f"{f'{data.quantite:g}'.replace('.', ',')} demandé(s)")
 
     exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, data.materiau_id))
     exe(db, """
