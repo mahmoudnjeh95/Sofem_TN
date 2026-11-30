@@ -70,6 +70,16 @@ def _resolve_scope(period: str, year: Optional[int], month: Optional[int]):
     }
 
 
+@router.get("/low-stock-count", dependencies=[Depends(require_any_role)])
+def low_stock_count(db=Depends(get_db)):
+    """Active materials below their minimum stock (menu badge). Same rule as `alerte` in /dashboard below."""
+    row = q(db, """
+        SELECT COUNT(*) AS n FROM materiaux
+        WHERE (actif = TRUE OR actif IS NULL) AND stock_actuel < stock_minimum
+    """, fetch_one=True)
+    return {"count": int((row or {}).get("n") or 0)}
+
+
 @router.get("/dashboard", dependencies=[Depends(require_any_role)])
 def inventory_dashboard(
     period: str = Query("month", pattern="^(week|month|year)$"),

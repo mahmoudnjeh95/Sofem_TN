@@ -20,7 +20,7 @@ const mount = (path: string, role = 'admin') =>
 let pending = 0
 beforeEach(() => {
   setLang('fr'); pending = 0
-  mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': { en_retard: 3 } })
+  mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': { en_retard: 3 }, 'GET /api/inventory/low-stock-count': { count: 1 } })
 })
 
 test('the Créances tab shows the overdue invoice count', async () => {
@@ -58,4 +58,8 @@ test('the Approbations tab shows the pending count', async () => {
   pending = 2
   mount('/my-space')
   expect(await screen.findByRole('link', { name: 'Approbations (2 en attente)' })).toHaveAttribute('href', '/approvals')
+})
+test('the Inventaire tab shows materials below minimum, singular for one', async () => {
+  mount('/stock/availability')
+  expect(await screen.findByRole('link', { name: 'Inventaire (1 matière sous le minimum)' })).toHaveAttribute('href', '/stock/inventory')
 })

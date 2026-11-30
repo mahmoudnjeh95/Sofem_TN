@@ -4,7 +4,7 @@ import type { FactureStats } from '../features/factures/facturesApi'
 import type { NavEntry, NavItem } from './nav'
 
 /** Kinds of "to do" counts a page can show in the menu. */
-export type BadgeKind = 'approvals' | 'overdueInvoices'
+export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock'
 
 /** Roles the backend lets read invoice figures (FINANCE_ROLES in routes/factures.py): others never ask. */
 const FINANCE = new Set(['admin', 'manager', 'finance'])
@@ -15,7 +15,8 @@ export type Badge = { n: number; parts: [BadgeKind, number][] }
 /**
  * Counts shown on menu rows and workspace tabs. A workspace shows the sum of its tabs.
  * Polled every minute, and keyed like the pages that change them so a save refreshes them at once:
- * ['approvals', …] for approvals, ['factures-stats'] (shared with the invoices page) for overdue invoices.
+ * ['approvals', …] for approvals, ['factures-stats'] (shared with the invoices page) for overdue invoices,
+ * ['inventory', …] for materials below their minimum.
  * A failed count shows nothing rather than an error: the menu must never break.
  */
 export function useNavBadges(role: string): (i: NavItem | NavEntry) => Badge {
@@ -32,9 +33,16 @@ export function useNavBadges(role: string): (i: NavItem | NavEntry) => Badge {
     retry: false,
     enabled: FINANCE.has(role.toLowerCase()),
   })
+  const stock = useQuery({
+    queryKey: ['inventory', 'low-stock-count'],
+    queryFn: () => api<{ count: number }>('/api/inventory/low-stock-count'),
+    refetchInterval: 60_000,
+    retry: false,
+  })
   const counts: Record<BadgeKind, number> = {
     approvals: Number(approvals.data?.count) || 0,
     overdueInvoices: Number(invoices.data?.en_retard) || 0,
+    lowStock: Number(stock.data?.count) || 0,
   }
   return (i) => {
     const parts = (('tabs' in i && i.tabs) || [i]).flatMap((p): [BadgeKind, number][] => (p.badge && counts[p.badge] > 0 ? [[p.badge, counts[p.badge]]] : []))

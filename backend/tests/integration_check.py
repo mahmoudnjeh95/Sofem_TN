@@ -904,6 +904,26 @@ def qa_fix_checks():
         check("stats.en_retard counts only unpaid, uncancelled invoices past due", isinstance(before, int) and after == before + 2,
               f"{before} -> {after}")
 
+        print("== QA: low-stock count (menu badge)")
+        low = lambda: c.get("/api/inventory/low-stock-count", headers=H).json().get("count")
+        before = low()
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cur = cx.cursor()
+        for code, stock, mini, actif in (("LOW-1", 2, 10, True),    # below minimum
+                                         ("LOW-2", 0, 5, None),     # below, actif unset (legacy rows)
+                                         ("LOW-3", 10, 10, True),   # exactly at minimum: fine
+                                         ("LOW-4", 20, 10, True),   # above
+                                         ("LOW-5", 1, 10, False),   # below but inactive
+                                         ("LOW-6", 0, 0, True)):    # no minimum set
+            cur.execute("INSERT INTO materiaux (code, nom, unite, stock_actuel, stock_minimum, actif) VALUES (%s, %s, 'kg', %s, %s, %s)",
+                        (code, code, stock, mini, actif))
+        cx.close()
+        after = low()
+        check("low-stock-count counts active materials below their minimum", isinstance(before, int) and after == before + 2,
+              f"{before} -> {after}")
+        r = c.get("/api/inventory/low-stock-count")
+        check("low-stock-count needs a login", r.status_code in (401, 403), f"{r.status_code}")
+
         print("== QA: stock movement race")
         mat = c.post("/api/materiaux", headers=H, json={"nom": "Race", "unite": "pcs", "stock_actuel": 0}).json()["id"]
         errs = []

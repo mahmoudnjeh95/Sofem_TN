@@ -57,7 +57,7 @@ export const NAV: NavGroup[] = [
     master(item('suppliers', Handshake, '/purchasing/suppliers')),
   ]),
   group('stock', [
-    workspace('stockLevels', Boxes, [item('inventory', Boxes, '/stock/inventory'), item('availability', Target, '/stock/availability')]),
+    workspace('stockLevels', Boxes, [{ ...item('inventory', Boxes, '/stock/inventory'), badge: 'lowStock' }, item('availability', Target, '/stock/availability')]),
     master(workspace('articles', Package, [
       item('products', Package, '/stock/products'),
       item('variants', Puzzle, '/stock/variants'),

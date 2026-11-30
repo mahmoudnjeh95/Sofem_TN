@@ -11,10 +11,11 @@ const Q = ({ children }: { children: ReactNode }) => <QueryClientProvider client
 const mount = (role = 'admin', path = '/sales/quotes') => render(<Q><MemoryRouter initialEntries={[path]}><Sidebar role={role} /></MemoryRouter></Q>)
 let pending = 0
 let late = 0
+let low = 0
 let calls: { path: string }[] = []
 beforeEach(() => {
-  localStorage.clear(); pending = 0; late = 0
-  calls = mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': () => ({ total: 9, en_retard: late }) })
+  localStorage.clear(); pending = 0; late = 0; low = 0
+  calls = mockApi({ 'GET /api/approvals/pending-count': () => ({ count: pending }), 'GET /api/factures/stats': () => ({ total: 9, en_retard: late }), 'GET /api/inventory/low-stock-count': () => ({ count: low }) })
 })
 
 test('overdue invoices show as a count on Comptes clients, for finance roles', async () => {
@@ -148,4 +149,11 @@ test('no badge when nothing is pending, nor when the count fails', async () => {
   await new Promise((r) => setTimeout(r, 50))
   expect(screen.queryByTestId('badge-myDay')).toBeNull()
   expect(screen.getByRole('link', { name: 'Ma journée' })).toBeInTheDocument()
+})
+
+test('materials below minimum show on État du stock, for every role', async () => {
+  low = 5
+  mount('operator', '/stock/availability')
+  expect(await screen.findByTestId('badge-stockLevels')).toHaveTextContent('5')
+  expect(screen.getByRole('link', { name: 'État du stock (5 matières sous le minimum)' })).toBeInTheDocument()
 })

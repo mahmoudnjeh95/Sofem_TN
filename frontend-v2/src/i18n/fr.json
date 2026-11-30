@@ -3031,6 +3031,7 @@
   "nav.home": "Accueil",
   "nav.badge.approvals": "{{n}} en attente",
   "nav.badge.overdueInvoices": "{{n}} facture(s) en retard",
+  "nav.badge.lowStock": "{{n}} matière(s) sous le minimum",
   "nav.w.myDay": "Ma journée",
   "nav.w.insights": "Pilotage",
   "nav.w.invoicing": "Factures & avoirs",
