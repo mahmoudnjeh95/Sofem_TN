@@ -14,6 +14,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity, atomic
+from validation import num
 from auth import require_roles_decorator, get_current_user
 from routes.tresorerie import _recompute_facture_paid
 
@@ -116,18 +117,53 @@ def _audit(db, user, action, enc_id, numero, summary):
 
 
 def _clean_affectations(affectations):
-    """Normalise [{facture_id, montant_affecte}] → list of (id, amount)."""
-    out, total = [], 0.0
-    for a in (affectations or []):
+    """Normalise [{facture_id, montant_affecte}] → list of (id, amount), one entry
+    per invoice. Malformed rows are a 400 (they used to be skipped silently, so the
+    money silently became an advance)."""
+    if affectations is None:
+        return [], 0.0
+    if not isinstance(affectations, list):
+        raise HTTPException(400, "affectations : liste attendue")
+    per_invoice = {}
+    for i, a in enumerate(affectations, start=1):
+        if not isinstance(a, dict):
+            raise HTTPException(400, f"Affectation {i} : format invalide")
         try:
             fid = int(a.get("facture_id"))
-            m = round(float(a.get("montant_affecte") or 0), 3)
         except (TypeError, ValueError):
-            continue
-        if fid and m > 0:
-            out.append((fid, m))
-            total += m
-    return out, round(total, 3)
+            raise HTTPException(400, f"Affectation {i} : facture_id manquant ou invalide")
+        if "montant_affecte" not in a:
+            raise HTTPException(400, f"Affectation {i} : champ montant_affecte manquant")
+        m = round(num(a.get("montant_affecte"), f"Affectation {i} — montant", default=0.0, min_value=0), 3)
+        if m > 0:
+            per_invoice[fid] = round(per_invoice.get(fid, 0.0) + m, 3)
+    out = list(per_invoice.items())
+    return out, round(sum(m for _, m in out), 3)
+
+
+def _check_affectations(db, affectations, client_id):
+    """Each allocation must target a live invoice of THIS client and fit in what is
+    still owed on it (TTC − settled − allocations still pending). Invoice rows are
+    locked so two simultaneous payments cannot both fill the same balance."""
+    for fid, m in affectations:
+        f = q(db, """SELECT id, numero, client_id, statut, montant_ttc, montant_paye
+                     FROM factures WHERE id=%s FOR UPDATE""", (fid,), fetch_one=True)
+        if not f:
+            raise HTTPException(400, f"Facture {fid} introuvable")
+        if f["statut"] in ("ANNULEE", "BROUILLON"):
+            raise HTTPException(400, f"Facture {f['numero']} : impossible d'affecter un paiement "
+                                     f"à une facture {'annulée' if f['statut'] == 'ANNULEE' else 'brouillon'}")
+        if client_id and f.get("client_id") and int(f["client_id"]) != int(client_id):
+            raise HTTPException(400, f"Facture {f['numero']} : elle appartient à un autre client")
+        pending = q(db, """SELECT COALESCE(SUM(a.montant_affecte),0) AS s
+                           FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
+                           WHERE a.facture_id=%s AND e.statut='EN_ATTENTE' AND e.rapproche IS NOT TRUE""",
+                    (fid,), fetch_one=True) or {}
+        reste = round(float(f.get("montant_ttc") or 0) - float(f.get("montant_paye") or 0)
+                      - float(pending.get("s") or 0), 3)
+        if m - reste > EPS:
+            raise HTTPException(400, f"Facture {f['numero']} : affectation {m:.3f} supérieure au reste dû "
+                                     f"({max(reste, 0):.3f} TND)")
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -209,18 +245,14 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
     methode = (data.get("methode") or "VIREMENT").upper()
     if methode not in METHODES:
         raise HTTPException(400, f"Méthode invalide: {', '.join(sorted(METHODES))}")
-    try:
-        montant = round(float(data.get("montant") or 0), 3)
-    except (TypeError, ValueError):
-        montant = 0
-    if montant <= 0:
-        raise HTTPException(400, "Montant invalide")
+    montant = round(num(data.get("montant"), "Montant", required=True, gt=0), 3)
 
     affectations, total_alloc = _clean_affectations(data.get("affectations"))
     if total_alloc - montant > EPS:
         raise HTTPException(400, f"Le total affecté ({total_alloc}) dépasse le montant ({montant})")
 
     client_id = data.get("client_id") or None
+    _check_affectations(db, affectations, client_id)
     date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_paiement, "L'encaissement")
@@ -282,11 +314,11 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
         raise HTTPException(400, "Au moins une ligne de règlement est requise")
 
     affectations, total_alloc = _clean_affectations(data.get("affectations"))
-    total_recu = round(sum(round(float(l.get("montant") or 0), 3) for l in lignes), 3)
-    if total_recu <= 0:
-        raise HTTPException(400, "Montant total invalide")
+    total_recu = round(sum(round(num(l.get("montant"), f"Ligne {i} — montant", required=True, gt=0), 3)
+                           for i, l in enumerate(lignes, start=1)), 3)
     if total_alloc - total_recu > EPS:
         raise HTTPException(400, f"Le total affecté ({total_alloc}) dépasse le total reçu ({total_recu})")
+    _check_affectations(db, affectations, client_id)
 
     # Create each instrument; keep confirmed (cash/virement) first for allocation
     created = []  # {enc, remaining, confirmed}
@@ -326,9 +358,12 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
 @atomic
 def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Allocate (more of) an existing payment's remaining amount to invoices (lettrage d'une avance)."""
-    enc = q(db, "SELECT id, montant FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT id, montant, client_id, statut FROM encaissements WHERE id=%s FOR UPDATE",
+            (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
+    if enc.get("statut") in ("REFUSE", "ANNULE"):
+        raise HTTPException(400, "Paiement refusé ou annulé : rien à affecter")
     montant = float(enc.get("montant") or 0)
     already = q(db, "SELECT COALESCE(SUM(montant_affecte),0) AS s FROM encaissement_affectations WHERE encaissement_id=%s",
                 (enc_id,), fetch_one=True)
@@ -339,6 +374,7 @@ def affecter_encaissement(enc_id: int, data: dict, user=Depends(get_current_user
     affectations, total_alloc = _clean_affectations(data.get("affectations"))
     if already + total_alloc - montant > EPS:
         raise HTTPException(400, f"Affectation ({already + total_alloc}) dépasse le montant ({montant})")
+    _check_affectations(db, affectations, enc.get("client_id"))
     for fid, m in affectations:
         exe(db, """INSERT INTO encaissement_affectations (encaissement_id, facture_id, montant_affecte)
                    VALUES (%s,%s,%s)""", (enc_id, fid, m))

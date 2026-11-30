@@ -147,8 +147,14 @@ def create_materiau(data: MateriauCreate, request: Request,
 @atomic
 def mouvement_stock(data: MouvementCreate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
-    mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s", (data.materiau_id,), fetch_one=True)
+    # FOR UPDATE: concurrent movements on the same article queue up here instead of
+    # each reading the same "avant" and overwriting each other's result (lost update).
+    mat = q(db, "SELECT stock_actuel, nom, code FROM materiaux WHERE id=%s FOR UPDATE", (data.materiau_id,), fetch_one=True)
     if not mat: raise HTTPException(404, "Matériau non trouvé")
+    if data.type not in ("ENTREE", "SORTIE", "AJUSTEMENT"):
+        raise HTTPException(400, "Type de mouvement invalide (ENTREE, SORTIE ou AJUSTEMENT)")
+    if data.type != "AJUSTEMENT" and data.quantite <= 0:
+        raise HTTPException(400, "La quantité doit être supérieure à 0")
     avant = float(mat["stock_actuel"])
     apres = avant + data.quantite if data.type=="ENTREE" \
         else avant - data.quantite if data.type=="SORTIE" \

@@ -182,6 +182,9 @@ def create_user_for_operateur(
     if existing:
         raise HTTPException(400, "Cet opérateur a déjà un compte utilisateur")
 
+    from pin_policy import new_pin_columns, validate_role
+    role = validate_role(data.role, actor_role=(user or {}).get("role"))
+    pin_hash, pin_lk = new_pin_columns(db, q, data.pin)
     base_username = f"{op['prenom'][0].lower()}{op['nom'].lower()}".replace(" ", "")
     username = base_username
     i = 1
@@ -189,10 +192,10 @@ def create_user_for_operateur(
         username = f"{base_username}{i}"; i += 1
 
     uid = q(db, """
-        INSERT INTO users (username, nom, prenom, role, pin_hash, operateur_id, actif)
-        VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+        INSERT INTO users (username, nom, prenom, role, pin_hash, pin_lookup, operateur_id, actif)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
         RETURNING id
-    """, (username, op["nom"], op["prenom"], data.role, hash_pin(data.pin), op_id), fetch_one=True)["id"]
+    """, (username, op["nom"], op["prenom"], role, pin_hash, pin_lk, op_id), fetch_one=True)["id"]
 
     try:
         user_id = user.get("id") if user else None

@@ -1,6 +1,13 @@
 """SOFEM MES v6.0 — Pydantic Models (Commit 01 — ISO 9001 soft delete)"""
 
-from pydantic import BaseModel, validator
+from pydantic import BaseModel as _PydanticBaseModel, ConfigDict, Field, validator
+
+
+class BaseModel(_PydanticBaseModel):
+    # NaN / Infinity in a number field are always a client bug: reject them (422)
+    # instead of storing them (PostgreSQL NUMERIC accepts NaN, JSON output does not).
+    model_config = ConfigDict(allow_inf_nan=False)
+
 from typing import Optional, List, Dict, Any
 from datetime import date
 
@@ -64,6 +71,34 @@ class ActivityLogEntry(BaseModel):
     detail: Optional[str]
 
 
+import re as _re
+_EMAIL_RE = _re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _clean_nom(v, required=True):
+    if v is None:
+        if required:
+            raise ValueError("Le nom est obligatoire")
+        return v
+    v = v.strip()
+    if not v:
+        raise ValueError("Le nom est obligatoire")
+    if len(v) > 200:
+        raise ValueError("Le nom ne peut pas dépasser 200 caractères")
+    return v
+
+
+def _clean_email(v):
+    if v is None:
+        return v
+    v = v.strip()
+    if not v:
+        return None
+    if not _EMAIL_RE.match(v):
+        raise ValueError("Adresse e-mail invalide")
+    return v
+
+
 # ── CLIENTS ───────────────────────────────────────────────
 class ClientCreate(BaseModel):
     nom: str
@@ -77,9 +112,15 @@ class ClientCreate(BaseModel):
     mode_reglement: Optional[str] = None
     notes: Optional[str] = None
     parametres_custom: Optional[Dict] = {}
-    plafond_credit: Optional[float] = None        # None = no limit
+    plafond_credit: Optional[float] = Field(None, ge=0)        # None = no limit
     soumis_retenue: Optional[bool] = False         # customer withholds tax at source
     delai_paiement_jours: Optional[int] = None     # None = company default
+
+    @validator("nom")
+    def _nom(cls, v): return _clean_nom(v)
+
+    @validator("email")
+    def _email(cls, v): return _clean_email(v)
 
 class ClientUpdate(BaseModel):
     nom: Optional[str] = None
@@ -96,9 +137,15 @@ class ClientUpdate(BaseModel):
     actif: Optional[bool] = None
     alerte_paiement: Optional[bool] = None
     alerte_paiement_motif: Optional[str] = None
-    plafond_credit: Optional[float] = None        # send null to remove the limit
+    plafond_credit: Optional[float] = Field(None, ge=0)        # send null to remove the limit
     soumis_retenue: Optional[bool] = None
     delai_paiement_jours: Optional[int] = None    # send null for the company default
+
+    @validator("nom")
+    def _nom(cls, v): return _clean_nom(v, required=False)
+
+    @validator("email")
+    def _email(cls, v): return _clean_email(v)
 
 class ClientFileCreate(BaseModel):
     filename: str
@@ -197,7 +244,7 @@ class ProduitCreate(BaseModel):
     nom: str
     description: Optional[str] = None
     unite: Optional[str] = None
-    prix_vente_ht: float = 0.0
+    prix_vente_ht: float = Field(0.0, ge=0)
     famille: Optional[str] = None
     code_manuel: Optional[str] = None  # used when code mode = MANUAL
     # Sales from stock: the stocked article this product draws from, VAT % (None =
@@ -210,7 +257,7 @@ class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
     description: Optional[str] = None
     unite: Optional[str] = None
-    prix_vente_ht: Optional[float] = None
+    prix_vente_ht: Optional[float] = Field(None, ge=0)
     famille: Optional[str] = None
     materiau_id: Optional[int] = None   # send null to unlink
     taux_tva: Optional[float] = None    # send null for the company default
@@ -223,9 +270,9 @@ class BOMLine(BaseModel):
 # ── MATERIAUX ─────────────────────────────────────────────
 class MateriauCreate(BaseModel):
     code: str = ""; nom: str; unite: str
-    stock_actuel: float=0; stock_minimum: float=0
+    stock_actuel: float = Field(0, ge=0); stock_minimum: float = Field(0, ge=0)
     fournisseur: Optional[str]=None
-    prix_unitaire: float=0.0
+    prix_unitaire: float = Field(0.0, ge=0)
     lot_enabled: bool = False
     serial_enabled: bool = False
     valuation_method: Optional[str] = "WAC"
@@ -235,9 +282,9 @@ class MateriauCreate(BaseModel):
 class MateriauUpdate(BaseModel):
     nom:           Optional[str]   = None
     unite:         Optional[str]   = None
-    stock_minimum: Optional[float] = None
+    stock_minimum: Optional[float] = Field(None, ge=0)
     fournisseur:   Optional[str]   = None
-    prix_unitaire: Optional[float] = None
+    prix_unitaire: Optional[float] = Field(None, ge=0)
     lot_enabled: Optional[bool] = None
     serial_enabled: Optional[bool] = None
     valuation_method: Optional[str] = None
@@ -246,7 +293,7 @@ class MateriauUpdate(BaseModel):
 
 class MouvementCreate(BaseModel):
     materiau_id: int; of_id: Optional[int]=None
-    type: str; quantite: float; motif: Optional[str]=None
+    type: str; quantite: float = Field(ge=0); motif: Optional[str]=None
     document_type: Optional[str] = None
     document_id: Optional[int] = None
     reference: Optional[str] = None

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
-from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change, atomic
+from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change, atomic, in_transaction
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ProduitCreate, ProduitUpdate, DeactivateRequest
 
@@ -81,7 +81,8 @@ def create_produit(data: ProduitCreate, db=Depends(get_db)):
         (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs',
          data.materiau_id, data.taux_tva, True if data.soumis_fodec is None else data.soumis_fodec),
         fetch_one=True)
-    db.commit()
+    if not in_transaction(db):      # also called from inside a quote conversion (one transaction)
+        db.commit()
     return {"id": row["id"] if row else None, "code": code, "message": f"Produit créé — {code}"}
 
 

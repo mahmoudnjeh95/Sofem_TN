@@ -7,7 +7,7 @@ Fixes:
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, preview_rollback
 from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user
 from models import BCCreate,CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
@@ -543,3 +543,18 @@ def cancel_bc(
         msg += f" · {len(warnings)} avertissement(s)"
 
     return {"message": msg, "numero": numero, "warnings": warnings}
+
+
+@router.post("/preview/pdf", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+def preview_bc_pdf(data: BCCreate, request: Request, db=Depends(get_db), user: dict = Depends(get_current_user)):
+    """The purchase order being typed, rendered as it will print. Nothing is saved."""
+    raw_create = getattr(create_bc, "__wrapped__", create_bc)   # skip the audit decorator
+
+    def run():
+        r = raw_create(data, db=db, user=user, request=request)
+        exe(db, "UPDATE bons_commande SET numero=%s WHERE id=%s", ("APERÇU", r["id"]))
+        bc = _get_bc_for_pdf(r["id"], db)
+        pdf = _build_bc_pdf(bc, get_all_settings(db))
+        return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
+                                 headers={"Content-Disposition": 'inline; filename="apercu-bc.pdf"'})
+    return preview_rollback(db, run)

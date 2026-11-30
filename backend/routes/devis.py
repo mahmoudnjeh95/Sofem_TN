@@ -21,7 +21,8 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
-from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, preview_rollback
+from validation import num
 from auth import require_roles_decorator, get_current_user, get_pdf_user
 from routes.settings import get_all_settings
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
@@ -32,6 +33,16 @@ router_cmd = APIRouter(prefix="/api/commandes-client", tags=["commandes-client"]
 
 SALES_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 DEVIS_STATUTS = {"BROUILLON", "ENVOYE", "ACCEPTE", "REFUSE", "EXPIRE", "CONVERTI"}
+# Manual status changes allowed from each status. CONVERTI is set only by /convert.
+DEVIS_TRANSITIONS = {
+    "BROUILLON": {"ENVOYE", "ACCEPTE", "REFUSE"},
+    "ENVOYE":    {"ACCEPTE", "REFUSE", "EXPIRE", "BROUILLON"},
+    "ACCEPTE":   {"ENVOYE", "REFUSE"},
+    "REFUSE":    {"BROUILLON"},
+    "EXPIRE":    {"BROUILLON"},
+    "CONVERTI":  set(),
+}
+DEVIS_DELETABLE = {"BROUILLON", "ENVOYE", "REFUSE", "EXPIRE"}
 CMD_STATUTS = {"CONFIRMEE", "EN_PRODUCTION", "LIVREE", "FACTUREE", "ANNULEE"}
 
 
@@ -70,25 +81,34 @@ def _compute_totals(ht, cfg):
 
 
 def _clean_lignes(raw):
-    """Normalise incoming line items and compute each line's HT."""
+    """Normalise incoming line items and compute each line's HT.
+    Lines without a designation are ignored (empty grid rows); any other line must
+    have a quantity > 0 and a unit price >= 0 (HTTP 400 otherwise)."""
     out = []
     total_ht = 0.0
-    for l in (raw or []):
+    if raw is not None and not isinstance(raw, list):
+        raise HTTPException(400, "lignes : liste attendue")
+    for i, l in enumerate(raw or [], start=1):
+        if not isinstance(l, dict):
+            raise HTTPException(400, f"Ligne {i} : format invalide")
         designation = (l.get("designation") or "").strip()
         if not designation:
             continue
-        try:
-            qte = float(l.get("quantite") or 0)
-        except Exception:
-            qte = 0.0
-        try:
-            pu = float(l.get("prix_unitaire_ht") or 0)
-        except Exception:
-            pu = 0.0
+        if len(designation) > 500:
+            raise HTTPException(400, f"Ligne {i} : désignation trop longue (500 caractères max)")
+        qte = num(l.get("quantite"), f"Ligne {i} — quantité", required=True, gt=0)
+        pu = num(l.get("prix_unitaire_ht"), f"Ligne {i} — prix unitaire", default=0.0, min_value=0)
+        delta = num(l.get("variant_price_delta"), f"Ligne {i} — supplément variante", default=0.0)
+        produit_id = l.get("produit_id") or None
+        if produit_id is not None:
+            try:
+                produit_id = int(produit_id)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Ligne {i} : produit invalide")
         montant = round(qte * pu, 3)
         total_ht += montant
         out.append({
-            "produit_id": l.get("produit_id") or None,
+            "produit_id": produit_id,
             "designation": designation,
             "quantite": qte,
             "prix_unitaire_ht": pu,
@@ -96,9 +116,124 @@ def _clean_lignes(raw):
             # Configure-to-order snapshot (pu already includes the variant delta).
             "variant_key": (l.get("variant_key") or None),
             "variant_selections": l.get("selections") or l.get("variant_selections") or None,
-            "variant_price_delta": float(l.get("variant_price_delta") or 0),
+            "variant_price_delta": delta,
         })
     return out, round(total_ht, 3)
+
+
+def _iso_date(value, field, default=None):
+    """'YYYY-MM-DD' (or a date) → ISO string; HTTP 400 for anything else."""
+    if value in (None, ""):
+        return default
+    try:
+        return date.fromisoformat(str(value)[:10]).isoformat()
+    except ValueError:
+        raise HTTPException(400, f"{field} : date invalide « {str(value)[:20]} » (format AAAA-MM-JJ)")
+
+
+def _resolve_client(db, data):
+    """(client_id, client_nom) from a payload; 400 for an unknown client id."""
+    client_id = data.get("client_id") or None
+    client_nom = (data.get("client_nom") or "").strip() or None
+    if client_id:
+        try:
+            client_id = int(client_id)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Client invalide")
+        c = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
+        if not c:
+            raise HTTPException(400, "Client introuvable")
+        client_nom = c.get("nom")
+    if client_nom and len(client_nom) > 200:
+        raise HTTPException(400, "Nom du client trop long (200 caractères max)")
+    return client_id, client_nom
+
+
+def _ensure_client_record(db, d, user):
+    """A quote typed for a prospect (free-text name, no client record) cannot be
+    delivered or invoiced. On conversion, link it to the client with that exact
+    name or create the client, so the order is usable downstream."""
+    if d.get("client_id"):
+        return d["client_id"]
+    nom = (d.get("client_nom") or "").strip()
+    if not nom:
+        raise HTTPException(400, "Ce devis n'a pas de client : choisissez un client avant de le convertir")
+    found = q(db, "SELECT id FROM clients WHERE LOWER(TRIM(nom))=LOWER(%s) ORDER BY id LIMIT 1", (nom,), fetch_one=True)
+    if found:
+        return found["id"]
+    from routes.clients import next_code
+    code = next_code(db)
+    row = q(db, "INSERT INTO clients (code, nom, pays) VALUES (%s,%s,'Tunisie') RETURNING id", (code, nom), fetch_one=True)
+    uid, unom, urole = _user_fields(user)
+    log_activity(db, action="CREATE", entity_type="CLIENT", entity_id=row["id"], entity_numero=code,
+                 user_id=uid, user_nom=unom, user_role=urole,
+                 changes_summary=f"Client {code} — {nom} créé depuis la conversion d'un devis")
+    return row["id"]
+
+
+PRODUCT_ROLES = {"ADMIN", "MANAGER"}
+
+
+def _create_quoted_products(db, lignes, items, user):
+    """New products a customer asked about are quoted as lines without a catalogue
+    item. Nothing goes into the catalogue while it is only a quote (a refused quote
+    leaves no trace there). When the accepted quote is converted, each such line that
+    the user chose to keep as a product is created in the catalogue from the details
+    filled in at conversion, and the quote line is linked to it — in the same
+    transaction as the order, so it is all or nothing."""
+    if not items:
+        return
+    if not isinstance(items, list):
+        raise HTTPException(400, "nouveaux_produits : liste attendue")
+    if (user or {}).get("role") not in PRODUCT_ROLES:
+        raise HTTPException(403, "Créer des produits au catalogue est réservé aux responsables (Manager / Admin)")
+    from pydantic import ValidationError
+    from models import ProduitCreate
+    from routes.produits.produits import create_produit
+    by_id = {int(l["id"]): l for l in lignes}
+    seen = set()
+    for i, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            raise HTTPException(400, f"Nouveau produit {i} : format invalide")
+        try:
+            lid = int(item.get("ligne_id"))
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"Nouveau produit {i} : ligne du devis manquante")
+        line = by_id.get(lid)
+        if not line or lid in seen:
+            raise HTTPException(400, f"Nouveau produit {i} : ligne du devis introuvable")
+        seen.add(lid)
+        if line.get("produit_id"):
+            raise HTTPException(400, f"« {line['designation']} » est déjà un article du catalogue")
+        nom = (item.get("nom") or line.get("designation") or "").strip()
+        unite = (item.get("unite") or "").strip()
+        if not nom:
+            raise HTTPException(400, f"Nouveau produit {i} : le nom est obligatoire")
+        if not unite:
+            raise HTTPException(400, f"« {nom} » : l'unité est obligatoire")
+        if q(db, "SELECT 1 FROM produits WHERE LOWER(TRIM(nom))=LOWER(%s)", (nom,), fetch_one=True):
+            raise HTTPException(409, f"Un produit « {nom} » existe déjà au catalogue : choisissez-le sur la ligne du devis")
+        try:
+            pc = ProduitCreate(
+                nom=nom, unite=unite,
+                prix_vente_ht=num(item.get("prix_vente_ht"), f"« {nom} » — prix de vente",
+                                  default=float(line.get("prix_unitaire_ht") or 0), min_value=0),
+                famille=(item.get("famille") or "").strip() or None,
+                description=(item.get("description") or "").strip() or None,
+                materiau_id=item.get("materiau_id") or None,
+                taux_tva=num(item.get("taux_tva"), f"« {nom} » — TVA", min_value=0, max_value=100),
+                soumis_fodec=item.get("soumis_fodec"),
+                code_manuel=(item.get("code_manuel") or "").strip() or None,
+            )
+        except ValidationError as e:
+            raise HTTPException(400, f"« {nom} » : {e.errors()[0].get('msg', 'donnée invalide')}")
+        created = create_produit(pc, db=db)
+        exe(db, "UPDATE devis_lignes SET produit_id=%s WHERE id=%s", (created["id"], lid))
+        line["produit_id"] = created["id"]
+        uid, unom, urole = _user_fields(user)
+        log_activity(db, action="CREATE", entity_type="PRODUIT", entity_id=created["id"],
+                     entity_numero=created.get("code"), user_id=uid, user_nom=unom, user_role=urole,
+                     changes_summary=f"Produit {created.get('code')} — {nom} créé depuis un devis accepté")
 
 
 def _user_fields(user):
@@ -417,6 +552,10 @@ def get_devis(devis_id: int, db=Depends(get_db)):
         raise HTTPException(404, "Devis introuvable")
     d = serialize(d)
     d["lignes"] = _serialize_list(q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)))
+    cmd = q(db, "SELECT id, numero FROM commandes_client WHERE devis_id=%s ORDER BY id DESC LIMIT 1",
+            (devis_id,), fetch_one=True)
+    d["commande_id"] = cmd["id"] if cmd else None
+    d["commande_numero"] = cmd["numero"] if cmd else None
     return d
 
 
@@ -429,21 +568,8 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
     cfg = get_all_settings(db)
     t = _compute_totals(total_ht, cfg)
 
-    client_id = data.get("client_id") or None
-    client_nom = data.get("client_nom")
-    if client_id and not client_nom:
-        c = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
-        client_nom = c.get("nom") if c else None
-
-    date_devis = data.get("date_devis") or date.today().isoformat()
-    if data.get("date_validite"):
-        date_validite = data["date_validite"]
-    else:
-        try:
-            base = datetime.fromisoformat(str(date_devis)).date()
-        except Exception:
-            base = date.today()
-        date_validite = (base + timedelta(days=30)).isoformat()
+    client_id, client_nom = _resolve_client(db, data)
+    date_devis, date_validite = _devis_dates(data)
 
     numero = temp_numero("DEV", db)
     head = q(db, """
@@ -473,6 +599,54 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
     return serialize(head)
 
 
+def _devis_dates(data):
+    date_devis = _iso_date(data.get("date_devis"), "Date du devis", date.today().isoformat())
+    date_validite = _iso_date(data.get("date_validite"), "Date de validité")
+    if not date_validite:
+        date_validite = (date.fromisoformat(date_devis) + timedelta(days=30)).isoformat()
+    if date_validite < date_devis:
+        raise HTTPException(400, "La date de validité doit être postérieure à la date du devis")
+    return date_devis, date_validite
+
+
+@router.put("/{devis_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
+def update_devis(devis_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Edit a draft quote (header + lines). Sent / accepted quotes are frozen:
+    put them back to draft first (ENVOYE -> BROUILLON)."""
+    d = q(db, "SELECT numero, statut FROM devis WHERE id=%s FOR UPDATE", (devis_id,), fetch_one=True)
+    if not d:
+        raise HTTPException(404, "Devis introuvable")
+    if d["statut"] != "BROUILLON":
+        raise HTTPException(409, "Seul un devis en brouillon peut être modifié")
+    lignes, total_ht = _clean_lignes(data.get("lignes"))
+    if not lignes:
+        raise HTTPException(400, "Au moins une ligne est requise")
+    t = _compute_totals(total_ht, get_all_settings(db))
+    client_id, client_nom = _resolve_client(db, data)
+    date_devis, date_validite = _devis_dates(data)
+    exe(db, """UPDATE devis SET client_id=%s, client_nom=%s, date_devis=%s, date_validite=%s,
+                   montant_ht=%s, montant_fodec=%s, taux_tva=%s, montant_tva=%s, timbre=%s, montant_ttc=%s,
+                   notes=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+        (client_id, client_nom, date_devis, date_validite, t["montant_ht"], t["montant_fodec"],
+         t["taux_tva"], t["montant_tva"], t["timbre"], t["montant_ttc"], data.get("notes", ""), devis_id))
+    exe(db, "DELETE FROM devis_lignes WHERE devis_id=%s", (devis_id,))
+    for l in lignes:
+        exe(db, """INSERT INTO devis_lignes (devis_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                       variant_key, variant_selections, variant_price_delta)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (devis_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+             l.get("variant_key"),
+             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
+             l.get("variant_price_delta") or 0))
+    uid, unom, urole = _user_fields(user)
+    log_activity(db, action="DEVIS_UPDATE", entity_type="DEVIS", entity_id=devis_id,
+                 entity_numero=d["numero"], user_id=uid, user_nom=unom, user_role=urole,
+                 ip_address=request.client.host if request.client else None,
+                 changes_summary=f"Devis {d['numero']} modifié — {t['montant_ttc']:.3f} TND TTC")
+    return serialize(q(db, "SELECT * FROM devis WHERE id=%s", (devis_id,), fetch_one=True))
+
+
 @router.put("/{devis_id}/statut", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def update_devis_statut(devis_id: int, data: dict, request: Request,
                         user=Depends(get_current_user), db=Depends(get_db)):
@@ -482,6 +656,10 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
     d = q(db, "SELECT numero, statut FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
+    if statut != d["statut"] and statut not in DEVIS_TRANSITIONS.get(d["statut"], set()):
+        if statut == "CONVERTI":
+            raise HTTPException(409, "Utilisez « Convertir en commande » pour convertir un devis")
+        raise HTTPException(409, f"Changement de statut impossible : {d['statut']} → {statut}")
     exe(db, "UPDATE devis SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, devis_id))
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_STATUT", entity_type="DEVIS", entity_id=devis_id,
@@ -494,9 +672,12 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
 
 @router.delete("/{devis_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def delete_devis(devis_id: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    d = q(db, "SELECT numero FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
+    d = q(db, "SELECT numero, statut FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
+    if d["statut"] not in DEVIS_DELETABLE:
+        raise HTTPException(409, "Un devis accepté ou converti ne peut pas être supprimé "
+                                 "(c'est la trace de l'accord client). Passez-le en « Refusé » si besoin.")
     exe(db, "DELETE FROM devis WHERE id=%s", (devis_id,))  # lignes cascade
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_DELETE", entity_type="DEVIS", entity_id=devis_id,
@@ -512,7 +693,7 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
                   user=Depends(get_current_user), db=Depends(get_db)):
     """Convert an accepted quotation into a sales order, copying its lines."""
     data = data or {}
-    d = q(db, "SELECT * FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
+    d = q(db, "SELECT * FROM devis WHERE id=%s FOR UPDATE", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
     # Idempotent: if already converted, return the existing sales order rather
@@ -522,7 +703,17 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
                      (devis_id,), fetch_one=True)
         if existing:
             return serialize(existing)
+    elif d["statut"] != "ACCEPTE":
+        raise HTTPException(409, "Seul un devis accepté peut être converti en commande "
+                                 f"(statut actuel : {d['statut']})")
+    if float(d.get("montant_ht") or 0) <= 0:
+        raise HTTPException(409, "Ce devis a un montant nul : corrigez-le avant de le convertir")
     lignes = q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)) or []
+    _create_quoted_products(db, lignes, data.get("nouveaux_produits") or [], user)
+    client_id = _ensure_client_record(db, d, user)
+    if client_id != d.get("client_id"):
+        exe(db, "UPDATE devis SET client_id=%s WHERE id=%s", (client_id, devis_id))
+        d["client_id"] = client_id
 
     numero = temp_numero("CMD", db)
     head = q(db, """
@@ -647,17 +838,18 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
 
 
 @router_cmd.post("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+@atomic
 def create_commande(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     lignes, total_ht = _clean_lignes(data.get("lignes"))
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
     cfg = get_all_settings(db)
     t = _compute_totals(total_ht, cfg)
-    client_id = data.get("client_id") or None
-    client_nom = data.get("client_nom")
-    if client_id and not client_nom:
-        c = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
-        client_nom = c.get("nom") if c else None
+    client_id, client_nom = _resolve_client(db, data)
+    if not client_id:
+        raise HTTPException(400, "Choisissez un client enregistré pour la commande")
+    date_commande = _iso_date(data.get("date_commande"), "Date de commande", date.today().isoformat())
+    date_livraison = _iso_date(data.get("date_livraison_prevue"), "Date de livraison prévue")
 
     numero = temp_numero("CMD", db)
     head = q(db, """
@@ -665,8 +857,8 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
             date_livraison_prevue, montant_ht, montant_fodec, taux_tva, montant_tva, timbre,
             montant_ttc, statut, notes, created_by)
         VALUES (%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s) RETURNING *
-    """, (numero, client_id, client_nom, data.get("date_commande") or date.today().isoformat(),
-          data.get("date_livraison_prevue"), t["montant_ht"], t["montant_fodec"], t["taux_tva"],
+    """, (numero, client_id, client_nom, date_commande,
+          date_livraison, t["montant_ht"], t["montant_fodec"], t["taux_tva"],
           t["montant_tva"], t["timbre"], t["montant_ttc"], data.get("notes", ""), user.get("id")),
         fetch_one=True)
     cmd_id = head["id"]
@@ -775,11 +967,22 @@ def update_commande_statut(cmd_id: int, data: dict, request: Request,
 
 
 @router_cmd.delete("/{cmd_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
 def delete_commande(cmd_id: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    cc = q(db, "SELECT numero FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    cc = q(db, "SELECT numero, devis_id FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
+    busy = q(db, """SELECT (SELECT COUNT(*) FROM ordres_fabrication WHERE commande_id=%s AND statut<>'CANCELLED')
+                         + (SELECT COUNT(*) FROM bons_livraison WHERE commande_id=%s) AS n""",
+             (cmd_id, cmd_id), fetch_one=True)
+    if busy and int(busy.get("n") or 0) > 0:
+        raise HTTPException(409, "Cette commande a des ordres de fabrication ou des bons de livraison : "
+                                 "annulez-la au lieu de la supprimer")
     exe(db, "DELETE FROM commandes_client WHERE id=%s", (cmd_id,))
+    if cc.get("devis_id"):
+        # The quote is accepted again (not "converted" with no order behind it)
+        exe(db, "UPDATE devis SET statut='ACCEPTE', updated_at=CURRENT_TIMESTAMP WHERE id=%s AND statut='CONVERTI'",
+            (cc["devis_id"],))
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="COMMANDE_DELETE", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
                  entity_numero=cc["numero"], user_id=uid, user_nom=unom, user_role=urole,
@@ -1146,3 +1349,29 @@ def get_commande_pdf(cmd_id: int, user=Depends(get_pdf_user), db=Depends(get_db)
     c.save(); buf.seek(0)
     return StreamingResponse(io.BytesIO(buf.read()), media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+
+
+# ════════════════════════════════════════════════════════════════
+#  PDF PREVIEW of an unsaved quote / order (nothing is stored)
+# ════════════════════════════════════════════════════════════════
+
+PREVIEW_NUMERO = "APERÇU"
+
+
+@router.post("/preview/pdf", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+def preview_devis_pdf(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Render the quote being typed exactly as it will print, without saving it."""
+    def run():
+        head = create_devis(data, request, user=user, db=db)
+        exe(db, "UPDATE devis SET numero=%s WHERE id=%s", (PREVIEW_NUMERO, head["id"]))
+        return get_devis_pdf(head["id"], user=user, db=db)
+    return preview_rollback(db, run)
+
+
+@router_cmd.post("/preview/pdf", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+def preview_commande_pdf(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    def run():
+        head = create_commande(data, request, user=user, db=db)
+        exe(db, "UPDATE commandes_client SET numero=%s WHERE id=%s", (PREVIEW_NUMERO, head["id"]))
+        return get_commande_pdf(head["id"], user=user, db=db)
+    return preview_rollback(db, run)

@@ -119,7 +119,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
-            "connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
+            "connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -148,6 +148,10 @@ class TimeoutMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(TimeoutMiddleware)
 
+# Reject JSON bodies holding NaN / Infinity before any route stores them.
+from validation import RejectNonFiniteJSON  # noqa: E402
+app.add_middleware(RejectNonFiniteJSON)
+
 
 # ── Global error handler — consistent JSON responses ───────
 from fastapi import Request as FARequest
@@ -165,11 +169,54 @@ async def http_exception_handler(request: FARequest, exc: StarletteHTTPException
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: FARequest, exc: RequestValidationError):
+    parts = []
+    for err in exc.errors()[:3]:
+        field = next((str(x) for x in reversed(err.get("loc") or ()) if not isinstance(x, int) and x != "body"), "")
+        msg = str(err.get("msg") or "").replace("Value error, ", "")
+        parts.append(f"{field} : {msg}" if field else msg)
+    readable = "Données invalides — " + " ; ".join(parts) if parts else "Données invalides"
     return JSONResponse(
         status_code=422,
-        content={"ok": False, "error": "Données invalides", "detail": "Données invalides",
+        content={"ok": False, "error": readable, "detail": readable,
                  "code": "VALIDATION_ERROR", "details": jsonable_encoder(exc.errors())}
     )
+
+def _db_error_response(status: int, message: str, code: str):
+    return JSONResponse(status_code=status,
+                        content={"ok": False, "error": message, "detail": message, "code": code})
+
+
+import psycopg2 as _pg  # noqa: E402
+from psycopg2 import errors as _pgerr  # noqa: E402
+
+
+@app.exception_handler(_pg.DataError)
+async def db_data_error_handler(request: FARequest, exc: Exception):
+    """Bad user input reaching the database (invalid date, too long text, numeric
+    overflow...) is a 400, not a 500."""
+    logger.warning(f"Rejected invalid data on {request.url.path}: {str(exc).splitlines()[0]}")
+    if isinstance(exc, _pgerr.StringDataRightTruncation):
+        msg = "Texte trop long pour ce champ"
+    elif isinstance(exc, (_pgerr.InvalidDatetimeFormat, _pgerr.DatetimeFieldOverflow)):
+        msg = "Date invalide"
+    elif isinstance(exc, _pgerr.NumericValueOutOfRange):
+        msg = "Nombre trop grand"
+    else:
+        msg = "Valeur invalide"
+    return _db_error_response(400, msg, "INVALID_DATA")
+
+
+@app.exception_handler(_pg.IntegrityError)
+async def db_integrity_error_handler(request: FARequest, exc: Exception):
+    logger.warning(f"Integrity error on {request.url.path}: {str(exc).splitlines()[0]}")
+    if isinstance(exc, _pgerr.ForeignKeyViolation):
+        return _db_error_response(400, "Référence introuvable (élément lié inexistant ou supprimé)", "INVALID_REFERENCE")
+    if isinstance(exc, _pgerr.UniqueViolation):
+        return _db_error_response(409, "Cette valeur existe déjà", "DUPLICATE")
+    if isinstance(exc, _pgerr.NotNullViolation):
+        return _db_error_response(400, "Champ obligatoire manquant", "MISSING_FIELD")
+    return _db_error_response(400, "Données incohérentes", "INTEGRITY_ERROR")
+
 
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: FARequest, exc: Exception):

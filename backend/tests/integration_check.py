@@ -585,6 +585,234 @@ def run_checks():
               _row is not None and "EUR" in _row and "topsecret123" not in _row and "***" in _row, str(_row)[:140])
 
 
+
+def qa_fix_checks():
+    """Regression checks for the owner QA report (2026-11-30): PIN uniqueness, input
+    validation, payment / invoice / quote rules, stock race, PDF previews."""
+    import threading
+    import time as _time
+    from fastapi.testclient import TestClient
+    import rate_limit as rl
+    import main
+
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        rl.clear_all_for_tests()
+        r = c.post("/api/auth/login", json={"pin": "4821", "username": "admin"})
+        H = {"Authorization": "Bearer " + r.json()["token"]}
+
+        print("== QA: users / PIN")
+        r = c.post("/api/auth/users", headers=H, json={"nom": "Fin", "prenom": "Ance", "role": "FINANCE", "pin": "4821", "username": "fin1"})
+        check("a PIN already used by another user is refused (409)", r.status_code == 409, f"{r.status_code} {r.text[:120]}")
+        for bad_pin in ("ab", "1234", "7777", "12345"):
+            r = c.post("/api/auth/users", headers=H, json={"nom": "W", "prenom": "P", "role": "FINANCE", "pin": bad_pin, "username": f"w{bad_pin}"})
+            check(f"weak/invalid PIN {bad_pin!r} refused (400)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/auth/users", headers=H, json={"nom": "G", "prenom": "M", "role": "GODMODE", "pin": "5093", "username": "god"})
+        check("unknown role refused (400)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/auth/users", headers=H, json={"nom": "Fin", "prenom": "Ance", "role": "FINANCE", "pin": "5093", "username": "fin1"})
+        check("a user with a unique PIN is created", r.status_code in (200, 201), f"{r.status_code} {r.text[:100]}")
+        rl.clear_all_for_tests()
+        r = c.post("/api/auth/login", json={"pin": "5093"})
+        check("PIN-only login returns the right account", r.status_code == 200 and r.json().get("role") == "FINANCE", r.text[:120])
+        r = c.post("/api/auth/login", json={"pin": "4821"})
+        check("admin PIN still logs in as ADMIN", r.status_code == 200 and r.json().get("role") == "ADMIN", r.text[:120])
+
+        # legacy duplicate (created before the fix, straight in the DB): PIN-only login refuses it
+        import auth
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO users (username,nom,prenom,role,pin_hash,actif) VALUES ('dup','D','U','FINANCE',%s,TRUE)",
+                            (auth.hash_pin("4821"),))
+        cx.cursor().execute("UPDATE users SET pin_lookup=NULL WHERE username='admin'")
+        cx.close()
+        rl.clear_all_for_tests()
+        r = c.post("/api/auth/login", json={"pin": "4821"})
+        check("a PIN shared by two old accounts is refused on PIN-only login (409)", r.status_code == 409, f"{r.status_code} {r.text[:120]}")
+        r = c.post("/api/auth/login", json={"pin": "4821", "username": "admin"})
+        check("...but username + PIN still works for the admin", r.status_code == 200 and r.json().get("role") == "ADMIN", r.text[:120])
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("UPDATE users SET actif=FALSE WHERE username='dup'")
+        cx.close()
+
+        for i in range(8):
+            c.post("/api/auth/users", headers=H, json={"nom": f"U{i}", "prenom": "X", "role": "OPERATOR", "pin": f"{2031 + i * 7:04d}", "username": f"u{i}"})
+        rl.clear_all_for_tests()
+        for i in range(8):        # each logs in once: their PIN fingerprint is stored
+            c.post("/api/auth/login", json={"pin": f"{2031 + i * 7:04d}"})
+        rl.clear_all_for_tests()
+        t0 = _time.perf_counter()
+        r = c.post("/api/auth/login", json={"pin": "9086"})
+        dt = _time.perf_counter() - t0
+        check("a wrong PIN costs at most one bcrypt check (< 0.6 s with 10+ users)", r.status_code == 401 and dt < 0.6, f"{r.status_code} {dt:.2f}s")
+        rl.clear_all_for_tests()
+
+        print("== QA: input validation")
+        cl = c.post("/api/clients", headers=H, json={"nom": "Client QA"}).json()["id"]
+        cl2 = c.post("/api/clients", headers=H, json={"nom": "Autre client"}).json()["id"]
+        line = lambda **kw: {"designation": "Pièce", "quantite": 2, "prix_unitaire_ht": 100, **kw}
+        n_devis = lambda: db_one("select count(*) from devis")
+        before = n_devis()
+        r = c.post("/api/devis", headers={**H, "content-type": "application/json"},
+                   content='{"client_id": %d, "lignes": [{"designation": "x", "quantite": NaN, "prix_unitaire_ht": 1}]}' % cl)
+        check("NaN literal in a quote -> 400 and nothing stored", r.status_code == 400 and n_devis() == before, f"{r.status_code} {r.text[:100]}")
+        for label, ln in (("string 'nan'", line(quantite="nan")), ("Infinity", line(prix_unitaire_ht="inf")),
+                          ("negative quantity", line(quantite=-3)), ("zero quantity", line(quantite=0)),
+                          ("negative price", line(prix_unitaire_ht=-5)), ("text quantity", line(quantite="abc")),
+                          ("overflow 1e308", line(prix_unitaire_ht=1e308))):
+            r = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [ln]})
+            check(f"quote with {label} -> 400", r.status_code == 400 and n_devis() == before, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/devis", headers=H, json={"client_id": cl, "date_devis": "31/02/2026", "lignes": [line()]})
+        check("invalid date -> 400 (not 500)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/devis", headers=H, json={"client_id": 999999, "lignes": [line()]})
+        check("unknown client id -> 400 (not 500)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")
+        r = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [line(quantite="1 250,5")]})
+        check("comma decimal '1 250,5' is read as 1250.5", r.status_code == 201
+              and float(db_one("select quantite from devis_lignes where devis_id=%s", (r.json().get("id"),)) or 0) == 1250.5, r.text[:120])
+        r = c.get("/api/devis", headers=H)
+        check("quote list still loads", r.status_code == 200, f"{r.status_code}")
+        r = c.post("/api/clients", headers=H, json={"nom": "   "})
+        check("client with a blank name -> 422", r.status_code == 422, f"{r.status_code}")
+        r = c.post("/api/clients", headers=H, json={"nom": "X" * 5000})
+        check("client name of 5000 chars -> 422 (not 500)", r.status_code == 422, f"{r.status_code}")
+        r = c.post("/api/clients", headers=H, json={"nom": "Mail", "email": "not-an-email"})
+        check("client with an invalid e-mail -> 422", r.status_code == 422 and "mail" in r.json().get("detail", "").lower(), r.text[:120])
+        r = c.post("/api/materiaux", headers=H, json={"nom": "Neg", "unite": "kg", "stock_actuel": -50})
+        check("negative opening stock -> 422", r.status_code == 422, f"{r.status_code}")
+        r = c.post("/api/produits", headers=H, json={"nom": "Neg", "prix_vente_ht": -10})
+        check("negative product price -> 422", r.status_code == 422, f"{r.status_code} {r.text[:80]}")
+
+        print("== QA: quote lifecycle")
+        mk = lambda **kw: c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [line()], **kw}).json()["id"]
+        d1 = mk()
+        r = c.post(f"/api/devis/{d1}/convert", headers=H, json={})
+        check("a draft quote cannot be converted (409)", r.status_code == 409, f"{r.status_code} {r.text[:100]}")
+        r = c.put(f"/api/devis/{d1}", headers=H, json={"client_id": cl, "lignes": [line(quantite=3)]})
+        check("a draft quote can be edited", r.status_code == 200 and float(r.json().get("montant_ht") or 0) == 300.0, r.text[:120])
+        c.put(f"/api/devis/{d1}/statut", headers=H, json={"statut": "REFUSE"})
+        r = c.post(f"/api/devis/{d1}/convert", headers=H, json={})
+        check("a refused quote cannot be converted (409)", r.status_code == 409, f"{r.status_code}")
+        r = c.put(f"/api/devis/{d1}/statut", headers=H, json={"statut": "CONVERTI"})
+        check("CONVERTI cannot be set by hand (409)", r.status_code == 409, f"{r.status_code}")
+        d2 = c.post("/api/devis", headers=H, json={"client_nom": "Prospect Nouveau", "lignes": [line()]}).json()["id"]
+        c.put(f"/api/devis/{d2}/statut", headers=H, json={"statut": "ENVOYE"})
+        r = c.put(f"/api/devis/{d2}", headers=H, json={"client_id": cl, "lignes": [line()]})
+        check("a sent quote is frozen (edit -> 409)", r.status_code == 409, f"{r.status_code}")
+        c.put(f"/api/devis/{d2}/statut", headers=H, json={"statut": "ACCEPTE"})
+        r = c.delete(f"/api/devis/{d2}", headers=H)
+        check("an accepted quote cannot be deleted (409)", r.status_code == 409, f"{r.status_code}")
+        r = c.post(f"/api/devis/{d2}/convert", headers=H, json={})
+        cmd = r.json() if r.status_code == 201 else {}
+        check("an accepted prospect quote converts, and the order gets a real client",
+              r.status_code == 201 and cmd.get("client_id") and db_one("select nom from clients where id=%s", (cmd.get("client_id"),)) == "Prospect Nouveau",
+              f"{r.status_code} {r.text[:120]}")
+        r = c.get(f"/api/devis/{d2}", headers=H)
+        check("the quote exposes its order (commande_id)", r.json().get("commande_id") == cmd.get("id"), r.text[:120])
+        r = c.post(f"/api/devis/{d2}/convert", headers=H, json={})
+        check("converting again returns the same order (no duplicate)", r.json().get("id") == cmd.get("id")
+              and db_one("select count(*) from commandes_client where devis_id=%s", (d2,)) == 1, r.text[:100])
+        r = c.delete(f"/api/devis/{d2}", headers=H)
+        check("a converted quote cannot be deleted (409)", r.status_code == 409, f"{r.status_code}")
+        r = c.delete(f"/api/commandes-client/{cmd.get('id')}", headers=H)
+        check("deleting the order puts the quote back to ACCEPTE", r.status_code == 200
+              and db_one("select statut from devis where id=%s", (d2,)) == "ACCEPTE", f"{r.status_code} {r.text[:100]}")
+
+        print("== QA: new products asked by a customer (created only when the quote is accepted)")
+        n_prod = lambda: db_one("select count(*) from produits")
+        newline = {"designation": "Rouleau spécial Ø300", "quantite": 4, "prix_unitaire_ht": 480}
+        dr = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [newline]}).json()["id"]
+        before = n_prod()
+        c.put(f"/api/devis/{dr}/statut", headers=H, json={"statut": "ENVOYE"})
+        c.put(f"/api/devis/{dr}/statut", headers=H, json={"statut": "REFUSE"})
+        check("a refused quote adds nothing to the product catalogue", n_prod() == before, f"{n_prod()} vs {before}")
+        da = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [newline, {"designation": "Transport", "quantite": 1, "prix_unitaire_ht": 60}]}).json()["id"]
+        c.put(f"/api/devis/{da}/statut", headers=H, json={"statut": "ACCEPTE"})
+        lids = [r for r in (c.get(f"/api/devis/{da}", headers=H).json()["lignes"])]
+        r = c.post(f"/api/devis/{da}/convert", headers=H, json={"nouveaux_produits": [{"ligne_id": lids[0]["id"], "nom": "Rouleau spécial Ø300", "prix_vente_ht": 480}]})
+        check("a new product without its unit is refused, and nothing is created", r.status_code == 400 and n_prod() == before
+              and db_one("select count(*) from commandes_client where devis_id=%s", (da,)) == 0, f"{r.status_code} {r.text[:100]}")
+        rl.clear_all_for_tests()
+        tok_f = c.post("/api/auth/login", json={"pin": "5093"}).json().get("token")
+        r = c.post(f"/api/devis/{da}/convert", headers={"Authorization": f"Bearer {tok_f}"},
+                   json={"nouveaux_produits": [{"ligne_id": lids[0]["id"], "nom": "Rouleau spécial Ø300", "unite": "pcs", "prix_vente_ht": 480}]})
+        check("FINANCE cannot add products to the catalogue (403)", r.status_code == 403 and n_prod() == before, f"{r.status_code} {r.text[:100]}")
+        r = c.post(f"/api/devis/{da}/convert", headers=H, json={"nouveaux_produits": [{"ligne_id": lids[0]["id"], "nom": "Rouleau spécial Ø300", "unite": "pcs", "prix_vente_ht": 480, "famille": "Rouleaux"}]})
+        pid = db_one("select id from produits where nom='Rouleau spécial Ø300'")
+        cmd_line = db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Rouleau spécial Ø300'", (r.json().get("id"),))
+        check("on conversion the new product is created and linked to the quote and the order",
+              r.status_code == 201 and pid is not None and cmd_line == pid
+              and db_one("select produit_id from devis_lignes where id=%s", (lids[0]["id"],)) == pid
+              and float(db_one("select prix_vente_ht from produits where id=%s", (pid,))) == 480.0, f"{r.status_code} {r.text[:120]} pid={pid} line={cmd_line}")
+        check("a line not chosen as a product (e.g. Transport) stays plain text",
+              db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Transport'", (r.json().get("id"),)) is None
+              and db_one("select count(*) from produits where nom='Transport'") == 0)
+
+        print("== QA: payments and invoice cancellation")
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cur = cx.cursor()
+        cur.execute("""INSERT INTO factures (numero, client_id, montant_ht, montant_ttc, statut)
+                       VALUES ('FAC-QA-1', %s, 100, 120, 'ENVOYEE') RETURNING id""", (cl,))
+        f1 = cur.fetchone()[0]
+        cur.execute("""INSERT INTO factures (numero, client_id, montant_ht, montant_ttc, statut)
+                       VALUES ('FAC-QA-2', %s, 100, 120, 'ENVOYEE') RETURNING id""", (cl2,))
+        f2 = cur.fetchone()[0]
+        cx.close()
+        n_enc = lambda: db_one("select count(*) from encaissements")
+        before = n_enc()
+        r = c.post("/api/encaissements", headers=H, json={"client_id": cl, "montant": 500, "methode": "VIREMENT",
+                                                          "affectations": [{"facture_id": f1, "montant_affecte": 500}]})
+        check("allocating more than the invoice balance -> 400", r.status_code == 400 and n_enc() == before, f"{r.status_code} {r.text[:120]}")
+        r = c.post("/api/encaissements", headers=H, json={"client_id": cl, "montant": 50, "methode": "VIREMENT",
+                                                          "affectations": [{"facture_id": f2, "montant_affecte": 50}]})
+        check("allocating to another client's invoice -> 400", r.status_code == 400 and n_enc() == before, f"{r.status_code} {r.text[:120]}")
+        r = c.post("/api/encaissements", headers=H, json={"client_id": cl, "montant": 50, "methode": "VIREMENT",
+                                                          "affectations": [{"facture_id": f1, "montant": 50}]})
+        check("allocation without montant_affecte -> 400 (not a silent advance)", r.status_code == 400 and n_enc() == before, f"{r.status_code} {r.text[:120]}")
+        r = c.post("/api/encaissements", headers=H, json={"client_id": cl, "montant": 120, "methode": "VIREMENT",
+                                                          "affectations": [{"facture_id": f1, "montant_affecte": 120}]})
+        check("a valid full payment is recorded and the invoice is PAYEE", r.status_code == 201
+              and db_one("select statut from factures where id=%s", (f1,)) == "PAYEE", f"{r.status_code} {r.text[:120]}")
+        r = c.delete(f"/api/factures/{f1}", headers=H)
+        check("a paid invoice cannot be cancelled (409)", r.status_code == 409
+              and db_one("select statut from factures where id=%s", (f1,)) == "PAYEE", f"{r.status_code} {r.text[:120]}")
+        r = c.put(f"/api/factures/{f1}/statut", headers=H, json={"statut": "ANNULEE"})
+        check("...nor through the status endpoint (409)", r.status_code == 409, f"{r.status_code}")
+        r = c.delete(f"/api/factures/{f2}", headers=H)
+        check("an unpaid invoice can be cancelled", r.status_code == 200
+              and db_one("select statut from factures where id=%s", (f2,)) == "ANNULEE", f"{r.status_code} {r.text[:100]}")
+        r = c.put(f"/api/factures/{f2}/statut", headers=H, json={"statut": "ENVOYEE"})
+        check("a cancelled invoice cannot be reopened (409)", r.status_code == 409
+              and db_one("select statut from factures where id=%s", (f2,)) == "ANNULEE", f"{r.status_code}")
+
+        print("== QA: stock movement race")
+        mat = c.post("/api/materiaux", headers=H, json={"nom": "Race", "unite": "pcs", "stock_actuel": 0}).json()["id"]
+        errs = []
+
+        def bump():
+            try:
+                tc = TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost")
+                if True:
+                    rr = tc.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": mat, "type": "ENTREE", "quantite": 1})
+                    if rr.status_code != 200:
+                        errs.append(rr.status_code)
+            except Exception as e:  # noqa: BLE001
+                errs.append(repr(e))
+        ths = [threading.Thread(target=bump) for _ in range(20)]
+        [t.start() for t in ths]; [t.join() for t in ths]
+        final = float(db_one("select stock_actuel from materiaux where id=%s", (mat,)))
+        check("20 concurrent +1 receipts raise stock by exactly 20", final == 20.0 and not errs, f"stock={final} errors={errs[:3]}")
+
+        print("== QA: PDF previews (nothing saved)")
+        before = (n_devis(), db_one("select count(*) from audit_log"))
+        r = c.post("/api/devis/preview/pdf", headers=H, json={"client_id": cl, "lignes": [line()]})
+        after = (n_devis(), db_one("select count(*) from audit_log"))
+        check("quote preview returns a PDF and stores nothing", r.status_code == 200 and r.content[:4] == b"%PDF"
+              and before == after, f"{r.status_code} {r.text[:100] if r.status_code != 200 else ''} {before} {after}")
+        r = c.post("/api/devis/preview/pdf", headers=H, json={"client_id": cl, "lignes": [line(quantite=-1)]})
+        check("quote preview validates like a save (400)", r.status_code == 400, f"{r.status_code}")
+        before = db_one("select count(*) from commandes_client")
+        r = c.post("/api/commandes-client/preview/pdf", headers=H, json={"client_id": cl, "lignes": [line()]})
+        check("order preview returns a PDF and stores nothing", r.status_code == 200 and r.content[:4] == b"%PDF"
+              and db_one("select count(*) from commandes_client") == before, f"{r.status_code}")
+
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages
@@ -755,6 +983,7 @@ try:
     print("== schema: migrations from an empty database")
     apply_migrations()
     run_checks()
+    qa_fix_checks()
     limiter_checks()
     ui_smoke()
     server_log_guard()

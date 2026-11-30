@@ -29,7 +29,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_roles_decorator
-from database import get_db, log_activity, q, serialize, temp_numero
+from database import exe, get_db, log_activity, preview_rollback, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, company_rates, line_amounts, tx, _rows, _user_nom
 
@@ -373,3 +373,15 @@ def facture_pdf(facture_id: int, user=Depends(get_pdf_user), db=Depends(get_db))
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf",
                              headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+
+
+@router.post("/preview-bls/pdf", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def preview_facture_from_bls_pdf(data: FactureFromBLs, request: Request,
+                                 user=Depends(get_current_user), db=Depends(get_db)):
+    """The invoice being prepared, rendered as it will print. Nothing is saved:
+    the draft, its number and the BL links are rolled back."""
+    def run():
+        f = create_facture_from_bls(data, request, user=user, db=db)
+        exe(db, "UPDATE factures SET numero=%s WHERE id=%s", ("APERÇU", f["id"]))
+        return facture_pdf(f["id"], user=user, db=db)
+    return preview_rollback(db, run)

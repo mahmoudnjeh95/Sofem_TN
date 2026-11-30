@@ -40,22 +40,8 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         import time as _t
         _t.sleep(_delay)
 
-    if username_in:
-        users = q(db, "SELECT * FROM users WHERE actif=TRUE AND LOWER(username)=%s", (username_in.lower(),))
-    else:
-        users = q(db, "SELECT * FROM users WHERE actif=TRUE")
-
-    matched = None
-    should_rehash = False
-
-    for u in users:
-        pin_hash = u.get("pin_hash")
-        if pin_hash:
-            is_valid, needs_rehash = verify_pin(data.pin, pin_hash)
-            if is_valid:
-                matched = u
-                should_rehash = needs_rehash
-                break
+    from pin_policy import find_user_by_pin
+    matched, should_rehash = find_user_by_pin(db, q, exe, data.pin, username_in)
 
     if not matched:
         record_login_failure(ip, username_in)
@@ -335,13 +321,20 @@ def list_users(db=Depends(get_db)):
 @log_database_operation(action="CREATE", entity_type="USER")
 def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin), request: Request = None):
     # Auto-generate username from prenom + nom if not provided
-    username = data.username or f"{data.prenom[0].lower()}.{data.nom.lower()}".replace(" ", "")
+    from pin_policy import new_pin_columns, validate_role
+    if not (data.nom or "").strip() or not (data.prenom or "").strip():
+        raise HTTPException(400, "Nom et prénom sont obligatoires")
+    role = validate_role(data.role)
+    pin_hash, pin_lk = new_pin_columns(db, q, data.pin)
+    username = (data.username or "").strip() or f"{data.prenom.strip()[0].lower()}.{data.nom.strip().lower()}".replace(" ", "")
+    if q(db, "SELECT 1 FROM users WHERE LOWER(username)=%s", (username.lower(),), fetch_one=True):
+        raise HTTPException(409, f"Le nom d'utilisateur « {username} » existe déjà")
     ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
     uid = q(db, """
-        INSERT INTO users (username,email,nom,prenom,role,pin_hash,operateur_id,operations_ids,actif,mfa_enabled)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO users (username,email,nom,prenom,role,pin_hash,pin_lookup,operateur_id,operations_ids,actif,mfa_enabled)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (username, data.email, data.nom, data.prenom, data.role, hash_pin(data.pin), data.operateur_id, ops_json, data.actif, data.mfa_enabled), fetch_one=True)["id"]
+    """, (username, data.email, data.nom.strip(), data.prenom.strip(), role, pin_hash, pin_lk, data.operateur_id, ops_json, data.actif, data.mfa_enabled), fetch_one=True)["id"]
     
     # Log the activity
     try:
@@ -390,11 +383,24 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
         if not _others or int(_others["n"]) == 0:
             raise HTTPException(400, "Impossible: c'est le dernier administrateur actif")
 
+    from pin_policy import new_pin_columns, validate_role
     fields, params = [], []
-    if data.nom    is not None: fields.append("nom=%s");      params.append(data.nom)
-    if data.prenom is not None: fields.append("prenom=%s");   params.append(data.prenom)
-    if data.role   is not None: fields.append("role=%s");     params.append(data.role)
-    if data.pin    is not None: fields.append("pin_hash=%s"); params.append(hash_pin(data.pin))
+    if data.nom    is not None:
+        if not data.nom.strip(): raise HTTPException(400, "Le nom est obligatoire")
+        fields.append("nom=%s");      params.append(data.nom.strip())
+    if data.prenom is not None:
+        if not data.prenom.strip(): raise HTTPException(400, "Le prénom est obligatoire")
+        fields.append("prenom=%s");   params.append(data.prenom.strip())
+    if data.role   is not None: fields.append("role=%s");     params.append(validate_role(data.role))
+    if data.pin:
+        pin_hash, pin_lk = new_pin_columns(db, q, data.pin, exclude_user_id=uid)
+        fields.append("pin_hash=%s"); params.append(pin_hash)
+        fields.append("pin_lookup=%s"); params.append(pin_lk)
+    elif data.actif and old_user.get("actif") is False:
+        clash = q(db, """SELECT 1 FROM users o, users u WHERE u.id=%s AND o.id<>u.id AND o.actif=TRUE
+                         AND u.pin_lookup IS NOT NULL AND o.pin_lookup=u.pin_lookup""", (uid,), fetch_one=True)
+        if clash:
+            raise HTTPException(409, "Un autre utilisateur actif a le même PIN : définissez un nouveau PIN pour réactiver ce compte")
     if data.actif  is not None: fields.append("actif=%s");    params.append(data.actif)
     if data.operateur_id is not None: fields.append("operateur_id=%s"); params.append(data.operateur_id)
     if data.mfa_enabled is not None: fields.append("mfa_enabled=%s"); params.append(data.mfa_enabled)

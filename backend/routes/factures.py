@@ -25,8 +25,29 @@ router = APIRouter(prefix="/api/factures", tags=["factures"])
 
 FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 
-# Status lifecycle: BROUILLON -> ENVOYEE -> (PARTIELLE) -> PAYEE ; ANNULEE at any time
+# Status lifecycle: BROUILLON -> ENVOYEE -> (PARTIELLE) -> PAYEE ; ANNULEE while nothing is settled
 VALID_STATUTS = {"BROUILLON", "ENVOYEE", "EN_REGLEMENT", "PARTIELLE", "PAYEE", "ANNULEE"}
+
+
+def cancel_blockers(db, facture_id):
+    """Why an invoice cannot be cancelled (None when it can). An invoice that money,
+    a credit note or a write-off was recorded against must keep existing: the payment
+    would otherwise point at a cancelled invoice and silently disappear from the AR."""
+    r = q(db, """
+        SELECT
+          (SELECT COUNT(*) FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
+            WHERE a.facture_id=%s AND e.statut NOT IN ('REFUSE','ANNULE')) AS paiements,
+          (SELECT COUNT(*) FROM cheques WHERE facture_id=%s AND statut IN ('A_SOUMETTRE','RECU','SOUMIS','ENCAISSE')) +
+          (SELECT COUNT(*) FROM lettres_change WHERE facture_id=%s AND statut IN ('A_SOUMETTRE','RECU','SOUMIS','ENCAISSE')) +
+          (SELECT COUNT(*) FROM encaissements_especes WHERE facture_id=%s) AS effets,
+          (SELECT COUNT(*) FROM avoirs WHERE facture_id=%s AND statut='VALIDE') +
+          (SELECT COUNT(*) FROM abandons_creances WHERE facture_id=%s AND statut='VALIDE') AS avoirs
+    """, (facture_id,) * 6, fetch_one=True) or {}
+    if int(r.get("paiements") or 0) or int(r.get("effets") or 0):
+        return "Des paiements sont affectés à cette facture : annulez ou réaffectez-les d'abord"
+    if int(r.get("avoirs") or 0):
+        return "Cette facture a des avoirs ou un abandon : annulez-les d'abord"
+    return None
 
 
 def _rates(cfg: dict):
@@ -279,6 +300,15 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
         raise HTTPException(404, "Facture introuvable")
     paid = float(fac.get("montant_paye") or 0)
     ttc = float(fac.get("montant_ttc") or 0)
+    current = fac.get("statut")
+    if current == "ANNULEE" and statut != "ANNULEE":
+        raise HTTPException(409, "Une facture annulée ne peut pas être rouverte : créez une nouvelle facture")
+    if statut == "BROUILLON" and current not in (None, "BROUILLON"):
+        raise HTTPException(409, "Une facture émise ne peut pas revenir en brouillon")
+    if statut == "ANNULEE" and current != "ANNULEE":
+        why = cancel_blockers(db, facture_id)
+        if why:
+            raise HTTPException(409, why)
     # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
     # by hand (that produced "PAYÉE with reste > 0"). Require matching encaissements;
     # the payment flow then sets the status automatically via _recompute_facture_paid.
@@ -326,11 +356,11 @@ def delete_facture(facture_id: int, request: Request,
     fac = q(db, "SELECT numero, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
-    busy = q(db, """SELECT (SELECT COUNT(*) FROM avoirs WHERE facture_id=%s AND statut='VALIDE')
-                         + (SELECT COUNT(*) FROM abandons_creances WHERE facture_id=%s AND statut='VALIDE') AS n""",
-             (facture_id, facture_id), fetch_one=True)
-    if busy and int(busy.get("n") or 0) > 0:
-        raise HTTPException(409, "Cette facture a des avoirs ou un abandon: annulez-les d'abord")
+    if fac["statut"] == "ANNULEE":
+        raise HTTPException(409, "Facture déjà annulée")
+    why = cancel_blockers(db, facture_id)
+    if why:
+        raise HTTPException(409, why)
     exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
     if fac["statut"] == "BROUILLON":
         exe(db, "DELETE FROM factures WHERE id=%s", (facture_id,))

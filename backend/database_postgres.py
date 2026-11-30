@@ -12,6 +12,7 @@ Features:
 
 import os
 import json
+import math
 import logging
 from collections.abc import Mapping
 from typing import List, Dict, Optional, Any, Tuple
@@ -241,6 +242,32 @@ def transaction(db):
         _TX_CONNECTIONS.discard(key)
 
 
+class _PreviewDone(Exception):
+    def __init__(self, value):
+        super().__init__("preview")
+        self.value = value
+
+
+def preview_rollback(db, fn):
+    """Run ``fn()`` in a transaction that is ALWAYS rolled back and return its result.
+
+    Used for "Aperçu PDF" of a document that is not saved yet: the normal create
+    code inserts the rows, the normal PDF code renders them, and nothing is kept
+    (numbers, stock, audit rows are all undone)."""
+    if id(db) in _TX_CONNECTIONS:
+        raise RuntimeError("preview_rollback cannot run inside another transaction")
+    try:
+        with transaction(db):
+            raise _PreviewDone(fn())
+    except _PreviewDone as done:
+        value = done.value
+        headers = getattr(value, "headers", None)
+        if headers is not None and "content-disposition" in headers:
+            # The generated filename carries the preview number ("APERÇU"): keep headers ASCII.
+            headers["content-disposition"] = 'inline; filename="apercu.pdf"'
+        return value
+
+
 def atomic(fn):
     """Decorator: run a whole route function in transaction(). Place it directly
     above ``def`` (under @router/log decorators). Needs a ``db`` or ``conn`` param,
@@ -359,6 +386,10 @@ def serialize(row_list: List[Dict]) -> List[Dict]:
             return None
         if isinstance(value, (datetime, date)):
             return value.isoformat()
+        if isinstance(value, (Decimal, float)) and not math.isfinite(value):
+            # NaN/Infinity cannot be encoded as JSON: one such row used to make the
+            # whole list endpoint return 500. Show it as empty instead.
+            return None
         if isinstance(value, Mapping):
             return {key: _normalize(item) for key, item in value.items()}
         if isinstance(value, (list, tuple, set)):
