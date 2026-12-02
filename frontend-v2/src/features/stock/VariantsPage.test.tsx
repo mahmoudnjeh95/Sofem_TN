@@ -16,11 +16,29 @@ async function pick(u: ReturnType<typeof userEvent.setup>, name: RegExp) {
   await u.click(await screen.findByRole('option', { name }))
 }
 
-test('asks to pick a product, then shows its characteristics and values', async () => {
+test('with no product picked, lists every product that has options, with their values', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'GET /api/variants/all': [...ALL, { id: 3, code: 'TB-1', nom: 'Tube', characteristics: [{ id: 20, produit_id: 3, code: 'LONGEUR', label: 'longeur', required: true, values: [] }] }] })
+  renderWithProviders(<VariantsPage />)
+  const list = within(await screen.findByRole('region', { name: 'Toutes les variantes' }))
+  expect(list.getByText('Axe')).toBeInTheDocument()
+  expect(list.getByText('Rouge')).toBeInTheDocument()
+  expect(list.getByText('Bleu')).toBeInTheDocument()
+  expect(list.queryByText('Bague')).not.toBeInTheDocument()
+  expect(list.getByText('aucune valeur : impossible de lancer un OF')).toBeInTheDocument()
+  await u.click(list.getByRole('button', { name: 'Gérer les options de Tube' }))
+  expect(screen.queryByRole('region', { name: 'Toutes les variantes' })).not.toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'longeur' })).toBeInTheDocument()
+})
+test('with no configured product, says so', async () => {
+  mockApi({ ...base, 'GET /api/variants/all': [ALL[1]] })
+  renderWithProviders(<VariantsPage />)
+  expect(await screen.findByText(/Aucun produit n’a encore d’options/)).toBeInTheDocument()
+})
+test('picking a product shows its characteristics and values', async () => {
   const u = userEvent.setup()
   mockApi(base)
   renderWithProviders(<VariantsPage />)
-  expect(await screen.findByText('Choisissez un produit pour gérer ses options.')).toBeInTheDocument()
   await pick(u, /Axe/)
   expect((await screen.findAllByText('Couleur')).length).toBeGreaterThan(0)
   expect(screen.getByText('Rouge')).toBeInTheDocument()

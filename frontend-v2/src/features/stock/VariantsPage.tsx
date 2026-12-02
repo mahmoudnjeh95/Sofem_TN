@@ -54,7 +54,7 @@ export function VariantsPage() {
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <>
           <div className="max-w-md"><Field label={t('var.product')} htmlFor="var-product"><SmartSelect id="var-product" options={prodOptions} value={pid} loading={isLoading} onChange={(v) => { setPid(v === null ? null : Number(v)); setConfirm(null) }} /></Field></div>
-          {!prod ? <p className="text-muted">{t('var.pickProduct')}</p> : (
+          {!prod ? <Overview prods={data ?? []} loading={isLoading} onPick={(id) => { setPid(id); setConfirm(null) }} /> : (
             <div className="space-y-6">
               {prod.characteristics.length === 0 && <p className="text-muted">{t('var.none')}</p>}
               {prod.characteristics.map((c) => (
@@ -93,6 +93,48 @@ export function VariantsPage() {
         </>
       )}
     </div>
+  )
+}
+
+/** Every product that has options, with each characteristic and its values; a row opens that product. */
+function Overview({ prods, loading, onPick }: { prods: Prod[]; loading: boolean; onPick: (id: number) => void }) {
+  const { t } = useT()
+  const configured = prods.filter((p) => p.characteristics.length > 0)
+  if (loading) return <p className="text-muted">{t('common.loading')}</p>
+  if (configured.length === 0) return <p className="text-muted">{t('var.noneAny')}</p>
+  return (
+    <section aria-label={t('var.overview')} className="space-y-3">
+      <div>
+        <h2 className="text-base font-semibold">{t('var.overview')} <span className="ml-1 text-sm font-normal text-muted num">({configured.length})</span></h2>
+        <p className="text-sm text-muted">{t('var.overviewHint')}</p>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <table className="w-full min-w-[640px]">
+          <thead><tr className="border-b border-line text-left text-sm text-muted"><th className="px-4 py-2 font-medium">{t('var.colProduct')}</th><th className="px-4 py-2 font-medium">{t('var.colOptions')}</th><th /></tr></thead>
+          <tbody>
+            {configured.map((p) => (
+              <tr key={p.id} onClick={() => onPick(p.id)} className="cursor-pointer border-t border-line align-top hover:bg-surface-2">
+                <td className="px-4 py-3"><div className="font-medium">{p.nom}</div><div className="num text-sm text-muted">{p.code}</div></td>
+                <td className="px-4 py-3">
+                  <ul className="space-y-1.5">
+                    {p.characteristics.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium">{c.label}</span>
+                        <span className="text-sm text-muted">{c.code}{c.required ? ` · ${t('var.required')}` : ''}</span>
+                        {c.values.length === 0
+                          ? <span className={`rounded px-2 py-0.5 text-sm ${c.required ? 'bg-warning-bg text-warning' : 'text-muted'}`}>{c.required ? t('var.noValues') : '—'}</span>
+                          : c.values.map((v) => <span key={v.id} className="rounded border border-line bg-surface-2 px-2 py-0.5 text-sm">{v.label}</span>)}
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+                <td className="px-4 py-3 text-right"><button type="button" aria-label={t('var.manageOf', { nom: p.nom })} onClick={(e) => { e.stopPropagation(); onPick(p.id) }} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('var.manage')}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }
 

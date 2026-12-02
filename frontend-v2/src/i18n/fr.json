@@ -997,7 +997,6 @@
   "prd.deleteReason": "Motif (facultatif)",
   "prd.deleteConfirmBtn": "Confirmer la suppression",
   "var.product": "Produit",
-  "var.pickProduct": "Choisissez un produit pour gérer ses options.",
   "var.none": "Ce produit n’a pas encore d’options.",
   "var.addChar": "Ajouter une caractéristique",
   "var.charCode": "Code (ex. COULEUR)",
@@ -3110,5 +3109,13 @@
   "delivery.validateAsk": "Valider la livraison du {{numero}} ?",
   "delivery.validateWarn": "Les quantités sortent du stock maintenant (lots les plus anciens d'abord). Pour choisir les quantités ou les lots, utilisez « Choisir les quantités et les lots ».",
   "delivery.validateConfirm": "Oui, valider la livraison",
-  "usr.err.operatorRequired": "Un compte Opérateur doit être relié à sa fiche opérateur : choisissez-la (ou créez-la d'abord dans Production › Opérateurs)."
+  "usr.err.operatorRequired": "Un compte Opérateur doit être relié à sa fiche opérateur : choisissez-la (ou créez-la d'abord dans Production › Opérateurs).",
+  "var.overview": "Toutes les variantes",
+  "var.overviewHint": "Choisissez un produit ci-dessus pour ajouter ou modifier ses options.",
+  "var.colProduct": "Produit",
+  "var.colOptions": "Options",
+  "var.noneAny": "Aucun produit n’a encore d’options. Choisissez un produit ci-dessus pour en ajouter.",
+  "var.noValues": "aucune valeur : impossible de lancer un OF",
+  "var.manage": "Gérer",
+  "var.manageOf": "Gérer les options de {{nom}}"
 }

@@ -997,7 +997,6 @@
   "prd.deleteReason": "Reason (optional)",
   "prd.deleteConfirmBtn": "Confirm deletion",
   "var.product": "Product",
-  "var.pickProduct": "Pick a product to manage its options.",
   "var.none": "This product has no options yet.",
   "var.addChar": "Add a characteristic",
   "var.charCode": "Code (e.g. COLOR)",
@@ -3110,5 +3109,13 @@
   "delivery.validateAsk": "Validate delivery {{numero}}?",
   "delivery.validateWarn": "The quantities leave stock now (oldest lots first). To choose quantities or lots, use \"Choose quantities and lots\".",
   "delivery.validateConfirm": "Yes, validate the delivery",
-  "usr.err.operatorRequired": "An Operator account must be linked to its operator record: pick it (or create it first in Production › Operators)."
+  "usr.err.operatorRequired": "An Operator account must be linked to its operator record: pick it (or create it first in Production › Operators).",
+  "var.overview": "All variants",
+  "var.overviewHint": "Pick a product above to add or change its options.",
+  "var.colProduct": "Product",
+  "var.colOptions": "Options",
+  "var.noneAny": "No product has options yet. Pick a product above to add some.",
+  "var.noValues": "no values: work orders can’t be created",
+  "var.manage": "Manage",
+  "var.manageOf": "Manage options of {{nom}}"
 }
