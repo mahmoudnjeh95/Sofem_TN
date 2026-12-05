@@ -19,13 +19,23 @@ Open http://localhost:8000/admin
 | `ALLOWED_ORIGINS` / `ALLOWED_HOSTS` | CORS origins / trusted hosts, comma-separated |
 | `TRUSTED_PROXY_COUNT` | Number of trusted reverse proxies in front of the app (Render = 1, default); used to read the real client IP from `X-Forwarded-For` |
 | `ALLOW_QUERY_TOKEN` | `1` (default) accepts `?token=` on document URLs; set `0` once clients use the Authorization header |
+| `TZ` / `APP_TIMEZONE` | Business time zone, default `Africa/Tunis` (dates, document numbers, year change). Migration 0007 sets it on the database too |
+| `API_DOCS` | `/docs` and `/openapi.json` are hidden when `API_ENV=production`; `1` shows them |
+| `MFA_REQUIRED_ROLES` | e.g. `ADMIN,FINANCE`: those roles must use MFA. Turn on only after those accounts have MFA set up |
+| `SENTRY_DSN` | Optional: server-error e-mails with stack traces (sentry.io) |
+
+## Backups and hosting
+- **Nightly encrypted backup** (`.github/workflows/backup.yml`): dumps production, proves the dump restores, encrypts it, keeps 30 days. Needs the repository secrets `BACKUP_DATABASE_URL` and `BACKUP_PASSPHRASE`.
+- **Own Linux server**: `deploy/` (Docker Compose: PostgreSQL 17, app, automatic HTTPS, nightly backups). Steps in `deploy/LINUX_SERVER.md`.
+- Uptime monitor on `/api/health` (answers 503 when the database is unreachable).
 
 ## Tests
 `cd backend && pytest -q` for unit tests; `python backend/tests/integration_check.py` for end-to-end checks against a throwaway embedded PostgreSQL (`pip install pgserver`; never touches Neon), ending with a real-browser run of every admin page (needs `pip install playwright && playwright install chromium`); `python frontend/tests/xss_sweep.py` makes every text field malicious and checks nothing injects, no inline handler breaks and nothing is over-escaped. CI runs all three. `test_every_api_route_requires_auth` fails if a new endpoint has no auth dependency.
 
 ## Conventions
 - Multi-step writes: decorate the route with `@atomic` (directly above `def`) or use `with transaction(db):` (`database.py`); plain `exe()` commits per statement. Errors inside a transaction roll back only the failing statement (savepoint) unless they propagate, in which case everything rolls back.
-- Document numbers: `temp_numero()` (advisory-locked).
+- Document numbers: `temp_numero()` (advisory-locked). **Sales invoices** use `invoice_numero(db, date_facture)`: the series year is the invoice date's year, and a date earlier than the last invoice of the series is refused (chronological numbering). A numbered invoice is never deleted (a draft is cancelled, number kept); an issued invoice dated in a closed period is cancelled with a credit note, not by status.
+- Roles: the backend role guards are the rule; `frontend-v2/src/app/nav.ts` `ROLE_PAGES` mirrors them for the menu. A token is re-checked against `users` on every request (cached `AUTH_LIVE_CHECK_TTL` s), so deactivation and role changes apply at once.
 - Security notes & audit: see `docs/archive/` and `PROJECT_ARCHITECTURE_ANALYSIS.md`.
 - Inserting data into HTML templates (frontend): **never** put raw fields into `innerHTML`.
   - Text / attribute values: `${escapeHtml(x.nom)}` (`core.js`).

@@ -30,4 +30,11 @@ services:
         value: production
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: TZ
+        value: Africa/Tunis
+    # Keep-awake + alerting on the free plan: add a free UptimeRobot (or Better Stack) HTTP
+    # monitor on https://sofem-tn.onrender.com/api/health every 5 minutes. The service then
+    # never sleeps (750 free hours/month cover one service 24/7), and you get an e-mail when
+    # the site or the database is down (the health check answers 503 without the database).
+    healthCheckPath: /api/health
       # Add your database env vars in Render dashboard

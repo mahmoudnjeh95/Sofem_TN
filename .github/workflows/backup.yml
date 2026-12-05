@@ -1,0 +1,106 @@
+name: Nightly database backup
+# Every night: dump the production database, ENCRYPT it, prove it restores, keep it 30 days.
+#
+# Setup (once): GitHub repo > Settings > Secrets and variables > Actions > New repository secret
+#   BACKUP_DATABASE_URL  the production connection string (Neon: use the DIRECT one, not "-pooler")
+#   BACKUP_PASSPHRASE    a long random passphrase. Store it in a safe place OUTSIDE GitHub:
+#                        without it a backup cannot be opened.
+#
+# Restore a backup:   download the artifact, then
+#   gpg --batch --decrypt --passphrase "$BACKUP_PASSPHRASE" sofem_*.dump.gpg > sofem.dump
+#   pg_restore --no-owner --no-privileges --clean --if-exists -d "$TARGET_DATABASE_URL" sofem.dump
+#
+# The dump is encrypted BEFORE upload: artifacts of a public repository can be downloaded
+# by other GitHub users, so an unencrypted dump must never leave this job.
+on:
+  schedule:
+    - cron: "17 1 * * *"     # 02:17 in Tunisia
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      restoretest:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restore
+          POSTGRES_DB: restore
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Check secrets
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then
+            echo "::error::Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (see the top of .github/workflows/backup.yml)"
+            exit 1
+          fi
+          if [ ${#PASS} -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE must be at least 20 characters"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client (dumps servers up to 17)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Dump
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          STAMP=$(TZ=Africa/Tunis date +%Y%m%d_%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          pg_dump --format=custom --no-owner --no-privileges --file "sofem_$STAMP.dump" "$DB"
+          ls -lh "sofem_$STAMP.dump"
+
+      - name: Prove the dump restores
+        env:
+          PGPASSWORD: restore
+        run: |
+          set -euo pipefail
+          pg_restore --no-owner --no-privileges --exit-on-error -h localhost -U postgres -d restore "sofem_$STAMP.dump"
+          TABLES=$(psql -h localhost -U postgres -d restore -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
+          INVOICES=$(psql -h localhost -U postgres -d restore -tAc "SELECT count(*) FROM factures")
+          USERS=$(psql -h localhost -U postgres -d restore -tAc "SELECT count(*) FROM users")
+          echo "Restored: $TABLES tables, $INVOICES invoices, $USERS users"
+          if [ "$TABLES" -lt 50 ] || [ "$USERS" -lt 1 ]; then
+            echo "::error::Restored database looks incomplete ($TABLES tables, $USERS users)"
+            exit 1
+          fi
+          echo "### Backup $STAMP: $TABLES tables, $INVOICES invoices, $USERS users — restore verified" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASS" \
+              --output "sofem_$STAMP.dump.gpg" "sofem_$STAMP.dump"
+          shred -u "sofem_$STAMP.dump"
+          ls -lh "sofem_$STAMP.dump.gpg"
+
+      - name: Keep 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: sofem-backup-${{ env.STAMP }}
+          path: sofem_${{ env.STAMP }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

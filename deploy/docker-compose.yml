@@ -1,0 +1,84 @@
+# SOFEM on your own Linux server (Ubuntu 24.04 LTS recommended).
+# Everything runs in Docker: the database, the app, HTTPS, and nightly backups.
+# Full steps: deploy/LINUX_SERVER.md
+#
+#   cd deploy && cp .env.server.example .env && nano .env
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sofem
+      POSTGRES_USER: sofem
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      TZ: Africa/Tunis
+      PGTZ: Africa/Tunis
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sofem -d sofem"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No "ports:": the database is reachable only by the app, never from the network.
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://sofem:${POSTGRES_PASSWORD}@db:5432/sofem
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in deploy/.env}
+      API_ENV: production
+      ALLOWED_HOSTS: ${DOMAIN},localhost,127.0.0.1
+      ALLOWED_ORIGINS: https://${DOMAIN}
+      TRUSTED_PROXY_COUNT: "1"
+      ALLOW_QUERY_TOKEN: "0"
+      PORT: "8000"
+      MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    expose: ["8000"]
+
+  caddy:
+    # Reverse proxy with automatic HTTPS (Let's Encrypt) for ${DOMAIN}.
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    # Nightly dump at 02:00 (Tunis), encrypted, 30 days kept in deploy/backups.
+    # Copy that folder off the server too (see LINUX_SERVER.md, "Off-site copy").
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: sofem
+      PGDATABASE: sofem
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in deploy/.env}
+      KEEP_DAYS: "30"
+      TZ: Africa/Tunis
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["bash", "/backup.sh"]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
