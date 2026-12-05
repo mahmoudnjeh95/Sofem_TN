@@ -215,3 +215,27 @@ def test_filename_is_sanitized():
     assert clean_filename("") == "fichier" and len(clean_filename("a" * 400)) <= 150
     r = safe_file_response(PDF, "application/pdf", 'x"\r\nSet-Cookie: a=b.pdf')
     assert "\r" not in r.headers["content-disposition"] and "\n" not in r.headers["content-disposition"]
+
+
+def test_mfa_pending_token_is_not_a_session():
+    from auth import create_mfa_challenge_token, decode_token
+    tok = create_mfa_challenge_token(1, "ADMIN", "A", "B")
+    with pytest.raises(HTTPException) as e:
+        decode_token(tok)
+    assert e.value.status_code == 401
+
+
+def test_deactivated_or_demoted_account_is_checked_live(monkeypatch):
+    import auth
+    tok = auth.create_token(7, "ADMIN", "A", "B")
+    monkeypatch.setattr(auth, "_load_account", lambda uid: (False, "ADMIN", None))
+    with pytest.raises(HTTPException) as e:
+        auth.decode_token(tok)
+    assert e.value.status_code == 401
+    monkeypatch.setattr(auth, "_load_account", lambda uid: "missing")
+    with pytest.raises(HTTPException):
+        auth.decode_token(tok)
+    monkeypatch.setattr(auth, "_load_account", lambda uid: (True, "OPERATOR", None))
+    assert auth.decode_token(tok)["role"] == "OPERATOR"
+    monkeypatch.setattr(auth, "_load_account", lambda uid: None)   # DB unavailable: token trusted
+    assert auth.decode_token(tok)["role"] == "ADMIN"

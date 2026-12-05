@@ -10,6 +10,17 @@ from auth import require_roles_decorator, require_any_role
 logger = logging.getLogger("sofem-analytics")
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
+# Who may read what. Operators (shop floor) read none of the company figures; money
+# (revenue, cash, supplier spend, pay rates, cost prices) is limited to the roles that
+# handle it. Mirrors frontend-v2 AnalyticsPage tab gates.
+_OFFICE_DEPS = Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "CHEF_ATELIER", "WAREHOUSE_MANAGER",
+                                           "QUALITY_MANAGER", "SUPERVISOR"]))
+_MONEY_DEPS = Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))
+_SUPPLIERS_DEPS = Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))
+_PAY_DEPS = Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "CHEF_ATELIER"]))
+_COSTS_DEPS = Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]))
+
+
 
 @router.get("/production", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "QUALITY_MANAGER"]))])
 def analytics_production(db=Depends(get_db)):
@@ -305,7 +316,7 @@ def analytics_achats(db=Depends(get_db)):
     })
 
 
-@router.get("/inventory", dependencies=[Depends(require_any_role)])
+@router.get("/inventory", dependencies=[_OFFICE_DEPS])
 def analytics_inventory(
     period: str = Query("month", pattern="^(week|month|year)$"),
     year: int | None = Query(None, ge=2000, le=2100),
@@ -418,7 +429,7 @@ def analytics_inventory(
     })
 
 
-@router.get("/operateurs", dependencies=[Depends(require_any_role)])
+@router.get("/operateurs", dependencies=[_PAY_DEPS])
 def analytics_operateurs(db=Depends(get_db)):
     # Performance par opérateur
     try:
@@ -484,7 +495,7 @@ def analytics_operateurs(db=Depends(get_db)):
     })
 
 
-@router.get("/business", dependencies=[Depends(require_any_role)])
+@router.get("/business", dependencies=[_MONEY_DEPS])
 def analytics_business(db=Depends(get_db)):
     """Business intelligence dashboard — revenue, costs, margins, projections."""
     try:
@@ -615,7 +626,7 @@ def analytics_business(db=Depends(get_db)):
         })
 
 
-@router.get("/qualite", dependencies=[Depends(require_any_role)])
+@router.get("/qualite", dependencies=[_OFFICE_DEPS])
 def analytics_qualite(db=Depends(get_db)):
     # ── Contrôles qualité (par_mois) ─────────────────────────
     par_mois = []
@@ -770,7 +781,7 @@ def analytics_qualite(db=Depends(get_db)):
 
 # ── Matériaux — prix WAC & historique ─────────────────────────────────────────
 
-@router.get("/materiaux", dependencies=[Depends(require_any_role)])
+@router.get("/materiaux", dependencies=[_COSTS_DEPS])
 def analytics_materiaux_list(db=Depends(get_db)):
     mats = q(db, """
         SELECT id, code, nom, unite, stock_actuel, stock_minimum,
@@ -786,7 +797,7 @@ def analytics_materiaux_list(db=Depends(get_db)):
     return mats
 
 
-@router.get("/materiaux/{mat_id}", dependencies=[Depends(require_any_role)])
+@router.get("/materiaux/{mat_id}", dependencies=[_COSTS_DEPS])
 def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
     try:
         mat = q(db, """
@@ -860,7 +871,7 @@ def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
 
 
 # ── Supplier Scorecard ─────────────────────────────────────
-@router.get("/fournisseurs", dependencies=[Depends(require_any_role)])
+@router.get("/fournisseurs", dependencies=[_SUPPLIERS_DEPS])
 def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
     """Supplier performance. periode = days (7/30/90/365)."""
     try:
@@ -962,7 +973,7 @@ def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
 
 
 # ── Cash Flow Projection ───────────────────────────────────
-@router.get("/cashflow", dependencies=[Depends(require_any_role)])
+@router.get("/cashflow", dependencies=[_MONEY_DEPS])
 def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
     """Cash flow. periode = days (7/30/90/365)."""
     try:
@@ -1099,7 +1110,7 @@ def analytics_cashflow(db=Depends(get_db), periode: str = "90"):
 
 
 # ── OEE (Overall Equipment Effectiveness) ─────────────────
-@router.get("/oee", dependencies=[Depends(require_any_role)])
+@router.get("/oee", dependencies=[_OFFICE_DEPS])
 def analytics_oee(db=Depends(get_db), periode: str = "30"):
     """OEE per machine. periode = days (7/30/90/365)."""
     try:
@@ -1162,7 +1173,7 @@ def analytics_oee(db=Depends(get_db), periode: str = "30"):
 
 
 # ── Fournisseur Drill-Down ────────────────────────────────
-@router.get("/fournisseurs/{fournisseur}/bcs", dependencies=[Depends(require_any_role)])
+@router.get("/fournisseurs/{fournisseur}/bcs", dependencies=[_SUPPLIERS_DEPS])
 def fournisseur_bcs(fournisseur: str, db=Depends(get_db)):
     """All BCs + BRs for a given supplier, newest first."""
     bcs = q(db, """
@@ -1214,7 +1225,7 @@ def fournisseur_bcs(fournisseur: str, db=Depends(get_db)):
 
 
 # ── Document Traceability ─────────────────────────────────
-@router.get("/traceabilite/{entity_type}/{entity_id}", dependencies=[Depends(require_any_role)])
+@router.get("/traceabilite/{entity_type}/{entity_id}", dependencies=[_OFFICE_DEPS])
 def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
     """Get all linked documents for any entity (OF, DA, BC, BR, FA, BL, NC)."""
     links = []
@@ -1306,7 +1317,7 @@ def get_traceabilite(entity_type: str, entity_id: int, db=Depends(get_db)):
 
 
 # ── Smart Alerts Center ────────────────────────────────────────────────────────
-@router.get("/alerts", dependencies=[Depends(require_any_role)])
+@router.get("/alerts", dependencies=[_OFFICE_DEPS])
 def analytics_alerts(db=Depends(get_db)):
     """Aggregate critical signals from all modules into a ranked alert list."""
     alerts = []
@@ -1508,7 +1519,7 @@ def analytics_alerts(db=Depends(get_db)):
 
 
 # ── Month-over-Month Deltas ────────────────────────────────────────────────────
-@router.get("/mom", dependencies=[Depends(require_any_role)])
+@router.get("/mom", dependencies=[_MONEY_DEPS])
 def analytics_mom(db=Depends(get_db)):
     """Month-over-month percentage deltas for all key metrics."""
 

@@ -14,21 +14,26 @@ import { ProductionTab } from './ProductionTab'
 import { QualiteTab } from './QualiteTab'
 import { StockTab } from './StockTab'
 
-// Role gates mirror backend/routes/analytics.py: /production and /price-history, /achats; the others accept any signed-in role.
+// Role gates mirror backend/routes/analytics.py (operators read none of these).
 const PRODUCTION_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'QUALITY_MANAGER']
 const ACHATS_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER']
+const MONEY_ROLES = ['ADMIN', 'MANAGER', 'FINANCE']
+const SUPPLIER_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER']
+const PAY_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'CHEF_ATELIER']
+const COST_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER', 'CHEF_ATELIER']
+const OFFICE_ROLES = ['ADMIN', 'MANAGER', 'FINANCE', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'QUALITY_MANAGER', 'SUPERVISOR']
 const TABS = [
-  { id: 'business', Comp: BusinessTab },
+  { id: 'business', Comp: BusinessTab, roles: MONEY_ROLES },
   { id: 'production', Comp: ProductionTab, roles: PRODUCTION_ROLES },
   { id: 'achats', Comp: AchatsTab, roles: ACHATS_ROLES },
-  { id: 'stock', Comp: StockTab },
-  { id: 'fournisseurs', Comp: FournisseursTab },
-  { id: 'qualite', Comp: QualiteTab },
-  { id: 'operateurs', Comp: OperateursTab },
-  { id: 'cashflow', Comp: CashflowTab },
-  { id: 'oee', Comp: OeeTab },
-  { id: 'materiaux', Comp: MateriauxTab },
-  { id: 'alerts', Comp: AlertsTab },
+  { id: 'stock', Comp: StockTab, roles: OFFICE_ROLES },
+  { id: 'fournisseurs', Comp: FournisseursTab, roles: SUPPLIER_ROLES },
+  { id: 'qualite', Comp: QualiteTab, roles: OFFICE_ROLES },
+  { id: 'operateurs', Comp: OperateursTab, roles: PAY_ROLES },
+  { id: 'cashflow', Comp: CashflowTab, roles: MONEY_ROLES },
+  { id: 'oee', Comp: OeeTab, roles: OFFICE_ROLES },
+  { id: 'materiaux', Comp: MateriauxTab, roles: COST_ROLES },
+  { id: 'alerts', Comp: AlertsTab, roles: OFFICE_ROLES },
 ] as const
 
 export function AnalyticsPage() {
@@ -46,6 +51,7 @@ export function AnalyticsPage() {
     select(target.id)
     document.getElementById(`ana-tab-${target.id}`)?.focus()
   }
+  if (!current) return <div><PageHeader title={t('nav.i.analytics')} subtitle={t('ana.subtitle')} /><p className="text-muted">{t('ana.noAccess')}</p></div>
   const Comp = current.Comp
 
   return (

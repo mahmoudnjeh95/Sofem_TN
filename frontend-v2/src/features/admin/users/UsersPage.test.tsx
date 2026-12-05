@@ -164,3 +164,11 @@ test('non-admin sessions see the access explanation and never call the endpoint'
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
   expect(calls.some((c) => c.path === '/api/auth/users')).toBe(false)
 })
+
+test('warns about accounts still using a trivial or published PIN', async () => {
+  mockApi({ ...base, 'GET /api/auth/weak-pins': { users: [{ id: 1, username: 'admin', nom: 'Ben Ali', prenom: 'Karim' }] } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('1 compte utilise un PIN trop simple')
+  expect(alert).toHaveTextContent('Karim Ben Ali')
+})
