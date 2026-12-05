@@ -27,14 +27,22 @@ test('a 403 explains the missing access instead of crashing', async () => {
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
 
-test('tabs the role cannot open are hidden (operators see no production or purchasing analytics)', async () => {
-  setRole('OPERATOR')
+test('tabs the role cannot open are hidden (the quality manager sees no money or purchasing analytics)', async () => {
+  setRole('QUALITY_MANAGER')
   mockApi(base)
   renderWithProviders(<AnalyticsPage />)
   await screen.findByRole('tablist')
-  expect(screen.queryByRole('tab', { name: 'Production' })).toBeNull()
   expect(screen.queryByRole('tab', { name: 'Achats' })).toBeNull()
+  expect(screen.queryByRole('tab', { name: 'Trésorerie' })).toBeNull()
   expect(screen.getByRole('tab', { name: 'Qualité' })).toBeInTheDocument()
+})
+
+test('operators see no company figures at all', () => {
+  setRole('OPERATOR')
+  mockApi(base)
+  renderWithProviders(<AnalyticsPage />)
+  expect(screen.queryByRole('tablist')).toBeNull()
+  expect(screen.getByText(/pas accès/)).toBeInTheDocument()
 })
 
 test('the warehouse manager gets purchasing but not production', async () => {

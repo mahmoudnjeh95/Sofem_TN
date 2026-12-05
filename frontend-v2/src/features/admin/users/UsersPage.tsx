@@ -38,6 +38,7 @@ export function UsersPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/api/auth/users'), enabled: isAdmin })
   const roles = useQuery({ queryKey: ['auth', 'roles'], queryFn: () => api<Roles>('/api/auth/roles'), enabled: isAdmin })
   const ops = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Operateur[]>('/api/operateurs'), enabled: isAdmin })
+  const weak = useQuery({ queryKey: ['users', 'weak-pins'], queryFn: () => api<{ users: { id: number; nom?: string; prenom?: string; username: string }[] }>('/api/auth/weak-pins'), enabled: isAdmin })
 
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState<User | null>(null)
@@ -110,6 +111,12 @@ export function UsersPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.users')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('usr.new')}</button>} />
+      {(weak.data?.users.length ?? 0) > 0 && (
+        <div role="alert" className="mb-4 rounded-md border border-danger bg-danger-bg px-4 py-3 text-danger">
+          <p className="font-semibold">{t('usr.weakPins', { count: weak.data!.users.length })}</p>
+          <p className="mt-1">{weak.data!.users.map((u) => `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.username).join(', ')}</p>
+        </div>
+      )}
       {notice && <p role="status" className="mb-4 rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {users.error ? <QueryError error={users.error} onRetry={() => users.refetch()} /> : (
         <DataTable id="admin-users" rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"

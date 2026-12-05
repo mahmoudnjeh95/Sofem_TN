@@ -54,7 +54,7 @@ test('deleting a draft needs confirmation and returns to the list', async () => 
   const u = userEvent.setup()
   const calls = mockApi({ 'GET /api/factures/21': FAC_DETAIL, 'DELETE /api/factures/21': { ok: true } })
   mount()
-  await u.click(await screen.findByRole('button', { name: 'Supprimer le brouillon' }))
+  await u.click(await screen.findByRole('button', { name: 'Annuler le brouillon' }))
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   await u.click(screen.getByRole('button', { name: 'Confirmer' }))
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices'))
@@ -71,7 +71,7 @@ test('a cancelled invoice offers no actions', async () => {
   mockApi({ 'GET /api/factures/21': { ...FAC_DETAIL, statut: 'ANNULEE' } })
   mount()
   await screen.findByRole('heading', { name: /FAC-0021/ })
-  for (const n of ['Émettre la facture', 'Annuler la facture', 'Supprimer le brouillon']) expect(screen.queryByRole('button', { name: n })).toBeNull()
+  for (const n of ['Émettre la facture', 'Annuler la facture', 'Annuler le brouillon']) expect(screen.queryByRole('button', { name: n })).toBeNull()
 })
 test('a missing invoice says so with a way back', async () => {
   mockApi({ 'GET /api/factures/21': () => fail(404, 'Facture introuvable') })

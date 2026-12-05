@@ -225,13 +225,92 @@ def decode_token(token: str) -> dict:
         # JWT only carries "sub": expose the numeric id so "who" is never NULL.
         if "id" not in decoded and str(decoded.get("sub", "")).isdigit():
             decoded["id"] = int(decoded["sub"])
-        return decoded
     except jwt.ExpiredSignatureError:
         logger.warning("Token expired")
         raise HTTPException(401, "Session expirée — reconnectez-vous")
     except jwt.InvalidTokenError as e:
         logger.warning(f"Invalid token: {str(e)}")
         raise HTTPException(401, "Token invalide")
+    if decoded.get("stage") == "mfa_pending":
+        # Issued after a correct PIN but BEFORE the MFA code: never a session token.
+        raise HTTPException(401, "Vérification MFA requise")
+    if decoded.get("purpose"):          # signed state: not a session token
+        return decoded
+    return _apply_live_account(decoded)
+
+
+# ── Live account check ────────────────────────────────────
+# A JWT stays valid for TOKEN_EXPIRE_HOURS. Without this check a deactivated user (or
+# one whose role was lowered) kept their old access until the token expired. Each
+# request now re-reads the account (cached a few seconds per user), refuses inactive
+# or deleted accounts and uses the role stored in the database, not the one in the token.
+LIVE_CHECK_TTL = float(os.environ.get("AUTH_LIVE_CHECK_TTL", "10"))
+_live_cache: dict = {}
+_live_lock = __import__("threading").Lock()
+
+
+def forget_user(user_id) -> None:
+    """Drop the cached account state (call after changing a user's role or status)."""
+    with _live_lock:
+        _live_cache.pop(int(user_id), None) if str(user_id).isdigit() else None
+
+
+def _load_account(uid: int):
+    """(actif, role, operateur_id) from the database, or None when the pool is unavailable
+    (unit tests, startup). Raises LookupError when the account no longer exists."""
+    import time as _t
+    now = _t.monotonic()
+    with _live_lock:
+        hit = _live_cache.get(uid)
+        if hit and now - hit[0] < LIVE_CHECK_TTL:
+            return hit[1]
+    try:
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            return None
+        conn = _dbp.getconn_waiting(timeout=5)
+    except Exception as e:                       # never lock everyone out on a DB hiccup
+        logger.warning(f"live account check skipped: {e}")
+        return None
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT actif, role, operateur_id FROM users WHERE id=%s", (uid,))
+        row = cur.fetchone()
+        conn.rollback()
+    except Exception as e:
+        logger.warning(f"live account check failed: {e}")
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return None
+    finally:
+        try:
+            _dbp.connection_pool.putconn(conn)
+        except Exception:
+            pass
+    if row is None:
+        state = "missing"
+    else:
+        r = row if isinstance(row, (tuple, list)) else (row.get("actif"), row.get("role"), row.get("operateur_id"))
+        state = (r[0] is not False, r[1], r[2])
+    with _live_lock:
+        _live_cache[uid] = (now, state)
+    return state
+
+
+def _apply_live_account(decoded: dict) -> dict:
+    uid = decoded.get("id")
+    if not isinstance(uid, int):
+        return decoded
+    state = _load_account(uid)
+    if state is None:
+        return decoded
+    if state == "missing" or not state[0]:
+        raise HTTPException(401, "Compte désactivé — contactez l'administrateur")
+    if state[1] and state[1] != decoded.get("role"):
+        decoded["role"] = state[1]
+    return decoded
 
 
 

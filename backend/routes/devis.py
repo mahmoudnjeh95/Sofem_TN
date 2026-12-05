@@ -10,6 +10,7 @@ Two routers are exported:
   • router_cmd  → /api/commandes-client  (sales orders)
 """
 import io
+import math
 import json
 import logging
 from datetime import datetime, timedelta, date
@@ -879,12 +880,14 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
 
 
 @router_cmd.post("/{cmd_id}/create-ofs", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+@atomic
 def create_ofs_from_commande(cmd_id: int, request: Request,
                              user=Depends(get_current_user), db=Depends(get_db)):
     """Launch production for a sales order: create one OF per order line, each
     linked back to this commande (commande_id). Closes the order→production loop
     for orders born from a devis. Only allowed when the order has no OF yet."""
-    cc = q(db, "SELECT * FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    # FOR UPDATE: a double click cannot launch production twice
+    cc = q(db, "SELECT * FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
     if (cc.get("statut") or "").upper() == "ANNULEE":
@@ -913,21 +916,32 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         if not pid:
             skipped.append(l.get("designation") or "ligne sans produit")
             continue
+        prod = q(db, "SELECT materiau_id FROM produits WHERE id=%s", (pid,), fetch_one=True) or {}
+        if prod.get("materiau_id"):
+            # Sold from stock: delivered by a stock BL, never manufactured
+            skipped.append(l.get("designation") or f"produit #{pid}")
+            continue
         try:
-            qte = max(1, round(float(l.get("quantite") or 1)))
-        except Exception:
-            qte = 1
+            qte_raw = float(l.get("quantite") or 0)
+        except (TypeError, ValueError):
+            qte_raw = 0
+        if qte_raw <= 0:
+            skipped.append(l.get("designation") or f"produit #{pid}")
+            continue
+        # Never manufacture less than ordered (2.5 → 3, not round()'s 2)
+        qte = max(1, math.ceil(qte_raw - 1e-9))
         of_in = OFCreate(
             produit_id=pid, quantite=qte, client_id=cc.get("client_id"),
             commande_id=cmd_id, date_echeance=str(date_ech),
             notes=f"Issu de la commande {cc.get('numero')}",
         )
-        try:
-            res = create_of(data=of_in, user=user, db=db, request=request)
-            created.append(res.get("numero") if isinstance(res, dict) else None)
-        except Exception as e:
-            logger.warning(f"OF creation from CMD {cmd_id} line {l.get('id')} failed: {e}")
-            skipped.append(l.get("designation") or f"produit #{pid}")
+        # All or nothing: an error here rolls back every OF of this order (@atomic),
+        # so the user can fix the cause and launch again.
+        res = create_of(data=of_in, user=user, db=db, request=request)
+        created.append(res.get("numero") if isinstance(res, dict) else None)
+    if not created:
+        raise HTTPException(400, "Rien à fabriquer : les lignes de cette commande sont livrées depuis le stock "
+                                 "ou sont des prestations")
 
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="COMMANDE_LAUNCH_PROD", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,

@@ -59,6 +59,15 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         logger.warning(f"⚠️ Failed to update PIN hash: {e}")
         # Non-fatal — user is still authenticated
 
+    # Optional policy: roles that must use MFA (env MFA_REQUIRED_ROLES, e.g. "ADMIN,FINANCE").
+    # Off by default: turn it on only after every such account has MFA set up in
+    # Administration › Utilisateurs, or those users can no longer sign in.
+    _required = {r.strip().upper() for r in os.environ.get("MFA_REQUIRED_ROLES", "").split(",") if r.strip()}
+    if matched.get("role") in _required and not matched.get("mfa_enabled"):
+        logger.warning("Login refused: MFA required for role %s, user %s has none", matched.get("role"), matched.get("id"))
+        raise HTTPException(403, "La double authentification (MFA) est obligatoire pour votre rôle : "
+                                 "demandez à l'administrateur de l'activer sur votre compte")
+
     if matched.get("mfa_enabled"):
         if not data.mfa_code:
             challenge_token = create_mfa_challenge_token(
@@ -429,6 +438,8 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
     except Exception as log_err:
         logger.warning(f"⚠️  [Auth] Failed to log user update: {log_err}")
     
+    from auth import forget_user
+    forget_user(uid)
     return {"message": "Utilisateur mis à jour"}
 
 
@@ -458,6 +469,8 @@ def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), reque
         # (exe() undoes only its own failed statement, so no db.rollback() here:
         # that would also discard the rest of this @atomic transaction.)
         exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
+    from auth import forget_user
+    forget_user(uid)
 
     try:
         admin_id = user.get("id") if user else None
@@ -591,6 +604,14 @@ def activity_log_stats(db=Depends(get_db), hours: int = Query(24)):
         "by_action_type": stats,
         "top_active_users": top_users
     })
+
+
+@router.get("/weak-pins", dependencies=[Depends(require_admin)])
+def weak_pin_users(db=Depends(get_db)):
+    """Active accounts still using a trivial PIN (1111, 1234…) or one of the published test
+    PINs. Shown as a warning on the Users page: change these PINs before going live."""
+    from pin_policy import find_weak_pin_users
+    return {"users": find_weak_pin_users(db, q)}
 
 
 @router.get("/check-pin-hashes", dependencies=[Depends(require_admin)])

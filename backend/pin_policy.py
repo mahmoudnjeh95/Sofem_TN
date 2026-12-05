@@ -149,3 +149,35 @@ def find_user_by_pin(db, q, exe, pin: str, username: str | None = None):
         except Exception as e:  # another active user already owns this lookup
             logger.warning("Could not store PIN lookup for user %s (%s)", user["id"], type(e).__name__)
     return user, rehash
+
+
+# PINs that must not stay in use: every "trivial" PIN validate_pin refuses, plus the
+# test PINs that were published in sql/legacy/TEST_USER_PINS.sql (public repository).
+def weak_pins() -> list[str]:
+    out = {d * 4 for d in "0123456789"}
+    for start in range(10):
+        up = "".join(str((start + k)) for k in range(4) if start + k <= 9)
+        dn = "".join(str((start - k)) for k in range(4) if start - k >= 0)
+        if len(up) == 4: out.add(up)
+        if len(dn) == 4: out.add(dn)
+    out |= {"1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999", "1234",
+            "0000", "1212", "1122", "1004", "2000", "2020", "2025", "2026", "2027"}
+    return sorted(out)
+
+
+def find_weak_pin_users(db, q) -> list[dict]:
+    """Active users whose PIN is trivial or was published. Uses the indexed HMAC lookup
+    (instant); rows without a current lookup are checked with bcrypt."""
+    weak = weak_pins()
+    lookups = {pin_lookup(p): p for p in weak}
+    rows = q(db, "SELECT id, username, nom, prenom, role, pin_hash, pin_lookup FROM users "
+                 "WHERE actif=TRUE AND pin_hash IS NOT NULL ORDER BY id") or []
+    found = []
+    for r in rows:
+        hit = lookups.get(r.get("pin_lookup") or "")
+        if not hit and not str(r.get("pin_lookup") or "").startswith(KEY_ID + "$"):
+            hit = next((p for p in weak if verify_pin(p, r["pin_hash"])[0]), None)
+        if hit:
+            found.append({"id": r["id"], "username": r["username"], "nom": r.get("nom"),
+                          "prenom": r.get("prenom"), "role": r.get("role")})
+    return found
