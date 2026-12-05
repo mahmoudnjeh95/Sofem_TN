@@ -12,6 +12,7 @@ Features:
 
 import os
 import json
+import tn_time  # noqa: F401  (sets the process time zone to Tunisia before any date is taken)
 import math
 import logging
 from collections.abc import Mapping
@@ -61,6 +62,7 @@ def init_postgres():
             f"keepalives=1&"
             f"keepalives_idle=5"
         )
+
         
         # ThreadedConnectionPool: FastAPI runs the sync routes in a threadpool, and
         # SimpleConnectionPool is documented as NOT thread-safe (two threads can be handed
@@ -478,6 +480,45 @@ def temp_numero(prefix: str, db) -> str:
             except Exception:
                 pass
         raise
+
+def invoice_numero(db, day, prefix: str = "FAC") -> str:
+    """Number for a sales invoice dated ``day``: PREFIX-YYYY-NNN where YYYY is the
+    year of the INVOICE DATE (not of today), so an invoice dated 31/12/2026 but typed
+    on 02/01/2027 is numbered in the 2026 series.
+
+    Tunisian rules (and any tax audit) expect one continuous, chronological series per
+    year: a number never dated before the previous one. A date earlier than the latest
+    invoice of the same series is refused (HTTP 409) instead of breaking the order.
+    Serialised with a transaction-scoped advisory lock (same key as temp_numero)."""
+    from fastapi import HTTPException as _HTTPException
+    if day is None:
+        day = date.today()
+    if isinstance(day, str):
+        day = date.fromisoformat(day[:10])
+    if isinstance(day, datetime):
+        day = day.date()
+    year = day.year
+    cursor = db.cursor()
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+    cursor.execute(
+        """SELECT numero, date_facture FROM factures
+           WHERE numero ~ %s ORDER BY date_facture DESC, id DESC LIMIT 1""",
+        (f"^{prefix}-{year}-[0-9]+$",))
+    last = cursor.fetchone()
+    if last:
+        last_num, last_day = (last[0], last[1]) if isinstance(last, (tuple, list)) else (last["numero"], last["date_facture"])
+        if last_day and day < last_day:
+            raise _HTTPException(409, (
+                f"Date de facture {day.strftime('%d/%m/%Y')} antérieure à la dernière facture "
+                f"{last_num} du {last_day.strftime('%d/%m/%Y')} : la numérotation doit rester "
+                f"chronologique. Choisissez une date au {last_day.strftime('%d/%m/%Y')} ou après."))
+    cursor.execute(
+        """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero, '-', 3) AS INTEGER)), 0) + 1
+           FROM factures WHERE numero ~ %s""", (f"^{prefix}-{year}-[0-9]+$",))
+    row = cursor.fetchone()
+    seq = (row[0] if isinstance(row, (tuple, list)) else list(row.values())[0]) or 1
+    return f"{prefix}-{year}-{int(seq):03d}"
+
 
 def get_next_id(db, table: str) -> int:
     """

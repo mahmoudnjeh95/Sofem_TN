@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, transaction
+from database import get_db, q, exe, serialize, temp_numero, invoice_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
 from routes.settings import get_all_settings
@@ -47,6 +47,25 @@ def cancel_blockers(db, facture_id):
         return "Des paiements sont affectés à cette facture : annulez ou réaffectez-les d'abord"
     if int(r.get("avoirs") or 0):
         return "Cette facture a des avoirs ou un abandon : annulez-les d'abord"
+    return None
+
+
+def cancel_period_blocker(db, facture_id, current_statut):
+    """An ISSUED invoice dated in a closed period (VAT already declared) cannot simply be
+    cancelled: that would silently change a closed month. A credit note (avoir), dated
+    today, is the legal way to cancel it. Drafts were never issued and can be cancelled."""
+    if current_statut in (None, "BROUILLON"):
+        return None
+    row = q(db, "SELECT date_facture FROM factures WHERE id=%s", (facture_id,), fetch_one=True) or {}
+    from routes.tresorerie_comptes import periode_cloturee
+    lock = periode_cloturee(db)
+    d = row.get("date_facture")
+    if lock and d:
+        if isinstance(d, str):
+            d = date.fromisoformat(d[:10])
+        if d <= lock:
+            return (f"Facture du {d.strftime('%d/%m/%Y')} dans une période clôturée (jusqu'au "
+                    f"{lock.strftime('%d/%m/%Y')}) : établissez un avoir au lieu de l'annuler")
     return None
 
 
@@ -257,7 +276,9 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
             base = date.today()
         date_echeance = (base + timedelta(days=delai)).isoformat()
 
-    numero = temp_numero("FAC", db)
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_facture, "La facture")
+    numero = invoice_numero(db, date_facture)
     client_id = of.get("client_id")
     client_nom = of.get("client_nom")
 
@@ -309,7 +330,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     if statut == "BROUILLON" and current not in (None, "BROUILLON"):
         raise HTTPException(409, "Une facture émise ne peut pas revenir en brouillon")
     if statut == "ANNULEE" and current != "ANNULEE":
-        why = cancel_blockers(db, facture_id)
+        why = cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, current)
         if why:
             raise HTTPException(409, why)
     # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
@@ -361,18 +382,19 @@ def delete_facture(facture_id: int, request: Request,
         raise HTTPException(404, "Facture introuvable")
     if fac["statut"] == "ANNULEE":
         raise HTTPException(409, "Facture déjà annulée")
-    why = cancel_blockers(db, facture_id)
+    why = cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, fac["statut"])
     if why:
         raise HTTPException(409, why)
     exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
+    # A numbered invoice is never deleted, not even a draft: removing it would leave a
+    # hole in the FAC-YYYY-NNN series (or let the number be reused). It stays, cancelled.
+    exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+        (facture_id,))
     if fac["statut"] == "BROUILLON":
-        exe(db, "DELETE FROM factures WHERE id=%s", (facture_id,))
-        action, summary = "FACTURE_DELETE", f"Facture brouillon {fac['numero']} supprimée"
+        action, summary = "FACTURE_ANNULEE", f"Facture brouillon {fac['numero']} annulée (numéro conservé)"
     else:
-        exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
-            (facture_id,))
         action, summary = "FACTURE_ANNULEE", f"Facture {fac['numero']} annulée"
-    # Its BLs can be invoiced again (a deleted draft frees them through ON DELETE SET NULL)
+    # Its BLs can be invoiced again
     exe(db, "UPDATE bons_livraison SET facture_id=NULL WHERE facture_id=%s", (facture_id,))
     log_activity(
         db, action=action, entity_type="FACTURE",

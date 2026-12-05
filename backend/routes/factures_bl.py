@@ -29,7 +29,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
-from database import exe, get_db, log_activity, preview_rollback, q, serialize, temp_numero
+from database import exe, get_db, invoice_numero, log_activity, preview_rollback, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, company_rates, line_amounts, tx, _rows, _user_nom
 
@@ -172,7 +172,7 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         client = cur.fetchone() or {}
         if not data.date_echeance and client.get("delai_paiement_jours") is not None:
             date_echeance = date_facture + timedelta(days=int(client["delai_paiement_jours"]))
-        numero = temp_numero("FAC", db)
+        numero = invoice_numero(db, date_facture)
         # Header rate: the only rate, or the highest one when the invoice mixes rates
         # (the per-rate breakdown is in facture_lignes / the PDF recap).
         taux_header = max(r["taux_tva"] for r in recap)
