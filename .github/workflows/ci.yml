@@ -13,6 +13,8 @@ jobs:
         run: cd backend && SECRET_KEY=test DATABASE_URL=postgresql://u:p@localhost/db python -m pytest tests -q
       - name: Integration checks + real-browser smoke (throwaway embedded PostgreSQL)
         run: python backend/tests/integration_check.py
+      - name: Business workflow checks (quote → order → production → BL → invoice → payments, purchasing)
+        run: python backend/tests/workflow_check.py
       - name: Legacy admin UI XSS / inline-handler sweep
         run: python frontend/tests/xss_sweep.py
 

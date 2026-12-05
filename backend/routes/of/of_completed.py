@@ -17,9 +17,12 @@ def get_tva_rate(db) -> Decimal:
     """Get TVA percentage from settings or use default 19%."""
     try:
         from database import q
-        setting = q(db, "SELECT valeur FROM settings WHERE cle=%s", ('tva_pourcentage',), one=True)
+        # Same key order as company_rates(): 'tva_rate' (Paramètres), then the legacy key
+        setting = q(db, """SELECT valeur FROM settings WHERE cle IN ('tva_rate','tva_pourcentage')
+                           AND COALESCE(valeur,'') <> '' ORDER BY (cle='tva_rate') DESC LIMIT 1""",
+                    fetch_one=True)
         if setting:
-            return Decimal(str(setting.get('valeur', 19)))
+            return Decimal(str(setting.get('valeur') or 19))
     except Exception as e:
         logger.warning(f"Error fetching TVA setting: {e}")
     return Decimal('19')

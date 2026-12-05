@@ -73,11 +73,36 @@ def _mirror_to_tresorerie(db, enc_id, methode, enc):
         logger.warning(f"Mirror to trésorerie failed for encaissement {enc_id}: {e}")
 
 
-def _next_enc_numero(db):
-    year = datetime.now().year
+def _next_enc_numero(db, day=None):
+    """Next ENC-YYYY-NNN for the payment's year. The advisory lock (held until the
+    transaction ends) makes simultaneous payments wait instead of taking the same number."""
+    year = _year_of(day)
+    q(db, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:ENC:{year}",), fetch_one=True)
     nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
                     FROM encaissements WHERE numero LIKE %s""", (f"ENC-{year}-%",), fetch_one=True)
     return f"ENC-{year}-{int((nrow or {}).get('n') or 1):03d}"
+
+
+def _year_of(day):
+    if day is None:
+        return datetime.now().year
+    if isinstance(day, str):
+        try:
+            return int(day[:4])
+        except ValueError:
+            return datetime.now().year
+    return day.year
+
+
+# Allowed status changes. REFUSE (bounced) and ANNULE are final: a bounced cheque is
+# replaced by a new payment, never "un-bounced".
+STATUT_TRANSITIONS = {
+    "EN_ATTENTE": {"RECU", "ENCAISSE", "REFUSE", "ANNULE"},
+    "RECU": {"ENCAISSE", "REFUSE", "ANNULE"},
+    "ENCAISSE": {"REFUSE"},
+    "REFUSE": set(),
+    "ANNULE": set(),
+}
 
 
 def _create_one_payment(db, user, client_id, date_paiement, ligne):
@@ -93,7 +118,7 @@ def _create_one_payment(db, user, client_id, date_paiement, ligne):
     if montant <= 0:
         raise HTTPException(400, "Montant de ligne invalide")
     statut = "EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU"
-    numero = _next_enc_numero(db)
+    numero = _next_enc_numero(db, date_paiement)
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
             date_echeance, banque, reference, statut, notes, created_by, compte_id)
@@ -260,10 +285,9 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
     # deferred instruments → pending until confirmed (Reçu/Encaissé) or rapproché.
     statut = (data.get("statut") or ("EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU")).upper()
 
-    year = datetime.now().year
-    nrow = q(db, """SELECT COALESCE(MAX(CAST(SPLIT_PART(numero,'-',3) AS INTEGER)),0)+1 AS n
-                    FROM encaissements WHERE numero LIKE %s""", (f"ENC-{year}-%",), fetch_one=True)
-    numero = f"ENC-{year}-{int((nrow or {}).get('n') or 1):03d}"
+    if statut not in ("EN_ATTENTE", "RECU", "ENCAISSE"):
+        raise HTTPException(400, "Statut initial invalide")
+    numero = _next_enc_numero(db, date_paiement)
 
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
@@ -391,9 +415,15 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
     statut = (data.get("statut") or "").upper()
     if statut not in {"RECU", "ENCAISSE", "REFUSE", "ANNULE"}:
         raise HTTPException(400, "Statut invalide")
-    enc = q(db, "SELECT numero, statut FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT numero, statut FROM encaissements WHERE id=%s FOR UPDATE", (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
+    current = (enc.get("statut") or "RECU").upper()
+    if statut == current:
+        return {"ok": True, "statut": statut}
+    if statut not in STATUT_TRANSITIONS.get(current, set()):
+        raise HTTPException(409, f"Passage {current} → {statut} impossible"
+                                 + (" : saisissez un nouveau règlement" if current in ("REFUSE", "ANNULE") else ""))
     exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, enc_id))
     # Recompute every invoice this payment touches (a REFUSE/ANNULE drops its allocations)
     for r in _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,))):
@@ -426,9 +456,18 @@ def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), d
 @router.delete("/{enc_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 @atomic
 def delete_encaissement(enc_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
-    enc = q(db, "SELECT numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT numero, rapproche, date_paiement FROM encaissements WHERE id=%s FOR UPDATE",
+            (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
+    if enc.get("rapproche"):
+        raise HTTPException(409, "Encaissement rapproché avec le relevé bancaire : annulez d'abord le rapprochement")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, enc.get("date_paiement"), "La suppression de cet encaissement")
+    rb = q(db, "SELECT COUNT(*) AS n FROM remboursements_clients WHERE encaissement_id=%s AND statut='VALIDE'",
+           (enc_id,), fetch_one=True) or {}
+    if int(rb.get("n") or 0):
+        raise HTTPException(409, "Une partie de cet encaissement a été remboursée : annulez d'abord le remboursement")
     factures = _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,)))
     exe(db, "DELETE FROM encaissements WHERE id=%s", (enc_id,))  # allocations cascade
     for r in factures:

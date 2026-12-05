@@ -173,6 +173,11 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
     if br["statut"] not in ("EN_ATTENTE", "PARTIEL"):
         raise HTTPException(400, f"BR deja traite (statut: {br['statut']})")
 
+    # Negative quantities/prices would silently close the BR without stock (or remove stock)
+    if (confirm_data.quantite_recue or 0) < 0 or (confirm_data.prix_unitaire or 0) < 0 or any(
+            (pl.quantite_recue or 0) < 0 or (pl.prix_unitaire or 0) < 0 for pl in (confirm_data.lignes or [])):
+        raise HTTPException(400, "Quantité reçue et prix unitaire doivent être positifs")
+
     _run_br_migrations(db)
     # Get BR lines with BC info
     lignes = q(db, """

@@ -786,8 +786,8 @@ def log_activity(db, action: str = None, entity_type: str = None, entity_id: int
         """
         
         # Convert dicts to JSON strings
-        old_val_json = json.dumps(old_value) if old_value else None
-        new_val_json = json.dumps(new_value) if new_value else None
+        old_val_json = json.dumps(old_value, default=str) if old_value else None
+        new_val_json = json.dumps(new_value, default=str) if new_value else None
         
         exe(db, query, (
             action or 'UNKNOWN',

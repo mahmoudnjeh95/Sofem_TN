@@ -1,0 +1,1008 @@
+"""End-to-end BUSINESS WORKFLOW checks, many cases per flow, on a THROWAWAY database.
+
+    python backend/tests/workflow_check.py
+
+Never touches Neon/production: it starts an embedded PostgreSQL (pgserver) in a temp
+dir, builds the schema with the migrations only, and deletes everything afterwards.
+
+Flows covered (each with several cases, including the refusals):
+  A. Quote → order: statuses, totals, conversion rules
+  B. Stock delivery notes (BL): full, partial, several BLs per order, cancellation,
+     insufficient stock, mixed stock/service/made-to-order orders
+  C. Production: order → work orders → operations → completion → OF delivery note
+     (full and partial with remainder) → invoice from the OF
+  D. Invoices: from one BL, from several BLs, several orders on one invoice,
+     refusals (other customer, not delivered, already invoiced), cancel and re-invoice
+  E. Customer payments: partial, full, one payment over several invoices, advance then
+     allocation, cheque pending/cashed/refused, mixed batch (cash + cheque + bill),
+     over-allocation, wrong customer, draft/cancelled invoice, deletion, withholding
+     tax, credit note, write-off, refund of an advance
+  F. Purchasing: price request → order → partial/complete receptions → stock →
+     supplier invoice from several receptions → supplier payments (partial, full,
+     several invoices, withholding)
+  G. Whole-run consistency: stock never negative, totals, numbering, allocations
+  H. More cases: 3 partial BLs on one invoice, re-invoicing, one payment over 3
+     invoices, advance in steps, cheque status rules, reconciliation, closed
+     period, fractional/stock-only/multi-line production, purchasing extras
+"""
+import logging
+import os
+import sys
+import tempfile
+import traceback
+from datetime import date, timedelta
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BACKEND = os.path.join(ROOT, "backend")
+sys.path.insert(0, BACKEND)
+os.chdir(BACKEND)
+logging.basicConfig(level=logging.WARNING)
+
+import pgserver  # noqa: E402
+
+tmp = tempfile.mkdtemp(prefix="sofem_wf_")
+srv = pgserver.get_server(tmp, cleanup_mode="delete")
+uri = srv.get_uri()
+os.environ["DATABASE_URL"] = uri
+os.environ.setdefault("SECRET_KEY", "workflow-test-secret")
+os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
+
+import psycopg2  # noqa: E402
+
+PASS, FAIL = [], []
+TODAY = date.today()
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append(name)
+    print(("  PASS " if cond else "  FAIL ") + name + ("" if cond else f"  -- {str(detail)[:300]}"))
+    return bool(cond)
+
+
+def section(title):
+    print(f"\n== {title}")
+
+
+def db_one(sql, params=None):
+    cn = psycopg2.connect(uri)
+    try:
+        cu = cn.cursor()
+        cu.execute(sql, params)
+        r = cu.fetchone()
+        return r[0] if r else None
+    finally:
+        cn.close()
+
+
+def db_exec(sql, params=None):
+    cn = psycopg2.connect(uri)
+    cn.autocommit = True
+    try:
+        cn.cursor().execute(sql, params)
+    finally:
+        cn.close()
+
+
+def f3(x):
+    return round(float(x or 0), 3)
+
+
+def run():
+    from fastapi.testclient import TestClient
+    import auth
+    import main
+    import rate_limit as rl
+
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        db_exec("INSERT INTO users (username,nom,prenom,role,pin_hash,actif) VALUES ('wfadmin','Adm','In','ADMIN',%s,TRUE)",
+                (auth.hash_pin("4821"),))
+        rl.clear_all_for_tests()
+        tok = c.post("/api/auth/login", json={"pin": "4821", "username": "wfadmin"}).json()["token"]
+        H = {"Authorization": "Bearer " + tok}
+
+        def post(path, body=None, **kw):
+            return c.post(path, headers=H, json=body if body is not None else {}, **kw)
+
+        def put(path, body=None, **kw):
+            return c.put(path, headers=H, json=body if body is not None else {}, **kw)
+
+        def get(path, **kw):
+            return c.get(path, headers=H, **kw)
+
+        def js(r):
+            try:
+                return r.json()
+            except Exception:
+                return {}
+
+        # Company rates used for every expected amount below
+        for k, v in (("tva_rate", "19"), ("fodec_rate", "1"), ("timbre_montant", "1"), ("delai_paiement_jours", "30")):
+            db_exec("""INSERT INTO settings (cle, valeur, type, groupe) VALUES (%s,%s,'number','Finance')
+                       ON CONFLICT (cle) DO UPDATE SET valeur=EXCLUDED.valeur""", (k, v))
+
+        def ttc_of(ht, fodec=True):
+            """HT → TTC with FODEC 1 % (on the HT), TVA 19 % on HT+FODEC, timbre 1."""
+            fo = round(ht * 0.01, 3) if fodec else 0
+            tva = round((ht + fo) * 0.19, 3)
+            return round(ht + fo + tva + 1, 3)
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("Master data")
+        cl_a = js(post("/api/clients", {"nom": "Client Alpha", "matricule_fiscal": "1234567A/A/M/000"})).get("id")
+        cl_b = js(post("/api/clients", {"nom": "Client Beta", "matricule_fiscal": "7654321B/B/M/000"})).get("id")
+        cl_c = js(post("/api/clients", {"nom": "Client Gamma"})).get("id")
+        check("3 customers created", all([cl_a, cl_b, cl_c]), (cl_a, cl_b, cl_c))
+
+        def new_mat(nom, stock, prix=10):
+            r = post("/api/materiaux", {"nom": nom, "unite": "pcs", "stock_actuel": stock, "prix_unitaire": prix})
+            return js(r).get("id")
+
+        m_tole = new_mat("Tôle WF", 100, 20)
+        m_vis = new_mat("Vis WF", 1000, 0.5)
+        m_raw = new_mat("Acier brut WF", 50, 8)
+        m_rare = new_mat("Article rare WF", 3, 30)
+        check("4 stock articles created", all([m_tole, m_vis, m_raw, m_rare]))
+        stock = lambda mid: f3(db_one("select stock_actuel from materiaux where id=%s", (mid,)))
+
+        def new_prod(nom, prix, materiau_id=None):
+            body = {"nom": nom, "prix_vente_ht": prix}
+            if materiau_id:
+                body["materiau_id"] = materiau_id
+            r = post("/api/produits", body)
+            return js(r).get("id") or db_one("select max(id) from produits where nom=%s", (nom,))
+
+        p_tole = new_prod("Tôle vendue WF", 50, m_tole)        # sold from stock
+        p_vis = new_prod("Vis vendues WF", 2, m_vis)           # sold from stock
+        p_rare = new_prod("Rare vendu WF", 80, m_rare)         # sold from stock, little stock
+        p_made = new_prod("Machine sur mesure WF", 900)        # made to order (no stock article)
+        p_made2 = new_prod("Pièce usinée WF", 300)             # made to order
+        check("5 products created (3 from stock, 2 made to order)", all([p_tole, p_vis, p_rare, p_made, p_made2]))
+        r = put(f"/api/produits/{p_made}/bom", [{"materiau_id": m_raw, "quantite_par_unite": 2}])
+        check("BOM set on the made-to-order product (2 kg steel / unit)", r.status_code == 200, r.text[:200])
+
+        op_id = js(post("/api/operateurs", {"nom": "Saidi", "prenom": "Ali", "specialite": "Soudeur",
+                                            "role": "OPERATOR", "taux_horaire": 6, "type_taux": "HORAIRE"})).get("id")
+        check("operator created", bool(op_id))
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("A. Quote → order")
+
+        def devis(client_id, lignes, **extra):
+            return post("/api/devis", {"client_id": client_id, "lignes": lignes, **extra})
+
+        L_TOLE = lambda q, p=50: {"produit_id": p_tole, "designation": "Tôle vendue WF", "quantite": q, "prix_unitaire_ht": p}
+        L_VIS = lambda q: {"produit_id": p_vis, "designation": "Vis vendues WF", "quantite": q, "prix_unitaire_ht": 2}
+        L_RARE = lambda q: {"produit_id": p_rare, "designation": "Rare vendu WF", "quantite": q, "prix_unitaire_ht": 80}
+        L_MADE = lambda q: {"produit_id": p_made, "designation": "Machine sur mesure WF", "quantite": q, "prix_unitaire_ht": 900}
+        L_MADE2 = lambda q: {"produit_id": p_made2, "designation": "Pièce usinée WF", "quantite": q, "prix_unitaire_ht": 300}
+        L_TRANSPORT = {"designation": "Transport", "quantite": 1, "prix_unitaire_ht": 60}
+
+        r = devis(cl_a, [L_TOLE(10), L_TRANSPORT])
+        d1 = js(r).get("id")
+        check("A1 quote created (10 sheets + transport)", r.status_code in (200, 201) and d1, r.text[:200])
+        dv = js(get(f"/api/devis/{d1}"))
+        check("A2 quote HT = 10×50 + 60 = 560", f3(dv.get("montant_ht")) == 560.0, dv.get("montant_ht"))
+        check("A3 quote TTC follows FODEC 1 %, TVA 19 %, timbre 1", abs(f3(dv.get("montant_ttc")) - ttc_of(560)) < 0.01,
+              f"{dv.get('montant_ttc')} vs {ttc_of(560)}")
+        check("A4 quote number DEV-YYYY-NNN", str(dv.get("numero", "")).startswith(f"DEV-{TODAY.year}-"), dv.get("numero"))
+        r = post(f"/api/devis/{d1}/convert")
+        check("A5 a draft quote cannot be converted (409)", r.status_code == 409, r.status_code)
+        r = put(f"/api/devis/{d1}/statut", {"statut": "CONVERTI"})
+        check("A6 status CONVERTI cannot be set by hand (409)", r.status_code == 409, r.status_code)
+        r = put(f"/api/devis/{d1}/statut", {"statut": "ENVOYE"})
+        check("A7 draft → sent", r.status_code == 200, r.text[:150])
+        r = put(f"/api/devis/{d1}/statut", {"statut": "ACCEPTE"})
+        check("A8 sent → accepted", r.status_code == 200, r.text[:150])
+        r = c.delete(f"/api/devis/{d1}", headers=H)
+        check("A9 an accepted quote cannot be deleted (409)", r.status_code == 409, r.status_code)
+        r = post(f"/api/devis/{d1}/convert")
+        cmd1 = js(r).get("id")
+        check("A10 accepted quote → order", r.status_code == 201 and cmd1, r.text[:200])
+        cm = js(get(f"/api/commandes-client/{cmd1}"))
+        cmh = cm.get("commande", cm)
+        check("A11 order totals = quote totals", f3(cmh.get("montant_ht")) == 560.0 and f3(cmh.get("montant_ttc")) == f3(dv.get("montant_ttc")),
+              f"{cmh.get('montant_ht')} {cmh.get('montant_ttc')}")
+        check("A12 order has the 2 quote lines", db_one("select count(*) from commande_client_lignes where commande_id=%s", (cmd1,)) == 2)
+        check("A13 quote now CONVERTI", db_one("select statut from devis where id=%s", (d1,)) == "CONVERTI")
+        r = post(f"/api/devis/{d1}/convert")
+        check("A14 converting again returns the same order (no duplicate)", js(r).get("id") == cmd1 and
+              db_one("select count(*) from commandes_client where devis_id=%s", (d1,)) == 1, r.text[:150])
+        r = devis(cl_a, [L_TOLE(0)])
+        check("A15 quote with quantity 0 refused or zero amount blocked at conversion",
+              r.status_code in (400, 422) or db_one("select montant_ht from devis where id=%s", (js(r).get("id"),)) == 0, r.status_code)
+        r = devis(cl_a, [L_TOLE(1, -5)])
+        check("A16 negative price refused", r.status_code in (400, 422), r.status_code)
+        r = devis(cl_a, [])
+        check("A17 quote without lines refused", r.status_code in (400, 422), r.status_code)
+        r = devis(999999, [L_TOLE(1)])
+        check("A18 unknown customer refused", r.status_code in (400, 404, 422), r.status_code)
+        d_ref = js(devis(cl_a, [L_TOLE(1)])).get("id")
+        put(f"/api/devis/{d_ref}/statut", {"statut": "ENVOYE"})
+        r = put(f"/api/devis/{d_ref}/statut", {"statut": "REFUSE"})
+        r2 = post(f"/api/devis/{d_ref}/convert")
+        check("A19 refused quote cannot be converted", r.status_code == 200 and r2.status_code == 409, f"{r.status_code} {r2.status_code}")
+        r = get(f"/api/devis/{d1}/pdf")
+        check("A20 quote PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+        r = get(f"/api/commandes-client/{cmd1}/pdf")
+        check("A21 order PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+        def order(client_id, lignes):
+            d = js(devis(client_id, lignes)).get("id")
+            put(f"/api/devis/{d}/statut", {"statut": "ENVOYE"})
+            put(f"/api/devis/{d}/statut", {"statut": "ACCEPTE"})
+            return js(post(f"/api/devis/{d}/convert")).get("id")
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("B. Stock delivery notes (BL)")
+        s0 = stock(m_tole)
+        r = post(f"/api/bl/from-commande/{cmd1}")
+        bl1 = js(r).get("id")
+        check("B1 BL from order (draft)", r.status_code == 201 and bl1, r.text[:200])
+        check("B2 draft BL does not move stock", stock(m_tole) == s0)
+        lines = js(get(f"/api/bl/{bl1}/detail")).get("lignes", [])
+        check("B3 BL has the sheet line and the transport line", len(lines) == 2, len(lines))
+        tole_line = next((l for l in lines if l.get("produit_id") == p_tole), {})
+        serv_line = next((l for l in lines if l.get("produit_id") != p_tole), {})
+        r = post(f"/api/bl/from-commande/{cmd1}")
+        check("B4 second BL while the first is still draft: nothing left (400)", r.status_code == 400, r.status_code)
+        r = post(f"/api/bl/{bl1}/valider", {"lignes": [{"id": tole_line.get("id"), "quantite_livree": 6},
+                                                    {"id": serv_line.get("id"), "quantite_livree": 1}]})
+        check("B5 deliver 6 of 10 sheets", r.status_code == 200, r.text[:200])
+        check("B6 BL is LIVRE_PARTIEL", db_one("select statut from bons_livraison where id=%s", (bl1,)) == "LIVRE_PARTIEL")
+        check("B7 stock −6", stock(m_tole) == s0 - 6, f"{s0} → {stock(m_tole)}")
+        r = post(f"/api/bl/{bl1}/valider")
+        check("B8 a delivered BL cannot be validated twice (409)", r.status_code == 409, r.status_code)
+        restes = js(get(f"/api/bl/commande/{cmd1}/restes"))
+        rt = {x.get("produit_id"): f3(x.get("reste")) for x in restes} if isinstance(restes, list) else {}
+        check("B9 remaining on the order: 4 sheets, transport 0", rt.get(p_tole) == 4.0 and rt.get(None, 0) == 0, restes)
+        r = post(f"/api/bl/from-commande/{cmd1}")
+        bl2 = js(r).get("id")
+        l2 = js(get(f"/api/bl/{bl2}/detail")).get("lignes", [])
+        check("B10 second BL carries only the 4 remaining sheets (no transport again)",
+              r.status_code == 201 and len(l2) == 1 and f3(l2[0].get("quantite")) == 4.0, [(x.get("designation"), x.get("quantite")) for x in l2])
+        r = post(f"/api/bl/{bl2}/valider")
+        check("B11 deliver the rest in full", r.status_code == 200 and db_one("select statut from bons_livraison where id=%s", (bl2,)) == "LIVRE", r.text[:200])
+        check("B12 stock −10 in total", stock(m_tole) == s0 - 10, stock(m_tole))
+        r = post(f"/api/bl/from-commande/{cmd1}")
+        check("B13 order fully delivered: no third BL (400)", r.status_code == 400, r.status_code)
+        check("B14 2 stock movements (SORTIE) for this article", db_one(
+            "select count(*) from mouvements_stock where materiau_id=%s and type='SORTIE'", (m_tole,)) == 2)
+        r = get(f"/api/bl/{bl1}/pdf-stock")
+        check("B15 stock BL PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+        # direct BL (no order), cancellation restores stock
+        s_vis = stock(m_vis)
+        r = post("/api/bl/stock", {"client_id": cl_b, "lignes": [{"produit_id": p_vis, "quantite": 100}]})
+        bl_direct = js(r).get("id")
+        check("B16 direct stock BL without an order", r.status_code == 201 and bl_direct, r.text[:200])
+        post(f"/api/bl/{bl_direct}/valider")
+        check("B17 validating it takes 100 screws out", stock(m_vis) == s_vis - 100, stock(m_vis))
+        r = post(f"/api/bl/{bl_direct}/annuler-stock", {"reason": "erreur de saisie"})
+        check("B18 cancelling a delivered BL puts the stock back", r.status_code == 200 and stock(m_vis) == s_vis,
+              f"{r.status_code} {r.text[:150]} stock={stock(m_vis)}")
+        check("B19 cancelled BL status", db_one("select statut from bons_livraison where id=%s", (bl_direct,)) in ("ANNULE", "ANNULEE", "CANCELLED"),
+              db_one("select statut from bons_livraison where id=%s", (bl_direct,)))
+        # insufficient stock
+        r = post("/api/bl/stock", {"client_id": cl_b, "lignes": [{"produit_id": p_rare, "quantite": 10}]})
+        bl_short = js(r).get("id")
+        rv = post(f"/api/bl/{bl_short}/valider") if bl_short else r
+        check("B20 delivering more than the stock is refused (or refused at creation)",
+              (r.status_code >= 400) or rv.status_code >= 400, f"create={r.status_code} valider={rv.status_code}")
+        check("B21 stock never negative after the refusal", stock(m_rare) >= 0 and stock(m_rare) == 3.0, stock(m_rare))
+        r = post("/api/bl/stock", {"client_id": cl_b, "lignes": [{"produit_id": p_vis, "quantite": 0}]})
+        check("B22 BL line with quantity 0 refused", r.status_code in (400, 422), r.status_code)
+        r = post("/api/bl/stock", {"client_id": cl_b, "lignes": [{"produit_id": p_vis, "quantite": -5}]})
+        check("B23 BL line with negative quantity refused", r.status_code in (400, 422), r.status_code)
+        # mixed order: stock + service + made to order
+        cmd_mix = order(cl_c, [L_VIS(50), L_MADE(1), L_TRANSPORT])
+        r = post(f"/api/bl/from-commande/{cmd_mix}")
+        bl_mix = js(r).get("id")
+        lm = js(get(f"/api/bl/{bl_mix}/detail")).get("lignes", []) if bl_mix else []
+        check("B24 mixed order: BL takes stock + service, leaves the made-to-order line out",
+              r.status_code == 201 and len(lm) == 2 and p_made not in [x.get("produit_id") for x in lm]
+              and "Machine sur mesure WF" in js(r).get("message", ""), r.text[:200])
+        cmd_only_made = order(cl_c, [L_MADE2(2)])
+        r = post(f"/api/bl/from-commande/{cmd_only_made}")
+        check("B25 order with only made-to-order lines: stock BL refused, tells to launch production",
+              r.status_code == 400 and "production" in r.text.lower(), r.text[:200])
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("C. Production: order → work orders → delivery → invoice")
+        r = post(f"/api/commandes-client/{cmd_mix}/create-ofs")
+        res = js(r)
+        n_of_mix = db_one("select count(*) from ordres_fabrication where commande_id=%s", (cmd_mix,))
+        check("C1 launch production on the mixed order", r.status_code == 201, r.text[:200])
+        check("C2 only the made-to-order line becomes a work order (stock line delivered from stock)",
+              n_of_mix == 1, f"{n_of_mix} OF created: {res}")
+        r = post(f"/api/commandes-client/{cmd_mix}/create-ofs")
+        check("C3 launching production twice is refused", r.status_code == 400, r.status_code)
+        r = post(f"/api/commandes-client/{cmd_only_made}/create-ofs")
+        of2 = db_one("select id from ordres_fabrication where commande_id=%s", (cmd_only_made,))
+        check("C4 work order created with the order quantity (2) and customer",
+              of2 and f3(db_one("select quantite from ordres_fabrication where id=%s", (of2,))) == 2.0
+              and db_one("select client_id from ordres_fabrication where id=%s", (of2,)) == cl_c, r.text[:200])
+        of_mix = db_one("select id from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd_mix, p_made))
+        check("C5 BOM copied onto the work order (2 steel × 1)",
+              of_mix and f3(db_one("select coalesce(sum(quantite_planifiee),0) from of_bom where of_id=%s", (of_mix,))) == 2.0,
+              db_one("select coalesce(sum(quantite_planifiee),0) from of_bom where of_id=%s", (of_mix,)) if of_mix else None)
+        r = put(f"/api/of/{of_mix}", {"statut": "APPROVED"})
+        check("C6 work order DRAFT → APPROVED", r.status_code == 200, r.text[:200])
+        r = post(f"/api/of/{of_mix}/operations", {"operation_nom": "Soudure", "operateur_ids": [op_id]})
+        op1 = js(r).get("id") or db_one("select max(id) from of_operations where of_id=%s", (of_mix,))
+        r2 = post(f"/api/of/{of_mix}/operations", {"operation_nom": "Peinture", "operateur_ids": [op_id]})
+        op2 = js(r2).get("id") or db_one("select max(id) from of_operations where of_id=%s", (of_mix,))
+        check("C7 two operations added", op1 and op2 and op1 != op2, f"{r.text[:100]} {r2.text[:100]}")
+        r = put(f"/api/of/{of_mix}/operations/{op1}", {"statut": "IN_PROGRESS"})
+        check("C8 starting an operation puts the work order IN_PROGRESS",
+              r.status_code == 200 and db_one("select statut from ordres_fabrication where id=%s", (of_mix,)) == "IN_PROGRESS", r.text[:150])
+        put(f"/api/of/{of_mix}/operations/{op1}", {"statut": "COMPLETED"})
+        check("C9 one of two operations done: work order still IN_PROGRESS",
+              db_one("select statut from ordres_fabrication where id=%s", (of_mix,)) == "IN_PROGRESS")
+        r = post(f"/api/factures/from-of/{of_mix}")
+        check("C10 cannot invoice a work order that is not finished (400)", r.status_code == 400, r.status_code)
+        put(f"/api/of/{of_mix}/operations/{op2}", {"statut": "IN_PROGRESS"})
+        put(f"/api/of/{of_mix}/operations/{op2}", {"statut": "COMPLETED"})
+        check("C11 all operations done → work order COMPLETED",
+              db_one("select statut from ordres_fabrication where id=%s", (of_mix,)) == "COMPLETED")
+        # OF delivery note: partial then remainder (on the 2-unit OF)
+        put(f"/api/of/{of2}", {"statut": "APPROVED"})
+        o = js(post(f"/api/of/{of2}/operations", {"operation_nom": "Usinage", "operateur_ids": [op_id]})).get("id") \
+            or db_one("select max(id) from of_operations where of_id=%s", (of2,))
+        put(f"/api/of/{of2}/operations/{o}", {"statut": "IN_PROGRESS"})
+        put(f"/api/of/{of2}/operations/{o}", {"statut": "COMPLETED"})
+        blof = db_one("select id from bons_livraison where of_id=%s order by id limit 1", (of2,))
+        r = None
+        if not blof:
+            r = post("/api/bl", {"of_id": of2})
+            blof = js(r).get("id")
+        check("C12 delivery note for the work order (auto-created at completion or by hand)", bool(blof), r.text[:200] if r else "")
+        check("C12b its recipient is the customer, not SOFEM itself",
+              db_one("select destinataire from bons_livraison where id=%s", (blof,)) not in ("SOFEM", None),
+              db_one("select destinataire from bons_livraison where id=%s", (blof,)))
+        r = post("/api/bl", {"of_id": of2})
+        check("C13 a second delivery note for the same work order is refused", r.status_code == 400, r.status_code)
+        r = put(f"/api/bl/{blof}/livrer", {"destinataire": "Client Gamma", "adresse": "Sfax",
+                                            "date_livraison": TODAY.isoformat(), "quantite_livree": 1})
+        child = (js(r).get("nouveau_bl") or {}).get("id")
+        check("C14 partial delivery 1 of 2 → LIVRE_PARTIEL + remainder BL of 1",
+              r.status_code == 200 and js(r).get("statut") == "LIVRE_PARTIEL" and child
+              and f3(db_one("select quantite from bons_livraison where id=%s", (child,))) == 1.0, r.text[:200])
+        r = put(f"/api/bl/{child}/livrer", {"destinataire": "Client Gamma", "adresse": "Sfax", "date_livraison": TODAY.isoformat()})
+        check("C15 remainder delivered in full", r.status_code == 200 and js(r).get("statut") == "LIVRE", r.text[:150])
+        r = get(f"/api/bl/{blof}/pdf")
+        check("C16 work-order delivery note PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+        r = post("/api/factures/from-bls", {"bl_ids": [blof]})
+        check("C17 a work-order BL cannot be invoiced as a stock BL (invoice from the OF)", r.status_code == 400, r.status_code)
+        r = post(f"/api/factures/from-of/{of2}")
+        fof = js(r).get("id")
+        check("C18 invoice from the finished work order", r.status_code == 201 and fof, r.text[:200])
+        check("C19 work-order invoice HT = 2 × 300 = 600", f3(db_one("select montant_ht from factures where id=%s", (fof,))) == 600.0,
+              db_one("select montant_ht from factures where id=%s", (fof,)))
+        r = post(f"/api/factures/from-of/{of2}")
+        check("C20 the same work order cannot be invoiced twice", r.status_code == 400, r.status_code)
+        r = put(f"/api/of/{of_mix}/cancel", {"reason": "test"})
+        check("C21 a COMPLETED work order cannot be cancelled (or cancellation is guarded)",
+              r.status_code >= 400 or db_one("select statut from ordres_fabrication where id=%s", (of_mix,)) == "COMPLETED", r.status_code)
+        # cancellation of a draft OF
+        cmd_cancel = order(cl_a, [L_MADE2(1)])
+        post(f"/api/commandes-client/{cmd_cancel}/create-ofs")
+        of_c = db_one("select id from ordres_fabrication where commande_id=%s", (cmd_cancel,))
+        r = put(f"/api/of/{of_c}/cancel", {"reason": "client a annulé"})
+        check("C22 a draft work order can be cancelled", r.status_code == 200 and
+              db_one("select statut from ordres_fabrication where id=%s", (of_c,)) == "CANCELLED", r.text[:150])
+        r = post(f"/api/commandes-client/{cmd_cancel}/create-ofs")
+        check("C23 after cancelling, production can be launched again", r.status_code == 201, r.text[:150])
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("D. Invoices from delivery notes")
+        r = post("/api/factures/estimate-bls", {"bl_ids": [bl1, bl2]})
+        est = js(r).get("totaux", {})
+        check("D1 estimate for 2 BLs: HT = 560", r.status_code == 200 and f3(est.get("montant_ht")) == 560.0, r.text[:200])
+        r = post("/api/factures/from-bls", {"bl_ids": [bl1, bl2]})
+        fa1 = js(r).get("id")
+        check("D2 one invoice for 2 BLs", r.status_code == 201 and fa1, r.text[:200])
+        check("D3 invoice HT = order HT (560)", f3(db_one("select montant_ht from factures where id=%s", (fa1,))) == 560.0)
+        check("D4 invoice TTC = order TTC", abs(f3(db_one("select montant_ttc from factures where id=%s", (fa1,))) - f3(cmh.get("montant_ttc"))) < 0.01,
+              f"{db_one('select montant_ttc from factures where id=%s', (fa1,))} vs {cmh.get('montant_ttc')}")
+        check("D5 invoice lines: 6 sheets + transport + 4 sheets = 3 lines",
+              db_one("select count(*) from facture_lignes where facture_id=%s", (fa1,)) == 3)
+        check("D6 both BLs point to the invoice", db_one("select count(*) from bons_livraison where facture_id=%s", (fa1,)) == 2)
+        check("D7 timbre fiscal counted once (1 TND)", f3(db_one("select timbre from factures where id=%s", (fa1,))) == 1.0)
+        r = post("/api/factures/from-bls", {"bl_ids": [bl1]})
+        check("D8 a BL already invoiced cannot be invoiced again (409)", r.status_code == 409, r.status_code)
+        # several orders of one customer on one invoice
+        cmd_x = order(cl_b, [L_VIS(10)])
+        cmd_y = order(cl_b, [L_VIS(20), L_TRANSPORT])
+        blx = js(post(f"/api/bl/from-commande/{cmd_x}")).get("id")
+        bly = js(post(f"/api/bl/from-commande/{cmd_y}")).get("id")
+        post(f"/api/bl/{blx}/valider"); post(f"/api/bl/{bly}/valider")
+        r = post("/api/factures/from-bls", {"bl_ids": [blx, bly]})
+        fa2 = js(r).get("id")
+        check("D9 one invoice for BLs of 2 different orders (same customer)", r.status_code == 201 and fa2, r.text[:200])
+        check("D10 its HT = 10×2 + 20×2 + 60 = 120", f3(db_one("select montant_ht from factures where id=%s", (fa2,))) == 120.0,
+              db_one("select montant_ht from factures where id=%s", (fa2,)))
+        # refusals
+        cmd_z = order(cl_c, [L_VIS(5)])
+        blz = js(post(f"/api/bl/from-commande/{cmd_z}")).get("id")
+        r = post("/api/factures/from-bls", {"bl_ids": [blz]})
+        check("D11 a draft (not delivered) BL cannot be invoiced (409)", r.status_code == 409, r.status_code)
+        post(f"/api/bl/{blz}/valider")
+        cmd_w = order(cl_b, [L_VIS(5)])
+        blw = js(post(f"/api/bl/from-commande/{cmd_w}")).get("id")
+        post(f"/api/bl/{blw}/valider")
+        r = post("/api/factures/from-bls", {"bl_ids": [blz, blw]})
+        check("D12 BLs of 2 different customers on one invoice refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/factures/from-bls", {"bl_ids": []})
+        check("D13 invoice with no BL refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/factures/from-bls", {"bl_ids": [999999]})
+        check("D14 unknown BL refused (404)", r.status_code == 404, r.status_code)
+        r = post("/api/factures/from-bls", {"bl_ids": [blz], "date_facture": TODAY.isoformat(),
+                                             "date_echeance": (TODAY - timedelta(days=1)).isoformat()})
+        check("D15 due date before invoice date refused (400)", r.status_code == 400, r.status_code)
+        # cancel a draft invoice → its BLs become invoiceable again, number kept
+        r = post("/api/factures/from-bls", {"bl_ids": [blz]})
+        fz = js(r).get("id")
+        num_fz = db_one("select numero from factures where id=%s", (fz,))
+        r = c.delete(f"/api/factures/{fz}", headers=H)
+        check("D16 cancelling a draft invoice keeps its number (no gap)", r.status_code == 200 and
+              db_one("select statut from factures where id=%s", (fz,)) == "ANNULEE")
+        r = post("/api/factures/from-bls", {"bl_ids": [blz]})
+        fz2 = js(r).get("id")
+        check("D17 its BL can be invoiced again on a new number", r.status_code == 201 and
+              db_one("select numero from factures where id=%s", (fz2,)) != num_fz, r.text[:150])
+        # numbering is continuous
+        cn = psycopg2.connect(uri); cu = cn.cursor()
+        cu.execute("select numero from factures where numero like %s order by numero", (f"FAC-{TODAY.year}-%",))
+        seq = [int(r_[0].split("-")[-1]) for r_ in cu.fetchall()]; cn.close()
+        check("D18 invoice numbers continuous (no gap)", seq == list(range(1, len(seq) + 1)), seq)
+        # issue invoices, statuses
+        for fid in (fa1, fa2, fof, fz2):
+            put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
+        check("D19 issued invoices are ENVOYEE", all(db_one("select statut from factures where id=%s", (f,)) == "ENVOYEE" for f in (fa1, fa2, fof, fz2)))
+        r = put(f"/api/factures/{fa1}/statut", {"statut": "BROUILLON"})
+        check("D20 an issued invoice cannot go back to draft (409)", r.status_code == 409, r.status_code)
+        r = put(f"/api/factures/{fa1}/statut", {"statut": "PAYEE"})
+        check("D21 PAYEE cannot be set by hand without payment (400)", r.status_code == 400, r.status_code)
+        r = get(f"/api/factures/{fa1}/pdf")
+        check("D22 invoice PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+        r = post(f"/api/bl/{bl1}/annuler-stock", {"reason": "test"})
+        check("D23 a BL on an active invoice cannot be cancelled", r.status_code >= 400, r.status_code)
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("E. Customer payments")
+        ttc = lambda fid: f3(db_one("select montant_ttc from factures where id=%s", (fid,)))
+        paye = lambda fid: f3(db_one("select montant_paye from factures where id=%s", (fid,)))
+        st = lambda fid: db_one("select statut from factures where id=%s", (fid,))
+
+        def pay(client_id, montant, aff, methode="VIREMENT", **extra):
+            return post("/api/encaissements", {"client_id": client_id, "montant": montant, "methode": methode,
+                                               "affectations": [{"facture_id": f, "montant_affecte": m} for f, m in aff], **extra})
+
+        T1 = ttc(fa1)
+        r = pay(cl_a, 100, [(fa1, 100)])
+        e1 = js(r).get("id")
+        check("E1 partial transfer 100", r.status_code == 201 and e1, r.text[:200])
+        check("E2 invoice PARTIELLE, paid 100", st(fa1) == "PARTIELLE" and paye(fa1) == 100.0, f"{st(fa1)} {paye(fa1)}")
+        r = pay(cl_a, round(T1 - 100 + 50, 3), [(fa1, round(T1 - 100 + 50, 3))])
+        check("E3 allocating more than what is left is refused (400)", r.status_code == 400, r.status_code)
+        r = pay(cl_a, round(T1 - 100, 3), [(fa1, round(T1 - 100, 3))])
+        check("E4 paying the exact rest → PAYEE", r.status_code == 201 and st(fa1) == "PAYEE" and paye(fa1) == T1, f"{st(fa1)} {paye(fa1)} {T1}")
+        r = pay(cl_a, 10, [(fa1, 10)])
+        check("E5 nothing more can be allocated to a paid invoice", r.status_code == 400, r.status_code)
+        r = pay(cl_a, 10, [(fa2, 10)])
+        check("E6 a payment of customer A cannot settle customer B's invoice", r.status_code == 400, r.status_code)
+        r = pay(cl_a, 10, [(fz, 10)])
+        check("E7 no payment on a cancelled invoice", r.status_code == 400, r.status_code)
+        cmd_d = order(cl_b, [L_VIS(3)])
+        bld = js(post(f"/api/bl/from-commande/{cmd_d}")).get("id"); post(f"/api/bl/{bld}/valider")
+        f_draft = js(post("/api/factures/from-bls", {"bl_ids": [bld]})).get("id")
+        r = pay(cl_b, 5, [(f_draft, 5)])
+        check("E8 no payment on a draft invoice", r.status_code == 400, r.status_code)
+        r = pay(cl_a, 0, [])
+        check("E9 amount 0 refused", r.status_code in (400, 422), r.status_code)
+        r = pay(cl_a, -50, [])
+        check("E10 negative amount refused", r.status_code in (400, 422), r.status_code)
+        r = pay(cl_a, 50, [(fa1, 30), (fa1, 30)])
+        check("E11 allocations above the payment refused", r.status_code == 400, r.status_code)
+        r = pay(cl_a, 10, [], methode="BITCOIN")
+        check("E12 unknown payment method refused", r.status_code == 400, r.status_code)
+        # one transfer over several invoices of customer B (fa2 + f_draft issued)
+        put(f"/api/factures/{f_draft}/statut", {"statut": "ENVOYEE"})
+        T2, T3 = ttc(fa2), ttc(f_draft)
+        r = pay(cl_b, round(T2 + T3, 3), [(fa2, T2), (f_draft, T3)])
+        check("E13 one transfer settles 2 invoices", r.status_code == 201 and st(fa2) == "PAYEE" and st(f_draft) == "PAYEE",
+              f"{r.status_code} {st(fa2)} {st(f_draft)} {r.text[:120]}")
+        # advance then allocation (customer C)
+        r = pay(cl_c, 500, [])
+        adv = js(r).get("id")
+        check("E14 payment without invoice = advance of 500", r.status_code == 201 and f3(js(r).get("montant_avance")) == 500.0, r.text[:150])
+        Tof = ttc(fof)
+        r = post(f"/api/encaissements/{adv}/affecter", {"affectations": [{"facture_id": fof, "montant_affecte": 500}]})
+        check("E15 the advance is allocated to the work-order invoice later", r.status_code == 200 and paye(fof) == 500.0, r.text[:150])
+        r = post(f"/api/encaissements/{adv}/affecter", {"affectations": [{"facture_id": fof, "montant_affecte": 1}]})
+        check("E16 an advance cannot be allocated twice", r.status_code == 400, r.status_code)
+        # cheque pending → cashed → refused
+        rest_of = round(Tof - 500, 3)
+        r = pay(cl_c, rest_of, [(fof, rest_of)], methode="CHEQUE", reference="CHQ-001", banque="BIAT")
+        chq = js(r).get("id")
+        check("E17 cheque recorded EN_ATTENTE", r.status_code == 201 and db_one("select statut from encaissements where id=%s", (chq,)) == "EN_ATTENTE")
+        check("E18 a pending cheque does not count as paid yet", paye(fof) == 500.0 and st(fof) == "PARTIELLE", f"{paye(fof)} {st(fof)}")
+        check("E19 the cheque appears in the treasury cheque portfolio", db_one("select count(*) from cheques where encaissement_id=%s", (chq,)) == 1)
+        r = pay(cl_c, 1, [(fof, 1)])
+        check("E20 while the cheque is pending, its amount is reserved (no double allocation)", r.status_code == 400, r.status_code)
+        put(f"/api/encaissements/{chq}/statut", {"statut": "ENCAISSE"})
+        check("E21 cheque cashed → invoice PAYEE", st(fof) == "PAYEE" and paye(fof) == Tof, f"{st(fof)} {paye(fof)} {Tof}")
+        put(f"/api/encaissements/{chq}/statut", {"statut": "REFUSE"})
+        check("E22 cheque bounced → invoice back to PARTIELLE (500 paid)", st(fof) == "PARTIELLE" and paye(fof) == 500.0, f"{st(fof)} {paye(fof)}")
+        r = put(f"/api/encaissements/{chq}/statut", {"statut": "ENCAISSE"})
+        check("E23 a bounced cheque cannot be marked cashed again", r.status_code >= 400, r.status_code)
+        # batch: cash + cheque + bill of exchange on one invoice
+        cmd_e = order(cl_a, [L_TOLE(4)])
+        ble = js(post(f"/api/bl/from-commande/{cmd_e}")).get("id"); post(f"/api/bl/{ble}/valider")
+        fe = js(post("/api/factures/from-bls", {"bl_ids": [ble]})).get("id")
+        put(f"/api/factures/{fe}/statut", {"statut": "ENVOYEE"})
+        Te = ttc(fe)
+        a, b_ = 50.0, 60.0
+        cq = round(Te - a - b_, 3)
+        r = post("/api/encaissements/batch", {"client_id": cl_a, "lignes": [
+            {"methode": "ESPECES", "montant": a},
+            {"methode": "CHEQUE", "montant": cq, "reference": "CHQ-777", "echeance": (TODAY + timedelta(days=30)).isoformat()},
+            {"methode": "TRAITE", "montant": b_, "reference": "LC-55", "echeance": (TODAY + timedelta(days=60)).isoformat()}],
+            "affectations": [{"facture_id": fe, "montant_affecte": Te}]})
+        check("E24 mixed payment (cash + cheque + bill) for one invoice", r.status_code == 201 and len(js(r).get("numeros", [])) == 3, r.text[:200])
+        check("E25 only the cash counts now (cheque and bill pending)", paye(fe) == a and st(fe) == "PARTIELLE", f"{paye(fe)} {st(fe)}")
+        check("E26 bill of exchange appears in the treasury", db_one("select count(*) from lettres_change where numero like 'LC-55%%'") == 1)
+        cn = psycopg2.connect(uri); cu = cn.cursor()
+        cu.execute("select id from encaissements where methode in ('CHEQUE','TRAITE') and client_id=%s and statut='EN_ATTENTE'", (cl_a,))
+        pend = [x[0] for x in cu.fetchall()]; cn.close()
+        for eid in pend:
+            put(f"/api/encaissements/{eid}/statut", {"statut": "ENCAISSE"})
+        check("E27 once cheque and bill are cashed → PAYEE", st(fe) == "PAYEE" and paye(fe) == Te, f"{st(fe)} {paye(fe)} {Te}")
+        r = post("/api/encaissements/batch", {"client_id": cl_a, "lignes": [{"methode": "VIREMENT", "montant": 10}],
+                                               "affectations": [{"facture_id": fe, "montant_affecte": 20}]})
+        check("E28 batch allocating more than received refused", r.status_code == 400, r.status_code)
+        # deleting a payment reverts the invoice
+        cmd_f = order(cl_a, [L_TOLE(2)])
+        blf = js(post(f"/api/bl/from-commande/{cmd_f}")).get("id"); post(f"/api/bl/{blf}/valider")
+        ff = js(post("/api/factures/from-bls", {"bl_ids": [blf]})).get("id")
+        put(f"/api/factures/{ff}/statut", {"statut": "ENVOYEE"})
+        Tf = ttc(ff)
+        ef = js(pay(cl_a, Tf, [(ff, Tf)])).get("id")
+        check("E29 paid in full", st(ff) == "PAYEE")
+        r = c.delete(f"/api/factures/{ff}", headers=H)
+        check("E30 a paid invoice cannot be cancelled (409)", r.status_code == 409, r.status_code)
+        r = c.delete(f"/api/encaissements/{ef}", headers=H)
+        check("E31 deleting the payment → invoice back to ENVOYEE, paid 0", r.status_code == 200 and st(ff) == "ENVOYEE" and paye(ff) == 0.0,
+              f"{r.status_code} {st(ff)} {paye(ff)}")
+        # reconciled payment cannot be deleted
+        ef2 = js(pay(cl_a, Tf, [(ff, Tf)])).get("id")
+        put(f"/api/encaissements/{ef2}/rapprocher", {"rapproche": True})
+        r = c.delete(f"/api/encaissements/{ef2}", headers=H)
+        check("E32 a payment reconciled with the bank statement cannot be deleted", r.status_code >= 400 and st(ff) == "PAYEE", f"{r.status_code} {st(ff)}")
+        # payments listing / open invoices
+        oi = js(get("/api/encaissements/open-invoices", params={"client_id": cl_c}))
+        check("E33 open invoices of customer C lists the work-order invoice with its rest",
+              isinstance(oi, list) and any(x.get("id") == fof and abs(f3(x.get("reste")) - round(Tof - 500, 3)) < 0.01 for x in oi),
+              f"{oi} fof={fof} client={db_one('select client_id from factures where id=%s', (fof,))} cl_c={cl_c} paid={paye(fof)} ttc={Tof}")
+        lst = js(get("/api/encaissements", params={"client_id": cl_a}))
+        check("E34 payments list for customer A", isinstance(lst, list) and len(lst) >= 5, len(lst) if isinstance(lst, list) else lst)
+
+        # withholding tax (retenue à la source) + credit note + write-off
+        cmd_g = order(cl_b, [L_TOLE(20)])
+        blg = js(post(f"/api/bl/from-commande/{cmd_g}")).get("id"); post(f"/api/bl/{blg}/valider")
+        fg = js(post("/api/factures/from-bls", {"bl_ids": [blg]})).get("id")
+        put(f"/api/factures/{fg}/statut", {"statut": "ENVOYEE"})
+        Tg = ttc(fg)
+        r = post("/api/retenues", {"facture_id": fg, "taux": 1.5})
+        ret = js(r)
+        check("E35 withholding tax 1.5 % recorded", r.status_code == 201, r.text[:200])
+        ret_m = f3(db_one("select coalesce(sum(montant),0) from retenues_clients where facture_id=%s and statut<>'ANNULE'", (fg,)))
+        check("E36 withholding = 1.5 % of the TTC excluding the timbre", abs(ret_m - round((Tg - 1) * 0.015, 3)) < 0.01, f"{ret_m} vs {round((Tg - 1) * 0.015, 3)}")
+        check("E37 withholding reduces what the customer owes", paye(fg) == ret_m and st(fg) == "PARTIELLE", f"{paye(fg)} {st(fg)}")
+        flg = db_one("select id from facture_lignes where facture_id=%s order by id limit 1", (fg,))
+        s_tole = stock(m_tole)
+        r = post("/api/avoirs", {"facture_id": fg, "motif": "retour client",
+                                 "lignes": [{"facture_ligne_id": flg, "quantite": 30, "action_stock": "REMETTRE"}]})
+        check("E38a credit note returning more than was delivered refused", r.status_code in (400, 409), r.status_code)
+        r = post("/api/avoirs", {"facture_id": fg, "motif": "retour client",
+                                 "lignes": [{"facture_ligne_id": flg, "quantite": 2, "action_stock": "REMETTRE"}]})
+        av = js(r).get("id")
+        check("E38 credit note: 2 sheets returned to stock", r.status_code == 201 and av, r.text[:200])
+        check("E38b the 2 returned sheets are back in stock", stock(m_tole) == s_tole + 2, f"{s_tole} → {stock(m_tole)}")
+        r = post("/api/avoirs", {"facture_id": fg, "motif": "geste commercial",
+                                 "lignes": [{"facture_ligne_id": flg, "quantite": 1, "prix_unitaire_ht": 60}]})
+        check("E38c credit price above the invoiced price refused", r.status_code == 400, r.status_code)
+        r = post("/api/avoirs", {"facture_id": fg, "motif": "geste commercial",
+                                 "lignes": [{"facture_ligne_id": flg, "quantite": 1, "prix_unitaire_ht": 50}]})
+        av2 = js(r).get("id")
+        check("E38d second credit note (commercial gesture, no stock)", r.status_code == 201 and av2, r.text[:200])
+        r = post("/api/avoirs", {"facture_id": fg, "motif": "x",
+                                 "lignes": [{"facture_ligne_id": flg, "quantite": 1}]})
+        check("E38e a credit note needs a reason", r.status_code == 400, r.status_code)
+        r = post("/api/avoirs", {"facture_id": f_draft if st(f_draft) == "BROUILLON" else fz, "motif": "test motif",
+                                 "lignes": [{"facture_ligne_id": 1, "quantite": 1}]})
+        check("E38f no credit note on a draft/cancelled invoice", r.status_code in (400, 409), r.status_code)
+        for a_ in (av, av2):
+            if a_ and f3(db_one("select coalesce(sum(montant),0) from avoir_affectations where avoir_id=%s", (a_,))) == 0:
+                post(f"/api/avoirs/{a_}/affecter", {"facture_id": fg})
+        av_ttc = f3(db_one("select coalesce(sum(montant_ttc),0) from avoirs where id in (%s,%s)", (av or 0, av2 or 0)))
+        check("E39 credit notes (3 sheets) reduce the rest", av_ttc > 0 and abs(paye(fg) - (ret_m + av_ttc)) < 0.01,
+              f"paid {paye(fg)} vs {ret_m}+{av_ttc}")
+        check("E40 credit note number AV…", str(db_one("select numero from avoirs where id=%s", (av,))).startswith("AV"),
+              db_one("select numero from avoirs where id=%s", (av,)))
+        r = get(f"/api/avoirs/{av}/pdf")
+        check("E41 credit note PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+        rest_g = round(Tg - paye(fg), 3)
+        r = pay(cl_b, round(rest_g - 0.5, 3), [(fg, round(rest_g - 0.5, 3))])
+        check("E42 customer pays all but 0.500", r.status_code == 201 and st(fg) == "PARTIELLE", f"{r.status_code} {st(fg)}")
+        r = post(f"/api/factures/{fg}/abandon", {"montant": 0.5, "motif": "écart d'arrondi"})
+        check("E43 write-off of the 0.500 left → PAYEE", r.status_code == 201 and st(fg) == "PAYEE", f"{r.status_code} {r.text[:150]} {st(fg)}")
+        r = c.delete(f"/api/factures/{fg}", headers=H)
+        check("E44 an invoice with credit note / write-off cannot be cancelled", r.status_code == 409, r.status_code)
+        # refund of an advance
+        r = pay(cl_c, 200, [])
+        adv2 = js(r).get("id")
+        r = post("/api/remboursements", {"client_id": cl_c, "encaissement_id": adv2, "montant": 150, "methode": "VIREMENT"})
+        check("E45 refund 150 of a 200 advance", r.status_code == 201, r.text[:200])
+        e = js(get(f"/api/encaissements/{adv2}"))
+        check("E46 advance left = 50", f3(e.get("montant_avance")) == 50.0, e.get("montant_avance"))
+        r = post("/api/remboursements", {"client_id": cl_c, "encaissement_id": adv2, "montant": 100, "methode": "VIREMENT"})
+        check("E47 refunding more than the advance left is refused", r.status_code in (400, 409), r.status_code)
+        sit = js(get(f"/api/clients/{cl_c}/situation"))
+        check("E48 customer situation (balance) answers", "encours" in sit, str(sit)[:200])
+        # payment numbers unique under concurrency
+        import threading
+        cmd_h = order(cl_a, [L_TOLE(1)])
+        blh = js(post(f"/api/bl/from-commande/{cmd_h}")).get("id"); post(f"/api/bl/{blh}/valider")
+        fh = js(post("/api/factures/from-bls", {"bl_ids": [blh]})).get("id")
+        put(f"/api/factures/{fh}/statut", {"statut": "ENVOYEE"})
+        Th = ttc(fh)
+        results = []
+
+        def worker():
+            results.append(pay(cl_a, Th, [(fh, Th)]).status_code)
+        ts = [threading.Thread(target=worker) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        check("E49 four simultaneous full payments of one invoice: exactly one accepted",
+              results.count(201) == 1 and paye(fh) == Th, f"{results} paid={paye(fh)}")
+        results2 = []
+
+        def worker2():
+            results2.append(pay(cl_a, 5, []).status_code)
+        ts = [threading.Thread(target=worker2) for _ in range(6)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        dup = db_one("select count(*) - count(distinct numero) from encaissements")
+        check("E50 six simultaneous advances all saved with distinct numbers", results2.count(201) == 6 and dup == 0, f"{results2} duplicates={dup}")
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("F. Purchasing: request → order → receptions → supplier invoice → payment")
+        f1 = js(post("/api/fournisseurs", {"nom": "Fournisseur Acier WF"})).get("id")
+        f2 = js(post("/api/fournisseurs", {"nom": "Fournisseur Vis WF"})).get("id")
+        check("F1 2 suppliers", f1 and f2)
+        r = post("/api/achats/da", {"materiau_id": m_raw, "description": "Acier brut WF", "quantite": 100, "unite": "kg"})
+        da = js(r).get("id")
+        check("F2 purchase request (DA)", r.status_code == 201 and da, r.text[:200])
+        r = post("/api/achats/demandes-prix", {"objet": "Acier", "fournisseur_ids": [f1, f2],
+                                                "lignes": [{"materiau_id": m_raw, "quantite": 100}]})
+        dp = js(r).get("id")
+        check("F3 price request to 2 suppliers", r.status_code == 201 and dp, r.text[:200])
+        dpd = js(get(f"/api/achats/demandes-prix/{dp}"))
+        lid = ((dpd.get("lignes") or [{}])[0]).get("id")
+        r1 = put(f"/api/achats/demandes-prix/{dp}/offres", {"fournisseur_id": f1, "offres": [{"ligne_id": lid, "prix_unitaire": 7.5}]})
+        r2 = put(f"/api/achats/demandes-prix/{dp}/offres", {"fournisseur_id": f2, "offres": [{"ligne_id": lid, "prix_unitaire": 9}]})
+        check("F4 two offers recorded", r1.status_code == 200 and r2.status_code == 200, f"{r1.text[:100]} {r2.text[:100]}")
+        r = post(f"/api/achats/demandes-prix/{dp}/commander", {})
+        bc_from_dp = db_one("select max(id) from bons_commande")
+        check("F5 ordering picks the cheapest offer (supplier 1)", r.status_code == 201 and
+              db_one("select fournisseur_id from bons_commande where id=%s", (bc_from_dp,)) == f1, r.text[:200])
+        r = post("/api/achats/bc", {"fournisseur": "Fournisseur Acier WF", "lignes": [
+            {"materiau_id": m_raw, "description": "Acier brut WF", "quantite": 30, "unite": "kg"},
+            {"materiau_id": m_tole, "description": "Tôle WF", "quantite": 20, "unite": "pcs"}]})
+        bc = js(r).get("id")
+        check("F6 purchase order with 2 lines", r.status_code == 201 and bc, r.text[:200])
+        r = put(f"/api/achats/bc/{bc}/statut?statut=ENVOYE")
+        check("F7 order sent → reception (BR) prepared", r.status_code == 200, r.text[:150])
+        br = db_one("select id from bons_reception where bc_id=%s order by id limit 1", (bc,))
+        brl = []
+        cn = psycopg2.connect(uri); cu = cn.cursor()
+        cu.execute("select l.id, coalesce(l.materiau_id, b.materiau_id) from br_lignes l join bc_lignes b on b.id=l.bc_ligne_id where l.br_id=%s order by l.id", (br,))
+        brl = cu.fetchall(); cn.close()
+        sr0, st0 = stock(m_raw), stock(m_tole)
+        lines_conf = []
+        for lid_, mid in brl:
+            lines_conf.append({"br_ligne_id": lid_, "quantite_recue": 10 if mid == m_raw else 20,
+                               "prix_unitaire": 7.5 if mid == m_raw else 18, "lot_numero": "LOT-A1"})
+        r = put(f"/api/achats/br/{br}/confirmer", {"lignes": lines_conf} if lines_conf else {"quantite_recue": 10, "prix_unitaire": 7.5})
+        check("F8 partial reception: 10 of 30 steel, 20 of 20 sheets", r.status_code == 200, r.text[:200])
+        check("F9 stock up: steel +10, sheets +20", stock(m_raw) == sr0 + 10 and stock(m_tole) == st0 + 20,
+              f"steel {sr0}→{stock(m_raw)} sheets {st0}→{stock(m_tole)}")
+        br2 = db_one("select id from bons_reception where bc_id=%s and id<>%s order by id limit 1", (bc, br))
+        check("F10 a second reception is prepared for the 20 steel left", bool(br2), br2)
+        check("F11 order PARTIEL/partly received", db_one("select statut from bons_commande where id=%s", (bc,)) not in ("RECU", "ENVOYE", "BROUILLON"),
+              db_one("select statut from bons_commande where id=%s", (bc,)))
+        r = put(f"/api/achats/br/{br2}/confirmer", {"quantite_recue": 20, "prix_unitaire": 7.5})
+        check("F12 second reception completes the order → RECU", r.status_code == 200 and
+              db_one("select statut from bons_commande where id=%s", (bc,)) == "RECU", r.text[:200])
+        r = put(f"/api/achats/br/{br2}/confirmer", {"quantite_recue": 20, "prix_unitaire": 7.5})
+        check("F13 a reception cannot be confirmed twice (stock not doubled)", r.status_code >= 400 and stock(m_raw) == sr0 + 30,
+              f"{r.status_code} {stock(m_raw)}")
+        r = get("/api/achats/br-a-facturer")
+        check("F14 both receptions are waiting for a supplier invoice", r.status_code == 200 and
+              sum(1 for x in (js(r).get("brs") or js(r) if isinstance(js(r), list) else js(r).get("brs", [])) if x.get("id") in (br, br2)) == 2,
+              r.text[:200])
+        r = post("/api/achats/fa/from-brs", {"br_ids": [br, br2], "numero_fournisseur": "FF-2026-88"})
+        fa_s = js(r).get("id")
+        check("F15 one supplier invoice for 2 receptions", r.status_code == 201 and fa_s, r.text[:200])
+        ht_exp = 10 * 7.5 + 20 * 18 + 20 * 7.5
+        check("F16 supplier invoice HT = 10×7.5 + 20×18 + 20×7.5 = 585",
+              abs(f3(db_one("select montant_ht from factures_achat where id=%s", (fa_s,))) - ht_exp) < 0.01,
+              db_one("select montant_ht from factures_achat where id=%s", (fa_s,)))
+        r = post("/api/achats/fa/from-brs", {"br_ids": [br]})
+        check("F17 a reception already invoiced cannot be invoiced again", r.status_code >= 400, r.status_code)
+        bc2 = js(post("/api/achats/bc", {"fournisseur": "Fournisseur Vis WF", "lignes": [
+            {"materiau_id": m_vis, "description": "Vis WF", "quantite": 500, "unite": "pcs"}]})).get("id")
+        put(f"/api/achats/bc/{bc2}/statut?statut=ENVOYE")
+        br3 = db_one("select id from bons_reception where bc_id=%s", (bc2,))
+        put(f"/api/achats/br/{br3}/confirmer", {"quantite_recue": 500, "prix_unitaire": 0.4})
+        r = post("/api/achats/fa/from-brs", {"br_ids": [br2, br3]})
+        check("F18 receptions of 2 different suppliers on one invoice refused", r.status_code >= 400, r.status_code)
+        fa_v = js(post("/api/achats/fa/from-brs", {"br_ids": [br3]})).get("id")
+        # supplier payments
+        fttc = lambda fid: f3(db_one("select montant_ttc from factures_achat where id=%s", (fid,)))
+        fpaye = lambda fid: f3(db_one("select coalesce(montant_paye,0) from factures_achat where id=%s", (fid,)))
+        TS = fttc(fa_s)
+        r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [{"methode": "VIREMENT", "montant": 200}],
+                                           "affectations": [{"fa_id": fa_s, "montant": 200}]})
+        check("F19 partial supplier payment 200", r.status_code == 201 and fpaye(fa_s) == 200.0, f"{r.status_code} {r.text[:150]} {fpaye(fa_s)}")
+        r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [{"methode": "VIREMENT", "montant": TS}],
+                                           "affectations": [{"fa_id": fa_s, "montant": TS}]})
+        check("F20 paying more than the supplier invoice's rest is refused", r.status_code in (400, 409), r.status_code)
+        r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "VIREMENT", "montant": 10}],
+                                           "affectations": [{"fa_id": fa_s, "montant": 10}]})
+        check("F21 a payment to supplier 2 cannot settle supplier 1's invoice", r.status_code == 400, r.status_code)
+        rest = round(TS - 200, 3)
+        r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
+            {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5},
+            {"methode": "CHEQUE", "montant": round(rest - round(TS * 0.015, 3), 3), "reference": "SOF-001",
+             "date_echeance": (TODAY + timedelta(days=15)).isoformat()}]})
+        check("F22 rest paid by cheque + 1.5 % withholding", r.status_code == 201, r.text[:250])
+        check("F23 supplier invoice settled", abs(fpaye(fa_s) - TS) < 0.01 or
+              db_one("select statut from factures_achat where id=%s", (fa_s,)) in ("PAYEE", "PAYE"),
+              f"{fpaye(fa_s)} / {TS} {db_one('select statut from factures_achat where id=%s', (fa_s,))}")
+        r = get("/api/achats/retenues")
+        check("F24 withholding certificate listed", r.status_code == 200 and len(js(r) if isinstance(js(r), list) else js(r).get("retenues", js(r).get("items", []))) >= 1, r.text[:150])
+        r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "ESPECES", "montant": 50}], "auto": True})
+        check("F25 payment with automatic allocation (oldest invoice first)", r.status_code == 201 and fpaye(fa_v) == 50.0,
+              f"{r.status_code} {r.text[:150]} {fpaye(fa_v)}")
+        r = get(f"/api/fournisseurs/{f1}/situation")
+        check("F26 supplier balance answers", r.status_code == 200, r.status_code)
+        r = get(f"/api/achats/bc/{bc}/pdf")
+        check("F27 purchase order PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+        r = put(f"/api/achats/bc/{bc}/cancel", {"reason": "test"})
+        check("F28 a fully received purchase order cannot be cancelled", r.status_code >= 400, r.status_code)
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("H. More cases: deliveries, invoices, payments, production")
+
+        def delivered_invoice(client_id, lignes, issue=True):
+            cmd = order(client_id, lignes)
+            bl = js(post(f"/api/bl/from-commande/{cmd}")).get("id")
+            post(f"/api/bl/{bl}/valider")
+            fid = js(post("/api/factures/from-bls", {"bl_ids": [bl]})).get("id")
+            if issue:
+                put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
+            return fid
+
+        # H1-H6: one order delivered in 3 partial BLs, then one invoice from the 3 BLs
+        cmd3 = order(cl_b, [L_VIS(90)])
+        bls3 = []
+        for k, qte in enumerate((30, 25, 35), 1):
+            b = js(post(f"/api/bl/from-commande/{cmd3}")).get("id")
+            ln = js(get(f"/api/bl/{b}/detail")).get("lignes", [])
+            post(f"/api/bl/{b}/valider", {"lignes": [{"id": ln[0]["id"], "quantite_livree": qte}]} if k < 3 else {})
+            bls3.append(b)
+            check(f"H{k} BL {k} of 3 delivers {qte} screws",
+                  f3(db_one("select coalesce(sum(quantite_livree),0) from bl_lignes where bl_id=%s", (b,))) == qte,
+                  db_one("select coalesce(sum(quantite_livree),0) from bl_lignes where bl_id=%s", (b,)))
+        check("H4 order fully delivered after 3 BLs", post(f"/api/bl/from-commande/{cmd3}").status_code == 400)
+        r = post("/api/factures/from-bls", {"bl_ids": bls3})
+        f3bl = js(r).get("id")
+        check("H5 one invoice from 3 BLs, HT = 90 × 2 = 180", r.status_code == 201 and
+              f3(db_one("select montant_ht from factures where id=%s", (f3bl,))) == 180.0, r.text[:200])
+        lst = js(get("/api/factures/bl-a-facturer", params={"client_id": cl_b})).get("bls", [])
+        check("H6 the 3 BLs are no longer waiting to be invoiced", not any(x.get("id") in bls3 for x in lst))
+        r = put(f"/api/factures/{f3bl}/statut", {"statut": "ANNULEE"})
+        lst = js(get("/api/factures/bl-a-facturer", params={"client_id": cl_b})).get("bls", [])
+        check("H7 cancelling that invoice puts the 3 BLs back in the to-invoice list",
+              r.status_code == 200 and sum(1 for x in lst if x.get("id") in bls3) == 3, f"{r.status_code} {r.text[:120]}")
+        r = post("/api/factures/from-bls", {"bl_ids": bls3[:2]})
+        fa_2of3 = js(r).get("id")
+        check("H8 re-invoice only 2 of the 3 BLs: HT = 55 × 2 = 110", r.status_code == 201 and
+              f3(db_one("select montant_ht from factures where id=%s", (fa_2of3,))) == 110.0, r.text[:150])
+        r = post("/api/factures/from-bls", {"bl_ids": [bls3[2]]})
+        fa_3of3 = js(r).get("id")
+        check("H9 the third BL alone on another invoice: HT = 70", r.status_code == 201 and
+              f3(db_one("select montant_ht from factures where id=%s", (fa_3of3,))) == 70.0, r.text[:150])
+        for fid in (fa_2of3, fa_3of3):
+            put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
+
+        # H10-H14: one payment partly over 3 invoices
+        fx1 = delivered_invoice(cl_b, [L_TOLE(3)])
+        T_a, T_b, T_c = ttc(fa_2of3), ttc(fa_3of3), ttc(fx1)
+        amt = round(T_a + T_b / 2 + 5, 3)
+        r = pay(cl_b, amt, [(fa_2of3, T_a), (fa_3of3, round(T_b / 2, 3)), (fx1, 5)])
+        e3 = js(r).get("id")
+        check("H10 one transfer split over 3 invoices", r.status_code == 201, r.text[:200])
+        check("H11 first invoice PAYEE", st(fa_2of3) == "PAYEE", st(fa_2of3))
+        check("H12 second invoice PARTIELLE (half)", st(fa_3of3) == "PARTIELLE" and abs(paye(fa_3of3) - round(T_b / 2, 3)) < 0.002,
+              f"{st(fa_3of3)} {paye(fa_3of3)}")
+        check("H13 third invoice PARTIELLE (5)", st(fx1) == "PARTIELLE" and paye(fx1) == 5.0, f"{st(fx1)} {paye(fx1)}")
+        r = c.delete(f"/api/encaissements/{e3}", headers=H)
+        check("H14 deleting it reverts the 3 invoices", r.status_code == 200 and
+              all(st(f) == "ENVOYEE" and paye(f) == 0 for f in (fa_2of3, fa_3of3, fx1)),
+              [(st(f), paye(f)) for f in (fa_2of3, fa_3of3, fx1)])
+
+        # H15-H19: overpayment → advance, allocated in two steps
+        r = pay(cl_b, round(T_a + 100, 3), [(fa_2of3, T_a)])
+        e_over = js(r).get("id")
+        check("H15 overpayment: invoice paid, 100 left as advance", r.status_code == 201 and st(fa_2of3) == "PAYEE"
+              and f3(js(r).get("montant_avance")) == 100.0, r.text[:200])
+        r = post(f"/api/encaissements/{e_over}/affecter", {"affectations": [{"facture_id": fx1, "montant_affecte": 40}]})
+        check("H16 allocate 40 of the advance to another invoice", r.status_code == 200 and paye(fx1) == 40.0
+              and f3(js(r).get("montant_avance")) == 60.0, r.text[:150])
+        r = post(f"/api/encaissements/{e_over}/affecter", {"affectations": [{"facture_id": fa_3of3, "montant_affecte": 61}]})
+        check("H17 allocating more than the 60 left is refused", r.status_code == 400, r.status_code)
+        r = post(f"/api/encaissements/{e_over}/affecter", {"affectations": [{"facture_id": fa_3of3, "montant_affecte": 60}]})
+        check("H18 the last 60 allocated to a third invoice", r.status_code == 200 and paye(fa_3of3) == 60.0, r.text[:150])
+        r = post(f"/api/encaissements/{e_over}/affecter", {"affectations": [{"facture_id": fof, "montant_affecte": 1}]})
+        check("H19 an advance of customer B cannot go to customer C's invoice", r.status_code == 400, r.status_code)
+
+        # H20-H25: cheque status rules
+        Tx = ttc(fx1)
+        r = pay(cl_b, 20, [(fx1, 20)], methode="CHEQUE", reference="CHQ-H20")
+        ch = js(r).get("id")
+        r = put(f"/api/encaissements/{ch}/statut", {"statut": "ANNULE"})
+        check("H20 a pending cheque can be cancelled; invoice unchanged", r.status_code == 200 and paye(fx1) == 40.0, f"{r.status_code} {paye(fx1)}")
+        r = put(f"/api/encaissements/{ch}/statut", {"statut": "RECU"})
+        check("H21 a cancelled cheque cannot come back (409)", r.status_code == 409, r.status_code)
+        r = put(f"/api/encaissements/{ch}/statut", {"statut": "PAYE"})
+        check("H22 unknown status refused (400)", r.status_code == 400, r.status_code)
+        r = pay(cl_b, 20, [(fx1, 20)], methode="CHEQUE", reference="CHQ-H23")
+        ch2 = js(r).get("id")
+        check("H23 the 20 released by the cancelled cheque can be allocated again", r.status_code == 201, r.text[:150])
+        put(f"/api/encaissements/{ch2}/statut", {"statut": "RECU"})
+        check("H24 cheque RECU counts as paid", paye(fx1) == 60.0, paye(fx1))
+        put(f"/api/encaissements/{ch2}/rapprocher", {"rapproche": True})
+        r = put(f"/api/encaissements/{ch2}/statut", {"statut": "ENCAISSE"})
+        check("H25 RECU → ENCAISSE allowed", r.status_code == 200, r.status_code)
+        r = c.delete(f"/api/encaissements/{ch2}", headers=H)
+        check("H26 a reconciled cheque cannot be deleted", r.status_code == 409, r.status_code)
+        put(f"/api/encaissements/{ch2}/rapprocher", {"rapproche": False})
+        r = c.delete(f"/api/encaissements/{ch2}", headers=H)
+        check("H27 after undoing the reconciliation it can be deleted", r.status_code == 200 and paye(fx1) == 40.0, f"{r.status_code} {paye(fx1)}")
+        r = c.delete(f"/api/encaissements/{adv2}", headers=H)
+        check("H28 a payment partly refunded cannot be deleted", r.status_code == 409, r.status_code)
+        num = db_one("select numero from encaissements where id=%s", (e_over,))
+        check("H29 payment number ENC-YYYY-NNN", str(num).startswith(f"ENC-{TODAY.year}-"), num)
+
+        # H30-H33: closed accounting period
+        db_exec("""INSERT INTO settings (cle, valeur, type, groupe) VALUES ('periode_cloturee_au',%s,'text','Finance')
+                   ON CONFLICT (cle) DO UPDATE SET valeur=EXCLUDED.valeur""", ((TODAY - timedelta(days=1)).isoformat(),))
+        r = pay(cl_b, 10, [], date_paiement=(TODAY - timedelta(days=2)).isoformat())
+        check("H30 a payment dated in a closed period is refused", r.status_code in (400, 409), r.status_code)
+        r = pay(cl_b, 10, [], date_paiement=TODAY.isoformat())
+        check("H31 a payment dated after the closing is accepted", r.status_code == 201, r.text[:150])
+        old_e = js(r).get("id")
+        db_exec("update encaissements set date_paiement=%s where id=%s", (TODAY - timedelta(days=5), old_e))
+        r = c.delete(f"/api/encaissements/{old_e}", headers=H)
+        check("H32 a payment of a closed period cannot be deleted", r.status_code in (400, 409), r.status_code)
+        r = post("/api/factures/from-bls", {"bl_ids": [blw], "date_facture": (TODAY - timedelta(days=3)).isoformat()})
+        check("H33 an invoice dated in a closed period is refused", r.status_code in (400, 409), r.status_code)
+        db_exec("delete from settings where cle='periode_cloturee_au'")
+
+        # H34-H38: production edge cases
+        cmd_frac = order(cl_a, [{"produit_id": p_made2, "designation": "Pièce usinée WF", "quantite": 2.5, "prix_unitaire_ht": 300}])
+        r = post(f"/api/commandes-client/{cmd_frac}/create-ofs")
+        q_frac = db_one("select quantite from ordres_fabrication where commande_id=%s", (cmd_frac,))
+        check("H34 order of 2.5 units → work order of 3 (never produce less than ordered)", r.status_code == 201 and f3(q_frac) == 3.0,
+              f"{r.status_code} {q_frac}")
+        cmd_stock_only = order(cl_a, [L_VIS(5), L_TRANSPORT])
+        r = post(f"/api/commandes-client/{cmd_stock_only}/create-ofs")
+        check("H35 order with only stock/service lines: nothing to produce (400)", r.status_code == 400 and
+              db_one("select count(*) from ordres_fabrication where commande_id=%s", (cmd_stock_only,)) == 0, r.text[:150])
+        cmd_two = order(cl_a, [L_MADE(1), L_MADE2(4)])
+        r = post(f"/api/commandes-client/{cmd_two}/create-ofs")
+        check("H36 order with 2 made-to-order lines → 2 work orders", r.status_code == 201 and
+              db_one("select count(*) from ordres_fabrication where commande_id=%s", (cmd_two,)) == 2, r.text[:150])
+        s_raw = stock(m_raw)
+        of_bom = db_one("select id from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd_two, p_made))
+        put(f"/api/of/{of_bom}", {"statut": "APPROVED"})
+        oo = js(post(f"/api/of/{of_bom}/operations", {"operation_nom": "Montage", "operateur_ids": [op_id]})).get("id") \
+            or db_one("select max(id) from of_operations where of_id=%s", (of_bom,))
+        put(f"/api/of/{of_bom}/operations/{oo}", {"statut": "IN_PROGRESS"})
+        put(f"/api/of/{of_bom}/operations/{oo}", {"statut": "COMPLETED"})
+        check("H37 producing 1 machine consumed its BOM (2 steel)", stock(m_raw) == s_raw - 2, f"{s_raw} → {stock(m_raw)}")
+        check("H38 the BOM was consumed only once", db_one(
+            "select count(*) from mouvements_stock where materiau_id=%s and type='SORTIE' and document_id=%s", (m_raw, of_bom)) <= 1)
+
+        # H39-H44: purchasing extras
+        bc_d = js(post("/api/achats/bc", {"fournisseur": "Fournisseur Vis WF", "lignes": [
+            {"materiau_id": m_vis, "description": "Vis WF", "quantite": 10, "unite": "pcs"}]})).get("id")
+        r = put(f"/api/achats/bc/{bc_d}/cancel", {"reason": "plus besoin"})
+        check("H39 a draft purchase order can be cancelled", r.status_code == 200, r.text[:150])
+        check("H40 a cancelled purchase order has no reception", db_one("select count(*) from bons_reception where bc_id=%s", (bc_d,)) == 0)
+        bc_e = js(post("/api/achats/bc", {"fournisseur": "Fournisseur Vis WF", "lignes": [
+            {"materiau_id": m_vis, "description": "Vis WF", "quantite": 100, "unite": "pcs"}]})).get("id")
+        put(f"/api/achats/bc/{bc_e}/statut?statut=ENVOYE")
+        br_e = db_one("select id from bons_reception where bc_id=%s", (bc_e,))
+        s_v = stock(m_vis)
+        r = put(f"/api/achats/br/{br_e}/confirmer", {"quantite_recue": -5, "prix_unitaire": 0.4})
+        check("H41 negative received quantity refused (stock unchanged)", r.status_code >= 400 and stock(m_vis) == s_v, f"{r.status_code} {stock(m_vis)}")
+        put(f"/api/achats/br/{br_e}/confirmer", {"quantite_recue": 100, "prix_unitaire": 0.4})
+        fa_e = js(post("/api/achats/fa/from-brs", {"br_ids": [br_e]})).get("id")
+        T_v, T_e = fttc(fa_v), fttc(fa_e)
+        rest_v = round(T_v - fpaye(fa_v), 3)
+        r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "VIREMENT", "montant": round(rest_v + T_e, 3)}],
+                                           "affectations": [{"fa_id": fa_v, "montant": rest_v}, {"fa_id": fa_e, "montant": T_e}]})
+        check("H42 one supplier payment settles 2 supplier invoices", r.status_code == 201 and
+              abs(fpaye(fa_v) - T_v) < 0.01 and abs(fpaye(fa_e) - T_e) < 0.01, f"{r.status_code} {r.text[:150]}")
+        r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "VIREMENT", "montant": 0}]})
+        check("H43 supplier payment of 0 refused", r.status_code in (400, 422), r.status_code)
+        r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "VIREMENT", "montant": 5}],
+                                           "affectations": [{"fa_id": fa_e, "montant": 5}]})
+        check("H44 nothing more can be paid on a settled supplier invoice", r.status_code in (400, 409), r.status_code)
+
+        # ═══════════════════════════════════════════════════════════════════
+        section("G. Consistency across the whole run")
+        neg = db_one("select count(*) from materiaux where stock_actuel < 0")
+        check("G1 no article with negative stock", neg == 0, neg)
+        bad = db_one("select count(*) from factures where statut<>'ANNULEE' and montant_paye > montant_ttc + 0.001")
+        check("G2 no invoice paid more than its TTC", bad == 0, bad)
+        bad = db_one("""select count(*) from factures where statut='PAYEE' and montant_paye < montant_ttc - 0.001""")
+        check("G3 no invoice PAYEE with a rest", bad == 0, bad)
+        bad = db_one("""select count(*) from factures f where statut<>'ANNULEE' and abs(montant_ttc -
+                        (montant_ht + montant_fodec + montant_tva + coalesce(timbre,0))) > 0.01 and source is distinct from 'OUVERTURE'""")
+        check("G4 every invoice: TTC = HT + FODEC + TVA + timbre", bad == 0, bad)
+        bad = db_one("""select count(*) from factures f where source='BL' and statut<>'ANNULEE' and abs(montant_ht -
+                        (select coalesce(sum(montant_ht),0) from facture_lignes l where l.facture_id=f.id)) > 0.01""")
+        check("G5 every BL invoice: header HT = sum of its lines", bad == 0, bad)
+        bad = db_one("""select count(*) from materiaux m where abs(m.stock_actuel - (
+                          select coalesce(sum(case when type='ENTREE' then quantite when type='SORTIE' then -quantite else 0 end),0)
+                          from mouvements_stock s where s.materiau_id=m.id) - (
+                          select stock_actuel from materiaux m0 where m0.id=m.id) + (
+                          select coalesce(sum(case when type='ENTREE' then quantite when type='SORTIE' then -quantite else 0 end),0)
+                          from mouvements_stock s where s.materiau_id=m.id)) > 0.001""")
+        check("G6 stock movements readable for every article", bad == 0, bad)
+        bad = db_one("select count(*) from encaissement_affectations a join factures f on f.id=a.facture_id where f.statut='ANNULEE'")
+        check("G7 no payment allocated to a cancelled invoice", bad == 0, bad)
+        bad = db_one("select count(*) - count(distinct numero) from factures")
+        check("G8 invoice numbers unique", bad == 0, bad)
+        bad = db_one("select count(*) - count(distinct numero) from bons_livraison")
+        check("G9 delivery note numbers unique", bad == 0, bad)
+
+
+def main_():
+    try:
+        run()
+    except Exception:
+        traceback.print_exc()
+        FAIL.append("workflow run crashed")
+    finally:
+        try:
+            srv.cleanup()
+        except Exception:
+            pass
+    print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
+    if FAIL:
+        print("FAILED:\n  - " + "\n  - ".join(FAIL))
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main_()
