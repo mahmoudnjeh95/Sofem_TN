@@ -68,3 +68,17 @@ describe('entryForPath', () => {
     expect(isTabRoot('/sales/invoices/12', ws)).toBe(false)
   })
 })
+
+test('each office role gets its own menu (legacy RBAC), operators none', async () => {
+  const { visibleGroups: vg, canOpen } = await import('./nav')
+  const ids = (role: string) => vg(role).flatMap((g) => g.items.flatMap((e) => e.tabs?.map((t) => t.id) ?? [e.id]))
+  expect(ids('finance')).toEqual(expect.arrayContaining(['invoices', 'receivables', 'vat', 'payroll', 'dashboard']))
+  expect(ids('finance')).not.toContain('workOrders')
+  expect(ids('chef_atelier')).toEqual(expect.arrayContaining(['workOrders', 'planning', 'machines']))
+  expect(ids('chef_atelier')).not.toContain('invoices')
+  expect(ids('warehouse_manager')).toEqual(expect.arrayContaining(['receipts', 'inventory', 'suppliers']))
+  expect(ids('operator')).toEqual([])
+  expect(ids('manager')).not.toContain('users')
+  expect(canOpen('/sales/invoices/12', 'CHEF_ATELIER')).toBe(false)
+  expect(canOpen('/sales/invoices/12', 'FINANCE')).toBe(true)
+})

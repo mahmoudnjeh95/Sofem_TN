@@ -153,9 +153,9 @@ test('no badge when nothing is pending, nor when the count fails', async () => {
   expect(screen.getByRole('link', { name: 'Ma journée' })).toBeInTheDocument()
 })
 
-test('materials below minimum show on État du stock, for every role', async () => {
+test('materials below minimum show on État du stock, for every role that sees stock', async () => {
   low = 5
-  mount('operator', '/stock/availability')
+  mount('chef_atelier', '/stock/availability')
   expect(await screen.findByTestId('badge-stockLevels')).toHaveTextContent('5')
   expect(screen.getByRole('link', { name: 'État du stock (5 matières sous le minimum)' })).toBeInTheDocument()
 })

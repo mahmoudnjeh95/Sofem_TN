@@ -94,7 +94,37 @@ export const NAV: NavGroup[] = [
   ]),
 ]
 
-const allowed = (i: NavItem, role: string) => !i.roles || i.roles.includes(role)
+/**
+ * Pages each office role may open (lower-case role → nav item ids). Mirrors the legacy UI's
+ * RBAC_CONFIG (frontend/admin/js/core.js) and the backend role guards. ADMIN sees everything,
+ * MANAGER everything but admin-only pages (`roles` on the item). OPERATOR has no menu: it only
+ * reaches /operator. A role missing here sees the dashboard and its own space only.
+ */
+export const ROLE_PAGES: Record<string, string[]> = {
+  chef_atelier: ['calendar', 'monitor', 'workOrders', 'planning', 'machines', 'maintenance', 'operators', 'delivery', 'inventory',
+    'warehouses', 'availability', 'mrp', 'materials', 'expenses'],
+  warehouse_manager: ['inventory', 'warehouses', 'availability', 'mrp', 'materials', 'products', 'variants', 'purchaseRequests', 'rfq',
+    'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses'],
+  quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
+  finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
+    'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'accounts', 'treasury', 'expenses', 'payroll',
+    'employees', 'vat', 'closing', 'reports', 'analytics', 'approvals'],
+  supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses'],
+}
+const EVERY_OFFICE_ROLE = new Set(['dashboard', 'mySpace'])
+
+const allowed = (i: NavItem, role: string) => {
+  const r = role.toLowerCase()
+  if (i.roles && !i.roles.includes(r)) return false
+  if (r === 'admin' || r === 'manager') return true
+  if (r === 'operator' || !r) return false
+  return EVERY_OFFICE_ROLE.has(i.id) || (ROLE_PAGES[r] ?? []).includes(i.id)
+}
+/** True when `role` may open the page owning `pathname` (detail and form routes included). */
+export function canOpen(pathname: string, role: string): boolean {
+  const page = itemForPath(pathname)
+  return !page || allowed(page, role)
+}
 
 /** Every routed page (workspace tabs flattened), in menu order. */
 export const allItems = (): NavItem[] => NAV.flatMap((g) => g.items.flatMap((e) => e.tabs ?? [e]))

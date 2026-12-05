@@ -796,6 +796,52 @@ def qa_fix_checks():
         r = c.post("/api/factures/from-bls", headers=H, json={"bl_ids": [blsv]})
         check("the invoice carries the service line", r.status_code == 201
               and db_one("select count(*) from facture_lignes where facture_id=%s and designation='Transport'", (r.json().get("id"),)) == 1, r.text[:160])
+        inv_id = r.json().get("id")
+        from datetime import date as _d
+        check("invoice number uses the invoice date's year",
+              str(r.json().get("numero", "")).startswith(f"FAC-{_d.today().year}-") or
+              db_one("select numero from factures where id=%s", (inv_id,)).startswith(f"FAC-{_d.today().year}-"),
+              str(r.json())[:120])
+        # chronological, per-year series (direct calls on a scratch connection, rolled back)
+        from database_postgres import invoice_numero
+        from fastapi import HTTPException as _HE2
+        cn = psycopg2.connect(uri)
+        try:
+            cn.cursor().execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut)
+                                   VALUES ('FAC-2031-005', %s, 'x', '2031-06-10', 1, 1, 'ENVOYEE')""", (cl,))
+            try:
+                invoice_numero(cn, "2031-06-01"); early = "accepted"
+            except _HE2 as e:
+                early = e.status_code
+            check("an invoice dated before the last one of its series is refused (409)", early == 409, str(early))
+            check("same day as the last invoice gets the next number", invoice_numero(cn, "2031-06-10") == "FAC-2031-006")
+            check("a new year starts its own series at 001", invoice_numero(cn, "2032-01-02") == "FAC-2032-001")
+        finally:
+            cn.rollback(); cn.close()
+        # a draft is cancelled, never deleted: the number stays in the series
+        r_del = c.delete(f"/api/factures/{inv_id}", headers=H)
+        check("deleting a draft invoice keeps it, cancelled (no gap in numbering)",
+              r_del.status_code == 200 and db_one("select statut from factures where id=%s", (inv_id,)) == "ANNULEE",
+              f"{r_del.status_code} {r_del.text[:120]}")
+        # an issued invoice in a closed period cannot be cancelled: credit note instead
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cu = cx.cursor()
+        cu.execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut)
+                      VALUES ('FAC-2020-001', %s, 'x', '2020-01-15', 1, 1, 'ENVOYEE') RETURNING id""", (cl,))
+        old_inv = cu.fetchone()[0]
+        cu.execute("SELECT valeur FROM settings WHERE cle='periode_cloturee_au'")
+        prev_lock = cu.fetchone()
+        cu.execute("""INSERT INTO settings (cle, valeur, type, groupe, description) VALUES ('periode_cloturee_au','2020-12-31','text','Finance','t')
+                      ON CONFLICT (cle) DO UPDATE SET valeur='2020-12-31'""")
+        rc = c.delete(f"/api/factures/{old_inv}", headers=H)
+        rs = c.put(f"/api/factures/{old_inv}/statut", headers=H, json={"statut": "ANNULEE"})
+        check("an issued invoice in a closed period cannot be cancelled (credit note required)",
+              rc.status_code == 409 and rs.status_code == 409 and "avoir" in rc.text, f"{rc.status_code} {rs.status_code} {rc.text[:120]}")
+        if prev_lock:
+            cu.execute("UPDATE settings SET valeur=%s WHERE cle='periode_cloturee_au'", (prev_lock[0],))
+        else:
+            cu.execute("DELETE FROM settings WHERE cle='periode_cloturee_au'")
+        cx.close()
         # PDFs need the document's roles
         rl.clear_all_for_tests()
         cx = psycopg2.connect(uri); cx.autocommit = True
@@ -1131,8 +1177,14 @@ def ui_smoke():
         page.on("response", on_response)
         page.on("pageerror", lambda e: js_errors.setdefault(current["page"], set()).add(str(e)[:140]))
 
-        # real login through the keypad page
-        page.goto(base + "/", wait_until="load")
+        # "/" now sends users to the React app (/app)
+        import http.client as _hc
+        _cn = _hc.HTTPConnection("127.0.0.1", port, timeout=10); _cn.request("GET", "/"); _rr = _cn.getresponse()
+        check("UI: the site root redirects to the React app", _rr.status == 302 and _rr.getheader("Location") == "/app/",
+              f"{_rr.status} {_rr.getheader('Location')}")
+        _cn.close()
+        # real login through the legacy keypad page (the legacy screens are still tested below)
+        page.goto(base + "/legacy-login", wait_until="load")
         page.wait_for_timeout(500)
         page.keyboard.type("4821")
         page.keyboard.press("Enter")

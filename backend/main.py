@@ -1,6 +1,7 @@
 """SOFEM MES v6.0 — Main Entry Point"""
 
 import os, logging
+import tn_time  # noqa: F401  — Tunisia time zone first, before any date is computed
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -78,6 +79,18 @@ from routes.variants      import router as variants_router
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sofem-mes")
 
+# ── Error monitoring (optional) ────────────────────────────
+# Set SENTRY_DSN (free account at sentry.io) to receive an e-mail for every server error,
+# with the stack trace. PINs, tokens and request bodies are not sent (send_default_pii=False).
+if os.environ.get("SENTRY_DSN"):
+    try:
+        import sentry_sdk
+        sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment=os.environ.get("API_ENV", "development"),
+                        send_default_pii=False, traces_sample_rate=0.0)
+        logger.info("✅ Sentry error monitoring enabled")
+    except Exception as _e:  # monitoring must never stop the app
+        logger.warning(f"Sentry not started: {_e}")
+
 BASE_DIR     = Path(__file__).parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -87,8 +100,16 @@ ALLOWED_ORIGINS = os.environ.get("ALLOWED_ORIGINS",
     "http://localhost:3000,http://localhost:5173,https://sofem-tn.onrender.com"
 ).split(",")
 
+# Production does not publish the API map (/docs, /redoc, /openapi.json): it lists every
+# endpoint and parameter. Set API_DOCS=1 to show it anyway (e.g. on a staging server).
+_IS_PROD = os.environ.get("API_ENV", "").lower() == "production"
+_SHOW_DOCS = os.environ.get("API_DOCS", "0" if _IS_PROD else "1") == "1"
+
 app = FastAPI(title="SOFEM MES API v6.0", version="6.0.0",
-              description="Manufacturing Execution System — SOFEM Sfax · SMARTMOVE")
+              description="Manufacturing Execution System — SOFEM Sfax · SMARTMOVE",
+              docs_url="/docs" if _SHOW_DOCS else None,
+              redoc_url="/redoc" if _SHOW_DOCS else None,
+              openapi_url="/openapi.json" if _SHOW_DOCS else None)
 
 # ── Security Middleware ────────────────────────────────────
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("ALLOWED_HOSTS", 
@@ -113,8 +134,19 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        # Report-Only first: the UI still uses inline handlers/styles. Watch the
-        # browser console, then tighten and switch to Content-Security-Policy.
+        path = request.url.path
+        if path == "/app" or path.startswith("/app/"):
+            # The React app ships no inline scripts: enforce a strict policy (blocks injected
+            # scripts even if an XSS slipped through). Inline styles stay allowed: the theme
+            # and charts set them at runtime.
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
+                "connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; "
+                "base-uri 'self'; form-action 'self'")
+            return response
+        # Legacy screens (/admin) still use inline handlers: report-only there.
         response.headers["Content-Security-Policy-Report-Only"] = (
             "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -292,6 +324,16 @@ def _apply_schema_migrations():
         run_migrations(os.environ["DATABASE_URL"])
     except Exception:
         logger.exception("❌ Schema migration failed; the schema stays as it is until the SQL is fixed")
+    # Connections opened before the migrations keep the old session settings (time zone):
+    # start the pool afresh so every connection picks up the database defaults.
+    try:
+        import database_postgres as _dbp
+        if _dbp.connection_pool is not None:
+            _dbp.connection_pool.closeall()
+            _dbp.connection_pool = None
+            init_db()
+    except Exception:
+        logger.exception("Pool restart after migrations failed")
     from database import get_db
     db = next(get_db())
     _backfill_of_commandes(db)
@@ -395,7 +437,24 @@ app.include_router(variants_router)
 # ── Health ───────────────────────────────────────────────
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "6.0.0"}
+    """Liveness + database check, for uptime monitors (UptimeRobot, Better Stack...).
+    Answers 503 when the database cannot be reached, so the monitor alerts."""
+    try:
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            init_db()
+        conn = _dbp.getconn_waiting(timeout=5)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            conn.rollback()
+        finally:
+            _dbp.connection_pool.putconn(conn)
+    except Exception as e:
+        logger.error(f"Health check: database unreachable: {e}")
+        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0"})
+    return {"status": "ok", "database": "ok", "version": "6.0.0"}
 
 # ── Frontend ─────────────────────────────────────────────
 # Never cache the SPA shells: the HTML references versioned (?v=N) JS/CSS, so the
@@ -414,13 +473,27 @@ _HTML_NO_CACHE = {
 def admin():
     return FileResponse(str(FRONTEND_DIR / "admin" / "index.html"), headers=_HTML_NO_CACHE)
 
+# One user interface for the client: the React app at /app (it routes shop-floor roles to
+# its own operator page). The legacy screens stay reachable by typing /admin (fallback
+# during the first weeks) and the legacy login page at /legacy-login (SSO button).
+from fastapi.responses import RedirectResponse  # noqa: E402
+
 @app.get("/operator",  include_in_schema=False)
 @app.get("/operator/", include_in_schema=False)
 def operator():
+    return RedirectResponse("/app/operator", status_code=302)
+
+@app.get("/legacy-operator", include_in_schema=False)
+def legacy_operator():
     return FileResponse(str(FRONTEND_DIR / "operator" / "index.html"), headers=_HTML_NO_CACHE)
 
 @app.get("/", include_in_schema=False)
+@app.head("/", include_in_schema=False)
 def root():
+    return RedirectResponse("/app/", status_code=302)
+
+@app.get("/legacy-login", include_in_schema=False)
+def legacy_login():
     return FileResponse(str(FRONTEND_DIR / "index.html"), headers=_HTML_NO_CACHE)
 
 assets_dir = FRONTEND_DIR / "assets"
