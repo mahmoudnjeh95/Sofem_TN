@@ -339,8 +339,15 @@ def _apply_schema_migrations():
     try:
         from password_policy import seed_admin
         seed_admin(db, q, exe, logger)
-    except Exception:
+    except Exception as e:
         logger.exception("Seeding the admin account failed")
+        import password_policy as _pp
+        # First line only: the DB error's DETAIL line can quote the row being written.
+        _pp.LAST_SEED["outcome"] = f"failed: {type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
+        try:
+            db.rollback()
+        except Exception:
+            pass
     _backfill_of_commandes(db)
 
 
@@ -459,7 +466,9 @@ def health():
     except Exception as e:
         logger.error(f"Health check: database unreachable: {e}")
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0"})
-    return {"status": "ok", "database": "ok", "version": "6.0.0"}
+    # What startup did with the "admin" account (created / kept / no-secret / failed: ...); never a secret.
+    from password_policy import LAST_SEED
+    return {"status": "ok", "database": "ok", "version": "6.0.0", "admin_seed": LAST_SEED["outcome"]}
 
 # ── Frontend ─────────────────────────────────────────────
 # Never cache the SPA shells: the HTML references versioned (?v=N) JS/CSS, so the
