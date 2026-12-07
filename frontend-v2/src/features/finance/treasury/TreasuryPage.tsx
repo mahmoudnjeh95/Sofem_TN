@@ -42,8 +42,14 @@ export function TreasuryPage() {
       else row.out += Number(f.montant) || 0
       byDay.set(d, row)
     }
+    const sorted = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date))
+    const out: { date: string; in: number; out: number; cum: number }[] = []
     let cum = 0
-    return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).map((r) => { cum += r.in - r.out; return { ...r, cum: Math.round(cum * 1000) / 1000 } })
+    for (const r of sorted) {
+      cum += r.in - r.out
+      out.push({ ...r, cum: Math.round(cum * 1000) / 1000 })
+    }
+    return out
   }, [cash.data])
 
   const s = cash.data?.summary

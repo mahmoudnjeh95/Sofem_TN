@@ -13,12 +13,25 @@ from datetime import date
 
 # ── AUTH ──────────────────────────────────────────────────
 class PINLogin(BaseModel):
-    pin: str
+    """Sign-in: username + password (PIN-only sign-in only when ALLOW_PIN_LOGIN=1)."""
     username: Optional[str] = None
+    password: Optional[str] = None
+    pin: Optional[str] = None
     mfa_code: Optional[str] = None
 
+class PasswordSetup(BaseModel):
+    setup_token: str
+    new_password: str
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
 class UserCreate(BaseModel):
-    nom: str; prenom: str; role: str; pin: str
+    nom: str; prenom: str; role: str
+    password: Optional[str] = None
+    pin: Optional[str] = None
+    must_change_password: bool = True
     username: Optional[str] = None
     email: Optional[str] = None
     operateur_id: Optional[int] = None; actif: bool = True
@@ -28,6 +41,8 @@ class UserCreate(BaseModel):
 class UserUpdate(BaseModel):
     nom: Optional[str]=None; prenom: Optional[str]=None
     role: Optional[str]=None; pin: Optional[str]=None; actif: Optional[bool]=None
+    password: Optional[str]=None
+    must_change_password: Optional[bool]=None
     operateur_id: Optional[int]=None
     operations_ids: Optional[List[int]]=None
     mfa_enabled: Optional[bool]=None

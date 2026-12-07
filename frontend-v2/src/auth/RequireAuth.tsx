@@ -3,13 +3,13 @@ import { canOpen } from '../app/nav'
 import { isOfficeRole, useAuth } from './AuthProvider'
 
 /**
- * Gate for the whole app: anonymous → /login; shop-floor operators → the operator page (office roles may open it too);
+ * Gate for the whole app: anonymous → the welcome page (app root) or /login (any other page); shop-floor operators → the operator page (office roles may open it too);
  * an office role opening a page outside its role (typed URL, old bookmark) → its dashboard.
  */
 export function RequireAuth() {
   const { session } = useAuth()
   const { pathname } = useLocation()
-  if (!session) return <Navigate to="/login" replace />
+  if (!session) return <Navigate to={pathname === '/' && !sessionStorage.getItem('sofem-signed-out') ? '/welcome' : '/login'} replace />
   if (pathname === '/operator') return <Outlet />
   if (!isOfficeRole(session.role)) return <Navigate to="/operator" replace />
   if (!canOpen(pathname, session.role)) return <Navigate to="/" replace />

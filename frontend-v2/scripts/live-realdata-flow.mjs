@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test'
 const BASE = 'http://localhost:8765/app'
 const API = 'http://localhost:8765'
-const b = await chromium.launch({ channel: 'chrome' })
+const b = await chromium.launch(process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : { channel: 'chrome' })
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } })
 const p = await ctx.newPage()
 const bad = []
@@ -10,7 +10,7 @@ p.on('response', async (r) => { const u = new URL(r.url()); if (u.pathname.start
 p.on('pageerror', (e) => bad.push('PAGEERROR ' + e.message.slice(0, 150)))
 const results = []
 const step = async (name, fn) => { try { await fn(); console.log('OK   ' + name); results.push(true) } catch (e) { console.log('FAIL ' + name + '\n     ' + e.message.split('\n')[0].slice(0, 220) + '\n     alerts: ' + (await p.getByRole('alert').allInnerTexts()).join(' | ').slice(0, 300)); results.push(false) } }
-await p.goto(BASE + '/login'); for (const d of '4821') await p.getByRole('button', { name: new RegExp(`^Chiffre ${d}$`) }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
+await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Admin@3026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
 const tok = await p.evaluate(() => localStorage.getItem('token'))
 const get = (path) => p.evaluate(async ([u, t]) => (await fetch(u, { headers: { Authorization: 'Bearer ' + t } })).json(), [API + path, tok])
 
@@ -45,11 +45,10 @@ await step('goods receipts: every real status opens (read-only for posted)', asy
   for (const s of ['COMPLET', 'ANNULE', 'PARTIEL']) { const t = brs.find((x) => x.statut === s); if (!t) continue; await p.goto(BASE + `/purchasing/receipts/${t.id}`); await p.getByRole('heading', { name: new RegExp(t.numero) }).waitFor() }
 })
 const elig = await get('/api/factures/eligible-ofs')
-let ofInvoiceUrl = ''
 await step(`invoice from a completed production order (${elig.length} eligible)`, async () => {
   await p.goto(BASE + '/sales/invoices/new'); await p.getByRole('button', { name: 'Depuis un ordre de fabrication' }).click(); await p.getByLabel('Ordre de fabrication terminé').click()
   await p.getByRole('option').first().click(); console.log('     due (auto):', await p.getByLabel('Échéance').inputValue())
-  await p.getByRole('button', { name: 'Créer la facture' }).click(); await p.waitForURL(/\/sales\/invoices\/\d+$/, { timeout: 12000 }); ofInvoiceUrl = p.url()
+  await p.getByRole('button', { name: 'Créer la facture' }).click(); await p.waitForURL(/\/sales\/invoices\/\d+$/, { timeout: 12000 })
   console.log('     invoice TTC (server):', await p.getByTestId('total-ttc').innerText())
 })
 await step('issue it, then credit by amount (no lines on OF invoices)', async () => {

@@ -134,7 +134,7 @@ function EncPanel({ enc, onGone }: { enc: Encaissement; onGone: () => void }) {
   const [confirm, setConfirm] = useState<'statut' | 'delete' | null>(null)
   const [reason, setReason] = useState('')
   const refresh = () => { qc.invalidateQueries({ queryKey: ['encaissements'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['creances'] }) }
-  const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); after ? after() : detail.refetch() } catch (x) { setMsg(err(x)) } }
+  const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); if (after) after(); else void detail.refetch() } catch (x) { setMsg(err(x)) } }
   const setStatus = useMutation({ mutationFn: (s: string) => api(`/api/encaissements/${enc.id}/statut`, { method: 'PUT', body: { statut: s } }) })
   const reconcile = useMutation({ mutationFn: (v: boolean) => api(`/api/encaissements/${enc.id}/rapprocher`, { method: 'PUT', body: { rapproche: v } }) })
   const del = useMutation({ mutationFn: () => api(`/api/encaissements/${enc.id}`, { method: 'DELETE', params: { reason: reason.trim() } }) })

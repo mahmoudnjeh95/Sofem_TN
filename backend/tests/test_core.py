@@ -65,7 +65,7 @@ def test_successful_login_does_not_reset_ip_counter():
         rl.check_login_allowed("9.9.9.9")                  # still locked despite the "reset"
 
 
-PUBLIC = {("POST", "/login"), ("GET", "/sso/config"), ("GET", "/sso/login"),
+PUBLIC = {("POST", "/login"), ("POST", "/password/setup"), ("GET", "/sso/config"), ("GET", "/sso/login"),
           ("GET", "/sso/callback"), ("GET", "/roles")}
 
 

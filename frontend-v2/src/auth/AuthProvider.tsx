@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { getSession, login, logout, onUnauthorized, type Session } from '../lib/api'
+import { getSession, login, logout, onUnauthorized, setupPassword, type Session } from '../lib/api'
 
 type Ctx = {
   session: Session | null
-  signIn: (pin: string, extra?: { username?: string; mfaCode?: string }) => Promise<Session>
+  signIn: (username: string, password: string, extra?: { mfaCode?: string }) => Promise<Session>
+  completePasswordSetup: (setupToken: string, newPassword: string) => Promise<Session>
   signOut: () => void
 }
 const AuthCtx = createContext<Ctx | null>(null)
@@ -11,8 +12,13 @@ const AuthCtx = createContext<Ctx | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => getSession())
   useEffect(() => onUnauthorized(() => setSession(getSession())), [])
-  const signIn = useCallback<Ctx['signIn']>(async (pin, extra) => {
-    const s = await login(pin, extra)
+  const signIn = useCallback<Ctx['signIn']>(async (username, password, extra) => {
+    const s = await login(username, password, extra)
+    setSession(s)
+    return s
+  }, [])
+  const completePasswordSetup = useCallback<Ctx['completePasswordSetup']>(async (token, pw) => {
+    const s = await setupPassword(token, pw)
     setSession(s)
     return s
   }, [])
@@ -20,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout()
     setSession(null)
   }, [])
-  const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut])
+  const value = useMemo(() => ({ session, signIn, completePasswordSetup, signOut }), [session, signIn, completePasswordSetup, signOut])
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
 }
 

@@ -7,11 +7,13 @@ import { WorkspaceTabs } from './WorkspaceTabs'
 import { itemForPath } from './nav'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
+import { ChangePasswordDrawer } from '../auth/ChangePasswordDrawer'
 
-export function Shell({ role, userName, onLogout }: { role: string; userName?: string; onLogout?: () => void }) {
+export function Shell({ role, userName, username, onLogout }: { role: string; userName?: string; username?: string; onLogout?: () => void }) {
   const { t } = useT()
   const [palette, setPalette] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
+  const [pwOpen, setPwOpen] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => { setMobileNav(false) }, [pathname])
 
@@ -42,13 +44,27 @@ export function Shell({ role, userName, onLogout }: { role: string; userName?: s
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} />
+        <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />
-          <Suspense fallback={<p role="status" className="text-muted">{t('common.loading')}</p>}><Outlet /></Suspense>
+          <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
+            {/* Each page fades in on navigation (skipped under reduced motion). */}
+            <div key={pathname} className="page-in"><Outlet /></div>
+          </Suspense>
         </main>
       </div>
       <CommandPalette role={role} open={palette} onOpenChange={setPalette} />
+      <ChangePasswordDrawer open={pwOpen} onOpenChange={setPwOpen} username={username} />
+    </div>
+  )
+}
+
+function PageSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-4">
+      <div className="skeleton h-8 w-64" />
+      <div className="skeleton h-10 w-full" />
+      <div className="space-y-2">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-9 w-full" />)}</div>
     </div>
   )
 }

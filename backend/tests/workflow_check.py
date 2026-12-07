@@ -51,6 +51,7 @@ srv = pgserver.get_server(tmp, cleanup_mode="delete")
 uri = srv.get_uri()
 os.environ["DATABASE_URL"] = uri
 os.environ.setdefault("SECRET_KEY", "workflow-test-secret")
+os.environ.setdefault("ALLOW_PIN_LOGIN", "1")   # these checks sign in with PINs (legacy path)
 os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 
 import psycopg2  # noqa: E402

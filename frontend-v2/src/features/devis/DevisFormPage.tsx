@@ -33,9 +33,9 @@ export function DevisFormPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
   const clientsQ = useClients()
-  const clients = clientsQ.data ?? []
+  const clients = useMemo(() => clientsQ.data ?? [], [clientsQ.data])
   const produitsQ = useProduits()
-  const produits = produitsQ.data ?? []
+  const produits = useMemo(() => produitsQ.data ?? [], [produitsQ.data])
   const rates = useRates()
   const create = useCreateDevis()
   const editId = Number(useParams().id) || null

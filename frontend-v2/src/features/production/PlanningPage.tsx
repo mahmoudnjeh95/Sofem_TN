@@ -55,7 +55,7 @@ export function PlanningPage() {
   const typeOptions = TYPES.map((v) => ({ value: v, label: t(`pl.type.${v}`) }))
   const prioOptions = PRIORITIES.map((v) => ({ value: v, label: t(`status.priorite.${v}`) }))
   const statusOptions = STATUSES.map((v) => ({ value: v, label: t(`status.plan.${v}`) }))
-  const slots = data ?? []
+  const slots = useMemo(() => data ?? [], [data])
   const lanes = useMemo(() => groupLanes(slots.filter((s) => s.statut !== 'ANNULE' && barLayout(s, from, days))), [slots, from, days])
 
   const save = useMutation({

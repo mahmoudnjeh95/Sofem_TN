@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { fmtDate } from '../../../lib/format'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -19,7 +20,7 @@ const TAB_KEY: Record<Tab, string> = { PENDING: 'apv.tabPending', HISTORY: 'apv.
 const DOC_ROUTE: Record<string, string> = { FACTURE: '/sales/invoices', DEVIS: '/sales/quotes', COMMANDE: '/sales/orders', BL: '/sales/delivery', BC: '/purchasing/orders', FA: '/purchasing/invoices', OF: '/production/work-orders' }
 const DECIDERS = ['ADMIN', 'MANAGER', 'SUPERVISOR']
 const num = (v: unknown) => Number(v) || 0
-const stamp = (s?: string | null) => (s ?? '').slice(0, 16).replace('T', ' ')
+const stamp = (s?: string | null) => fmtDate(s, true)
 const docName = (r: Req) => r.document_numero || `${r.document_type}#${r.document_id}`
 
 export function ApprovalsPage() {
@@ -79,13 +80,13 @@ function Detail({ r, canDecide, docLabel, actionLabel, amount, onDone }: { r: Re
   const info: [string, React.ReactNode][] = [
     [t('apv.type'), docLabel(r.document_type)],
     [t('apv.action'), actionLabel(r.action) || '—'],
-    [t('apv.amount'), <span className="num font-semibold">{amount}</span>],
+    [t('apv.amount'), <span key="amount" className="num font-semibold">{amount}</span>],
     [t('apv.requester'), [r.requested_by_nom, r.requested_role && `(${r.requested_role})`].filter(Boolean).join(' ') || '—'],
-    [t('apv.date'), <span className="num">{stamp(r.created_at)}</span>],
-    [t('apv.status'), <StatusBadge kind="apv" value={r.statut} />],
+    [t('apv.date'), <span key="date" className="num">{stamp(r.created_at)}</span>],
+    [t('apv.status'), <StatusBadge key="status" kind="apv" value={r.statut} />],
   ]
   if (r.decided_by_nom) info.push([t('apv.decidedBy'), r.decided_by_nom])
-  if (r.decided_at) info.push([t('apv.decidedAt'), <span className="num">{stamp(r.decided_at)}</span>])
+  if (r.decided_at) info.push([t('apv.decidedAt'), <span key="decidedAt" className="num">{stamp(r.decided_at)}</span>])
   if (r.motif) info.push([t('apv.reason'), r.motif])
   return (
     <div className="space-y-6">

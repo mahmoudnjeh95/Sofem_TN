@@ -1,8 +1,19 @@
 import i18n from '../i18n'
 
-/** "2026-11-29" or "2026-11-29T10:00:00" → "29/11/2026" (+ " 10:00" with time). Anything else unchanged. */
+const TUNIS_PARTS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** "2026-11-29" or "2026-11-29T10:00:00" → "29/11/2026" (+ " 10:00" with time). Anything else unchanged.
+ *  Naive timestamps are already in business time (Africa/Tunis); one carrying a zone ("…Z", "…+00:00")
+ *  is converted to Tunis time first, so a UTC audit time never shows an hour off. */
 export function fmtDate(v: string | null | undefined, withTime = false): string {
   if (!v) return ''
+  if (/[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(v)) {
+    const d = new Date(v)
+    if (!Number.isNaN(d.getTime())) {
+      const p = Object.fromEntries(TUNIS_PARTS.formatToParts(d).map((x) => [x.type, x.value]))
+      return `${p.day}/${p.month}/${p.year}` + (withTime ? ` ${p.hour}:${p.minute}` : '')
+    }
+  }
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(v)
   if (!m) return v
   return `${m[3]}/${m[2]}/${m[1]}` + (withTime && m[4] ? ` ${m[4]}:${m[5]}` : '')
@@ -30,3 +41,6 @@ export function money(n: number, currency = 'TND', lang = 'fr', digitsOverride?:
     style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
   }).format(n)
 }
+
+/** First letter upper-case only ("lundi 7 décembre" → "Lundi 7 décembre"): CSS capitalize would also capitalise the month. */
+export const capFirst = (s: string) => (s ? s[0].toLocaleUpperCase() + s.slice(1) : s)

@@ -165,18 +165,48 @@ def weak_pins() -> list[str]:
     return sorted(out)
 
 
-def find_weak_pin_users(db, q) -> list[dict]:
-    """Active users whose PIN is trivial or was published. Uses the indexed HMAC lookup
-    (instant); rows without a current lookup are checked with bcrypt."""
+# (user id, pin_hash) -> weak PIN found or "" : bcrypt is slow (~0.1 s a check, ~50 checks per
+# account), and the answer only changes when the stored hash changes, so compute it once.
+_weak_cache: dict = {}
+_weak_progress: dict = {}   # (user id, pin_hash) -> next weak PIN index to try
+
+
+def find_weak_pin_users(db, q, budget_seconds: float = 2.0) -> list[dict]:
+    """Active users whose PIN is trivial or was published AND can still be used to sign in
+    (no password yet, or PIN sign-in enabled). Uses the indexed HMAC lookup (instant); rows
+    without a current lookup are checked with bcrypt once per stored hash, within a time
+    budget per call so a request never blocks a worker for long."""
+    from password_policy import pin_login_allowed
     weak = weak_pins()
     lookups = {pin_lookup(p): p for p in weak}
-    rows = q(db, "SELECT id, username, nom, prenom, role, pin_hash, pin_lookup FROM users "
-                 "WHERE actif=TRUE AND pin_hash IS NOT NULL ORDER BY id") or []
+    sql = ("SELECT id, username, nom, prenom, role, pin_hash, pin_lookup FROM users "
+           "WHERE actif=TRUE AND pin_hash IS NOT NULL")
+    if not pin_login_allowed():
+        sql += " AND password_hash IS NULL"
+    rows = q(db, sql + " ORDER BY id") or []
     found = []
+    import time as _time
+    deadline = _time.monotonic() + budget_seconds
     for r in rows:
         hit = lookups.get(r.get("pin_lookup") or "")
         if not hit and not str(r.get("pin_lookup") or "").startswith(KEY_ID + "$"):
-            hit = next((p for p in weak if verify_pin(p, r["pin_hash"])[0]), None)
+            ck = (r["id"], r["pin_hash"])
+            if ck not in _weak_cache:
+                # Resume where the previous call stopped; out of time → finished on a later call.
+                i = _weak_progress.get(ck, 0)
+                while i < len(weak) and _time.monotonic() <= deadline:
+                    if verify_pin(weak[i], r["pin_hash"])[0]:
+                        _weak_cache[ck] = weak[i]
+                        break
+                    i += 1
+                else:
+                    if i >= len(weak):
+                        _weak_cache[ck] = ""
+                if ck not in _weak_cache:
+                    _weak_progress[ck] = i
+                    continue
+                _weak_progress.pop(ck, None)
+            hit = _weak_cache[ck] or None
         if hit:
             found.append({"id": r["id"], "username": r["username"], "nom": r.get("nom"),
                           "prenom": r.get("prenom"), "role": r.get("role")})

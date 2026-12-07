@@ -30,7 +30,7 @@ export function FAFormPage() {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
 
-  const all = open.data?.brs ?? []
+  const all = useMemo(() => open.data?.brs ?? [], [open.data])
   const brs = useMemo(() => all.filter((b) => b.fournisseur_id === supplierId), [all, supplierId])
   useEffect(() => { setSelected(brs.map((b) => b.id)) }, [supplierId, open.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const supplier = fournisseurs.find((f) => f.id === supplierId)

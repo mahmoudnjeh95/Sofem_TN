@@ -26,7 +26,7 @@ export function AvoirDrawer({ factureId, open, onOpenChange, onCreated }: { fact
   const [designation, setDesignation] = useState('')
   const [error, setError] = useState('')
   const fmt = (n: number) => money(n, 'TND', i18n.language)
-  const lignes = prep.data?.lignes ?? []
+  const lignes = useMemo(() => prep.data?.lignes ?? [], [prep.data])
   const nothing = !!prep.data && Number(prep.data.ttc_max) <= 0.0005
 
   useEffect(() => { setSt(lignes.map((l) => ({ qty: 0, price: Number(l.prix_unitaire_ht), priceTouched: false, action: 'AUCUN' }))) }, [prep.data]) // eslint-disable-line react-hooks/exhaustive-deps

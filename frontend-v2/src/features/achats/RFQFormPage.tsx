@@ -24,8 +24,8 @@ export function RFQFormPage() {
   const fournQ = useFournisseurs()
   const matQ = useMateriaux()
   const create = useCreateDP()
-  const fournisseurs = (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF')
-  const materiaux = matQ.data ?? []
+  const fournisseurs = useMemo(() => (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF'), [fournQ.data])
+  const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
   const [objet, setObjet] = useState('')
   const [limite, setLimite] = useState('')
   const [notes, setNotes] = useState('')

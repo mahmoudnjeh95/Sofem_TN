@@ -23,9 +23,9 @@ export function BCFormPage() {
   const { t } = useT()
   const navigate = useNavigate()
   const fournQ = useFournisseurs()
-  const fournisseurs = fournQ.data ?? []
+  const fournisseurs = useMemo(() => fournQ.data ?? [], [fournQ.data])
   const matQ = useMateriaux()
-  const materiaux = matQ.data ?? []
+  const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
   const create = useCreateBC()
   const [supplier, setSupplier] = useState<string | null>(null)
   const [expected, setExpected] = useState('')

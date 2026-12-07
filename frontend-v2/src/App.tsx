@@ -11,6 +11,7 @@ import { allItems } from './app/nav'
 import { ComingSoon } from './pages/ComingSoon'
 import { NotFound } from './pages/NotFound'
 import { PdfViewerHost } from './components/PdfViewer'
+import { Gear } from './components/brand/Gear'
 
 // Pages load on demand: the first screen no longer downloads the whole application.
 const DevisListPage = lazy(() => import('./features/devis/DevisListPage').then((m) => ({ default: m.DevisListPage })))
@@ -81,13 +82,14 @@ const ActivityPage = lazy(() => import('./features/pilotage/activity/ActivityPag
 const AnalyticsPage = lazy(() => import('./features/pilotage/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
 const ExpensesPage = lazy(() => import('./features/finance/expenses/ExpensesPage').then((m) => ({ default: m.ExpensesPage })))
 const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })))
+const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
 const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
-  return <Shell role={(session?.role ?? '').toLowerCase()} userName={session?.prenom || session?.nom} onLogout={signOut} />
+  return <Shell role={(session?.role ?? '').toLowerCase()} userName={session?.prenom || session?.nom} username={session?.username} onLogout={signOut} />
 }
 
 export default function App() {
@@ -101,6 +103,7 @@ export default function App() {
         <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/welcome" element={<WelcomePage />} />
           <Route element={<RequireAuth />}>
           <Route path="/operator" element={<OperatorPage />} />
           <Route element={<AuthedShell />}>
@@ -189,5 +192,9 @@ export default function App() {
 }
 
 function PageLoading() {
-  return <p role="status" className="p-6 text-muted">…</p>
+  return (
+    <div role="status" aria-label="…" className="grid min-h-full place-items-center bg-bg">
+      <Gear size={56} teeth={12} speed={2.4} className="text-accent" />
+    </div>
+  )
 }

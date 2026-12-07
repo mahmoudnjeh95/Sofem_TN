@@ -179,7 +179,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
   const [editing, setEditing] = useState<number | null>(null)
   const [confirm, setConfirm] = useState(false)
   const refresh = () => { qc.invalidateQueries({ queryKey: ['echeanciers'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['encaissements'] }) }
-  const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); after ? after() : refetch() } catch (x) { setMsg(err(x)) } }
+  const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); if (after) after(); else void refetch() } catch (x) { setMsg(err(x)) } }
   const cash = useMutation({ mutationFn: (lid: number) => api(`/api/echeanciers/${id}/lignes/${lid}/encaisser`, { method: 'POST', body: {} }) })
   const cancel = useMutation({ mutationFn: () => api(`/api/echeanciers/${id}`, { method: 'DELETE' }) })
   if (error) return <QueryError error={error} onRetry={() => refetch()} />

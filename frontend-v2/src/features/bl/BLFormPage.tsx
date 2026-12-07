@@ -23,12 +23,13 @@ export function BLFormPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
   const clientsQ = useClients()
-  const clients = clientsQ.data ?? []
+  const clients = useMemo(() => clientsQ.data ?? [], [clientsQ.data])
   const produitsQ = useProduits()
-  const produits = produitsQ.data ?? []
+  const produits = useMemo(() => produitsQ.data ?? [], [produitsQ.data])
   const { data: commandes = [] } = useCommandes()
   const create = useCreateBLStock()
-  const editId = useParams().id ? Number(useParams().id) : null
+  const { id: routeId } = useParams()
+  const editId = routeId ? Number(routeId) : null
   const detail = useBL(editId ?? NaN)
   const update = useUpdateBLLignes(editId ?? 0)
   const hydrated = useRef(false)
