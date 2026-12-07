@@ -69,6 +69,8 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
 
   const selectable = useMemo(() => rows.map((r, i) => [r, i] as const).filter(([r]) => r.kind !== 'header'), [rows])
   const virtual = rows.length > VIRTUAL_AFTER
+  // TanStack Virtual returns fresh functions each render by design; this app does not use the React Compiler.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virt = useVirtualizer({ count: virtual ? rows.length : 0, getScrollElement: () => scroller.current, estimateSize: () => ROW_H, overscan: 8 })
 
   // Cell variant: the list is portalled and fixed-positioned so a scrolling grid cannot clip it.

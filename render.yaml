@@ -32,6 +32,10 @@ services:
         value: "1"
       - key: TZ
         value: Africa/Tunis
+      # Initial password of the "admin" account, created at startup when it does not exist yet.
+      # Secret: typed in the Render dashboard, never committed. The admin must change it at first sign-in.
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
     # Keep-awake + alerting on the free plan: add a free UptimeRobot (or Better Stack) HTTP
     # monitor on https://sofem-tn.onrender.com/api/health every 5 minutes. The service then
     # never sleeps (750 free hours/month cover one service 24/7), and you get an e-mail when

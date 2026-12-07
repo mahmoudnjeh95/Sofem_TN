@@ -39,7 +39,7 @@ test('lists users with their role, linked operator and status', async () => {
   expect(screen.getAllByText('Actif', { exact: true })).toHaveLength(2)
 })
 
-test('creating a user needs names, role and a 4-digit PIN; only filled fields are sent', async () => {
+test('creating a user needs names, role and a strong password; only filled fields are sent', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/auth/users': { id: 4, message: 'Utilisateur créé' } })
   renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
@@ -51,17 +51,20 @@ test('creating a user needs names, role and a 4-digit PIN; only filled fields ar
 
   await u.type(dlg().getByLabelText('Prénom'), 'Ahmed')
   await u.type(dlg().getByLabelText('Nom'), 'Saidi')
-  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '12')
+  await u.type(dlg().getByLabelText('Mot de passe'), 'weak')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findByText('Le mot de passe ne respecte pas les règles ci-dessous.')).toBeInTheDocument()
+  await u.type(dlg().getByLabelText('PIN atelier (facultatif, 4 chiffres)'), '12')
+  await u.clear(dlg().getByLabelText('Mot de passe'))
+  await u.type(dlg().getByLabelText('Mot de passe'), 'Forge@3026')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   expect(await dlg().findByText('Le PIN doit comporter 4 chiffres.')).toBeInTheDocument()
-
-  await u.clear(dlg().getByLabelText('PIN (4 chiffres)'))
-  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '4821')
+  await u.clear(dlg().getByLabelText('PIN atelier (facultatif, 4 chiffres)'))
   await u.click(dlg().getByLabelText('Rôle'))
   await u.click(await screen.findByRole('option', { name: 'Superviseur' }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'SUPERVISOR', pin: '4821' })
+  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'SUPERVISOR', password: 'Forge@3026', must_change_password: true })
 })
 
 test('creating with a username, e-mail and linked operator sends them', async () => {
@@ -74,24 +77,40 @@ test('creating with a username, e-mail and linked operator sends them', async ()
   await u.type(dlg().getByLabelText('Nom'), 'Saidi')
   await u.type(dlg().getByLabelText('Identifiant de connexion'), 'a.saidi')
   await u.type(dlg().getByLabelText('E-mail'), 'a.saidi@example.tn')
-  await u.type(dlg().getByLabelText('PIN (4 chiffres)'), '4821')
+  await u.type(dlg().getByLabelText('Mot de passe'), 'Forge@3026')
+  await u.click(dlg().getByLabelText('L’utilisateur devra le changer à sa prochaine connexion'))
+  await u.type(dlg().getByLabelText('PIN atelier (facultatif, 4 chiffres)'), '4821')
   await u.click(dlg().getByLabelText('Opérateur lié'))
   await u.click(await screen.findByRole('option', { name: 'Hedi Mabrouk' }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'OPERATOR', pin: '4821', username: 'a.saidi', email: 'a.saidi@example.tn', operateur_id: 1 })
+  expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'OPERATOR', password: 'Forge@3026', must_change_password: false, pin: '4821', username: 'a.saidi', email: 'a.saidi@example.tn', operateur_id: 1 })
 })
 
-test('editing never prefills the PIN and sends it only when a new one is typed', async () => {
+test('editing never prefills the password or PIN and sends them only when typed', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'PUT /api/auth/users/2': { message: 'ok' } })
   renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
   await u.click(await screen.findByText('Trabelsi'))
   expect(await dlg().findByDisplayValue('Sami')).toBeInTheDocument()
   expect(dlg().getByLabelText('Nouveau PIN (facultatif)')).toHaveValue('')
+  expect(dlg().getByLabelText('Nouveau mot de passe (facultatif)')).toHaveValue('')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toEqual({ nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATOR', operateur_id: 1 })
+})
+
+test('an admin can reset a password with a generated temporary one', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/auth/users/2': { message: 'ok' } })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  await u.click(await dlg().findByRole('button', { name: 'Générer' }))
+  const pw = (dlg().getByLabelText('Nouveau mot de passe (facultatif)') as HTMLInputElement).value
+  expect(pw).toMatch(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$/)
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(bodyOf(calls, 'PUT', '/api/auth/users/2')).toMatchObject({ password: pw, must_change_password: true })
 })
 
 test('a new PIN is sent on edit', async () => {

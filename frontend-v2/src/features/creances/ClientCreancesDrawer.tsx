@@ -12,7 +12,7 @@ import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
-import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/parts'
+import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
 import { DateInput } from '../../components/DateInput'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']

@@ -1,10 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { tokensCss } from '../styles/tokens'
+import { ThemeCtx, type Ctx, type Pref } from './themeContext'
 
-type Pref = 'dark' | 'light' | 'system'
-type Ctx = { theme: Pref; resolved: 'dark' | 'light'; setTheme: (t: Pref) => void }
 const KEY = 'sofem-theme'
-const ThemeCtx = createContext<Ctx | null>(null)
 
 function injectTokens() {
   if (document.getElementById('sofem-tokens')) return
@@ -39,10 +37,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [theme, resolved],
   )
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>
-}
-
-export function useTheme(): Ctx {
-  const c = useContext(ThemeCtx)
-  if (!c) throw new Error('useTheme outside ThemeProvider')
-  return c
 }

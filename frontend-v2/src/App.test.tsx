@@ -57,3 +57,17 @@ test('customers route renders the real Clients page', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'Clients' }, { timeout: 15000 })).toBeInTheDocument()
   expect(await screen.findByText('Delta')).toBeInTheDocument()
 }, 20000)
+
+test('an anonymous visit to the app root opens the welcome page, which leads to sign-in', async () => {
+  window.history.pushState({}, '', '/app/')
+  render(<App />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Bienvenue chez SOFEM' })).toBeInTheDocument()
+  const links = screen.getAllByRole('link', { name: /Se connecter/ })
+  expect(links[0]).toHaveAttribute('href', '/app/login')
+})
+
+test('an anonymous deep link goes straight to sign-in', async () => {
+  window.history.pushState({}, '', '/app/sales/invoices')
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
+})

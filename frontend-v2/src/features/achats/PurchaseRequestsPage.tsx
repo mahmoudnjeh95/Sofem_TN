@@ -45,7 +45,7 @@ export function PurchaseRequestsPage() {
   const statusLabel = (v: string | number) => (i18n.exists(`status.da.${v}`) ? t(`status.da.${v}`) : String(v))
   const urgencyLabel = (v: string | number) => (i18n.exists(`pr.urgency.${v}`) ? t(`pr.urgency.${v}`) : String(v))
 
-  const materiaux = matQ.data ?? []
+  const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
   const itemOptions = useMemo(() => materiaux.map((m) => ({ value: m.id, label: m.nom, hint: m.code ?? undefined, group: m.categorie ?? undefined, keywords: [m.code ?? ''] })), [materiaux])
   const units = useMemo(() => optionsFrom([...materiaux.map((m) => m.unite), ...(data ?? []).map((d) => d.unite)], [...UNITS, ...(f.unite ? [f.unite] : [])]), [materiaux, data, f.unite])
   const supplierOptions = fournisseurs.filter((x) => x.statut !== 'INACTIF').map((x) => ({ value: x.id, label: x.nom, hint: x.code }))

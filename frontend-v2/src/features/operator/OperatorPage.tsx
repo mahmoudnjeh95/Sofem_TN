@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, LogOut, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
-import { useAuth } from '../../auth/AuthProvider'
+import { useAuth } from '../../auth/authContext'
 import { Field, inputCls } from '../../components/Field'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { setLang, useT } from '../../i18n'
 import { api } from '../../lib/api'
-import { useTheme } from '../../lib/theme'
+import { useTheme } from '../../lib/themeContext'
 import { fmtDate } from '../../lib/format'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string }

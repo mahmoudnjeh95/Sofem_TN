@@ -1,7 +1,8 @@
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { Kpi, KpiGrid, Load, num, Section, useAna, useFmt } from './ui'
+import { Kpi, KpiGrid, Load, Section } from './ui'
+import { num, useAna, useFmt } from './chartKit'
 
 type Alert = { category: string; level: 'CRITIQUE' | 'ATTENTION' | 'INFO'; title: string; message: string; action: string; action_link: string }
 type Pred = { id: number; nom: string; code: string; unite: string; stock_actuel: number; stock_minimum: number; avg_daily_consumption: number; days_remaining: number | null; stock_value: number }

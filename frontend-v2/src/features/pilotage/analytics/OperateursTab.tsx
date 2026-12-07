@@ -1,7 +1,8 @@
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
-import { axisTick, ChartBox, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Perf = { id: number; nom: string; prenom?: string | null; specialite?: string | null; role: string; taux_horaire?: number | null; taux_piece?: number | null; type_taux?: string | null; total_ops: number; ops_terminees: number; duree_totale_min?: number | null; ofs_impliques: number }
 type Ops = { performance: Perf[]; specialites: { specialite: string | null; n: number }[]; cout_par_operation: { operation_nom: string; nb: number; duree_moy_min: number; cout_total: number }[] }

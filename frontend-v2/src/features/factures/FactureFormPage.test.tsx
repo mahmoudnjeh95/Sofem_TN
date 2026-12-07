@@ -4,7 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FactureFormPage } from './FactureFormPage'
-import { isoToDisplay } from '../../components/DateInput'
+import { isoToDisplay } from '../../components/dateText'
 
 const A_FACTURER = {
   clients: [{ client_id: 5, client_nom: 'Delta Mécanique', nb_bl: 2, montant_ttc: 400 }, { client_id: 6, client_nom: 'Tunisie Câbles', nb_bl: 1, montant_ttc: 90 }],

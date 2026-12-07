@@ -334,8 +334,13 @@ def _apply_schema_migrations():
             init_db()
     except Exception:
         logger.exception("Pool restart after migrations failed")
-    from database import get_db
+    from database import get_db, q, exe
     db = next(get_db())
+    try:
+        from password_policy import seed_admin
+        seed_admin(db, q, exe, logger)
+    except Exception:
+        logger.exception("Seeding the admin account failed")
     _backfill_of_commandes(db)
 
 

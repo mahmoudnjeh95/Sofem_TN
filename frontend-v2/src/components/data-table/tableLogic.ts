@@ -41,6 +41,7 @@ export function applyFacets<T>(rows: T[], facets: Facet<T>[], selected: Record<s
 
 // A string a spreadsheet could execute as a formula: starts (after optional whitespace/control
 // characters) with = + - @, or starts with a tab / carriage return.
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this guards against
 const FORMULA = /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r]/
 
 const cell = (v: unknown): string => {

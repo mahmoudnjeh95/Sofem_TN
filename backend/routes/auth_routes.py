@@ -14,13 +14,13 @@ from auth import (
     create_token, create_mfa_challenge_token, require_admin, get_current_user,
     RBAC_ROLES,
     hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
-    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code,
+    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code, generate_backup_codes,
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
     create_signed_state, verify_signed_state,
 )
 from rate_limit import (client_ip, check_login_allowed, record_login_failure,
                         reset_login_failures, global_delay_seconds)
-from models import PINLogin, UserCreate, UserUpdate
+from models import PINLogin, UserCreate, UserUpdate, PasswordSetup, PasswordChange
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -29,36 +29,22 @@ logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/login")
-@log_function_call(action="LOGIN")
-def login(data: PINLogin, db=Depends(get_db), request: Request = None):
-    ip = client_ip(request)
-    username_in = (data.username or "").strip() or None
-    check_login_allowed(ip, username_in)
-    _delay = global_delay_seconds()      # slows a distributed attack; never rejects valid users
-    if _delay:
-        import time as _t
-        _t.sleep(_delay)
-
-    from pin_policy import find_user_by_pin
-    matched, should_rehash = find_user_by_pin(db, q, exe, data.pin, username_in)
-
-    if not matched:
-        record_login_failure(ip, username_in)
-        logger.warning("Login failed from %s", ip)
-        raise HTTPException(401, "PIN incorrect")
-
-    # ── Transparently upgrade/repair corrupted hashes ──
+def _client_ua(request):
     try:
-        if should_rehash or is_legacy_hash(matched["pin_hash"]):
-            new_hash = hash_pin(data.pin)
-            exe(db, "UPDATE users SET pin_hash=%s WHERE id=%s",
-                (new_hash, matched["id"]))
-            logger.info(f"✓ PIN hash updated to bcrypt for user {matched['id']}")
-    except Exception as e:
-        logger.warning(f"⚠️ Failed to update PIN hash: {e}")
-        # Non-fatal — user is still authenticated
+        return (request.headers.get("user-agent") or "")[:250] if request else None
+    except Exception:
+        return None
 
+
+def _credential_fingerprint(row) -> str:
+    """Changes whenever the stored password/PIN changes: makes a setup token single-use."""
+    import hashlib
+    raw = f"{row.get('password_hash') or ''}|{row.get('pin_hash') or ''}|{row.get('must_change_password')}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def _check_mfa(db, matched, data, ip, username_in):
+    """Raises the MFA challenge / refusal; returns when MFA is satisfied or not enabled."""
     # Optional policy: roles that must use MFA (env MFA_REQUIRED_ROLES, e.g. "ADMIN,FINANCE").
     # Off by default: turn it on only after every such account has MFA set up in
     # Administration › Utilisateurs, or those users can no longer sign in.
@@ -67,60 +53,62 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         logger.warning("Login refused: MFA required for role %s, user %s has none", matched.get("role"), matched.get("id"))
         raise HTTPException(403, "La double authentification (MFA) est obligatoire pour votre rôle : "
                                  "demandez à l'administrateur de l'activer sur votre compte")
+    if not matched.get("mfa_enabled"):
+        return
+    if not data.mfa_code:
+        challenge_token = create_mfa_challenge_token(
+            user_id=matched["id"], role=matched["role"], nom=matched["nom"],
+            prenom=matched["prenom"], operateur_id=matched.get("operateur_id"),
+        )
+        raise HTTPException(
+            status_code=401,
+            detail={"message": "MFA requise", "mfa_required": True, "mfa_token": challenge_token},
+        )
+    mfa_ok = verify_mfa_code(matched.get("mfa_secret"), data.mfa_code)
+    if not mfa_ok and matched.get("mfa_backup_codes"):
+        try:
+            backup_codes = json.loads(matched.get("mfa_backup_codes") or "[]")
+        except Exception:
+            backup_codes = []
+        if data.mfa_code.strip() in backup_codes:
+            backup_codes = [code for code in backup_codes if code != data.mfa_code.strip()]
+            exe(db, "UPDATE users SET mfa_backup_codes=%s WHERE id=%s", (json.dumps(backup_codes), matched["id"]))
+            mfa_ok = True
+    if not mfa_ok:
+        record_login_failure(ip, username_in)
+        raise HTTPException(401, "Code MFA invalide")
 
-    if matched.get("mfa_enabled"):
-        if not data.mfa_code:
-            challenge_token = create_mfa_challenge_token(
-                user_id=matched["id"],
-                role=matched["role"],
-                nom=matched["nom"],
-                prenom=matched["prenom"],
-                operateur_id=matched.get("operateur_id"),
-            )
-            raise HTTPException(
-                status_code=401,
-                detail={"message": "MFA requise", "mfa_required": True, "mfa_token": challenge_token},
-            )
-        mfa_ok = verify_mfa_code(matched.get("mfa_secret"), data.mfa_code)
-        backup_codes = []
-        if not mfa_ok and matched.get("mfa_backup_codes"):
-            try:
-                backup_codes = json.loads(matched.get("mfa_backup_codes") or "[]")
-            except Exception:
-                backup_codes = []
-            if data.mfa_code.strip() in backup_codes:
-                backup_codes = [code for code in backup_codes if code != data.mfa_code.strip()]
-                exe(db, "UPDATE users SET mfa_backup_codes=%s WHERE id=%s", (json.dumps(backup_codes), matched["id"]))
-                mfa_ok = True
-        if not mfa_ok:
-            record_login_failure(ip, username_in)
-            raise HTTPException(401, "Code MFA invalide")
 
+def _issue_session(db, matched, request=None, method="password"):
+    """Token + login bookkeeping (operator link, audit entry, shift start)."""
     # If OPERATOR but operateur_id not linked, resolve by name from operateurs table
     operateur_id = matched.get("operateur_id")
     if matched["role"] == "OPERATOR" and not operateur_id:
         try:
             oper = q(db,
                 "SELECT id FROM operateurs WHERE LOWER(prenom)=%s AND LOWER(nom)=%s AND actif=TRUE LIMIT 1",
-                (matched["prenom"].lower().strip(), matched["nom"].lower().strip()),
+                ((matched.get("prenom") or "").lower().strip(), (matched.get("nom") or "").lower().strip()),
                 fetch_one=True)
             if oper:
                 operateur_id = oper["id"]
-                exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s",
-                    (operateur_id, matched["id"]))
+                exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s", (operateur_id, matched["id"]))
                 logger.info(f"Auto-linked operateur_id={operateur_id} to user {matched['id']}")
         except Exception as e:
             logger.warning(f"Could not auto-resolve operateur_id: {e}")
 
-    reset_login_failures(ip, username_in)
     token = create_token(
-        user_id=matched["id"],
-        role=matched["role"],
-        nom=matched["nom"],
-        prenom=matched["prenom"],
-        operateur_id=operateur_id,
-        mfa_verified=bool(matched.get("mfa_enabled")),
+        user_id=matched["id"], role=matched["role"], nom=matched["nom"], prenom=matched["prenom"],
+        operateur_id=operateur_id, mfa_verified=bool(matched.get("mfa_enabled")), auth_method=method,
     )
+
+    # Audit trail: who signed in, when, from where (also feeds "last login" on the Users page).
+    try:
+        log_activity(db, "LOGIN", "USER", matched["id"], matched.get("username"),
+                     matched["id"], f"{matched.get('prenom') or ''} {matched.get('nom') or ''}".strip(),
+                     user_role=matched.get("role"), ip_address=client_ip(request) if request else None,
+                     user_agent=_client_ua(request), changes_summary=f"Connexion ({method})")
+    except Exception as e:
+        logger.warning(f"Could not log login: {e}")
 
     # Auto-start shift on first login of the day
     shift_started = False
@@ -128,9 +116,8 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         from routes.shifts import _ensure_table
         from datetime import date
         _ensure_table(db)
-        existing_shift = q(db,
-            "SELECT id FROM shifts WHERE user_id=%s AND date=%s",
-            (matched["id"], date.today()), fetch_one=True)
+        existing_shift = q(db, "SELECT id FROM shifts WHERE user_id=%s AND date=%s",
+                           (matched["id"], date.today()), fetch_one=True)
         if not existing_shift:
             exe(db, "INSERT INTO shifts (user_id, date) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                 (matched["id"], date.today()))
@@ -143,10 +130,144 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         "role": matched["role"],
         "nom": matched["nom"],
         "prenom": matched["prenom"],
+        "username": matched.get("username"),
         "operateur_id": operateur_id,
         "mfa_enabled": bool(matched.get("mfa_enabled")),
         "shift_started": shift_started,
     }
+
+
+BAD_CREDENTIALS = "Nom d'utilisateur ou mot de passe incorrect"
+
+
+@router.post("/login")
+def login(data: PINLogin, db=Depends(get_db), request: Request = None):
+    from password_policy import find_user_by_username, verify_password, pin_login_allowed
+    ip = client_ip(request)
+    username_in = (data.username or "").strip() or None
+    use_password = data.password is not None
+
+    if not use_password and not pin_login_allowed():
+        raise HTTPException(400, "Connectez-vous avec votre nom d'utilisateur et votre mot de passe")
+    if use_password and not username_in:
+        raise HTTPException(400, "Le nom d'utilisateur est obligatoire")
+
+    check_login_allowed(ip, username_in)
+    _delay = global_delay_seconds()      # slows a distributed attack; never rejects valid users
+    if _delay:
+        import time as _t
+        _t.sleep(_delay)
+
+    needs_password_setup = False
+    if use_password:
+        matched = find_user_by_username(db, q, username_in)
+        ok = False
+        if matched and matched.get("password_hash"):
+            ok = verify_password(data.password, matched["password_hash"])
+            needs_password_setup = ok and bool(matched.get("must_change_password"))
+        elif matched and matched.get("pin_hash") and data.password.strip().isdigit():
+            # Account created before passwords existed: its PIN opens it ONCE, to choose a password.
+            ok, rehash = verify_pin(data.password.strip(), matched["pin_hash"])
+            needs_password_setup = ok
+        else:
+            verify_password(data.password, None)   # same work as a real check
+        if not ok:
+            record_login_failure(ip, username_in)
+            logger.warning("Login failed from %s", ip)
+            raise HTTPException(401, BAD_CREDENTIALS)
+    else:
+        if not data.pin:
+            raise HTTPException(400, "PIN manquant")
+        from pin_policy import find_user_by_pin
+        matched, should_rehash = find_user_by_pin(db, q, exe, data.pin, username_in)
+        if not matched:
+            record_login_failure(ip, username_in)
+            logger.warning("Login failed from %s", ip)
+            raise HTTPException(401, "PIN incorrect")
+        # ── Transparently upgrade/repair corrupted hashes ──
+        try:
+            if should_rehash or is_legacy_hash(matched["pin_hash"]):
+                exe(db, "UPDATE users SET pin_hash=%s WHERE id=%s", (hash_pin(data.pin), matched["id"]))
+                logger.info(f"✓ PIN hash updated to bcrypt for user {matched['id']}")
+        except Exception as e:
+            logger.warning(f"⚠️ Failed to update PIN hash: {e}")
+
+    _check_mfa(db, matched, data, ip, username_in)
+    reset_login_failures(ip, username_in)
+
+    if needs_password_setup:
+        setup_token = create_signed_state(
+            {"purpose": "password_setup", "sub": str(matched["id"]), "fp": _credential_fingerprint(matched)},
+            expires_minutes=10,
+        )
+        raise HTTPException(403, detail={
+            "message": "Choisissez un nouveau mot de passe pour continuer",
+            "password_setup_required": True,
+            "setup_token": setup_token,
+        })
+
+    return _issue_session(db, matched, request, "password" if use_password else "pin")
+
+
+def _store_password(db, uid: int, password: str, must_change: bool = False):
+    from password_policy import hash_password
+    exe(db, "UPDATE users SET password_hash=%s, password_changed_at=now(), must_change_password=%s WHERE id=%s",
+        (hash_password(password), must_change, uid))
+
+
+@router.post("/password/setup")
+def password_setup(data: PasswordSetup, db=Depends(get_db), request: Request = None):
+    """Second step of a sign-in that requires a new password (legacy PIN account, or a
+    password set by an administrator). Returns a normal session on success."""
+    from password_policy import validate_password, verify_password
+    try:
+        state = verify_signed_state(data.setup_token, "password_setup")
+    except HTTPException:
+        raise HTTPException(401, "Demande de changement de mot de passe expirée ou invalide : reconnectez-vous")
+    except Exception:
+        raise HTTPException(401, "Demande de changement de mot de passe expirée ou invalide : reconnectez-vous")
+    uid = int(state.get("sub") or 0)
+    row = q(db, "SELECT * FROM users WHERE id=%s AND actif=TRUE", (uid,), fetch_one=True)
+    if not row or _credential_fingerprint(row) != state.get("fp"):
+        raise HTTPException(401, "Demande de changement de mot de passe expirée ou invalide : reconnectez-vous")
+    validate_password(data.new_password, row.get("username"))
+    if row.get("password_hash") and verify_password(data.new_password, row["password_hash"]):
+        raise HTTPException(400, "Le nouveau mot de passe doit être différent de l'actuel")
+    _store_password(db, uid, data.new_password)
+    from auth import forget_user
+    forget_user(uid)
+    row = q(db, "SELECT * FROM users WHERE id=%s", (uid,), fetch_one=True)
+    return _issue_session(db, row, request, "password")
+
+
+@router.post("/password/change")
+def password_change(data: PasswordChange, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
+    """Signed-in user changes their own password (current password required)."""
+    from password_policy import validate_password, verify_password
+    uid = int(user.get("id") or user.get("sub"))
+    ip = client_ip(request)
+    check_login_allowed(ip, f"pwchange:{uid}")
+    row = q(db, "SELECT * FROM users WHERE id=%s", (uid,), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Utilisateur non trouvé")
+    if row.get("password_hash"):
+        ok = verify_password(data.current_password, row["password_hash"])
+    else:
+        ok = bool(row.get("pin_hash")) and verify_pin(data.current_password.strip(), row["pin_hash"])[0]
+    if not ok:
+        record_login_failure(ip, f"pwchange:{uid}")
+        raise HTTPException(400, "Mot de passe actuel incorrect")
+    validate_password(data.new_password, row.get("username"))
+    if data.new_password == data.current_password:
+        raise HTTPException(400, "Le nouveau mot de passe doit être différent de l'actuel")
+    _store_password(db, uid, data.new_password)
+    try:
+        log_activity(db, "UPDATE", "USER", uid, row.get("username"), uid,
+                     f"{row.get('prenom') or ''} {row.get('nom') or ''}".strip(),
+                     changes_summary="Mot de passe modifié par l'utilisateur")
+    except Exception:
+        pass
+    return {"message": "Mot de passe modifié"}
 
 
 @router.post("/users/{uid}/mfa/setup", dependencies=[Depends(require_admin)])
@@ -310,7 +431,8 @@ def list_users(db=Depends(get_db)):
     if has_log:
         sql = """
             SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
-                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject, u.username,
+                   (u.password_hash IS NOT NULL) AS has_password, u.must_change_password, u.password_changed_at,
                    (SELECT a.timestamp_utc FROM audit_log a
                     WHERE a.user_id = u.id AND a.action_type = 'LOGIN'
                     ORDER BY a.timestamp_utc DESC LIMIT 1) AS last_login
@@ -319,7 +441,8 @@ def list_users(db=Depends(get_db)):
     else:
         sql = """
             SELECT u.id, u.nom, u.prenom, u.role, u.operateur_id, u.operations_ids,
-                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject,
+                   u.actif, u.created_at, u.mfa_enabled, u.sso_provider, u.sso_subject, u.username,
+                   (u.password_hash IS NOT NULL) AS has_password, u.must_change_password, u.password_changed_at,
                    NULL AS last_login
             FROM users u ORDER BY u.role, u.nom
         """
@@ -333,17 +456,24 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
     from pin_policy import new_pin_columns, validate_role
     if not (data.nom or "").strip() or not (data.prenom or "").strip():
         raise HTTPException(400, "Nom et prénom sont obligatoires")
+    from password_policy import validate_password, hash_password
     role = validate_role(data.role)
-    pin_hash, pin_lk = new_pin_columns(db, q, data.pin)
     username = (data.username or "").strip() or f"{data.prenom.strip()[0].lower()}.{data.nom.strip().lower()}".replace(" ", "")
+    if not data.password and not data.pin:
+        raise HTTPException(400, "Le mot de passe est obligatoire")
+    pw_hash = hash_password(validate_password(data.password, username)) if data.password else None
+    pin_hash, pin_lk = new_pin_columns(db, q, data.pin) if data.pin else (None, None)
     if q(db, "SELECT 1 FROM users WHERE LOWER(username)=%s", (username.lower(),), fetch_one=True):
         raise HTTPException(409, f"Le nom d'utilisateur « {username} » existe déjà")
     ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
     uid = q(db, """
-        INSERT INTO users (username,email,nom,prenom,role,pin_hash,pin_lookup,operateur_id,operations_ids,actif,mfa_enabled)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO users (username,email,nom,prenom,role,pin_hash,pin_lookup,password_hash,password_changed_at,
+                           must_change_password,operateur_id,operations_ids,actif,mfa_enabled)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (username, data.email, data.nom.strip(), data.prenom.strip(), role, pin_hash, pin_lk, data.operateur_id, ops_json, data.actif, data.mfa_enabled), fetch_one=True)["id"]
+    """, (username, data.email, data.nom.strip(), data.prenom.strip(), role, pin_hash, pin_lk,
+          pw_hash, datetime.utcnow() if pw_hash else None, bool(pw_hash and data.must_change_password),
+          data.operateur_id, ops_json, data.actif, data.mfa_enabled), fetch_one=True)["id"]
     
     # Log the activity
     try:
@@ -410,6 +540,16 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
                          AND u.pin_lookup IS NOT NULL AND o.pin_lookup=u.pin_lookup""", (uid,), fetch_one=True)
         if clash:
             raise HTTPException(409, "Un autre utilisateur actif a le même PIN : définissez un nouveau PIN pour réactiver ce compte")
+    if data.password:
+        from password_policy import validate_password, hash_password
+        _uname = (q(db, "SELECT username FROM users WHERE id=%s", (uid,), fetch_one=True) or {}).get("username")
+        fields.append("password_hash=%s"); params.append(hash_password(validate_password(data.password, _uname)))
+        fields.append("password_changed_at=now()")
+        # A password chosen by an administrator for someone else is temporary by default.
+        fields.append("must_change_password=%s")
+        params.append(bool(data.must_change_password) if data.must_change_password is not None else not _self)
+    elif data.must_change_password is not None:
+        fields.append("must_change_password=%s"); params.append(data.must_change_password)
     if data.actif  is not None: fields.append("actif=%s");    params.append(data.actif)
     if data.operateur_id is not None: fields.append("operateur_id=%s"); params.append(data.operateur_id)
     if data.mfa_enabled is not None: fields.append("mfa_enabled=%s"); params.append(data.mfa_enabled)
@@ -431,7 +571,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
             db, "UPDATE", "USER", uid, old_user.get("nom"),
             admin_id, admin_nom,
             old_value={"nom": old_user.get("nom"), "prenom": old_user.get("prenom"), "role": old_user.get("role"), "actif": old_user.get("actif"), "mfa_enabled": old_user.get("mfa_enabled")},
-            new_value=data.dict(exclude_none=True),
+            new_value=data.dict(exclude_none=True, exclude={"pin", "password"}),  # never log credentials
             changes_summary=f"Utilisateur {old_user.get('nom')} mis à jour"
         )
         logger.info(f"✓ [Auth] Activity logged for user update: uid={uid}")

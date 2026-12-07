@@ -4,7 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { DevisFormPage } from './DevisFormPage'
-import { isoToDisplay } from '../../components/DateInput'
+import { isoToDisplay } from '../../components/dateText'
 
 const CLIENTS = [
   { id: 5, code: 'C001', nom: 'Delta Mécanique', ville: 'Sfax', adresse: 'Route de Gabès km 4', mode_reglement: 'Virement', delai_paiement_jours: 30, plafond_credit: 5000, actif: true },

@@ -1,4 +1,4 @@
-import { ApiError, api, login, onUnauthorized, openDocument, getSession, saveSession } from './api'
+import { ApiError, api, login, onUnauthorized, openDocument, getSession, saveSession, setupPassword } from './api'
 
 const err = async (p: Promise<unknown>) => (await p.then(() => { throw new Error('expected rejection') }, (x: unknown) => x)) as ApiError
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -64,31 +64,42 @@ test('401 clears the session, remembers the route and notifies', async () => {
   expect(spy).toHaveBeenCalledOnce()
   off()
 })
-test('login does not treat a wrong PIN 401 as an expired session', async () => {
+test('login does not treat a wrong password 401 as an expired session', async () => {
   const spy = vi.fn()
   const off = onUnauthorized(spy)
-  fetchMock.mockResolvedValue(json(401, { detail: 'PIN incorrect' }))
-  await login('0000').catch(() => {})
+  fetchMock.mockResolvedValue(json(401, { detail: 'Nom d’utilisateur ou mot de passe incorrect' }))
+  await login('admin', 'wrong').catch(() => {})
   expect(spy).not.toHaveBeenCalled()
   off()
 })
 test('login stores the session on success', async () => {
   fetchMock.mockResolvedValue(json(200, { token: 'abc', role: 'ADMIN', nom: 'Ben', prenom: 'Sami', operateur_id: null }))
-  const s = await login('1234')
+  const s = await login(' admin ', 'S3cret!pw')
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ username: 'admin', password: 'S3cret!pw', mfa_code: null })
   expect(s.token).toBe('abc')
   expect(getSession()?.role).toBe('ADMIN')
   expect(localStorage.getItem('token')).toBe('abc')
 })
 test('login flags MFA-required errors', async () => {
   fetchMock.mockResolvedValue(json(401, { detail: { message: 'MFA requise', mfa_required: true, mfa_token: 'm' } }))
-  const e = await err(login('1234'))
+  const e = await err(login('admin', 'pw'))
   expect(e).toBeInstanceOf(ApiError)
   expect(e.mfaRequired).toBe(true)
   expect(e.message).toBe('MFA requise')
 })
+test('login flags a required password setup and setupPassword finishes the sign-in', async () => {
+  fetchMock.mockResolvedValueOnce(json(403, { detail: { message: 'Choisissez un nouveau mot de passe', password_setup_required: true, setup_token: 'st' } }))
+  const e = await err(login('admin', '4821'))
+  expect(e.setupToken).toBe('st')
+  fetchMock.mockResolvedValueOnce(json(200, { token: 'new', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null }))
+  const s = await setupPassword('st', 'Forge@3026x')
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ setup_token: 'st', new_password: 'Forge@3026x' })
+  expect(s.token).toBe('new')
+  expect(localStorage.getItem('token')).toBe('new')
+})
 test('429 exposes Retry-After seconds', async () => {
   fetchMock.mockResolvedValue(new Response('{"detail":"Trop de tentatives"}', { status: 429, headers: { 'Retry-After': '42' } }))
-  const e = await err(login('1234'))
+  const e = await err(login('admin', 'pw'))
   expect(e.retryAfter).toBe(42)
 })
 test('openDocument fetches with the Authorization header and opens a blob, never a token URL', async () => {

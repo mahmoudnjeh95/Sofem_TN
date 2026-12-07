@@ -15,7 +15,7 @@ import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
-import { isLate } from './OFListPage'
+import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 
 type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null }

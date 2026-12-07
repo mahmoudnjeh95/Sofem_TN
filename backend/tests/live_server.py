@@ -1,7 +1,7 @@
 """Run the real backend (and the built /app frontend) on a THROWAWAY embedded PostgreSQL.
 
 Never touches Neon/production: it starts its own database in a temp dir and deletes it on exit.
-Seeds one admin (username "admin", PIN 4821) so you can sign in at http://localhost:8765/app/.
+Seeds one admin (username "admin", password "Local-Test#2026"; PIN 4821 for the legacy path) so you can sign in at http://localhost:8765/app/.
 
     pip install pgserver
     cd frontend-v2 && npm run build      # so /app is served
@@ -69,6 +69,9 @@ if not EXTERNAL:
     apply_migrations()
 
 import auth  # noqa: E402
+import password_policy  # noqa: E402
+
+ADMIN_PASSWORD = os.environ.get("LIVE_ADMIN_PASSWORD", "Local-Test#2026")
 
 c0 = psycopg2.connect(uri)
 c0.autocommit = True
@@ -85,11 +88,11 @@ else:
     cur.execute("UPDATE users SET actif=FALSE")
     cur.execute("SELECT count(*) FROM users WHERE username='admin'")
     if cur.fetchone()[0]:
-        cur.execute("UPDATE users SET pin_hash=%s, role='ADMIN', actif=TRUE, mfa_enabled=FALSE WHERE username='admin'", (auth.hash_pin("4821"),))
+        cur.execute("UPDATE users SET pin_hash=%s, password_hash=%s, must_change_password=FALSE, role='ADMIN', actif=TRUE, mfa_enabled=FALSE WHERE username='admin'", (auth.hash_pin("4821"), password_policy.hash_password(ADMIN_PASSWORD)))
     else:
-        cur.execute("INSERT INTO users (username,nom,prenom,role,pin_hash,actif) VALUES ('admin','Admin','Test','ADMIN',%s,TRUE)", (auth.hash_pin("4821"),))
+        cur.execute("INSERT INTO users (username,nom,prenom,role,pin_hash,password_hash,actif) VALUES ('admin','Admin','Test','ADMIN',%s,%s,TRUE)", (auth.hash_pin("4821"), password_policy.hash_password(ADMIN_PASSWORD)))
 c0.close()
-print(f"ready: http://localhost:{PORT}/app/  (PIN 4821)", flush=True)
+print(f"ready: http://localhost:{PORT}/app/  (username admin, password {ADMIN_PASSWORD})", flush=True)
 
 import uvicorn  # noqa: E402
 import main  # noqa: E402

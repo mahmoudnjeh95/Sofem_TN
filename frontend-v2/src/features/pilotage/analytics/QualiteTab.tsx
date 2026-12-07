@@ -2,7 +2,8 @@ import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAx
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, dayOf, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, dayOf, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Nc = { id: number; nc_numero: string; type_defaut?: string | null; description?: string | null; gravite: string; created_at: string; of_numero?: string | null; produit_nom?: string | null; resp_nom?: string | null; resp_prenom?: string | null; age_jours: number; sla_target: number; sla_overdue: boolean }
 type Qual = {

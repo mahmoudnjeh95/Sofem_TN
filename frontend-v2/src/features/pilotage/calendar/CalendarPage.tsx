@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { capFirst } from '../../../lib/format'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { useT } from '../../../i18n'
@@ -30,7 +31,8 @@ export function CalendarPage({ now }: { now?: Date }) {
   const { t, i18n } = useT()
   const role = (useAuth().session?.role ?? '').toUpperCase()
   const locale = localeOf(i18n.language)
-  const today = useMemo(() => now ?? new Date(), [now])
+  const [openedAt] = useState(() => new Date())
+  const today = now ?? openedAt
   const todayIso = isoDate(today)
 
   const [cursor, setCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }))
@@ -63,7 +65,7 @@ export function CalendarPage({ now }: { now?: Date }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button type="button" aria-label={t('cal.prev')} onClick={() => move(-1)} className="rounded-md border border-line p-2 hover:bg-surface-3"><ChevronLeft size={18} aria-hidden /></button>
-          <h2 className="min-w-44 text-center text-xl font-semibold capitalize">{monthTitle(cursor.year, cursor.month, locale)}</h2>
+          <h2 className="min-w-44 text-center text-xl font-semibold">{capFirst(monthTitle(cursor.year, cursor.month, locale))}</h2>
           <button type="button" aria-label={t('cal.next')} onClick={() => move(1)} className="rounded-md border border-line p-2 hover:bg-surface-3"><ChevronRight size={18} aria-hidden /></button>
           <button type="button" onClick={() => setCursor({ year: today.getFullYear(), month: today.getMonth() })} className="ms-2 rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('cal.today')}</button>
         </div>
@@ -125,7 +127,7 @@ export function CalendarPage({ now }: { now?: Date }) {
           {agendaDays.length === 0 && <p className="py-10 text-center text-muted">{t('cal.emptyMonth')}</p>}
           {agendaDays.map((day) => (
             <section key={day} className="rounded-lg border border-line bg-surface">
-              <h3 className="border-b border-line px-4 py-2 text-sm font-semibold capitalize">{dayTitle(day, locale)}</h3>
+              <h3 className="border-b border-line px-4 py-2 text-sm font-semibold">{capFirst(dayTitle(day, locale))}</h3>
               <ul>
                 {byDay.get(day)!.map((ev) => (
                   <li key={ev.key} className="border-t border-line first:border-t-0">

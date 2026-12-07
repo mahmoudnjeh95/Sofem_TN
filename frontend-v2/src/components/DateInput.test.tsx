@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { DateInput, isoToDisplay, parseDateText } from './DateInput'
+import { DateInput } from './DateInput'
+import { isoToDisplay, parseDateText } from './dateText'
 
 test('dates are shown and typed as jj/mm/aaaa whatever the browser language', () => {
   expect(isoToDisplay('2026-11-29')).toBe('29/11/2026')

@@ -4,7 +4,8 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Drawer } from '../../../components/Drawer'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, dayOf, gridStroke, legendStyle, Load, num, PeriodSelect, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Load, PeriodSelect, Section } from './ui'
+import { axisTick, dayOf, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Row = { fournisseur: string; nb_commandes: number; taux_livraison_pct: number; delai_moyen_jours: number; variance_prix_pct: number; taux_nc_pct: number; score: number }
 type Bc = {

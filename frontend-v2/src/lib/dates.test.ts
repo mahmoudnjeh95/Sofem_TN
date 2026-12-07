@@ -16,3 +16,13 @@ test('addDays rejects invalid input by returning an empty string', () => {
 test('isoToday is a local YYYY-MM-DD date', () => {
   expect(isoToday()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
 })
+
+import { fmtDate } from './format'
+test('fmtDate keeps naive business times and converts zoned ones to Tunis time', () => {
+  expect(fmtDate('2026-12-07')).toBe('07/12/2026')
+  expect(fmtDate('2026-12-07T10:05:00', true)).toBe('07/12/2026 10:05')
+  expect(fmtDate('2026-12-07T01:57:58.157370+00:00', true)).toBe('07/12/2026 02:57')
+  expect(fmtDate('2026-12-31T23:30:00Z', true)).toBe('01/01/2027 00:30') // the date rolls over too
+  expect(fmtDate('2026-12-31T23:30:00Z')).toBe('01/01/2027')
+  expect(fmtDate('n/a')).toBe('n/a')
+})

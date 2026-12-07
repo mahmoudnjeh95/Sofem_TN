@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
@@ -11,6 +11,7 @@ import { useFournisseurs, useSettingsFlat } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
 import { useBRsAFacturer, useCreateFAFromBRs } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { useOnChange } from '../../lib/useOnChange'
 
 export function FAFormPage() {
   const { t, i18n } = useT()
@@ -30,9 +31,9 @@ export function FAFormPage() {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
 
-  const all = open.data?.brs ?? []
+  const all = useMemo(() => open.data?.brs ?? [], [open.data])
   const brs = useMemo(() => all.filter((b) => b.fournisseur_id === supplierId), [all, supplierId])
-  useEffect(() => { setSelected(brs.map((b) => b.id)) }, [supplierId, open.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useOnChange([supplierId, open.data], () => setSelected(brs.map((b) => b.id)))
   const supplier = fournisseurs.find((f) => f.id === supplierId)
   const options = useMemo<Option[]>(() => {
     const m = new Map<number, { name: string; n: number }>()

@@ -2,18 +2,17 @@
 import { chromium } from '@playwright/test'
 const BASE = 'http://localhost:8765/app'
 const API = 'http://localhost:8765'
-const b = await chromium.launch({ channel: 'chrome' })
+const b = await chromium.launch(process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : { channel: 'chrome' })
 const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
 const bad = []
 p.on('response', async (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/') && r.status() >= 400) { let t = ''; try { t = (await r.text()).slice(0, 220) } catch {} bad.push(`${r.request().method()} ${u.pathname} -> ${r.status()} ${t}`) } })
 p.on('pageerror', (e) => bad.push('PAGEERROR ' + e.message.slice(0, 150)))
 const res = []
 const step = async (n, f) => { try { await f(); console.log('OK   ' + n); res.push(true) } catch (e) { console.log('FAIL ' + n + '\n     ' + e.message.split('\n')[0].slice(0, 220) + '\n     alerts: ' + (await p.getByRole('alert').allInnerTexts()).join(' | ').slice(0, 300)); res.push(false) } }
-await p.goto(BASE + '/login'); for (const d of '4821') await p.getByRole('button', { name: new RegExp(`^Chiffre ${d}$`) }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
+await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Local-Test#2026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
 const tok = await p.evaluate(() => localStorage.getItem('token'))
 const get = (path) => p.evaluate(async ([u, t]) => (await fetch(u, { headers: { Authorization: 'Bearer ' + t } })).json(), [API + path, tok])
 const mats = (await get('/api/materiaux')).filter((m) => m.fournisseur)
-const fourns = (await get('/api/fournisseurs')).filter((f) => f.statut !== 'INACTIF')
 
 await step('purchase requests: real rows load, every real status opens', async () => {
   await p.goto(BASE + '/purchasing/requests'); await p.getByRole('rowgroup').nth(1).getByRole('row').first().waitFor({ timeout: 20000 })
@@ -53,9 +52,10 @@ await step('price request: re-open it after ordering — read-only, orders liste
   await p.goto(BASE + `/purchasing/rfq/${dpId}`); await p.getByText(/n’est plus ouverte/).waitFor(); await p.getByRole('link', { name: /^BC-/ }).first().waitFor()
 })
 await step('MRP: real plan, create purchase requests for the suggestions', async () => {
-  await p.goto(BASE + '/purchasing/mrp'); await p.getByText(/article\(s\) à réapprovisionner/).waitFor({ timeout: 15000 }); console.log('     ' + (await p.getByText(/article\(s\) à réapprovisionner/).innerText()))
-  const create = p.getByRole('button', { name: /^Créer les demandes d’achat/ }); console.log('     button:', await create.innerText())
-  if (!/\(0\)/.test(await create.innerText())) { await create.click(); await p.getByRole('status').waitFor({ timeout: 12000 }); console.log('     ' + (await p.getByRole('status').innerText())) }
+  await p.goto(BASE + '/purchasing/mrp'); await p.getByText(/articles? à réapprovisionner/).first().waitFor({ timeout: 15000 }); console.log('     ' + (await p.getByText(/articles? à réapprovisionner/).first().innerText()))
+  const create = p.getByRole('button', { name: /^Créer les demandes d’achat/ })
+  if (!(await create.count())) console.log('     nothing to replenish: no create button (expected)')
+  else if (console.log('     button:', await create.innerText()), !/\(0\)/.test(await create.innerText())) { await create.click(); await p.getByRole('status').waitFor({ timeout: 12000 }); console.log('     ' + (await p.getByRole('status').innerText())) }
   await p.goto(BASE + '/purchasing/requests'); await p.getByText('NORMALE', { exact: true }).count().then((c) => console.log('     raw "NORMALE" shown:', c))
 })
 console.log('--- API errors:'); console.log(bad.length ? bad.join('\n') : 'none')

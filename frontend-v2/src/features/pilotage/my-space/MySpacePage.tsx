@@ -64,7 +64,7 @@ export function MySpacePage() {
   const opAlerts = useQuery({ queryKey: ['me', 'alerts', opId], enabled: opOk, queryFn: () => api<{ alerts: OpAlert[] }>(`/api/dashboard/operator/${opId}/alerts`) })
   const [read, setRead] = useState<string[]>(loadRead)
 
-  const items = notifs.data?.items ?? []
+  const items = useMemo(() => notifs.data?.items ?? [], [notifs.data])
   const unread = useMemo(() => items.filter((n) => !read.includes(nKey(n))), [items, read])
   const markRead = (keys: string[]) => { const next = Array.from(new Set([...read, ...keys])); setRead(next); saveRead(next) }
 

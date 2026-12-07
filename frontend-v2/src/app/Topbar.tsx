@@ -1,8 +1,8 @@
-import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useT, setLang } from '../i18n'
-import { useTheme } from '../lib/theme'
+import { useTheme } from '../lib/themeContext'
 
-export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void }) {
+export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav, onChangePassword }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void }) {
   const { t, i18n } = useT()
   const { resolved, setTheme } = useTheme()
   const lang = i18n.language
@@ -44,6 +44,9 @@ export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav }: { userN
           {resolved === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
         {userName && <span className="hidden rounded-full bg-accent-bg px-3 py-1 text-sm font-medium text-accent sm:inline">{userName}</span>}
+        {onChangePassword && (
+          <button type="button" aria-label={t('password.change')} title={t('password.change')} onClick={onChangePassword} className="rounded-md border border-line p-2 text-muted hover:text-fg"><KeyRound size={16} /></button>
+        )}
         {onLogout && (
           <button type="button" aria-label={t('common.logout')} title={t('common.logout')} onClick={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg"><LogOut size={16} /></button>
         )}

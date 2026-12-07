@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Search } from 'lucide-react'
 import { useT } from '../../i18n'
 import { SmartSelect } from '../smart-select'
 import { fmtDate } from '../../lib/format'
 import { applyFacets, searchRows, sortRows, toCsv, type Col, type Dir, type Facet } from './tableLogic'
+import { useOnChange } from '../../lib/useOnChange'
 
 type Props<T> = {
   /** Stable id: remembers column visibility, sort and page size per table. */
@@ -55,7 +56,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
 
   const pages = Math.max(1, Math.ceil(filtered.length / size))
   const cur = Math.min(page, pages - 1)
-  useEffect(() => setPage(0), [query, selected, saved.sort, size])
+  useOnChange([query, selected, saved.sort, size], () => setPage(0))
   const slice = filtered.slice(cur * size, cur * size + size)
   const filtering = query.trim() !== '' || Object.values(selected).some((v) => v !== null && v !== undefined)
 

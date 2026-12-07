@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
-import { ThemeProvider, useTheme } from './theme'
+import { ThemeProvider } from './theme'
+import { useTheme } from './themeContext'
 
 function Probe() {
   const { theme, resolved, setTheme } = useTheme()

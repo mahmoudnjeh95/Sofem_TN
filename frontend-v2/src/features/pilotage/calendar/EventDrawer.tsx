@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { capFirst } from '../../../lib/format'
 import { Drawer } from '../../../components/Drawer'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { useT } from '../../../i18n'
@@ -21,7 +22,7 @@ export function EventDrawer({ event, onOpenChange }: { event: CalEvent | null; o
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted">{t('cal.date')}</dt>
-            <dd className="capitalize">{dayTitle(event.date, locale)}</dd>
+            <dd>{capFirst(dayTitle(event.date, locale))}</dd>
             {event.time && (
               <>
                 <dt className="text-muted">{t('cal.time')}</dt>

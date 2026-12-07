@@ -54,7 +54,7 @@ export function MonitorPage() {
   const opts = { refetchInterval: REFRESH_S * 1000, refetchIntervalInBackground: false }
   const ofsQ = useQuery({ queryKey: ['monitor-ofs'], queryFn: () => api<OF[]>('/api/of', { params: { limit: 500 } }), ...opts })
   const machQ = useQuery({ queryKey: ['monitor-machines'], queryFn: () => api<Machine[]>('/api/machines'), ...opts })
-  const ofs = ofsQ.data ?? []
+  const ofs = useMemo(() => ofsQ.data ?? [], [ofsQ.data])
   const machines = machQ.data ?? []
 
   const advance = useMutation({
@@ -64,7 +64,7 @@ export function MonitorPage() {
     onError: (e) => setErr(e instanceof Error && e.message ? e.message : t('mon.advanceError')),
   })
 
-  const running = ofs.filter((o) => o.statut === 'IN_PROGRESS')
+  const running = useMemo(() => ofs.filter((o) => o.statut === 'IN_PROGRESS'), [ofs])
   const done = ofs.filter((o) => o.statut === 'COMPLETED')
   const late = running.filter(isLate)
   const activeOps = useMemo(() => running.flatMap((o) => (o.operations ?? []).filter((x) => x.statut === 'IN_PROGRESS').map((op) => ({ of: o, op }))), [running])

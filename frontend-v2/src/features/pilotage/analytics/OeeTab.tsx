@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
-import { axisTick, ChartBox, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, PeriodSelect, Section, SERIES, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, PeriodSelect, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, SERIES, tipStyle, useAna, useFmt } from './chartKit'
 
 type Machine = { id: number; code: string; nom: string; atelier?: string | null; disponibilite_pct: number | null; oee_pct: number | null; nb_maintenances: number; ops_completes: number; pannes: number }
 type Oee = { machines: Machine[]; trend: { mois: string; type_maintenance: string; n: number; heures: number }[] }

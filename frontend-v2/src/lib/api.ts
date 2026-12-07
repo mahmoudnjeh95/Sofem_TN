@@ -1,12 +1,14 @@
 // API client. Shares localStorage keys (token, role, nom, prenom, operateur_id) with the legacy UI so a
 // login in either UI works in both.
 
-export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null }
+export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null; username?: string }
 
 export class ApiError extends Error {
   status: number
   code?: string
   mfaRequired = false
+  /** Set when sign-in succeeded but a new password must be chosen first (signed, single-use, 10 min). */
+  setupToken?: string
   retryAfter?: number
   body: unknown
   constructor(message: string, status: number, body: unknown) {
@@ -16,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-const KEYS = ['token', 'role', 'nom', 'prenom', 'operateur_id'] as const
+const KEYS = ['token', 'role', 'nom', 'prenom', 'operateur_id', 'username'] as const
 
 export function getSession(): Session | null {
   const token = localStorage.getItem('token')
@@ -27,6 +29,7 @@ export function getSession(): Session | null {
     nom: localStorage.getItem('nom') ?? '',
     prenom: localStorage.getItem('prenom') ?? '',
     operateur_id: localStorage.getItem('operateur_id') || null,
+    username: localStorage.getItem('username') || undefined,
   }
 }
 export function saveSession(s: Session) {
@@ -80,6 +83,7 @@ async function toError(res: Response): Promise<ApiError> {
   // The backend sends a generic top-level code (HTTP_400…) next to the specific nested one: prefer the specific.
   e.code = (body as any)?.error?.code ?? (body as any)?.detail?.code ?? (body as any)?.code
   e.mfaRequired = !!(body as any)?.detail?.mfa_required
+  if ((body as any)?.detail?.password_setup_required) e.setupToken = String((body as any).detail.setup_token ?? '')
   const ra = res.headers.get('Retry-After')
   if (ra) e.retryAfter = Number(ra)
   return e
@@ -111,19 +115,46 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   return (await res.json().catch(() => undefined)) as T
 }
 
-export async function login(pin: string, extra: { username?: string; mfaCode?: string } = {}): Promise<Session> {
-  const r = await api<Session & { operateur_id: number | null }>('/api/auth/login', {
-    method: 'POST',
-    noAuthRedirect: true,
-    body: { pin, username: extra.username || null, mfa_code: extra.mfaCode || null },
-  })
-  const s: Session = { token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id }
+type LoginResponse = Session & { operateur_id: number | null }
+function startSession(r: LoginResponse): Session {
+  const s: Session = { token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined }
   saveSession(s)
   return s
 }
 
+/** Username + password sign-in. Throws ApiError with mfaRequired or setupToken set for the follow-up steps. */
+export async function login(username: string, password: string, extra: { mfaCode?: string } = {}): Promise<Session> {
+  const r = await api<LoginResponse>('/api/auth/login', {
+    method: 'POST',
+    noAuthRedirect: true,
+    body: { username: username.trim(), password, mfa_code: extra.mfaCode || null },
+  })
+  return startSession(r)
+}
+
+/** Second sign-in step when the account must choose a new password. */
+export async function setupPassword(setupToken: string, newPassword: string): Promise<Session> {
+  const r = await api<LoginResponse>('/api/auth/password/setup', {
+    method: 'POST',
+    noAuthRedirect: true,
+    body: { setup_token: setupToken, new_password: newPassword },
+  })
+  return startSession(r)
+}
+
+/** The signed-in user changes their own password. */
+export function changePassword(currentPassword: string, newPassword: string) {
+  return api<{ message: string }>('/api/auth/password/change', {
+    method: 'POST',
+    noAuthRedirect: true,
+    body: { current_password: currentPassword, new_password: newPassword },
+  })
+}
+
 export function logout() {
   clearSession()
+  // After an explicit sign-out the app root shows the sign-in form, not the welcome page.
+  sessionStorage.setItem('sofem-signed-out', '1')
   listeners.forEach((l) => l())
 }
 

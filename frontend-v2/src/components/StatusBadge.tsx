@@ -41,6 +41,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   opd: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success', PAUSED: 'info', URGENTE: 'danger', URGENT: 'danger', HAUTE: 'warning', NORMALE: 'neutral', NORMAL: 'neutral', BASSE: 'neutral', CRITICAL: 'danger', WARNING: 'warning', INFO: 'info', OK: 'success', LOW: 'warning', MISSING: 'danger' },
   opt: { ACTIF: 'success', INACTIF: 'neutral' },
   usr: { ACTIF: 'success', INACTIF: 'neutral' },
+  usrpw: { set: 'success', temp: 'warning', none: 'danger' },
   trs: { ENTREE: 'success', SORTIE: 'danger', RECU: 'info', A_SOUMETTRE: 'warning', SOUMIS: 'info', ENCAISSE: 'success', REFUSE: 'danger', ANNULE: 'danger', PLANIFIE: 'info', PAYEE: 'success' },
   pay: { BROUILLON: 'neutral', VALIDE: 'info', PAYE: 'success', ANNULE: 'danger' },
   venc: { VALIDE: 'success', ANNULE: 'danger', EN_ATTENTE: 'warning', RECU: 'info', ENCAISSE: 'success', REFUSE: 'danger', EN_COURS: 'warning', SOLDE: 'success', PLANIFIE: 'info', PLACE: 'warning' },

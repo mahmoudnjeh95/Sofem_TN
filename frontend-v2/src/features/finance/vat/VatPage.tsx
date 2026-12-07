@@ -28,7 +28,7 @@ const dateOnly = (s?: string | null) => (s ?? '').slice(0, 10)
 export function VatPage() {
   const { t, i18n } = useT()
   const lang = i18n.language?.startsWith('en') ? 'en' : 'fr'
-  const now = new Date()
+  const [now] = useState(() => new Date())
   const [year, setYear] = useState(now.getFullYear())
   const [kind, setKind] = useState<Kind>('month')
   const [month, setMonth] = useState(now.getMonth() + 1)
