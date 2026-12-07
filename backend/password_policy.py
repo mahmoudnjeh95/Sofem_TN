@@ -95,33 +95,58 @@ def find_user_by_username(db, q, username: str):
     username = (username or "").strip()
     if not username or len(username) > 80:
         return None
-    return q(db, "SELECT * FROM users WHERE LOWER(username)=%s AND actif=TRUE LIMIT 1",
+    return q(db, "SELECT * FROM users WHERE LOWER(TRIM(username))=%s AND actif=TRUE ORDER BY id LIMIT 1",
              (username.lower(),), fetch_one=True)
 
 
 def seed_admin(db, q, exe, logger=None) -> str:
-    """Create the "admin" account from the ADMIN_INITIAL_PASSWORD secret (set in the hosting dashboard).
+    """Create or repair the "admin" account from the ADMIN_INITIAL_PASSWORD secret (set in the hosting dashboard).
 
     - no "admin" user yet: it is created (role ADMIN);
-    - an "admin" user that never had a password set: it gets this one, the ADMIN role, and is reactivated;
-    - an "admin" whose password was already set in the app: left alone (the secret can stay in place).
+    - an "admin" that has not chosen its own password yet (never had one, or still has to change the
+      initial one): it gets the CURRENT secret, so changing the secret before the first sign-in works;
+      it is also given the ADMIN role and reactivated;
+    - an "admin" who already chose a personal password in the app: left alone, unless
+      ADMIN_RESET_PASSWORD=1 is set (break-glass: also turns MFA off and clears the sign-in lockout).
     The account must choose its own password at first sign-in, so the initial one only opens the door once.
-    Returns what happened: "created", "updated", "kept" or "no-secret".
+    Every start logs what happened. Returns "created", "updated", "unchanged", "kept", "reset" or "no-secret".
     """
+    log = (lambda level, msg, *a: getattr(logger, level)(msg, *a)) if logger else (lambda *a: None)
     pw = os.environ.get("ADMIN_INITIAL_PASSWORD", "")
+    reset = os.environ.get("ADMIN_RESET_PASSWORD", "").strip().lower() in ("1", "true", "yes")
     if not pw:
+        if reset:
+            log("warning", "ADMIN_RESET_PASSWORD is set but ADMIN_INITIAL_PASSWORD is empty: nothing done")
         return "no-secret"
-    row = q(db, "SELECT id, password_changed_at FROM users WHERE LOWER(username)='admin' ORDER BY id LIMIT 1", fetch_one=True)
-    if row is None:
+    rows = q(db, """SELECT id, username, actif, password_hash, password_changed_at, must_change_password
+                      FROM users WHERE LOWER(TRIM(username))='admin' ORDER BY actif DESC, id""") or []
+    if len(rows) > 1:
+        log("warning", "%d users are named 'admin' (ids %s): seeding the one sign-in uses (id %s)",
+            len(rows), ", ".join(str(r["id"]) for r in rows), rows[0]["id"])
+    if not rows:
         exe(db, """INSERT INTO users (username, nom, prenom, role, password_hash, password_changed_at, must_change_password, actif)
                    VALUES ('admin', 'SOFEM', 'Administrateur', 'ADMIN', %s, now(), TRUE, TRUE)""", (hash_password(pw),))
-        outcome = "created"
-    elif row.get("password_changed_at") is None:
-        exe(db, """UPDATE users SET password_hash=%s, password_changed_at=now(), must_change_password=TRUE,
-                   role='ADMIN', actif=TRUE WHERE id=%s""", (hash_password(pw), row["id"]))
-        outcome = "updated"
-    else:
-        outcome = "kept"
-    if logger and outcome != "kept":
-        logger.info("admin account %s from ADMIN_INITIAL_PASSWORD (must change it at first sign-in)", outcome)
-    return outcome
+        log("info", "admin account created from ADMIN_INITIAL_PASSWORD (must change it at first sign-in)")
+        return "created"
+    row = rows[0]
+    own_password = row.get("password_changed_at") is not None and not row.get("must_change_password")
+    if own_password and not reset:
+        log("info", "admin account (id %s) already has a personal password: ADMIN_INITIAL_PASSWORD not applied "
+            "(set ADMIN_RESET_PASSWORD=1 for one restart to force it)", row["id"])
+        return "kept"
+    if not reset and row.get("actif") and _ctx.identify(row.get("password_hash") or "") and verify_password(pw, row["password_hash"]):
+        log("info", "admin account (id %s) waiting for its first sign-in with the current ADMIN_INITIAL_PASSWORD", row["id"])
+        return "unchanged"
+    exe(db, """UPDATE users SET username='admin', password_hash=%s, password_changed_at=now(), must_change_password=TRUE,
+               role='ADMIN', actif=TRUE""" + (", mfa_enabled=FALSE" if reset else "") + " WHERE id=%s",
+        (hash_password(pw), row["id"]))
+    if reset:
+        try:
+            exe(db, "DELETE FROM login_failures WHERE bucket=%s", ("user:admin",))
+        except Exception:
+            pass   # the lockout table may not exist yet; the lockout also expires on its own
+        log("warning", "admin account (id %s) RESET from ADMIN_INITIAL_PASSWORD (MFA off, lockout cleared). "
+            "Remove ADMIN_RESET_PASSWORD now.", row["id"])
+        return "reset"
+    log("info", "admin account (id %s) given the current ADMIN_INITIAL_PASSWORD (must change it at first sign-in)", row["id"])
+    return "updated"
