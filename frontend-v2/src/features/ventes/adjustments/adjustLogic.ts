@@ -24,3 +24,33 @@ export const amountOk = (montant: number, max: number) => montant > 0 && montant
 export const MIN_MOTIF = 3
 export const motifOk = (s: string) => s.trim().length >= MIN_MOTIF
 export const REMB_METHODS = ['VIREMENT', 'ESPECES', 'CHEQUE']
+
+type RetLite = { statut: string; montant: number; date_certificat?: string | null }
+export type CertMonth = { mois: number; nb: number; montant: number }
+
+/** Years for which certificates were received (most recent first). */
+export function certYears(rows: RetLite[]): number[] {
+  const ys = new Set<number>()
+  for (const r of rows) if (r.statut === 'RECU' && r.date_certificat) ys.add(Number(r.date_certificat.slice(0, 4)))
+  return [...ys].filter((y) => y > 0).sort((a, b) => b - a)
+}
+
+/** Certificates received in `year`, by month of the certificate date: what SOFEM imputes on its own tax return.
+ *  Summed in millimes so the total matches the rows to the millime. */
+export function certificatsParMois(rows: RetLite[], year: number): { mois: CertMonth[]; nb: number; montant: number } {
+  const acc = Array.from({ length: 12 }, (_, i) => ({ mois: i + 1, nb: 0, m: 0 }))
+  for (const r of rows) {
+    if (r.statut !== 'RECU' || !r.date_certificat || Number(r.date_certificat.slice(0, 4)) !== year) continue
+    const k = Number(r.date_certificat.slice(5, 7)) - 1
+    if (k < 0 || k > 11) continue
+    acc[k].nb += 1; acc[k].m += toMillimes(r.montant)
+  }
+  const mois = acc.filter((a) => a.nb > 0).map((a) => ({ mois: a.mois, nb: a.nb, montant: a.m / 1000 }))
+  return { mois, nb: mois.reduce((s, a) => s + a.nb, 0), montant: acc.reduce((s, a) => s + a.m, 0) / 1000 }
+}
+
+/** Certificates still expected (withholding recorded, certificate not received). */
+export function certificatsAttendus(rows: RetLite[]): { nb: number; montant: number } {
+  const w = rows.filter((r) => r.statut === 'ATTENDU')
+  return { nb: w.length, montant: w.reduce((s, r) => s + toMillimes(r.montant), 0) / 1000 }
+}
