@@ -1,4 +1,4 @@
-import { amountOk, motifOk, r3, retenueAmount, retenueBase } from './adjustLogic'
+import { amountOk, certificatsAttendus, certificatsParMois, certYears, motifOk, r3, retenueAmount, retenueBase } from './adjustLogic'
 
 test('withholding = r3((TTC - timbre) * taux / 100), half up, stamp excluded', () => {
   expect(retenueAmount(1191, 1, 1)).toBe(11.9) // base 1190
@@ -18,4 +18,20 @@ test('r3 and amount rules mirror the API', () => {
   expect(amountOk(0, 10)).toBe(false)
   expect(motifOk('ab')).toBe(false)
   expect(motifOk(' abc ')).toBe(true)
+})
+
+test('certificates received are totalled per month of the certificate date, to the millime', () => {
+  const rows = [
+    { statut: 'RECU', montant: 0.1, date_certificat: '2026-11-10' },
+    { statut: 'RECU', montant: 0.2, date_certificat: '2026-11-28' },
+    { statut: 'RECU', montant: 30, date_certificat: '2026-02-01' },
+    { statut: 'RECU', montant: 5, date_certificat: '2025-12-31' },
+    { statut: 'ATTENDU', montant: 11.9, date_certificat: null },
+    { statut: 'ATTENDU', montant: 0.005 },
+    { statut: 'ANNULE', montant: 99, date_certificat: '2026-11-01' },
+  ]
+  expect(certYears(rows)).toEqual([2026, 2025])
+  expect(certificatsParMois(rows, 2026)).toEqual({ mois: [{ mois: 2, nb: 1, montant: 30 }, { mois: 11, nb: 2, montant: 0.3 }], nb: 3, montant: 30.3 })
+  expect(certificatsParMois(rows, 2024)).toEqual({ mois: [], nb: 0, montant: 0 })
+  expect(certificatsAttendus(rows)).toEqual({ nb: 2, montant: 11.905 })
 })

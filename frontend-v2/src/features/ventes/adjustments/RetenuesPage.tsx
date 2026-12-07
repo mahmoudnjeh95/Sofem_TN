@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -9,12 +9,14 @@ import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { parseNumber } from '../../../components/line-grid/gridLogic'
 import { money, fmtDate } from '../../../lib/format'
-import { amountOk, r3 } from './adjustLogic'
+import { amountOk, certYears, certificatsAttendus, certificatsParMois, r3 } from './adjustLogic'
+import { SmartSelect } from '../../../components/smart-select'
 import { useRetenues, useUpdateRetenue, type CertBody, type Retenue } from './adjustApi'
 import { NewRetenueDrawer } from './NewDrawers'
 import { Alert, CancelBox, Dl, addBtn, primary } from './parts'
 import { FINANCE, hasRole } from './roles'
 import { DateInput } from '../../../components/DateInput'
+import { isoToday } from '../../../lib/dates'
 
 export function RetenuesPage() {
   const { t, i18n } = useT()
@@ -39,13 +41,48 @@ export function RetenuesPage() {
     <div>
       <PageHeader title={t('nav.i.withholdings')} actions={canWrite ? <button type="button" onClick={() => { setMsg(''); setCreating(true) }} className={addBtn}><Plus size={16} aria-hidden />{t('vadj.ret.new')}</button> : undefined} />
       {msg && <p role="status" className="mb-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      {!error && data && <CertSummary rows={data} />}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="vadj-retenues" rows={data ?? []} columns={columns} getRowId={(r) => r.id} loading={isLoading} onRowClick={setCur} exportName="retenues"
-          facets={[{ id: 'statut', label: t('vadj.status'), accessor: (r) => r.statut, format: st }, { id: 'client', label: t('vadj.client'), accessor: (r) => r.client_nom }]} />
+          facets={[{ id: 'statut', label: t('vadj.status'), accessor: (r) => r.statut, format: st }, { id: 'client', label: t('vadj.client'), accessor: (r) => r.client_nom }, { id: 'mois', label: t('vadj.ret.certMonth'), accessor: (r) => (r.statut === 'RECU' && r.date_certificat ? r.date_certificat.slice(0, 7) : null) }]} />
       )}
       <NewRetenueDrawer open={creating} onOpenChange={setCreating} onCreated={setMsg} />
       <RetenueDrawer row={cur} onClose={() => setCur(null)} canWrite={canWrite} />
     </div>
+  )
+}
+
+/** Certificates received per month of the chosen year: the withholding SOFEM imputes on its own tax return. */
+function CertSummary({ rows }: { rows: Retenue[] }) {
+  const { t, i18n } = useT()
+  const fmt = (n: number) => money(n, 'TND', i18n.language)
+  const years = useMemo(() => certYears(rows), [rows])
+  const [pick, setPick] = useState<number | null>(null)
+  const year = pick ?? years[0] ?? Number(isoToday().slice(0, 4))
+  const sum = useMemo(() => certificatsParMois(rows, year), [rows, year])
+  const wait = useMemo(() => certificatsAttendus(rows), [rows])
+  const monthName = (m: number) => new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'fr-FR', { month: 'long' }).format(new Date(year, m - 1, 1))
+  return (
+    <section aria-labelledby="ret-cert-sum" className="mb-5 rounded-lg border border-line p-4">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="ret-cert-sum" className="font-semibold">{t('vadj.ret.sumTitle')}</h2>
+          <p className="text-sm text-muted">{t('vadj.ret.sumHint')}</p>
+        </div>
+        <div className="w-32"><label htmlFor="ret-year" className="mb-1 block text-sm text-muted">{t('vadj.ret.year')}</label>
+          <SmartSelect id="ret-year" options={(years.length ? years : [year]).map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => setPick(v === null ? null : Number(v))} /></div>
+      </div>
+      {sum.mois.length === 0 ? <p className="text-sm text-muted">{t('vadj.ret.sumEmpty', { year })}</p> : (
+        <table className="w-full text-left text-sm">
+          <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('vadj.ret.month')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.nbCert')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.amount')}</th></tr></thead>
+          <tbody>
+            {sum.mois.map((m) => <tr key={m.mois} className="border-t border-line"><td className="py-1.5 capitalize">{monthName(m.mois)}</td><td className="num py-1.5 text-right">{m.nb}</td><td className="num py-1.5 text-right">{fmt(m.montant)}</td></tr>)}
+            <tr className="border-t-2 border-line font-semibold"><td className="py-1.5">{t('vadj.ret.total', { year })}</td><td className="num py-1.5 text-right">{sum.nb}</td><td className="num py-1.5 text-right">{fmt(sum.montant)}</td></tr>
+          </tbody>
+        </table>
+      )}
+      {wait.nb > 0 && <p className="mt-3 text-sm text-warning">{t('vadj.ret.waiting', { count: wait.nb, amount: fmt(wait.montant) })}</p>}
+    </section>
   )
 }
 

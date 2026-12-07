@@ -13,6 +13,10 @@ import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
+import { RetenueDrawer } from '../ventes/adjustments/RetenuesPage'
+import type { Retenue } from '../ventes/adjustments/adjustApi'
+import { certificatsAttendus } from '../ventes/adjustments/adjustLogic'
+import { StatusBadge } from '../../components/StatusBadge'
 import { DateInput } from '../../components/DateInput'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
@@ -28,6 +32,9 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
   const [mode, setMode] = useState<Mode>('detail')
   const [msg, setMsg] = useState('')
   const [adj, setAdj] = useState<Adj>(null)
+  const [ret, setRet] = useState<Retenue | null>(null)
+  const retenues = (data?.retenues ?? []).filter((r) => r.statut !== 'ANNULE')
+  const waiting = certificatsAttendus(retenues)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
 
   return (
@@ -69,6 +76,22 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
                   <ul className="divide-y divide-line text-sm">{data.paiements.map((p) => <li key={`${p.source}-${p.id}`} className="flex justify-between py-1.5"><span className="num">{p.numero}</span><span className="text-muted">{fmtCode(p.type)} · {fmtDate(p.date_paiement)}</span><span className="num">{fmt(p.montant)}</span></li>)}</ul>
                 </section>
               )}
+              {retenues.length > 0 && (
+                <section>
+                  <h3 className="mb-2 font-semibold">{t('receivables.withholdings')}</h3>
+                  <ul className="divide-y divide-line text-sm">{retenues.map((r) => (
+                    <li key={r.id}>
+                      <button type="button" onClick={() => setRet(r)} className="flex w-full flex-wrap items-center justify-between gap-2 py-1.5 text-left hover:bg-surface-2">
+                        <span className="num">{r.facture_numero}</span>
+                        <span className="text-muted">{r.numero_certificat ? `${t('receivables.certNo', { numero: r.numero_certificat })} · ${fmtDate(r.date_certificat)}` : `${Number(r.taux)} %`}</span>
+                        <StatusBadge kind="vadj" value={r.statut} />
+                        <span className="num">{fmt(r.montant)}</span>
+                      </button>
+                    </li>
+                  ))}</ul>
+                  {waiting.nb > 0 && <p className="mt-2 text-sm text-warning">{t('vadj.ret.waiting', { count: waiting.nb, amount: fmt(waiting.montant) })}</p>}
+                </section>
+              )}
               {data.relances.length > 0 && (
                 <section>
                   <h3 className="mb-2 font-semibold">{t('receivables.reminders')}</h3>
@@ -81,6 +104,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
           {mode === 'remind' && <ReminderForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
         </div>
       )}
+      <RetenueDrawer row={ret} onClose={() => setRet(null)} canWrite={hasRole(FINANCE)} />
       {row && <NewRetenueDrawer open={adj === 'retenue'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
       {row && <NewAbandonDrawer open={adj === 'abandon'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
       {row && <NewRemboursementDrawer open={adj === 'refund'} onOpenChange={(o) => !o && setAdj(null)} clientId={row.client_id} onCreated={setMsg} />}
