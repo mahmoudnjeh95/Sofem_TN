@@ -25,6 +25,16 @@ test('lists withholdings with status badges', async () => {
   expect(screen.getByText('Certificat reçu')).toBeInTheDocument()
 })
 
+test('the summary totals certificates received per month and counts those still expected', async () => {
+  mockApi(base)
+  renderWithProviders(<RetenuesPage />)
+  const sum = within(await screen.findByRole('region', { name: 'Certificats reçus par mois' }))
+  expect(sum.getByText('novembre')).toBeInTheDocument()
+  expect(sum.getByText('Total 2026')).toBeInTheDocument()
+  expect(sum.getByText('Total 2026').closest('tr')).toHaveTextContent(/30,000/)
+  expect(sum.getByText(/1 certificat encore attendu/)).toBeInTheDocument()
+})
+
 test('creating posts the exact body: rate and amount computed like the backend (stamp excluded)', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/retenues': { id: 9, statut: 'ATTENDU' } })

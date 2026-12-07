@@ -13,7 +13,7 @@ async function openClient() {
   const u = userEvent.setup()
   renderWithProviders(<ReceivablesPage />)
   await u.click(await screen.findByText('Delta Mécanique'))
-  await dlg().findByText('FAC-0021')
+  await dlg().findByRole('link', { name: 'FAC-0021' })
   return u
 }
 
@@ -35,6 +35,29 @@ test('opening a customer lists its open invoices, lateness, payments and reminde
   expect(dlg().getByText('ENC-2026-001')).toBeInTheDocument()
   expect(dlg().getByText('Premier rappel')).toBeInTheDocument()
 })
+test('the customer drawer lists its withholdings and opens one to record the certificate', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'FINANCE')
+  const retenues = [
+    { id: 7, facture_id: 21, client_id: 5, taux: 1, base: 399, montant: 3.99, numero_certificat: null, date_certificat: null, statut: 'ATTENDU', facture_numero: 'FAC-0021', client_nom: 'Delta Mécanique' },
+    { id: 8, facture_id: 22, client_id: 5, taux: 1, base: 199, montant: 1.99, numero_certificat: 'CR-9', date_certificat: '2026-11-15', statut: 'RECU', facture_numero: 'FAC-0022', client_nom: 'Delta Mécanique' },
+    { id: 9, facture_id: 23, client_id: 5, taux: 1, base: 100, montant: 1, statut: 'ANNULE', facture_numero: 'FAC-0023', client_nom: 'Delta Mécanique' },
+  ]
+  const calls = mockApi({ ...base, 'GET /api/creances/client/5': { ...CLIENT_DETAIL, retenues }, 'PUT /api/retenues/7': { ok: true, statut: 'RECU' } })
+  const u = await openClient()
+  const sec = within(dlg().getByRole('heading', { name: 'Retenues à la source' }).closest('section')!)
+  expect(sec.getByText('Certificat attendu')).toBeInTheDocument()
+  expect(sec.getByText(/Certificat CR-9/)).toBeInTheDocument()
+  expect(sec.queryByText('FAC-0023')).not.toBeInTheDocument()
+  expect(sec.getByText(/1 certificat encore attendu/)).toBeInTheDocument()
+  await u.click(sec.getByText('FAC-0021'))
+  const d = within(await screen.findByRole('dialog', { name: 'Retenue sur FAC-0021' }))
+  await u.type(d.getByLabelText('N° du certificat'), 'CR-10')
+  await u.type(d.getByLabelText('Date du certificat'), '2026-12-01')
+  await u.click(d.getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy())
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ montant: 3.99, numero_certificat: 'CR-10', date_certificat: '2026-12-01' })
+})
+
 test('collecting spreads the amount over the oldest invoices automatically', async () => {
   mockApi(base)
   const u = await openClient()

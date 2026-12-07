@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import type { Retenue } from '../ventes/adjustments/adjustApi'
 
 export type CreanceRow = {
   client_id: number; client_nom: string; nb_factures: number; total_facture: number; total_paye: number; total_du: number
@@ -12,6 +13,7 @@ export type ClientCreances = {
   client: { id: number; nom: string }; factures: OpenInvoice[]
   paiements: { id: number; source: string; type: string; numero: string; montant: number; date_paiement: string; statut: string }[]
   relances: { id: number; niveau: number; canal: string; montant_du?: number; notes?: string | null; date_relance: string; facture_numero?: string | null }[]
+  retenues?: Retenue[]
 }
 export type PaymentBody = {
   methode: string; montant: number; devise: string; client_id: number; date_paiement: string; banque: string | null; reference: string | null; notes: string | null
