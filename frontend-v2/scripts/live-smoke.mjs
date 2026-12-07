@@ -1,6 +1,6 @@
 // Live end-to-end check against the real backend (see backend/tests/live_server.py).
 // Run order for a fresh DB: live-smoke, live-sales-flow, then live-purchasing-flow (it reuses the customer created by the sales flow).
-// Usage: node scripts/live-smoke.mjs.mjs   (backend on http://localhost:8765, user admin / password Admin@3026, or LIVE_USER / LIVE_PASSWORD)
+// Usage: node scripts/live-smoke.mjs.mjs   (backend on http://localhost:8765, user admin / password Local-Test#2026, or LIVE_USER / LIVE_PASSWORD)
 import { chromium } from '@playwright/test'
 const BASE = 'http://localhost:8765/app'
 const routes = ['/', '/sales/customers', '/sales/quotes', '/sales/quotes/new', '/sales/orders', '/sales/delivery', '/sales/delivery/new', '/sales/invoices', '/sales/invoices/new', '/sales/receivables', '/sales/pricing', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/orders/new', '/purchasing/receipts', '/purchasing/invoices', '/purchasing/invoices/new', '/purchasing/payments', '/stock/materials']
@@ -14,7 +14,7 @@ p.on('pageerror', (e) => bad.push(`${current}  PAGEERROR ${e.message.slice(0, 12
 p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) bad.push(`${current}  CONSOLE ${m.text().slice(0, 140)}`) })
 await p.goto(BASE + '/login')
 await p.getByLabel(/^(Nom d’utilisateur|Username)$/).fill(process.env.LIVE_USER ?? 'admin')
-await p.getByLabel(/^(Mot de passe|Password)$/).fill(process.env.LIVE_PASSWORD ?? 'Admin@3026')
+await p.getByLabel(/^(Mot de passe|Password)$/).fill(process.env.LIVE_PASSWORD ?? 'Local-Test#2026')
 await p.getByRole('button', { name: /^(Se connecter|Sign in)$/ }).click()
 await p.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 15000 })
 console.log('logged in ->', p.url())

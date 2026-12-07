@@ -65,9 +65,9 @@ test('username + password log in and return to the remembered route', async () =
   sessionStorage.setItem('sofem-return-to', '/sales/quotes?x=1')
   fetchMock.mockResolvedValue(json(200, { token: 'abc', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null }))
   app('/login')
-  await signIn(u, 'admin', 'Admin@3026')
+  await signIn(u, 'admin', 'Local-Test#2026')
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/quotes?x=1'))
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ username: 'admin', password: 'Admin@3026' })
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ username: 'admin', password: 'Local-Test#2026' })
   expect(localStorage.getItem('sofem-last-username')).toBeNull()
 })
 test('an unsafe return-to (another site) is ignored', async () => {
@@ -75,7 +75,7 @@ test('an unsafe return-to (another site) is ignored', async () => {
   sessionStorage.setItem('sofem-return-to', '//evil.example/x')
   fetchMock.mockResolvedValue(json(200, { token: 'abc', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null }))
   app('/login')
-  await signIn(u, 'admin', 'Admin@3026')
+  await signIn(u, 'admin', 'Local-Test#2026')
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/'))
 })
 test('empty fields are refused without calling the server', async () => {

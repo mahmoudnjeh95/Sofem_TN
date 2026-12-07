@@ -1,6 +1,6 @@
 // Live end-to-end check against the real backend (see backend/tests/live_server.py).
 // Run order for a fresh DB: live-smoke, live-sales-flow, then live-purchasing-flow (it reuses the customer created by the sales flow).
-// Usage: node scripts/live-sales-flow.mjs.mjs   (backend on http://localhost:8765, user admin / password Admin@3026, or LIVE_USER / LIVE_PASSWORD)
+// Usage: node scripts/live-sales-flow.mjs.mjs   (backend on http://localhost:8765, user admin / password Local-Test#2026, or LIVE_USER / LIVE_PASSWORD)
 import { chromium } from '@playwright/test'
 const BASE = 'http://localhost:8765/app'
 const API = 'http://localhost:8765'
@@ -11,7 +11,7 @@ const bad = []
 p.on('response', async (r) => { if (r.url().includes('/api/') && r.status() >= 400) { let body = ''; try { body = (await r.text()).slice(0, 200) } catch {} bad.push(`${r.request().method()} ${new URL(r.url()).pathname} -> ${r.status()} ${body}`) } })
 p.on('pageerror', (e) => bad.push('PAGEERROR ' + e.message.slice(0, 150)))
 const step = async (name, fn) => { try { await fn(); console.log('OK   ' + name) } catch (e) { console.log('FAIL ' + name + '\n     ' + e.message.split('\n')[0].slice(0, 200)); throw e } }
-const login = async () => { await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Admin@3026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login')) }
+const login = async () => { await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Local-Test#2026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login')) }
 const alertText = async () => (await p.getByRole('alert').allInnerTexts()).join(' | ')
 const tok = () => p.evaluate(() => localStorage.getItem('token'))
 const apiCall = async (method, path, body) => p.evaluate(async ([m, u, bd, t]) => { const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: bd ? JSON.stringify(bd) : undefined }); return { status: r.status, text: (await r.text()).slice(0, 300) } }, [method, API + path, body, await tok()])

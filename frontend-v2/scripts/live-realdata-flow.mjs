@@ -10,7 +10,7 @@ p.on('response', async (r) => { const u = new URL(r.url()); if (u.pathname.start
 p.on('pageerror', (e) => bad.push('PAGEERROR ' + e.message.slice(0, 150)))
 const results = []
 const step = async (name, fn) => { try { await fn(); console.log('OK   ' + name); results.push(true) } catch (e) { console.log('FAIL ' + name + '\n     ' + e.message.split('\n')[0].slice(0, 220) + '\n     alerts: ' + (await p.getByRole('alert').allInnerTexts()).join(' | ').slice(0, 300)); results.push(false) } }
-await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Admin@3026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
+await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Local-Test#2026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login'))
 const tok = await p.evaluate(() => localStorage.getItem('token'))
 const get = (path) => p.evaluate(async ([u, t]) => (await fetch(u, { headers: { Authorization: 'Bearer ' + t } })).json(), [API + path, tok])
 

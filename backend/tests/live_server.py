@@ -1,7 +1,7 @@
 """Run the real backend (and the built /app frontend) on a THROWAWAY embedded PostgreSQL.
 
 Never touches Neon/production: it starts its own database in a temp dir and deletes it on exit.
-Seeds one admin (username "admin", password "Admin@3026"; PIN 4821 for the legacy path) so you can sign in at http://localhost:8765/app/.
+Seeds one admin (username "admin", password "Local-Test#2026"; PIN 4821 for the legacy path) so you can sign in at http://localhost:8765/app/.
 
     pip install pgserver
     cd frontend-v2 && npm run build      # so /app is served
@@ -71,7 +71,7 @@ if not EXTERNAL:
 import auth  # noqa: E402
 import password_policy  # noqa: E402
 
-ADMIN_PASSWORD = os.environ.get("LIVE_ADMIN_PASSWORD", "Admin@3026")
+ADMIN_PASSWORD = os.environ.get("LIVE_ADMIN_PASSWORD", "Local-Test#2026")
 
 c0 = psycopg2.connect(uri)
 c0.autocommit = True

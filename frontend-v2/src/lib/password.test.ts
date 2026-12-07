@@ -3,7 +3,7 @@ import { passwordChecks, passwordOk, passwordScore } from './password'
 test('the rules match the server', () => {
   expect(passwordOk('Forge@3026', 'jdoe')).toBe(true)
   expect(passwordOk('Forge@3026jdoe', 'jdoe')).toBe(false) // contains the username
-  expect(passwordOk('Admin@3026', 'x')).toBe(false) // only a common word plus digits
+  expect(passwordOk('Admin@2026', 'x')).toBe(false) // only a common word plus digits
   expect(passwordChecks('short1!', '').length).toBe(false)
   expect(passwordChecks('nouppercase1!', '').upper).toBe(false)
   expect(passwordChecks('NOLOWER1!', '').lower).toBe(false)

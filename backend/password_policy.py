@@ -97,3 +97,31 @@ def find_user_by_username(db, q, username: str):
         return None
     return q(db, "SELECT * FROM users WHERE LOWER(username)=%s AND actif=TRUE LIMIT 1",
              (username.lower(),), fetch_one=True)
+
+
+def seed_admin(db, q, exe, logger=None) -> str:
+    """Create the "admin" account from the ADMIN_INITIAL_PASSWORD secret (set in the hosting dashboard).
+
+    - no "admin" user yet: it is created (role ADMIN);
+    - an "admin" user that never had a password set: it gets this one, the ADMIN role, and is reactivated;
+    - an "admin" whose password was already set in the app: left alone (the secret can stay in place).
+    The account must choose its own password at first sign-in, so the initial one only opens the door once.
+    Returns what happened: "created", "updated", "kept" or "no-secret".
+    """
+    pw = os.environ.get("ADMIN_INITIAL_PASSWORD", "")
+    if not pw:
+        return "no-secret"
+    row = q(db, "SELECT id, password_changed_at FROM users WHERE LOWER(username)='admin' ORDER BY id LIMIT 1", fetch_one=True)
+    if row is None:
+        exe(db, """INSERT INTO users (username, nom, prenom, role, password_hash, password_changed_at, must_change_password, actif)
+                   VALUES ('admin', 'SOFEM', 'Administrateur', 'ADMIN', %s, now(), TRUE, TRUE)""", (hash_password(pw),))
+        outcome = "created"
+    elif row.get("password_changed_at") is None:
+        exe(db, """UPDATE users SET password_hash=%s, password_changed_at=now(), must_change_password=TRUE,
+                   role='ADMIN', actif=TRUE WHERE id=%s""", (hash_password(pw), row["id"]))
+        outcome = "updated"
+    else:
+        outcome = "kept"
+    if logger and outcome != "kept":
+        logger.info("admin account %s from ADMIN_INITIAL_PASSWORD (must change it at first sign-in)", outcome)
+    return outcome

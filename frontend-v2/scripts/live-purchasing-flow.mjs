@@ -1,6 +1,6 @@
 // Live end-to-end check against the real backend (see backend/tests/live_server.py).
 // Run order for a fresh DB: live-smoke, live-sales-flow, then live-purchasing-flow (it reuses the customer created by the sales flow).
-// Usage: node scripts/live-purchasing-flow.mjs.mjs   (backend on http://localhost:8765, user admin / password Admin@3026, or LIVE_USER / LIVE_PASSWORD)
+// Usage: node scripts/live-purchasing-flow.mjs.mjs   (backend on http://localhost:8765, user admin / password Local-Test#2026, or LIVE_USER / LIVE_PASSWORD)
 import { chromium } from '@playwright/test'
 const BASE = 'http://localhost:8765/app'
 const b = await chromium.launch(process.env.PW_EXECUTABLE ? { executablePath: process.env.PW_EXECUTABLE } : { channel: 'chrome' })
@@ -11,7 +11,7 @@ p.on('response', async (r) => { if (r.url().includes('/api/') && r.status() >= 4
 p.on('pageerror', (e) => bad.push('PAGEERROR ' + e.message.slice(0, 150)))
 const results = []
 const step = async (name, fn) => { try { await fn(); console.log('OK   ' + name); results.push([name, true]); return true } catch (e) { console.log('FAIL ' + name + '\n     ' + e.message.split('\n')[0].slice(0, 220) + '\n     alerts: ' + (await p.getByRole('alert').allInnerTexts()).join(' | ').slice(0, 250)); results.push([name, false]); return false } }
-const login = async () => { await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Admin@3026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login')) }
+const login = async () => { await p.goto(BASE + '/login'); await p.getByLabel('Nom d’utilisateur').fill(process.env.LIVE_USER ?? 'admin'); await p.getByLabel('Mot de passe', { exact: true }).fill(process.env.LIVE_PASSWORD ?? 'Local-Test#2026'); await p.getByRole('button', { name: 'Se connecter' }).click(); await p.waitForURL((u) => !u.pathname.endsWith('/login')) }
 await login()
 
 // ---------- Achats chain ----------
