@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { capFirst } from '../../../lib/format'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { useT } from '../../../i18n'
@@ -31,7 +31,8 @@ export function CalendarPage({ now }: { now?: Date }) {
   const { t, i18n } = useT()
   const role = (useAuth().session?.role ?? '').toUpperCase()
   const locale = localeOf(i18n.language)
-  const today = useMemo(() => now ?? new Date(), [now])
+  const [openedAt] = useState(() => new Date())
+  const today = now ?? openedAt
   const todayIso = isoDate(today)
 
   const [cursor, setCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }))

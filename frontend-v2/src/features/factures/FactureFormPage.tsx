@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Eye } from 'lucide-react'
@@ -13,6 +13,7 @@ import { money, fmtDate } from '../../lib/format'
 import { useClients, useSettingsFlat } from '../../lib/queries'
 import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate } from './facturesApi'
 import { DateInput } from '../../components/DateInput'
+import { useOnChange } from '../../lib/useOnChange'
 
 export function FactureFormPage() {
   const { t, i18n } = useT()
@@ -40,7 +41,7 @@ export function FactureFormPage() {
   const [unpricedOk, setUnpricedOk] = useState(false)
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
-  useEffect(() => { setSelected(bls.map((b) => b.id)) }, [clientId, mine.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useOnChange([clientId, mine.data], () => setSelected(bls.map((b) => b.id)))
   const est = useEstimate(selected)
 
   const delay = useMemo(() => {

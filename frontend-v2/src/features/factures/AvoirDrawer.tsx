@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useT } from '../../i18n'
 import { Drawer } from '../../components/Drawer'
 import { Field, inputCls } from '../../components/Field'
@@ -9,6 +9,7 @@ import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useAvoirPrep, useCreateAvoir, type PrepLigne } from './facturesApi'
 import { DateInput } from '../../components/DateInput'
+import { useOnChange } from '../../lib/useOnChange'
 
 const FORM_ID = 'avoir-form'
 type St = { qty?: number; price?: number; priceTouched: boolean; action: string }
@@ -29,7 +30,7 @@ export function AvoirDrawer({ factureId, open, onOpenChange, onCreated }: { fact
   const lignes = useMemo(() => prep.data?.lignes ?? [], [prep.data])
   const nothing = !!prep.data && Number(prep.data.ttc_max) <= 0.0005
 
-  useEffect(() => { setSt(lignes.map((l) => ({ qty: 0, price: Number(l.prix_unitaire_ht), priceTouched: false, action: 'AUCUN' }))) }, [prep.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useOnChange([prep.data], () => setSt(lignes.map((l) => ({ qty: 0, price: Number(l.prix_unitaire_ht), priceTouched: false, action: 'AUCUN' }))))
   const rows: Row[] = useMemo(() => lignes.map((l, i) => ({ ...l, ...(st[i] ?? { priceTouched: false, action: 'AUCUN' }) })), [lignes, st])
   const patch = (i: number, p: Partial<St>) => setSt((s) => s.map((x, j) => (j === i ? { ...x, ...p } : x)))
   const stockOptions = ['AUCUN', 'REMETTRE', 'PERTE'].map((v) => ({ value: v, label: t(`credit.stock.${v}`) }))

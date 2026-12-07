@@ -4,7 +4,8 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, dayOf, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, dayOf, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Late = { id: number; numero: string; date_echeance: string; statut: string; priorite: string; produit_nom: string; client_nom?: string | null; jours_retard: number }
 type Price = { nom: string; code?: string | null; nb_ofs: number; prix_min?: number | null; prix_moyen?: number | null; prix_max?: number | null; dernier_prix?: number | null }

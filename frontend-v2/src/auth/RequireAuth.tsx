@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { canOpen } from '../app/nav'
-import { isOfficeRole, useAuth } from './AuthProvider'
+import { isOfficeRole } from './roles'
+import { useAuth } from './authContext'
 
 /**
  * Gate for the whole app: anonymous → the welcome page (app root) or /login (any other page); shop-floor operators → the operator page (office roles may open it too);

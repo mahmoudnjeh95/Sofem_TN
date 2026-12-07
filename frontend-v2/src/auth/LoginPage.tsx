@@ -7,7 +7,7 @@ import { inputCls } from '../components/Field'
 import { IndustrialBackdrop, Gear } from '../components/brand/Gear'
 import { passwordOk } from '../lib/password'
 import { LangSwitch, PasswordInput, PasswordRules } from './PasswordFields'
-import { useAuth } from './AuthProvider'
+import { useAuth } from './authContext'
 
 type Step = 'credentials' | 'mfa' | 'setup'
 

@@ -9,7 +9,8 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { money, fmtDate } from '../../../lib/format'
 import { useRemboursements, type Remboursement } from './adjustApi'
 import { NewRemboursementDrawer } from './NewDrawers'
-import { CancelBox, CHIEF, Dl, FINANCE, addBtn, hasRole } from './parts'
+import { CancelBox, Dl, addBtn } from './parts'
+import { CHIEF, FINANCE, hasRole } from './roles'
 
 export function RemboursementsPage() {
   const { t, i18n } = useT()

@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
-import { axisTick, ChartBox, Delta, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Delta, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Month = { mois: string; mois_label: string; montant: number; nb_ofs?: number }
 type Top = { nom: string; nb_ofs: number; qte_totale: number; ca_total: number; marge_moy_pct: number }

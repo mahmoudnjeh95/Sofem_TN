@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { LineGrid, type GridCol } from '../../components/line-grid'
@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { useFournisseurs, useMateriaux } from '../../lib/queries'
 import { useCreateDABulk, useMRP, type MRPRow } from './achatsApi'
+import { useOnChange } from '../../lib/useOnChange'
 
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 
@@ -13,7 +14,8 @@ export function MRPPage() {
   const { t } = useT()
   const [showAll, setShowAll] = useState(false)
   const { data, isLoading, error, refetch } = useMRP(showAll)
-  const { data: materiaux = [] } = useMateriaux()
+  const matQ = useMateriaux()
+  const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
   const fournQ = useFournisseurs()
   const fournisseurs = (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF')
   const create = useCreateDABulk()
@@ -25,7 +27,7 @@ export function MRPPage() {
   const [err, setErr] = useState('')
 
   // Start from the plan: every suggestion ticked, suggested quantity, and the supplier already linked to the item.
-  useEffect(() => {
+  useOnChange([data, materiaux, fournQ.data], () => {
     if (!data) return
     setIncluded((s) => { const n = { ...s }; for (const r of data.rows) if (!(r.id in n)) n[r.id] = r.action === 'PURCHASE'; return n })
     setQty((s) => { const n = { ...s }; for (const r of data.rows) if (!(r.id in n)) n[r.id] = r.suggested_qty; return n })
@@ -34,7 +36,7 @@ export function MRPPage() {
       for (const r of data.rows) if (!(r.id in n)) { const m = materiaux.find((x) => x.id === r.id); n[r.id] = (m?.fournisseur && fournisseurs.find((f) => f.nom === m.fournisseur)?.id) || null }
       return n
     })
-  }, [data, materiaux, fournQ.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  })
 
   const rows = data?.rows ?? []
   const picked = rows.filter((r) => included[r.id] && (qty[r.id] ?? 0) > 0)

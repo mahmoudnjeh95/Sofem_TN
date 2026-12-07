@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Field, inputCls } from '../../../components/Field'
 import { PageHeader } from '../../../components/PageHeader'
@@ -40,13 +40,14 @@ export function ClosingPage() {
   const list = useQuery({ queryKey: ['cloture'], queryFn: () => api<List>('/api/cloture') })
   const prev = useQuery({ queryKey: ['cloture', period], queryFn: () => api<Preview>(`/api/cloture/${period}`), enabled: /^\d{4}-\d{2}$/.test(period) })
 
+  const [now] = useState(() => new Date())   // read once: the period list is built from the month the page opened in
   const options = useMemo(() => {
-    const set = new Set<string>(); const now = new Date()
+    const set = new Set<string>()
     for (let i = 0; i < 24; i++) set.add(periodOf(new Date(now.getFullYear(), now.getMonth() - i, 1)))
     for (const c of list.data?.clotures ?? []) set.add(c.periode)
     set.add(period)
     return [...set].sort().reverse().map((p) => ({ value: p, label: monthLabel(p, lang) }))
-  }, [list.data, period, lang])
+  }, [list.data, period, lang, now])
 
   const closures = list.data?.clotures ?? []
   const statusLabel = (v: string | number) => t(`status.clo.${v}`, { defaultValue: String(v) })

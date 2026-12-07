@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../../i18n'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Drawer } from '../../../components/Drawer'
 import { PageHeader } from '../../../components/PageHeader'

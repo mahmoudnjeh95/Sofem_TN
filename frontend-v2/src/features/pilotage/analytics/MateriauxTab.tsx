@@ -4,7 +4,8 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Mat = { id: number; code: string; nom: string; unite: string; stock_actuel: number; stock_minimum: number; prix_unitaire: number; prix_wac: number; stock_value: number }
 type Mv = { date: string; created_at: string; type: string; quantite: number; prix_unitaire: number; wac: number; stock: number; stock_value: number; document_type?: string | null; reference?: string | null; motif?: string | null }

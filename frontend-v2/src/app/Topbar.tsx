@@ -1,6 +1,6 @@
 import { KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useT, setLang } from '../i18n'
-import { useTheme } from '../lib/theme'
+import { useTheme } from '../lib/themeContext'
 
 export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav, onChangePassword }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void }) {
   const { t, i18n } = useT()

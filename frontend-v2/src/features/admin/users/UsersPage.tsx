@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Plus, Wand2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Drawer } from '../../../components/Drawer'
 import { Field, inputCls } from '../../../components/Field'
@@ -12,7 +12,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api, ApiError } from '../../../lib/api'
 import { fmtDate } from '../../../lib/format'
-import { passwordOk } from '../../../lib/password'
+import { generatePassword, passwordOk } from '../../../lib/password'
 import { PasswordInput, PasswordRules } from '../../../auth/PasswordFields'
 
 type User = { id: number; nom: string; prenom: string; role: string; actif: boolean; username?: string | null; operateur_id?: number | null; mfa_enabled?: boolean; last_login?: string | null; has_password?: boolean; must_change_password?: boolean }
@@ -28,12 +28,6 @@ const EMPTY: F = { prenom: '', nom: '', role: 'OPERATOR', username: '', email: '
 const fromUser = (u: User): F => ({ ...EMPTY, prenom: u.prenom ?? '', nom: u.nom ?? '', role: u.role, username: u.username ?? '', operateur: u.operateur_id ? String(u.operateur_id) : '' })
 /** Username the server will generate when the field is left empty (first letter of the first name + last name). */
 const guessUsername = (f: F) => f.username.trim() || (f.prenom.trim() && f.nom.trim() ? `${f.prenom.trim()[0].toLowerCase()}.${f.nom.trim().toLowerCase()}`.replace(/\s/g, '') : '')
-/** Strong random temporary password (crypto RNG): 3 groups + digits + symbol. */
-export function generatePassword(): string {
-  const pick = (set: string, n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('')
-  const up = 'ABCDEFGHJKLMNPQRSTUVWXYZ', low = 'abcdefghijkmnpqrstuvwxyz', dig = '23456789', sym = '@#!?%+='
-  return `${pick(up, 1)}${pick(low, 4)}-${pick(up, 1)}${pick(low, 3)}${pick(sym, 1)}${pick(dig, 4)}`
-}
 const pwState = (u: User) => (!u.has_password ? 'none' : u.must_change_password ? 'temp' : 'set')
 const statusOf = (u: User) => (u.actif ? 'ACTIF' : 'INACTIF')
 const fmtStamp = (s?: string | null) => (s ? fmtDate(s, true) : null)

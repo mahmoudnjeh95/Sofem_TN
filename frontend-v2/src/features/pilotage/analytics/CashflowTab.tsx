@@ -3,7 +3,8 @@ import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'rec
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, PeriodSelect, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, PeriodSelect, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Flux = { date: string; type: 'ENTREE' | 'SORTIE'; numero: string; tiers: string; montant: number; statut: string; mois: string }
 type Cash = { summary: { total_sorties: number; total_entrees: number; solde_net: number; en_attente: number }; flux: Flux[] }

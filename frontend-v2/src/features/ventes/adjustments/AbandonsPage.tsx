@@ -9,7 +9,8 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { money } from '../../../lib/format'
 import { useAbandons, type Abandon } from './adjustApi'
 import { NewAbandonDrawer } from './NewDrawers'
-import { CancelBox, CHIEF, Dl, addBtn, hasRole } from './parts'
+import { CancelBox, Dl, addBtn } from './parts'
+import { CHIEF, hasRole } from './roles'
 
 export function AbandonsPage() {
   const { t, i18n } = useT()

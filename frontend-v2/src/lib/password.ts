@@ -33,3 +33,10 @@ export function passwordScore(pw: string, username = ''): number {
   if (!passwordOk(pw, username)) s = Math.min(s, 1)
   return Math.min(4, s)
 }
+
+/** Strong random temporary password (crypto RNG): 3 groups + digits + symbol. */
+export function generatePassword(): string {
+  const pick = (set: string, n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('')
+  const up = 'ABCDEFGHJKLMNPQRSTUVWXYZ', low = 'abcdefghijkmnpqrstuvwxyz', dig = '23456789', sym = '@#!?%+='
+  return `${pick(up, 1)}${pick(low, 4)}-${pick(up, 1)}${pick(low, 3)}${pick(sym, 1)}${pick(dig, 4)}`
+}

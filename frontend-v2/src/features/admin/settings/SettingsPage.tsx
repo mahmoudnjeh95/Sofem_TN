@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
-import { useAuth } from '../../../auth/AuthProvider'
+import { useAuth } from '../../../auth/authContext'
 import { Field, inputCls } from '../../../components/Field'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'

@@ -1,17 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useT } from '../../../i18n'
 import { Field, inputCls } from '../../../components/Field'
-import { getSession } from '../../../lib/api'
 import { motifOk } from './adjustLogic'
 import { useCancel } from './adjustApi'
 
 export const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 export const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 export const addBtn = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
-
-export const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE']
-export const CHIEF = ['ADMIN', 'MANAGER']
-export const hasRole = (roles: string[]) => roles.includes(getSession()?.role ?? '')
 
 export const Alert = ({ children }: { children: ReactNode }) => <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{children}</p>
 

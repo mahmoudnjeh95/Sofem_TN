@@ -12,13 +12,9 @@ export function PdfViewerHost() {
   const [url, setUrl] = useState<string | null>(null)
   const frame = useRef<HTMLIFrameElement>(null)
 
-  useEffect(() => subscribePdf((d) => setDoc(d)), [])
-  useEffect(() => {
-    if (!doc) return
-    const u = URL.createObjectURL(doc.blob)
-    setUrl(u)
-    return () => URL.revokeObjectURL(u)
-  }, [doc])
+  // The object URL is made when a document arrives and released when it is replaced or closed.
+  useEffect(() => subscribePdf((d) => { setDoc(d); setUrl(URL.createObjectURL(d.blob)) }), [])
+  useEffect(() => (url ? () => URL.revokeObjectURL(url) : undefined), [url])
 
   const close = () => { setDoc(null); setUrl(null) }
   const print = () => {

@@ -12,7 +12,8 @@ import { money, fmtDate } from '../../../lib/format'
 import { amountOk, r3 } from './adjustLogic'
 import { useRetenues, useUpdateRetenue, type CertBody, type Retenue } from './adjustApi'
 import { NewRetenueDrawer } from './NewDrawers'
-import { Alert, CancelBox, Dl, FINANCE, addBtn, hasRole, primary } from './parts'
+import { Alert, CancelBox, Dl, addBtn, primary } from './parts'
+import { FINANCE, hasRole } from './roles'
 import { DateInput } from '../../../components/DateInput'
 
 export function RetenuesPage() {

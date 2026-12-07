@@ -4,7 +4,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FAFormPage } from './FAFormPage'
-import { isoToDisplay } from '../../components/DateInput'
+import { isoToDisplay } from '../../components/dateText'
 
 const A_FACTURER = {
   brs: [

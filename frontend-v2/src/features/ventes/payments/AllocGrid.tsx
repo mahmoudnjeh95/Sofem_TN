@@ -2,9 +2,8 @@ import { useT } from '../../../i18n'
 import { LineGrid, type GridCol } from '../../../components/line-grid'
 import { parseNumber } from '../../../components/line-grid/gridLogic'
 import { money, fmtDate } from '../../../lib/format'
-import { r3, type OpenInvoice } from './paymentsApi'
-
-export type Amounts = Record<number, number | undefined>
+import { type OpenInvoice } from './paymentsApi'
+import type { Amounts } from './alloc'
 
 /** Allocation of a payment over a client's open invoices (fixed rows, one editable amount per invoice). */
 export function AllocGrid({ invoices, amounts, onChange }: { invoices: OpenInvoice[]; amounts: Amounts; onChange: (a: Amounts) => void }) {
@@ -24,7 +23,3 @@ export function AllocGrid({ invoices, amounts, onChange }: { invoices: OpenInvoi
       }} />
   )
 }
-
-export const allocBody = (invoices: OpenInvoice[], amounts: Amounts) =>
-  invoices.filter((f) => (amounts[f.id] ?? 0) > 0).map((f) => ({ facture_id: f.id, montant_affecte: r3(amounts[f.id] as number) }))
-export const allocTotal = (amounts: Amounts) => r3(Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0))

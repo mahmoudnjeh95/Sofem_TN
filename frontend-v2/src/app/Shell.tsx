@@ -8,6 +8,7 @@ import { itemForPath } from './nav'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
 import { ChangePasswordDrawer } from '../auth/ChangePasswordDrawer'
+import { useOnChange } from '../lib/useOnChange'
 
 export function Shell({ role, userName, username, onLogout }: { role: string; userName?: string; username?: string; onLogout?: () => void }) {
   const { t } = useT()
@@ -15,7 +16,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
   const [mobileNav, setMobileNav] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
   const { pathname } = useLocation()
-  useEffect(() => { setMobileNav(false) }, [pathname])
+  useOnChange([pathname], () => setMobileNav(false))
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

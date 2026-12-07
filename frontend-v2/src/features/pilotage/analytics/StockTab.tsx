@@ -5,7 +5,8 @@ import { DataTable, type Col } from '../../../components/data-table'
 import { Field, inputCls } from '../../../components/Field'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { axisTick, ChartBox, gridStroke, Kpi, KpiGrid, legendStyle, Load, num, Section, tipStyle, useAna, useFmt } from './ui'
+import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
 
 type Inv = {
   scope_label: string

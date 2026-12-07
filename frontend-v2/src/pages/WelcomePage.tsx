@@ -5,7 +5,7 @@ import {
   ShoppingCart, Truck, Wallet, Wrench, Factory,
 } from 'lucide-react'
 import { useT } from '../i18n'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '../auth/authContext'
 import { LangSwitch } from '../auth/PasswordFields'
 import { Gear, IndustrialBackdrop } from '../components/brand/Gear'
 import { prefersReducedMotion, useReveal } from '../lib/motion'
