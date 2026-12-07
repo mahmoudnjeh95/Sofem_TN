@@ -19,6 +19,7 @@ for the legacy shop-floor kiosk during a transition.
 from __future__ import annotations
 
 import os
+import secrets
 import re
 
 from fastapi import HTTPException
@@ -99,7 +100,29 @@ def find_user_by_username(db, q, username: str):
              (username.lower(),), fetch_one=True)
 
 
+_pin_required: dict = {}
+
+
+def placeholder_pin_hash(db, q):
+    """pin_hash for an account without a PIN: NULL, unless this database declares the column NOT NULL
+    (older production tables do); then an unusable random hash that no PIN can ever match."""
+    if "v" not in _pin_required:
+        row = q(db, """SELECT is_nullable FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name='users' AND column_name='pin_hash'""",
+                fetch_one=True)
+        _pin_required["v"] = bool(row) and row.get("is_nullable") == "NO"
+    return hash_password(secrets.token_urlsafe(32)) if _pin_required["v"] else None
+
+
+LAST_SEED: dict = {"outcome": None}   # shown by /api/health so a deploy can be checked without the logs
+
+
 def seed_admin(db, q, exe, logger=None) -> str:
+    LAST_SEED["outcome"] = _seed_admin(db, q, exe, logger)
+    return LAST_SEED["outcome"]
+
+
+def _seed_admin(db, q, exe, logger=None) -> str:
     """Create or repair the "admin" account from the ADMIN_INITIAL_PASSWORD secret (set in the hosting dashboard).
 
     - no "admin" user yet: it is created (role ADMIN);
@@ -124,8 +147,9 @@ def seed_admin(db, q, exe, logger=None) -> str:
         log("warning", "%d users are named 'admin' (ids %s): seeding the one sign-in uses (id %s)",
             len(rows), ", ".join(str(r["id"]) for r in rows), rows[0]["id"])
     if not rows:
-        exe(db, """INSERT INTO users (username, nom, prenom, role, password_hash, password_changed_at, must_change_password, actif)
-                   VALUES ('admin', 'SOFEM', 'Administrateur', 'ADMIN', %s, now(), TRUE, TRUE)""", (hash_password(pw),))
+        exe(db, """INSERT INTO users (username, nom, prenom, role, password_hash, pin_hash, password_changed_at, must_change_password, actif)
+                   VALUES ('admin', 'SOFEM', 'Administrateur', 'ADMIN', %s, %s, now(), TRUE, TRUE)""",
+            (hash_password(pw), placeholder_pin_hash(db, q)))
         log("info", "admin account created from ADMIN_INITIAL_PASSWORD (must change it at first sign-in)")
         return "created"
     row = rows[0]

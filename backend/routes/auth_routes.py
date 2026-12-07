@@ -456,13 +456,13 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
     from pin_policy import new_pin_columns, validate_role
     if not (data.nom or "").strip() or not (data.prenom or "").strip():
         raise HTTPException(400, "Nom et prénom sont obligatoires")
-    from password_policy import validate_password, hash_password
+    from password_policy import validate_password, hash_password, placeholder_pin_hash
     role = validate_role(data.role)
     username = (data.username or "").strip() or f"{data.prenom.strip()[0].lower()}.{data.nom.strip().lower()}".replace(" ", "")
     if not data.password and not data.pin:
         raise HTTPException(400, "Le mot de passe est obligatoire")
     pw_hash = hash_password(validate_password(data.password, username)) if data.password else None
-    pin_hash, pin_lk = new_pin_columns(db, q, data.pin) if data.pin else (None, None)
+    pin_hash, pin_lk = new_pin_columns(db, q, data.pin) if data.pin else (placeholder_pin_hash(db, q), None)
     if q(db, "SELECT 1 FROM users WHERE LOWER(username)=%s", (username.lower(),), fetch_one=True):
         raise HTTPException(409, f"Le nom d'utilisateur « {username} » existe déjà")
     ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
