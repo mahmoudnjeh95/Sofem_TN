@@ -239,3 +239,15 @@ def test_deactivated_or_demoted_account_is_checked_live(monkeypatch):
     assert auth.decode_token(tok)["role"] == "OPERATOR"
     monkeypatch.setattr(auth, "_load_account", lambda uid: None)   # DB unavailable: token trusted
     assert auth.decode_token(tok)["role"] == "ADMIN"
+
+
+def test_recurring_charge_frequency():
+    from routes.charges import est_due, prochaine_periode
+    q = {"periodicite": 3, "mois_debut": "2026-02", "mois_fin": None, "actif": True}
+    due = [m for m in ("2026-01", "2026-02", "2026-03", "2026-05", "2026-11", "2027-02") if est_due(q, m)]
+    assert due == ["2026-02", "2026-05", "2026-11", "2027-02"]
+    assert prochaine_periode(q, "2026-12") == "2027-02"
+    an = {"periodicite": 12, "mois_debut": "2026-03", "mois_fin": "2027-12", "actif": True}
+    assert est_due(an, "2027-03") and not est_due(an, "2028-03") and not est_due(an, "2027-04")
+    assert est_due({"periodicite": 1}, "2026-12")          # old rows: monthly, no start
+    assert prochaine_periode({**an, "actif": False}, "2026-12") is None
