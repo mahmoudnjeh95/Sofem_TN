@@ -8,7 +8,8 @@ SOFEM — Charges (general expenses of the workshop)
 
 An expense can be charged to a production order (OF: sub-contracting, transport of
 that job) or to a machine (maintenance). Its VAT is deductible when its category
-says so. Recurring charges (rent, internet, leasing…) are generated once per month.
+says so. Recurring charges (rent, insurance, internet, leasing…) are generated for a month when
+their frequency (monthly, quarterly, half-yearly, yearly…) makes them due that month.
 """
 import base64
 import logging
@@ -323,6 +324,55 @@ def annuler(cid: int, data: Motif, request: Request, user=Depends(get_current_us
 
 
 # ── Recurring charges ───────────────────────────────────────────────
+# A recurring charge falls due every `periodicite` months (1 = monthly, 3 = quarterly,
+# 6 = half-yearly, 12 = yearly…) from `mois_debut`, until `mois_fin` when set.
+
+PERIODICITES = {1, 2, 3, 4, 6, 12}
+
+
+def _ym(s: Optional[str], champ: str):
+    if s is None or s == "":
+        return None
+    try:
+        y, m = (int(x) for x in str(s).strip().split("-"))
+        if not 1 <= m <= 12 or y < 2000:
+            raise ValueError
+        return y, m
+    except Exception:
+        raise HTTPException(400, f"{champ} au format AAAA-MM")
+
+
+def _idx(ym):
+    return ym[0] * 12 + ym[1] - 1
+
+
+def _fmt(i):
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
+
+
+def est_due(r, mois: str) -> bool:
+    """Is recurring charge `r` due for month `mois` (YYYY-MM)?"""
+    cur = _idx(_ym(mois, "Mois"))
+    per = int(r.get("periodicite") or 1)
+    deb = _ym((r.get("mois_debut") or "").strip() or None, "Début")
+    fin = _ym((r.get("mois_fin") or "").strip() or None, "Fin")
+    if fin and cur > _idx(fin):
+        return False
+    if not deb:
+        return per == 1 or cur % per == 0
+    return cur >= _idx(deb) and (cur - _idx(deb)) % per == 0
+
+
+def prochaine_periode(r, depuis: str) -> Optional[str]:
+    """First month >= `depuis` when `r` is due, or None (ended / inactive)."""
+    if not r.get("actif"):
+        return None
+    start = _idx(_ym(depuis, "Mois"))
+    for i in range(start, start + 13):
+        if est_due(r, _fmt(i)):
+            return _fmt(i)
+    return None
+
 
 class RecurrenteIn(BaseModel):
     libelle: str
@@ -331,33 +381,89 @@ class RecurrenteIn(BaseModel):
     fournisseur_nom: Optional[str] = None
     montant_ht: float
     taux_tva: float = 0
+    timbre: float = 0
     jour_echeance: int = 5
+    periodicite: int = 1
+    mois_debut: Optional[str] = None
+    mois_fin: Optional[str] = None
     actif: bool = True
 
 
 @router.get("/recurrentes/liste", dependencies=[Depends(require_roles_decorator(PAY_ROLES))])
 def list_recurrentes(db=Depends(get_db)):
-    return serialize(_rows(q(db, """SELECT r.*, k.nom AS categorie_nom FROM charges_recurrentes r
+    rows = serialize(_rows(q(db, """SELECT r.*, k.nom AS categorie_nom,
+                                           (SELECT MAX(c.periode) FROM charges c WHERE c.recurrente_id = r.id
+                                              AND c.statut <> 'ANNULEE') AS derniere_periode
+                                    FROM charges_recurrentes r
                                     JOIN categories_charges k ON k.id = r.categorie_id ORDER BY r.actif DESC, r.libelle""")))
+    today = date.today().strftime("%Y-%m")
+    for r in rows:
+        r["periodicite"] = int(r.get("periodicite") or 1)
+        r["mois_debut"] = (r.get("mois_debut") or "").strip() or None
+        r["mois_fin"] = (r.get("mois_fin") or "").strip() or None
+        r["prochaine_periode"] = prochaine_periode(r, today)
+        _, _, _, ttc = _amounts(r["montant_ht"], r["taux_tva"], r.get("timbre") or 0)
+        r["montant_ttc"] = float(ttc)
+    return rows
+
+
+def _recurrente_vals(data: RecurrenteIn):
+    if len((data.libelle or "").strip()) < 3:
+        raise HTTPException(400, "Libellé obligatoire")
+    if not 1 <= data.jour_echeance <= 28:
+        raise HTTPException(400, "Jour d'échéance entre 1 et 28")
+    if data.periodicite not in PERIODICITES:
+        raise HTTPException(400, "Périodicité : 1, 2, 3, 4, 6 ou 12 mois")
+    if r3(D(data.montant_ht)) <= 0:
+        raise HTTPException(400, "Montant HT invalide")
+    deb = _ym(data.mois_debut, "Mois de début")
+    fin = _ym(data.mois_fin, "Mois de fin")
+    if deb and fin and _idx(fin) < _idx(deb):
+        raise HTTPException(400, "Le mois de fin précède le mois de début")
+    return (data.libelle.strip(), data.categorie_id, data.fournisseur_id, (data.fournisseur_nom or "").strip() or None,
+            r3(D(data.montant_ht)), D(data.taux_tva), r3(D(data.timbre)), data.jour_echeance, data.periodicite,
+            _fmt(_idx(deb)) if deb else None, _fmt(_idx(fin)) if fin else None, data.actif)
 
 
 @router.post("/recurrentes", status_code=201, dependencies=[Depends(require_roles_decorator(CHIEF))])
-def save_recurrente(data: RecurrenteIn, rid: Optional[int] = None, db=Depends(get_db)):
-    if not 1 <= data.jour_echeance <= 28:
-        raise HTTPException(400, "Jour d'échéance entre 1 et 28")
-    vals = (data.libelle.strip(), data.categorie_id, data.fournisseur_id, data.fournisseur_nom, r3(D(data.montant_ht)),
-            D(data.taux_tva), data.jour_echeance, data.actif)
+def save_recurrente(data: RecurrenteIn, request: Request, rid: Optional[int] = None,
+                    user=Depends(get_current_user), db=Depends(get_db)):
+    vals = _recurrente_vals(data)
     with tx(db) as cur:
+        cur.execute("SELECT id FROM categories_charges WHERE id=%s", (data.categorie_id,))
+        if not cur.fetchone():
+            raise HTTPException(404, "Catégorie introuvable")
         if rid:
             cur.execute("""UPDATE charges_recurrentes SET libelle=%s, categorie_id=%s, fournisseur_id=%s, fournisseur_nom=%s,
-                               montant_ht=%s, taux_tva=%s, jour_echeance=%s, actif=%s WHERE id=%s RETURNING id""", vals + (rid,))
+                               montant_ht=%s, taux_tva=%s, timbre=%s, jour_echeance=%s, periodicite=%s, mois_debut=%s,
+                               mois_fin=%s, actif=%s WHERE id=%s RETURNING id""", vals + (rid,))
         else:
             cur.execute("""INSERT INTO charges_recurrentes (libelle, categorie_id, fournisseur_id, fournisseur_nom, montant_ht,
-                               taux_tva, jour_echeance, actif) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", vals)
+                               taux_tva, timbre, jour_echeance, periodicite, mois_debut, mois_fin, actif)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", vals)
         r = cur.fetchone()
         if not r:
             raise HTTPException(404, "Charge récurrente introuvable")
-        return {"id": r["id"]}
+    _audit(db, user, request, "CHARGE_RECURRENTE_" + ("MODIFIEE" if rid else "CREEE"), None, vals[0],
+           f"{vals[0]} — {vals[4]} HT tous les {data.periodicite} mois")
+    return {"id": r["id"]}
+
+
+@router.put("/recurrentes/{rid}", dependencies=[Depends(require_roles_decorator(CHIEF))])
+def update_recurrente(rid: int, data: RecurrenteIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    return save_recurrente(data, request, rid, user, db)
+
+
+@router.delete("/recurrentes/{rid}", dependencies=[Depends(require_roles_decorator(CHIEF))])
+def delete_recurrente(rid: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Remove the template. Charges already generated stay (their link is set to NULL)."""
+    with tx(db) as cur:
+        cur.execute("DELETE FROM charges_recurrentes WHERE id=%s RETURNING libelle", (rid,))
+        r = cur.fetchone()
+        if not r:
+            raise HTTPException(404, "Charge récurrente introuvable")
+    _audit(db, user, request, "CHARGE_RECURRENTE_SUPPRIMEE", None, r["libelle"], r["libelle"])
+    return {"ok": True}
 
 
 class Generer(BaseModel):
@@ -366,28 +472,28 @@ class Generer(BaseModel):
 
 @router.post("/recurrentes/generer", dependencies=[Depends(require_roles_decorator(PAY_ROLES))])
 def generer_recurrentes(data: Generer, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    """Create the month's expenses from the recurring list (once per month each)."""
-    try:
-        y, m = (int(x) for x in data.mois.split("-"))
-        first = date(y, m, 1)
-    except Exception:
-        raise HTTPException(400, "Mois au format AAAA-MM")
+    """Create the month's expenses from the recurring list: each one due that month, at most once."""
+    ym = _ym(data.mois, "Mois")
+    mois = _fmt(_idx(ym))
+    first = date(ym[0], ym[1], 1)
     _check(db, first, "Les charges du mois")
     created = []
     with tx(db) as cur:
         cur.execute("""SELECT r.* FROM charges_recurrentes r WHERE r.actif AND NOT EXISTS
                        (SELECT 1 FROM charges c WHERE c.recurrente_id = r.id AND c.periode = %s AND c.statut <> 'ANNULEE')""",
-                    (data.mois,))
+                    (mois,))
         for r in cur.fetchall():
-            ht, tva, timbre, ttc = _amounts(r["montant_ht"], r["taux_tva"], 0)
+            if not est_due(r, mois):
+                continue
+            ht, tva, timbre, ttc = _amounts(r["montant_ht"], r["taux_tva"], r.get("timbre") or 0)
             numero = next_numero(cur, "charges", "DEP", first)
             ech = first.replace(day=r["jour_echeance"])
             cur.execute("""INSERT INTO charges (numero, date_charge, categorie_id, fournisseur_id, fournisseur_nom, libelle, montant_ht,
                                taux_tva, montant_tva, timbre, montant_ttc, statut, date_echeance, approuve_par, approuve_le,
                                recurrente_id, periode, created_by)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'APPROUVEE',%s,%s,CURRENT_TIMESTAMP,%s,%s,%s)""",
-                        (numero, ech, r["categorie_id"], r["fournisseur_id"], r["fournisseur_nom"], f"{r['libelle']} — {data.mois}",
-                         ht, r["taux_tva"], tva, timbre, ttc, ech, user.get("id"), r["id"], data.mois, user.get("id")))
+                        (numero, ech, r["categorie_id"], r["fournisseur_id"], r["fournisseur_nom"], f"{r['libelle']} — {mois}",
+                         ht, r["taux_tva"], tva, timbre, ttc, ech, user.get("id"), r["id"], mois, user.get("id")))
             created.append(numero)
-    _audit(db, user, request, "CHARGES_RECURRENTES", None, data.mois, f"{len(created)} charge(s) générée(s)")
+    _audit(db, user, request, "CHARGES_RECURRENTES", None, mois, f"{len(created)} charge(s) générée(s)")
     return {"creees": created}

@@ -67,3 +67,35 @@ export function readBase64(file: File): Promise<string> {
 
 /** TTC from HT, rate and stamp, rounded to millimes (3 decimals) like the backend. */
 export const ttcOf = (ht: number, rate: number, timbre: number) => Math.round((ht * (1 + rate / 100) + timbre) * 1000) / 1000
+
+// ── Recurring charges (rent, insurance, leasing…) ──
+export const PERIODICITES = [1, 2, 3, 4, 6, 12] as const
+export type Recurrente = {
+  id: number; libelle: string; categorie_id: number; categorie_nom: string; fournisseur_nom?: string | null
+  montant_ht: number; taux_tva: number; timbre: number; montant_ttc: number; jour_echeance: number
+  periodicite: number; mois_debut?: string | null; mois_fin?: string | null; actif: boolean
+  prochaine_periode?: string | null; derniere_periode?: string | null
+}
+export const useRecurrentes = (enabled = true) =>
+  useQuery({ queryKey: [...EXP, 'recurrentes'], queryFn: () => api<Recurrente[]>('/api/charges/recurrentes/liste'), enabled })
+
+/** Create (no id) or update a recurring charge; delete with `remove`. */
+export function useSaveRecurrente() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body, remove }: { id?: number; body?: Record<string, unknown>; remove?: boolean }) =>
+      remove ? api(`/api/charges/recurrentes/${id}`, { method: 'DELETE' })
+        : id ? api(`/api/charges/recurrentes/${id}`, { method: 'PUT', body })
+          : api('/api/charges/recurrentes', { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: EXP }),
+  })
+}
+
+/** Generate the month's expenses from the recurring charges due that month. */
+export function useGenererRecurrentes() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (mois: string) => api<{ creees: string[] }>('/api/charges/recurrentes/generer', { method: 'POST', body: { mois } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: EXP }),
+  })
+}

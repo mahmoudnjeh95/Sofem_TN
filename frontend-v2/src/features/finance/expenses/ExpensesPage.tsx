@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Repeat } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { useAuth } from '../../../auth/authContext'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -11,6 +11,7 @@ import { money, fmtDate } from '../../../lib/format'
 import { CHIEF_ROLES, ENTRY_ROLES, MACHINE_ROLES, PAY_ROLES, type Charge, useCharges } from './api'
 import { ExpenseDetail } from './ExpenseDetail'
 import { ExpenseForm } from './ExpenseForm'
+import { RecurringCharges } from './RecurringCharges'
 
 function Kpi({ testId, label, value, hint }: { testId: string; label: string; value: string; hint?: string }) {
   return (
@@ -33,6 +34,7 @@ export function ExpensesPage() {
   const canMachine = MACHINE_ROLES.includes(role)
   const q = useCharges()
   const [creating, setCreating] = useState(false)
+  const [recurring, setRecurring] = useState(false)
   const [curId, setCurId] = useState<number | null>(null)
   const rows = q.data?.charges ?? []
   const current = rows.find((c) => c.id === curId) ?? null
@@ -60,10 +62,19 @@ export function ExpensesPage() {
       <PageHeader
         title={t('exp.title')}
         subtitle={t('exp.subtitle')}
-        actions={canEnter ? (
-          <button type="button" onClick={() => setCreating(true)} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
-            <Plus size={16} aria-hidden />{t('exp.new')}
-          </button>
+        actions={canEnter || canPay ? (
+          <div className="flex flex-wrap gap-2">
+            {canEnter && (
+              <button type="button" onClick={() => setCreating(true)} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
+                <Plus size={16} aria-hidden />{t('exp.new')}
+              </button>
+            )}
+            {canPay && (
+              <button type="button" onClick={() => setRecurring(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-4 py-2 font-semibold hover:border-accent">
+                <Repeat size={16} aria-hidden />{t('exp.rec.button')}
+              </button>
+            )}
+          </div>
         ) : undefined}
       />
       {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : (
@@ -93,6 +104,9 @@ export function ExpensesPage() {
 
       <Drawer open={creating} onOpenChange={setCreating} title={t('exp.form.title')} width="max-w-2xl">
         {creating && <ExpenseForm charges={rows} seuil={d?.seuil_approbation} canPay={canPay} canMachine={canMachine} onDone={() => setCreating(false)} />}
+      </Drawer>
+      <Drawer open={recurring} onOpenChange={setRecurring} title={t('exp.rec.title')} width="max-w-2xl">
+        {recurring && <RecurringCharges charges={rows} canEdit={canChief} />}
       </Drawer>
       <Drawer open={!!current} onOpenChange={(o) => { if (!o) setCurId(null) }} title={current?.numero ?? ''} width="max-w-2xl">
         {current && <ExpenseDetail key={current.id} charge={current} canEnter={canEnter} canPay={canPay} canChief={canChief} />}

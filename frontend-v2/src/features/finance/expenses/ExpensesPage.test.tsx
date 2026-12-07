@@ -199,3 +199,44 @@ test('403 explains the missing access', async () => {
   page('OPERATEUR')
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+
+const RECS = [
+  { id: 1, libelle: 'Loyer atelier', categorie_id: 1, categorie_nom: 'Transport', fournisseur_nom: 'SCI Sud', montant_ht: 1000, taux_tva: 19, timbre: 0, montant_ttc: 1190,
+    jour_echeance: 5, periodicite: 1, mois_debut: '2026-01', mois_fin: null, actif: true, prochaine_periode: isoToday().slice(0, 7) },
+  { id: 2, libelle: 'Assurance multirisque', categorie_id: 1, categorie_nom: 'Transport', montant_ht: 600, taux_tva: 0, timbre: 0, montant_ttc: 600,
+    jour_echeance: 10, periodicite: 3, mois_debut: '2026-02', mois_fin: null, actif: true, prochaine_periode: '2027-02' },
+]
+
+test('fixed charges: list with frequency, change the frequency of one, generate the month', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'GET /api/charges/recurrentes/liste': RECS, 'PUT /api/charges/recurrentes/2': { id: 2 },
+    'POST /api/charges/recurrentes/generer': { creees: ['DEP-2026-0010'] } })
+  page()
+  await screen.findByText('Gasoil camion')
+  await u.click(screen.getByRole('button', { name: 'Charges fixes' }))
+  const card = within(await dlg().findByTestId('rec-2'))
+  expect(card.getByText(/Trimestrielle/)).toBeInTheDocument()
+  expect(card.getByText('Prochaine : 02/2027')).toBeInTheDocument()
+
+  await u.click(dlg().getByRole('button', { name: 'Modifier Assurance multirisque' }))
+  await u.click(dlg().getByLabelText('Périodicité'))
+  await u.click(await screen.findByRole('option', { name: 'Annuelle (12 mois)' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ libelle: 'Assurance multirisque', periodicite: 12, mois_debut: '2026-02', mois_fin: null, montant_ht: 600, jour_echeance: 10 })
+
+  await u.click(await dlg().findByRole('button', { name: 'Générer' }))
+  expect(await dlg().findByText(/DEP-2026-0010/)).toBeInTheDocument()
+  expect(calls.find((c) => c.path === '/api/charges/recurrentes/generer')!.body).toEqual({ mois: isoToday().slice(0, 7) })
+})
+
+test('fixed charges: only managers can add or edit; finance can still generate', async () => {
+  mockApi({ ...base, 'GET /api/charges/recurrentes/liste': RECS })
+  page('FINANCE')
+  await screen.findByText('Gasoil camion')
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Charges fixes' }))
+  await dlg().findByTestId('rec-1')
+  expect(dlg().queryByRole('button', { name: /Modifier/ })).toBeNull()
+  expect(dlg().queryByRole('button', { name: 'Ajouter' })).toBeNull()
+  expect(dlg().getByRole('button', { name: 'Générer' })).toBeInTheDocument()
+})
