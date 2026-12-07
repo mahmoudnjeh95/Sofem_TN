@@ -36,6 +36,9 @@ services:
       # Secret: typed in the Render dashboard, never committed. The admin must change it at first sign-in.
       - key: ADMIN_INITIAL_PASSWORD
         sync: false
+      # Locked out of "admin"? Add ADMIN_RESET_PASSWORD=1 for ONE restart: the admin password is set back to
+      # ADMIN_INITIAL_PASSWORD (MFA off, lockout cleared, new password chosen at sign-in). Then remove it.
+      # The startup log always says what was done to the admin account ("admin account ...").
     # Keep-awake + alerting on the free plan: add a free UptimeRobot (or Better Stack) HTTP
     # monitor on https://sofem-tn.onrender.com/api/health every 5 minutes. The service then
     # never sleeps (750 free hours/month cover one service 24/7), and you get an e-mail when
