@@ -3290,5 +3290,11 @@
   "customers.withholdingRateDefault": "Company rate",
   "customers.vatWithholding": "Public body: also withholds 25 % of the VAT",
   "customers.account": "Ledger account",
-  "customers.accountDefault": "411 + customer code"
+  "customers.accountDefault": "411 + customer code",
+  "suppliers.withholdingNature": "Withholding nature",
+  "suppliers.nature.ACHATS": "Goods and services (1,000 DT threshold)",
+  "suppliers.nature.HONORAIRES": "Fees, commissions, brokerage",
+  "suppliers.nature.LOYERS": "Rent",
+  "suppliers.nature.NON_RESIDENT": "Non-resident provider",
+  "suppliers.withholdingRateDefault": "Rate of the nature"
 }

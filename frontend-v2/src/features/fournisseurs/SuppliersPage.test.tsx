@@ -67,7 +67,7 @@ test('editing prefills, and a cleared payment term is sent as null so the defaul
   await u.click(within(dlg().getByLabelText('Délai de paiement').parentElement!).getByRole('button', { name: 'Effacer' }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Aciers du Sahel', delai_paiement_jours: null, taux_retenue: 1.5, soumis_retenue: true })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Aciers du Sahel', delai_paiement_jours: null, taux_retenue: 1.5, soumis_retenue: true, nature_retenue: null })
 })
 test('deleting asks first; when documents are linked the refusal is shown and a forced delete is offered', async () => {
   const u = userEvent.setup()

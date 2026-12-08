@@ -3290,5 +3290,11 @@
   "customers.withholdingRateDefault": "Taux de la société",
   "customers.vatWithholding": "Organisme public : retient aussi 25 % de la TVA",
   "customers.account": "Compte comptable",
-  "customers.accountDefault": "411 + code client"
+  "customers.accountDefault": "411 + code client",
+  "suppliers.withholdingNature": "Nature de la retenue",
+  "suppliers.nature.ACHATS": "Achats de biens et services (seuil 1 000 DT)",
+  "suppliers.nature.HONORAIRES": "Honoraires, commissions, courtages",
+  "suppliers.nature.LOYERS": "Loyers",
+  "suppliers.nature.NON_RESIDENT": "Prestataire non résident",
+  "suppliers.withholdingRateDefault": "Taux de la nature"
 }

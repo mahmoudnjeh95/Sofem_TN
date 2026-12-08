@@ -774,7 +774,11 @@ def run():
         check("F21 a payment to supplier 2 cannot settle supplier 1's invoice", r.status_code == 400, r.status_code)
         rest = round(TS - 200, 3)
         r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
-            {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5},
+            {"methode": "RETENUE", "fa_id": fa_s},
+            {"methode": "CHEQUE", "montant": rest, "reference": "SOF-000"}]})
+        check("F21b no withholding on purchases under the 1 000 DT threshold (400)", r.status_code == 400 and "seuil" in r.text, r.text[:200])
+        r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
+            {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5, "nature": "HONORAIRES"},
             {"methode": "CHEQUE", "montant": round(rest - round(TS * 0.015, 3), 3), "reference": "SOF-001",
              "date_echeance": (TODAY + timedelta(days=15)).isoformat()}]})
         check("F22 rest paid by cheque + 1.5 % withholding", r.status_code == 201, r.text[:250])
@@ -783,6 +787,7 @@ def run():
               f"{fpaye(fa_s)} / {TS} {db_one('select statut from factures_achat where id=%s', (fa_s,))}")
         r = get("/api/achats/retenues")
         check("F24 withholding certificate listed", r.status_code == 200 and len(js(r) if isinstance(js(r), list) else js(r).get("retenues", js(r).get("items", []))) >= 1, r.text[:150])
+        check("F24b withholdings totalled by nature (fees)", any(n.get("nature") == "HONORAIRES" for n in js(r).get("par_nature", [])), r.text[:200])
         r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "ESPECES", "montant": 50}], "auto": True})
         check("F25 payment with automatic allocation (oldest invoice first)", r.status_code == 201 and fpaye(fa_v) == 50.0,
               f"{r.status_code} {r.text[:150]} {fpaye(fa_v)}")

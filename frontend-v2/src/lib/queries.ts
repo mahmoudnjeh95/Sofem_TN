@@ -37,6 +37,7 @@ export type Fournisseur = {
   id: number; code?: string; nom: string; contact?: string | null; telephone?: string | null; email?: string | null; adresse?: string | null
   ville?: string | null; matricule_fiscal?: string | null; statut?: string; mode_reglement?: string | null; delai_paiement_jours?: number | null
   tva_defaut?: number | null; soumis_retenue?: boolean | null; taux_retenue?: number | null; notes?: string | null
+  nature_retenue?: string | null; compte_comptable?: string | null
 }
 export const useFournisseurs = () => useQuery({ queryKey: ['fournisseurs'], queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
 
