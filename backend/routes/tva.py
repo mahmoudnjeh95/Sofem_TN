@@ -486,7 +486,16 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
     since = date.fromordinal(today.toordinal() - 31)
     items = []
     filed = {r["periode"]: r for r in _all(db, "SELECT periode, statut, date_depot, total_a_payer FROM declarations_mensuelles", {})}
-    # Monthly returns: the last 6 months still unfiled, and the ones falling due in the horizon
+    # Monthly returns: the last 6 months still unfiled, and the ones falling due in the horizon.
+    # Months before the company's first activity in the application are not "late".
+    first = _one(db, """SELECT LEAST(
+                            (SELECT MIN(date_facture) FROM factures WHERE statut NOT IN ('BROUILLON','ANNULEE')
+                                AND COALESCE(source,'OF') <> 'OUVERTURE'),
+                            (SELECT MIN(date_facture) FROM factures_achat WHERE COALESCE(statut,'') NOT IN ('ANNULEE','ANNULE')),
+                            (SELECT MIN(TO_DATE(periode || '-01', 'YYYY-MM-DD')) FROM salaires WHERE statut IN ('VALIDE','PAYE')),
+                            (SELECT MIN(TO_DATE(periode || '-01', 'YYYY-MM-DD')) FROM declarations_mensuelles)) AS d""", {})
+    debut = first.get("d")
+    debut = date.fromisoformat(str(debut)[:10]) if debut else None
     y, m = today.year, today.month
     for _ in range(7):
         y, m = _prev(y, m)
@@ -496,7 +505,8 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
         per = _periode(y, m)
         f = filed.get(per)
         month_over = date(y, m, monthrange(y, m)[1]) < today
-        if (due <= horizon) and (not f and month_over or since <= due):
+        active = debut is not None and date(y, m, monthrange(y, m)[1]) >= debut
+        if due <= horizon and (since <= due or (not f and month_over and active)) and (active or due >= today):
             item = {"date": str(due), "code": "DECLARATION_MENSUELLE", "periode": per,
                     "libelle": f"Déclaration mensuelle {m:02d}/{y} (TVA, retenues, TFP, FOPROLOS, TCL, timbre)",
                     "lien": "/finance/vat"}

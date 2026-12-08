@@ -458,7 +458,7 @@ def _label(pc, P_labels, numero):
 def _labels(db, entries):
     pc = plan(db)
     pl = {r["numero"]: r["libelle"] for r in _all(db, "SELECT numero, libelle FROM compta_parametres")}
-    nums = {l["compte"] for _, l in _lignes(entries)}
+    nums = {l["compte"] for _, l in _lignes(entries)} | set(parametres(db).values())
     return {n: _label(pc, pl, n) for n in nums}
 
 
