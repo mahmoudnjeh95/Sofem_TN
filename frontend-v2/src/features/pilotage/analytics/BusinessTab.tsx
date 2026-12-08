@@ -10,7 +10,7 @@ type Top = { nom: string; nb_ofs: number; qte_totale: number; ca_total: number; 
 type Biz = {
   revenue_mensuel: Month[]; depenses_mensuel: Month[]
   revenue_ytd: number; depenses_ytd: number; marge_ytd: number; marge_pct_ytd: number; cout_ytd: number; nb_ofs_ytd: number
-  revenue_mois: number; nb_factures_ytd?: number; nb_factures_mois?: number; pipeline_value: number; pipeline_marge: number; pipeline_count: number
+  revenue_mois: number; nb_factures_ytd?: number; nb_factures_mois?: number; nb_avoirs_ytd?: number; nb_avoirs_mois?: number; pipeline_value: number; pipeline_marge: number; pipeline_count: number
   top_produits: Top[]; projection_hebdo: number; projection_mensuelle: number; projection_annuelle: number
 }
 type Mom = Partial<{
@@ -22,6 +22,7 @@ type Mom = Partial<{
 
 export function BusinessTab() {
   const { t } = useT()
+  const invoicesSub = (n = 0, a = 0) => a > 0 ? t('ana.biz.invoicesCredits', { n, a }) : t('ana.biz.invoices', { n })
   const f = useFmt()
   const biz = useAna<Biz>('/business')
   const mom = useAna<Mom>('/mom')
@@ -49,12 +50,12 @@ export function BusinessTab() {
         return (
           <div className="space-y-6">
             <KpiGrid>
-              <Kpi id="revenueYtd" label={t('ana.biz.revenueYtd')} value={f.m(d.revenue_ytd)} sub={t('ana.biz.invoices', { n: d.nb_factures_ytd ?? 0 })} />
+              <Kpi id="revenueYtd" label={t('ana.biz.revenueYtd')} value={f.m(d.revenue_ytd)} sub={invoicesSub(d.nb_factures_ytd, d.nb_avoirs_ytd)} />
               <Kpi id="margin" label={t('ana.biz.margin')} value={f.m(d.marge_ytd)} sub={t('ana.biz.ofsDone', { n: d.nb_ofs_ytd })} tone={d.marge_ytd < 0 ? 'danger' : undefined} />
               <Kpi id="marginPct" label={t('ana.biz.marginPct')} value={f.pct(d.marge_pct_ytd)} />
               <Kpi id="cost" label={t('ana.biz.cost')} value={f.m(d.cout_ytd)} />
               <Kpi id="spendYtd" label={t('ana.biz.spendYtd')} value={f.m(d.depenses_ytd)} />
-              <Kpi id="revenueMonth" label={t('ana.biz.revenueMonth')} value={f.m(d.revenue_mois)} sub={t('ana.biz.invoices', { n: d.nb_factures_mois ?? 0 })} />
+              <Kpi id="revenueMonth" label={t('ana.biz.revenueMonth')} value={f.m(d.revenue_mois)} sub={invoicesSub(d.nb_factures_mois, d.nb_avoirs_mois)} />
               <Kpi id="pipeline" label={t('ana.biz.pipeline')} value={f.m(d.pipeline_value)} sub={t('ana.biz.pipelineSub', { n: d.pipeline_count, m: f.m(d.pipeline_marge) })} />
               <Kpi id="projection" label={t('ana.biz.projection')} value={f.m(d.projection_mensuelle)} sub={`${f.m(d.projection_hebdo)} ${t('ana.perWeek')} · ${f.m(d.projection_annuelle)} ${t('ana.perYear')}`} />
             </KpiGrid>
