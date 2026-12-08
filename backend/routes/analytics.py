@@ -499,18 +499,25 @@ def analytics_operateurs(db=Depends(get_db)):
 def analytics_business(db=Depends(get_db)):
     """Business intelligence dashboard — revenue, costs, margins, projections."""
     try:
-        # Revenue by month (completed OFs, grouped by planned delivery date)
+        # Revenue (CA) = issued sales invoices, before tax, by invoice date: the same rule as the
+        # dashboard (routes/dashboard.py). Drafts and cancelled invoices do not count.
         revenue_mensuel = q(db, """
-            SELECT TO_CHAR(DATE_TRUNC('month', o.date_echeance), 'YYYY-MM') AS mois,
-                   TO_CHAR(MIN(o.date_echeance), 'Mon YY') AS mois_label,
-                   ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2) AS montant,
-                   COUNT(*) AS nb_ofs
-            FROM ordres_fabrication o
-            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
-            WHERE o.statut = 'COMPLETED'
-              AND o.date_echeance >= NOW() - INTERVAL '12 months'
+            SELECT TO_CHAR(DATE_TRUNC('month', f.date_facture), 'YYYY-MM') AS mois,
+                   TO_CHAR(MIN(f.date_facture), 'Mon YY') AS mois_label,
+                   ROUND(COALESCE(SUM(f.montant_ht), 0), 3) AS montant,
+                   COUNT(*) AS nb_factures
+            FROM factures f
+            WHERE f.statut NOT IN ('BROUILLON', 'ANNULEE')
+              AND f.date_facture >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
             GROUP BY 1 ORDER BY 1
         """)
+        ca = q(db, """
+            SELECT COALESCE(SUM(montant_ht) FILTER (WHERE DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)), 0) AS ytd,
+                   COUNT(*) FILTER (WHERE DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)) AS nb_ytd,
+                   COALESCE(SUM(montant_ht) FILTER (WHERE DATE_TRUNC('month', date_facture) = DATE_TRUNC('month', CURRENT_DATE)), 0) AS mois,
+                   COUNT(*) FILTER (WHERE DATE_TRUNC('month', date_facture) = DATE_TRUNC('month', CURRENT_DATE)) AS nb_mois
+            FROM factures WHERE statut NOT IN ('BROUILLON', 'ANNULEE')
+        """, fetch_one=True) or {}
 
         # Material costs by month (BR receptions)
         depenses_mensuel = q(db, """
@@ -525,10 +532,10 @@ def analytics_business(db=Depends(get_db)):
             GROUP BY 1 ORDER BY 1
         """)
 
-        # YTD revenue + margin from invoice snapshots
+        # Margin and cost: estimates saved on the work orders completed this year (sale value
+        # minus estimated cost), so they cover manufactured orders only, not every invoice.
         ytd = q(db, """
-            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2)   AS revenue_ytd,
-                   ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS marge_ytd,
+            SELECT ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS marge_ytd,
                    ROUND(COALESCE(AVG(ois.marge_pourcentage), 0), 1)  AS marge_pct_ytd,
                    ROUND(COALESCE(SUM(ois.cost_total_estime), 0), 2)  AS cout_ytd,
                    COUNT(*) AS nb_ofs_ytd
@@ -546,16 +553,6 @@ def analytics_business(db=Depends(get_db)):
             WHERE br.statut IN ('COMPLET','PARTIEL')
               AND EXTRACT(YEAR FROM br.date_reception) = EXTRACT(YEAR FROM NOW())
               AND brl.prix_unitaire_snapshot > 0
-        """, fetch_one=True)
-
-        # Current month revenue
-        mois_courant = q(db, """
-            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2) AS revenue,
-                   COUNT(*) AS nb_ofs
-            FROM ordres_fabrication o
-            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
-            WHERE o.statut = 'COMPLETED'
-              AND DATE_TRUNC('month', o.date_echeance) = DATE_TRUNC('month', NOW())
         """, fetch_one=True)
 
         # Pipeline backlog (OFs in progress/approved)
@@ -585,11 +582,12 @@ def analytics_business(db=Depends(get_db)):
             LIMIT 6
         """)
 
-        # Projections: avg of last 3 completed months
-        recent3 = sorted([r for r in revenue_mensuel if r.get("mois")], key=lambda x: x["mois"])[-3:]
+        # Projections: average invoiced per month over the last 3 complete months (the current month is partial)
+        this_month = date.today().strftime("%Y-%m")
+        recent3 = sorted([r for r in revenue_mensuel if r.get("mois") and r["mois"] < this_month], key=lambda x: x["mois"])[-3:]
         avg_mensuel = sum(float(r.get("montant") or 0) for r in recent3) / max(len(recent3), 1)
 
-        revenue_ytd    = float((ytd or {}).get("revenue_ytd") or 0)
+        revenue_ytd    = float(ca.get("ytd") or 0)
         depenses_ytd   = float((achats_ytd or {}).get("depenses_ytd") or 0)
         marge_ytd      = float((ytd or {}).get("marge_ytd") or 0)
         marge_pct      = float((ytd or {}).get("marge_pct_ytd") or 0)
@@ -604,8 +602,9 @@ def analytics_business(db=Depends(get_db)):
             "marge_pct_ytd":       marge_pct,
             "cout_ytd":            cout_ytd,
             "nb_ofs_ytd":          int((ytd or {}).get("nb_ofs_ytd") or 0),
-            "revenue_mois":        float((mois_courant or {}).get("revenue") or 0),
-            "nb_ofs_mois":         int((mois_courant or {}).get("nb_ofs") or 0),
+            "nb_factures_ytd":     int(ca.get("nb_ytd") or 0),
+            "revenue_mois":        float(ca.get("mois") or 0),
+            "nb_factures_mois":    int(ca.get("nb_mois") or 0),
             "pipeline_value":      float((pipeline or {}).get("backlog_value") or 0),
             "pipeline_marge":      float((pipeline or {}).get("backlog_marge") or 0),
             "pipeline_count":      int((pipeline or {}).get("of_count") or 0),
@@ -619,7 +618,7 @@ def analytics_business(db=Depends(get_db)):
         return serialize({
             "revenue_mensuel":[], "depenses_mensuel":[], "revenue_ytd":0,
             "depenses_ytd":0, "marge_ytd":0, "marge_pct_ytd":0, "cout_ytd":0,
-            "nb_ofs_ytd":0, "revenue_mois":0, "nb_ofs_mois":0,
+            "nb_ofs_ytd":0, "nb_factures_ytd":0, "revenue_mois":0, "nb_factures_mois":0,
             "pipeline_value":0, "pipeline_marge":0, "pipeline_count":0,
             "top_produits":[], "projection_hebdo":0,
             "projection_mensuelle":0, "projection_annuelle":0,

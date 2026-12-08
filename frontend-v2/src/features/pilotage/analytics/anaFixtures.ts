@@ -3,7 +3,7 @@ export const BUSINESS = {
   revenue_mensuel: [{ mois: '2026-09', mois_label: 'Sep 26', montant: 12000, nb_ofs: 4 }, { mois: '2026-10', mois_label: 'Oct 26', montant: 18000.5, nb_ofs: 6 }],
   depenses_mensuel: [{ mois: '2026-10', mois_label: 'Oct 26', montant: 7000 }],
   revenue_ytd: 90000.5, depenses_ytd: 40000, marge_ytd: 25000, marge_pct_ytd: 27.8, cout_ytd: 65000.5, nb_ofs_ytd: 30,
-  revenue_mois: 18000.5, nb_ofs_mois: 6, pipeline_value: 55000, pipeline_marge: 12000, pipeline_count: 9,
+  nb_factures_ytd: 42, revenue_mois: 18000.5, nb_factures_mois: 7, pipeline_value: 55000, pipeline_marge: 12000, pipeline_count: 9,
   top_produits: [{ nom: 'Axe transmission Ø120', nb_ofs: 8, qte_totale: 120, ca_total: 30000, marge_moy_pct: 31.5 }, { nom: 'Bague bronze Ø45', nb_ofs: 3, qte_totale: 60, ca_total: 4000, marge_moy_pct: 12 }],
   projection_hebdo: 3465.4, projection_mensuelle: 15000.2, projection_annuelle: 180002.4,
 }

@@ -1110,6 +1110,27 @@ def document_chain_checks():
             check(f"{url} answers {code}", r.status_code == code, f"{r.status_code} {r.text[:100]}")
 
 
+def revenue_checks():
+    """One definition of revenue (CA): the analytics page and the dashboard give the same figures."""
+    from fastapi.testclient import TestClient
+    import rate_limit as rl
+    import main
+
+    print("== revenue: analytics agrees with the dashboard")
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        rl.clear_all_for_tests()
+        H = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "4821", "username": "admin"}).json()["token"]}
+        biz = c.get("/api/analytics/business", headers=H).json()
+        dash = c.get("/api/dashboard/finance", headers=H).json()
+        expected = db_one("""SELECT COALESCE(SUM(montant_ht), 0) FROM factures WHERE statut NOT IN ('BROUILLON','ANNULEE')
+                             AND DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)""")
+        check("analytics revenue this year = issued invoices before tax = dashboard",
+              abs(float(biz.get("revenue_ytd", -1)) - float(expected)) < 0.001 and abs(float(dash.get("ca_annee", -1)) - float(expected)) < 0.001,
+              f"analytics={biz.get('revenue_ytd')} dashboard={dash.get('ca_annee')} invoices={expected}")
+        check("analytics revenue this month = dashboard", abs(float(biz.get("revenue_mois", -1)) - float(dash.get("ca_mois", -2))) < 0.001,
+              f"analytics={biz.get('revenue_mois')} dashboard={dash.get('ca_mois')}")
+
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages
@@ -1288,6 +1309,7 @@ try:
     run_checks()
     qa_fix_checks()
     document_chain_checks()
+    revenue_checks()
     limiter_checks()
     ui_smoke()
     server_log_guard()
