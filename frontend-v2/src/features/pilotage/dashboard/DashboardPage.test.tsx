@@ -84,3 +84,37 @@ test('an empty to-do list says everything is up to date', async () => {
   setup('ADMIN')
   expect(await screen.findByText('Rien d’urgent : tout est à jour.')).toBeInTheDocument()
 })
+
+describe('the to-do list per role, when some counts are refused (403)', () => {
+  // Every count has something pending; the refused ones must simply not show (no error, no empty line).
+  const counts = {
+    'GET /api/approvals/pending-count': () => fail(403, 'Accès refusé'),
+    'GET /api/factures/stats': { en_retard: 3, brouillon: 1 },
+    'GET /api/of/late-count': { count: 2 },
+    'GET /api/inventory/low-stock-count': { count: 4 },
+    'GET /api/qualite/nc/open-count': () => fail(403, 'Accès refusé'),
+    'GET /api/devis': [{ id: 1, statut: 'ENVOYE', date_validite: day(3) }],
+  }
+  const cases: [string, RegExp[], RegExp[]][] = [
+    ['ADMIN', [/en retard de paiement/, /fabrication en retard/, /stock minimum/, /brouillon/, /Devis expirant/], [/approbation/, /Non-conformit/]],
+    ['FINANCE', [/en retard de paiement/, /brouillon/, /Devis expirant/], [/fabrication en retard/, /stock minimum/, /approbation/]],
+    ['CHEF_ATELIER', [/fabrication en retard/, /stock minimum/], [/en retard de paiement/, /brouillon/, /Devis expirant/, /approbation/]],
+    ['WAREHOUSE_MANAGER', [/stock minimum/], [/en retard de paiement/, /fabrication en retard/, /Devis expirant/]],
+  ]
+  test.each(cases)('%s sees only its own lines', async (role, shown, hidden) => {
+    mockApi({ ...base, ...counts })
+    setup(role)
+    const todo = await screen.findByRole('region', { name: 'À faire' })
+    for (const re of shown) expect(await within(todo).findByRole('link', { name: re })).toBeInTheDocument()
+    for (const re of hidden) expect(within(todo).queryByRole('link', { name: re })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+  test('an operator sees none of the office lines', async () => {
+    mockApi({ ...base, ...counts })
+    setup('OPERATOR')
+    const todo = await screen.findByRole('region', { name: 'À faire' })
+    await screen.findByRole('link', { name: /OF-0007/ })
+    for (const re of [/en retard de paiement/, /brouillon/, /Devis expirant/, /stock minimum/, /approbation/]) expect(within(todo).queryByRole('link', { name: re })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

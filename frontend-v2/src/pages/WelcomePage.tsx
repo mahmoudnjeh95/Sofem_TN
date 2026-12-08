@@ -59,7 +59,7 @@ export function WelcomePage() {
 
         <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 pb-16 sm:px-10 lg:grid-cols-[1.2fr_1fr]">
           <div className="stagger">
-            <p className="text-sm font-semibold tracking-[0.3em] text-brand uppercase">{t('welcome.kicker')}</p>
+            <p className="text-sm font-semibold tracking-[0.3em] text-brand-light uppercase">{t('welcome.kicker')}</p>
             <h1 className="mt-4 text-4xl leading-[1.1] font-semibold tracking-tight sm:text-6xl">{t('welcome.title')}</h1>
             <p className="mt-5 text-xl text-white/85 sm:text-2xl">{t('welcome.headline')}</p>
             <p className="mt-4 max-w-xl text-white/65">{t('welcome.text')}</p>

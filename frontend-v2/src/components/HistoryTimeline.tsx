@@ -31,7 +31,7 @@ export function HistoryTimeline({ events, isLoading, fmt, label, status, detail 
   detail?: (e: HistoryEvent) => string
 }) {
   const { t } = useT()
-  if (!isLoading && !events) return null
+  if (!isLoading && !Array.isArray(events)) return null
   return (
     <section aria-label={t('invoices.history')} className="mt-4 rounded-xl border border-line bg-surface p-5">
       <h2 className="mb-3 text-base font-semibold">{t('invoices.history')}</h2>

@@ -31,3 +31,10 @@ test('roles that cannot read purchasing documents neither ask nor see the bar', 
   expect(container).toBeEmptyDOMElement()
   expect(calls.length).toBe(0)
 })
+test('an unexpected answer shows no bar instead of breaking the page', async () => {
+  localStorage.setItem('role', 'ADMIN')
+  mockApi({ 'GET /api/document-chain/achat/bc/14': [], 'GET /api/document-chain/bc/14': { bcs: [] } })
+  const { container } = renderWithProviders(<PurchaseFlow kind="bc" id={14} />)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(container).toBeEmptyDOMElement()
+})

@@ -19,14 +19,16 @@ const CANCELLED = new Set(['ANNULEE', 'ANNULE', 'CANCELLED', 'REFUSE', 'REJETEE'
 /** One step of a flow bar. `path` + id links a document; without a path the numbers are plain text. */
 type Step = { key: string; icon: LucideIcon; label: string; docs: Doc[]; done: boolean; path?: string; paid?: boolean }
 
-const live = (d: Doc[]) => d.filter((x) => !CANCELLED.has(String(x.statut ?? '')))
+const live = (d: Doc[] = []) => d.filter((x) => !CANCELLED.has(String(x.statut ?? '')))
 const one = (d: Doc | null) => (d ? [d] : [])
 const step = (key: string, icon: LucideIcon, label: string, docs: Doc[], path?: string): Step =>
   ({ key, icon, label, docs, path, done: live(docs).length > 0 })
 
 function useChain<T>(url: string, key: unknown[], roles: Set<string>, id: number) {
   const allowed = roles.has((getSession()?.role ?? '').toUpperCase())
-  return useQuery({ queryKey: key, queryFn: () => api<T>(url), enabled: allowed && Number.isFinite(id), retry: false }).data
+  const data = useQuery({ queryKey: key, queryFn: () => api<T>(url), enabled: allowed && Number.isFinite(id), retry: false }).data
+  // Anything but an object (an unexpected answer) shows no bar rather than breaking the page.
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : undefined
 }
 
 /**
@@ -42,9 +44,9 @@ export function DocFlow({ kind, id }: { kind: DocKind; id: number }) {
     <FlowBar current={kind} id={id} steps={[
       step('devis', FileText, t('flow.quote'), one(data.devis), '/sales/quotes/'),
       step('commande', ClipboardList, t('flow.order'), one(data.commande), '/sales/orders/'),
-      step('bl', Truck, t('flow.delivery'), data.bls, '/sales/delivery/'),
-      step('facture', Receipt, t('flow.invoice'), data.factures, '/sales/invoices/'),
-      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: data.paye, paid: true },
+      step('bl', Truck, t('flow.delivery'), data.bls ?? [], '/sales/delivery/'),
+      step('facture', Receipt, t('flow.invoice'), data.factures ?? [], '/sales/invoices/'),
+      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true },
     ]} />
   )
 }
@@ -59,12 +61,12 @@ export function PurchaseFlow({ kind, id }: { kind: PurchaseKind; id: number }) {
   if (!data) return null
   return (
     <FlowBar current={kind} id={id} steps={[
-      step('da', FilePlus, t('flow.request'), data.das),
-      step('dp', Send, t('flow.rfq'), data.dps, '/purchasing/rfq/'),
-      step('bc', ShoppingCart, t('flow.purchaseOrder'), data.bcs, '/purchasing/orders/'),
-      step('br', PackageCheck, t('flow.receipt'), data.brs, '/purchasing/receipts/'),
-      step('fa', ReceiptText, t('flow.supplierInvoice'), data.fas, '/purchasing/invoices/'),
-      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: data.paye, paid: true },
+      step('da', FilePlus, t('flow.request'), data.das ?? []),
+      step('dp', Send, t('flow.rfq'), data.dps ?? [], '/purchasing/rfq/'),
+      step('bc', ShoppingCart, t('flow.purchaseOrder'), data.bcs ?? [], '/purchasing/orders/'),
+      step('br', PackageCheck, t('flow.receipt'), data.brs ?? [], '/purchasing/receipts/'),
+      step('fa', ReceiptText, t('flow.supplierInvoice'), data.fas ?? [], '/purchasing/invoices/'),
+      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true },
     ]} />
   )
 }

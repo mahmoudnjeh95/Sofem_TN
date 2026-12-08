@@ -98,7 +98,7 @@ export function LoginPage() {
             <Gear size={112} teeth={16} speed={30} className="absolute inset-0 text-brand/30" />
             <img src={logoSrc} alt="" className="absolute inset-[18px] size-[76px] rounded-full bg-white object-contain p-1.5 shadow-lg" />
           </div>
-          <p className="mb-3 text-sm font-semibold tracking-[0.25em] text-brand uppercase">{t('welcome.kicker')}</p>
+          <p className="mb-3 text-sm font-semibold tracking-[0.25em] text-brand-light uppercase">{t('welcome.kicker')}</p>
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">{t('login.brandTitle')}</h2>
           <p className="mt-4 text-lg text-white/70">{t('login.brandText')}</p>
         </div>
