@@ -102,8 +102,9 @@ def get_document_chain(kind: str, doc_id: int, db=Depends(get_db)):
 #   → goods receipts (BR) → supplier invoices (FA) → paid.
 # GET /api/document-chain/achat/{kind}/{id}, kind in da | dp | bc | br | fa.
 
-# Same roles that may read purchasing documents in routes/achats_finance.py (READ_ROLES).
-PURCHASE_ROLES = ["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
+# Same roles that may open purchase orders, receipts and supplier invoices (access_policy.py):
+# supervisors and workshop chiefs see the request lists, not the purchasing documents.
+PURCHASE_ROLES = ["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]
 PURCHASE_KINDS = {
     "da": ("demandes_achat", "Demande d'achat introuvable"),
     "dp": ("demandes_prix", "Demande de prix introuvable"),

@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse, Response
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
 from safe_files import validate_upload, safe_file_response, clean_filename
-from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, get_pdf_user, require_roles_decorator, require_pdf_roles
+from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
+                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
@@ -25,7 +27,7 @@ router = APIRouter(prefix="/api/achats/fa", tags=["achats-fa"])
 # Prices are frozen at BR (Bon de Réception) time, ensuring immutable historical invoicing
 
 
-@router.get("/{fa_id}", dependencies=[Depends(require_any_role)])
+@router.get("/{fa_id}", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def get_fa_detail(fa_id: int, db=Depends(get_db)):
     """Get FA details with frozen prices from fa_lignes (backfill for legacy FAs)."""
     fa = q(db, """
@@ -93,7 +95,7 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
     return fa
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def list_fa(db=Depends(get_db)):
     try:
         fas = serialize(q(db, """
@@ -171,7 +173,7 @@ def list_fa(db=Depends(get_db)):
         return []
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(SUPPLIER_INVOICE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="FA")
 @atomic
 def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
@@ -382,7 +384,7 @@ def create_fa(data: FACreate, user=Depends(get_current_user), db=Depends(get_db)
         return {"id": fa_id, "fa_numero": numero, "montant_ttc": ttc, "message": "Facture directe créée"}
 
 
-@router.put("/{fa_id}/payer", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{fa_id}/payer", dependencies=[Depends(require_roles_decorator(SUPPLIER_INVOICE_ROLES))])
 @log_status_transition(entity_type="FA")
 def payer_fa(fa_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """Pay what is left on the invoice in one go (default: virement). Recorded as a
@@ -409,7 +411,7 @@ def payer_fa(fa_id: int, data: dict = None, user=Depends(get_current_user), db=D
 
 
 @router.get("/{fa_id}/pdf")
-def print_fa(fa_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_fa(fa_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db=Depends(get_db)):
     fa = q(db, """
         SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
                COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
@@ -491,7 +493,7 @@ _FA_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp",
 _FA_MAX_FILE = 5 * 1024 * 1024
 
 
-@router.post("/{fa_id}/files", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{fa_id}/files", status_code=201, dependencies=[Depends(require_roles_decorator(SUPPLIER_INVOICE_FILE_ROLES))])
 def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
     if not q(db, "SELECT id FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True):
         raise HTTPException(404, "FA introuvable")
@@ -510,7 +512,7 @@ def upload_fa_file(fa_id: int, data: FournisseurFileCreate, db=Depends(get_db)):
     return {"id": file_id, "message": "Fichier ajouté"}
 
 
-@router.get("/{fa_id}/files", dependencies=[Depends(require_any_role)])
+@router.get("/{fa_id}/files", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def list_fa_files(fa_id: int, db=Depends(get_db)):
     return serialize(q(db, """
         SELECT id, filename, content_type, file_size, uploaded_at
@@ -519,7 +521,7 @@ def list_fa_files(fa_id: int, db=Depends(get_db)):
 
 
 @router.get("/{fa_id}/files/{file_id}")
-def download_fa_file(fa_id: int, file_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def download_fa_file(fa_id: int, file_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db=Depends(get_db)):
     row = q(db, "SELECT * FROM fa_files WHERE id=%s AND fa_id=%s", (file_id, fa_id), fetch_one=True)
     if not row:
         raise HTTPException(404, "Fichier introuvable")

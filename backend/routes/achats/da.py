@@ -9,7 +9,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, transaction
-from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin
+from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin, require_pdf_roles
+from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
+                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
@@ -117,7 +119,7 @@ def _make_bc_br(db, da_id, override_fournisseur_id=None):
 
 # ── LIST ──────────────────────────────────────────────────
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
 def list_da(db=Depends(get_db)):
     das = serialize(q(db, """
         SELECT da.*, da.numero AS da_numero, m.nom materiau_nom,
@@ -179,7 +181,7 @@ def list_da(db=Depends(get_db)):
 
 # ── CREATE ────────────────────────────────────────────────
 
-@router.post("", status_code=201, dependencies=[Depends(require_any_role)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(DA_CREATE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="DA")
 @atomic
 def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
@@ -206,7 +208,7 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
 
 # ── UPDATE ────────────────────────────────────────────────
 
-@router.put("/{da_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{da_id}", dependencies=[Depends(require_roles_decorator(DA_EDIT_ROLES))])
 @log_status_transition(entity_type="DA")
 @atomic
 def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
@@ -324,7 +326,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
 # ── PDF: Bon d'Achat ──────────────────────────────────────
 
 @router.get("/{da_id}/ba")
-def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_ba(da_id: int, user=Depends(require_pdf_roles(PURCHASE_LIST_ROLES)), db=Depends(get_db)):
     da = q(db, """
         SELECT da.*, da.numero AS da_numero, m.nom materiau_nom, m.code materiau_code, m.unite materiau_unite,
                o.numero of_numero, o.quantite of_quantite, o.date_echeance, o.id of_id, c.nom client_nom
@@ -462,7 +464,7 @@ def print_ba(da_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     )
 
 
-@router.post("/bulk-approve", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/bulk-approve", dependencies=[Depends(require_roles_decorator(DA_APPROVE_ROLES))])
 def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Approve multiple DAs in one request. body: {ids: [1,2,3]}"""
     ids = data.get("ids", [])
@@ -498,7 +500,7 @@ def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_
     return {"message": f"{ok_count}/{len(ids)} DAs approuvées", "results": results}
 
 
-@router.put("/{da_id}/cancel")
+@router.put("/{da_id}/cancel", dependencies=[Depends(require_roles_decorator(DA_EDIT_ROLES))])
 @log_delete(entity_type="DA")
 @atomic
 def cancel_da(

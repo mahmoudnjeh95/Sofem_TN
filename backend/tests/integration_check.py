@@ -1068,11 +1068,12 @@ def document_chain_checks():
     purchase_chain = f"/api/document-chain/achat/fa/{fa_id}"
     sales_hist = f"/api/factures/{fac_id}/historique"
     purchase_hist = f"/api/achats/fa/{fa_id}/historique"
-    # Who may read what (same sets as the route guards and the front end's DocFlow / FAHistory).
+    # Who may read what (backend/access_policy.py; the front end's DocFlow / FAHistory mirror it).
+    # The purchasing chain follows the purchase documents: workshop chiefs only see request lists.
     allowed = {
         sales_chain: {"ADMIN", "FINANCE"},
         sales_hist: {"ADMIN", "FINANCE"},
-        purchase_chain: {"ADMIN", "FINANCE", "WAREHOUSE_MANAGER", "CHEF_ATELIER"},
+        purchase_chain: {"ADMIN", "FINANCE", "WAREHOUSE_MANAGER"},
         purchase_hist: {"ADMIN", "FINANCE"},
     }
     with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:

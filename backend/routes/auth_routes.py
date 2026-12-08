@@ -140,6 +140,23 @@ def _issue_session(db, matched, request=None, method="password"):
 BAD_CREDENTIALS = "Nom d'utilisateur ou mot de passe incorrect"
 
 
+def _check_operator_link(db, operateur_id, exclude_uid=None):
+    """An account may be linked to one existing operator, and an operator to one active account:
+    the link decides whose work orders and operator screen the account sees."""
+    if operateur_id is None:
+        return
+    if not q(db, "SELECT 1 FROM operateurs WHERE id=%s", (operateur_id,), fetch_one=True):
+        raise HTTPException(400, "Opérateur introuvable")
+    other = q(db, "SELECT id FROM users WHERE operateur_id=%s AND actif=TRUE AND id<>%s LIMIT 1",
+              (operateur_id, exclude_uid or 0), fetch_one=True)
+    if other:
+        raise HTTPException(409, "Cet opérateur est déjà lié à un autre compte actif")
+
+
+MFA_SETUP_FIRST = ("Activez la double authentification avec « Configurer MFA » : "
+                   "elle crée le secret à scanner (sans lui, l'utilisateur ne pourrait plus se connecter)")
+
+
 @router.post("/login")
 def login(data: PINLogin, db=Depends(get_db), request: Request = None):
     from password_policy import find_user_by_username, verify_password, pin_login_allowed
@@ -336,7 +353,12 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
     client_secret = os.environ.get("OIDC_CLIENT_SECRET", "").strip()
     redirect_uri = os.environ.get("OIDC_REDIRECT_URI", "").strip()
     auto_create = os.environ.get("OIDC_AUTO_CREATE_USERS", "true").lower() == "true"
-    default_role = os.environ.get("OIDC_DEFAULT_ROLE", "USER").upper()
+    # A self-created SSO account must get a real role; when none is configured (or it is invalid)
+    # the account is created DISABLED and an administrator chooses its role and activates it.
+    default_role = os.environ.get("OIDC_DEFAULT_ROLE", "").strip().upper()
+    auto_activate = default_role in RBAC_ROLES and default_role != "ADMIN"
+    if not auto_activate:
+        default_role = "OPERATOR"
     if not all([issuer, client_id, client_secret, redirect_uri]):
         raise HTTPException(400, "SSO non configuré")
     if not code:
@@ -370,7 +392,7 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
     if not matched and auto_create:
         new_user_id = q(db, """
             INSERT INTO users (username,email,nom,prenom,role,actif,sso_provider,sso_subject)
-                VALUES (%s,%s,%s,%s,%s,TRUE,%s,%s)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                 RETURNING id
             """, (
             (claims.get("preferred_username") or email or subject or "sso-user")[:80],
@@ -378,6 +400,7 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
             nom or full_name,
             prenom or full_name,
             default_role,
+            auto_activate,
             provider,
             subject,
             ), fetch_one=True)["id"]
@@ -386,6 +409,8 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
         exe(db, "UPDATE users SET sso_provider=%s, sso_subject=%s WHERE id=%s", (provider, subject, matched["id"]))
     else:
         raise HTTPException(403, "Utilisateur SSO introuvable")
+    if matched.get("actif") is False:
+        raise HTTPException(403, "Compte en attente d'activation par l'administrateur")
 
     token = create_token(
         user_id=matched["id"],
@@ -465,6 +490,10 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
     pin_hash, pin_lk = new_pin_columns(db, q, data.pin) if data.pin else (placeholder_pin_hash(db, q), None)
     if q(db, "SELECT 1 FROM users WHERE LOWER(username)=%s", (username.lower(),), fetch_one=True):
         raise HTTPException(409, f"Le nom d'utilisateur « {username} » existe déjà")
+    if data.mfa_enabled:
+        raise HTTPException(400, MFA_SETUP_FIRST)
+    if data.actif:
+        _check_operator_link(db, data.operateur_id)
     ops_json = ','.join(str(op_id) for op_id in data.operations_ids) if data.operations_ids else None
     uid = q(db, """
         INSERT INTO users (username,email,nom,prenom,role,pin_hash,pin_lookup,password_hash,password_changed_at,
@@ -523,6 +552,12 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
             raise HTTPException(400, "Impossible: c'est le dernier administrateur actif")
 
     from pin_policy import new_pin_columns, validate_role
+    if data.mfa_enabled:
+        _secret = q(db, "SELECT mfa_secret FROM users WHERE id=%s", (uid,), fetch_one=True) or {}
+        if not _secret.get("mfa_secret"):
+            raise HTTPException(400, MFA_SETUP_FIRST)
+    if data.operateur_id is not None and data.actif is not False:
+        _check_operator_link(db, data.operateur_id, exclude_uid=uid)
     fields, params = [], []
     if data.nom    is not None:
         if not data.nom.strip(): raise HTTPException(400, "Le nom est obligatoire")

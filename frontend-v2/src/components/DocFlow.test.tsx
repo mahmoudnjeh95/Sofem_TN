@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { mockApi, renderWithProviders } from '../test/mockApi'
-import { DocFlow } from './DocFlow'
+import { DocFlow, PurchaseFlow } from './DocFlow'
 
 const CHAIN = {
   devis: { id: 1, numero: 'DEV-2026-001', statut: 'CONVERTI' },
@@ -28,4 +28,22 @@ test('roles that cannot read sales documents neither ask nor see the bar', () =>
   const { container } = renderWithProviders(<DocFlow kind="bl" id={7} />)
   expect(container).toBeEmptyDOMElement()
   expect(calls.length).toBe(0)
+})
+
+// The purchasing chain is read by the roles that may open purchase orders, receipts and supplier
+// invoices (backend/access_policy.py). Supervisors and chiefs only see request lists.
+const PCHAIN = { das: [], dps: [], bcs: [{ id: 4, numero: 'BC-2026-004', statut: 'VALIDE' }], brs: [], fas: [], paye: false }
+test.each(['SUPERVISOR', 'CHEF_ATELIER', 'QUALITY_MANAGER', 'OPERATOR'])('%s never asks for the purchasing chain', (role) => {
+  localStorage.setItem('role', role)
+  const calls = mockApi({ 'GET /api/document-chain/achat/bc/4': PCHAIN })
+  const { container } = renderWithProviders(<PurchaseFlow kind="bc" id={4} />)
+  expect(container).toBeEmptyDOMElement()
+  expect(calls.length).toBe(0)
+})
+test.each(['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER', 'FINANCE'])('%s gets the purchasing chain', async (role) => {
+  localStorage.setItem('role', role)
+  const calls = mockApi({ 'GET /api/document-chain/achat/bc/4': PCHAIN })
+  renderWithProviders(<PurchaseFlow kind="bc" id={4} />)
+  expect(await screen.findByText('BC-2026-004')).toBeInTheDocument()
+  expect(calls.map((c) => c.path)).toEqual(['/api/document-chain/achat/bc/4'])
 })

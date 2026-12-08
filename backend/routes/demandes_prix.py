@@ -30,7 +30,8 @@ from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
 
 logger = logging.getLogger("sofem-demandes-prix")
 router = APIRouter(prefix="/api/achats/demandes-prix", tags=["demandes-prix"])
-ROLES = ["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
+# RFQ page (nav.ts): warehouse manager runs purchasing.
+ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]
 
 
 class DPLigne(BaseModel):
@@ -206,7 +207,7 @@ def save_offre(did: int, data: OffreIn, request: Request, user=Depends(get_curre
 
 
 @router.post("/{did}/commander", status_code=201, dependencies=[Depends(require_roles_decorator(
-        ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+        ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
 def commander(did: int, data: Commander, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """One draft BC per chosen supplier, with the offered prices."""
     d = dp_detail(db, did)

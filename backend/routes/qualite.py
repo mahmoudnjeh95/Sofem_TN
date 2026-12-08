@@ -6,6 +6,12 @@ SMARTMOVE · Mahmoud Njeh
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user, require_any_role
+
+# Who works on quality (nav.ts: quality / nonConformities pages). Anyone may REPORT a defect (POST /nc).
+QUALITY_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "QUALITY_MANAGER"]
+# The workshop chief also sees the planned controls on the calendar.
+QUALITY_VIEW_ROLES = QUALITY_ROLES + ["CHEF_ATELIER"]
+require_quality = require_roles_decorator(QUALITY_ROLES)
 from models import CQCreate, CQUpdate, NCCreate, NCUpdate
 from activity_logger import log_database_operation, log_with_data, log_status_transition
 from datetime import date
@@ -31,8 +37,8 @@ def _pick_col(cols, *candidates):
 
 # ── CONTRÔLES QUALITÉ ─────────────────────────────────────
 
-@router.get("/controles", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
-def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
+@router.get("/controles", dependencies=[Depends(require_roles_decorator(QUALITY_VIEW_ROLES))])
+def list_controles(conn=Depends(get_db), user=Depends(get_current_user)):
     rows = q(conn, """
         SELECT cq.*,
                of_.numero AS of_numero, of_.produit_id,
@@ -47,9 +53,9 @@ def list_controles(conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(rows)
 
 
-@router.post("/controles", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
+@router.post("/controles", status_code=201, dependencies=[Depends(require_quality)])
 @log_database_operation(action="CREATE", entity_type="CONTROLE_QC")
-def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_any_role), request: Request = None):
+def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     count = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     cq_num = f"CQ-{date.today().year}-{count+1:04d}"
     cid = exe_id(conn, """
@@ -82,9 +88,9 @@ def create_controle(data: CQCreate, conn=Depends(get_db), user=Depends(require_a
     return {"id": cid, "cq_numero": cq_num, "message": "Contrôle créé"}
 
 
-@router.put("/controles/{cid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
+@router.put("/controles/{cid}", dependencies=[Depends(require_quality)])
 @log_with_data(action="UPDATE", entity_type="CONTROLE_QC", entity_id_param="cid")
-def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Map Pydantic field names to actual DB column names (accent in DB column)
     FIELD_MAP = {"quantite_controlee": "quantite_controlée"}
     
@@ -119,8 +125,8 @@ def update_controle(cid: int, data: CQUpdate, conn=Depends(get_db), user=Depends
 
 # ── NON-CONFORMITÉS ───────────────────────────────────────
 
-@router.get("/nc", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
-def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
+@router.get("/nc", dependencies=[Depends(require_quality)])
+def list_nc(conn=Depends(get_db), user=Depends(get_current_user)):
     cols = _nc_columns(conn)
     status_col = _pick_col(cols, "statut", "resultat") or "resultat"
     severity_col = _pick_col(cols, "gravite", "severite") or "severite"
@@ -158,7 +164,7 @@ def list_nc(conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(rows)
 
 
-@router.get("/nc/open-count", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "QUALITY_MANAGER"]))])
+@router.get("/nc/open-count", dependencies=[Depends(require_quality)])
 def open_nc_count(conn=Depends(get_db)):
     """Non-conformities not yet closed (OUVERTE or EN_COURS), for the menu badge. Same status reading as list_nc;
     declared before "/nc/{nid}", which would otherwise capture "open-count"."""
@@ -168,7 +174,7 @@ def open_nc_count(conn=Depends(get_db)):
 
 
 @router.get("/nc/{nid}/timeline")
-def get_nc_timeline(nid: int, conn=Depends(get_db), user=Depends(require_any_role)):
+def get_nc_timeline(nid: int, conn=Depends(get_db), user=Depends(require_quality)):
     rows = q(conn, """
         SELECT id, timestamp_utc, action_type, entity_type, entity_id, entity_numero,
                user_id, user_nom, user_role, changes_summary, reason, old_value, new_value
@@ -180,7 +186,7 @@ def get_nc_timeline(nid: int, conn=Depends(get_db), user=Depends(require_any_rol
 
 
 @router.get("/nc/{nid}")
-def get_nc_details(nid: int, conn=Depends(get_db), user=Depends(require_any_role)):
+def get_nc_details(nid: int, conn=Depends(get_db), user=Depends(require_quality)):
     cols = _nc_columns(conn)
     status_col = _pick_col(cols, "statut", "resultat") or "resultat"
     severity_col = _pick_col(cols, "gravite", "severite") or "severite"
@@ -280,7 +286,7 @@ def create_nc(data: NCCreate, conn=Depends(get_db), user=Depends(require_any_rol
 @router.put("/nc/{nid}")
 @log_with_data(action="UPDATE", entity_type="NON_CONFORMITE", entity_id_param="nid")
 @atomic
-def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(require_quality), request: Request = None):
     cols = _nc_columns(conn)
     status_col = _pick_col(cols, "statut", "resultat") or "resultat"
     severity_col = _pick_col(cols, "gravite", "severite") or "severite"
@@ -411,7 +417,7 @@ def update_nc(nid: int, data: NCUpdate, conn=Depends(get_db), user=Depends(requi
 # ── CQ DÉTAILS & HISTORIQUE ──────────────────────────────
 
 @router.get("/cq/{cqId}")
-def get_cq_details(cqId: int, conn=Depends(get_db), user=Depends(require_any_role)):
+def get_cq_details(cqId: int, conn=Depends(get_db), user=Depends(require_quality)):
     # Get CQ details
     cq = q(conn, """
         SELECT cq.*,
@@ -500,7 +506,7 @@ def get_cq_details(cqId: int, conn=Depends(get_db), user=Depends(require_any_rol
 # ── STATS QUALITÉ ─────────────────────────────────────────
 
 @router.get("/stats")
-def qualite_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+def qualite_stats(conn=Depends(get_db), user=Depends(require_quality)):
     total_cq = q(conn, "SELECT COUNT(*) as c FROM controles_qualite", fetch_one=True)["c"]
     conformes = q(conn, "SELECT COUNT(*) as c FROM controles_qualite WHERE statut='CONFORME'", fetch_one=True)["c"]
     nc_ouvertes = q(conn, "SELECT COUNT(*) as c FROM non_conformites WHERE resultat IS NULL", fetch_one=True)["c"]

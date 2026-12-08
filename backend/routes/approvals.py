@@ -17,7 +17,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, require_roles_decorator
+
+# The approvals page (nav.ts): management, supervisor, finance. Amount ceilings still apply (authz.py).
+APPROVER_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "FINANCE"]
+require_approver = require_roles_decorator(APPROVER_ROLES)
 from routes.authz import get_role_limit
 
 logger = logging.getLogger("sofem-approvals")
@@ -87,7 +91,7 @@ def require_or_request_approval(db, user, document_type, document_id,
     raise HTTPException(409, "Approbation requise — votre demande a été soumise à un responsable.")
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_approver)])
 def list_requests(statut: str = "PENDING", db=Depends(get_db)):
     sql = "SELECT * FROM approval_requests"
     params = ()
@@ -98,13 +102,13 @@ def list_requests(statut: str = "PENDING", db=Depends(get_db)):
     return _list(q(db, sql, params))
 
 
-@router.get("/pending-count", dependencies=[Depends(require_any_role)])
+@router.get("/pending-count", dependencies=[Depends(require_approver)])
 def pending_count(db=Depends(get_db)):
     row = q(db, "SELECT COUNT(*) n FROM approval_requests WHERE statut='PENDING'", fetch_one=True)
     return {"count": int((row or {}).get("n") or 0)}
 
 
-@router.post("/{req_id}/approve", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{req_id}/approve", dependencies=[Depends(require_approver)])
 def approve(req_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     r = q(db, "SELECT * FROM approval_requests WHERE id=%s", (req_id,), fetch_one=True)
     if not r:
@@ -124,7 +128,7 @@ def approve(req_id: int, user=Depends(get_current_user), db=Depends(get_db)):
     return {"ok": True, "statut": "APPROVED"}
 
 
-@router.post("/{req_id}/reject", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{req_id}/reject", dependencies=[Depends(require_approver)])
 def reject(req_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db)):
     data = data or {}
     r = q(db, "SELECT * FROM approval_requests WHERE id=%s", (req_id,), fetch_one=True)

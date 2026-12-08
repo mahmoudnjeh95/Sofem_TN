@@ -6,6 +6,7 @@ import logging
 from fastapi import APIRouter, Depends
 from database import get_db, q, serialize
 from auth import require_any_role, require_roles_decorator
+from access_policy import own_operator_path
 
 logger = logging.getLogger("sofem-dashboard")
 
@@ -61,7 +62,7 @@ def dashboard(db=Depends(get_db)):
     })
 
 
-@router.get("/operator/{operateur_id}", dependencies=[Depends(require_any_role)])
+@router.get("/operator/{operateur_id}", dependencies=[Depends(require_any_role), Depends(own_operator_path)])
 def dashboard_operator(operateur_id: int, db=Depends(get_db)):
     """Dashboard for a specific operator."""
     # Compute operator-specific dashboard values.

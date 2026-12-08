@@ -1,15 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { mayCall } from '../auth/roles'
 import type { FactureStats } from '../features/factures/facturesApi'
 import type { NavEntry, NavItem } from './nav'
 
 /** Kinds of "to do" counts a page can show in the menu. */
 export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock' | 'lateWorkOrders' | 'openNonConformities'
 
-/** Roles the backend lets read invoice figures (FINANCE_ROLES in routes/factures.py): others never ask. */
-const FINANCE = new Set(['admin', 'manager', 'finance'])
-/** Roles the backend lets read non-conformities (routes/qualite.py). */
-const QUALITY = new Set(['admin', 'manager', 'quality_manager'])
 
 /** Total count, and the count per kind (for the accessible name). */
 export type Badge = { n: number; parts: [BadgeKind, number][] }
@@ -37,32 +34,35 @@ export function useBadgeCounts(role: string): Record<BadgeKind | 'draftInvoices'
     queryFn: () => api<{ count: number }>('/api/approvals/pending-count'),
     refetchInterval: 60_000,
     retry: false,
+    enabled: mayCall('approvals', role),
   })
   const invoices = useQuery({
     queryKey: ['factures-stats'],
     queryFn: () => api<FactureStats>('/api/factures/stats'),
     refetchInterval: 60_000,
     retry: false,
-    enabled: FINANCE.has(role.toLowerCase()),
+    enabled: mayCall('invoiceStats', role),
   })
   const workOrders = useQuery({
     queryKey: ['of', 'late-count'],
     queryFn: () => api<{ count: number }>('/api/of/late-count'),
     refetchInterval: 60_000,
     retry: false,
+    enabled: mayCall('lateWorkOrders', role),
   })
   const quality = useQuery({
     queryKey: ['qualite', 'nc', 'open-count'],
     queryFn: () => api<{ count: number }>('/api/qualite/nc/open-count'),
     refetchInterval: 60_000,
     retry: false,
-    enabled: QUALITY.has(role.toLowerCase()),
+    enabled: mayCall('openNonConformities', role),
   })
   const stock = useQuery({
     queryKey: ['inventory', 'low-stock-count'],
     queryFn: () => api<{ count: number }>('/api/inventory/low-stock-count'),
     refetchInterval: 60_000,
     retry: false,
+    enabled: mayCall('lowStock', role),
   })
   return {
     approvals: Number(approvals.data?.count) || 0,

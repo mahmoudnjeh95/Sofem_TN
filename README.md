@@ -35,7 +35,13 @@ Open http://localhost:8000/admin
 ## Conventions
 - Multi-step writes: decorate the route with `@atomic` (directly above `def`) or use `with transaction(db):` (`database.py`); plain `exe()` commits per statement. Errors inside a transaction roll back only the failing statement (savepoint) unless they propagate, in which case everything rolls back.
 - Document numbers: `temp_numero()` (advisory-locked). **Sales invoices** use `invoice_numero(db, date_facture)`: the series year is the invoice date's year, and a date earlier than the last invoice of the series is refused (chronological numbering). A numbered invoice is never deleted (a draft is cancelled, number kept); an issued invoice dated in a closed period is cancelled with a credit note, not by status.
-- Roles: the backend role guards are the rule; `frontend-v2/src/app/nav.ts` `ROLE_PAGES` mirrors them for the menu. A token is re-checked against `users` on every request (cached `AUTH_LIVE_CHECK_TTL` s), so deactivation and role changes apply at once.
+- Roles — two locks, both must open:
+  1. `backend/access_policy.py`: one table saying which roles may call each API route (method + path pattern). It is checked on every router before the route runs, and it fails closed: a new route with no rule is refused, even to ADMIN.
+  2. The guard on each route (`require_roles_decorator`, ownership checks such as an operator's own screens, a workshop chief's own work orders), plus redaction (an operator never receives prices or customers).
+  `frontend-v2/src/app/nav.ts` `ROLE_PAGES` (menu) and `src/auth/roles.ts` `API_ROLES` (background requests) mirror the policy. The tests read them and fail if they drift.
+  The resulting access of every role to every endpoint is frozen in `backend/tests/access_contract.json` and readable in `docs/ACCESS_MATRIX.md`. After an intended change, run `python scripts/access_matrix.py --update` and review the diff. Without `--update`, the script fails (as CI does) when access changed.
+  `backend/tests/rbac_e2e_check.py` replays it on real data (embedded PostgreSQL).
+  A token is re-checked against `users` on every request (cached `AUTH_LIVE_CHECK_TTL` s), so deactivation, role changes and operator links apply at once.
 - Security notes & audit: see `docs/archive/` and `PROJECT_ARCHITECTURE_ANALYSIS.md`.
 - Inserting data into HTML templates (frontend): **never** put raw fields into `innerHTML`.
   - Text / attribute values: `${escapeHtml(x.nom)}` (`core.js`).

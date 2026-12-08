@@ -7,6 +7,12 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, transaction
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
+
+# Treasury page (nav.ts): finance. Mail / scan configuration stays with management.
+TREASURY_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
+TREASURY_ADMIN_ROLES = ["ADMIN", "MANAGER"]
+require_treasury = require_roles_decorator(TREASURY_ROLES)
+require_treasury_admin = require_roles_decorator(TREASURY_ADMIN_ROLES)
 import logging
 import re
 from pathlib import Path
@@ -135,7 +141,7 @@ def _sync_encaissement_status(db, encaissement_id, instrument_statut):
 
 # ── CHEQUES ────────────────────────────────────────────────────
 
-@router.get("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+@router.get("/cheques", dependencies=[Depends(require_treasury)])
 def list_cheques(
     statut: Optional[str] = None,
     search: Optional[str] = None,
@@ -193,7 +199,7 @@ def list_cheques(
     return cheques if isinstance(cheques, list) else []
 
 
-@router.post("/cheques", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+@router.post("/cheques", dependencies=[Depends(require_treasury)], status_code=201)
 @atomic
 def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new cheque entry"""
@@ -228,7 +234,7 @@ def create_cheque(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         raise HTTPException(400, str(e))
 
 
-@router.put("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/cheques/{cheque_id}", dependencies=[Depends(require_treasury)])
 def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Update cheque details"""
     try:
@@ -261,7 +267,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
         raise HTTPException(400, str(e))
 
 
-@router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
@@ -277,7 +283,7 @@ def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_u
 
 # ── ESPÈCES (cash receipts) ────────────────────────────────────
 
-@router.get("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+@router.get("/especes", dependencies=[Depends(require_treasury)])
 def list_especes(client_id: Optional[int] = None, facture_id: Optional[int] = None, db=Depends(get_db)):
     """List cash receipts, with the client name and linked invoice number."""
     query = """
@@ -299,7 +305,7 @@ def list_especes(client_id: Optional[int] = None, facture_id: Optional[int] = No
     return rows if isinstance(rows, list) else [rows]
 
 
-@router.post("/especes", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))], status_code=201)
+@router.post("/especes", dependencies=[Depends(require_treasury)], status_code=201)
 @atomic
 def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Record a cash payment. If linked to an invoice, recompute that invoice's paid amount/status."""
@@ -338,7 +344,7 @@ def create_espece(data: dict, user=Depends(get_current_user), db=Depends(get_db)
     return serialize(row)
 
 
-@router.delete("/especes/{espece_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+@router.delete("/especes/{espece_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def delete_espece(espece_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     e = q(db, "SELECT numero, facture_id FROM encaissements_especes WHERE id=%s", (espece_id,), fetch_one=True)
@@ -354,7 +360,7 @@ def delete_espece(espece_id: int, reason: str = None, user=Depends(get_current_u
 
 # ── LETTRES DE CHANGE ──────────────────────────────────────────
 
-@router.get("/lettres-change", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/lettres-change", dependencies=[Depends(require_treasury)])
 def list_lettres(
     statut: Optional[str] = None,
     search: Optional[str] = None,
@@ -413,7 +419,7 @@ def list_lettres(
     return lettres if isinstance(lettres, list) else []
 
 
-@router.post("/lettres-change", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@router.post("/lettres-change", dependencies=[Depends(require_treasury)], status_code=201)
 @atomic
 def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new bill of exchange"""
@@ -468,7 +474,7 @@ def create_lettre(data: dict, user=Depends(get_current_user), db=Depends(get_db)
         raise HTTPException(400, str(e))
 
 
-@router.put("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/lettres-change/{lettre_id}", dependencies=[Depends(require_treasury)])
 def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Update bill of exchange"""
     try:
@@ -543,7 +549,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         raise HTTPException(400, str(e))
 
 
-@router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def delete_lettre(lettre_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
     lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
@@ -615,7 +621,7 @@ def _send_tresorerie_notif(db, doc_type: str, doc: dict, new_statut: str, user: 
 
 # ── DASHBOARD ──────────────────────────────────────────────────
 
-@router.get("/dashboard", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/dashboard", dependencies=[Depends(require_treasury)])
 def dashboard(db=Depends(get_db)):
     """Get trésorerie dashboard stats"""
     try:
@@ -676,7 +682,7 @@ def dashboard(db=Depends(get_db)):
 
 # ── BATCHES ────────────────────────────────────────────────────
 
-@router.get("/batches", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/batches", dependencies=[Depends(require_treasury)])
 def list_batches(db=Depends(get_db), statut: str = None):
     """List submission batches, optionally filtered by statut"""
     query = "SELECT * FROM batch_soumissions"
@@ -694,7 +700,7 @@ def list_batches(db=Depends(get_db), statut: str = None):
     return batches if isinstance(batches, list) else []
 
 
-@router.post("/batches", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@router.post("/batches", dependencies=[Depends(require_treasury)], status_code=201)
 @atomic
 def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """Create a new submission batch"""
@@ -740,7 +746,7 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
         raise HTTPException(400, str(e))
 
 
-@router.put("/batches/{batch_id}/submit", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/batches/{batch_id}/submit", dependencies=[Depends(require_treasury)])
 @atomic
 def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
     """Mark batch as submitted to bank"""
@@ -774,7 +780,7 @@ def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
         raise HTTPException(400, str(e))
 
 
-@router.put("/batches/{batch_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/batches/{batch_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
     """Update batch status (e.g., mark as ENCAISSE when money received)"""
@@ -814,14 +820,14 @@ def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
 
 # ── CONFIGURATION ──────────────────────────────────────────────
 
-@router.get("/config", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/config", dependencies=[Depends(require_treasury_admin)])
 def get_config(db=Depends(get_db)):
     """Get Trésorerie configuration"""
     config = q(db, "SELECT * FROM tresorerie_config WHERE id=1", fetch_one=True)
     return serialize(config) if config else {}
 
 
-@router.put("/config", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/config", dependencies=[Depends(require_treasury_admin)])
 def update_config(data: dict, db=Depends(get_db)):
     """Update Trésorerie configuration"""
     try:
@@ -862,7 +868,7 @@ def update_config(data: dict, db=Depends(get_db)):
 
 # ── ACTIVITY LOG ──────────────────────────────────────────────
 
-@router.get("/activity", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/activity", dependencies=[Depends(require_treasury_admin)])
 def get_tresorerie_activity(
     limit: int = 100,
     action: Optional[str] = None,
@@ -899,7 +905,7 @@ def get_tresorerie_activity(
 
 # ── TEST EMAIL ─────────────────────────────────────────────────
 
-@router.post("/test-email", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/test-email", dependencies=[Depends(require_treasury_admin)])
 def test_email(user=Depends(get_current_user), db=Depends(get_db)):
     """Send a test email. Always returns 200 so the frontend can read ok/error without catching."""
     import os
@@ -942,7 +948,7 @@ def test_email(user=Depends(get_current_user), db=Depends(get_db)):
 
 # ── NOTIFICATIONS ──────────────────────────────────────────────
 
-@router.get("/notifications", dependencies=[Depends(get_current_user)])
+@router.get("/notifications", dependencies=[Depends(require_treasury)])
 def get_notifications(user=Depends(get_current_user), db=Depends(get_db)):
     """Get user notifications"""
     user_id = user.get('id')
@@ -960,7 +966,7 @@ def get_notifications(user=Depends(get_current_user), db=Depends(get_db)):
     return notifs if isinstance(notifs, list) else []
 
 
-@router.put("/notifications/{notif_id}/read", dependencies=[Depends(get_current_user)])
+@router.put("/notifications/{notif_id}/read", dependencies=[Depends(require_treasury)])
 def mark_notification_read(notif_id: int, db=Depends(get_db)):
     """Mark notification as read"""
     exe(db, """
@@ -1137,7 +1143,7 @@ def parse_extracted_text(text: str) -> dict:
     return data
 
 
-@router.post("/extract-scan", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/extract-scan", dependencies=[Depends(require_treasury_admin)])
 async def extract_document_scan(file: UploadFile = File(...), db: dict = Depends(get_db)):
     """
     Extract financial document data from scanned image using OCR.

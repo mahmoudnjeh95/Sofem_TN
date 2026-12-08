@@ -1,0 +1,2446 @@
+{
+ "DELETE /api/achats/br/{br_id}/litige": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "DELETE /api/auth/users/{uid}": [
+  "ADMIN"
+ ],
+ "DELETE /api/charges/recurrentes/{rid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/clients/{cid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/clients/{cid}/files/{fid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/commandes-client/{cmd_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/devis/{devis_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/echeanciers/{plan_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/encaissements/{enc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/factures/{facture_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/fournisseurs/{fid}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "DELETE /api/fournisseurs/{fid}/files/{file_id}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "DELETE /api/machines/{mid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/maintenance/{oid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "DELETE /api/materiaux/{mat_id}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/of/{of_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "DELETE /api/of/{of_id}/bom/{mat_id}": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "DELETE /api/of/{of_id}/documents/{doc_id}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/of/{of_id}/operations/{op_id}": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "DELETE /api/operateurs/{op_id}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/operation-types/{oid}": [
+  "ADMIN"
+ ],
+ "DELETE /api/planning/{pid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "DELETE /api/pricing/conditions/{cond_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/produits/{pid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/produits/{pid}/bom/{mid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/tresorerie/cheques/{cheque_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/tresorerie/especes/{espece_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/tresorerie/lettres-change/{lettre_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "DELETE /api/variants/characteristics/{cid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "DELETE /api/variants/values/{vid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/abandons": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/avoirs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/avoirs/{aid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/balance-fournisseurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/bc": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/bc/{bc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/bc/{bc_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/br": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/br-a-facturer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/br/{br_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/da": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/da/{da_id}/ba": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/demandes-prix": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/demandes-prix/{did}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/demandes-prix/{did}/pdf": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/echeancier": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/effets": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/fa": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/fa/{fa_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/fa/{fa_id}/files": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/fa/{fa_id}/files/{file_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/fa/{fa_id}/historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/fa/{fa_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/achats/paiements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/paiements/{pid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/retenues": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/achats/retenues/{lid}/certificat": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/admin/backups/download": [
+  "ADMIN"
+ ],
+ "GET /api/analytics/achats": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/alerts": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/business": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/cashflow": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/fournisseurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/fournisseurs/{fournisseur}/bcs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/inventory": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/materiaux": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/materiaux/{mat_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/mom": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/oee": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/operateurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/price-history": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/production": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/qualite": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/analytics/traceabilite/{entity_type}/{entity_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/approvals": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/approvals/pending-count": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/atp/check": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/atp/overview": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/activity-logs": [
+  "ADMIN"
+ ],
+ "GET /api/auth/activity-logs/stats": [
+  "ADMIN"
+ ],
+ "GET /api/auth/check-pin-hashes": [
+  "ADMIN"
+ ],
+ "GET /api/auth/me": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/roles": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/sso/callback": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/sso/config": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/sso/login": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/users": [
+  "ADMIN"
+ ],
+ "GET /api/auth/weak-pins": [
+  "ADMIN"
+ ],
+ "GET /api/authz/approval-limits": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/avoirs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/avoirs/preparation/{facture_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/avoirs/{avoir_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/avoirs/{avoir_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/bc": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl/commande/{commande_id}/restes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl/stock/disponible": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl/{bl_id}/detail": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl/{bl_id}/pdf": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/bl/{bl_id}/pdf-stock": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/br": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/charges": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/charges/categories": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/charges/par-categorie": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/charges/recurrentes/liste": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/charges/{cid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/charges/{cid}/justificatif": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/clients": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/clients/next-code": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/clients/{cid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/clients/{cid}/files": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/clients/{cid}/files/{fid}/download": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/clients/{cid}/situation": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/clients/{cid}/statement": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/cloture": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/cloture/{periode}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/cloture/{periode}/export.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/commandes-client": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/commandes-client/{cmd_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/commandes-client/{cmd_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/creances/client/{client_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/creances/relances/{client_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/creances/summary": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/da": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/dashboard": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/dashboard/finance": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/dashboard/operator/{opId}/alerts": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/dashboard/operator/{opId}/material-status": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/dashboard/operator/{opId}/messages": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/dashboard/operator/{opId}/tasks-timeline": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/dashboard/operator/{operateur_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/devis": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/devis/{devis_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/devis/{devis_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/document-chain/achat/{kind}/{doc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/document-chain/{kind}/{doc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/echeanciers": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/echeanciers/open-invoices": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/echeanciers/{plan_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/encaissements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/encaissements/open-invoices": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/encaissements/{enc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/facture/{of_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/bl-a-facturer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/eligible-ofs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/stats": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/{facture_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/{facture_id}/historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/{facture_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/fournisseurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/fournisseurs/{fid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/fournisseurs/{fid}/files": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/fournisseurs/{fid}/files/{file_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/fournisseurs/{fid}/releve": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/fournisseurs/{fid}/situation": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/health": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/inventory/dashboard": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/inventory/lots": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/inventory/low-stock-count": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/inventory/procurement": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/inventory/reorder-suggestions": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/machines": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/machines/stats/overview": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "GET /api/machines/{mid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/maintenance": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/maintenance/stats/overview": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "GET /api/maintenance/{oid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/materiaux": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/materiaux/mouvements": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/materiaux/{mat_id}/prix-historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/mrp/run": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/notifications": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/notifications/activity": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/notifications/activity/entity/{entity_type}/{entity_id}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/notifications/activity/stats": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/of": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/of/late-count": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}/bom": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}/documents": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/of/{of_id}/documents/{doc_id}/download": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/of/{of_id}/dossier": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/of/{of_id}/fiche": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}/operations": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/operateurs": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/operateurs/{op_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/operation-types": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "GET /api/operation-types/all": [
+  "ADMIN"
+ ],
+ "GET /api/paie/avances": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/employes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/salaires": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/salaires/{sid}/fiche": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/planning": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/planning/gantt": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/pricing/conditions": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/produits": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/produits/{pid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/produits/{pid}/bom": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/produits/{pid}/prix-historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/qualite/controles": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/cq/{cqId}": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/nc": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/nc/open-count": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/nc/{nid}": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/nc/{nid}/timeline": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/qualite/stats": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/rapports/operateurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/rapports/production-mensuelle": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/rapports/stock-alertes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER"
+ ],
+ "GET /api/remboursements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/retenues": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/settings": [
+  "ADMIN"
+ ],
+ "GET /api/settings/flat": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/settings/info": [
+  "ADMIN"
+ ],
+ "GET /api/shifts/attendance": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/shifts/history": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/shifts/kpis": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/shifts/today": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/tresorerie/activity": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/arretes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/banques": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/batches": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/cheques": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/comptes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/comptes/{cid}/rapprochement": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/comptes/{cid}/releve": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/comptes/{cid}/releve.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/config": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/dashboard": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/echeancier": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/especes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/lettres-change": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/notifications": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/periode": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/virements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tva/declaration": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/variants/all": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/variants/product/{produit_id}/config": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/warehouses": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/warehouses/lots/trace": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/warehouses/stock/by-material/{materiau_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/warehouses/stock/overview": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/warehouses/{wid}/bins": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/abandons/{aid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/achats/avoirs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/avoirs/{aid}/affecter": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/avoirs/{aid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/achats/bc": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/bc/preview/pdf": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/bc/{bc_id}/email": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/br": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/br/{br_id}/litige": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/da": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/da/bulk-approve": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/achats/demandes-prix": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/demandes-prix/{did}/annuler": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/demandes-prix/{did}/commander": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/fa": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/fa/from-brs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/fa/{fa_id}/files": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/achats/paiements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/paiements/{pid}/affecter": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/achats/paiements/{pid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/admin/backups/run": [
+  "ADMIN"
+ ],
+ "POST /api/approvals/{req_id}/approve": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/approvals/{req_id}/reject": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/auth/login": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/password/change": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/password/setup": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/users": [
+  "ADMIN"
+ ],
+ "POST /api/auth/users/{uid}/mfa/disable": [
+  "ADMIN"
+ ],
+ "POST /api/auth/users/{uid}/mfa/setup": [
+  "ADMIN"
+ ],
+ "POST /api/avoirs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/avoirs/{avoir_id}/affecter": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/avoirs/{avoir_id}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/bl": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/bl/from-commande/{commande_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/bl/stock": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/bl/stock/preview/pdf": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/bl/{bl_id}/annuler-stock": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/bl/{bl_id}/email": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/bl/{bl_id}/livrer": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/bl/{bl_id}/valider": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/charges": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/charges/categories": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/charges/recurrentes": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/charges/recurrentes/generer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/charges/{cid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/charges/{cid}/decision": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/charges/{cid}/payer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/charges/{cid}/soumettre": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/clients": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/clients/{cid}/files": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/cloture/{periode}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/cloture/{periode}/rouvrir": [
+  "ADMIN"
+ ],
+ "POST /api/commandes-client": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/commandes-client/preview/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/commandes-client/{cmd_id}/create-ofs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/commandes-client/{cmd_id}/resync-amount": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/creances/relance": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/dashboard/operator/{opId}/message": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "POST /api/devis": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/devis/preview/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/devis/{devis_id}/convert": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/echeanciers": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/echeanciers/preview": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/encaissements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/encaissements/batch": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/encaissements/{enc_id}/affecter": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/facture/grouped": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/estimate-bls": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/from-bls": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/from-of/{of_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/ouverture": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/factures/preview-bls/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/{facture_id}/abandon": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/fournisseurs": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/fournisseurs/{fid}/files": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/inventory/purchase-orders": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/inventory/receipts/{br_id}/post": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/inventory/requisitions": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/machines": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "POST /api/maintenance": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "POST /api/materiaux": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/materiaux/mouvement": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/mrp/create-da": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/mrp/create-da-bulk": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/notifications/activity": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/of": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/of/{of_id}/bom": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/of/{of_id}/documents": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/of/{of_id}/duplicate": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/of/{of_id}/operations": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/operateurs": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "POST /api/operateurs/{op_id}/create-user": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/operation-types": [
+  "ADMIN"
+ ],
+ "POST /api/paie/avances": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/avances/{aid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/employes": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/employes/depuis-operateurs": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/salaires/payer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/salaires/preparer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/salaires/valider": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/salaires/{sid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/planning": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "POST /api/pricing/conditions": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/pricing/quote": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/produits": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/produits/{pid}/bom": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/qualite/controles": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "POST /api/qualite/nc": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/remboursements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/remboursements/{rid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/retenues": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/retenues/{rid}/annuler": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/shifts/end": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/shifts/ping": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/shifts/start": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/tresorerie/arretes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/banques": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/batches": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/cheques": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/comptes": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/comptes/{cid}/releve-import": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/especes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/extract-scan": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/lettres-change": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/mouvements": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/mouvements/{mid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/rapprochement/match": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/releve-lignes/{lid}/creer-mouvement": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/sync": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/test-email": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/virements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/virements/{vid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/variants/characteristics": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/variants/configure": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/variants/values": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/warehouses": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/warehouses/quants/transfer": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/warehouses/{wid}/bins": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/achats/bc/{bc_id}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/bc/{bc_id}/cancel": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/bc/{bc_id}/statut": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/br/{br_id}/cancel": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/br/{br_id}/confirmer": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/br/{br_id}/quantite": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/da/{da_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/da/{da_id}/cancel": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/demandes-prix/{did}/offres": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/achats/fa/{fa_id}/payer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/achats/paiements/lignes/{lid}/effet": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/auth/users/{uid}": [
+  "ADMIN"
+ ],
+ "PUT /api/authz/approval-limits": [
+  "ADMIN"
+ ],
+ "PUT /api/bl/{bl_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/bl/{bl_id}/cancel": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/bl/{bl_id}/lignes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/bl/{bl_id}/livrer": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/charges/recurrentes/{rid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/clients/{cid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/commandes-client/{cmd_id}/statut": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/devis/{devis_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/devis/{devis_id}/statut": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/encaissements/{enc_id}/rapprocher": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/encaissements/{enc_id}/statut": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/factures/{facture_id}/statut": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/fournisseurs/{fid}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/machines/{mid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/maintenance/{oid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/maintenance/{oid}/cancel": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/materiaux/{mat_id}": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/materiaux/{mat_id}/prix": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/of/{of_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/bom": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/cancel": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/full": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/operations/{op_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/operations/{op_id}/operateurs": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/prix-snapshot": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/operateurs/{op_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/operation-types/{oid}": [
+  "ADMIN"
+ ],
+ "PUT /api/paie/employes/{eid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/paie/salaires/{sid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/planning/{pid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/produits/{pid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/produits/{pid}/bom": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/produits/{pid}/prix": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/qualite/controles/{cid}": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/qualite/nc/{nid}": [
+  "ADMIN",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "PUT /api/retenues/{rid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/settings/bulk": [
+  "ADMIN"
+ ],
+ "PUT /api/settings/{cle}": [
+  "ADMIN"
+ ],
+ "PUT /api/tresorerie/batches/{batch_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/batches/{batch_id}/submit": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/cheques/{cheque_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/comptes/{cid}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/config": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/lettres-change/{lettre_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/mouvements/{mid}/compte": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/mouvements/{mid}/rapprocher": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/notifications/{notif_id}/read": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/tresorerie/periode": [
+  "ADMIN"
+ ]
+}

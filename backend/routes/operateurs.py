@@ -4,14 +4,20 @@ import logging
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
-from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin
+from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin, require_roles_decorator
+
+# Operators page (nav.ts): workshop chief. Forms of production, quality and payroll read the list.
+OPERATOR_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "QUALITY_MANAGER", "FINANCE"]
+OPERATOR_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
+# Giving an operator a login account, or deleting one, stays with management.
+OPERATOR_ADMIN_ROLES = ["ADMIN", "MANAGER"]
 from models import OperateurCreate, OperateurUpdate, OperateurUserCreate
 from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(OPERATOR_READ_ROLES))])
 def list_operateurs(role: str = None, db=Depends(get_db)):
     try:
         sql = """
@@ -32,7 +38,7 @@ def list_operateurs(role: str = None, db=Depends(get_db)):
     return serialize(ops)
 
 
-@router.get("/{op_id}", dependencies=[Depends(require_any_role)])
+@router.get("/{op_id}", dependencies=[Depends(require_roles_decorator(OPERATOR_READ_ROLES))])
 def get_operateur(op_id: int, db=Depends(get_db)):
     op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not op: raise HTTPException(404, "Opérateur introuvable")
@@ -51,10 +57,10 @@ def get_operateur(op_id: int, db=Depends(get_db)):
     return serialize(op)
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(OPERATOR_WRITE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="OPERATEUR")
 @atomic
-def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Determine statut and actif values
     statut = data.statut or "ACTIF"
     actif = data.actif if data.actif is not None else (statut == "ACTIF")
@@ -112,9 +118,9 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(req
     return {"id": oid, "message": "Opérateur créé"}
 
 
-@router.put("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{op_id}", dependencies=[Depends(require_roles_decorator(OPERATOR_WRITE_ROLES))])
 @log_with_data(action="UPDATE", entity_type="OPERATEUR", entity_id_param="op_id")
-def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Get old values for logging
     old_op = q(db, "SELECT nom, prenom, specialite, role FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not old_op:
@@ -169,10 +175,10 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
     return {"message": "Opérateur mis à jour"}
 
 
-@router.post("/{op_id}/create-user", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{op_id}/create-user", dependencies=[Depends(require_roles_decorator(OPERATOR_ADMIN_ROLES))])
 def create_user_for_operateur(
     op_id: int, data: OperateurUserCreate,
-    db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None
+    db=Depends(get_db), user=Depends(get_current_user), request: Request = None
 ):
     op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not op:
@@ -216,9 +222,9 @@ def create_user_for_operateur(
     return {"id": uid, "username": username, "pin": pin, "message": "Compte utilisateur créé"}
 
 
-@router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{op_id}", dependencies=[Depends(require_roles_decorator(OPERATOR_ADMIN_ROLES))])
 @log_delete(entity_type="OPERATEUR")
-def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     old_op = q(db, "SELECT nom, prenom FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     
     # Try to set statut to INACTIF (new 4-status system), fall back to actif=FALSE

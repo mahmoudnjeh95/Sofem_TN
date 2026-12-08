@@ -13,7 +13,7 @@ const CHAIN = {
 beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't') })
 
 test('shows the purchasing flow from the request to the payment and marks this document', async () => {
-  localStorage.setItem('role', 'CHEF_ATELIER')
+  localStorage.setItem('role', 'WAREHOUSE_MANAGER')
   mockApi({ 'GET /api/document-chain/achat/bc/14': CHAIN })
   renderWithProviders(<PurchaseFlow kind="bc" id={14} />)
   expect(await screen.findByRole('link', { name: 'BR-2026-030' })).toHaveAttribute('href', '/purchasing/receipts/30')

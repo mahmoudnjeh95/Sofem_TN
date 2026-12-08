@@ -13,7 +13,7 @@ export type PurchaseKind = 'da' | 'dp' | 'bc' | 'br' | 'fa'
 
 /** Roles allowed by GET /api/document-chain (routes/document_chain.py). Others never ask, and see no bar. */
 const SALES = new Set(['ADMIN', 'MANAGER', 'FINANCE'])
-const PURCHASE = new Set(['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'])
+const PURCHASE = new Set(['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER'])
 const CANCELLED = new Set(['ANNULEE', 'ANNULE', 'CANCELLED', 'REFUSE', 'REJETEE'])
 
 /** One step of a flow bar. `path` + id links a document; without a path the numbers are plain text. */

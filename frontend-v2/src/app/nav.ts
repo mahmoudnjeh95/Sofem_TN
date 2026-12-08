@@ -90,7 +90,8 @@ export const NAV: NavGroup[] = [
       item('settings', Settings, '/admin/settings', ['admin']),
       item('operationTypes', SlidersHorizontal, '/admin/operation-types', ['admin']),
     ]),
-    item('activity', History, '/activity'),
+    // The audit trail (logins, IPs, every change) is admin-only on the backend (/api/auth/activity-logs).
+    item('activity', History, '/activity', ['admin']),
   ]),
 ]
 
