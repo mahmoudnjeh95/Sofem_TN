@@ -1015,6 +1015,7 @@ def run():
         e2 = js(post("/api/paie/employes", {"nom": "Trabelsi", "salaire_base": 1500, "chef_famille": True, "nb_enfants": 2})).get("id")
         r = post("/api/paie/salaires/preparer", {"periode": per})
         sal = {x["employe_id"]: x for x in js(get("/api/paie/salaires", params={"periode": per})).get("salaires", [])}
+        sal_ids = [x["id"] for x in sal.values()]
         s1, s2 = sal.get(e1, {}), sal.get(e2, {})
         check("P1 single employee, 1 500 gross: CNSS 137.700, IRPP 160.684, CSS 6.130 (annual scale)",
               f3(s1.get("cnss_salarie")) == 137.7 and f3(s1.get("irpp")) == 160.684 and f3(s1.get("css")) == 6.13, s1)
@@ -1029,6 +1030,50 @@ def run():
         check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684, r.text[:200])
         r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
         check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+        section("M. Monthly tax return (déclaration mensuelle)")
+        for fid in (fx, fs):
+            put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
+        post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
+        r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
+        dm = js(r)
+        check("M1 the return answers with VAT by rate, taxes and total", r.status_code == 200 and "ventes_par_taux" in dm
+              and "lignes" in dm and "total_a_payer" in dm, r.text[:200])
+        n_draft_tva = db_one("""select coalesce(sum(montant_tva),0) from factures where statut='BROUILLON'
+                                and date_facture between %s and %s""", (TODAY.replace(day=1), TODAY))
+        issued_tva = db_one("""select coalesce(sum(montant_tva),0) from factures where statut not in ('BROUILLON','ANNULEE')
+                               and coalesce(source,'OF') <> 'OUVERTURE' and date_facture between %s and %s""", (TODAY.replace(day=1), TODAY))
+        avoirs_tva = db_one("""select coalesce(sum(montant_tva),0) from avoirs where statut='VALIDE' and date_avoir between %s and %s""",
+                            (TODAY.replace(day=1), TODAY))
+        check("M2 VAT collected = issued invoices − credit notes (drafts excluded)",
+              abs(dm.get("tva_collectee", -1) - (f3(issued_tva) - f3(avoirs_tva))) < 0.002, (dm.get("tva_collectee"), issued_tva, avoirs_tva, n_draft_tva))
+        check("M3 VAT by rate adds up to the VAT collected",
+              abs(sum(x["tva"] for x in dm.get("ventes_par_taux", [])) - dm.get("tva_collectee", 0)) < 0.002)
+        check("M4 export and suspension sales appear as their own categories",
+              {"EXPORT", "SUSPENSION"} <= {x["categorie"] for x in dm.get("ventes_par_taux", [])}, dm.get("ventes_par_taux"))
+        check("M5 goods received without invoice are not deducted (listed apart)",
+              not any(x.get("source") == "RECEPTION" for x in dm.get("detail_achats", [])) and "receptions_non_facturees" in dm)
+        check("M6 payroll withholdings and TFP / FOPROLOS are in the total",
+              any(l["code"] == "RS_SALAIRES" and l["montant"] > 0 for l in dm.get("lignes", []))
+              and any(l["code"] == "TFP" and l["montant"] > 0 for l in dm.get("lignes", [])), dm.get("lignes"))
+        check("M7 total = sum of the lines", abs(dm.get("total_a_payer", 0) - sum(l["montant"] for l in dm.get("lignes", []))) < 0.002)
+        # carry-forward: file last month with a credit, this month starts from it
+        prev_y, prev_m = (TODAY.year - 1, 12) if TODAY.month == 1 else (TODAY.year, TODAY.month - 1)
+        per_prev = f"{prev_y}-{prev_m:02d}"
+        r = post(f"/api/tva/declaration/{per_prev}/deposer", {"reference": "Q-1", "credit_anterieur": 5000})
+        filed = js(r)
+        check("M8 filing a month freezes it and computes the credit to carry",
+              r.status_code == 200 and (filed.get("depot") or {}).get("reference") == "Q-1", r.text[:200])
+        r = post(f"/api/tva/declaration/{per_prev}/deposer", {"reference": "Q-2"})
+        check("M9 a month is filed once (409)", r.status_code == 409, r.status_code)
+        dm2 = js(get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month}))
+        check("M10 the next month starts from the filed credit", dm2.get("credit_anterieur_source") == "DECLARATION"
+              and abs(dm2.get("credit_anterieur", 0) - (filed.get("credit_reportable") or 0)) < 0.002,
+              (dm2.get("credit_anterieur"), filed.get("credit_reportable")))
+        r = get(f"/api/tva/declaration/{per_prev}/export.csv")
+        check("M11 CSV export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
+        r = post(f"/api/tva/declaration/{per_prev}/annuler-depot", {"motif": "test de rectification"})
+        check("M12 an ADMIN can undo the last filing", r.status_code == 200, r.text[:150])
 
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
