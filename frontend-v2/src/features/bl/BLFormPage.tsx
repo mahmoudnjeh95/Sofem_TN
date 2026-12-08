@@ -136,7 +136,7 @@ export function BLFormPage() {
   return (
     <div>
       <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }} title={editId ? t('delivery.edit') : t('delivery.new')} />
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="max-w-6xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('delivery.customer')} htmlFor="bl-client">
@@ -174,10 +174,10 @@ export function BLFormPage() {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface px-6 py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-4 sm:px-6 sm:py-3">
         <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
+        <div className="flex shrink-0 gap-2 sm:gap-3">
+          <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>
           <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
         </div>
       </div>

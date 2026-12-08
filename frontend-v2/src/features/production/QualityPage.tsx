@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Stat, StatGrid } from '../../components/Stat'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -24,7 +25,6 @@ type F = { of: number | null; type: string; op: number | null; date: string; sta
 const TYPES = ['EN_COURS', 'FINAL', 'RECEPTION']
 const STATUSES = ['EN_ATTENTE', 'EN_COURS', 'CONFORME', 'NON_CONFORME']
 const FORM = 'qc-form'
-const card = 'rounded-xl border border-line bg-surface p-4'
 const checkedOf = (c: CQ) => Number(c['quantite_controlée'] ?? 0)
 const empty = (): F => ({ of: null, type: 'FINAL', op: null, date: isoToday(), statut: 'EN_ATTENTE', checked: '', good: '', scrap: '', notes: '' })
 const fromCQ = (c: CQ): F => ({ of: c.of_id ?? null, type: c.type_controle ?? 'FINAL', op: c.operateur_id ?? null, date: (c.date_control ?? '').slice(0, 10), statut: c.statut, checked: String(checkedOf(c)), good: String(c.quantite_conforme ?? 0), scrap: String(c.quantite_rebut ?? 0), notes: c.notes ?? '' })
@@ -98,9 +98,9 @@ export function QualityPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('nav.i.quality')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('qc.new')}</button>} />
-      {stats && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{kpis.map(([k, l, v]) => <div key={k} className={card}><p className="text-sm text-muted">{l}</p><p data-testid={`kpi-${k}`} className="num mt-1 text-xl font-semibold">{v}</p></div>)}</div>}
+      {stats && <StatGrid>{kpis.map(([k, l, v]) => <Stat key={k} testId={`kpi-${k}`} label={l} value={v} tone={k === 'critical' ? 'danger' : k === 'open' ? 'warning' : undefined} />)}</StatGrid>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="qualite" rows={data ?? []} columns={columns} getRowId={(c) => c.id} loading={isLoading} onRowClick={openRow} exportName="controles-qualite"
+        <DataTable id="qualite" empty={{ text: t('empty.qualityChecks'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.qualityChecks')}</button> }} rows={data ?? []} columns={columns} getRowId={(c) => c.id} loading={isLoading} onRowClick={openRow} exportName="controles-qualite"
           facets={[{ id: 'statut', label: t('qc.filterStatus'), accessor: (c) => c.statut, format: (v) => t(`status.cq.${v}`, { defaultValue: String(v) }) }, { id: 'type', label: t('qc.filterType'), accessor: (c) => c.type_controle, format: (v) => t(`qc.type.${v}`, { defaultValue: String(v) }) }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? cur.cq_numero : t('qc.new')} width="max-w-2xl"

@@ -71,7 +71,7 @@ export function FAFormPage() {
   return (
     <div>
       <PageHeader back={{ to: '/purchasing/invoices', label: t('nav.i.purchaseInvoices') }} title={t('pinv.new')} />
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="max-w-6xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('pinv.pickSupplier')} htmlFor="fa-sup" className="sm:col-span-3"><SmartSelect id="fa-sup" options={options} value={supplierId} loading={open.isLoading} clearable onChange={(v) => { setSupplierId(v === null ? null : Number(v)); setDueOverride(null); setTvaOverride(null) }} />{orphans > 0 && <p className="mt-2 text-sm text-warning">{t('pinv.noSupplierBr', { n: orphans })}</p>}</Field>

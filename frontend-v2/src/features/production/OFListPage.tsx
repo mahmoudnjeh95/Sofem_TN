@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react'
+import { Stat, StatGrid } from '../../components/Stat'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
@@ -11,7 +12,6 @@ import { isoToday } from '../../lib/dates'
 import { fmtDate } from '../../lib/format'
 import { isLate, type OFRow } from './ofRow'
 
-const card = 'rounded-xl border border-line bg-surface p-4'
 
 export function OFListPage() {
   const { t } = useT()
@@ -39,9 +39,9 @@ export function OFListPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('nav.i.workOrders')} actions={<button type="button" onClick={() => nav('/production/work-orders/new')} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('wo.new')}</button>} />
-      {!error && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{kpis.map(([k, l, v]) => <div key={k} className={card}><p className="text-sm text-muted">{l}</p><p data-testid={`kpi-${k}`} className="num mt-1 text-xl font-semibold">{v}</p></div>)}</div>}
+      {!error && <StatGrid>{kpis.map(([k, l, v]) => <Stat key={k} testId={`kpi-${k}`} label={l} value={v} tone={k === 'late' || k === 'urgent' ? 'danger' : undefined} />)}</StatGrid>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="of" rows={rows} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={(o) => nav(`/production/work-orders/${o.id}`)} exportName="ordres-fabrication"
+        <DataTable id="of" empty={{ text: t('empty.workOrders'), action: <button type="button" onClick={() => nav('/production/work-orders/new')} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.workOrders')}</button> }} rows={rows} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={(o) => nav(`/production/work-orders/${o.id}`)} exportName="ordres-fabrication"
           facets={[{ id: 'statut', label: t('wo.filterStatus'), accessor: (o) => o.statut, format: (v) => t(`status.of.${v}`, { defaultValue: String(v) }) }, { id: 'prio', label: t('wo.filterPriority'), accessor: (o) => o.priorite, format: (v) => t(`status.priorite.${v}`, { defaultValue: String(v) }) }, { id: 'client', label: t('wo.filterClient'), accessor: (o) => o.client_nom }]} />
       )}
     </div>

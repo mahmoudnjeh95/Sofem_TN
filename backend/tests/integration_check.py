@@ -1045,6 +1045,71 @@ def qa_fix_checks():
               and db_one("select count(*) from commandes_client") == before, f"{r.status_code}")
 
 
+def document_chain_checks():
+    """Flow bar and history routes: who may read them, and how they answer bad input."""
+    from fastapi.testclient import TestClient
+    import auth
+    import pin_policy
+    import rate_limit as rl
+    import main
+
+    print("== document chain / histories: access and input")
+    pins = {"OPERATOR": "5182", "FINANCE": "6397", "WAREHOUSE_MANAGER": "7254", "CHEF_ATELIER": "8613"}
+    cx = psycopg2.connect(uri); cx.autocommit = True
+    for role, pin in pins.items():
+        cx.cursor().execute("INSERT INTO users (username,nom,prenom,role,pin_hash,pin_lookup,actif) VALUES (%s,'D','C',%s,%s,%s,TRUE)",
+                            (f"dc_{role.lower()}", role, auth.hash_pin(pin), pin_policy.pin_lookup(pin)))
+    cx.close()
+    fac = db_one("SELECT id FROM factures ORDER BY id LIMIT 1")
+    fa = db_one("SELECT id FROM factures_achat ORDER BY id LIMIT 1")
+    bc = db_one("SELECT id FROM bons_commande ORDER BY id LIMIT 1")
+    fac_id, fa_id, bc_id = fac or 999999, fa or 999999, bc or 999999
+    sales_chain = f"/api/document-chain/facture/{fac_id}"
+    purchase_chain = f"/api/document-chain/achat/fa/{fa_id}"
+    sales_hist = f"/api/factures/{fac_id}/historique"
+    purchase_hist = f"/api/achats/fa/{fa_id}/historique"
+    # Who may read what (same sets as the route guards and the front end's DocFlow / FAHistory).
+    allowed = {
+        sales_chain: {"ADMIN", "FINANCE"},
+        sales_hist: {"ADMIN", "FINANCE"},
+        purchase_chain: {"ADMIN", "FINANCE", "WAREHOUSE_MANAGER", "CHEF_ATELIER"},
+        purchase_hist: {"ADMIN", "FINANCE"},
+    }
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        rl.clear_all_for_tests()
+        heads = {"ADMIN": {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "4821", "username": "admin"}).json()["token"]}}
+        for role, pin in pins.items():
+            rl.clear_all_for_tests()
+            heads[role] = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": pin, "username": f"dc_{role.lower()}"}).json()["token"]}
+        for url, ok in allowed.items():
+            r = c.get(url)
+            check(f"{url}: no token is refused (401)", r.status_code == 401, f"{r.status_code}")
+            for role, h in heads.items():
+                r = c.get(url, headers=h)
+                if role in ok:
+                    # 404 only when the database holds no such document; the guard let the role through either way.
+                    check(f"{url}: {role} may read it", r.status_code in (200, 404), f"{r.status_code} {r.text[:100]}")
+                else:
+                    check(f"{url}: {role} is refused (403)", r.status_code == 403, f"{r.status_code} {r.text[:100]}")
+        H = heads["ADMIN"]
+        if fac:
+            r = c.get(sales_chain, headers=H)
+            check("sales chain of an invoice lists that invoice", r.status_code == 200 and any(f["id"] == fac_id for f in r.json()["factures"]), r.text[:150])
+            r = c.get(sales_hist, headers=H)
+            check("invoice history starts from its creation", r.status_code == 200 and any(e["type"] == "CREATION" for e in r.json()), r.text[:150])
+        if bc:
+            r = c.get(f"/api/document-chain/achat/bc/{bc_id}", headers=H)
+            check("purchase chain of an order lists that order", r.status_code == 200 and any(b["id"] == bc_id for b in r.json()["bcs"]), r.text[:150])
+        if fa:
+            r = c.get(purchase_hist, headers=H)
+            check("supplier invoice history starts from its creation", r.status_code == 200 and any(e["type"] == "CREATION" for e in r.json()), r.text[:150])
+        for url, code in (("/api/document-chain/nope/1", 400), ("/api/document-chain/achat/nope/1", 400),
+                          ("/api/document-chain/facture/999999", 404), ("/api/document-chain/achat/bc/999999", 404),
+                          ("/api/factures/999999/historique", 404), ("/api/achats/fa/999999/historique", 404)):
+            r = c.get(url, headers=H)
+            check(f"{url} answers {code}", r.status_code == code, f"{r.status_code} {r.text[:100]}")
+
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages
@@ -1222,6 +1287,7 @@ try:
     apply_migrations()
     run_checks()
     qa_fix_checks()
+    document_chain_checks()
     limiter_checks()
     ui_smoke()
     server_log_guard()

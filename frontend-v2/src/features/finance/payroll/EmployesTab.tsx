@@ -87,7 +87,7 @@ export function EmployesTab() {
     <div>
       {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
       {err && !open && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
-      <DataTable id="pay-employes" rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={actions}
+      <DataTable id="pay-employes" empty={{ text: t('empty.employees'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.employees')}</button> }} rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={actions}
         facets={[{ id: 'actif', label: t('pay.emp.filterActive'), accessor: (e) => (e.actif ? t('pay.emp.active') : t('pay.emp.inactive')) }, { id: 'mode', label: t('pay.emp.filterMode'), accessor: (e) => e.mode_paiement, format: (v) => t(`pay.mode.${v}`, { defaultValue: String(v) }) }]} />
       <Drawer open={open} onOpenChange={setOpen} title={cur ? `${cur.nom} ${cur.prenom ?? ''}`.trim() : t('pay.emp.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className={btn}>{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className={btnPrimary}>{save.isPending ? t('common.saving') : t('common.save')}</button></>}>

@@ -10,18 +10,9 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { money, fmtDate } from '../../../lib/format'
 import { CHIEF_ROLES, ENTRY_ROLES, MACHINE_ROLES, PAY_ROLES, type Charge, useCharges } from './api'
 import { ExpenseDetail } from './ExpenseDetail'
+import { Stat, StatGrid } from '../../../components/Stat'
 import { ExpenseForm } from './ExpenseForm'
 import { RecurringCharges } from './RecurringCharges'
-
-function Kpi({ testId, label, value, hint }: { testId: string; label: string; value: string; hint?: string }) {
-  return (
-    <div data-testid={testId} className="rounded-xl border border-line bg-surface p-4">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="num mt-1 text-2xl font-semibold">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
-    </div>
-  )
-}
 
 /** Charges (operating expenses): list with facets, KPIs in TND, new-expense form and a per-expense drawer with the workflow actions. */
 export function ExpensesPage() {
@@ -79,11 +70,11 @@ export function ExpensesPage() {
       />
       {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : (
         <>
-          <div className="mb-2 grid gap-3 sm:grid-cols-3">
-            <Kpi testId="kpi-engaged" label={t('exp.kpi.engaged')} value={d ? money(d.total_engage) : '—'} hint={t('exp.kpi.scope')} />
-            <Kpi testId="kpi-paid" label={t('exp.kpi.paid')} value={d ? money(d.total_paye) : '—'} hint={t('exp.kpi.scope')} />
-            <Kpi testId="kpi-toApprove" label={t('exp.kpi.toApprove')} value={d ? String(d.a_approuver) : '—'} />
-          </div>
+          <StatGrid cols={3} className="mb-2">
+            <Stat testId="kpi-engaged" label={t('exp.kpi.engaged')} value={d ? Number(d.total_engage) || 0 : null} format={(n) => money(n)} hint={t('exp.kpi.scope')} />
+            <Stat testId="kpi-paid" label={t('exp.kpi.paid')} value={d ? Number(d.total_paye) || 0 : null} format={(n) => money(n)} hint={t('exp.kpi.scope')} />
+            <Stat testId="kpi-toApprove" label={t('exp.kpi.toApprove')} value={d ? Number(d.a_approuver) || 0 : null} tone="accent" />
+          </StatGrid>
           {d && <p className="mb-5 text-sm text-muted">{t('exp.kpi.threshold', { amount: money(d.seuil_approbation) })}</p>}
           <DataTable
             id="expenses"

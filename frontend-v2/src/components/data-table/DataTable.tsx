@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Inbox, Search, SearchX } from 'lucide-react'
 import { useT } from '../../i18n'
 import { SmartSelect } from '../smart-select'
 import { fmtDate } from '../../lib/format'
-import { applyFacets, searchRows, sortRows, toCsv, type Col, type Dir, type Facet } from './tableLogic'
+import { applyFacets, isMono, searchRows, sortRows, toCsv, type Col, type Dir, type Facet } from './tableLogic'
+import { usePhone } from '../../lib/useMediaQuery'
 import { useOnChange } from '../../lib/useOnChange'
 
 type Props<T> = {
@@ -19,6 +20,8 @@ type Props<T> = {
   exportName?: string
   /** Extra toolbar content (e.g. a "New" button). */
   actions?: ReactNode
+  /** What to say (and offer) when there are no rows at all: e.g. "No quotes yet" + a "New quote" button. */
+  empty?: { text?: string; action?: ReactNode }
 }
 
 type Saved = { hidden?: string[]; sort?: { col: string; dir: Dir } | null; pageSize?: number }
@@ -30,13 +33,15 @@ const load = (id: string): Saved => {
   }
 }
 
-export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions }: Props<T>) {
+export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions, empty }: Props<T>) {
   const { t } = useT()
   const [saved, setSaved] = useState<Saved>(() => load(id))
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Record<string, string | number | null>>({})
   const [page, setPage] = useState(0)
   const [chooser, setChooser] = useState(false)
+  // Phones get one card per row instead of a table that scrolls sideways.
+  const phone = usePhone()
 
   const update = (patch: Saved) => {
     const next = { ...saved, ...patch }
@@ -88,7 +93,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('table.search')} aria-label={t('table.search')} className="w-full rounded-md border border-line bg-surface py-2 pr-3 pl-9 text-fg placeholder:text-placeholder focus:border-accent" />
         </div>
         {facets.map((f) => (
-          <div key={f.id} className="w-44">
+          <div key={f.id} className="w-full sm:w-44">
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [f.id]: v }))} clearable />
           </div>
         ))}
@@ -110,6 +115,10 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
         </div>
       </div>
 
+      {phone ? (
+        <CardList rows={slice} columns={visible} getRowId={getRowId} onRowClick={onRowClick} loading={loading}
+          emptyState={<EmptyState filtering={filtering} onReset={reset} empty={empty} />} />
+      ) : (
       <div className="overflow-x-auto">
         <table className="w-full text-left" aria-busy={loading ? 'true' : undefined}>
           <thead>
@@ -136,20 +145,15 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
                 <tr key={i} className="border-b border-line"><td colSpan={visible.length} className="px-4 py-3"><div className="h-4 animate-pulse rounded bg-surface-3" /></td></tr>
               ))
             ) : slice.length === 0 ? (
-              <tr><td colSpan={visible.length} className="px-4 py-12 text-center text-muted">
-                {filtering ? (
-                  <>
-                    <p>{t('table.emptyFiltered')}</p>
-                    <button type="button" onClick={reset} className="mt-2 text-accent hover:underline">{t('table.reset')}</button>
-                  </>
-                ) : t('table.empty')}
+              <tr><td colSpan={visible.length} className="px-4 py-12">
+                <EmptyState filtering={filtering} onReset={reset} empty={empty} />
               </td></tr>
             ) : (
               slice.map((r) => (
                 <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
                   className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2' : ''}`}>
                   {visible.map((c) => (
-                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-right whitespace-nowrap' : ''}`}>{c.cell ? c.cell(r) : displayValue(c.accessor(r))}</td>
+                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-right whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
                   ))}
                 </tr>
               ))
@@ -157,6 +161,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
           </tbody>
         </table>
       </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
         <span>{loading ? t('common.loading') : t('table.count', { n: filtered.length })}</span>
@@ -168,6 +173,74 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
         </div>
       </div>
     </div>
+  )
+}
+
+const orDash = (v: ReactNode) => (v === '' || v === null || v === undefined || v === false ? '—' : v)
+
+function renderCell<T>(c: Col<T>, r: T): ReactNode {
+  return c.cell ? c.cell(r) : displayValue(c.accessor(r))
+}
+
+/** No rows: either nothing matches the filters (offer to clear them) or the list is really empty (say so, offer to create). */
+function EmptyState({ filtering, onReset, empty }: { filtering: boolean; onReset: () => void; empty?: { text?: string; action?: ReactNode } }) {
+  const { t } = useT()
+  const Icon = filtering ? SearchX : Inbox
+  return (
+    <div className="flex flex-col items-center gap-2 text-center text-muted">
+      <span className="grid size-11 place-items-center rounded-full bg-surface-2"><Icon size={20} aria-hidden /></span>
+      {filtering ? (
+        <>
+          <p>{t('table.emptyFiltered')}</p>
+          <button type="button" onClick={onReset} className="text-accent hover:underline">{t('table.reset')}</button>
+        </>
+      ) : (
+        <>
+          <p>{empty?.text ?? t('table.empty')}</p>
+          {empty?.action && <div className="mt-1">{empty.action}</div>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Phone layout: one card per row. The first column is the card title, a status column (id "statut") sits on its
+ * right, the other visible columns follow as label / value pairs. Same rows, order and click target as the table.
+ */
+function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState }: {
+  rows: T[]; columns: Col<T>[]; getRowId: (r: T) => string | number; onRowClick?: (r: T) => void; loading?: boolean; emptyState: ReactNode
+}) {
+  if (loading) return <ul aria-busy="true" className="divide-y divide-line">{Array.from({ length: 4 }, (_, i) => <li key={i} className="p-4"><div className="skeleton h-12" /></li>)}</ul>
+  if (rows.length === 0) return <div className="px-4 py-12">{emptyState}</div>
+  const [head, ...rest] = columns
+  const status = rest.find((c) => c.id === 'statut')
+  const others = rest.filter((c) => c !== status)
+  return (
+    <ul className="divide-y divide-line" data-testid="table-cards">
+      {rows.map((r) => (
+        <li key={getRowId(r)}>
+          <div role={onRowClick ? 'button' : undefined} tabIndex={onRowClick ? 0 : undefined}
+            onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined}
+            className={`block px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-2' : ''}`}>
+            <div className="flex items-start justify-between gap-3">
+              <span className={`min-w-0 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
+              {status && <span className="shrink-0">{renderCell(status, r)}</span>}
+            </div>
+            {others.length > 0 && (
+              <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                {others.map((c) => (
+                  <div key={c.id} className="min-w-0">
+                    <dt className="text-xs text-muted">{c.header}</dt>
+                    <dd className={`truncate ${c.numeric || isMono(c) ? 'num' : ''}`}>{orDash(renderCell(c, r))}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 

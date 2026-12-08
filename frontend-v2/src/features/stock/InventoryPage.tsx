@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Stat, StatGrid } from '../../components/Stat'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../i18n'
@@ -41,9 +42,7 @@ export function InventoryPage() {
         </div>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading || !data ? <p className="text-muted">{t('common.loading')}</p> : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {kpis.map(([k, label, v]) => <div key={k} className={card}><p className="text-sm text-muted">{label}</p><p data-testid={`kpi-${k}`} className="num mt-1 text-xl font-semibold">{v}</p></div>)}
-          </div>
+          <StatGrid>{kpis.map(([k, label, v]) => <Stat key={k} testId={`kpi-${k}`} label={label} value={v} />)}</StatGrid>
           <section className={card}>
             <h2 className="mb-3 font-semibold">{t('inv.chart')}</h2>
             {data.timeline.length > 0 && (

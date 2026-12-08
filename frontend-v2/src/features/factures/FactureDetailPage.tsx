@@ -3,12 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
 import { AvoirDrawer } from './AvoirDrawer'
+import { FactureHistory } from './FactureHistory'
+import { useQueryClient } from '@tanstack/react-query'
 import { Drawer } from '../../components/Drawer'
 import { PaymentForm } from '../creances/ClientCreancesDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
@@ -23,6 +26,7 @@ export function FactureDetailPage() {
   const navigate = useNavigate()
   const { data: f, isLoading, error, refetch } = useFacture(id)
   const statut = useFactureStatut(id)
+  const qc = useQueryClient()
   const del = useDeleteFacture(id)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -47,9 +51,12 @@ export function FactureDetailPage() {
   const canCancel = !draft && f.statut !== 'ANNULEE' && f.statut !== 'PAYEE'
   const canCredit = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE'].includes(f.statut)
   const collecting = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE'].includes(f.statut)
+  const nonCash: [string, number][] = [[t('invoices.paidCredit'), Number(f.montant_avoir) || 0], [t('invoices.paidWithholding'), Number(f.montant_retenue) || 0], [t('invoices.paidWriteoff'), Number(f.montant_abandon) || 0]]
+  const cash = (Number(f.montant_paye) || 0) - nonCash.reduce((a, [, v]) => a + v, 0)
+  const settled: [string, number][] = nonCash.some(([, v]) => v > 0.0005) ? [[t('invoices.paidCash'), cash], ...nonCash.filter(([, v]) => v > 0.0005)] : []
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }}
         title={`${t('doc.invoice')} ${f.numero}`}
         subtitle={f.client_name}
@@ -62,12 +69,14 @@ export function FactureDetailPage() {
           </>
         }
       />
+      <DocFlow kind="facture" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="facture" value={f.statut} />
         <span>{t('invoices.date')} : <span className="num text-fg">{fmtDate(f.date_facture)}</span></span>
         {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{fmtDate(f.date_echeance)}</span></span>}
         {f.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{f.commande_numero}</span></span>}
-        {f.bls?.length > 0 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
+        {/* The flow bar above names two delivery notes at most; list them all here only when there are more. */}
+        {f.bls?.length > 2 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
       </div>
 
       {confirmIssue && (
@@ -84,7 +93,7 @@ export function FactureDetailPage() {
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       <section aria-label={t('invoices.lines')} className="rounded-xl border border-line bg-surface p-5">
-        <table className="w-full text-left">
+        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('invoices.designation')}</th><th className={`${th} text-right`}>{t('invoices.qty')}</th><th className={`${th} text-right`}>{t('invoices.unitPrice')}</th><th className={`${th} text-right`}>{t('invoices.discount')}</th><th className={`${th} text-right`}>{t('invoices.vatPct')}</th><th className={`${th} text-right`}>{t('invoices.lineTotal')}</th></tr></thead>
           <tbody>
             {f.lignes.map((l, i) => (
@@ -95,7 +104,7 @@ export function FactureDetailPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(f.montant_fodec)}</dd></div>
@@ -103,6 +112,12 @@ export function FactureDetailPage() {
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.stamp')}</dt><dd className="num">{fmt(f.timbre)}</dd></div>
           <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('invoices.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(f.montant_ttc)}</dd></div>
           <div className="flex justify-between text-sm"><dt className="text-muted">{t('invoices.paid')}</dt><dd className="num">{fmt(f.montant_paye)}</dd></div>
+          {settled.length > 0 && (
+            // "Payé" also holds credit notes, withholding and write-offs: say how much of it is money received.
+            <div data-testid="paid-breakdown" className="space-y-0.5 border-l-2 border-line pl-3 text-xs text-muted">
+              {settled.map(([label, v]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="num">{fmt(v)}</dd></div>)}
+            </div>
+          )}
           <div className="flex justify-between font-semibold"><dt>{t('invoices.remaining')}</dt><dd data-testid="remaining" className="num">{fmt(f.reste_a_payer)}</dd></div>
         </dl>
       </section>
@@ -116,6 +131,8 @@ export function FactureDetailPage() {
           </table>
         </section>
       )}
+
+      <FactureHistory id={id} fmt={fmt} />
 
       {collecting && <p className="mt-4 text-sm text-muted">{t('invoices.payHint')}</p>}
 
@@ -136,7 +153,7 @@ export function FactureDetailPage() {
         {payOpen && f.client_id != null && (
           <PaymentForm clientId={f.client_id} fmt={fmt} initialAmount={Number(f.reste_a_payer)}
             factures={[{ id: f.id, numero: f.numero, date_facture: f.date_facture, date_echeance: f.date_echeance, montant_ttc: Number(f.montant_ttc), montant_paye: Number(f.montant_paye), reste: Number(f.reste_a_payer), statut: f.statut, jours_retard: 0 }]}
-            onDone={(m) => { setPayOpen(false); setMsg(m); void refetch() }} onBack={() => setPayOpen(false)} />
+            onDone={(m) => { setPayOpen(false); setMsg(m); void qc.invalidateQueries({ queryKey: ['factures', id] }) }} onBack={() => setPayOpen(false)} />
         )}
       </Drawer>
       <AvoirDrawer factureId={id} open={creditOpen} onOpenChange={setCreditOpen} onCreated={(n) => { setErr(''); setMsg(n ? `${t('credit.created')} ${n}` : t('credit.created')) }} />

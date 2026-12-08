@@ -175,3 +175,27 @@ test('a French decimal comma is kept: 1250,5 is 1 250.5, not 12 505', async () =
   expect(cell(0, 'Prix')).toHaveValue('1250.5')
   expect(within(screen.getAllByRole('row')[1]).getByText('2501')).toBeInTheDocument()
 })
+
+describe('on a phone', () => {
+  const real = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => { window.matchMedia = real })
+
+  test('shows each line as a card with labelled fields, and adds, edits and removes lines', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial={[{ p: null, d: 'A', q: 2, pr: 10 }]} />)
+    const cards = screen.getByTestId('line-cards')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(within(cards).getByText('Total')).toBeInTheDocument()
+    expect(within(cards).getByText('20')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ajouter une ligne' }))
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(2)
+    const qty = within(within(cards).getAllByRole('listitem')[1]).getByLabelText('Qté')
+    await user.type(qty, '3')
+    expect(qty).toHaveValue('3')
+    await user.click(within(within(cards).getAllByRole('listitem')[1]).getByRole('button', { name: 'Supprimer la ligne' }))
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(1)
+  })
+})

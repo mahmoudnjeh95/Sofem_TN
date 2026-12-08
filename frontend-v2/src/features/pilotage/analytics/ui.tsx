@@ -4,6 +4,8 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
+import { Amount } from '../../../components/Stat'
+import { isZeroText } from '../../../lib/format'
 import { card, useFmt } from './chartKit'
 
 /** Loading / error / content for one analytics query. */
@@ -15,17 +17,21 @@ export function Load<T>({ q, children }: { q: UseQueryResult<T>; children: (d: T
 }
 
 const TONE = { danger: 'text-danger', success: 'text-success', warning: 'text-warning' }
+
+/** One figure tile, in the same style as the dashboard's (components/Stat): text values get a smaller unit. */
 export function Kpi({ id, label, value, sub, tone }: { id: string; label: string; value: ReactNode; sub?: ReactNode; tone?: 'danger' | 'success' | 'warning' }) {
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : null
+  const color = text != null && isZeroText(text) ? 'text-muted' : tone ? TONE[tone] : ''
   return (
-    <div className={card}>
-      <p className="text-sm text-muted">{label}</p>
-      <p data-testid={`kpi-${id}`} className={`num mt-1 text-xl font-semibold ${tone ? TONE[tone] : ''}`}>{value}</p>
+    <div className="min-w-0 bg-surface p-4">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd data-testid={`kpi-${id}`} className={`num mt-1 text-lg leading-tight font-semibold break-words sm:text-xl ${color}`}>{text != null ? <Amount text={text} /> : value}</dd>
       {sub && <p className="num mt-0.5 text-sm text-muted">{sub}</p>}
     </div>
   )
 }
 
-export const KpiGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>
+export const KpiGrid = ({ children }: { children: ReactNode }) => <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">{children}</dl>
 
 export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
