@@ -75,7 +75,8 @@ export function FactureDetailPage() {
         <span>{t('invoices.date')} : <span className="num text-fg">{fmtDate(f.date_facture)}</span></span>
         {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{fmtDate(f.date_echeance)}</span></span>}
         {f.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{f.commande_numero}</span></span>}
-        {f.bls?.length > 0 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
+        {/* The flow bar above names two delivery notes at most; list them all here only when there are more. */}
+        {f.bls?.length > 2 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
       </div>
 
       {confirmIssue && (

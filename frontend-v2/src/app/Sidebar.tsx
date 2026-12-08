@@ -11,6 +11,12 @@ const GROUP_ICON: Record<string, LucideIcon> = {
   sales: TrendingUp, production: Factory, purchasing: ShoppingCart, stock: Boxes, finance: Landmark, people: UsersRound, admin: Settings,
 }
 
+/** The menu group a role works in most: open by default on its dashboard. */
+const HOME_GROUP: Record<string, string> = {
+  ADMIN: 'sales', MANAGER: 'sales', FINANCE: 'finance', CHEF_ATELIER: 'production', SUPERVISOR: 'production',
+  QUALITY_MANAGER: 'production', WAREHOUSE_MANAGER: 'stock',
+}
+
 /** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
 export function Sidebar({ role, mobile = false }: { role: string; mobile?: boolean }) {
   const { t } = useT()
@@ -25,7 +31,10 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
     const here = entryForPath(path)
     return groups.find((g) => g.items.some((e) => e.id === here?.id))
   }
-  const { folded, toggle: toggleFold, only } = useFolded(foldable.filter((id) => id !== groupOf(pathname)?.id))
+  // First visit (nothing saved yet): open the group of the current page, or on the dashboard the role's main group.
+  const here = groupOf(pathname)
+  const openFirst = !here ? undefined : here.labelKey !== null ? here.id : HOME_GROUP[role.toUpperCase()]
+  const { folded, toggle: toggleFold, only } = useFolded(foldable.filter((id) => id !== openFirst))
   // Accordion: moving to a page of another group opens that group and folds the rest.
   const lastGroup = useRef(groupOf(pathname)?.id)
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { PurchaseFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
@@ -39,6 +40,7 @@ export function BCDetailPage() {
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}
           <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('doc.po')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
         </>} />
+      <PurchaseFlow kind="bc" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bc" value={b.statut} />
         {b.date_commande && <span>{t('po.date')} : <span className="num text-fg">{fmtDate(b.date_commande)}</span></span>}

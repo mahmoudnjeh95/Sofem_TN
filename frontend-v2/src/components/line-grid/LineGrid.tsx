@@ -4,6 +4,7 @@ import { SmartSelect, type Option } from '../smart-select'
 import { matchOption, parseClipboard, parseNumber } from './gridLogic'
 import { normalizeDecimalText, parseDecimal } from '../../lib/decimal'
 import { fmtNum } from '../../lib/format'
+import { usePhone } from '../../lib/useMediaQuery'
 
 export type CellValue = string | number | null | undefined
 
@@ -52,7 +53,8 @@ const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placehold
  * right and down (adding rows as needed).
  */
 export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBest, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
-  const table = useRef<HTMLTableElement>(null)
+  const table = useRef<HTMLElement>(null)
+  const phone = usePhone()
   const pending = useRef<{ r: number; col: string } | null>(null)
   const editable = columns.filter((c) => c.kind !== 'readonly')
 
@@ -127,10 +129,79 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
     )
   }
 
+  /** The editor for one cell: the same in the table and in the phone cards (same data-cell, so keys and paste work in both). */
+  function cell(c: GridCol<L>, line: L, r: number) {
+    const v = c.value(line, r)
+    return (
+      <>
+        {c.kind === 'text' && (
+          <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
+        )}
+        {c.kind === 'number' && (
+          <DecimalCell data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} value={v} onValue={(n) => onCell(r, c.id, n)}
+            className={`${inputBase} num text-right`} />
+        )}
+        {c.kind === 'select' && (
+          <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
+            value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)} />
+        )}
+        {c.kind === 'readonly' && (
+          <div className={`flex h-9 items-center px-2 ${c.align === 'right' ? 'num justify-end' : 'text-muted'}`}>{c.render ? c.render(line, r) : (v ?? '')}</div>
+        )}
+      </>
+    )
+  }
+
+  const tint = (r: number, id: string) => (isBest?.(r, id) ? 'bg-success-bg' : isAuto?.(r, id) ? 'bg-accent-bg' : '')
+  const addButton = !fixedRows && <button type="button" onClick={onAdd} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{addLabel}</button>
+
+  // Phones: one card per line, fields stacked (text and choices full width, numbers two by two).
+  if (phone) {
+    return (
+      <div>
+        <ol ref={table as React.RefObject<HTMLOListElement>} data-testid="line-cards" onKeyDown={onKeyDown} onPaste={onPaste} className="space-y-3">
+          {rows.map((line, r) => (
+            <li key={r} className="rounded-lg border border-line bg-surface p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="num text-xs font-medium text-muted">#{r + 1}</span>
+                {!fixedRows && <button type="button" aria-label={removeLabel} onClick={() => onRemove(r)} className="-m-1 rounded p-2 text-muted hover:bg-danger-bg hover:text-danger"><X size={16} /></button>}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {columns.map((c) => {
+                  const flags = { ...(isAuto?.(r, c.id) ? { 'data-auto': 'true' } : {}), ...(isBest?.(r, c.id) ? { 'data-best': 'true' } : {}) }
+                  // Read-only values (unit, line total): one row, label left and value right.
+                  if (c.kind === 'readonly') {
+                    const v = c.value(line, r)
+                    const content = c.render ? c.render(line, r) : v
+                    return (
+                      <div key={c.id} {...flags} className={`col-span-2 flex items-baseline justify-between gap-3 rounded-md px-1 py-1 ${tint(r, c.id)}`}>
+                        <span className="text-xs text-muted">{c.header}</span>
+                        <span className={c.align === 'right' ? 'num font-semibold' : 'text-muted'}>{content == null || content === '' ? '—' : content}</span>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div key={c.id} {...flags} className={c.kind === 'number' ? '' : 'col-span-2'}>
+                      <span aria-hidden className="mb-0.5 block text-xs text-muted">{c.header}</span>
+                      <div className={`relative rounded-md border border-line focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${tint(r, c.id)}`}>
+                        {cell(c, line, r)}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {addButton}
+      </div>
+    )
+  }
+
   return (
     <div>
       <div className="overflow-x-auto rounded-md border border-line">
-        <table ref={table} onKeyDown={onKeyDown} onPaste={onPaste} className={`w-full ${minWidth} table-fixed border-collapse text-left`}>
+        <table ref={table as React.RefObject<HTMLTableElement>} onKeyDown={onKeyDown} onPaste={onPaste} className={`w-full ${minWidth} table-fixed border-collapse text-left`}>
           <colgroup>
             <col className="w-14" />
             {columns.map((c) => <col key={c.id} className={c.width} />)}
@@ -151,26 +222,12 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
                   {!fixedRows && <button type="button" aria-label={removeLabel} onClick={() => onRemove(r)} className="hidden rounded p-1 text-muted hover:bg-danger-bg hover:text-danger group-hover/row:inline-block group-focus-within/row:inline-block"><X size={14} /></button>}
                 </td>
                 {columns.map((c) => {
-                  const v = c.value(line, r)
                   const auto = isAuto?.(r, c.id)
                   const best = isBest?.(r, c.id)
                   return (
                     <td key={c.id} {...(auto ? { 'data-auto': 'true' } : {})} {...(best ? { 'data-best': 'true' } : {})}
-                      className={`relative border border-line p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${best ? 'bg-success-bg' : auto ? 'bg-accent-bg' : ''}`}>
-                      {c.kind === 'text' && (
-                        <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
-                      )}
-                      {c.kind === 'number' && (
-                        <DecimalCell data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} value={v} onValue={(n) => onCell(r, c.id, n)}
-                          className={`${inputBase} num text-right`} />
-                      )}
-                      {c.kind === 'select' && (
-                        <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
-                          value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)} />
-                      )}
-                      {c.kind === 'readonly' && (
-                        <div className={`flex h-9 items-center px-2 ${c.align === 'right' ? 'num justify-end' : 'text-muted'}`}>{c.render ? c.render(line, r) : (v ?? '')}</div>
-                      )}
+                      className={`relative border border-line p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${tint(r, c.id)}`}>
+                      {cell(c, line, r)}
                     </td>
                   )
                 })}
@@ -179,7 +236,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
           </tbody>
         </table>
       </div>
-      {!fixedRows && <button type="button" onClick={onAdd} className="mt-2 inline-flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-accent hover:border-accent"><Plus size={16} aria-hidden />{addLabel}</button>}
+      {addButton}
     </div>
   )
 }

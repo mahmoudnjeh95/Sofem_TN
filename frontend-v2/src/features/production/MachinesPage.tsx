@@ -70,7 +70,7 @@ export function MachinesPage() {
     <div>
       <PageHeader title={t('nav.i.machines')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mch.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="machines" rows={data ?? []} columns={columns} getRowId={(m) => m.id} loading={isLoading} onRowClick={openRow} exportName="machines"
+        <DataTable id="machines" empty={{ text: t('empty.machines'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.machines')}</button> }} rows={data ?? []} columns={columns} getRowId={(m) => m.id} loading={isLoading} onRowClick={openRow} exportName="machines"
           facets={[{ id: 'statut', label: t('mch.filterStatus'), accessor: (m) => m.statut, format: statusLabel }, { id: 'atelier', label: t('mch.filterWorkshop'), accessor: (m) => m.atelier }, { id: 'type', label: t('mch.filterType'), accessor: (m) => m.type }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? cur.nom : t('mch.new')} width="max-w-2xl"

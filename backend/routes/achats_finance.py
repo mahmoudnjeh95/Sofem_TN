@@ -151,6 +151,41 @@ def _br_ht(cur_or_db, br_id):
     return D((q(cur_or_db, sql, (br_id,), fetch_one=True) or {}).get("ht"))
 
 
+@router.get("/api/achats/fa/{fa_id}/historique", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+def fa_historique(fa_id: int, db=Depends(get_db)):
+    """Timeline of a supplier invoice, newest first: creation, goods receipts invoiced,
+    payments (the share allocated to this invoice, withholding included) and credit notes.
+    Each event: {type, date, numero, montant, statut, detail}. Read-only."""
+    fa = q(db, "SELECT id, numero, numero_fournisseur, created_at, date_facture, montant_ttc FROM factures_achat WHERE id=%s",
+           (fa_id,), fetch_one=True)
+    if not fa:
+        raise HTTPException(404, "Facture introuvable")
+    fa = serialize(fa)
+    events = [{"type": "CREATION", "date": fa.get("created_at") or fa.get("date_facture"), "numero": fa["numero"],
+               "montant": fa.get("montant_ttc"), "statut": None, "detail": fa.get("numero_fournisseur")}]
+
+    def add(kind, sql):
+        for r in q(db, sql, (fa_id,)) or []:
+            e = serialize(r)
+            e["type"] = kind
+            events.append(e)
+
+    add("RECEPTION", """SELECT date_reception::text AS date, numero, NULL AS montant, statut, NULL AS detail
+                        FROM bons_reception WHERE fa_id=%s""")
+    # One event per payment; detail lists its means (e.g. "VIREMENT, RETENUE"), the withholding is part of the amount.
+    add("PAIEMENT", """
+        SELECT p.date_paiement::text AS date, p.numero, SUM(a.montant) AS montant, p.statut,
+               (SELECT string_agg(DISTINCT l.methode, ', ') FROM paiement_fournisseur_lignes l WHERE l.paiement_id = p.id) AS detail
+        FROM paiement_fournisseur_affectations a JOIN paiements_fournisseurs p ON p.id = a.paiement_id
+        WHERE a.fa_id=%s GROUP BY p.id""")
+    add("AVOIR", """
+        SELECT av.date_avoir::text AS date, av.numero, SUM(a.montant) AS montant, av.statut, av.motif AS detail
+        FROM avoir_fournisseur_affectations a JOIN avoirs_fournisseurs av ON av.id = a.avoir_id
+        WHERE a.fa_id=%s GROUP BY av.id""")
+    events.sort(key=lambda e: (str(e.get("date") or "")[:10], e["type"] != "CREATION"), reverse=True)
+    return events
+
+
 @router.get("/api/achats/br-a-facturer", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
 def br_a_facturer(fournisseur_id: Optional[int] = None, db=Depends(get_db)):
     """Confirmed receptions not invoiced yet (and not contested), per supplier."""

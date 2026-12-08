@@ -109,7 +109,7 @@ export function SupplierPaymentsPage() {
       <PageHeader title={t('nav.i.supplierPayments')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('spay.new')}</button>} />
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="paiements-fournisseurs" rows={data ?? []} columns={columns} getRowId={(p) => p.id} loading={isLoading} onRowClick={(p) => { setViewId(p.id); setMode('view') }} exportName="reglements-fournisseurs"
+        <DataTable id="paiements-fournisseurs" empty={{ text: t('empty.supplierPayments'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.supplierPayments')}</button> }} rows={data ?? []} columns={columns} getRowId={(p) => p.id} loading={isLoading} onRowClick={(p) => { setViewId(p.id); setMode('view') }} exportName="reglements-fournisseurs"
           facets={[{ id: 'fournisseur', label: t('spay.supplier'), accessor: (p) => p.fournisseur_nom }, { id: 'statut', label: t('spay.filterStatus'), accessor: (p) => p.statut, format: statusLabel }]} />
       )}
       <Drawer open={mode != null} onOpenChange={(o) => { if (!o) setMode(null) }} title={mode === 'view' ? t('spay.detail') : t('spay.new')} width="max-w-4xl"

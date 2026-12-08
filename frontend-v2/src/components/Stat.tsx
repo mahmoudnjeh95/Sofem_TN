@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import { CountUp } from './CountUp'
+import { isZeroText } from '../lib/format'
 
 /** "12 500,000 TND" → ["12 500,000", "TND"]; "45 %" → ["45", "%"]; text without a unit → [text, '']. */
 function splitUnit(text: string): [string, string] {
@@ -23,13 +24,16 @@ export function Amount({ text, className = '' }: { text: string; className?: str
 /** Row of figure tiles: 2 per row on phones, `cols` from `lg` up. Tiles share hairline separators. */
 export function StatGrid({ cols = 4, label, className = '', children }: { cols?: 2 | 3 | 4 | 5 | 6; label?: string; className?: string; children: ReactNode }) {
   const lg = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6' }[cols]
-  const md = cols >= 4 ? 'md:grid-cols-4' : ''
-  const grid = <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line ${md} ${lg} ${label ? '' : className}`}>{children}</dl>
+  // Middle widths only where the tiles fill whole rows (3 → 3, 4 → 4, 6 → 3 + 3); 5 stays two by two until lg.
+  const md = { 2: '', 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: '', 6: 'md:grid-cols-3' }[cols]
+  // Two by two, an odd last tile spans the row instead of leaving an empty grey cell.
+  const odd = md ? 'max-md:[&>*:last-child:nth-child(odd)]:col-span-2' : 'max-lg:[&>*:last-child:nth-child(odd)]:col-span-2'
+  const grid = <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line ${odd} ${md} ${lg} ${label ? '' : className}`}>{children}</dl>
   // A labelled row is a named region, so assistive tech (and tests) can jump to it.
   return label ? <section aria-label={label} className={className}>{grid}</section> : grid
 }
 
-const TONE = { danger: 'text-danger', warning: 'text-warning', success: 'text-success', accent: 'text-accent' }
+const TONE = { danger: 'text-danger', warning: 'text-warning', success: 'text-success', accent: 'text-accent', info: 'text-info' }
 export type StatTone = keyof typeof TONE
 
 /**
@@ -50,7 +54,7 @@ export function Stat({ label, value, format, to, tone, trend, trendLabel, hint, 
   testId?: string
 }) {
   const isNum = typeof value === 'number'
-  const zero = isNum ? Math.abs(value) < 0.0005 : false
+  const zero = isNum ? Math.abs(value) < 0.0005 : typeof value === 'string' && isZeroText(value)
   const color = zero ? 'text-muted' : tone ? TONE[tone] : ''
   const body = (
     <>

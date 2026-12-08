@@ -195,3 +195,9 @@ test('finance does not ask for non-conformities', async () => {
   expect(calls.some((c) => c.path === '/api/qualite/nc/open-count')).toBe(false)
   expect(screen.queryByTestId('badge-qualityWs')).toBeNull()
 })
+test('on a first visit to the dashboard, the role\'s main group is open and the others folded', async () => {
+  mount('chef_atelier', '/')
+  expect(await screen.findByRole('link', { name: /Ordres de fabrication/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Production/ })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: /^Achats/ })).toHaveAttribute('aria-expanded', 'false')
+})

@@ -127,7 +127,7 @@ export function PurchaseRequestsPage() {
       <PageHeader title={t('nav.i.purchaseRequests')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pr.new')}</button>} />
       {pageMsg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{pageMsg}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="da" rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={openRow} exportName="demandes-achat"
+        <DataTable id="da" empty={{ text: t('empty.purchaseRequests'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.purchaseRequests')}</button> }} rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={openRow} exportName="demandes-achat"
           facets={[{ id: 'statut', label: t('pr.filterStatus'), accessor: (d) => d.statut, format: statusLabel }, { id: 'urgence', label: t('pr.filterUrgency'), accessor: (d) => d.urgence, format: urgencyLabel }]} />
       )}
       <Drawer open={mode != null} onOpenChange={(o) => { if (!o) setMode(null) }} title={mode === 'new' ? t('pr.new') : `${t('pr.detail')} ${current?.da_numero ?? current?.numero ?? ''}`} width="max-w-2xl"

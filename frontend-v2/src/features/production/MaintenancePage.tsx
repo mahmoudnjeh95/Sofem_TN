@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Stat, StatGrid } from '../../components/Stat'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -25,7 +26,6 @@ const STATUSES = ['PLANIFIE', 'EN_COURS', 'TERMINE']
 const FORM = 'mnt-form'
 const empty = (): F => ({ titre: '', machine: null, type: 'CORRECTIVE', priorite: 'NORMAL', statut: 'PLANIFIE', tech: null, date: '', duree: '60', desc: '', cost: '', real: '' })
 const fromOM = (o: OM): F => ({ titre: o.titre, machine: o.machine_id, type: o.type_maintenance ?? 'CORRECTIVE', priorite: o.priorite ?? 'NORMAL', statut: o.statut, tech: o.technicien_id ?? null, date: (o.date_planifiee ?? '').slice(0, 10), duree: String(o.duree_estimee ?? 0), desc: o.description ?? '', cost: o.cout_estime ? String(o.cout_estime) : '', real: o.cout_reel ? String(o.cout_reel) : '' })
-const card = 'rounded-xl border border-line bg-surface p-4'
 
 export function MaintenancePage() {
   const { t } = useT()
@@ -96,9 +96,9 @@ export function MaintenancePage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('nav.i.maintenance')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mnt.new')}</button>} />
-      {stats && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{kpis.map(([k, l, v]) => <div key={k} className={card}><p className="text-sm text-muted">{l}</p><p data-testid={`kpi-${k}`} className="num mt-1 text-xl font-semibold">{v ?? 0}</p></div>)}</div>}
+      {stats && <StatGrid>{kpis.map(([k, l, v]) => <Stat key={k} testId={`kpi-${k}`} label={l} value={Number(v) || 0} tone={k === 'urgent' ? 'danger' : undefined} />)}</StatGrid>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="maintenance" rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="maintenance"
+        <DataTable id="maintenance" empty={{ text: t('empty.maintenance'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.maintenance')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="maintenance"
           facets={[{ id: 'statut', label: t('mnt.filterStatus'), accessor: (o) => o.statut, format: (v) => t(`status.maintenance.${v}`, { defaultValue: String(v) }) }, { id: 'type', label: t('mnt.filterType'), accessor: (o) => o.type_maintenance, format: (v) => t(`mnt.type.${v}`, { defaultValue: String(v) }) }, { id: 'prio', label: t('mnt.filterPriority'), accessor: (o) => o.priorite, format: (v) => t(`status.priorite.${v}`, { defaultValue: String(v) }) }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? `${cur.om_numero} — ${cur.titre}` : t('mnt.new')} width="max-w-2xl"

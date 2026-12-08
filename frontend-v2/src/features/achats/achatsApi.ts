@@ -1,3 +1,4 @@
+import type { HistoryEvent } from '../../components/HistoryTimeline'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 
@@ -43,6 +44,9 @@ export type BRAFacturer = { id: number; numero: string; date_reception?: string;
 export type FAFromBRsBody = { br_ids: number[]; numero_fournisseur?: string; date_facture: string; date_echeance: string; montant_papier?: number; taux_tva: number; notes: string | null }
 export const useFAList = () => useQuery({ queryKey: ['fa'], queryFn: () => api<FA[]>('/api/achats/fa') })
 export const useFA = (id: number) => useQuery({ queryKey: ['fa', id], queryFn: () => api<FADetail>(`/api/achats/fa/${id}`), enabled: Number.isFinite(id) })
+/** Supplier invoice timeline (GET /api/achats/fa/{id}/historique): only buying/finance roles may read it. */
+export const useFAHistorique = (id: number, enabled = true) =>
+  useQuery({ queryKey: ['fa', id, 'historique'], queryFn: () => api<HistoryEvent[]>(`/api/achats/fa/${id}/historique`), enabled: enabled && Number.isFinite(id), retry: false })
 export const useBRsAFacturer = () => useQuery({ queryKey: ['br-a-facturer'], queryFn: () => api<{ brs: BRAFacturer[]; litiges: { id: number; numero: string; litige_motif?: string; fournisseur_id: number }[] }>('/api/achats/br-a-facturer') })
 export function useCreateFAFromBRs() {
   const qc = useQueryClient()

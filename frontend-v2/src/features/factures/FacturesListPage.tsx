@@ -36,7 +36,7 @@ export function FacturesListPage() {
       {stats && (
         // Same 3-decimal amounts as the table and the invoice page, so the figures can be checked against each other.
         <StatGrid className="mb-4">
-          <Stat label={t('invoices.kpi.billed')} value={Number(stats.total_ttc) || 0} format={fmtFull} />
+          <Stat label={t('invoices.kpi.billed')} value={Number(stats.total_ttc) || 0} format={fmtFull} hint={t('invoices.kpi.billedHint')} />
           <Stat label={t('invoices.kpi.collected')} value={Number(stats.total_paye) || 0} format={fmtFull} hint={t('invoices.kpi.collectedHint')} />
           <Stat label={t('invoices.kpi.due')} value={Number(stats.total_du) || 0} format={fmtFull} tone="warning" to="/sales/receivables" />
           <Stat label={t('invoices.kpi.drafts')} value={Number(stats.brouillon) || 0} tone="accent" />

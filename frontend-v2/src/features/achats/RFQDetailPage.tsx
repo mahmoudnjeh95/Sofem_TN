@@ -5,6 +5,7 @@ import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
+import { PurchaseFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
@@ -110,6 +111,7 @@ export function RFQDetailPage() {
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/rfq', label: t('nav.i.rfq') }} title={`${t('doc.rfq')} ${dp.numero}`} subtitle={dp.objet ?? undefined}
         actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/demandes-prix/${id}/pdf`, { title: `${t('doc.rfq')} ${dp.numero}` }))}><FileDown size={16} aria-hidden />{t('rfq.pdf')}</button>} />
+      <PurchaseFlow kind="dp" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="rfq" value={dp.statut} />
         {dp.date_limite && <span>{t('rfq.deadline')} : <span className="num text-fg">{fmtDate(dp.date_limite)}</span></span>}

@@ -5,6 +5,7 @@ import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
+import { PurchaseFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { previewPdf } from '../../lib/pdfViewer'
@@ -88,6 +89,7 @@ export function BRDetailPage() {
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/receipts', label: t('nav.i.receipts') }} title={`${t('doc.receipt')} ${br.numero}`} subtitle={br.fournisseur}
         actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('doc.receipt')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>} />
+      <PurchaseFlow kind="br" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="br" value={br.statut} />
         <span>{t('gr.order')} : <Link to={`/purchasing/orders/${br.bc_id}`} className="num text-accent hover:underline">{br.bc_numero}</Link></span>
