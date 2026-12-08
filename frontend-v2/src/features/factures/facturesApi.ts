@@ -29,7 +29,11 @@ const refresh = (qc: ReturnType<typeof useQueryClient>) => {
 }
 export function useFactureStatut(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (statut: string) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut } }), onSuccess: () => refresh(qc) })
+  return useMutation({
+    mutationFn: (arg: string | { statut: string; date_facture?: string }) =>
+      api(`/api/factures/${id}/statut`, { method: 'PUT', body: typeof arg === 'string' ? { statut: arg } : arg }),
+    onSuccess: () => refresh(qc),
+  })
 }
 export function useDeleteFacture(id: number) {
   const qc = useQueryClient()

@@ -59,13 +59,12 @@ test('deleting a draft needs confirmation and returns to the list', async () => 
   await u.click(screen.getByRole('button', { name: 'Confirmer' }))
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices'))
 })
-test('an issued invoice is cancelled, and the server refusal for credit notes is shown', async () => {
-  const u = userEvent.setup()
-  mockApi({ 'GET /api/factures/21': { ...FAC_DETAIL, statut: 'ENVOYEE' }, 'DELETE /api/factures/21': () => fail(409, 'Cette facture a des avoirs ou un abandon: annulez-les d’abord') })
+test('an issued invoice cannot be cancelled: it points to the credit note', async () => {
+  mockApi({ 'GET /api/factures/21': { ...FAC_DETAIL, statut: 'ENVOYEE' } })
   mount()
-  await u.click(await screen.findByRole('button', { name: 'Annuler la facture' }))
-  await u.click(screen.getByRole('button', { name: 'Confirmer' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('avoirs')
+  await screen.findByRole('heading', { name: /FAC-0021/ })
+  expect(screen.queryByRole('button', { name: 'Annuler la facture' })).toBeNull()
+  expect(screen.getByText(/établissez un avoir/)).toBeInTheDocument()
 })
 test('a cancelled invoice offers no actions', async () => {
   mockApi({ 'GET /api/factures/21': { ...FAC_DETAIL, statut: 'ANNULEE' } })

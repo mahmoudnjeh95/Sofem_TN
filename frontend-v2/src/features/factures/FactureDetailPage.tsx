@@ -30,6 +30,7 @@ export function FactureDetailPage() {
   const [creditOpen, setCreditOpen] = useState(false)
   const [confirmIssue, setConfirmIssue] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
+  const [issueDate, setIssueDate] = useState('')
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
 
@@ -44,7 +45,6 @@ export function FactureDetailPage() {
   if (error || !f) return <QueryError error={error} onRetry={() => refetch()} />
 
   const draft = f.statut === 'BROUILLON'
-  const canCancel = !draft && f.statut !== 'ANNULEE' && f.statut !== 'PAYEE'
   const canCredit = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE'].includes(f.statut)
   const collecting = ['ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE'].includes(f.statut)
 
@@ -74,8 +74,16 @@ export function FactureDetailPage() {
         <section role="dialog" aria-label={t('invoices.issue')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
           <p className="font-medium">{t('invoices.issueAsk', { numero: f.numero, total: fmt(f.montant_ttc) })}</p>
           <p className="text-sm text-muted">{t('invoices.issueWarn')}</p>
+          <p className="text-sm text-muted">{t('invoices.issueNumbering')}</p>
+          <label className="flex items-center gap-3 text-sm">
+            <span>{t('invoices.issueDate')}</span>
+            <input type="date" className="rounded-md border border-line bg-bg px-2 py-1" value={issueDate || String(f.date_facture).slice(0, 10)} onChange={(e) => setIssueDate(e.target.value)} />
+          </label>
           <div className="flex gap-3">
-            <button type="button" className={primary} disabled={statut.isPending} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYEE'))) { setConfirmIssue(false); setMsg(t('invoices.issued')) } }}>{t('invoices.issueConfirm')}</button>
+            <button type="button" className={primary} disabled={statut.isPending} onClick={async () => {
+              const body = issueDate && issueDate !== String(f.date_facture).slice(0, 10) ? { statut: 'ENVOYEE', date_facture: issueDate } : 'ENVOYEE'
+              if (await run(() => statut.mutateAsync(body))) { setConfirmIssue(false); setMsg(t('invoices.issued')) }
+            }}>{t('invoices.issueConfirm')}</button>
             <button type="button" className={btn} onClick={() => setConfirmIssue(false)}>{t('common.cancel')}</button>
           </div>
         </section>
@@ -119,13 +127,14 @@ export function FactureDetailPage() {
 
       {collecting && <p className="mt-4 text-sm text-muted">{t('invoices.payHint')}</p>}
 
-      {(draft || canCancel) && (
+      {canCredit && <p className="mt-6 text-sm text-muted">{t('invoices.cancelByCredit')}</p>}
+      {draft && (
         <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           {!asking ? (
-            <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{draft ? t('invoices.deleteDraft') : t('invoices.cancel')}</button>
+            <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('invoices.deleteDraft')}</button>
           ) : (
             <>
-              <p>{draft ? t('invoices.deleteAsk') : t('invoices.cancelAsk')}</p>
+              <p>{t('invoices.deleteAsk')}</p>
               <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={async () => { if (await run(() => del.mutateAsync())) navigate('/sales/invoices'); else setAsking(false) }}>{t('invoices.confirm')}</button>
               <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
             </>

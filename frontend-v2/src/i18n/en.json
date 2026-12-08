@@ -3087,7 +3087,7 @@
   "notFound.body": "This address does not match any page. Check the link or go back home.",
   "notFound.home": "Back to home",
   "invoices.issueAsk": "Issue invoice {{numero}} ({{total}})?",
-  "invoices.issueWarn": "An issued invoice is a legal document: it can no longer be edited or deleted, only cancelled or corrected with a credit note.",
+  "invoices.issueWarn": "An issued invoice is a legal document: it can no longer be edited, deleted or cancelled. Any correction is made with a credit note.",
   "invoices.issueConfirm": "Yes, issue the invoice",
   "invoices.recordPayment": "Record a payment",
   "invoices.recordPaymentFor": "Payment — invoice {{numero}}",
@@ -3269,5 +3269,8 @@
   "exp.rec.end": "Last month (optional)",
   "exp.rec.endBeforeStart": "The last month is before the first one.",
   "exp.rec.startHint": "The charge comes back every N months from the first month (e.g. quarterly from January: January, April, July, October). Charges already generated do not change.",
-  "exp.rec.active": "Active"
+  "exp.rec.active": "Active",
+  "invoices.issueNumbering": "The draft has a provisional number (PROV-…). The definitive FAC-YYYY-NNN number is given when it is issued, in date order.",
+  "invoices.issueDate": "Invoice date",
+  "invoices.cancelByCredit": "An issued invoice cannot be cancelled: to cancel all or part of it, create a credit note."
 }

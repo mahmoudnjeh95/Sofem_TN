@@ -466,6 +466,11 @@ def run():
         for fid in (fa1, fa2, fof, fz2):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         check("D19 issued invoices are ENVOYEE", all(db_one("select statut from factures where id=%s", (f,)) == "ENVOYEE" for f in (fa1, fa2, fof, fz2)))
+        check("D19b issuing gives the definitive FAC- number (drafts had PROV-)",
+              all(str(db_one("select numero from factures where id=%s", (f,))).startswith("FAC-") for f in (fa1, fa2, fof, fz2)))
+        r = c.delete(f"/api/factures/{fa2}", headers=H)
+        check("D19c an issued invoice is never cancelled: credit note required (409)",
+              r.status_code == 409 and "avoir" in r.text, f"{r.status_code} {r.text[:120]}")
         r = put(f"/api/factures/{fa1}/statut", {"statut": "BROUILLON"})
         check("D20 an issued invoice cannot go back to draft (409)", r.status_code == 409, r.status_code)
         r = put(f"/api/factures/{fa1}/statut", {"statut": "PAYEE"})
@@ -986,6 +991,11 @@ def run():
         check("G8 invoice numbers unique", bad == 0, bad)
         bad = db_one("select count(*) - count(distinct numero) from bons_livraison")
         check("G9 delivery note numbers unique", bad == 0, bad)
+        cn = psycopg2.connect(uri); cu = cn.cursor()
+        cu.execute("select numero from factures where numero like %s", (f"FAC-{TODAY.year}-%",))
+        seq = sorted(int(r_[0].split("-")[-1]) for r_ in cu.fetchall()); cn.close()
+        check("G10 definitive invoice numbers continuous (cancelled drafts leave no gap)",
+              len(seq) > 0 and seq == list(range(1, len(seq) + 1)), seq)
 
 
 def main_():

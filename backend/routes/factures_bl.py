@@ -172,7 +172,8 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         client = cur.fetchone() or {}
         if not data.date_echeance and client.get("delai_paiement_jours") is not None:
             date_echeance = date_facture + timedelta(days=int(client["delai_paiement_jours"]))
-        numero = invoice_numero(db, date_facture)
+        from routes.factures import provisional_placeholder, draft_numero
+        numero = provisional_placeholder()
         # Header rate: the only rate, or the highest one when the invoice mixes rates
         # (the per-rate breakdown is in facture_lignes / the PDF recap).
         taux_header = max(r["taux_tva"] for r in recap)
@@ -187,6 +188,8 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
               tot["montant_ht"], tot["montant_fodec"], taux_header, tot["montant_tva"], tot["timbre"],
               tot["montant_ttc"], notes, user.get("id")))
         fid = cur.fetchone()["id"]
+        numero = draft_numero(cur, fid)
+        cur.execute("UPDATE factures SET numero=%s WHERE id=%s", (numero, fid))
         for l in lignes:
             cur.execute("""
                 INSERT INTO facture_lignes (facture_id, bl_id, bl_ligne_id, produit_id, designation, unite,
