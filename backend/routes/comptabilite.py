@@ -262,6 +262,47 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
         L(e, P["tva_deductible_immo"], debit=tva if i["tva_deductible"] else ZERO)
         L(e, cf, credit=ht + tva, aux=aux, tiers=nom)
 
+    # ── OD: monthly depreciation (dated month end) and disposals ────
+    from routes.immobilisations import compte_amortissement, cumul_au, dotation
+    immos = _all(db, "SELECT * FROM immobilisations WHERE statut <> 'ANNULEE' AND COALESCE(date_mise_service, date_acquisition) <= %(au)s", p)
+    if immos:
+        first = min(i["date_mise_service"] or i["date_acquisition"] for i in immos)
+        y, mo = (first.year, first.month) if du is None else (du.year, du.month)
+        while True:
+            m_start = date(y, mo, 1)
+            m_end = date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)
+            if m_end > au:
+                break
+            credits, total = defaultdict(lambda: ZERO), ZERO
+            for i in immos:
+                v = dotation(i, m_start, m_end)
+                if v:
+                    credits[compte_amortissement(i["compte_comptable"] or P["immobilisations"])] += v
+                    total += v
+            if total:
+                e = B.entry("OD", m_end, f"DOT-{y}-{mo:02d}", f"Dotations aux amortissements {mo:02d}/{y}", "DOTATION", y * 100 + mo)
+                L(e, P["dotations"], debit=total)
+                for c, v in sorted(credits.items()):
+                    L(e, c, credit=v)
+            y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        for i in immos:
+            ds = i["date_sortie"]
+            if i["statut"] not in ("CEDEE", "REBUTEE") or not ds or ds > au or (du is not None and ds < du):
+                continue
+            compte = i["compte_comptable"] or P["immobilisations"]
+            cout = D(i["valeur_ht"]) + (ZERO if i["tva_deductible"] else D(i["montant_tva"]))
+            cum = cumul_au(i, ds)
+            prix = D(i["prix_cession"]) if i["statut"] == "CEDEE" else ZERO
+            e = B.entry("OD", ds, i["code"], f"{'Cession' if prix else 'Mise au rebut'} {i['designation']}", "SORTIE_IMMO", i["id"])
+            L(e, compte_amortissement(compte), debit=cum)
+            L(e, P["attente"], debit=prix, libelle="Prix de cession à encaisser")
+            L(e, compte, credit=cout)
+            res = r3(cum + prix - cout)
+            if res > 0:
+                L(e, P["gains_cessions"], credit=res)
+            else:
+                L(e, P["pertes_cessions"], debit=-res)
+
     # ── RS: withholding made on supplier payments ───────────────────
     for r in _all(db, f"""SELECT l.id, l.montant, p.numero, p.date_paiement, p.fournisseur_id
                           FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
@@ -456,7 +497,8 @@ def journaux(du: Optional[date] = None, au: Optional[date] = None, journal: Opti
 
 def _ouverture_split(entries, du):
     """Entries before du count in the opening balance: balance-sheet accounts (1–5) from the
-    beginning, income/expense accounts (6–7) only from the start of du's financial year."""
+    beginning, income/expense accounts (6–7) only from the start of du's financial year (those
+    of earlier years are their result, carried on the retained-earnings account)."""
     fy = date(du.year, 1, 1)
     before, period = [], []
     for e in entries:
@@ -469,6 +511,17 @@ def _ouverture_split(entries, du):
 
 def _in_opening(compte, d, fy):
     return not compte[:1] in ("6", "7") or d >= fy
+
+
+def _opening_lines(db, before, fy):
+    """Lines of the opening balance: income/expense lines of past financial years go to the
+    retained-earnings account (their result), so the opening balance still balances."""
+    report = parametres(db).get("report_resultat", "121")
+    for e, l in _lignes(before):
+        if _in_opening(l["compte"], e["date"], fy):
+            yield e, l
+        else:
+            yield e, {**l, "compte": report, "auxiliaire": None, "tiers": None, "libelle": "Résultat des exercices antérieurs"}
 
 
 @router.get("/grand-livre", dependencies=[Depends(require_roles_decorator(FIN))])
@@ -486,7 +539,7 @@ def grand_livre(compte: str, du: Optional[date] = None, au: Optional[date] = Non
     def match(l):
         return l["compte"].startswith(compte) and (not auxiliaire or (l["auxiliaire"] or "") == auxiliaire)
 
-    ouverture = sum((l["debit"] - l["credit"] for e, l in _lignes(before) if match(l) and _in_opening(l["compte"], e["date"], fy)), ZERO)
+    ouverture = sum((l["debit"] - l["credit"] for e, l in _opening_lines(db, before, fy) if match(l)), ZERO)
     solde = ouverture
     lignes = []
     td = tc = ZERO
@@ -515,14 +568,13 @@ def _balance(db, du, au, par_auxiliaire=False, prefixe=None):
     def key(l):
         return (l["compte"], (l["auxiliaire"] or "") if par_auxiliaire else "")
 
-    for e, l in _lignes(before):
+    for e, l in _opening_lines(db, before, fy):
         if prefixe and not l["compte"].startswith(prefixe):
             continue
-        if _in_opening(l["compte"], e["date"], fy):
-            a = acc[key(l)]
-            a["od"] += l["debit"]
-            a["oc"] += l["credit"]
-            a["tiers"] = a["tiers"] or l["tiers"]
+        a = acc[key(l)]
+        a["od"] += l["debit"]
+        a["oc"] += l["credit"]
+        a["tiers"] = a["tiers"] or l["tiers"]
     for e, l in _lignes(period):
         if prefixe and not l["compte"].startswith(prefixe):
             continue

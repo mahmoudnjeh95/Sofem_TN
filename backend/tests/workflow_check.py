@@ -1031,6 +1031,43 @@ def run():
         r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
         check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
 
+        section("I. Fixed assets and depreciation")
+        import calendar as _cal
+        acq = date(TODAY.year - 1, 7, 1)
+        r = post("/api/immobilisations", {"designation": "Plieuse hydraulique", "categorie": "MATERIEL_INDUSTRIEL",
+                                          "date_acquisition": acq.isoformat(), "valeur_ht": 12000, "montant_tva": 2280})
+        im_a = js(r).get("id")
+        check("I1 a fixed asset is recorded with its code", r.status_code == 201 and str(js(r).get("code", "")).startswith("IMM-"), r.text[:150])
+        ia = js(get(f"/api/immobilisations/{im_a}"))
+        y1 = round(12000 * 0.10 * ((date(acq.year, 12, 31) - acq).days + 1) / (366 if _cal.isleap(acq.year) else 365), 3)
+        check("I2 category defaults: account 223, 10 %/year, depreciation on 2823", ia.get("compte_comptable") == "223"
+              and float(ia.get("taux_amortissement") or 0) == 10 and ia.get("compte_amortissement") == "2823", ia)
+        check("I3 first year pro rata of the days in service", (ia.get("plan") or [{}])[0].get("dotation") == y1,
+              ((ia.get("plan") or [{}])[0], y1))
+        check("I4 later years: a full year, until fully depreciated", len(ia.get("plan", [])) == 11
+              and ia["plan"][1]["dotation"] == 1200 and abs(ia["plan"][-1]["cumul"] - 12000) < 0.0005, [x["dotation"] for x in ia.get("plan", [])])
+        r = post("/api/immobilisations", {"designation": "Serveur et postes", "categorie": "INFORMATIQUE",
+                                          "date_acquisition": TODAY.isoformat(), "valeur_ht": 3000, "montant_tva": 570})
+        im_b = js(r).get("id")
+        dv = js(get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month}))
+        check("I5 the VAT of an asset bought this month is deductible (fixed assets line)",
+              r.status_code == 201 and dv.get("tva_deductible_immobilisations", 0) >= 570, dv.get("tva_deductible_immobilisations"))
+        r = post("/api/immobilisations", {"designation": "Mauvais compte", "compte_comptable": "601",
+                                          "date_acquisition": TODAY.isoformat(), "valeur_ht": 100})
+        check("I6 an asset on a non class-2 account is refused (400)", r.status_code == 400, r.status_code)
+        vnc_a = js(get(f"/api/immobilisations/{im_a}")).get("vnc")
+        r = post(f"/api/immobilisations/{im_a}/sortie", {"type": "CESSION", "date_sortie": TODAY.isoformat(), "prix_cession": 11000})
+        check("I7 disposal: gain = price − net book value", r.status_code == 200
+              and abs(js(r).get("resultat", 0) - (11000 - vnc_a)) < 0.0005, (r.text[:150], vnc_a))
+        r = post(f"/api/immobilisations/{im_a}/sortie", {"type": "REBUT"})
+        check("I8 an asset leaves once (409)", r.status_code == 409, r.status_code)
+        tb = js(get("/api/immobilisations/tableau", params={"annee": TODAY.year}))
+        l223 = next((x for x in tb.get("lignes", []) if x["compte"] == "223"), {})
+        l228 = next((x for x in tb.get("lignes", []) if x["compte"] == "228"), {})
+        check("I9 fixed-asset table of the year: opening, acquisitions, disposals",
+              l223.get("brut_debut") == 12000 and l223.get("sorties") == 12000 and l223.get("brut_fin") == 0
+              and l228.get("acquisitions") == 3000, (l223, l228))
+
         section("M. Monthly tax return (déclaration mensuelle)")
         for fid in (fx, fs, fp):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
@@ -1130,6 +1167,14 @@ def run():
         gl = js(get("/api/comptabilite/grand-livre", params={"compte": "411", "auxiliaire": cpub, "du": "2000-01-01", "au": d1}))
         check("K13 customer ledger: invoice debited, withholding credited", len(gl.get("lignes", [])) >= 2
               and any(l["journal"] == "RS" and l["credit"] > 0 for l in gl.get("lignes", [])), gl.get("lignes"))
+        bal_all = js(get("/api/comptabilite/balance", params={"du": "2000-01-01", "au": dfin}))
+        sold = {l["compte"]: l["solde_debit"] - l["solde_credit"] for l in bal_all.get("lignes", [])}
+        check("K16 the sold machine leaves 223 and 2823 at zero (depreciation posted monthly, reversed at disposal)",
+              abs(sold.get("223", 0)) < 0.0005 and abs(sold.get("2823", 0)) < 0.0005 and sold.get("731", 0) < 0,
+              {c: sold.get(c) for c in ("223", "2823", "731", "681", "2828")})
+        jod = js(get("/api/comptabilite/journaux", params={"du": d0, "au": dfin, "journal": "OD"}))
+        check("K17 the month's depreciation entry D 681 / C 28xx", any(x["piece"].startswith("DOT-") and x["equilibree"]
+              for x in jod.get("ecritures", [])))
         r = get("/api/comptabilite/export.csv", params={"du": d0, "au": d1})
         txt = r.content.decode("utf-8-sig")
         check("K14 entries export (CSV for the accountant's software)", r.status_code == 200 and txt.count("\n") > 5
