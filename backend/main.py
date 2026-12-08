@@ -452,6 +452,10 @@ app.include_router(pricing_router, dependencies=POLICY_GUARD)
 app.include_router(variants_router, dependencies=POLICY_GUARD)
 
 # ── Health ───────────────────────────────────────────────
+# Git commit this process runs (Render sets RENDER_GIT_COMMIT). The CI deploy job polls it
+# to confirm that the merged code is really live. Public repository: the hash is not a secret.
+DEPLOYED_COMMIT = os.environ.get("RENDER_GIT_COMMIT", "")
+
 @app.get("/api/health")
 def health():
     """Liveness + database check, for uptime monitors (UptimeRobot, Better Stack...).
@@ -470,10 +474,10 @@ def health():
             _dbp.connection_pool.putconn(conn)
     except Exception as e:
         logger.error(f"Health check: database unreachable: {e}")
-        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0"})
+        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0", "commit": DEPLOYED_COMMIT})
     # What startup did with the "admin" account (created / kept / no-secret / failed: ...); never a secret.
     from password_policy import LAST_SEED
-    return {"status": "ok", "database": "ok", "version": "6.0.0", "admin_seed": LAST_SEED["outcome"]}
+    return {"status": "ok", "database": "ok", "version": "6.0.0", "commit": DEPLOYED_COMMIT, "admin_seed": LAST_SEED["outcome"]}
 
 # ── Frontend ─────────────────────────────────────────────
 # Never cache the SPA shells: the HTML references versioned (?v=N) JS/CSS, so the
