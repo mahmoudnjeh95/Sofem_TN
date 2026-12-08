@@ -64,7 +64,7 @@ test('operators neither call nor see receivables and stock widgets', async () =>
 test('finance roles see the money figures: invoiced this month, last month, collected, cash', async () => {
   mockApi(base)
   setup('FINANCE')
-  expect(await screen.findByText('Facturé ce mois (HT)')).toBeInTheDocument()
+  expect(await screen.findByText('CA net ce mois (HT)')).toBeInTheDocument()
   const money = screen.getByRole('region', { name: 'Chiffres clés' })
   expect(money).toHaveTextContent(/12\s500,000/)
   expect(money).toHaveTextContent(/41\s250,500/)

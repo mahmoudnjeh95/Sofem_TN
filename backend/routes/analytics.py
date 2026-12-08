@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
+from utils.chiffre_affaires import CA_MOUVEMENTS
 from auth import require_roles_decorator, require_any_role
 
 logger = logging.getLogger("sofem-analytics")
@@ -499,24 +500,25 @@ def analytics_operateurs(db=Depends(get_db)):
 def analytics_business(db=Depends(get_db)):
     """Business intelligence dashboard — revenue, costs, margins, projections."""
     try:
-        # Revenue (CA) = issued sales invoices, before tax, by invoice date: the same rule as the
-        # dashboard (routes/dashboard.py). Drafts and cancelled invoices do not count.
-        revenue_mensuel = q(db, """
-            SELECT TO_CHAR(DATE_TRUNC('month', f.date_facture), 'YYYY-MM') AS mois,
-                   TO_CHAR(MIN(f.date_facture), 'Mon YY') AS mois_label,
-                   ROUND(COALESCE(SUM(f.montant_ht), 0), 3) AS montant,
-                   COUNT(*) AS nb_factures
-            FROM factures f
-            WHERE f.statut NOT IN ('BROUILLON', 'ANNULEE')
-              AND f.date_facture >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+        # Revenue (CA): issued sales invoices minus validated credit notes, before tax
+        # (utils/chiffre_affaires.py), the same rule as the dashboard and the month-end closing.
+        revenue_mensuel = q(db, f"""
+            SELECT TO_CHAR(DATE_TRUNC('month', m.d), 'YYYY-MM') AS mois,
+                   TO_CHAR(MIN(m.d), 'Mon YY') AS mois_label,
+                   ROUND(COALESCE(SUM(m.ht), 0), 3) AS montant,
+                   SUM(m.facture) AS nb_factures, SUM(m.avoir) AS nb_avoirs
+            FROM {CA_MOUVEMENTS} m
+            WHERE m.d >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
             GROUP BY 1 ORDER BY 1
         """)
-        ca = q(db, """
-            SELECT COALESCE(SUM(montant_ht) FILTER (WHERE DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)), 0) AS ytd,
-                   COUNT(*) FILTER (WHERE DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)) AS nb_ytd,
-                   COALESCE(SUM(montant_ht) FILTER (WHERE DATE_TRUNC('month', date_facture) = DATE_TRUNC('month', CURRENT_DATE)), 0) AS mois,
-                   COUNT(*) FILTER (WHERE DATE_TRUNC('month', date_facture) = DATE_TRUNC('month', CURRENT_DATE)) AS nb_mois
-            FROM factures WHERE statut NOT IN ('BROUILLON', 'ANNULEE')
+        ca = q(db, f"""
+            SELECT COALESCE(SUM(ht) FILTER (WHERE DATE_TRUNC('year', d) = DATE_TRUNC('year', CURRENT_DATE)), 0) AS ytd,
+                   COALESCE(SUM(facture) FILTER (WHERE DATE_TRUNC('year', d) = DATE_TRUNC('year', CURRENT_DATE)), 0) AS nb_ytd,
+                   COALESCE(SUM(avoir) FILTER (WHERE DATE_TRUNC('year', d) = DATE_TRUNC('year', CURRENT_DATE)), 0) AS nb_av_ytd,
+                   COALESCE(SUM(ht) FILTER (WHERE DATE_TRUNC('month', d) = DATE_TRUNC('month', CURRENT_DATE)), 0) AS mois,
+                   COALESCE(SUM(facture) FILTER (WHERE DATE_TRUNC('month', d) = DATE_TRUNC('month', CURRENT_DATE)), 0) AS nb_mois,
+                   COALESCE(SUM(avoir) FILTER (WHERE DATE_TRUNC('month', d) = DATE_TRUNC('month', CURRENT_DATE)), 0) AS nb_av_mois
+            FROM {CA_MOUVEMENTS} m
         """, fetch_one=True) or {}
 
         # Material costs by month (BR receptions)
@@ -605,6 +607,8 @@ def analytics_business(db=Depends(get_db)):
             "nb_factures_ytd":     int(ca.get("nb_ytd") or 0),
             "revenue_mois":        float(ca.get("mois") or 0),
             "nb_factures_mois":    int(ca.get("nb_mois") or 0),
+            "nb_avoirs_ytd":       int(ca.get("nb_av_ytd") or 0),
+            "nb_avoirs_mois":      int(ca.get("nb_av_mois") or 0),
             "pipeline_value":      float((pipeline or {}).get("backlog_value") or 0),
             "pipeline_marge":      float((pipeline or {}).get("backlog_marge") or 0),
             "pipeline_count":      int((pipeline or {}).get("of_count") or 0),
@@ -618,7 +622,7 @@ def analytics_business(db=Depends(get_db)):
         return serialize({
             "revenue_mensuel":[], "depenses_mensuel":[], "revenue_ytd":0,
             "depenses_ytd":0, "marge_ytd":0, "marge_pct_ytd":0, "cout_ytd":0,
-            "nb_ofs_ytd":0, "nb_factures_ytd":0, "revenue_mois":0, "nb_factures_mois":0,
+            "nb_ofs_ytd":0, "nb_factures_ytd":0, "revenue_mois":0, "nb_factures_mois":0, "nb_avoirs_ytd":0, "nb_avoirs_mois":0,
             "pipeline_value":0, "pipeline_marge":0, "pipeline_count":0,
             "top_produits":[], "projection_hebdo":0,
             "projection_mensuelle":0, "projection_annuelle":0,

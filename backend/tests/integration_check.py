@@ -1123,13 +1123,44 @@ def revenue_checks():
         H = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "4821", "username": "admin"}).json()["token"]}
         biz = c.get("/api/analytics/business", headers=H).json()
         dash = c.get("/api/dashboard/finance", headers=H).json()
-        expected = db_one("""SELECT COALESCE(SUM(montant_ht), 0) FROM factures WHERE statut NOT IN ('BROUILLON','ANNULEE')
-                             AND DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE)""")
-        check("analytics revenue this year = issued invoices before tax = dashboard",
+        expected = db_one("""SELECT (SELECT COALESCE(SUM(montant_ht), 0) FROM factures WHERE statut NOT IN ('BROUILLON','ANNULEE')
+                                     AND COALESCE(source,'OF') <> 'OUVERTURE' AND DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE))
+                                  - (SELECT COALESCE(SUM(montant_ht), 0) FROM avoirs WHERE statut = 'VALIDE'
+                                     AND DATE_TRUNC('year', date_avoir) = DATE_TRUNC('year', CURRENT_DATE))""")
+        check("analytics revenue this year = invoices - credit notes before tax = dashboard",
               abs(float(biz.get("revenue_ytd", -1)) - float(expected)) < 0.001 and abs(float(dash.get("ca_annee", -1)) - float(expected)) < 0.001,
               f"analytics={biz.get('revenue_ytd')} dashboard={dash.get('ca_annee')} invoices={expected}")
         check("analytics revenue this month = dashboard", abs(float(biz.get("revenue_mois", -1)) - float(dash.get("ca_mois", -2))) < 0.001,
               f"analytics={biz.get('revenue_mois')} dashboard={dash.get('ca_mois')}")
+
+        # a 1000 invoice with a 300 credit note adds 700; an opening-balance invoice adds nothing
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cu = cx.cursor()
+        try:
+            cu.execute("SELECT id FROM clients ORDER BY id LIMIT 1")
+            cl = cu.fetchone()[0]
+            cu.execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut)
+                          VALUES ('FAC-CA-CHECK', %s, 'x', CURRENT_DATE, 1000, 1190, 'ENVOYEE') RETURNING id""", (cl,))
+            fid = cu.fetchone()[0]
+            cu.execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut, source)
+                          VALUES ('FAC-CA-OUV', %s, 'x', CURRENT_DATE, 500, 500, 'ENVOYEE', 'OUVERTURE')""", (cl,))
+            cu.execute("""INSERT INTO avoirs (numero, facture_id, client_id, date_avoir, motif, montant_ht, montant_ttc, statut)
+                          VALUES ('AV-CA-CHECK', %s, %s, CURRENT_DATE, 'check', 300, 357, 'VALIDE')""", (fid, cl))
+            cu.execute("""INSERT INTO avoirs (numero, facture_id, client_id, date_avoir, motif, montant_ht, montant_ttc, statut)
+                          VALUES ('AV-CA-ANNULE', %s, %s, CURRENT_DATE, 'check', 999, 999, 'ANNULE')""", (fid, cl))
+            biz2 = c.get("/api/analytics/business", headers=H).json()
+            dash2 = c.get("/api/dashboard/finance", headers=H).json()
+            d_dash = float(dash2.get("ca_mois", 0)) - float(dash.get("ca_mois", 0))
+            d_biz = float(biz2.get("revenue_mois", 0)) - float(biz.get("revenue_mois", 0))
+            check("revenue deducts validated credit notes and skips opening-balance invoices (dashboard and analytics)",
+                  abs(d_dash - 700) < 0.001 and abs(d_biz - 700) < 0.001
+                  and biz2.get("nb_avoirs_mois") == biz.get("nb_avoirs_mois", 0) + 1
+                  and biz2.get("nb_factures_mois") == biz.get("nb_factures_mois", 0) + 1,
+                  f"dashboard +{d_dash} analytics +{d_biz} credit notes {biz2.get('nb_avoirs_mois')}")
+        finally:
+            cu.execute("DELETE FROM avoirs WHERE numero IN ('AV-CA-CHECK','AV-CA-ANNULE')")
+            cu.execute("DELETE FROM factures WHERE numero IN ('FAC-CA-CHECK','FAC-CA-OUV')")
+            cx.close()
 
 
 def server_log_guard():
