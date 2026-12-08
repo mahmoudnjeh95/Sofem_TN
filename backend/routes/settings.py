@@ -76,6 +76,22 @@ def _seed_defaults(db):
         # Paie — taux à confirmer avec le comptable (l'IRPP est saisi sur chaque fiche)
         ("taux_cnss_salarie",      "9.18",        "number", "Paie",           "Cotisation CNSS salarié (% du brut)"),
         ("taux_cnss_patronal",     "16.57",       "number", "Paie",           "Cotisation CNSS patronale (% du brut)"),
+        ("taux_accident_travail",  "0.5",         "number", "Paie",           "Accident du travail (% du brut, selon l'activité) — à la charge de l'employeur"),
+        ("tfp_taux",               "1",           "number", "Paie",           "TFP: taxe de formation professionnelle (% du brut; 1 % industries manufacturières, 2 % autres)"),
+        ("foprolos_taux",          "1",           "number", "Paie",           "FOPROLOS (% du brut)"),
+        ("irpp_calcul_auto",       "true",        "boolean", "Paie",          "Calculer l'IRPP et la CSS automatiquement (barème annuel)"),
+        ("irpp_frais_pro_taux",    "10",          "number", "Paie",           "IRPP: abattement frais professionnels (%)"),
+        ("irpp_frais_pro_plafond", "2000",        "number", "Paie",           "IRPP: plafond annuel de l'abattement frais professionnels (TND)"),
+        ("irpp_deduction_chef_famille", "300",    "number", "Paie",           "IRPP: déduction chef de famille (TND/an)"),
+        ("irpp_deduction_enfant",  "100",         "number", "Paie",           "IRPP: déduction par enfant à charge, 4 au plus (TND/an)"),
+        ("css_taux",               "0.5",         "number", "Paie",           "Contribution sociale de solidarité (% du revenu imposable)"),
+        # Fiscalité — déclaration mensuelle
+        ("retenue_tva_taux",       "25",          "number", "Finance",        "Retenue à la source TVA faite par les organismes publics (% de la TVA)"),
+        ("retenue_fournisseur_seuil", "1000",     "number", "Finance",        "Retenue fournisseur (achats): seulement si la facture TTC ≥ (TND)"),
+        ("retenue_honoraires_taux", "10",         "number", "Finance",        "Retenue à la source sur honoraires, commissions, courtages (%)"),
+        ("retenue_loyers_taux",    "10",          "number", "Finance",        "Retenue à la source sur loyers (%)"),
+        ("retenue_non_resident_taux", "15",       "number", "Finance",        "Retenue à la source sur prestations de non-résidents (%)"),
+        ("tcl_taux",               "0.2",         "number", "Finance",        "TCL: taxe sur les établissements (% du chiffre d'affaires local TTC)"),
     ]
     for cle, valeur, typ, groupe, description in defaults:
         exe(db, """

@@ -115,9 +115,17 @@ def _rates(cfg: dict):
     return tva, fodec, timbre, delai
 
 
-def _compute_of_totals(of: dict, cfg: dict) -> dict:
-    """Replicate the financial math used by the facture PDF generator."""
+def _compute_of_totals(of: dict, cfg: dict, regime: dict = None) -> dict:
+    """Replicate the financial math used by the facture PDF generator; the customer's
+    VAT regime (fiscal.regime_of) removes VAT / FODEC / stamp where it applies."""
     tva_rate, fodec_rate, timbre, _ = _rates(cfg)
+    regime = regime or {}
+    if regime.get("sans_tva"):
+        tva_rate = 0.0
+    if regime.get("sans_fodec"):
+        fodec_rate = 0.0
+    if regime.get("sans_timbre"):
+        timbre = 0.0
     qty = float(of.get("quantite") or 1)
     pu_ht = float(of.get("prix_vente_ht") or 0)
     ht = round(pu_ht * qty, 3)
@@ -284,10 +292,12 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         raise HTTPException(400, f"Une facture existe déjà pour cet OF: {existing['numero']}")
 
     cfg = get_all_settings(db)
-    totals = _compute_of_totals(of, cfg)
     _, _, _, delai = _rates(cfg)
 
     date_facture = data.get("date_facture") or date.today().isoformat()
+    from fiscal import client_regime
+    regime = client_regime(db, of.get("client_id"), date_facture) if of.get("client_id") else {"regime": "ASSUJETTI", "mention": None}
+    totals = _compute_of_totals(of, cfg, regime)
     if data.get("date_echeance"):
         date_echeance = data["date_echeance"]
     else:
@@ -307,17 +317,25 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         INSERT INTO factures
             (numero, of_id, client_id, client_nom, date_facture, date_echeance,
              montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
-             montant_paye, statut, notes, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s)
+             montant_paye, statut, notes, created_by, regime_tva, mention_fiscale)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s,%s,%s)
         RETURNING *
     """, (
         numero, of_id, client_id, client_nom, date_facture, date_echeance,
         totals["montant_ht"], totals["montant_fodec"], totals["taux_tva"],
         totals["montant_tva"], totals["timbre"], totals["montant_ttc"],
-        data.get("notes", ""), user.get("id"),
+        data.get("notes", ""), user.get("id"), regime["regime"], regime["mention"],
     ), fetch_one=True)
     numero = draft_numero(db, row["id"])
     exe(db, "UPDATE factures SET numero=%s WHERE id=%s", (numero, row["id"]))
+    # One invoice line, so the invoice prints like the others (lines, VAT recap, mention)
+    qty = float(of.get("quantite") or 1)
+    exe(db, """INSERT INTO facture_lignes (facture_id, produit_id, designation, unite, quantite, prix_unitaire_ht,
+                                          remise_pct, montant_ht, soumis_fodec, montant_fodec, taux_tva, montant_tva, montant_ttc)
+               VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s,%s)""",
+        (row["id"], of.get("produit_id"), f"{of.get('produit_nom') or 'Produit'} — {of.get('numero')}", "u", qty,
+         float(of.get("prix_vente_ht") or 0), totals["montant_ht"], totals["montant_fodec"] > 0, totals["montant_fodec"],
+         totals["taux_tva"], totals["montant_tva"], round(totals["montant_ht"] + totals["montant_fodec"] + totals["montant_tva"], 3)))
     row = dict(row, numero=numero)
 
     log_activity(

@@ -8,6 +8,8 @@ export type Client = {
   mode_reglement?: string | null; delai_paiement_jours?: number | null; plafond_credit?: number | null
   soumis_retenue?: boolean | null; actif?: boolean; notes?: string | null
   alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null
+  regime_tva?: string | null; attestation_numero?: string | null; attestation_date_fin?: string | null
+  taux_retenue?: number | null; retenue_tva?: boolean | null; compte_comptable?: string | null
 }
 export type Produit = {
   id: number; code?: string; nom: string; unite?: string | null; prix_vente_ht?: number | null

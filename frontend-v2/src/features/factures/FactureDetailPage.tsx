@@ -125,6 +125,7 @@ export function FactureDetailPage() {
         </section>
       )}
 
+      {f.mention_fiscale && <p data-testid="mention-fiscale" className="mt-4 rounded-md border border-line bg-surface px-4 py-2 text-sm font-medium">{f.mention_fiscale}</p>}
       {collecting && <p className="mt-4 text-sm text-muted">{t('invoices.payHint')}</p>}
 
       {canCredit && <p className="mt-6 text-sm text-muted">{t('invoices.cancelByCredit')}</p>}

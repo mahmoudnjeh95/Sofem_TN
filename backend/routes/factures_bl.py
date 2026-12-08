@@ -109,14 +109,23 @@ def _load_bls(cur, bl_ids, lock=False):
     return bls
 
 
-def _build_lines(cur, bls, cfg):
-    """Invoice lines + totals from the BLs' delivered lines."""
+def _build_lines(cur, bls, cfg, regime=None):
+    """Invoice lines + totals from the BLs' delivered lines. ``regime`` (fiscal.regime_of):
+    exempt / suspended / export customers get no VAT; export also no FODEC and no stamp."""
     _, fodec_rate, timbre = company_rates(cfg)
+    regime = regime or {}
+    if regime.get("sans_timbre"):
+        timbre = Decimal("0.000")
     cur.execute("""SELECT * FROM bl_lignes WHERE bl_id = ANY(%s) AND COALESCE(quantite_livree, 0) > 0
                    ORDER BY bl_id, id""", ([b["id"] for b in bls],))
     lignes, tot = [], {"montant_ht": Decimal(0), "montant_fodec": Decimal(0), "montant_tva": Decimal(0)}
     recap = OrderedDict()
     for l in cur.fetchall():
+        l = dict(l)
+        if regime.get("sans_tva"):
+            l["taux_tva"] = Decimal(0)
+        if regime.get("sans_fodec"):
+            l["soumis_fodec"] = False
         a = line_amounts(l["quantite_livree"], l["prix_unitaire_ht"], l["remise_pct"], l["taux_tva"],
                          l["soumis_fodec"], fodec_rate)
         lignes.append({**{k: l[k] for k in ("bl_id", "produit_id", "designation", "unite", "prix_unitaire_ht",
@@ -143,10 +152,13 @@ def _f(d):
 def estimate_bls(data: EstimateBLs, db=Depends(get_db)):
     """What the invoice would be, without saving anything."""
     cfg = get_all_settings(db)
+    from fiscal import client_regime
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids)
-        lignes, tot, recap = _build_lines(cur, bls, cfg)
+        regime = client_regime(cur, bls[0]["client_id"], date.today(), strict=False)
+        lignes, tot, recap = _build_lines(cur, bls, cfg, regime)
     return serialize({"totaux": _f(tot), "tva_recap": [_f(r) for r in recap],
+                      "regime_tva": regime["regime"], "mention_fiscale": regime["mention"],
                       "lignes": [_f(l) for l in lignes], "bls": [b["numero"] for b in bls]})
 
 
@@ -164,10 +176,12 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         raise HTTPException(400, "L'échéance est avant la date de facture")
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
+    from fiscal import client_regime
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids, lock=True)
-        lignes, tot, recap = _build_lines(cur, bls, cfg)
         client_id = bls[0]["client_id"]
+        regime = client_regime(cur, client_id, date_facture)
+        lignes, tot, recap = _build_lines(cur, bls, cfg, regime)
         cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
         client = cur.fetchone() or {}
         if not data.date_echeance and client.get("delai_paiement_jours") is not None:
@@ -182,11 +196,11 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         cur.execute("""
             INSERT INTO factures (numero, source, client_id, client_nom, date_facture, date_echeance,
                                   montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
-                                  montant_paye, statut, notes, created_by)
-            VALUES (%s,'BL',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s) RETURNING id
+                                  montant_paye, statut, notes, created_by, regime_tva, mention_fiscale)
+            VALUES (%s,'BL',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s,%s,%s) RETURNING id
         """, (numero, client_id, client.get("nom"), date_facture, date_echeance,
               tot["montant_ht"], tot["montant_fodec"], taux_header, tot["montant_tva"], tot["timbre"],
-              tot["montant_ttc"], notes, user.get("id")))
+              tot["montant_ttc"], notes, user.get("id"), regime["regime"], regime["mention"]))
         fid = cur.fetchone()["id"]
         numero = draft_numero(cur, fid)
         cur.execute("UPDATE factures SET numero=%s WHERE id=%s", (numero, fid))
@@ -369,6 +383,10 @@ def facture_pdf(facture_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)),
         y_cur -= 6 * mm
     except Exception:
         pass
+    if f.get("mention_fiscale"):
+        c.setFont("Helvetica-Bold", 8); c.setFillColor(co["DARK"])
+        c.drawString(15 * mm, y_cur, str(f["mention_fiscale"])[:140])
+        y_cur -= 6 * mm
     y_cur = _draw_notes(c, y_cur, f.get("notes"), co)
     _draw_signature(c, W, y_cur, co)
     footer()

@@ -965,6 +965,45 @@ def run():
         check("H44 nothing more can be paid on a settled supplier invoice", r.status_code in (400, 409), r.status_code)
 
         # ═══════════════════════════════════════════════════════════════════
+        section("T. Customer tax profile: VAT regime, certificate, withholding")
+        r = post("/api/clients", {"nom": "Mauvais MF", "matricule_fiscal": "1234567A/Z/M/000"})
+        check("T1 tax id with an unknown VAT code is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/clients", {"nom": "Suspendu sans attestation", "regime_tva": "SUSPENSION"})
+        check("T2 VAT suspension without certificate number refused (400)", r.status_code == 400, r.status_code)
+        cl_exp = js(post("/api/clients", {"nom": "Export SA", "pays": "France", "regime_tva": "EXPORT"})).get("id")
+        cl_sus = js(post("/api/clients", {"nom": "Suspendu SA", "matricule_fiscal": "1111111A/A/M/000", "regime_tva": "SUSPENSION",
+                                          "attestation_numero": "ATT-2026-77", "attestation_date_fin": (TODAY + timedelta(days=90)).isoformat()})).get("id")
+        cl_pub = js(post("/api/clients", {"nom": "Office public", "matricule_fiscal": "2222222B/A/P/000", "soumis_retenue": True,
+                                          "taux_retenue": 1.5, "retenue_tva": True})).get("id")
+        check("T3 three customers with a tax profile created", all((cl_exp, cl_sus, cl_pub)))
+
+        def bl_for(cl, qte):
+            b = js(post("/api/bl/stock", {"client_id": cl, "lignes": [{"produit_id": p_vis, "quantite": qte}]})).get("id")
+            post(f"/api/bl/{b}/valider")
+            return b
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_exp, 5)]})
+        fx = js(r).get("id")
+        row = db_one("select montant_tva::float || '|' || montant_fodec::float || '|' || timbre::float || '|' || coalesce(mention_fiscale,'') from factures where id=%s", (fx,)) or ""
+        check("T4 export invoice: no VAT, no FODEC, no stamp, export mention", r.status_code == 201 and row.startswith("0|0|0|")
+              and "exportation" in row.lower(), f"{r.status_code} {row}")
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_sus, 5)]})
+        fs = js(r).get("id")
+        row = db_one("select montant_tva::float || '|' || montant_fodec::float || '|' || coalesce(mention_fiscale,'') from factures where id=%s", (fs,)) or ""
+        check("T5 suspension invoice: no VAT, FODEC kept, certificate number printed", r.status_code == 201 and row.startswith("0|")
+              and not row.startswith("0|0|") and "ATT-2026-77" in row, f"{r.status_code} {row}")
+        check("T6 its PDF prints", get(f"/api/factures/{fs}/pdf").status_code == 200)
+        db_exec("update clients set attestation_date_fin=%s where id=%s", (TODAY - timedelta(days=1), cl_sus))
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_sus, 2)]})
+        check("T7 expired suspension certificate: invoice refused (400)", r.status_code == 400 and "expirée" in r.text, f"{r.status_code} {r.text[:120]}")
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_pub, 600)]})
+        fp = js(r).get("id")
+        ret = db_one("""select r.montant_ir::float || '|' || r.montant_tva_retenue::float || '|' || r.montant::float || '|' ||
+                               round((f.montant_ttc - f.timbre) * 0.015, 3)::float || '|' || round(f.montant_tva * 0.25, 3)::float
+                        from retenues_clients r join factures f on f.id = r.facture_id where r.facture_id=%s""", (fp,)) or ""
+        parts = ret.split("|") if ret else []
+        check("T8 public body: withholding at its own rate (1.5 %) + 25 % of the VAT", len(parts) == 5 and parts[0] == parts[3]
+              and parts[1] == parts[4] and abs(float(parts[2]) - float(parts[0]) - float(parts[1])) < 0.0005, ret)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

@@ -58,6 +58,7 @@ test('new customer posts the exact API body, then closes and refreshes the list'
   expect(post.body).toEqual({
     nom: 'ACME', contact: null, matricule_fiscal: null, adresse: null, ville: 'Sfax', pays: 'Tunisie', telephone: null,
     email: null, mode_reglement: 'Virement', notes: null, plafond_credit: null, soumis_retenue: false, delai_paiement_jours: null,
+    regime_tva: 'ASSUJETTI', attestation_numero: null, attestation_date_fin: null, taux_retenue: null, retenue_tva: false, compte_comptable: null,
   })
   await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/clients').length).toBeGreaterThanOrEqual(2))
 })
@@ -111,4 +112,17 @@ test('other load errors offer a retry', async () => {
   expect(await screen.findByText('Impossible de charger les données.', {})).toBeInTheDocument()
   await u.click(screen.getByRole('button', { name: 'Réessayer' }))
   expect(await screen.findByText('Delta Mécanique')).toBeInTheDocument()
+})
+
+test('a customer in VAT suspension needs its certificate number', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/next-code': { code: 'C003' }, 'POST /api/clients': { id: 9 } })
+  renderWithProviders(<ClientsPage />)
+  await u.click(await screen.findByRole('button', { name: 'Nouveau client' }))
+  await u.type(screen.getByLabelText('Nom'), 'Exportateur SA')
+  await u.selectOptions(screen.getByLabelText('Régime TVA'), 'SUSPENSION')
+  expect(screen.getByLabelText("N° d'attestation")).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent("numéro de l'attestation est obligatoire")
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })

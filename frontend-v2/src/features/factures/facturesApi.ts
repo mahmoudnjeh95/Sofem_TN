@@ -5,6 +5,7 @@ export type Facture = {
   id: number; numero: string; client_id?: number | null; client_name?: string; date_facture: string; date_echeance?: string | null; statut: string
   montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number
   bl_numeros?: string | null; of_numero?: string | null; commande_numero?: string | null
+  regime_tva?: string | null; mention_fiscale?: string | null
 }
 export type FactureLigne = { id?: number; designation: string; quantite: number; prix_unitaire_ht: number; remise_pct?: number; taux_tva?: number; montant_ht?: number; bl_numero?: string | null }
 export type FactureDetail = Facture & {
