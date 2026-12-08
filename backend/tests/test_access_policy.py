@@ -240,6 +240,15 @@ def test_operator_screen_call_stays_open_to_operators(key, reach):
     assert "OPERATOR" in reach[key], key
 
 
+# By decision, the legacy operator page's office actions stay closed to operators (they use the
+# React operator page): purchase requests, stock list, marking a delivery note delivered.
+LEGACY_OPERATOR_CLOSED = ["GET /api/achats/da", "POST /api/achats/da", "GET /api/materiaux", "PUT /api/bl/{bl_id}/livrer"]
+
+
+@pytest.mark.parametrize("key", LEGACY_OPERATOR_CLOSED)
+def test_legacy_operator_office_actions_are_refused_to_operators(key, matrix):
+    assert matrix[key]["OPERATOR"] == 403, key
+
 def _operator_source_paths():
     """/api paths written in the React operator page sources (tests excluded), `${…}` → 1."""
     folder = os.path.join(ROOT, "frontend-v2", "src", "features", "operator")
