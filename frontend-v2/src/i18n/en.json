@@ -3529,5 +3529,11 @@
   "fa.tc.dotations": "Charge",
   "fa.tc.amort_sorties": "Depr. of disposals",
   "fa.tc.amort_fin": "Depr., closing",
-  "fa.tc.vnc_fin": "NBV, closing"
+  "fa.tc.vnc_fin": "NBV, closing",
+  "home.taxCalendar": "Tax and social deadlines",
+  "home.taxNone": "No deadlines in the coming weeks.",
+  "home.tax.A_VENIR": "Upcoming",
+  "home.tax.EN_RETARD": "Late",
+  "home.tax.FAITE": "Filed",
+  "home.tax.PASSEE": "Past"
 }

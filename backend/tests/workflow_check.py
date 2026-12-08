@@ -1111,6 +1111,14 @@ def run():
         check("M11 CSV export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
         r = post(f"/api/tva/declaration/{per_prev}/annuler-depot", {"motif": "test de rectification"})
         check("M12 an ADMIN can undo the last filing", r.status_code == 200, r.text[:150])
+        cal = js(get("/api/tva/calendrier", params={"aujourdhui": TODAY.isoformat()}))
+        prev_item = next((x for x in cal.get("echeances", []) if x["code"] == "DECLARATION_MENSUELLE" and x.get("periode") == per_prev), None)
+        check("M13 fiscal calendar: last month's return listed with its amount (unfiled after the undo)",
+              prev_item is not None and prev_item["statut"] in ("A_VENIR", "EN_RETARD") and "montant" in prev_item, prev_item)
+        cal = js(get("/api/tva/calendrier", params={"aujourdhui": date(TODAY.year, 6, 10).isoformat(), "jours": 45}))
+        codes_juin = {(x["code"], x["date"]) for x in cal.get("echeances", [])}
+        check("M14 calendar in June: IS instalment on 28/06, CNSS on 15/07", ("ACOMPTE_IS", f"{TODAY.year}-06-28") in codes_juin
+              and ("CNSS", f"{TODAY.year}-07-15") in codes_juin, sorted(codes_juin))
 
         section("K. General accounting: generated entries, ledger, trial balance")
         d0, d1 = TODAY.replace(day=1).isoformat(), TODAY.isoformat()

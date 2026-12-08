@@ -464,3 +464,72 @@ def export_csv(periode: str, db=Depends(get_db)):
     data = buf.getvalue().encode("utf-8-sig")
     return StreamingResponse(io.BytesIO(data), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="declaration-{periode}.csv"'})
+
+
+# ════════════════════════════════════════════════════════════════
+#  Fiscal calendar (dashboard)
+# ════════════════════════════════════════════════════════════════
+
+def _next_month(year, month):
+    return (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+@router.get("/calendrier", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(get_db)):
+    """Tax deadlines of a company (personne morale) around today: the monthly return of each
+    month (28th of the next month: VAT, withholding, TFP/FOPROLOS, TCL, stamp), the quarterly
+    CNSS (15th of the month after the quarter), the corporate-tax instalments (28 June,
+    28 September, 28 December), the corporate-tax return (25 March) and the employer's annual
+    return (28 February). A monthly return not filed stays listed, late, until it is."""
+    today = aujourdhui or date.today()
+    horizon = date.fromordinal(today.toordinal() + max(1, min(jours, 366)))
+    since = date.fromordinal(today.toordinal() - 31)
+    items = []
+    filed = {r["periode"]: r for r in _all(db, "SELECT periode, statut, date_depot, total_a_payer FROM declarations_mensuelles", {})}
+    # Monthly returns: the last 6 months still unfiled, and the ones falling due in the horizon
+    y, m = today.year, today.month
+    for _ in range(7):
+        y, m = _prev(y, m)
+    for _ in range(9):
+        ny, nm = _next_month(y, m)
+        due = date(ny, nm, 28)
+        per = _periode(y, m)
+        f = filed.get(per)
+        month_over = date(y, m, monthrange(y, m)[1]) < today
+        if (due <= horizon) and (not f and month_over or since <= due):
+            item = {"date": str(due), "code": "DECLARATION_MENSUELLE", "periode": per,
+                    "libelle": f"Déclaration mensuelle {m:02d}/{y} (TVA, retenues, TFP, FOPROLOS, TCL, timbre)",
+                    "lien": "/finance/vat"}
+            if f:
+                item.update(statut="FAITE", montant=_f(f.get("total_a_payer")), date_depot=str(f.get("date_depot")))
+            else:
+                item["statut"] = "EN_RETARD" if due < today else "A_VENIR"
+                if month_over or (y, m) == (today.year, today.month):
+                    try:
+                        item["montant"] = compute(db, y, m)["total_a_payer"]
+                        item["estime"] = (y, m) == (today.year, today.month)
+                    except Exception:
+                        logger.exception("calendar: return of %s", per)
+            items.append(item)
+        y, m = ny, nm
+    # Quarterly CNSS, corporate tax, employer return
+    for yr in (today.year - 1, today.year, today.year + 1):
+        for qn, (dm, months) in enumerate(((1, (10, 11, 12)), (4, (1, 2, 3)), (7, (4, 5, 6)), (10, (7, 8, 9)))):
+            due = date(yr, dm, 15)
+            qy = yr - 1 if dm == 1 else yr
+            if not (since <= due <= horizon):
+                continue
+            pers = [_periode(qy, mm) for mm in months]
+            c = _one(db, """SELECT COALESCE(SUM(cnss_salarie + cnss_patronal + COALESCE(accident_travail,0)),0) AS m
+                            FROM salaires WHERE periode = ANY(%s) AND statut IN ('VALIDE','PAYE')""", (pers,))
+            items.append({"date": str(due), "code": "CNSS", "libelle": f"CNSS — déclaration et paiement du trimestre {months[0]:02d}-{months[-1]:02d}/{qy}",
+                          "montant": _f(c.get("m")), "statut": "A_VENIR" if due >= today else "PASSEE", "lien": "/finance/payroll"})
+        for due, code, lib in ((date(yr, 2, 28), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
+                               (date(yr, 3, 25), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}"),
+                               (date(yr, 6, 28), "ACOMPTE_IS", f"1er acompte provisionnel IS {yr}"),
+                               (date(yr, 9, 28), "ACOMPTE_IS", f"2e acompte provisionnel IS {yr}"),
+                               (date(yr, 12, 28), "ACOMPTE_IS", f"3e acompte provisionnel IS {yr}")):
+            if since <= due <= horizon:
+                items.append({"date": str(due), "code": code, "libelle": lib, "statut": "A_VENIR" if due >= today else "PASSEE"})
+    items.sort(key=lambda x: (x["date"], x["code"]))
+    return {"aujourdhui": str(today), "echeances": items}

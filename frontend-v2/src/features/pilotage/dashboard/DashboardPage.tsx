@@ -18,6 +18,7 @@ type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; a
 type OF = { id: number; numero: string; statut: string; priorite?: string | null; produit_nom?: string | null; client_nom?: string | null; date_echeance?: string | null }
 type Mat = { id: number; nom: string; unite?: string; stock_actuel: number | string; stock_minimum: number | string; alerte?: boolean }
 type Q = { isLoading: boolean; error: unknown; refetch: () => unknown }
+type Echeance = { date: string; code: string; libelle: string; statut: 'A_VENIR' | 'EN_RETARD' | 'FAITE' | 'PASSEE'; montant?: number; estime?: boolean; lien?: string; periode?: string }
 type Fin = { ca_mois: number; ca_mois_prec: number; ca_annee: number; encaisse_mois: number; tresorerie: number | null }
 
 const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE']
@@ -101,6 +102,7 @@ export function DashboardPage() {
   const mats = useQuery({ queryKey: ['materiaux', 'dashboard'], queryFn: () => api<Mat[]>('/api/materiaux'), enabled: canStock })
   const fin = useQuery({ queryKey: ['dashboard', 'finance'], queryFn: () => api<Fin>('/api/dashboard/finance'), enabled: canFinance })
   const cre = useQuery({ queryKey: ['creances', 'summary'], queryFn: () => api<CreanceSummary>('/api/creances/summary'), enabled: canFinance })
+  const cal = useQuery({ queryKey: ['tva', 'calendrier'], queryFn: () => api<{ echeances: Echeance[] }>('/api/tva/calendrier'), enabled: canFinance })
   const today = isoToday()
   const tnd = (n: number) => money(n, 'TND', lang)
   const animate = !prefersReducedMotion()
@@ -122,7 +124,7 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching || ofs.isFetching}
-        onRefresh={() => { void dash.refetch(); void ofs.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch() } if (canStock) void mats.refetch() }} />
+        onRefresh={() => { void dash.refetch(); void ofs.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
       {canFinance && (
         <section aria-label={t('home.money')} className="rounded-xl border border-line bg-surface">
@@ -204,6 +206,28 @@ export function DashboardPage() {
             </div>
           )}
         </Card>
+
+        {canFinance && (
+          <Card title={t('home.taxCalendar')} to="/finance/vat" q={cal} rows={4}>
+            {(() => {
+              const items = (cal.data?.echeances ?? []).filter((e) => e.statut !== 'PASSEE').slice(0, 7)
+              if (items.length === 0) return <p className="p-5 text-muted">{t('home.taxNone')}</p>
+              const pill = { A_VENIR: 'bg-surface-2 text-muted', EN_RETARD: 'bg-danger-bg text-danger', FAITE: 'bg-success-bg text-success', PASSEE: 'bg-surface-2 text-muted' }
+              return (
+                <ul className="divide-y divide-line" data-testid="tax-calendar">
+                  {items.map((e) => (
+                    <li key={`${e.code}-${e.date}`} className="flex items-center gap-3 px-5 py-2.5">
+                      <span className="num w-24 shrink-0 text-sm">{fmtDate(e.date)}</span>
+                      {e.lien ? <Link to={e.lien} className="min-w-0 flex-1 hover:text-accent">{e.libelle}</Link> : <span className="min-w-0 flex-1">{e.libelle}</span>}
+                      {e.montant != null && e.montant > 0 && <span className="num shrink-0 text-sm">{tnd(e.montant)}{e.estime ? '*' : ''}</span>}
+                      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${pill[e.statut]}`}>{t(`home.tax.${e.statut}`)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            })()}
+          </Card>
+        )}
 
         {canFinance && (
           <Card title={t('home.aging')} to="/sales/receivables" q={cre} rows={4}>

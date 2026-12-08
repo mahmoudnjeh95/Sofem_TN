@@ -104,10 +104,11 @@ def inventory_dashboard(
     materials = q(db, f"""
         SELECT
             id, code, nom, unite, fournisseur, prix_unitaire,
+            COALESCE(prix_wac, prix_unitaire, 0) AS prix_wac,
             stock_actuel, stock_minimum,
             ROUND(CASE WHEN stock_minimum > 0
                 THEN stock_actuel / stock_minimum * 100 ELSE 100 END, 0) AS pct_stock,
-            ROUND(stock_actuel * prix_unitaire, 2) AS valeur_stock,
+            ROUND(GREATEST(stock_actuel, 0) * COALESCE(prix_wac, prix_unitaire, 0), 3) AS valeur_stock,
             (stock_actuel < stock_minimum) AS alerte
         FROM materiaux
         WHERE {where_clause}
@@ -210,7 +211,7 @@ def inventory_dashboard(
             "materials": len(materials),
             "alerts": len(alerts),
             "low_stock": len(low_stock),
-            "value_total": round(current_value, 2),
+            "value_total": round(current_value, 3),
             "mouvements": summary.get("mouvements") if summary else 0,
             "materiaux_mouvements": summary.get("materiaux") if summary else 0,
             "entree_qty": summary.get("entree_qty") if summary else 0,

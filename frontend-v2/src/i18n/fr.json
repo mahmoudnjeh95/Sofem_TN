@@ -3529,5 +3529,11 @@
   "fa.tc.dotations": "Dotations",
   "fa.tc.amort_sorties": "Amort. des sorties",
   "fa.tc.amort_fin": "Amort. fin",
-  "fa.tc.vnc_fin": "VNC fin"
+  "fa.tc.vnc_fin": "VNC fin",
+  "home.taxCalendar": "Échéances fiscales et sociales",
+  "home.taxNone": "Aucune échéance dans les prochaines semaines.",
+  "home.tax.A_VENIR": "À venir",
+  "home.tax.EN_RETARD": "En retard",
+  "home.tax.FAITE": "Déposée",
+  "home.tax.PASSEE": "Passée"
 }

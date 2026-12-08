@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '../../../auth/AuthProvider'
@@ -20,7 +20,12 @@ const MATS = [
 ]
 const CRE = { clients: [{ client_id: 1, client_nom: 'Delta Mécanique', total_du: 5000 }], totals: { total_du: 5000, non_echu: 3000, j_1_30: 1500, j_31_60: 500, j_61_90: 0, j_90_plus: 0 } }
 const FIN = { ca_mois: 12500, ca_mois_prec: 9800, ca_annee: 140000, encaisse_mois: 7300, tresorerie: 41250.5 }
-const base = { 'GET /api/dashboard': DASH, 'GET /api/dashboard/finance': FIN, 'GET /api/of': OFS, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
+const CAL = { echeances: [
+  { date: '2026-11-28', code: 'DECLARATION_MENSUELLE', periode: '2026-10', libelle: 'Déclaration mensuelle 10/2026', statut: 'EN_RETARD', montant: 1234.5, lien: '/finance/vat' },
+  { date: '2026-12-28', code: 'ACOMPTE_IS', libelle: '3e acompte provisionnel IS 2026', statut: 'A_VENIR' },
+  { date: '2026-10-15', code: 'CNSS', libelle: 'CNSS — trimestre 07-09/2026', statut: 'PASSEE', montant: 900 },
+] }
+const base = { 'GET /api/tva/calendrier': CAL, 'GET /api/dashboard': DASH, 'GET /api/dashboard/finance': FIN, 'GET /api/of': OFS, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
 
 function setup(role: string) {
   localStorage.setItem('token', 't')
@@ -67,4 +72,13 @@ test('finance roles see the money figures: invoiced this month, last month, coll
   expect(await screen.findByText('Facturé ce mois (HT)')).toBeInTheDocument()
   expect(screen.getByText(/12\s500,000/)).toBeInTheDocument()
   expect(screen.getByText(/41\s250,500/)).toBeInTheDocument()
+})
+test('finance roles see the tax deadlines: a late monthly return links to it; past ones are hidden', async () => {
+  mockApi(base)
+  setup('FINANCE')
+  const list = await screen.findByTestId('tax-calendar')
+  expect(within(list).getByRole('link', { name: 'Déclaration mensuelle 10/2026' })).toHaveAttribute('href', '/finance/vat')
+  expect(within(list).getByText('En retard')).toBeInTheDocument()
+  expect(within(list).getByText('3e acompte provisionnel IS 2026')).toBeInTheDocument()
+  expect(within(list).queryByText(/CNSS/)).toBeNull()
 })
