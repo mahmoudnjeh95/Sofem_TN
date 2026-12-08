@@ -7,6 +7,8 @@ export type Col<T> = {
   /** Custom cell rendering; accessor is still used for sort/search/export. */
   cell?: (row: T) => React.ReactNode
   numeric?: boolean
+  /** Monospace text (document numbers, codes). Default: on for columns with id code / numero / reference / ref. */
+  mono?: boolean
   sortable?: boolean
   /** Hidden by default (user can enable in the column chooser). */
   hidden?: boolean
@@ -58,3 +60,7 @@ export function toCsv<T>(rows: T[], cols: Col<T>[]): string {
   const body = rows.map((r) => cols.map((c) => cell(c.accessor(r))).join(';'))
   return '\uFEFF' + [head, ...body].join('\r\n')
 }
+
+/** Columns whose values are identifiers: shown in the monospace font so they line up and read alike everywhere. */
+const MONO_IDS = new Set(['code', 'numero', 'reference', 'ref'])
+export const isMono = <T,>(c: Col<T>) => c.mono ?? MONO_IDS.has(c.id)

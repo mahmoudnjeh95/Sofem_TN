@@ -37,6 +37,6 @@ export const STATES = [
   ['/finance/payroll (validate confirm)', async (p) => { await p.getByRole('button', { name: /Valider les brouillons|Validate drafts/ }).click(); await p.waitForTimeout(300) }],
   ['/finance/payroll (pay form)', async (p) => { await p.getByRole('button', { name: /Payer les fiches validées|Pay validated slips/ }).click(); await p.waitForTimeout(300) }],
   ['/finance/payroll (cancel slip)', async (p) => { await p.getByRole('button', { name: /Annuler la fiche|Cancel slip/ }).first().click(); await p.waitForTimeout(300) }],
-  ['/finance/payroll (employee drawer)', async (p) => { await p.getByRole('tab', { name: /Employés|Employees/ }).click(); await p.getByText('Fraiseur').first().click(); await p.waitForTimeout(400) }],
+  ['/finance/payroll (employee drawer)', async (p) => { await p.getByRole('link', { name: /Gérer les employés|Manage employees/ }).click(); await p.getByText('Fraiseur').first().click(); await p.waitForTimeout(400) }],
   ['/finance/payroll (advance form, errors)', async (p) => { await p.getByRole('tab', { name: /Avances|Advances/ }).click(); await p.getByRole('button', { name: /Nouvelle avance|New advance/ }).click(); await p.getByRole('button', { name: /Enregistrer|Save/ }).click(); await p.waitForTimeout(300) }],
 ]

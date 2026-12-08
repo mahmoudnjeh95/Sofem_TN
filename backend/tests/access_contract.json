@@ -260,6 +260,11 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/achats/fa/{fa_id}/historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/achats/fa/{fa_id}/pdf": [
   "ADMIN",
   "FINANCE",
@@ -753,6 +758,17 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/document-chain/achat/{kind}/{doc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/document-chain/{kind}/{doc_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/echeanciers": [
   "ADMIN",
   "FINANCE",
@@ -809,6 +825,11 @@
   "MANAGER"
  ],
  "GET /api/factures/{facture_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/{facture_id}/historique": [
   "ADMIN",
   "FINANCE",
   "MANAGER"

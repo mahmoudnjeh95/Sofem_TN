@@ -536,6 +536,21 @@ API_ROLES_ENDPOINTS = {
 }
 
 
+# Role sets hard-coded in components (flow bars, timelines) must equal what the backend serves.
+COMPONENT_ROLE_SETS = [
+    ("frontend-v2/src/components/DocFlow.tsx", "SALES", "GET /api/document-chain/{kind}/{doc_id}"),
+    ("frontend-v2/src/components/DocFlow.tsx", "PURCHASE", "GET /api/document-chain/achat/{kind}/{doc_id}"),
+    ("frontend-v2/src/features/achats/FAHistory.tsx", "ROLES", "GET /api/achats/fa/{fa_id}/historique"),
+]
+
+
+@pytest.mark.parametrize("path,name,endpoint", COMPONENT_ROLE_SETS)
+def test_component_role_sets_match_backend(path, name, endpoint, reach):
+    src = open(os.path.join(ROOT, path), encoding="utf-8").read()
+    body = re.search(r"const %s = new Set\(\[(.*?)\]\)" % name, src).group(1)
+    fe = sorted(re.findall(r"'([A-Z_]+)'", body))
+    assert fe == sorted(roles_reaching(reach, endpoint)), (path, name)
+
 @pytest.mark.parametrize("key", sorted(API_ROLES_ENDPOINTS))
 def test_frontend_background_calls_match_backend(key, reach):
     fe = _api_roles_ts()

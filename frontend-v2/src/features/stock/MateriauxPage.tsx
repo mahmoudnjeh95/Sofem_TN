@@ -98,6 +98,7 @@ export function MateriauxPage() {
         actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mat.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="materiaux" rows={data ?? []} columns={columns} getRowId={(m) => m.id} loading={isLoading} onRowClick={openRow} exportName="articles"
+          empty={{ text: t('empty.materials'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.materials')}</button> }}
           facets={[{ id: 'niveau', label: t('mat.filterLevel'), accessor: (m) => level(m), format: levelLabel }, { id: 'fournisseur', label: t('mat.filterSupplier'), accessor: (m) => m.fournisseur }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={currentId ? (current?.nom ?? t('mat.edit')) : t('mat.new')} width="max-w-2xl"

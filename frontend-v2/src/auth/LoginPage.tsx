@@ -98,7 +98,7 @@ export function LoginPage() {
             <Gear size={112} teeth={16} speed={30} className="absolute inset-0 text-brand/30" />
             <img src={logoSrc} alt="" className="absolute inset-[18px] size-[76px] rounded-full bg-white object-contain p-1.5 shadow-lg" />
           </div>
-          <p className="mb-3 text-sm font-semibold tracking-[0.25em] text-brand uppercase">{t('welcome.kicker')}</p>
+          <p className="mb-3 text-sm font-semibold tracking-[0.25em] text-brand-light uppercase">{t('welcome.kicker')}</p>
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">{t('login.brandTitle')}</h2>
           <p className="mt-4 text-lg text-white/70">{t('login.brandText')}</p>
         </div>
@@ -111,11 +111,19 @@ export function LoginPage() {
 
       {/* Form panel */}
       <section className="relative flex items-center justify-center bg-bg p-6 text-fg">
+        {/* Phones: the brand panel is hidden, so the brand line, the way back and the logo live here. */}
+        <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand via-brand/70 to-accent lg:hidden" />
+        <Link to="/welcome" className="absolute top-5 left-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent lg:hidden">
+          <ArrowLeft size={16} aria-hidden /> {t('login.backToWelcome')}
+        </Link>
         <div className="absolute top-4 right-4"><LangSwitch /></div>
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <img src={logoSrc} alt="SOFEM" className="h-12 w-auto rounded-md bg-white p-1" />
-            <Link to="/welcome" className="text-sm text-accent hover:underline">{t('login.backToWelcome')}</Link>
+            <img src={logoSrc} alt="SOFEM" className="h-14 w-auto rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-line" />
+            <div>
+              <p className="text-lg font-bold tracking-tight">Sofem</p>
+              <p className="text-xs font-semibold tracking-[0.2em] text-muted uppercase">{t('welcome.kicker')}</p>
+            </div>
           </div>
 
           <div key={step} className="anim-fade-up">

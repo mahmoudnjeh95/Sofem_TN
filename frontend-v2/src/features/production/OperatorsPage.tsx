@@ -78,7 +78,7 @@ export function OperatorsPage() {
     <div>
       <PageHeader title={t('nav.i.operators')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('opr.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="operateurs" rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="operateurs"
+        <DataTable id="operateurs" empty={{ text: t('empty.operators'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.operators')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="operateurs"
           facets={[{ id: 'role', label: t('opr.filterRole'), accessor: (o) => o.role ?? 'OPERATEUR', format: (v) => t(`opr.role.${v}`, { defaultValue: String(v) }) }, { id: 'statut', label: t('opr.filterStatus'), accessor: (o) => status(o), format: (v) => t(`status.operateur.${v}`, { defaultValue: String(v) }) }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? `${cur.prenom} ${cur.nom}` : t('opr.new')} width="max-w-2xl"

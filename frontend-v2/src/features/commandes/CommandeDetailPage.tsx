@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, Factory, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
@@ -57,7 +58,7 @@ export function CommandeDetailPage() {
   })
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/sales/orders', label: t('nav.i.orders') }}
         title={`${t('doc.order')} ${c.numero}`}
         subtitle={c.client_name}
@@ -69,6 +70,7 @@ export function CommandeDetailPage() {
           </>
         }
       />
+      <DocFlow kind="commande" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="commande" value={c.statut_global} />
         <span>{t('orders.production')} <StatusBadge kind="production" value={c.statut_production} /></span>
@@ -83,14 +85,14 @@ export function CommandeDetailPage() {
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       <Section label={t('orders.lines')}>
-        <table className="w-full text-left">
+        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('quotes.designation')}</th><th className={`${th} text-right`}>{t('quotes.qty')}</th><th className={`${th} text-right`}>{t('quotes.unitPrice')}</th><th className={`${th} text-right`}>{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {c.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(c.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.fodec')}</dt><dd className="num">{fmt(c.montant_fodec)}</dd></div>
@@ -104,14 +106,14 @@ export function CommandeDetailPage() {
 
       {c.ordres_fabrication.length > 0 && (
         <Section label={t('orders.ofs')}>
-          <table className="w-full text-left">
+          <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
             <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.of.number')}</th><th className={th}>{t('orders.status')}</th><th className={`${th} text-right`}>{t('orders.of.qty')}</th><th className={`${th} text-right`}>{t('orders.of.delivered')}</th><th className={th}>{t('orders.of.bl')}</th><th className={th}>{t('orders.of.invoice')}</th></tr></thead>
             <tbody>
               {c.ordres_fabrication.map((o) => (
                 <tr key={o.id} className="border-t border-line"><td className="num py-2 font-medium">{o.numero}</td><td className="py-2">{o.statut}</td><td className="num py-2 text-right">{o.quantite}</td><td className="num py-2 text-right">{o.quantite_livree ?? 0}</td><td className="num py-2">{o.bl_numero ?? '—'}</td><td className="num py-2">{o.facture_numero ?? '—'}</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Section>
       )}
 
@@ -127,14 +129,14 @@ export function CommandeDetailPage() {
 
       {c.restes.length > 0 && (
         <Section label={t('orders.remaining')}>
-          <table className="w-full text-left">
+          <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
             <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.remaining.line')}</th><th className={`${th} text-right`}>{t('orders.remaining.ordered')}</th><th className={`${th} text-right`}>{t('orders.remaining.delivered')}</th><th className={`${th} text-right`}>{t('orders.remaining.planned')}</th><th className={`${th} text-right`}>{t('orders.remaining.left')}</th></tr></thead>
             <tbody>
               {c.restes.map((r) => (
                 <tr key={r.id} className="border-t border-line"><td className="py-2">{r.designation}</td><td className="num py-2 text-right">{r.quantite}</td><td className="num py-2 text-right">{r.livre}</td><td className="num py-2 text-right">{r.prevu}</td><td className="num py-2 text-right font-medium">{r.reste}</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Section>
       )}
 

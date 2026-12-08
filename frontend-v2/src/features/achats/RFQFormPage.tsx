@@ -70,7 +70,7 @@ export function RFQFormPage() {
   return (
     <div>
       <PageHeader back={{ to: '/purchasing/rfq', label: t('nav.i.rfq') }} title={t('rfq.new')} />
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="max-w-6xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('rfq.object')} htmlFor="rfq-obj"><input id="rfq-obj" value={objet} onChange={(e) => setObjet(e.target.value)} className={inputCls} /></Field>

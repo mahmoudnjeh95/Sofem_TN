@@ -185,6 +185,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/achats/br", PURCHASING_VIEW),
     (R,   "/api/achats/br/*", {M, W, F}),
     (WR,  "/api/achats/br*", PURCHASING),
+    (R,   "/api/achats/fa/{fa_id}/historique", FINANCE_DESK),   # booking/payment timeline
     (WR,  "/api/achats/fa/{fa_id}/files", {M, W, F}),
     (R,   "/api/achats/fa*", {M, W, F}),
     (WR,  "/api/achats/fa*", FINANCE_DESK),
@@ -208,6 +209,9 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/bl*", DELIVERY_VIEW),
     (WR,  "/api/bl*", DELIVERY),
     (ANY, "/api/pricing/*", SALES),
+    # Flow bars: who reads the documents of the chain reads the chain (no more, no less).
+    (R,   "/api/document-chain/achat/{kind}/{doc_id}", {M, W, F}),
+    (R,   "/api/document-chain/{kind}/{doc_id}", SALES),
     (ANY, "/api/devis*", SALES),
     (ANY, "/api/commandes-client*", SALES),
     (ANY, "/api/facture/*", SALES),

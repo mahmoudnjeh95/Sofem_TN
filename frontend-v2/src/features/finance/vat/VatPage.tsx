@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Stat, StatGrid, type StatTone } from '../../../components/Stat'
 import { useQueries } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -69,12 +70,8 @@ export function VatPage() {
     { id: 'ttc', header: t('vat.total'), numeric: true, accessor: (r) => r.montant_ttc, cell: (r) => <span className="num">{m(r.montant_ttc)}</span> },
   ]
   const facets = [{ id: 'nature', label: t('vat.filterSource'), accessor: (r: Row) => r.nature, format: natureLabel }]
-  const card = (id: string, label: string, value: number, sub: string, tone: string) => (
-    <div data-testid={id} className="rounded-xl border border-line bg-surface p-4">
-      <div className="text-sm text-muted">{label}</div>
-      <div className={`num mt-1 text-2xl font-semibold ${tone}`}>{m(value)}</div>
-      <div className="mt-1 text-sm text-muted">{sub}</div>
-    </div>
+  const card = (id: string, label: string, value: number, sub: string, tone: StatTone) => (
+    <Stat testId={id} label={label} value={value} format={m} hint={sub || undefined} tone={tone} />
   )
   const periodLabel = ds.length ? t('vat.periodLabel', { start: ds[0].periode.start, end: ds[ds.length - 1].periode.end }) : undefined
 
@@ -91,11 +88,11 @@ export function VatPage() {
       {error ? <QueryError error={error} onRetry={() => results.forEach((r) => r.refetch())} /> : (
         <div className="space-y-6">
           {periodLabel && <p className="text-sm text-muted">{periodLabel}</p>}
-          <div className="grid gap-4 sm:grid-cols-3">
-            {card('vat-collected', t('vat.collected'), collected, `${t('vat.salesBase', { base: m(sales.base), nb: sales.nb })} · ${t('vat.effectiveRate', { rate: rate(collected, sales.base) })}`, 'text-info')}
-            {card('vat-deductible', t('vat.deductible'), deductible, `${t('vat.purchasesBase', { base: m(purchases.base), nb: purchases.nb })} · ${t('vat.effectiveRate', { rate: rate(deductible, purchases.base) })}`, 'text-warning')}
-            {card('vat-payable', due < 0 ? t('vat.credit') : t('vat.payable'), due < 0 ? credit : due, due < 0 ? t('vat.creditNote') : '', due < 0 ? 'text-success' : 'text-danger')}
-          </div>
+          <StatGrid cols={3}>
+            {card('vat-collected', t('vat.collected'), collected, `${t('vat.salesBase', { base: m(sales.base), nb: sales.nb })} · ${t('vat.effectiveRate', { rate: rate(collected, sales.base) })}`, 'info')}
+            {card('vat-deductible', t('vat.deductible'), deductible, `${t('vat.purchasesBase', { base: m(purchases.base), nb: purchases.nb })} · ${t('vat.effectiveRate', { rate: rate(deductible, purchases.base) })}`, 'warning')}
+            {card('vat-payable', due < 0 ? t('vat.credit') : t('vat.payable'), due < 0 ? credit : due, due < 0 ? t('vat.creditNote') : '', due < 0 ? 'success' : 'danger')}
+          </StatGrid>
           <p className="text-sm text-muted">{t('vat.note')} {t('vat.noActions')}</p>
           <section data-testid="vat-sales">
             <h2 className="mb-2 text-lg font-semibold">{t('vat.salesDetail')}</h2>

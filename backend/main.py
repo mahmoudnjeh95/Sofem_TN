@@ -36,6 +36,7 @@ from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
 from routes.tva          import router as tva_router
 from routes.devis        import router as devis_router, router_cmd as commandes_client_router
+from routes.document_chain import router as document_chain_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.ventes_stock import router as ventes_stock_router
@@ -417,6 +418,7 @@ app.include_router(creances_router, dependencies=POLICY_GUARD)
 app.include_router(tva_router, dependencies=POLICY_GUARD)
 app.include_router(devis_router, dependencies=POLICY_GUARD)
 app.include_router(commandes_client_router, dependencies=POLICY_GUARD)
+app.include_router(document_chain_router, dependencies=POLICY_GUARD)
 app.include_router(operateurs_router, dependencies=POLICY_GUARD)
 app.include_router(operator_dashboard_router, dependencies=POLICY_GUARD)
 app.include_router(bl_router, dependencies=POLICY_GUARD)
