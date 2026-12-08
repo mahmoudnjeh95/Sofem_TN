@@ -175,7 +175,7 @@ def compute(db, year: int, month: int, credit_anterieur: Optional[float] = None)
                       WHERE c.statut IN ('APPROUVEE','PAYEE') AND k.tva_deductible AND c.montant_tva > 0
                         AND c.date_charge BETWEEN %(start)s AND %(end)s""", p)
     immo = _one(db, """SELECT COUNT(*) AS nb, COALESCE(SUM(valeur_ht),0) AS ht, COALESCE(SUM(montant_tva),0) AS tva
-                       FROM immobilisations WHERE statut <> 'ANNULEE' AND tva_deductible
+                       FROM immobilisations WHERE statut <> 'ANNULEE' AND tva_deductible AND fa_id IS NULL
                          AND date_acquisition BETWEEN %(start)s AND %(end)s""", p)
     deductible_biens = _f(D(fa.get("tva")) - D(avf.get("tva")) + D(chg.get("tva")))
     deductible_immo = _f(immo.get("tva"))

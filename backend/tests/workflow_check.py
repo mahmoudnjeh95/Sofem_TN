@@ -1032,7 +1032,7 @@ def run():
         check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
 
         section("M. Monthly tax return (déclaration mensuelle)")
-        for fid in (fx, fs):
+        for fid in (fx, fs, fp):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
         r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
@@ -1074,6 +1074,68 @@ def run():
         check("M11 CSV export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
         r = post(f"/api/tva/declaration/{per_prev}/annuler-depot", {"motif": "test de rectification"})
         check("M12 an ADMIN can undo the last filing", r.status_code == 200, r.text[:150])
+
+        section("K. General accounting: generated entries, ledger, trial balance")
+        d0, d1 = TODAY.replace(day=1).isoformat(), TODAY.isoformat()
+        dfin = ((TODAY.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).isoformat()   # pay is dated month end
+        r = get("/api/comptabilite/journaux", params={"du": "2000-01-01", "au": dfin})
+        jr = js(r)
+        check("K1 every generated entry balances (debit = credit)", r.status_code == 200 and jr.get("nb", 0) > 0
+              and jr.get("desequilibres") == 0 and abs(jr.get("total_debit", 0) - jr.get("total_credit", -1)) < 0.0005,
+              {k: jr.get(k) for k in ("nb", "desequilibres", "total_debit", "total_credit")})
+        codes = {j["code"] for j in jr.get("journaux", [])}
+        check("K2 sales, purchases, bank, payroll and withholding journals are fed", {"VT", "AC", "PA", "RS"} <= codes
+              and ({"BQ", "CA"} & codes), codes)
+        fnum, fttc = (db_one("select numero || '|' || montant_ttc::float from factures where id=%s", (fp,)) or "|0").split("|")
+        e = next((x for x in jr.get("ecritures", []) if x["journal"] == "VT" and x["piece"] == fnum), None)
+        check("K3 an invoice is posted D 411 TTC / C 701, 4366, 4368, 4371",
+              e is not None and any(l["compte"].startswith("411") and abs(l["debit"] - float(fttc)) < 0.0005 for l in e["lignes"])
+              and {"701", "4366"} <= {l["compte"] for l in e["lignes"]}, e)
+        r = get("/api/comptabilite/balance", params={"du": d0, "au": dfin})
+        bal = js(r)
+        check("K4 the trial balance balances", r.status_code == 200 and bal.get("equilibree") is True, bal.get("totaux"))
+        mv = {}
+        for l in bal.get("lignes", []):
+            mv[l["compte"]] = mv.get(l["compte"], 0) + l["mouvement_credit"] - l["mouvement_debit"]
+        check("K5 VAT collected in the ledger = VAT collected in the monthly return", abs(mv.get("4366", 0) - dm.get("tva_collectee", -1)) < 0.002,
+              (mv.get("4366"), dm.get("tva_collectee")))
+        check("K6 deductible VAT in the ledger = deductible VAT in the monthly return",
+              abs(-(mv.get("4364", 0) + mv.get("4362", 0)) - dm.get("tva_deductible", -1)) < 0.002,
+              (mv.get("4364"), mv.get("4362"), dm.get("tva_deductible")))
+        brut = db_one("select coalesce(sum(brut),0)::float from salaires where periode=%s and statut in ('VALIDE','PAYE')", (per,))
+        check("K7 gross salaries on 640 = validated pay slips", abs(-mv.get("640", 0) - brut) < 0.002, (mv.get("640"), brut))
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Test déséquilibré",
+                                          "lignes": [{"compte": "658", "debit": 10}, {"compte": "471", "credit": 9}]})
+        check("K8 an unbalanced manual entry is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Compte inconnu",
+                                          "lignes": [{"compte": "6999", "debit": 10}, {"compte": "471", "credit": 10}]})
+        check("K9 an account outside the chart is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Provision de test",
+                                          "lignes": [{"compte": "658", "debit": 125.5}, {"compte": "471", "credit": 125.5}]})
+        od = js(r)
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "658", "du": d0, "au": d1}))
+        check("K10 a manual entry is numbered and shows in the ledger", r.status_code == 201 and str(od.get("numero", "")).startswith("OD-")
+              and any(l["piece"] == od.get("numero") and l["debit"] == 125.5 for l in gl.get("lignes", [])), (r.status_code, od))
+        r = post(f"/api/comptabilite/od/{od.get('id')}/annuler", {"motif": "erreur de saisie"})
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "658", "du": d0, "au": d1}))
+        check("K11 a cancelled manual entry leaves the ledger", r.status_code == 200
+              and not any(l["piece"] == od.get("numero") for l in gl.get("lignes", [])))
+        r = post("/api/comptabilite/plan", {"numero": "7011", "libelle": "Ventes de produits finis — local"})
+        r2 = put("/api/comptabilite/parametres", {"roles": {"ventes": "7011"}})
+        jv = js(get("/api/comptabilite/journaux", params={"du": d0, "au": d1, "journal": "VT"}))
+        put("/api/comptabilite/parametres", {"roles": {"ventes": "701"}})
+        check("K12 the posting accounts can be changed (sales → 7011)", r.status_code == 201 and r2.status_code == 200
+              and any(l["compte"] == "7011" for x in jv.get("ecritures", []) for l in x["lignes"]), (r.status_code, r2.status_code))
+        cpub = db_one("select coalesce(code, 'C' || id) from clients where id=%s", (cl_pub,))
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "411", "auxiliaire": cpub, "du": "2000-01-01", "au": d1}))
+        check("K13 customer ledger: invoice debited, withholding credited", len(gl.get("lignes", [])) >= 2
+              and any(l["journal"] == "RS" and l["credit"] > 0 for l in gl.get("lignes", [])), gl.get("lignes"))
+        r = get("/api/comptabilite/export.csv", params={"du": d0, "au": d1})
+        txt = r.content.decode("utf-8-sig")
+        check("K14 entries export (CSV for the accountant's software)", r.status_code == 200 and txt.count("\n") > 5
+              and "N° écriture" in txt, r.status_code)
+        r = get("/api/comptabilite/balance.csv", params={"du": d0, "au": d1, "auxiliaire": "true"})
+        check("K15 trial balance export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
 
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")

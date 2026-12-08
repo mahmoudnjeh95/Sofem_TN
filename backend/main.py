@@ -35,6 +35,7 @@ from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
 from routes.tva          import router as tva_router
+from routes.comptabilite import router as comptabilite_router
 from routes.devis        import router as devis_router, router_cmd as commandes_client_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
@@ -412,6 +413,7 @@ app.include_router(ventes_stock_router)
 app.include_router(factures_router)
 app.include_router(creances_router)
 app.include_router(tva_router)
+app.include_router(comptabilite_router)
 app.include_router(devis_router)
 app.include_router(commandes_client_router)
 app.include_router(operateurs_router)
