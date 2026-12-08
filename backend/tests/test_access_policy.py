@@ -221,6 +221,58 @@ def test_operator_reaches_exactly_the_shop_floor(reach):
     assert got == OPERATOR_ALLOWED, f"extra: {sorted(got - OPERATOR_ALLOWED)} missing: {sorted(OPERATOR_ALLOWED - got)}"
 
 
+# ── The operator screens must keep working ─────────────────────────────────────────────────────
+# Every call the shop-floor screens make as OPERATOR: the React page (/app/operator, where /operator
+# redirects) and the fallback /legacy-operator page outside its chef-only sections (dispatch board,
+# attendance, KPIs, purchase requests, stock — hidden unless ADMIN/MANAGER).
+OPERATOR_SCREEN_CALLS = {
+    "POST /api/auth/login", "GET /api/auth/me",
+    "GET /api/of", "GET /api/of/{of_id}", "PUT /api/of/{of_id}/operations/{op_id}",
+    "GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/material-status",
+    "GET /api/dashboard/operator/{opId}/tasks-timeline", "POST /api/dashboard/operator/{opId}/message",
+    "POST /api/shifts/start", "POST /api/shifts/ping", "POST /api/shifts/end", "GET /api/shifts/today",
+    "POST /api/qualite/nc",
+}
+
+
+@pytest.mark.parametrize("key", sorted(OPERATOR_SCREEN_CALLS))
+def test_operator_screen_call_stays_open_to_operators(key, reach):
+    assert "OPERATOR" in reach[key], key
+
+
+def _operator_source_paths():
+    """/api paths written in the React operator page sources (tests excluded), `${…}` → 1."""
+    folder = os.path.join(ROOT, "frontend-v2", "src", "features", "operator")
+    found = set()
+    for name in os.listdir(folder):
+        if name.endswith((".ts", ".tsx")) and ".test." not in name:
+            src = open(os.path.join(folder, name), encoding="utf-8").read()
+            for m in re.finditer(r"[`'\"](/api/[^`'\"?]*)", src):
+                found.add(re.sub(r"\$\{[^}]*\}", "1", m.group(1)))
+    return sorted(found)
+
+
+def test_react_operator_page_sources_are_scanned():
+    assert len(_operator_source_paths()) >= 8
+
+
+@pytest.mark.parametrize("path", _operator_source_paths())
+def test_every_api_the_react_operator_page_calls_is_open_to_operators(path, routes, reach):
+    keys = [f"{m} {r.path}" for r in routes if r.path_regex.match(path) for m in r.methods if m != "HEAD"]
+    assert keys, f"{path}: no such API route"
+    assert any("OPERATOR" in reach.get(k, []) for k in keys), f"{path}: refused to OPERATOR ({keys})"
+
+
+def test_legacy_operator_page_hides_office_tabs_from_operators():
+    html = open(os.path.join(ROOT, "frontend", "operator", "index.html"), encoding="utf-8").read()
+    for el in ("sec-logistique", "nav-da", "nav-stock", "nav-board", "nav-attendance", "nav-kpis"):
+        tag = re.search(r'<div[^>]*id="%s"[^>]*>' % el, html).group(0)
+        assert "display:none" in tag.replace(" ", ""), f"{el} must be hidden until a chef logs in"
+    chef_block = re.search(r"if \(isChef\) \{(.*?)\n  \}", html, re.S).group(1)
+    for el in ("sec-logistique", "nav-da", "nav-stock"):
+        assert f"$('{el}')" in chef_block, f"{el} must only be revealed for chefs"
+
+
 ADMIN_ONLY = [
     "GET /api/auth/users", "POST /api/auth/users", "PUT /api/auth/users/{uid}", "DELETE /api/auth/users/{uid}",
     "POST /api/auth/users/{uid}/mfa/setup", "POST /api/auth/users/{uid}/mfa/disable",
