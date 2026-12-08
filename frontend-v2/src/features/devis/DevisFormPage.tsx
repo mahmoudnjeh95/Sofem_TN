@@ -181,7 +181,7 @@ export function DevisFormPage() {
   return (
     <div>
       <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }} title={editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="max-w-6xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
@@ -237,17 +237,18 @@ export function DevisFormPage() {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line bg-surface px-4 py-2 sm:px-6 sm:py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:flex-wrap sm:gap-x-4 sm:px-6 sm:py-3">
         <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd data-testid="total-ht" className="num">{fmt(totals.ht)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.fodec')}</dt><dd data-testid="total-fodec" className="num">{fmt(totals.fodec)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.vat')}</dt><dd data-testid="total-tva" className="num">{fmt(totals.tva)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.stamp')}</dt><dd data-testid="total-timbre" className="num">{fmt(totals.timbre)}</dd></div>
-          <div className="flex gap-2 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
+          <div className="flex gap-2 text-base font-semibold sm:text-lg"><dt className="sr-only sm:not-sr-only">{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
         </dl>
-        <div className="flex flex-wrap gap-2 sm:gap-3">
-          <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : '/sales/quotes')} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('common.cancel')}</button>
-          <button type="button" onClick={preview} disabled={previewing} className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60"><Eye size={16} aria-hidden />{previewing ? t('common.loading') : t('pdf.preview')}</button>
+        <div className="flex shrink-0 gap-2 sm:gap-3">
+          {/* Phones: the back link at the top already cancels; keep the bar to one row. */}
+          <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : '/sales/quotes')} className="hidden rounded-md border border-line px-4 py-2 font-medium hover:border-accent sm:inline-flex">{t('common.cancel')}</button>
+          <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>
           <button type="button" onClick={save} disabled={busy} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{busy ? t('common.saving') : t('quotes.saveDraft')}</button>
         </div>
       </div>

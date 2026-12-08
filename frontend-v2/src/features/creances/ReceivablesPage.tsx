@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
+import { Stat, StatGrid } from '../../components/Stat'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { money } from '../../lib/format'
@@ -35,10 +36,10 @@ export function ReceivablesPage() {
     <div>
       <PageHeader title={t('nav.i.receivables')} subtitle={tt ? t('receivables.clientsCount', { n: tt.nb_clients }) : undefined} />
       {tt && (
-        <section aria-label={t('receivables.totalDue')} className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-6">
-          <div className="bg-surface-2 p-4"><p className="text-sm text-muted">{t('receivables.totalDue')}</p><p className="num mt-1 text-xl font-semibold">{fmt(tt.total_du)}</p></div>
-          {buckets.map(([label, v]) => <div key={label} className="bg-surface p-4"><p className="text-sm text-muted">{label}</p><p className="num mt-1 text-lg font-semibold">{fmt(v)}</p></div>)}
-        </section>
+        <StatGrid cols={6} label={t('receivables.totalDue')} className="mb-4">
+          <Stat label={t('receivables.totalDue')} value={Number(tt.total_du) || 0} format={fmt} active />
+          {buckets.map(([label, v], i) => <Stat key={label} label={label} value={Number(v) || 0} format={fmt} tone={i === 0 ? undefined : i >= 3 ? 'danger' : 'warning'} />)}
+        </StatGrid>
       )}
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />

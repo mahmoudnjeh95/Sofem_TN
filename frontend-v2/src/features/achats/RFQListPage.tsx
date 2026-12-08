@@ -25,7 +25,7 @@ export function RFQListPage() {
     <div>
       <PageHeader title={t('nav.i.rfq')} actions={<Link to="/purchasing/rfq/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('rfq.new')}</Link>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="rfq" rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={(d) => navigate(`/purchasing/rfq/${d.id}`)} exportName="demandes-prix"
+        <DataTable id="rfq" empty={{ text: t('empty.rfq'), action: <Link to="/purchasing/rfq/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.rfq')}</Link> }} rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={(d) => navigate(`/purchasing/rfq/${d.id}`)} exportName="demandes-prix"
           facets={[{ id: 'statut', label: t('rfq.filterStatus'), accessor: (d) => d.statut, format: label }]} />
       )}
     </div>

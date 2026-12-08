@@ -26,6 +26,7 @@ export function BCListPage() {
       <PageHeader title={t('nav.i.purchaseOrders')} actions={<Link to="/purchasing/orders/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('po.new')}</Link>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="bc" rows={data ?? []} columns={columns} getRowId={(b) => b.id} loading={isLoading} onRowClick={(b) => navigate(`/purchasing/orders/${b.id}`)} exportName="bons-commande"
+          empty={{ text: t('empty.purchaseOrders'), action: <Link to="/purchasing/orders/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.purchaseOrders')}</Link> }}
           facets={[{ id: 'statut', label: t('po.filterStatus'), accessor: (b) => b.statut, format: label }, { id: 'fournisseur', label: t('po.supplier'), accessor: (b) => b.fournisseur }]} />
       )}
     </div>

@@ -244,6 +244,47 @@ def get_facture(facture_id: int, db=Depends(get_db)):
     return row
 
 
+@router.get("/{facture_id}/historique", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def get_facture_historique(facture_id: int, db=Depends(get_db)):
+    """Timeline of an invoice: creation, payments, credit notes, withholding, write-offs (newest first).
+
+    Each event: {type, date, numero, montant, statut, detail}. Read-only; amounts are what was
+    allocated to THIS invoice (a payment spread over several invoices shows its share here)."""
+    fac = q(db, """SELECT f.id, f.numero, f.created_at, f.date_facture, f.montant_ttc,
+                          NULLIF(TRIM(COALESCE(u.prenom,'') || ' ' || COALESCE(u.nom,'')), '') AS created_by_nom
+                   FROM factures f LEFT JOIN users u ON u.id = f.created_by WHERE f.id=%s""",
+            (facture_id,), fetch_one=True)
+    if not fac:
+        raise HTTPException(404, "Facture introuvable")
+    fac = serialize(fac)
+    events = [{"type": "CREATION", "date": fac.get("created_at") or fac.get("date_facture"), "numero": fac["numero"],
+               "montant": fac.get("montant_ttc"), "statut": None, "detail": fac.get("created_by_nom")}]
+
+    def add(kind, sql, params=(facture_id,)):
+        for r in q(db, sql, params) or []:
+            e = serialize(r)
+            e["type"] = kind
+            events.append(e)
+
+    add("ENCAISSEMENT", """
+        SELECT COALESCE(e.date_paiement::text, a.created_at::text) AS date, e.numero, a.montant_affecte AS montant,
+               e.statut, e.methode AS detail
+        FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
+        WHERE a.facture_id=%s""")
+    add("CHEQUE", "SELECT date_recu::text AS date, numero, montant, statut, banque AS detail FROM cheques WHERE facture_id=%s")
+    add("ESPECES", "SELECT date_recu::text AS date, numero, montant, NULL AS statut, notes AS detail FROM encaissements_especes WHERE facture_id=%s")
+    add("AVOIR", """
+        SELECT av.date_avoir::text AS date, av.numero, COALESCE(aa.montant, av.montant_ttc) AS montant, av.statut, av.motif AS detail
+        FROM avoirs av LEFT JOIN avoir_affectations aa ON aa.avoir_id = av.id AND aa.facture_id = %s
+        WHERE av.facture_id=%s OR aa.facture_id IS NOT NULL""", (facture_id, facture_id))
+    add("RETENUE", """SELECT COALESCE(date_certificat::text, created_at::text) AS date, numero_certificat AS numero, montant, statut,
+                             (taux::text || ' %%') AS detail FROM retenues_clients WHERE facture_id=%s""")
+    add("ABANDON", "SELECT created_at::text AS date, numero, montant, statut, motif AS detail FROM abandons_creances WHERE facture_id=%s")
+    # Newest first; on the same day the creation stays last (it came before everything else).
+    events.sort(key=lambda e: (str(e.get("date") or "")[:10], e["type"] != "CREATION"), reverse=True)
+    return events
+
+
 # ── CREATE FROM OF ─────────────────────────────────────────────
 
 @router.post("/from-of/{of_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)

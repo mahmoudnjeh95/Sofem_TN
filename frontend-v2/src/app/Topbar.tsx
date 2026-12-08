@@ -1,11 +1,13 @@
-import { KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import * as Popover from '@radix-ui/react-popover'
+import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
-export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav, onChangePassword }: { userName?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void }) {
-  const { t, i18n } = useT()
-  const { resolved, setTheme } = useTheme()
-  const lang = i18n.language
+/** Initials for the avatar: "Sami Ben Ali" → "SB"; nothing → "". */
+const initials = (name?: string) => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase()).join('')
+
+export function Topbar({ userName, role, onOpenPalette, onLogout, onOpenNav, onChangePassword }: { userName?: string; role?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void }) {
+  const { t } = useT()
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
       {onOpenNav && (
@@ -17,40 +19,73 @@ export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav, onChangeP
         aria-label={t('palette.placeholder')}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-left text-muted hover:border-accent sm:max-w-md"
       >
-        <Search size={16} aria-hidden />
-        <span className="hidden flex-1 truncate sm:inline">{t('palette.placeholder')}</span>
+        <Search size={16} aria-hidden className="shrink-0" />
+        <span className="flex-1 truncate">{t('palette.placeholder')}</span>
         <kbd className="hidden rounded border border-line px-1.5 text-xs sm:inline">Ctrl K</kbd>
       </button>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-md border border-line">
-          {(['fr', 'en'] as const).map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={lang === l}
-              onClick={() => setLang(l)}
-              className={`px-2.5 py-1.5 text-xs font-semibold ${lang === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}
-            >
-              {l.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}
-          aria-label={resolved === 'dark' ? t('common.theme.dark') : t('common.theme.light')}
-          className="rounded-md border border-line p-2 text-muted hover:text-fg"
-        >
-          {resolved === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
-        </button>
-        {userName && <span className="hidden rounded-full bg-accent-bg px-3 py-1 text-sm font-medium text-accent sm:inline">{userName}</span>}
-        {onChangePassword && (
-          <button type="button" aria-label={t('password.change')} title={t('password.change')} onClick={onChangePassword} className="rounded-md border border-line p-2 text-muted hover:text-fg"><KeyRound size={16} /></button>
-        )}
-        {onLogout && (
-          <button type="button" aria-label={t('common.logout')} title={t('common.logout')} onClick={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg"><LogOut size={16} /></button>
-        )}
+      <div className="ml-auto flex shrink-0 items-center">
+        <UserMenu userName={userName} role={role} onLogout={onLogout} onChangePassword={onChangePassword} />
       </div>
     </header>
+  )
+}
+
+/** Avatar button opening the personal menu: who is signed in, language, theme, password, sign out. */
+function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: string; role?: string; onLogout?: () => void; onChangePassword?: () => void }) {
+  const { t, i18n } = useT()
+  const { resolved, setTheme } = useTheme()
+  const lang = i18n.language
+  const roleKey = role ? `usr.role.${role.toUpperCase()}` : ''
+  const roleLabel = roleKey && i18n.exists(roleKey) ? t(roleKey) : ''
+  const item = 'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-surface-3'
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button type="button" aria-label={t('user.menu')} className="flex items-center gap-2 rounded-full border border-line py-1 pr-2 pl-1 hover:border-accent data-[state=open]:border-accent">
+          <span aria-hidden className="grid size-8 place-items-center rounded-full bg-brand text-xs font-bold text-white">
+            {initials(userName) || <span className="size-2 rounded-full bg-white" />}
+          </span>
+          {userName && <span className="hidden max-w-32 truncate text-sm font-medium sm:inline">{userName}</span>}
+          <ChevronDown size={14} aria-hidden className="text-muted" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={8} className="anim-scale-in z-50 w-64 rounded-xl border border-line bg-surface-2 p-2 text-fg shadow-2xl">
+          {(userName || roleLabel) && (
+            <div className="mb-1 border-b border-line px-3 pt-1 pb-3">
+              {userName && <p className="truncate font-semibold">{userName}</p>}
+              {roleLabel && <p className="text-sm text-muted">{roleLabel}</p>}
+            </div>
+          )}
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-sm text-muted">{t('common.language')}</span>
+            <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-md border border-line">
+              {(['fr', 'en'] as const).map((l) => (
+                <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+                  className={`px-2.5 py-1 text-xs font-semibold ${lang === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>
+                  {l.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="button" className={item} onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}
+            aria-label={resolved === 'dark' ? t('common.theme.dark') : t('common.theme.light')}>
+            {resolved === 'dark' ? <Moon size={16} aria-hidden /> : <Sun size={16} aria-hidden />}
+            <span className="flex-1">{t('user.theme')}</span>
+            <span className="text-sm text-muted">{resolved === 'dark' ? t('common.theme.dark') : t('common.theme.light')}</span>
+          </button>
+          {onChangePassword && (
+            <Popover.Close asChild>
+              <button type="button" className={item} onClick={onChangePassword}><KeyRound size={16} aria-hidden />{t('password.change')}</button>
+            </Popover.Close>
+          )}
+          {onLogout && (
+            <button type="button" className={`${item} mt-1 border-t border-line pt-2.5 text-danger hover:bg-danger-bg`} onClick={onLogout}>
+              <LogOut size={16} aria-hidden />{t('common.logout')}
+            </button>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

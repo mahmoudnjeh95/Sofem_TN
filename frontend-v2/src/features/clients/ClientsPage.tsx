@@ -53,6 +53,7 @@ export function ClientsPage() {
           onRowClick={openEdit}
           facets={[{ id: 'ville', label: t('customers.filterCity'), accessor: (c) => c.ville }]}
           exportName="clients"
+          empty={{ text: t('empty.customers'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.customers')}</button> }}
           actions={<label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />{t('customers.showInactive')}</label>}
         />
       )}

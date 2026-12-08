@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Stat, StatGrid, type StatTone } from '../../../components/Stat'
 import { Link } from 'react-router-dom'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../../i18n'
@@ -80,9 +81,12 @@ export function TreasuryPage() {
         </>} />
       {cash.error ? <QueryError error={cash.error} onRetry={() => cash.refetch()} /> : cash.isLoading || !s ? <p className="text-muted">{t('common.loading')}</p> : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {kpis.map(([k, label, v, tone]) => <div key={k} className={card}><p className="text-sm text-muted">{label}</p><p data-testid={`kpi-${k}`} className={`num mt-1 text-xl font-semibold ${tone ?? ''}`}>{fmt(v)}</p>{k === 'toSubmit' && (dash.data?.pendants?.count ?? 0) > 0 && <p className="mt-1 text-xs text-muted">{t('trs.kpi.dueCount', { n: dash.data!.pendants.count })} · {t('common.days', { n: dash.data!.jours_avant_soumission ?? 3 })}</p>}</div>)}
-          </div>
+          <StatGrid cols={kpis.length > 4 ? 6 : 4}>
+            {kpis.map(([k, label, v, tone]) => (
+              <Stat key={k} testId={`kpi-${k}`} label={label} value={Number(v) || 0} format={fmt} tone={tone?.replace('text-', '') as StatTone | undefined}
+                hint={k === 'toSubmit' && (dash.data?.pendants?.count ?? 0) > 0 ? `${t('trs.kpi.dueCount', { n: dash.data!.pendants.count })} · ${t('common.days', { n: dash.data!.jours_avant_soumission ?? 3 })}` : undefined} />
+            ))}
+          </StatGrid>
           <section className={card} aria-label={t('trs.chart')}>
             <h2 className="mb-3 font-semibold">{t('trs.chart')}</h2>
             {series.length === 0 ? <p className="text-muted">{t('trs.chartEmpty')}</p> : (
