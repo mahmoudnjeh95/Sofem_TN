@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-445 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+447 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 445 | 214 | 231 |
-| Responsable (`MANAGER`) | 422 | 205 | 217 |
+| Administrateur (`ADMIN`) | 447 | 215 | 232 |
+| Responsable (`MANAGER`) | 424 | 206 | 218 |
 | Superviseur (`SUPERVISOR`) | 107 | 65 | 42 |
 | Chef d'atelier (`CHEF_ATELIER`) | 118 | 73 | 45 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 122 | 72 | 50 |
 | Chef qualité (`QUALITY_MANAGER`) | 59 | 48 | 11 |
-| Finance (`FINANCE`) | 257 | 156 | 101 |
+| Finance (`FINANCE`) | 258 | 156 | 102 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -33,7 +33,7 @@
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `POST /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `DELETE /api/charges/recurrentes/{rid}`, `PUT /api/charges/recurrentes/{rid}`, `GET /api/charges/{cid}`, `POST /api/charges/{cid}/annuler`, `POST /api/charges/{cid}/decision`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/next-code`, `DELETE /api/clients/{cid}`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `DELETE /api/clients/{cid}/files/{fid}`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `POST /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
-- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
+- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
@@ -57,7 +57,7 @@
 - **paie** : `GET /api/paie/avances`, `POST /api/paie/avances`, `POST /api/paie/avances/{aid}/annuler`, `GET /api/paie/employes`, `POST /api/paie/employes`, `POST /api/paie/employes/depuis-operateurs`, `PUT /api/paie/employes/{eid}`, `GET /api/paie/salaires`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `POST /api/paie/salaires/valider`, `PUT /api/paie/salaires/{sid}`, `POST /api/paie/salaires/{sid}/annuler`, `GET /api/paie/salaires/{sid}/fiche`
 - **planning** : `GET /api/planning`, `POST /api/planning`, `GET /api/planning/gantt`, `DELETE /api/planning/{pid}`, `PUT /api/planning/{pid}`
 - **pricing** : `GET /api/pricing/conditions`, `POST /api/pricing/conditions`, `DELETE /api/pricing/conditions/{cond_id}`, `POST /api/pricing/quote`
-- **produits** : `GET /api/produits`, `POST /api/produits`, `DELETE /api/produits/{pid}`, `GET /api/produits/{pid}`, `PUT /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `POST /api/produits/{pid}/bom`, `PUT /api/produits/{pid}/bom`, `DELETE /api/produits/{pid}/bom/{mid}`, `PUT /api/produits/{pid}/prix`, `GET /api/produits/{pid}/prix-historique`
+- **produits** : `GET /api/produits`, `POST /api/produits`, `GET /api/produits/a-completer/count`, `DELETE /api/produits/{pid}`, `GET /api/produits/{pid}`, `PUT /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `POST /api/produits/{pid}/bom`, `PUT /api/produits/{pid}/bom`, `DELETE /api/produits/{pid}/bom/{mid}`, `PUT /api/produits/{pid}/prix`, `GET /api/produits/{pid}/prix-historique`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
 - **rapports** : `GET /api/rapports/operateurs`, `GET /api/rapports/production-mensuelle`, `GET /api/rapports/stock-alertes`
 - **remboursements** : `GET /api/remboursements`, `POST /api/remboursements`, `POST /api/remboursements/{rid}/annuler`
@@ -180,7 +180,7 @@
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/next-code`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
-- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
+- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`
@@ -393,6 +393,7 @@
 | `GET /api/commandes-client/{cmd_id}` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/commandes-client/{cmd_id}/create-ofs` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/commandes-client/{cmd_id}/pdf` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/commandes-client/{cmd_id}/produits` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/commandes-client/{cmd_id}/resync-amount` | ● | ● | · | · | · | · | ● | · |
 | `PUT /api/commandes-client/{cmd_id}/statut` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/creances/client/{client_id}` | ● | ● | · | · | · | · | ● | · |
@@ -563,6 +564,7 @@
 | `POST /api/pricing/quote` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/produits` | ● | ● | ● | ● | ● | ● | ● | · |
 | `POST /api/produits` | ● | ● | · | · | · | · | · | · |
+| `GET /api/produits/a-completer/count` | ● | ● | · | · | · | · | · | · |
 | `DELETE /api/produits/{pid}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/produits/{pid}` | ● | ● | ● | ● | ● | ● | ● | · |
 | `PUT /api/produits/{pid}` | ● | ● | · | · | · | · | · | · |

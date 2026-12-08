@@ -76,38 +76,77 @@ test('lines without a catalogue item are flagged before conversion', async () =>
   await u.click(screen.getByRole('button', { name: 'Convertir en commande' }))
   expect(screen.getByText(/« Prospect X » n'est pas encore un client enregistré/)).toBeInTheDocument()
 })
-test('on conversion, a new product asked by the customer is filled in and sent to be created in the catalogue', async () => {
+test('on conversion, a product typed as new is ticked with unit pcs and created; the sheet to complete is linked', async () => {
   const u = userEvent.setup()
   localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
   const calls = mockApi({
-    'GET /api/devis/3': mk('ACCEPTE', { lignes: [{ id: 7, produit_id: null, designation: 'Rouleau spécial Ø300', quantite: 4, prix_unitaire_ht: 480, montant_ht: 1920 }] }),
-    'GET /api/materiaux': [], 'POST /api/devis/3/convert': { id: 40, numero: 'CMD-0040' },
+    'GET /api/devis/3': mk('ACCEPTE', { lignes: [{ id: 7, produit_id: null, designation: 'Rouleau spécial Ø300', quantite: 4, prix_unitaire_ht: 480, montant_ht: 1920, nouveau_produit: true }] }),
+    'GET /api/materiaux': [],
+    'POST /api/devis/3/convert': { id: 40, numero: 'CMD-0040', produits_crees: [{ id: 90, code: 'SOFEM-090', nom: 'Rouleau spécial Ø300', ligne_id: 7, a_completer: false }], produits_en_attente: 0 },
   })
   mount()
-  await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
+  expect(await screen.findByText(/Ils seront ajoutés automatiquement au catalogue/)).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Convertir en commande' }))
+  expect(screen.getByRole('checkbox', { name: /Ajouter « Rouleau spécial Ø300 »/ })).toBeChecked()
   expect(screen.getByLabelText('Nom du produit')).toHaveValue('Rouleau spécial Ø300')
   expect(screen.getByLabelText('Prix de vente HT *')).toHaveValue('480')
+  expect(screen.getByLabelText('Unité *')).toHaveValue('pcs')
+  await u.clear(screen.getByLabelText('Unité *'))
   await u.click(screen.getByRole('button', { name: 'Oui, créer la commande' }))
   expect(await screen.findByRole('alert')).toHaveTextContent("indiquez l'unité")
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  await u.type(screen.getByLabelText('Unité *'), 'pcs')
+  await u.type(screen.getByLabelText('Unité *'), 'kg')
   await u.click(screen.getByRole('button', { name: 'Oui, créer la commande' }))
   expect(await screen.findByText('Commande CMD-0040 créée')).toBeInTheDocument()
-  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nouveaux_produits: [{ ligne_id: 7, nom: 'Rouleau spécial Ø300', unite: 'pcs', prix_vente_ht: 480, famille: null, materiau_id: null }] })
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nouveaux_produits: [{ ligne_id: 7, nom: 'Rouleau spécial Ø300', unite: 'kg', prix_vente_ht: 480, famille: null, materiau_id: null }] })
 })
-test('a line can stay plain text (a service): nothing is created in the catalogue', async () => {
+test('a product created automatically is pinned with a link to complete its sheet', async () => {
   const u = userEvent.setup()
-  localStorage.setItem('role', 'FINANCE')
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
+  mockApi({
+    'GET /api/devis/3': mk('ACCEPTE', { lignes: [{ id: 7, produit_id: null, designation: 'Carter CX-9', quantite: 1, prix_unitaire_ht: 350, montant_ht: 350, nouveau_produit: true }] }),
+    'GET /api/materiaux': [],
+    'POST /api/devis/3/convert': { id: 40, numero: 'CMD-0040', produits_crees: [{ id: 91, code: 'SOFEM-091', nom: 'Carter CX-9', ligne_id: 7, a_completer: true }], produits_en_attente: 0 },
+  })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
+  await u.click(screen.getByRole('button', { name: 'Oui, créer la commande' }))
+  expect(await screen.findByText(/1 produit ajouté au catalogue : complétez sa fiche/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Compléter la fiche' })).toHaveAttribute('href', '/stock/products?edit=91')
+})
+test('unticking a product typed as new sends "do not create"; a service line stays plain text', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
   const calls = mockApi({
-    'GET /api/devis/3': mk('ACCEPTE', { lignes: [{ id: 8, produit_id: null, designation: 'Transport', quantite: 1, prix_unitaire_ht: 60, montant_ht: 60 }] }),
+    'GET /api/devis/3': mk('ACCEPTE', { lignes: [
+      { id: 7, produit_id: null, designation: 'Rouleau spécial Ø300', quantite: 4, prix_unitaire_ht: 480, montant_ht: 1920, nouveau_produit: true },
+      { id: 8, produit_id: null, designation: 'Transport', quantite: 1, prix_unitaire_ht: 60, montant_ht: 60 },
+    ] }),
     'GET /api/materiaux': [], 'POST /api/devis/3/convert': { id: 41, numero: 'CMD-0041' },
   })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
-  await u.click(screen.getByRole('checkbox', { name: /Ajouter « Transport »/ }))
+  expect(screen.getByRole('checkbox', { name: /Ajouter « Transport »/ })).not.toBeChecked()
+  await u.click(screen.getByRole('checkbox', { name: /Ajouter « Rouleau spécial Ø300 »/ }))
   await u.click(screen.getByRole('button', { name: 'Oui, créer la commande' }))
   expect(await screen.findByText('Commande CMD-0041 créée')).toBeInTheDocument()
-  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nouveaux_produits: [] })
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nouveaux_produits: [{ ligne_id: 7, create: false }] })
+})
+test('Finance converts without product sheets: the typed new products wait for a manager', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('role', 'FINANCE')
+  const calls = mockApi({
+    'GET /api/devis/3': mk('ACCEPTE', { lignes: [{ id: 7, produit_id: null, designation: 'Rouleau spécial Ø300', quantite: 4, prix_unitaire_ht: 480, montant_ht: 1920, nouveau_produit: true }] }),
+    'GET /api/materiaux': [], 'POST /api/devis/3/convert': { id: 41, numero: 'CMD-0041', produits_crees: [], produits_en_attente: 1 },
+  })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.getByText(/Seul un responsable \(Manager \/ Admin\) peut les ajouter au catalogue/)).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Oui, créer la commande' }))
+  expect(await screen.findByText('Commande CMD-0041 créée')).toBeInTheDocument()
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({})
+  expect(screen.getByText(/1 nouveau produit attend qu'un responsable le crée/)).toBeInTheDocument()
 })
 test('refused quotes offer no workflow button', async () => {
   mockApi({ 'GET /api/devis/3': mk('REFUSE') })

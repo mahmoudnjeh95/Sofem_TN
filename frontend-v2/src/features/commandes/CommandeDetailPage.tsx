@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, Factory, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { ApiError } from '../../lib/api'
+import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, fmtCode } from '../../lib/format'
 import { useBLFromCommande } from '../bl/blApi'
-import { useCommande, useCommandeStatut, useDeleteCommande, useLaunchProduction } from './commandesApi'
+import { useCommande, useCommandeStatut, useCreateCommandeProducts, useDeleteCommande, useLaunchProduction } from './commandesApi'
+import { NewProductsCreated } from '../devis/NewProductsCreated'
+import type { ProduitCree } from '../devis/devisApi'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -34,7 +36,12 @@ export function CommandeDetailPage() {
   const statut = useCommandeStatut(id)
   const del = useDeleteCommande(id)
   const makeBL = useBLFromCommande()
-  const [msg, setMsg] = useState('')
+  const makeProducts = useCreateCommandeProducts(id)
+  const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
+  // Just created (form) or products just made here: the products to complete, pinned at the top.
+  const nav = useLocation().state as { flash?: string; produitsCrees?: ProduitCree[]; enAttente?: number } | null
+  const [created, setCreated] = useState<ProduitCree[]>(nav?.produitsCrees ?? [])
+  const [msg, setMsg] = useState(nav?.flash ?? '')
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
   const fmt = (n: number | undefined) => money(Number(n) || 0, 'TND', i18n.language)
@@ -51,6 +58,13 @@ export function CommandeDetailPage() {
   if (error || !c) return <QueryError error={error} onRetry={() => refetch()} />
 
   const cancelled = c.statut === 'ANNULEE'
+  const pendingNew = c.lignes.filter((l) => l.produit_id == null && l.nouveau_produit)
+  // Product sheets are a manager's job (the Products page is theirs).
+  const toComplete = canCreateProducts ? c.lignes.filter((l) => l.produit_id != null && l.produit_a_completer && !created.some((p) => p.id === l.produit_id)) : []
+  const doMakeProducts = () => run(async () => {
+    const r = await makeProducts.mutateAsync()
+    setCreated(r.produits_crees)
+  })
   const canLaunch = !cancelled && c.ordres_fabrication.length === 0 && c.lignes.length > 0
   const doLaunch = () => run(async () => {
     const r = await launch.mutateAsync()
@@ -83,13 +97,28 @@ export function CommandeDetailPage() {
 
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+      <NewProductsCreated created={created} pending={0} />
+      {toComplete.length > 0 && (
+        <section role="status" data-testid="products-to-complete" className="mb-4 rounded-md bg-accent-bg px-4 py-3 text-sm text-accent">
+          {t('orders.toComplete')}{' '}
+          {toComplete.map((l, i) => <span key={l.id ?? i}>{i > 0 && ', '}<Link to={`/stock/products?edit=${l.produit_id}`} className="font-semibold underline">{l.designation}</Link></span>)}
+        </section>
+      )}
+      {pendingNew.length > 0 && (
+        <section role="status" data-testid="pending-new-products" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-warning-bg px-4 py-3 text-sm text-warning">
+          <span>{t(canCreateProducts ? 'orders.pendingNew' : 'orders.pendingNewAsk', { lines: pendingNew.map((l) => `« ${l.designation} »`).join(', ') })}</span>
+          {canCreateProducts && <button type="button" className={primary} disabled={makeProducts.isPending} onClick={doMakeProducts}>{t('orders.createProducts')}</button>}
+        </section>
+      )}
 
       <Section label={t('orders.lines')}>
         <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('quotes.designation')}</th><th className={`${th} text-right`}>{t('quotes.qty')}</th><th className={`${th} text-right`}>{t('quotes.unitPrice')}</th><th className={`${th} text-right`}>{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {c.lignes.map((l, i) => (
-              <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
+              <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}{l.produit_id == null
+                ? (l.nouveau_produit && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('orders.tagPending')}</span>)
+                : l.produit_a_completer && canCreateProducts && <Link to={`/stock/products?edit=${l.produit_id}`} className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent hover:underline">{t('prd.toComplete')}</Link>}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
             ))}
           </tbody>
         </table></div>
