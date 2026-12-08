@@ -1,4 +1,5 @@
-import { KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { KeyRound, Menu, Moon, Search, Sun } from 'lucide-react'
+import { LogoutButton } from '../components/ConfirmLogout'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
@@ -48,7 +49,7 @@ export function Topbar({ userName, onOpenPalette, onLogout, onOpenNav, onChangeP
           <button type="button" aria-label={t('password.change')} title={t('password.change')} onClick={onChangePassword} className="rounded-md border border-line p-2 text-muted hover:text-fg"><KeyRound size={16} /></button>
         )}
         {onLogout && (
-          <button type="button" aria-label={t('common.logout')} title={t('common.logout')} onClick={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg"><LogOut size={16} /></button>
+          <LogoutButton onLogout={onLogout} className="rounded-md border border-line p-2 text-muted hover:text-fg" />
         )}
       </div>
     </header>

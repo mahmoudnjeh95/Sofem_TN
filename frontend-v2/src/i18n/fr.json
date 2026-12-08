@@ -3535,5 +3535,8 @@
   "home.tax.A_VENIR": "À venir",
   "home.tax.EN_RETARD": "En retard",
   "home.tax.FAITE": "Déposée",
-  "home.tax.PASSEE": "Passée"
+  "home.tax.PASSEE": "Passée",
+  "logout.title": "Se déconnecter ?",
+  "logout.ask": "Vous allez quitter votre session. Les saisies non enregistrées seront perdues.",
+  "logout.confirm": "Se déconnecter"
 }
