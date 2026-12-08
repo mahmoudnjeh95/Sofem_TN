@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
+import { Boxes, ChevronDown, Factory, Landmark, PanelLeftClose, PanelLeftOpen, Settings, ShoppingCart, Star, TrendingUp, UsersRound, type LucideIcon } from 'lucide-react'
 import { useT } from '../i18n'
 import { entryForPath, findNav, itemForPath, visibleGroups, type NavEntry, type NavGroup, type NavItem } from './nav'
 import { useFavorites, useFolded } from './useNavState'
 import { badgeLabel, sumBadges, useNavBadges } from './useNavBadges'
+
+/** Icon in front of each module title, so the folded menu can be scanned at a glance. */
+const GROUP_ICON: Record<string, LucideIcon> = {
+  sales: TrendingUp, production: Factory, purchasing: ShoppingCart, stock: Boxes, finance: Landmark, people: UsersRound, admin: Settings,
+}
 
 /** `mobile`: rendered inside the phone/tablet slide-in menu — always expanded, no collapse toggle. */
 export function Sidebar({ role, mobile = false }: { role: string; mobile?: boolean }) {
@@ -54,8 +59,8 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
           aria-current={active ? 'page' : undefined}
           aria-label={badgeLabel(t(i.labelKey), badge, t)}
           title={collapsed ? t(i.labelKey) : undefined}
-          className={`flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
-            active ? 'bg-accent-bg font-semibold text-accent' : 'text-fg hover:bg-surface-3'
+          className={`relative flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
+            active ? 'bg-accent-bg font-semibold text-accent before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent' : 'text-fg hover:bg-surface-3'
           }`}
         >
           <span className="relative shrink-0">
@@ -97,8 +102,10 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
     <nav
       aria-label="Menu"
       data-collapsed={collapsed}
-      className={`flex h-full shrink-0 flex-col overflow-y-auto border-r border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
+      className={`relative flex h-full shrink-0 flex-col overflow-y-auto border-r border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
     >
+      {/* Brand line: the logo's red fading into the app's accent. */}
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand via-brand/70 to-accent" />
       <div className={`flex items-center p-3 ${collapsed ? 'flex-col gap-2' : 'justify-between'}`}>
         <Link to="/" aria-label="Sofem" className="flex items-center gap-2 rounded-md">
           <img
@@ -129,6 +136,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
         const isFolded = !collapsed && g.labelKey !== null && folded.includes(g.id)
         // A folded group carries its rows' counts on its header, so nothing to do hides in a closed group.
         const sum = isFolded ? sumBadges(g.items.map(badgeOf)) : { n: 0, parts: [] }
+        const GroupIcon = GROUP_ICON[g.id]
         return (
           <section key={g.id} className="px-2 pb-1">
             {!collapsed && g.labelKey !== null && (
@@ -137,8 +145,9 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
                 aria-expanded={!isFolded}
                 aria-label={badgeLabel(t(g.labelKey), sum, t)}
                 onClick={() => onHeader(g)}
-                className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-fg"
+                className={`mt-1 flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-semibold hover:bg-surface-3 ${isFolded ? 'text-muted hover:text-fg' : 'text-fg'}`}
               >
+                {GroupIcon && <GroupIcon size={16} aria-hidden className={isFolded ? '' : 'text-accent'} />}
                 <span>{t(g.labelKey)}</span>
                 {sum.n > 0 && (
                   <span aria-hidden data-testid={`badge-group-${g.id}`} className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-on-accent">

@@ -42,6 +42,7 @@ export function DevisListPage() {
           onRowClick={(d) => navigate(`/sales/quotes/${d.id}`)}
           facets={[{ id: 'statut', label: t('quotes.filterStatus'), accessor: (d) => d.statut, format: (v) => (i18n.exists(`status.devis.${v}`) ? t(`status.devis.${v}`) : String(v)) }]}
           exportName="devis"
+          empty={{ text: t('empty.quotes'), action: <Link to="/sales/quotes/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.quotes')}</Link> }}
         />
       )}
     </div>

@@ -48,6 +48,7 @@ export function BLListPage() {
             { id: 'type', label: t('delivery.filterType'), accessor: (b) => b.type_bl, format: label('delivery.type') },
           ]}
           exportName="bons-livraison"
+          empty={{ text: t('empty.delivery'), action: <Link to="/sales/delivery/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.delivery')}</Link> }}
         />
       )}
     </div>

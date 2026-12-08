@@ -16,7 +16,7 @@ test('shows headline totals from the stats endpoint and the invoices', async () 
   mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': STATS })
   mount()
   expect(await screen.findByText('FAC-0021')).toBeInTheDocument()
-  expect(await screen.findByText(/1\D?800/)).toBeInTheDocument() // still to collect
+  expect((await screen.findAllByText(/1\D?800/)).length).toBeGreaterThan(0) // still to collect (tile and table)
   expect(screen.getByText('Reste à encaisser')).toBeInTheDocument()
   expect(screen.getByText('Brouillon')).toBeInTheDocument()
   expect(screen.getByText('Payée')).toBeInTheDocument()

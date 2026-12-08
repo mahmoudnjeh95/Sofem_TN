@@ -33,7 +33,7 @@ export function BCDetailPage() {
 
   const canCancel = b.statut === 'DRAFT' || b.statut === 'ENVOYE'
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={`${t('doc.po')} ${b.numero}`} subtitle={b.fournisseur}
         actions={<>
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}

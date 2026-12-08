@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { money } from '../../lib/format'
+import { Stat, StatGrid } from '../../components/Stat'
 import { useFactures, useFacturesStats, type Facture } from './facturesApi'
 
 export function FacturesListPage() {
@@ -13,7 +14,6 @@ export function FacturesListPage() {
   const navigate = useNavigate()
   const { data, isLoading, error, refetch } = useFactures()
   const { data: stats } = useFacturesStats()
-  const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language, 0)
   const fmtFull = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
   const columns: Col<Facture>[] = [
@@ -26,9 +26,6 @@ export function FacturesListPage() {
     { id: 'reste', header: t('invoices.remaining'), numeric: true, accessor: (f) => Number(f.reste_a_payer), cell: (f) => fmtFull(f.reste_a_payer) },
     { id: 'statut', header: t('invoices.status'), accessor: (f) => f.statut, cell: (f) => <StatusBadge kind="facture" value={f.statut} /> },
   ]
-  const kpis: [string, string][] = stats
-    ? [[t('invoices.kpi.billed'), fmt(stats.total_ttc)], [t('invoices.kpi.collected'), fmt(stats.total_paye)], [t('invoices.kpi.due'), fmt(stats.total_du)], [t('invoices.kpi.drafts'), String(stats.brouillon)]]
-    : []
 
   return (
     <div>
@@ -36,12 +33,14 @@ export function FacturesListPage() {
         title={t('nav.i.invoices')}
         actions={<Link to="/sales/invoices/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('invoices.new')}</Link>}
       />
-      {kpis.length > 0 && (
-        <dl className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
-          {kpis.map(([label, value]) => (
-            <div key={label} className="bg-surface p-4"><dt className="text-sm text-muted">{label}</dt><dd className="num mt-1 text-xl font-semibold">{value}</dd></div>
-          ))}
-        </dl>
+      {stats && (
+        // Same 3-decimal amounts as the table and the invoice page, so the figures can be checked against each other.
+        <StatGrid className="mb-4">
+          <Stat label={t('invoices.kpi.billed')} value={Number(stats.total_ttc) || 0} format={fmtFull} />
+          <Stat label={t('invoices.kpi.collected')} value={Number(stats.total_paye) || 0} format={fmtFull} hint={t('invoices.kpi.collectedHint')} />
+          <Stat label={t('invoices.kpi.due')} value={Number(stats.total_du) || 0} format={fmtFull} tone="warning" to="/sales/receivables" />
+          <Stat label={t('invoices.kpi.drafts')} value={Number(stats.brouillon) || 0} tone="accent" />
+        </StatGrid>
       )}
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
@@ -55,6 +54,7 @@ export function FacturesListPage() {
           onRowClick={(f) => navigate(`/sales/invoices/${f.id}`)}
           facets={[{ id: 'statut', label: t('invoices.filterStatus'), accessor: (f) => f.statut, format: (v) => (i18n.exists(`status.facture.${v}`) ? t(`status.facture.${v}`) : String(v)) }]}
           exportName="factures"
+          empty={{ text: t('empty.invoices'), action: <Link to="/sales/invoices/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.invoices')}</Link> }}
         />
       )}
     </div>

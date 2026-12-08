@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '../../../auth/AuthProvider'
@@ -65,6 +65,22 @@ test('finance roles see the money figures: invoiced this month, last month, coll
   mockApi(base)
   setup('FINANCE')
   expect(await screen.findByText('Facturé ce mois (HT)')).toBeInTheDocument()
-  expect(screen.getByText(/12\s500,000/)).toBeInTheDocument()
-  expect(screen.getByText(/41\s250,500/)).toBeInTheDocument()
+  const money = screen.getByRole('region', { name: 'Chiffres clés' })
+  expect(money).toHaveTextContent(/12\s500,000/)
+  expect(money).toHaveTextContent(/41\s250,500/)
+  // Month over month: 12 500 vs 9 800 → +27.6 %
+  expect(money).toHaveTextContent('+27.6 %')
+})
+test('the to-do list sends each pending item to its page, and says when nothing is pending', async () => {
+  mockApi({ ...base, 'GET /api/approvals/pending-count': { count: 2 }, 'GET /api/factures/stats': { en_retard: 3, brouillon: 0 } })
+  setup('ADMIN')
+  const todo = await screen.findByRole('region', { name: 'À faire' })
+  expect(await within(todo).findByRole('link', { name: /Factures en retard de paiement/ })).toHaveAttribute('href', '/sales/receivables')
+  expect(within(todo).getByRole('link', { name: /Demandes en attente/ })).toHaveAttribute('href', '/approvals')
+  expect(within(todo).queryByText(/brouillon/)).toBeNull()
+})
+test('an empty to-do list says everything is up to date', async () => {
+  mockApi(base)
+  setup('ADMIN')
+  expect(await screen.findByText('Rien d’urgent : tout est à jour.')).toBeInTheDocument()
 })

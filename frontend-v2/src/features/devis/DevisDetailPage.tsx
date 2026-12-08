@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, Pencil, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
@@ -63,7 +64,7 @@ export function DevisDetailPage() {
   })
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }}
         title={`${t('doc.quote')} ${d.numero}`}
         subtitle={d.client_name ?? d.client_nom ?? undefined}
@@ -91,6 +92,7 @@ export function DevisDetailPage() {
           </>
         }
       />
+      <DocFlow kind="devis" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-muted">
         <StatusBadge kind="devis" value={d.statut} />
         <span>{t('quotes.date')} : <span className="num text-fg">{fmtDate(d.date_devis)}</span></span>
@@ -124,7 +126,7 @@ export function DevisDetailPage() {
       )}
 
       <section className="rounded-xl border border-line bg-surface p-5">
-        <table className="w-full text-left">
+        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className="pb-2 font-medium">{t('quotes.designation')}</th><th className="pb-2 text-right font-medium">{t('quotes.qty')}</th><th className="pb-2 text-right font-medium">{t('quotes.unitPrice')}</th><th className="pb-2 text-right font-medium">{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {(d.lignes ?? []).map((l, i) => (
@@ -136,7 +138,7 @@ export function DevisDetailPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(d.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.fodec')}</dt><dd className="num">{fmt(d.montant_fodec)}</dd></div>
