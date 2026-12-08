@@ -119,7 +119,7 @@ export function UsersPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.users')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('usr.new')}</button>} />
-      {(weak.data?.users.length ?? 0) > 0 && (
+      {(weak.data?.users?.length ?? 0) > 0 && (
         <div role="alert" className="mb-4 rounded-md border border-danger bg-danger-bg px-4 py-3 text-danger">
           <p className="font-semibold">{t('usr.weakPins', { count: weak.data!.users.length })}</p>
           <p className="mt-1">{weak.data!.users.map((u) => `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.username).join(', ')}</p>
