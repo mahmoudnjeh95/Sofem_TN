@@ -1009,6 +1009,27 @@ def run():
         check("T8 public body: withholding at its own rate (1.5 %) + 25 % of the VAT", len(parts) == 5 and parts[0] == parts[3]
               and parts[1] == parts[4] and abs(float(parts[2]) - float(parts[0]) - float(parts[1])) < 0.0005, ret)
 
+        section("P. Payroll: automatic IRPP / CSS, employer taxes")
+        per = TODAY.strftime("%Y-%m")
+        e1 = js(post("/api/paie/employes", {"nom": "Ben Salah", "prenom": "Ali", "salaire_base": 1500})).get("id")
+        e2 = js(post("/api/paie/employes", {"nom": "Trabelsi", "salaire_base": 1500, "chef_famille": True, "nb_enfants": 2})).get("id")
+        r = post("/api/paie/salaires/preparer", {"periode": per})
+        sal = {x["employe_id"]: x for x in js(get("/api/paie/salaires", params={"periode": per})).get("salaires", [])}
+        s1, s2 = sal.get(e1, {}), sal.get(e2, {})
+        check("P1 single employee, 1 500 gross: CNSS 137.700, IRPP 160.684, CSS 6.130 (annual scale)",
+              f3(s1.get("cnss_salarie")) == 137.7 and f3(s1.get("irpp")) == 160.684 and f3(s1.get("css")) == 6.13, s1)
+        check("P2 head of family with 2 children pays less IRPP", 0 < f3(s2.get("irpp")) < f3(s1.get("irpp")), (s1.get("irpp"), s2.get("irpp")))
+        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 137.7 - 160.684 - 6.13)) < 0.0005, s1.get("net_a_payer"))
+        check("P4 employer taxes on the slip (TFP 1 %, FOPROLOS 1 %)", f3(s1.get("tfp")) == 15.0 and f3(s1.get("foprolos")) == 15.0, s1)
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200})
+        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684 and not js(r).get("irpp_manuel"), r.text[:200])
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp": 100})
+        check("P6 a typed IRPP is kept by hand", r.status_code == 200 and js(r).get("irpp") == 100 and js(r).get("irpp_manuel"), r.text[:200])
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp_manuel": False})
+        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684, r.text[:200])
+        r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
+        check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

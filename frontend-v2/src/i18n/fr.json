@@ -3296,5 +3296,11 @@
   "suppliers.nature.HONORAIRES": "Honoraires, commissions, courtages",
   "suppliers.nature.LOYERS": "Loyers",
   "suppliers.nature.NON_RESIDENT": "Prestataire non résident",
-  "suppliers.withholdingRateDefault": "Taux de la nature"
+  "suppliers.withholdingRateDefault": "Taux de la nature",
+  "pay.emp.chefFamille": "Chef de famille",
+  "pay.emp.enfants": "Enfants à charge",
+  "pay.emp.familyHint": "Sert au calcul automatique de l'IRPP : déduction chef de famille et par enfant (4 au plus).",
+  "pay.col.css": "CSS",
+  "pay.kpi.taxes": "TFP, FOPROLOS, AT",
+  "pay.irppHint": "L'IRPP et la CSS sont calculés automatiquement (barème annuel, situation de famille). Saisir un IRPP le fixe à la main pour cette fiche."
 }

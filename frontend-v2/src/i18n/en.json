@@ -3296,5 +3296,11 @@
   "suppliers.nature.HONORAIRES": "Fees, commissions, brokerage",
   "suppliers.nature.LOYERS": "Rent",
   "suppliers.nature.NON_RESIDENT": "Non-resident provider",
-  "suppliers.withholdingRateDefault": "Rate of the nature"
+  "suppliers.withholdingRateDefault": "Rate of the nature",
+  "pay.emp.chefFamille": "Head of family",
+  "pay.emp.enfants": "Dependent children",
+  "pay.emp.familyHint": "Used for the automatic IRPP: head-of-family and per-child deductions (4 at most).",
+  "pay.col.css": "CSS",
+  "pay.kpi.taxes": "TFP, FOPROLOS, work accident",
+  "pay.irppHint": "IRPP and CSS are computed automatically (annual scale, family situation). Typing an IRPP fixes it by hand for that slip."
 }
