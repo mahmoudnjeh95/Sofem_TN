@@ -8,7 +8,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, preview_rollback
-from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user
+from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
+from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
+                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import BCCreate,CancelRequest
 from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
 from datetime import datetime
@@ -43,7 +45,7 @@ def _migrate_bc(db):
     return None
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
 def list_bc(db=Depends(get_db)):
     _migrate_bc(db)
     bcs = serialize(q(db, """
@@ -82,7 +84,7 @@ def list_bc(db=Depends(get_db)):
     return bcs
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_database_operation(action="CREATE", entity_type="BC")
 @atomic
 def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
@@ -122,7 +124,7 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
     return {"id": bc_id, "bc_numero": numero, "message": "BC créé"}
 
 
-@router.get("/{bc_id}", dependencies=[Depends(require_any_role)])
+@router.get("/{bc_id}", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def get_bc(bc_id: int, db=Depends(get_db)):
     bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
@@ -137,7 +139,7 @@ def get_bc(bc_id: int, db=Depends(get_db)):
 
 
 
-@router.put("/{bc_id}/statut", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{bc_id}/statut", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_status_transition(entity_type="BC")
 @atomic
 def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Request = None):
@@ -222,7 +224,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
     exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (statut, bc_id))
     return {"message": f"BC statut mis à jour → {statut}", "br_created": current_statut == "DRAFT" and statut == "ENVOYE"}
 
-@router.put("/{bc_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{bc_id}", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_with_data(action="UPDATE", entity_type="BC", entity_id_param="bc_id")
 def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = None):
     bc = q(db, "SELECT statut FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
@@ -403,7 +405,7 @@ def _get_bc_for_pdf(bc_id: int, db):
 
 
 @router.get("/{bc_id}/pdf")
-def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_bc(bc_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db=Depends(get_db)):
     bc  = _get_bc_for_pdf(bc_id, db)
     cfg = get_all_settings(db)
     pdf = _build_bc_pdf(bc, cfg)
@@ -413,7 +415,7 @@ def print_bc(bc_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     )
 
 
-@router.post("/{bc_id}/email", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
+@router.post("/{bc_id}/email", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
     bc  = _get_bc_for_pdf(bc_id, db)
     cfg = get_all_settings(db)
@@ -440,7 +442,7 @@ def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
     return {"ok": True, "to": data.to}
 
 
-@router.put("/{bc_id}/cancel")
+@router.put("/{bc_id}/cancel", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_delete(entity_type="BC")
 @atomic
 def cancel_bc(
@@ -545,7 +547,7 @@ def cancel_bc(
     return {"message": msg, "numero": numero, "warnings": warnings}
 
 
-@router.post("/preview/pdf", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.post("/preview/pdf", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 def preview_bc_pdf(data: BCCreate, request: Request, db=Depends(get_db), user: dict = Depends(get_current_user)):
     """The purchase order being typed, rendered as it will print. Nothing is saved."""
     raw_create = getattr(create_bc, "__wrapped__", create_bc)   # skip the audit decorator

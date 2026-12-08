@@ -6,6 +6,13 @@ import json
 import logging
 from database import get_db, q, exe, serialize, soft_delete, log_activity, log_price_change, cancel_document, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
+
+# Materials page (nav.ts): warehouse manager owns them; workshop chief and supervisor read them;
+# the list is also a lookup in quotes (finance) and quality forms.
+MAT_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]
+MAT_WRITE_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]
+STOCK_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]
+PRICE_HISTORY_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
 
@@ -14,7 +21,7 @@ logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/materiaux", tags=["materiaux"])
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
+@router.get("", dependencies=[Depends(require_roles_decorator(MAT_READ_ROLES))])
 def list_materiaux(
     show_inactive: bool = False,
     search: str = None,
@@ -202,7 +209,7 @@ def mouvement_stock(data: MouvementCreate, request: Request,
     return {"message": "Mouvement enregistré", "stock_avant": avant, "stock_apres": apres}
 
 
-@router.get("/mouvements", dependencies=[Depends(require_any_role)])
+@router.get("/mouvements", dependencies=[Depends(require_roles_decorator(STOCK_ROLES))])
 def historique(limit: int = 50, db=Depends(get_db)):
     return serialize(q(db, """
         SELECT ms.*, m.nom materiau_nom, m.unite, o.numero of_numero
@@ -213,7 +220,7 @@ def historique(limit: int = 50, db=Depends(get_db)):
     """, (limit,)))
 
 
-@router.put("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{mat_id}", dependencies=[Depends(require_roles_decorator(MAT_WRITE_ROLES))])
 @log_with_data(action="UPDATE", entity_type="MATERIAU", entity_id_param="mat_id")
 def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
@@ -243,7 +250,7 @@ def update_materiau(mat_id: int, data: MateriauUpdate, request: Request,
     return {"message": "Matériau mis à jour"}
 
 
-@router.put("/{mat_id}/prix", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{mat_id}/prix", dependencies=[Depends(require_roles_decorator(MAT_WRITE_ROLES))])
 @log_with_data(action="PRICE_UPDATE", entity_type="MATERIAU", entity_id_param="mat_id")
 @atomic
 def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
@@ -322,7 +329,7 @@ def update_materiau_price(mat_id: int, new_price: float = 0, reason: str = "",
 
 
 
-@router.get("/{mat_id}/prix-historique", dependencies=[Depends(require_any_role)])
+@router.get("/{mat_id}/prix-historique", dependencies=[Depends(require_roles_decorator(PRICE_HISTORY_ROLES))])
 def get_prix_historique(mat_id: int, db=Depends(get_db)):
     """Get price change history for a material."""
     mat = q(db, "SELECT * FROM materiaux WHERE id=%s", (mat_id,), fetch_one=True)
@@ -341,7 +348,7 @@ def get_prix_historique(mat_id: int, db=Depends(get_db)):
     return history
 
 
-@router.delete("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{mat_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
 def deactivate_materiau(mat_id: int, data: DeactivateRequest = None,
                         request: Request = None, user=Depends(get_current_user),
                         db=Depends(get_db)):

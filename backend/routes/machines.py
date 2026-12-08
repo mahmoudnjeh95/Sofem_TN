@@ -3,21 +3,26 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
+
+# Machines page: workshop chief. The monitor (supervisor) and expenses per machine (warehouse,
+# finance) read the list. Creating or retiring a machine stays with management and the chief.
+MACHINE_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE"]
+MACHINE_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/machines", tags=["machines"])
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
+@router.get("", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
 def list_machines(show_inactive: bool = False, conn=Depends(get_db)):
     base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
     rows = q(conn, f"SELECT * FROM machines {base} ORDER BY atelier, nom")
     return serialize(rows)
 
 
-@router.get("/{mid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
-def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
+@router.get("/{mid}", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
+def get_machine(mid: int, conn=Depends(get_db), user=Depends(get_current_user)):
     row = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not row: raise HTTPException(404, "Machine introuvable")
     hist = q(conn, """
@@ -30,10 +35,10 @@ def get_machine(mid: int, conn=Depends(get_db), user=Depends(require_any_role)):
     return serialize(row)
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="MACHINE")
 def create_machine(data: MachineCreate, request: Request,
-                   conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+                   conn=Depends(get_db), user=Depends(get_current_user)):
     if not data.code:
         count = q(conn, "SELECT COUNT(*) as c FROM machines", fetch_one=True)["c"]
         data.code = f"MCH-{count+1:04d}"
@@ -51,10 +56,10 @@ def create_machine(data: MachineCreate, request: Request,
     return {"id": mid, "message": "Machine créée"}
 
 
-@router.put("/{mid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))])
+@router.put("/{mid}", dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
 @log_with_data(action="UPDATE", entity_type="MACHINE", entity_id_param="mid")
 def update_machine(mid: int, data: MachineUpdate, request: Request,
-                   conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+                   conn=Depends(get_db), user=Depends(get_current_user)):
     old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
     if not old: raise HTTPException(404, "Machine introuvable")
 
@@ -78,7 +83,7 @@ def update_machine(mid: int, data: MachineUpdate, request: Request,
 @log_delete(entity_type="MACHINE")
 def deactivate_machine(mid: int, data: DeactivateRequest,
                        request: Request,
-                       conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+                       conn=Depends(get_db), user=Depends(get_current_user)):
     """
     ISO 9001 — machines are never physically deleted.
     Machine with active maintenance orders cannot be deactivated.
@@ -103,8 +108,8 @@ def deactivate_machine(mid: int, data: DeactivateRequest,
     return {"message": f"Machine {machine.get('code')} désactivée"}
 
 
-@router.get("/stats/overview", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
-def machines_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@router.get("/stats/overview", dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
+def machines_stats(conn=Depends(get_db), user=Depends(get_current_user)):
     total      = q(conn, "SELECT COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL", fetch_one=True)["c"]
     by_status  = q(conn, "SELECT statut, COUNT(*) as c FROM machines WHERE actif=TRUE OR actif IS NULL GROUP BY statut")
     en_maint   = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut IN ('PLANIFIE','EN_COURS')", fetch_one=True)["c"]

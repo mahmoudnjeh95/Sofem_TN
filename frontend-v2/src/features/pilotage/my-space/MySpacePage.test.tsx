@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { MySpacePage } from './MySpacePage'
 
-const ME = { id: 7, sub: '7', role: 'OPERATOR', nom: 'Trabelsi', prenom: 'Sami', operateur_id: 3, mfa_verified: true, auth_method: 'password' }
+const ME = { id: 7, sub: '7', role: 'SUPERVISOR', nom: 'Trabelsi', prenom: 'Sami', operateur_id: 3, mfa_verified: true, auth_method: 'password' }
 const NOTIFS = {
   total: 3, danger: 2, warning: 0, info: 1, refreshed_at: '10:00',
   items: [
@@ -33,7 +33,7 @@ test('shows the profile without any secret', async () => {
   mockApi(base)
   renderWithProviders(<MySpacePage />)
   expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
-  expect(screen.getAllByText('Opérateur').length).toBeGreaterThan(0)
+  expect(screen.getAllByText('Superviseur').length).toBeGreaterThan(0)
   expect(screen.queryByText(/mot de passe/i)).toBeNull()
 })
 test('lists my tasks with links to the work order and the operator KPIs', async () => {
@@ -76,4 +76,44 @@ test('a failing section shows a 403 explanation without breaking the others', as
   expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(await screen.findByText('FA-9')).toBeInTheDocument()
+})
+
+// ── Each role sees only its own blocks, and never calls an endpoint it may not use ──────────────
+const ROLE_ME = (role: string, operateur_id: number | null = null) => ({ ...base, 'GET /api/auth/me': { ...ME, role, operateur_id } })
+const called = (calls: { path: string }[], part: string) => calls.some((c) => c.path.includes(part))
+
+test('an operator sees his tasks and alerts, but no office notifications and no approvals', async () => {
+  const calls = mockApi(ROLE_ME('OPERATOR', 3))
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByRole('link', { name: 'OF-12 — Axe' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Approbations en attente' })).toBeNull()
+  expect(screen.queryByText('FA-9')).toBeNull()
+  expect(called(calls, '/api/notifications')).toBe(false)
+  expect(called(calls, '/api/approvals')).toBe(false)
+})
+test('finance sees notifications and approvals but sends no operator-screen request', async () => {
+  const calls = mockApi(ROLE_ME('FINANCE'))
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByRole('region', { name: 'Notifications' })).toBeInTheDocument()
+  expect(await screen.findByText('FA-9')).toBeInTheDocument()
+  expect(called(calls, '/api/dashboard/operator')).toBe(false)
+})
+test.each(['CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'QUALITY_MANAGER'])('%s gets notifications but no approvals block', async (role) => {
+  const calls = mockApi(ROLE_ME(role))
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByRole('region', { name: 'Notifications' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Approbations en attente' })).toBeNull()
+  expect(called(calls, '/api/approvals')).toBe(false)
+})
+test.each(['ADMIN', 'MANAGER', 'SUPERVISOR', 'FINANCE'])('%s, who decides approvals, gets the approvals block', async (role) => {
+  mockApi(ROLE_ME(role))
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByRole('region', { name: 'Approbations en attente' })).toBeInTheDocument()
+})
+test.each(['WAREHOUSE_MANAGER', 'QUALITY_MANAGER', 'FINANCE'])('%s linked to an operator still never calls operator screens', async (role) => {
+  const calls = mockApi(ROLE_ME(role, 3))
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
+  expect(called(calls, '/api/dashboard/operator')).toBe(false)
 })

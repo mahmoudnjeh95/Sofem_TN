@@ -8,6 +8,11 @@ logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
+
+# Maintenance page: workshop chief (nav.ts). The supervisor sees maintenance on the calendar.
+MAINT_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
+MAINT_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
+require_maintenance_write = require_roles_decorator(MAINT_WRITE_ROLES)
 from models import MaintenanceCreate, MaintenanceUpdate, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete, log_status_transition
 from datetime import date
@@ -15,8 +20,8 @@ from datetime import date
 router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
-def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
+@router.get("", dependencies=[Depends(require_roles_decorator(MAINT_READ_ROLES))])
+def list_maintenance(conn=Depends(get_db), user=Depends(get_current_user)):
     try:
         # Try full schema first
         try:
@@ -92,8 +97,8 @@ def list_maintenance(conn=Depends(get_db), user=Depends(require_any_role)):
         return {"error": str(e), "data": []}
 
 
-@router.get("/{oid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]))])
-def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
+@router.get("/{oid}", dependencies=[Depends(require_roles_decorator(MAINT_READ_ROLES))])
+def get_ordre(oid: int, conn=Depends(get_db), user=Depends(get_current_user)):
     try:
         # Try full schema first
         try:
@@ -135,10 +140,10 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(require_any_role)):
         raise HTTPException(500, str(e))
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
+@router.post("", status_code=201, dependencies=[Depends(require_maintenance_write)])
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
 @atomic
-def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     try:
         count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
         om_num = f"OM-{date.today().year}-{count+1:04d}"
@@ -228,10 +233,10 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         raise HTTPException(500, f"Erreur création maintenance: {str(e)}")
 
 
-@router.put("/{oid}")
+@router.put("/{oid}", dependencies=[Depends(require_maintenance_write)])
 @log_with_data(action="UPDATE", entity_type="MAINTENANCE", entity_id_param="oid")
 @atomic
-def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Get old values for logging
     old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
     if not old_om:
@@ -268,15 +273,15 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
     return {"message": "Ordre mis à jour"}
 
 
-@router.delete("/{oid}")
+@router.delete("/{oid}", dependencies=[Depends(require_maintenance_write)])
 @log_delete(entity_type="MAINTENANCE")
-def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def delete_maintenance(oid: int, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     exe(conn, "DELETE FROM ordres_maintenance WHERE id=%s", (oid,))
     return {"message": "Ordre supprimé"}
 
 
-@router.get("/stats/overview")
-def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@router.get("/stats/overview", dependencies=[Depends(require_maintenance_write)])
+def maintenance_stats(conn=Depends(get_db), user=Depends(get_current_user)):
     try:
         total = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
         en_cours = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance WHERE statut='EN_COURS'", fetch_one=True)["c"]
@@ -314,7 +319,7 @@ def maintenance_stats(conn=Depends(get_db), user=Depends(require_manager_or_admi
         })
 
 
-@router.put("/{oid}/cancel")
+@router.put("/{oid}/cancel", dependencies=[Depends(require_maintenance_write)])
 @log_status_transition(entity_type="MAINTENANCE")
 @atomic
 def cancel_maintenance(

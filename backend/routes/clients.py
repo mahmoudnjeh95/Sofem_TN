@@ -8,6 +8,10 @@ from fastapi.responses import Response
 from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
 from safe_files import validate_upload, safe_file_response, clean_filename
 from auth import require_roles_decorator, require_manager_or_admin, get_current_user
+
+# Customers page (nav.ts): sales = management and finance. Deleting a customer stays with management.
+CLIENT_WRITE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
+CLIENT_DELETE_ROLES = ["ADMIN", "MANAGER"]
 from models import ClientCreate, ClientUpdate, ClientFileCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -94,7 +98,7 @@ def clean_matricule(mf, pays):
     return v
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(CLIENT_WRITE_ROLES))])
 def create_client(data: ClientCreate, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
     _migrate(db)
@@ -128,7 +132,7 @@ def create_client(data: ClientCreate, request: Request,
     return {"id": cid, "code": code, "message": f"Client créé — {code}"}
 
 
-@router.put("/{cid}", dependencies=[Depends(require_manager_or_admin)])
+@router.put("/{cid}", dependencies=[Depends(require_roles_decorator(CLIENT_WRITE_ROLES))])
 def update_client(cid: int, data: ClientUpdate, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
     _migrate(db)
@@ -170,7 +174,7 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
     return {"message": "Client mis à jour"}
 
 
-@router.delete("/{cid}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{cid}", dependencies=[Depends(require_roles_decorator(CLIENT_DELETE_ROLES))])
 @log_delete(entity_type="CLIENT")
 def deactivate_client(cid: int, data: DeactivateRequest,
                       request: Request, user=Depends(get_current_user),
@@ -249,7 +253,7 @@ def list_files(cid: int, db=Depends(get_db)):
 
 
 @router.post("/{cid}/files", status_code=201,
-             dependencies=[Depends(require_manager_or_admin)])
+             dependencies=[Depends(require_roles_decorator(CLIENT_WRITE_ROLES))])
 def upload_file(cid: int, data: ClientFileCreate, db=Depends(get_db)):
     _migrate(db)
     c = q(db, "SELECT id FROM clients WHERE id=%s", (cid,), fetch_one=True)
@@ -286,7 +290,7 @@ def download_file(cid: int, fid: int, db=Depends(get_db)):
     return safe_file_response(raw, row["content_type"], row["filename"], download=True)
 
 
-@router.delete("/{cid}/files/{fid}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{cid}/files/{fid}", dependencies=[Depends(require_roles_decorator(CLIENT_DELETE_ROLES))])
 def delete_file(cid: int, fid: int, db=Depends(get_db)):
     _migrate(db)
     row = q(db, "SELECT id FROM client_files WHERE id=%s AND client_id=%s",

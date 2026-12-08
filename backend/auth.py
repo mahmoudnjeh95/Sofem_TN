@@ -48,25 +48,8 @@ security = HTTPBearer()
 # ── Bcrypt context ────────────────────────────────────────
 _bcrypt = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-ROLE_PERMISSIONS = {
-    "ADMIN": {"*"},
-    "MANAGER": {
-        "dashboard.view", "clients.view", "clients.manage", "products.view", "products.manage",
-        "production.view", "production.manage", "purchasing.view", "purchasing.manage",
-        "quality.view", "quality.manage", "inventory.view", "inventory.manage",
-        "finance.view", "finance.manage", "users.view"
-    },
-    "SUPERVISOR": {
-        "dashboard.view", "production.view", "production.manage", "quality.view", "quality.manage",
-        "inventory.view", "inventory.manage"
-    },
-    "QUALITY": {"dashboard.view", "quality.view", "quality.manage", "production.view"},
-    "PURCHASE": {"dashboard.view", "purchasing.view", "purchasing.manage", "inventory.view"},
-    "FINANCE": {"dashboard.view", "finance.view", "finance.manage", "purchasing.view"},
-    "OPERATOR": {"dashboard.view", "production.view", "production.manage"},
-    "USER": {"dashboard.view"},
-    # Removed placeholder CUSTOM (replaced by SUPERVISOR in RBAC_ROLES)
-}
+# Who may call what is decided in access_policy.py (central policy, every /api route) and by
+# the role guard on each route. The roles themselves are listed in RBAC_ROLES below.
 
 
 def is_legacy_hash(hashed: str) -> bool:
@@ -234,8 +217,12 @@ def decode_token(token: str) -> dict:
     if decoded.get("stage") == "mfa_pending":
         # Issued after a correct PIN but BEFORE the MFA code: never a session token.
         raise HTTPException(401, "Vérification MFA requise")
-    if decoded.get("purpose"):          # signed state: not a session token
-        return decoded
+    if decoded.get("purpose"):
+        # Signed state (password-setup step, SSO state): never a session. The setup token is issued
+        # BEFORE the forced password change, so it must not open /api/auth/me or any other route.
+        raise HTTPException(401, "Token invalide")
+    if not decoded.get("role"):
+        raise HTTPException(401, "Token invalide")
     return _apply_live_account(decoded)
 
 
@@ -310,6 +297,10 @@ def _apply_live_account(decoded: dict) -> dict:
         raise HTTPException(401, "Compte désactivé — contactez l'administrateur")
     if state[1] and state[1] != decoded.get("role"):
         decoded["role"] = state[1]
+    # The operator link decides which work orders and operator screens the account sees: the
+    # database value wins over the token too (an account unlinked by the admin loses access at once).
+    if len(state) > 2 and state[2] != decoded.get("operateur_id"):
+        decoded["operateur_id"] = state[2]
     return decoded
 
 
@@ -367,24 +358,11 @@ def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_any_role(user: dict = Depends(get_current_user)) -> dict:
-    allowed_roles = set(RBAC_ROLES.keys()) | {"QUALITY", "PURCHASE", "USER"}
-    if user.get("role") not in allowed_roles:
+    """Any of the real roles (RBAC_ROLES). An account carrying an unknown or legacy role
+    (QUALITY, PURCHASE, USER…) is refused instead of being treated as a full member."""
+    if user.get("role") not in RBAC_ROLES:
         raise HTTPException(403, "Accès non autorisé")
     return user
-
-
-def has_permission(user: dict, permission: str) -> bool:
-    role = (user or {}).get("role", "USER")
-    permissions = ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["USER"])
-    return "*" in permissions or permission in permissions
-
-
-def require_permission(permission: str):
-    def _dependency(user: dict = Depends(get_current_user)) -> dict:
-        if not has_permission(user, permission):
-            raise HTTPException(403, f"Accès refusé pour la permission {permission}")
-        return user
-    return _dependency
 
 
 # ── RBAC Phase 2: Role-Based Access Control Decorators ──────────────────

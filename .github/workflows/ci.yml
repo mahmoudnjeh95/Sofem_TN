@@ -15,6 +15,10 @@ jobs:
         run: python backend/tests/integration_check.py
       - name: Business workflow checks (quote → order → production → BL → invoice → payments, purchasing)
         run: python backend/tests/workflow_check.py
+      - name: Role access — every endpoint vs the golden contract (docs/ACCESS_MATRIX.md)
+        run: python scripts/access_matrix.py
+      - name: Role access on real data (operators, chiefs, notifications, live demotion)
+        run: python backend/tests/rbac_e2e_check.py
       - name: Legacy admin UI XSS / inline-handler sweep
         run: python frontend/tests/xss_sweep.py
 

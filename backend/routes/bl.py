@@ -36,7 +36,8 @@ class EmailRequest(BaseModel):
 router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "FINANCE"]))])
+# Delivery page (nav.ts): every role that prepares or checks deliveries, supervisor included.
+@router.get("", dependencies=[Depends(require_roles_decorator(BL_PDF_ROLES))])
 def list_bl(db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
@@ -459,7 +460,9 @@ def email_bl(bl_id: int, data: EmailRequest, db=Depends(get_db)):
     return {"ok": True, "to": data.to, "subject": subject}
 
 
-@router.put("/{bl_id}/cancel")
+# Cancelling a delivery note: the roles that prepare deliveries (ventes_stock.BL_WRITE_ROLES), never the shop floor.
+@router.put("/{bl_id}/cancel", dependencies=[Depends(require_roles_decorator(
+    ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE"]))])
 @log_delete(entity_type="BL")
 def cancel_bl(
         bl_id: int,
