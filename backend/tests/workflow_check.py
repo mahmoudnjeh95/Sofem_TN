@@ -1433,6 +1433,40 @@ def run():
         r = get("/api/comptabilite/balance.csv", params={"du": d0, "au": d1, "auxiliaire": "true"})
         check("K15 trial balance export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
 
+        section("N. Negative stock and articles created from a material picker")
+        n_da = lambda of_: db_one("select count(*) from demandes_achat where of_id=%s", (of_,))
+        db_exec("update materiaux set stock_actuel=1 where id=%s", (m_raw,))
+        of_n = new_of()            # needs 2 steel, 1 in stock
+        das_n = n_da(of_n)         # the OF creation already asked purchasing for the missing steel
+        r = put(f"/api/of/{of_n}", {"statut": "APPROVED"})
+        check("N1 negative stock allowed (default): shortfall does not block approval, no extra purchase request",
+              r.status_code == 200 and of_st(of_n) == "APPROVED" and n_da(of_n) == das_n, f"{r.status_code} {r.text[:150]}")
+        r = put(f"/api/of/{of_n}", {"statut": "IN_PROGRESS"})
+        check("N2 production starts and the stock goes below zero (1 - 2 = -1)",
+              r.status_code == 200 and stock(m_raw) == -1.0
+              and f3(db_one("select stock_apres from mouvements_stock where of_id=%s and type='SORTIE'", (of_n,))) == -1.0,
+              f"{r.status_code} {stock(m_raw)} {r.text[:150]}")
+        r = post("/api/materiaux/mouvement", {"materiau_id": m_raw, "type": "SORTIE", "quantite": 3, "motif": "test"})
+        check("N3 a manual stock exit can also go below zero", r.status_code == 200 and stock(m_raw) == -4.0, f"{r.status_code} {r.text[:150]}")
+        r = post("/api/materiaux/mouvement", {"materiau_id": m_raw, "type": "AJUSTEMENT", "quantite": -1, "motif": "test"})
+        check("N4 an inventory count can still not be negative", r.status_code in (400, 422) and stock(m_raw) == -4.0, r.status_code)
+        check("N5 setting switched off", settings_set(stock_negatif_autorise="false"))
+        db_exec("update materiaux set stock_actuel=1 where id=%s", (m_raw,))
+        of_p = new_of()
+        r = put(f"/api/of/{of_p}", {"statut": "APPROVED"})
+        check("N6 off: shortfall at approval answers 409, creates purchase requests", r.status_code == 409 and n_da(of_p) > 0,
+              f"{r.status_code} {n_da(of_p)}")
+        r = put(f"/api/of/{of_p}", {"statut": "IN_PROGRESS"})
+        check("N7 off: start blocked while purchase requests are pending", r.status_code == 409 and of_st(of_p) == "APPROVED", r.status_code)
+        r = post("/api/materiaux/mouvement", {"materiau_id": m_raw, "type": "SORTIE", "quantite": 3, "motif": "test"})
+        check("N8 off: a manual exit beyond the stock is refused", r.status_code == 400 and stock(m_raw) == 1.0, r.status_code)
+        settings_set(stock_negatif_autorise="true")
+        db_exec("update materiaux set stock_actuel=1000 where id=%s", (m_raw,))
+        r = post("/api/materiaux", {"nom": "Tole OD 8 mm", "unite": "pcs", "stock_actuel": 0})
+        nm = js(r).get("id")
+        check("N9 an article typed in a material picker is created with stock 0 and a MAT code",
+              r.status_code == 201 and nm and stock(nm) == 0.0 and str(js(r).get("code", "")).startswith("MAT-"), r.text[:150])
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

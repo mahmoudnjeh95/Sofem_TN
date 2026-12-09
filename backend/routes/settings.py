@@ -76,6 +76,7 @@ def _seed_defaults(db):
         # Automatismes de production (lus par routes/of/workflow_rules.py)
         ("bl_auto_creation",       "true",        "boolean", "workflow",      "Créer le BL automatiquement à la création de l'OF"),
         ("stock_deduction_auto",   "true",        "boolean", "workflow",      "Déduire le stock au démarrage de la production"),
+        ("stock_negatif_autorise", "true",        "boolean", "workflow",      "Autoriser le stock négatif (la production n'est jamais bloquée par le stock)"),
         ("cq_avant_completed",     "false",       "boolean", "workflow",      "Exiger un contrôle qualité conforme avant de terminer un OF"),
         ("cq_auto_creation",       "false",       "boolean", "workflow",      "Créer un contrôle qualité à la fin de l'OF"),
         ("stock_alerte_auto",      "true",        "boolean", "Alertes",       "Alertes de stock automatiques"),

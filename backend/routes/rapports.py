@@ -30,6 +30,8 @@ def rapport_operateurs(db=Depends(get_db)):
 
 @router.get("/stock-alertes", dependencies=[Depends(require_roles_decorator(REPORT_ROLES))])
 def rapport_stock(db=Depends(get_db)):
-    return serialize(q(db, """SELECT *, ROUND(stock_actuel/stock_minimum*100,0) pct
+    # A minimum of 0 must not divide (negative stock is allowed): such an article counts as 0 %.
+    return serialize(q(db, """SELECT *, ROUND(CASE WHEN stock_minimum > 0
+                                  THEN stock_actuel/stock_minimum*100 ELSE 0 END, 0) pct
         FROM materiaux WHERE stock_actuel < stock_minimum
-        ORDER BY (stock_actuel/stock_minimum) ASC"""))
+        ORDER BY CASE WHEN stock_minimum > 0 THEN stock_actuel/stock_minimum ELSE -1 END ASC, stock_actuel ASC"""))

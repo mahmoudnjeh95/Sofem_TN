@@ -14,7 +14,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
-import { useMateriaux } from '../../lib/queries'
+import { useCreateArticle, useMateriaux } from '../../lib/queries'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 
@@ -251,6 +251,15 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
   const options = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const stockOf = (id: number | null) => Number(mats.find((m) => m.id === id)?.stock_actuel ?? of.bom.find((b) => b.materiau_id === id)?.stock_actuel ?? 0)
   const save = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${of.id}/bom`, { method: 'PUT', body }), onSuccess: onChanged })
+  const article = useCreateArticle()
+  async function createArticle(i: number, nom: string) {
+    setMsg(''); setErr('')
+    try {
+      const id = await article.create(nom)
+      setRows((s) => s.map((r, j) => (j === i ? { ...r, materiau_id: id } : r)))
+      setMsg(t('mat.createdInline', { nom }))
+    } catch (x) { setErr((x as Error).message) }
+  }
   async function submit() {
     setMsg(''); setErr('')
     const body = rows.flatMap((r) => { const q = parseNumber(r.qty); return r.materiau_id !== null && q !== undefined && q > 0 ? [{ materiau_id: r.materiau_id, quantite_requise: q }] : [] })
@@ -261,7 +270,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
       <h2 className="mb-3 text-base font-semibold">{t('wo.bom')}</h2>
       <LineGrid<R> rows={rows} minWidth="min-w-[520px]" fixedRows={!editable} addLabel={t('wo.bom.add')} removeLabel={t('wo.bom.remove')}
         columns={[
-          { id: 'materiau_id', header: t('wo.bom.material'), kind: editable ? 'select' : 'readonly', options, loading: isLoading, ariaLabel: t('wo.bom.material'), value: (r) => r.materiau_id, render: (r) => mats.find((m) => m.id === r.materiau_id)?.nom ?? of.bom.find((b) => b.materiau_id === r.materiau_id)?.materiau_nom ?? '' },
+          { id: 'materiau_id', header: t('wo.bom.material'), kind: editable ? 'select' : 'readonly', options, loading: isLoading, ariaLabel: t('wo.bom.material'), onCreate: editable ? createArticle : undefined, value: (r) => r.materiau_id, render: (r) => mats.find((m) => m.id === r.materiau_id)?.nom ?? of.bom.find((b) => b.materiau_id === r.materiau_id)?.materiau_nom ?? '' },
           { id: 'qty', header: t('wo.bom.qty'), kind: editable ? 'number' : 'readonly', width: 'w-36', align: 'right', ariaLabel: t('wo.bom.qty'), value: (r) => r.qty },
           { id: 'stock', header: t('wo.bom.stock'), kind: 'readonly', width: 'w-48', align: 'right', value: (r) => stockOf(r.materiau_id), render: (r) => { const need = parseNumber(r.qty) ?? 0; const st = stockOf(r.materiau_id); return <span className={st < need ? 'font-semibold text-danger' : 'text-muted'}>{st}{st < need ? ` · ${t('wo.bom.short')}` : ''}</span> } },
         ]}
