@@ -130,6 +130,12 @@ class ClientCreate(BaseModel):
     plafond_credit: Optional[float] = Field(None, ge=0)        # None = no limit
     soumis_retenue: Optional[bool] = False         # customer withholds tax at source
     delai_paiement_jours: Optional[int] = None     # None = company default
+    regime_tva: Optional[str] = "ASSUJETTI"        # ASSUJETTI, NON_ASSUJETTI, EXONERE, SUSPENSION, EXPORT
+    attestation_numero: Optional[str] = None       # exemption / suspension certificate
+    attestation_date_fin: Optional[date] = None
+    taux_retenue: Optional[float] = Field(None, ge=0, le=100)   # None = company rate
+    retenue_tva: Optional[bool] = False            # public body: also withholds 25 % of the VAT
+    compte_comptable: Optional[str] = None         # None = 411 + code
 
     @validator("nom")
     def _nom(cls, v): return _clean_nom(v)
@@ -155,6 +161,12 @@ class ClientUpdate(BaseModel):
     plafond_credit: Optional[float] = Field(None, ge=0)        # send null to remove the limit
     soumis_retenue: Optional[bool] = None
     delai_paiement_jours: Optional[int] = None    # send null for the company default
+    regime_tva: Optional[str] = None
+    attestation_numero: Optional[str] = None
+    attestation_date_fin: Optional[date] = None
+    taux_retenue: Optional[float] = Field(None, ge=0, le=100)
+    retenue_tva: Optional[bool] = None
+    compte_comptable: Optional[str] = None
 
     @validator("nom")
     def _nom(cls, v): return _clean_nom(v, required=False)
@@ -466,7 +478,9 @@ class FournisseurCreate(BaseModel):
     delai_paiement_jours: Optional[int]=None   # None = 30 days
     tva_defaut: Optional[float]=None           # None = company rate
     soumis_retenue: Optional[bool]=None        # SOFEM withholds tax on payments to this supplier
-    taux_retenue: Optional[float]=None         # None = settings rate
+    taux_retenue: Optional[float]=None         # None = rate of the nature (settings)
+    nature_retenue: Optional[str]=None         # ACHATS, HONORAIRES, LOYERS, NON_RESIDENT, AUCUNE
+    compte_comptable: Optional[str]=None       # None = 401 + code
 
 class FournisseurUpdate(BaseModel):
     nom: Optional[str]=None; contact: Optional[str]=None
@@ -480,6 +494,8 @@ class FournisseurUpdate(BaseModel):
     tva_defaut: Optional[float]=None
     soumis_retenue: Optional[bool]=None
     taux_retenue: Optional[float]=None
+    nature_retenue: Optional[str]=None
+    compte_comptable: Optional[str]=None
 
 class FournisseurFileCreate(BaseModel):
     filename: str

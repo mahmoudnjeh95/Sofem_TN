@@ -243,6 +243,8 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/paie/*", FINANCE_DESK),
     (ANY, "/api/cloture*", FINANCE_DESK),
     (ANY, "/api/tva/*", FINANCE_DESK),
+    (ANY, "/api/comptabilite/*", FINANCE_DESK),
+    (ANY, "/api/immobilisations*", FINANCE_DESK),
     (R,   "/api/analytics*", {M, Q, F}),
 ]
 

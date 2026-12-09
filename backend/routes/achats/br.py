@@ -19,6 +19,18 @@ from routes.settings import get_all_settings
 
 logger = logging.getLogger("sofem-br")
 
+
+def wac_apres_entree(stock_avant, wac_avant, qte, prix):
+    """Coût moyen unitaire pondéré (CMUP) after a receipt. A negative or zero stock before
+    the receipt carries no value: the new cost is then the receipt price."""
+    avant = max(float(stock_avant or 0), 0.0)
+    qte = float(qte or 0)
+    if qte <= 0:
+        return round(float(wac_avant or 0), 4)
+    if avant <= 0 or wac_avant is None:
+        return round(float(prix or 0), 4)
+    return round((avant * float(wac_avant) + qte * float(prix or 0)) / (avant + qte), 4)
+
 router = APIRouter(prefix="/api/achats/br", tags=["achats-br"])
 
 # SNAPSHOT POLICY: BR uses frozen pricing from br_lignes.prix_unitaire_snapshot
@@ -115,13 +127,13 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
             (br_id, l.bc_ligne_id, quantite_commandee, l.quantite_recue, price, price))
         bcl = q(db, "SELECT materiau_id FROM bc_lignes WHERE id=%s", (l.bc_ligne_id,), fetch_one=True)
         if bcl and bcl["materiau_id"]:
-            mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s",
+            mat = q(db, "SELECT stock_actuel, COALESCE(prix_wac, prix_unitaire, 0) AS wac FROM materiaux WHERE id=%s FOR UPDATE",
                     (bcl["materiau_id"],), fetch_one=True)
             if mat:
                 avant = float(mat["stock_actuel"])
                 apres = avant + float(l.quantite_recue)
-                exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                    (apres, bcl["materiau_id"]))
+                exe(db, "UPDATE materiaux SET stock_actuel=%s, prix_wac=%s WHERE id=%s",
+                    (apres, wac_apres_entree(avant, mat["wac"], float(l.quantite_recue), price), bcl["materiau_id"]))
                 exe(db, """
                     INSERT INTO mouvements_stock
                       (materiau_id,type,quantite,stock_avant,stock_apres,motif,
@@ -276,8 +288,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
             try:
                 avant = float(l.get("stock_actuel") or 0)
                 apres = avant + qte_recue
-                old_wac = float(l.get("mat_prix_wac") or 0)
-                new_wac = round((avant * old_wac + qte_recue * prix_unitaire) / apres, 4) if apres > 0 else round(prix_unitaire, 4)
+                new_wac = wac_apres_entree(avant, l.get("mat_prix_wac"), qte_recue, prix_unitaire)
                 exe(db, "UPDATE materiaux SET stock_actuel=%s, prix_wac=%s WHERE id=%s",
                     (apres, new_wac, l.get("materiau_id")))
                 existing_move = q(db, """

@@ -1,0 +1,176 @@
+"""
+SOFEM — Tunisian fiscal rules shared by sales, purchases, payroll and the monthly return.
+
+Customer VAT regime (clients.regime_tva):
+    ASSUJETTI      normal customer, VAT invoiced
+    NON_ASSUJETTI  private person / non-registered: VAT invoiced, never withholds
+    EXONERE        exempt sale: no VAT, mention on the invoice
+    SUSPENSION     sale in VAT suspension (attestation d'achat en suspension): no VAT, the
+                   certificate number and validity are printed and must cover the invoice date
+    EXPORT         export: no VAT, no FODEC, no stamp duty
+
+The rates below are company settings (Paramètres › Finance / Paie) with the defaults in
+force when this was written; the accountant confirms them each finance law.
+"""
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Optional
+
+from fastapi import HTTPException
+
+REGIMES = ("ASSUJETTI", "NON_ASSUJETTI", "EXONERE", "SUSPENSION", "EXPORT")
+SANS_TVA = {"EXONERE", "SUSPENSION", "EXPORT"}
+SANS_FODEC = {"EXPORT"}
+SANS_TIMBRE = {"EXPORT"}
+
+# Withholding made by SOFEM when paying a supplier, by nature of the operation.
+# key: (label, settings key, default rate %, threshold applies)
+NATURES_RETENUE = {
+    "ACHATS":       ("Achats de biens et services (≥ seuil)", "retenue_fournisseur_taux", "1", True),
+    "HONORAIRES":   ("Honoraires, commissions, courtages", "retenue_honoraires_taux", "10", False),
+    "LOYERS":       ("Loyers", "retenue_loyers_taux", "10", False),
+    "NON_RESIDENT": ("Prestations de non-résidents", "retenue_non_resident_taux", "15", False),
+    "AUCUNE":       ("Pas de retenue", None, "0", False),
+}
+
+
+def D(v, default="0") -> Decimal:
+    try:
+        return Decimal(str(v)) if v is not None and v != "" else Decimal(default)
+    except Exception:
+        return Decimal(default)
+
+
+def r3(v) -> Decimal:
+    return D(v).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+
+
+def _as_date(d):
+    if d is None or isinstance(d, date):
+        return d
+    return date.fromisoformat(str(d)[:10])
+
+
+def regime_of(client: Optional[dict], day=None, strict: bool = True) -> dict:
+    """What the customer's regime means for an invoice dated ``day``.
+    strict: a suspension certificate that is missing or expired at that date is refused (400)."""
+    c = client or {}
+    regime = (c.get("regime_tva") or "ASSUJETTI").upper()
+    if regime not in REGIMES:
+        regime = "ASSUJETTI"
+    day = _as_date(day) or date.today()
+    num = (c.get("attestation_numero") or "").strip()
+    fin = _as_date(c.get("attestation_date_fin"))
+    mention = None
+    if regime == "SUSPENSION":
+        if strict and not num:
+            raise HTTPException(400, "Client en suspension de TVA sans numéro d'attestation : complétez sa fiche")
+        if strict and fin and fin < day:
+            raise HTTPException(400, f"Attestation de suspension de TVA du client expirée le {fin.strftime('%d/%m/%Y')} : "
+                                     "demandez la nouvelle attestation ou repassez le client en assujetti")
+        mention = (f"Vente en suspension de TVA — attestation d'achat en suspension n° {num or '—'}"
+                   + (f" valable jusqu'au {fin.strftime('%d/%m/%Y')}" if fin else ""))
+    elif regime == "EXONERE":
+        mention = "Vente exonérée de la TVA" + (f" — référence : {num}" if num else "")
+    elif regime == "EXPORT":
+        mention = "Opération d'exportation — exonérée de TVA, de FODEC et du droit de timbre"
+    return {
+        "regime": regime,
+        "sans_tva": regime in SANS_TVA,
+        "sans_fodec": regime in SANS_FODEC,
+        "sans_timbre": regime in SANS_TIMBRE,
+        "mention": mention,
+    }
+
+
+def client_regime(cur_or_db, client_id, day=None, strict=True) -> dict:
+    sql = """SELECT regime_tva, attestation_numero, attestation_date_fin FROM clients WHERE id=%s"""
+    if hasattr(cur_or_db, "execute") and not hasattr(cur_or_db, "cursor"):
+        cur_or_db.execute(sql, (client_id,))
+        c = cur_or_db.fetchone()
+    else:
+        from database import q
+        c = q(cur_or_db, sql, (client_id,), fetch_one=True)
+    return regime_of(c, day, strict)
+
+
+# ── Tunisian tax id (matricule fiscal) ──────────────────────────────
+import re as _re
+
+MF_RE = _re.compile(r"^\d{6,9}[A-Z](?:/[A-Z]/[A-Z]/\d{3})?$")
+CODES_TVA = {"A", "B", "P", "D", "N"}
+CATEGORIES = {"M", "P", "C", "N", "E"}
+
+
+def clean_matricule(mf, pays=None, what="client"):
+    """Normalised tax id ('1234567 a / a / m / 000' -> '1234567A/A/M/000'). For a Tunisian
+    party it must have the official shape: 7 digits + control letter, then VAT code
+    (A, B, P, D, N), category (M, P, C, N, E) and establishment number. Others: free text."""
+    if mf is None:
+        return None
+    v = _re.sub(r"\s+", "", str(mf)).upper()
+    if not v:
+        return None
+    if (pays or "Tunisie").strip().lower() not in ("tunisie", "tunisia", "tn"):
+        return v
+    if not MF_RE.match(v):
+        raise HTTPException(400, f"Matricule fiscal du {what} invalide : format attendu 1234567A/A/M/000 (7 chiffres, "
+                                 "une lettre, puis code TVA / catégorie / n° d'établissement)")
+    parts = v.split("/")
+    if len(parts) == 4:
+        if parts[1] not in CODES_TVA:
+            raise HTTPException(400, f"Matricule fiscal : code TVA « {parts[1]} » inconnu (A, B, P, D ou N)")
+        if parts[2] not in CATEGORIES:
+            raise HTTPException(400, f"Matricule fiscal : catégorie « {parts[2]} » inconnue (M, P, C, N ou E)")
+    return v
+
+
+# ── Payroll: IRPP (annual scale) and CSS ────────────────────────────
+# Annual scale in force from 1 January 2025 (finance law 2025): (upper bound, rate %).
+BAREME_IRPP_2025 = [
+    (Decimal("5000"), Decimal("0")),
+    (Decimal("10000"), Decimal("15")),
+    (Decimal("20000"), Decimal("25")),
+    (Decimal("30000"), Decimal("30")),
+    (Decimal("40000"), Decimal("33")),
+    (Decimal("50000"), Decimal("36")),
+    (Decimal("70000"), Decimal("38")),
+    (None, Decimal("40")),
+]
+
+
+def irpp_annuel(revenu_net_imposable: Decimal, bareme=None) -> Decimal:
+    rev = max(D(revenu_net_imposable), Decimal(0))
+    impot, prev = Decimal(0), Decimal(0)
+    for plafond, taux in (bareme or BAREME_IRPP_2025):
+        haut = rev if plafond is None else min(rev, plafond)
+        if haut > prev:
+            impot += (haut - prev) * taux / 100
+        if plafond is None or rev <= plafond:
+            break
+        prev = plafond
+    return impot
+
+
+def calcul_irpp_mensuel(brut_imposable_mois: Decimal, cnss_mois: Decimal, chef_famille: bool = False,
+                        nb_enfants: int = 0, cfg: Optional[dict] = None) -> dict:
+    """Monthly IRPP and CSS withheld on a salary, from the annualised taxable income:
+        annual taxable = 12 × (gross − employee CNSS)
+        − professional expenses 10 % (capped, setting irpp_frais_pro_plafond, default 2 000)
+        − head of family (setting irpp_deduction_chef_famille, default 300)
+        − children (setting irpp_deduction_enfant, default 100 each, at most 4)
+        IRPP = scale(annual) / 12 ; CSS = annual × css_taux % / 12 (default 0.5 %).
+    Taxable months are assumed to be 12 (13th-month bonuses are added to the month they are paid)."""
+    cfg = cfg or {}
+    base_mois = max(D(brut_imposable_mois) - D(cnss_mois), Decimal(0))
+    annuel = base_mois * 12
+    frais = min(annuel * D(cfg.get("irpp_frais_pro_taux"), "10") / 100, D(cfg.get("irpp_frais_pro_plafond"), "2000"))
+    ded = Decimal(0)
+    if chef_famille:
+        ded += D(cfg.get("irpp_deduction_chef_famille"), "300")
+    ded += D(cfg.get("irpp_deduction_enfant"), "100") * min(max(int(nb_enfants or 0), 0), 4)
+    imposable = max(annuel - frais - ded, Decimal(0))
+    irpp = irpp_annuel(imposable) / 12
+    # the income exempt from IRPP (first bracket) is exempt from the CSS too
+    css = (imposable * D(cfg.get("css_taux"), "0.5") / 100 / 12) if imposable > BAREME_IRPP_2025[0][0] else Decimal(0)
+    return {"revenu_annuel_imposable": r3(imposable), "irpp": r3(irpp), "css": r3(css)}

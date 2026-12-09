@@ -86,7 +86,7 @@ def launch(p):
         cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or
                      (Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright"
                       if os.name == "nt" else Path.home() / ".cache" / "ms-playwright"))
-        exes = sorted(cache.glob("chromium-*/chrome-win*/chrome.exe")) + sorted(cache.glob("chromium-*/chrome-linux/chrome"))
+        exes = sorted(cache.glob("chromium-*/chrome-win*/chrome.exe")) + sorted(cache.glob("chromium-*/chrome-linux*/chrome"))
         if not exes:
             raise
         return p.chromium.launch(executable_path=str(exes[-1]))

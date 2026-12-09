@@ -68,7 +68,7 @@ def analytics_production(db=Depends(get_db)):
                      (SELECT COALESCE(SUM(ob.quantite_planifiee * m.prix_unitaire),0)
                       FROM of_bom ob JOIN materiaux m ON m.id=ob.materiau_id
                       WHERE ob.of_id = o.id)
-                   ),2) cout_mat_moyen
+                   ), 3) cout_mat_moyen
             FROM ordres_fabrication o
             JOIN produits p ON p.id = o.produit_id
             WHERE o.statut = 'COMPLETED'
@@ -178,7 +178,7 @@ def analytics_achats(db=Depends(get_db)):
                ROUND(CASE WHEN stock_minimum>0
                      THEN stock_actuel/stock_minimum*100 ELSE 100 END, 0) pct,
                prix_unitaire,
-               ROUND(stock_actuel * prix_unitaire, 2) valeur_stock
+               ROUND(GREATEST(stock_actuel, 0) * COALESCE(prix_wac, prix_unitaire, 0), 3) valeur_stock
         FROM materiaux
         ORDER BY
           CASE WHEN stock_minimum > 0
@@ -193,7 +193,7 @@ def analytics_achats(db=Depends(get_db)):
                                    AND stock_actuel < stock_minimum * 1.5)                AS bas,
             COUNT(*) FILTER (WHERE stock_minimum = 0 OR stock_actuel >= stock_minimum*1.5) AS ok,
             COUNT(*)                                                                        AS total,
-            ROUND(COALESCE(SUM(stock_actuel * prix_unitaire), 0), 2)                        AS valeur_totale
+            ROUND(COALESCE(SUM(GREATEST(stock_actuel, 0) * COALESCE(prix_wac, prix_unitaire, 0)), 0), 3)                        AS valeur_totale
         FROM materiaux
     """, fetch_one=True)
 
@@ -234,7 +234,7 @@ def analytics_achats(db=Depends(get_db)):
         SELECT TO_CHAR(br.date_reception, 'YYYY-MM')        AS mois,
                TO_CHAR(MIN(br.date_reception), 'Mon YYYY')  AS mois_label,
                COUNT(DISTINCT br.id)                         AS nb_brs,
-               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant
+               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 3) AS montant
         FROM bons_reception br
         JOIN br_lignes brl ON brl.br_id = br.id
         WHERE br.statut IN ('COMPLET','PARTIEL')
@@ -247,7 +247,7 @@ def analytics_achats(db=Depends(get_db)):
     top_fournisseurs = q(db, """
         SELECT bc.fournisseur,
                COUNT(DISTINCT bc.id)                                                        AS nb_bc,
-               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant_total
+               ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 3) AS montant_total
         FROM bons_commande bc
         JOIN bons_reception br  ON br.bc_id  = bc.id
         JOIN br_lignes      brl ON brl.br_id = br.id
@@ -478,7 +478,7 @@ def analytics_operateurs(db=Depends(get_db)):
                        WHEN 'PIECE'   THEN o2.taux_piece
                        ELSE (op.duree_reelle/60)*o2.taux_horaire + o2.taux_piece
                      END
-                   ),2) cout_total
+                   ), 3) cout_total
             FROM of_operations op
             JOIN op_operateurs oo ON oo.of_operation_id = op.id
             JOIN operateurs o2 ON o2.id = oo.operateur_id
@@ -525,7 +525,7 @@ def analytics_business(db=Depends(get_db)):
         depenses_mensuel = q(db, """
             SELECT TO_CHAR(DATE_TRUNC('month', br.date_reception), 'YYYY-MM') AS mois,
                    TO_CHAR(MIN(br.date_reception), 'Mon YY') AS mois_label,
-                   ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS montant
+                   ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 3) AS montant
             FROM bons_reception br
             JOIN br_lignes brl ON brl.br_id = br.id
             WHERE br.statut IN ('COMPLET','PARTIEL')
@@ -537,9 +537,9 @@ def analytics_business(db=Depends(get_db)):
         # Margin and cost: estimates saved on the work orders completed this year (sale value
         # minus estimated cost), so they cover manufactured orders only, not every invoice.
         ytd = q(db, """
-            SELECT ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS marge_ytd,
+            SELECT ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 3) AS marge_ytd,
                    ROUND(COALESCE(AVG(ois.marge_pourcentage), 0), 1)  AS marge_pct_ytd,
-                   ROUND(COALESCE(SUM(ois.cost_total_estime), 0), 2)  AS cout_ytd,
+                   ROUND(COALESCE(SUM(ois.cost_total_estime), 0), 3)  AS cout_ytd,
                    COUNT(*) AS nb_ofs_ytd
             FROM ordres_fabrication o
             JOIN of_invoice_snapshot ois ON ois.of_id = o.id
@@ -549,7 +549,7 @@ def analytics_business(db=Depends(get_db)):
 
         # YTD material purchases
         achats_ytd = q(db, """
-            SELECT ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 2) AS depenses_ytd
+            SELECT ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 3) AS depenses_ytd
             FROM bons_reception br
             JOIN br_lignes brl ON brl.br_id = br.id
             WHERE br.statut IN ('COMPLET','PARTIEL')
@@ -559,8 +559,8 @@ def analytics_business(db=Depends(get_db)):
 
         # Pipeline backlog (OFs in progress/approved)
         pipeline = q(db, """
-            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 2)   AS backlog_value,
-                   ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 2) AS backlog_marge,
+            SELECT ROUND(COALESCE(SUM(ois.montant_vente_ht), 0), 3)   AS backlog_value,
+                   ROUND(COALESCE(SUM(ois.marge_brute_estime), 0), 3) AS backlog_marge,
                    COUNT(*) AS of_count
             FROM ordres_fabrication o
             JOIN of_invoice_snapshot ois ON ois.of_id = o.id
@@ -572,7 +572,7 @@ def analytics_business(db=Depends(get_db)):
             SELECT p.nom,
                    COUNT(*) AS nb_ofs,
                    SUM(o.quantite) AS qte_totale,
-                   ROUND(SUM(ois.montant_vente_ht), 2) AS ca_total,
+                   ROUND(SUM(ois.montant_vente_ht), 3) AS ca_total,
                    ROUND(AVG(ois.marge_pourcentage), 1) AS marge_moy_pct
             FROM ordres_fabrication o
             JOIN produits p ON p.id = o.produit_id
@@ -613,9 +613,9 @@ def analytics_business(db=Depends(get_db)):
             "pipeline_marge":      float((pipeline or {}).get("backlog_marge") or 0),
             "pipeline_count":      int((pipeline or {}).get("of_count") or 0),
             "top_produits":        top_produits,
-            "projection_hebdo":    round(avg_mensuel / 4.33, 2),
-            "projection_mensuelle": round(avg_mensuel, 2),
-            "projection_annuelle": round(avg_mensuel * 12, 2),
+            "projection_hebdo":    round(avg_mensuel / 4.33, 3),
+            "projection_mensuelle": round(avg_mensuel, 3),
+            "projection_annuelle": round(avg_mensuel * 12, 3),
         })
     except Exception as e:
         logger.error("analytics_business: SQL block failed, returning empty result", exc_info=True)
@@ -843,7 +843,7 @@ def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
                 "prix_unitaire": prix,
                 "wac":           wac,
                 "stock":         s_apres,
-                "stock_value":   round(s_apres * wac, 2),
+                "stock_value":   round(s_apres * wac, 3),
                 "document_type": mv.get('document_type'),
                 "reference":     mv.get('reference'),
                 "motif":         mv.get('motif'),
@@ -853,7 +853,7 @@ def analytics_materiau_detail(mat_id: int, db=Depends(get_db)):
         prix_min  = min((m['prix_unitaire'] for m in entrees), default=0)
         prix_max  = max((m['prix_unitaire'] for m in entrees), default=0)
         prix_last = entrees[-1]['prix_unitaire'] if entrees else 0
-        stock_val = round(float(mat.get('stock_actuel') or 0) * wac, 2)
+        stock_val = round(float(mat.get('stock_actuel') or 0) * wac, 3)
 
         return {
             "materiau":  dict(mat),
@@ -1500,7 +1500,7 @@ def analytics_alerts(db=Depends(get_db)):
                    CASE WHEN COALESCE(d.avg_daily, 0) > 0
                         THEN ROUND(m.stock_actuel / d.avg_daily)
                         ELSE NULL END AS days_remaining,
-                   ROUND((m.stock_actuel * COALESCE(m.prix_wac, m.prix_unitaire, 0))::numeric, 2) AS stock_value
+                   ROUND((m.stock_actuel * COALESCE(m.prix_wac, m.prix_unitaire, 0))::numeric, 3) AS stock_value
             FROM materiaux m
             LEFT JOIN daily_out d ON d.materiau_id = m.id
             WHERE (m.actif = TRUE OR m.actif IS NULL) AND m.stock_minimum > 0

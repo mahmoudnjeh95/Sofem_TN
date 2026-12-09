@@ -159,9 +159,9 @@ def capture_of_snapshot(db, of_id, user_id=None):
             "materials": materials,
             "operations": operations,
             "costs": {
-                "total_material_cost": round(total_material_cost, 2),
+                "total_material_cost": round(total_material_cost, 3),
                 "total_operation_cost": round(total_operation_cost, 2),
-                "total_product_cost": round(product_line_total, 2),
+                "total_product_cost": round(product_line_total, 3),
                 "grand_total": round(total_material_cost + total_operation_cost + product_line_total, 2)
             },
             "metadata": {
@@ -222,7 +222,7 @@ def capture_of_snapshot(db, of_id, user_id=None):
                 product_price,
                 product_qty,
                 product_line_total,
-                round(total_material_cost, 2),
+                round(total_material_cost, 3),
                 round(total_operation_cost, 2),
                 round(total_material_cost + total_operation_cost, 2),
                 round(total_material_cost + total_operation_cost, 2),

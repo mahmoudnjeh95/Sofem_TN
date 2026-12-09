@@ -466,6 +466,11 @@ def run():
         for fid in (fa1, fa2, fof, fz2):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         check("D19 issued invoices are ENVOYEE", all(db_one("select statut from factures where id=%s", (f,)) == "ENVOYEE" for f in (fa1, fa2, fof, fz2)))
+        check("D19b issuing gives the definitive FAC- number (drafts had PROV-)",
+              all(str(db_one("select numero from factures where id=%s", (f,))).startswith("FAC-") for f in (fa1, fa2, fof, fz2)))
+        r = c.delete(f"/api/factures/{fa2}", headers=H)
+        check("D19c an issued invoice is never cancelled: credit note required (409)",
+              r.status_code == 409 and "avoir" in r.text, f"{r.status_code} {r.text[:120]}")
         r = put(f"/api/factures/{fa1}/statut", {"statut": "BROUILLON"})
         check("D20 an issued invoice cannot go back to draft (409)", r.status_code == 409, r.status_code)
         r = put(f"/api/factures/{fa1}/statut", {"statut": "PAYEE"})
@@ -769,7 +774,11 @@ def run():
         check("F21 a payment to supplier 2 cannot settle supplier 1's invoice", r.status_code == 400, r.status_code)
         rest = round(TS - 200, 3)
         r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
-            {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5},
+            {"methode": "RETENUE", "fa_id": fa_s},
+            {"methode": "CHEQUE", "montant": rest, "reference": "SOF-000"}]})
+        check("F21b no withholding on purchases under the 1 000 DT threshold (400)", r.status_code == 400 and "seuil" in r.text, r.text[:200])
+        r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
+            {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5, "nature": "HONORAIRES"},
             {"methode": "CHEQUE", "montant": round(rest - round(TS * 0.015, 3), 3), "reference": "SOF-001",
              "date_echeance": (TODAY + timedelta(days=15)).isoformat()}]})
         check("F22 rest paid by cheque + 1.5 % withholding", r.status_code == 201, r.text[:250])
@@ -778,6 +787,7 @@ def run():
               f"{fpaye(fa_s)} / {TS} {db_one('select statut from factures_achat where id=%s', (fa_s,))}")
         r = get("/api/achats/retenues")
         check("F24 withholding certificate listed", r.status_code == 200 and len(js(r) if isinstance(js(r), list) else js(r).get("retenues", js(r).get("items", []))) >= 1, r.text[:150])
+        check("F24b withholdings totalled by nature (fees)", any(n.get("nature") == "HONORAIRES" for n in js(r).get("par_nature", [])), r.text[:200])
         r = post("/api/achats/paiements", {"fournisseur_id": f2, "lignes": [{"methode": "ESPECES", "montant": 50}], "auto": True})
         check("F25 payment with automatic allocation (oldest invoice first)", r.status_code == 201 and fpaye(fa_v) == 50.0,
               f"{r.status_code} {r.text[:150]} {fpaye(fa_v)}")
@@ -960,6 +970,226 @@ def run():
         check("H44 nothing more can be paid on a settled supplier invoice", r.status_code in (400, 409), r.status_code)
 
         # ═══════════════════════════════════════════════════════════════════
+        section("T. Customer tax profile: VAT regime, certificate, withholding")
+        r = post("/api/clients", {"nom": "Mauvais MF", "matricule_fiscal": "1234567A/Z/M/000"})
+        check("T1 tax id with an unknown VAT code is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/clients", {"nom": "Suspendu sans attestation", "regime_tva": "SUSPENSION"})
+        check("T2 VAT suspension without certificate number refused (400)", r.status_code == 400, r.status_code)
+        cl_exp = js(post("/api/clients", {"nom": "Export SA", "pays": "France", "regime_tva": "EXPORT"})).get("id")
+        cl_sus = js(post("/api/clients", {"nom": "Suspendu SA", "matricule_fiscal": "1111111A/A/M/000", "regime_tva": "SUSPENSION",
+                                          "attestation_numero": "ATT-2026-77", "attestation_date_fin": (TODAY + timedelta(days=90)).isoformat()})).get("id")
+        cl_pub = js(post("/api/clients", {"nom": "Office public", "matricule_fiscal": "2222222B/A/P/000", "soumis_retenue": True,
+                                          "taux_retenue": 1.5, "retenue_tva": True})).get("id")
+        check("T3 three customers with a tax profile created", all((cl_exp, cl_sus, cl_pub)))
+
+        def bl_for(cl, qte):
+            b = js(post("/api/bl/stock", {"client_id": cl, "lignes": [{"produit_id": p_vis, "quantite": qte}]})).get("id")
+            post(f"/api/bl/{b}/valider")
+            return b
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_exp, 5)]})
+        fx = js(r).get("id")
+        row = db_one("select montant_tva::float || '|' || montant_fodec::float || '|' || timbre::float || '|' || coalesce(mention_fiscale,'') from factures where id=%s", (fx,)) or ""
+        check("T4 export invoice: no VAT, no FODEC, no stamp, export mention", r.status_code == 201 and row.startswith("0|0|0|")
+              and "exportation" in row.lower(), f"{r.status_code} {row}")
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_sus, 5)]})
+        fs = js(r).get("id")
+        row = db_one("select montant_tva::float || '|' || montant_fodec::float || '|' || coalesce(mention_fiscale,'') from factures where id=%s", (fs,)) or ""
+        check("T5 suspension invoice: no VAT, FODEC kept, certificate number printed", r.status_code == 201 and row.startswith("0|")
+              and not row.startswith("0|0|") and "ATT-2026-77" in row, f"{r.status_code} {row}")
+        check("T6 its PDF prints", get(f"/api/factures/{fs}/pdf").status_code == 200)
+        db_exec("update clients set attestation_date_fin=%s where id=%s", (TODAY - timedelta(days=1), cl_sus))
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_sus, 2)]})
+        check("T7 expired suspension certificate: invoice refused (400)", r.status_code == 400 and "expirée" in r.text, f"{r.status_code} {r.text[:120]}")
+        r = post("/api/factures/from-bls", {"bl_ids": [bl_for(cl_pub, 600)]})
+        fp = js(r).get("id")
+        ret = db_one("""select r.montant_ir::float || '|' || r.montant_tva_retenue::float || '|' || r.montant::float || '|' ||
+                               round((f.montant_ttc - f.timbre) * 0.015, 3)::float || '|' || round(f.montant_tva * 0.25, 3)::float
+                        from retenues_clients r join factures f on f.id = r.facture_id where r.facture_id=%s""", (fp,)) or ""
+        parts = ret.split("|") if ret else []
+        check("T8 public body: withholding at its own rate (1.5 %) + 25 % of the VAT", len(parts) == 5 and parts[0] == parts[3]
+              and parts[1] == parts[4] and abs(float(parts[2]) - float(parts[0]) - float(parts[1])) < 0.0005, ret)
+
+        section("P. Payroll: automatic IRPP / CSS, employer taxes")
+        per = TODAY.strftime("%Y-%m")
+        e1 = js(post("/api/paie/employes", {"nom": "Ben Salah", "prenom": "Ali", "salaire_base": 1500})).get("id")
+        e2 = js(post("/api/paie/employes", {"nom": "Trabelsi", "salaire_base": 1500, "chef_famille": True, "nb_enfants": 2})).get("id")
+        r = post("/api/paie/salaires/preparer", {"periode": per})
+        sal = {x["employe_id"]: x for x in js(get("/api/paie/salaires", params={"periode": per})).get("salaires", [])}
+        sal_ids = [x["id"] for x in sal.values()]
+        s1, s2 = sal.get(e1, {}), sal.get(e2, {})
+        check("P1 single employee, 1 500 gross: CNSS 137.700, IRPP 160.684, CSS 6.130 (annual scale)",
+              f3(s1.get("cnss_salarie")) == 137.7 and f3(s1.get("irpp")) == 160.684 and f3(s1.get("css")) == 6.13, s1)
+        check("P2 head of family with 2 children pays less IRPP", 0 < f3(s2.get("irpp")) < f3(s1.get("irpp")), (s1.get("irpp"), s2.get("irpp")))
+        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 137.7 - 160.684 - 6.13)) < 0.0005, s1.get("net_a_payer"))
+        check("P4 employer taxes on the slip (TFP 1 %, FOPROLOS 1 %)", f3(s1.get("tfp")) == 15.0 and f3(s1.get("foprolos")) == 15.0, s1)
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200})
+        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684 and not js(r).get("irpp_manuel"), r.text[:200])
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp": 100})
+        check("P6 a typed IRPP is kept by hand", r.status_code == 200 and js(r).get("irpp") == 100 and js(r).get("irpp_manuel"), r.text[:200])
+        r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp_manuel": False})
+        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684, r.text[:200])
+        r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
+        check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+        section("I. Fixed assets and depreciation")
+        import calendar as _cal
+        acq = date(TODAY.year - 1, 7, 1)
+        r = post("/api/immobilisations", {"designation": "Plieuse hydraulique", "categorie": "MATERIEL_INDUSTRIEL",
+                                          "date_acquisition": acq.isoformat(), "valeur_ht": 12000, "montant_tva": 2280})
+        im_a = js(r).get("id")
+        check("I1 a fixed asset is recorded with its code", r.status_code == 201 and str(js(r).get("code", "")).startswith("IMM-"), r.text[:150])
+        ia = js(get(f"/api/immobilisations/{im_a}"))
+        y1 = round(12000 * 0.10 * ((date(acq.year, 12, 31) - acq).days + 1) / (366 if _cal.isleap(acq.year) else 365), 3)
+        check("I2 category defaults: account 223, 10 %/year, depreciation on 2823", ia.get("compte_comptable") == "223"
+              and float(ia.get("taux_amortissement") or 0) == 10 and ia.get("compte_amortissement") == "2823", ia)
+        check("I3 first year pro rata of the days in service", (ia.get("plan") or [{}])[0].get("dotation") == y1,
+              ((ia.get("plan") or [{}])[0], y1))
+        check("I4 later years: a full year, until fully depreciated", len(ia.get("plan", [])) == 11
+              and ia["plan"][1]["dotation"] == 1200 and abs(ia["plan"][-1]["cumul"] - 12000) < 0.0005, [x["dotation"] for x in ia.get("plan", [])])
+        r = post("/api/immobilisations", {"designation": "Serveur et postes", "categorie": "INFORMATIQUE",
+                                          "date_acquisition": TODAY.isoformat(), "valeur_ht": 3000, "montant_tva": 570})
+        im_b = js(r).get("id")
+        dv = js(get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month}))
+        check("I5 the VAT of an asset bought this month is deductible (fixed assets line)",
+              r.status_code == 201 and dv.get("tva_deductible_immobilisations", 0) >= 570, dv.get("tva_deductible_immobilisations"))
+        r = post("/api/immobilisations", {"designation": "Mauvais compte", "compte_comptable": "601",
+                                          "date_acquisition": TODAY.isoformat(), "valeur_ht": 100})
+        check("I6 an asset on a non class-2 account is refused (400)", r.status_code == 400, r.status_code)
+        vnc_a = js(get(f"/api/immobilisations/{im_a}")).get("vnc")
+        r = post(f"/api/immobilisations/{im_a}/sortie", {"type": "CESSION", "date_sortie": TODAY.isoformat(), "prix_cession": 11000})
+        check("I7 disposal: gain = price − net book value", r.status_code == 200
+              and abs(js(r).get("resultat", 0) - (11000 - vnc_a)) < 0.0005, (r.text[:150], vnc_a))
+        r = post(f"/api/immobilisations/{im_a}/sortie", {"type": "REBUT"})
+        check("I8 an asset leaves once (409)", r.status_code == 409, r.status_code)
+        tb = js(get("/api/immobilisations/tableau", params={"annee": TODAY.year}))
+        l223 = next((x for x in tb.get("lignes", []) if x["compte"] == "223"), {})
+        l228 = next((x for x in tb.get("lignes", []) if x["compte"] == "228"), {})
+        check("I9 fixed-asset table of the year: opening, acquisitions, disposals",
+              l223.get("brut_debut") == 12000 and l223.get("sorties") == 12000 and l223.get("brut_fin") == 0
+              and l228.get("acquisitions") == 3000, (l223, l228))
+
+        section("M. Monthly tax return (déclaration mensuelle)")
+        for fid in (fx, fs, fp):
+            put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
+        post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
+        r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
+        dm = js(r)
+        check("M1 the return answers with VAT by rate, taxes and total", r.status_code == 200 and "ventes_par_taux" in dm
+              and "lignes" in dm and "total_a_payer" in dm, r.text[:200])
+        n_draft_tva = db_one("""select coalesce(sum(montant_tva),0) from factures where statut='BROUILLON'
+                                and date_facture between %s and %s""", (TODAY.replace(day=1), TODAY))
+        issued_tva = db_one("""select coalesce(sum(montant_tva),0) from factures where statut not in ('BROUILLON','ANNULEE')
+                               and coalesce(source,'OF') <> 'OUVERTURE' and date_facture between %s and %s""", (TODAY.replace(day=1), TODAY))
+        avoirs_tva = db_one("""select coalesce(sum(montant_tva),0) from avoirs where statut='VALIDE' and date_avoir between %s and %s""",
+                            (TODAY.replace(day=1), TODAY))
+        check("M2 VAT collected = issued invoices − credit notes (drafts excluded)",
+              abs(dm.get("tva_collectee", -1) - (f3(issued_tva) - f3(avoirs_tva))) < 0.002, (dm.get("tva_collectee"), issued_tva, avoirs_tva, n_draft_tva))
+        check("M3 VAT by rate adds up to the VAT collected",
+              abs(sum(x["tva"] for x in dm.get("ventes_par_taux", [])) - dm.get("tva_collectee", 0)) < 0.002)
+        check("M4 export and suspension sales appear as their own categories",
+              {"EXPORT", "SUSPENSION"} <= {x["categorie"] for x in dm.get("ventes_par_taux", [])}, dm.get("ventes_par_taux"))
+        check("M5 goods received without invoice are not deducted (listed apart)",
+              not any(x.get("source") == "RECEPTION" for x in dm.get("detail_achats", [])) and "receptions_non_facturees" in dm)
+        check("M6 payroll withholdings and TFP / FOPROLOS are in the total",
+              any(l["code"] == "RS_SALAIRES" and l["montant"] > 0 for l in dm.get("lignes", []))
+              and any(l["code"] == "TFP" and l["montant"] > 0 for l in dm.get("lignes", [])), dm.get("lignes"))
+        check("M7 total = sum of the lines", abs(dm.get("total_a_payer", 0) - sum(l["montant"] for l in dm.get("lignes", []))) < 0.002)
+        # carry-forward: file last month with a credit, this month starts from it
+        prev_y, prev_m = (TODAY.year - 1, 12) if TODAY.month == 1 else (TODAY.year, TODAY.month - 1)
+        per_prev = f"{prev_y}-{prev_m:02d}"
+        r = post(f"/api/tva/declaration/{per_prev}/deposer", {"reference": "Q-1", "credit_anterieur": 5000})
+        filed = js(r)
+        check("M8 filing a month freezes it and computes the credit to carry",
+              r.status_code == 200 and (filed.get("depot") or {}).get("reference") == "Q-1", r.text[:200])
+        r = post(f"/api/tva/declaration/{per_prev}/deposer", {"reference": "Q-2"})
+        check("M9 a month is filed once (409)", r.status_code == 409, r.status_code)
+        dm2 = js(get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month}))
+        check("M10 the next month starts from the filed credit", dm2.get("credit_anterieur_source") == "DECLARATION"
+              and abs(dm2.get("credit_anterieur", 0) - (filed.get("credit_reportable") or 0)) < 0.002,
+              (dm2.get("credit_anterieur"), filed.get("credit_reportable")))
+        r = get(f"/api/tva/declaration/{per_prev}/export.csv")
+        check("M11 CSV export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
+        r = post(f"/api/tva/declaration/{per_prev}/annuler-depot", {"motif": "test de rectification"})
+        check("M12 an ADMIN can undo the last filing", r.status_code == 200, r.text[:150])
+        cal = js(get("/api/tva/calendrier", params={"aujourdhui": TODAY.isoformat()}))
+        prev_item = next((x for x in cal.get("echeances", []) if x["code"] == "DECLARATION_MENSUELLE" and x.get("periode") == per_prev), None)
+        check("M13 fiscal calendar: last month's return listed with its amount (unfiled after the undo)",
+              prev_item is not None and prev_item["statut"] in ("A_VENIR", "EN_RETARD") and "montant" in prev_item, prev_item)
+        cal = js(get("/api/tva/calendrier", params={"aujourdhui": date(TODAY.year, 6, 10).isoformat(), "jours": 45}))
+        codes_juin = {(x["code"], x["date"]) for x in cal.get("echeances", [])}
+        check("M14 calendar in June: IS instalment on 28/06, CNSS on 15/07", ("ACOMPTE_IS", f"{TODAY.year}-06-28") in codes_juin
+              and ("CNSS", f"{TODAY.year}-07-15") in codes_juin, sorted(codes_juin))
+
+        section("K. General accounting: generated entries, ledger, trial balance")
+        d0, d1 = TODAY.replace(day=1).isoformat(), TODAY.isoformat()
+        dfin = ((TODAY.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).isoformat()   # pay is dated month end
+        r = get("/api/comptabilite/journaux", params={"du": "2000-01-01", "au": dfin})
+        jr = js(r)
+        check("K1 every generated entry balances (debit = credit)", r.status_code == 200 and jr.get("nb", 0) > 0
+              and jr.get("desequilibres") == 0 and abs(jr.get("total_debit", 0) - jr.get("total_credit", -1)) < 0.0005,
+              {k: jr.get(k) for k in ("nb", "desequilibres", "total_debit", "total_credit")})
+        codes = {j["code"] for j in jr.get("journaux", [])}
+        check("K2 sales, purchases, bank, payroll and withholding journals are fed", {"VT", "AC", "PA", "RS"} <= codes
+              and ({"BQ", "CA"} & codes), codes)
+        fnum, fttc = (db_one("select numero || '|' || montant_ttc::float from factures where id=%s", (fp,)) or "|0").split("|")
+        e = next((x for x in jr.get("ecritures", []) if x["journal"] == "VT" and x["piece"] == fnum), None)
+        check("K3 an invoice is posted D 411 TTC / C 701, 4366, 4368, 4371",
+              e is not None and any(l["compte"].startswith("411") and abs(l["debit"] - float(fttc)) < 0.0005 for l in e["lignes"])
+              and {"701", "4366"} <= {l["compte"] for l in e["lignes"]}, e)
+        r = get("/api/comptabilite/balance", params={"du": d0, "au": dfin})
+        bal = js(r)
+        check("K4 the trial balance balances", r.status_code == 200 and bal.get("equilibree") is True, bal.get("totaux"))
+        mv = {}
+        for l in bal.get("lignes", []):
+            mv[l["compte"]] = mv.get(l["compte"], 0) + l["mouvement_credit"] - l["mouvement_debit"]
+        check("K5 VAT collected in the ledger = VAT collected in the monthly return", abs(mv.get("4366", 0) - dm.get("tva_collectee", -1)) < 0.002,
+              (mv.get("4366"), dm.get("tva_collectee")))
+        check("K6 deductible VAT in the ledger = deductible VAT in the monthly return",
+              abs(-(mv.get("4364", 0) + mv.get("4362", 0)) - dm.get("tva_deductible", -1)) < 0.002,
+              (mv.get("4364"), mv.get("4362"), dm.get("tva_deductible")))
+        brut = db_one("select coalesce(sum(brut),0)::float from salaires where periode=%s and statut in ('VALIDE','PAYE')", (per,))
+        check("K7 gross salaries on 640 = validated pay slips", abs(-mv.get("640", 0) - brut) < 0.002, (mv.get("640"), brut))
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Test déséquilibré",
+                                          "lignes": [{"compte": "658", "debit": 10}, {"compte": "471", "credit": 9}]})
+        check("K8 an unbalanced manual entry is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Compte inconnu",
+                                          "lignes": [{"compte": "6999", "debit": 10}, {"compte": "471", "credit": 10}]})
+        check("K9 an account outside the chart is refused (400)", r.status_code == 400, r.status_code)
+        r = post("/api/comptabilite/od", {"date_ecriture": d1, "libelle": "Provision de test",
+                                          "lignes": [{"compte": "658", "debit": 125.5}, {"compte": "471", "credit": 125.5}]})
+        od = js(r)
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "658", "du": d0, "au": d1}))
+        check("K10 a manual entry is numbered and shows in the ledger", r.status_code == 201 and str(od.get("numero", "")).startswith("OD-")
+              and any(l["piece"] == od.get("numero") and l["debit"] == 125.5 for l in gl.get("lignes", [])), (r.status_code, od))
+        r = post(f"/api/comptabilite/od/{od.get('id')}/annuler", {"motif": "erreur de saisie"})
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "658", "du": d0, "au": d1}))
+        check("K11 a cancelled manual entry leaves the ledger", r.status_code == 200
+              and not any(l["piece"] == od.get("numero") for l in gl.get("lignes", [])))
+        r = post("/api/comptabilite/plan", {"numero": "7011", "libelle": "Ventes de produits finis — local"})
+        r2 = put("/api/comptabilite/parametres", {"roles": {"ventes": "7011"}})
+        jv = js(get("/api/comptabilite/journaux", params={"du": d0, "au": d1, "journal": "VT"}))
+        put("/api/comptabilite/parametres", {"roles": {"ventes": "701"}})
+        check("K12 the posting accounts can be changed (sales → 7011)", r.status_code == 201 and r2.status_code == 200
+              and any(l["compte"] == "7011" for x in jv.get("ecritures", []) for l in x["lignes"]), (r.status_code, r2.status_code))
+        cpub = db_one("select coalesce(code, 'C' || id) from clients where id=%s", (cl_pub,))
+        gl = js(get("/api/comptabilite/grand-livre", params={"compte": "411", "auxiliaire": cpub, "du": "2000-01-01", "au": d1}))
+        check("K13 customer ledger: invoice debited, withholding credited", len(gl.get("lignes", [])) >= 2
+              and any(l["journal"] == "RS" and l["credit"] > 0 for l in gl.get("lignes", [])), gl.get("lignes"))
+        bal_all = js(get("/api/comptabilite/balance", params={"du": "2000-01-01", "au": dfin}))
+        sold = {l["compte"]: l["solde_debit"] - l["solde_credit"] for l in bal_all.get("lignes", [])}
+        check("K16 the sold machine leaves 223 and 2823 at zero (depreciation posted monthly, reversed at disposal)",
+              abs(sold.get("223", 0)) < 0.0005 and abs(sold.get("2823", 0)) < 0.0005 and sold.get("731", 0) < 0,
+              {c: sold.get(c) for c in ("223", "2823", "731", "681", "2828")})
+        jod = js(get("/api/comptabilite/journaux", params={"du": d0, "au": dfin, "journal": "OD"}))
+        check("K17 the month's depreciation entry D 681 / C 28xx", any(x["piece"].startswith("DOT-") and x["equilibree"]
+              for x in jod.get("ecritures", [])))
+        r = get("/api/comptabilite/export.csv", params={"du": d0, "au": d1})
+        txt = r.content.decode("utf-8-sig")
+        check("K14 entries export (CSV for the accountant's software)", r.status_code == 200 and txt.count("\n") > 5
+              and "N° écriture" in txt, r.status_code)
+        r = get("/api/comptabilite/balance.csv", params={"du": d0, "au": d1, "auxiliaire": "true"})
+        check("K15 trial balance export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)
@@ -986,6 +1216,11 @@ def run():
         check("G8 invoice numbers unique", bad == 0, bad)
         bad = db_one("select count(*) - count(distinct numero) from bons_livraison")
         check("G9 delivery note numbers unique", bad == 0, bad)
+        cn = psycopg2.connect(uri); cu = cn.cursor()
+        cu.execute("select numero from factures where numero like %s", (f"FAC-{TODAY.year}-%",))
+        seq = sorted(int(r_[0].split("-")[-1]) for r_ in cu.fetchall()); cn.close()
+        check("G10 definitive invoice numbers continuous (cancelled drafts leave no gap)",
+              len(seq) > 0 and seq == list(range(1, len(seq) + 1)), seq)
 
 
 def main_():

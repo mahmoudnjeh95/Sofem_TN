@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import App from './App'
 import { mockApi } from './test/mockApi'
 
@@ -40,12 +41,20 @@ test('quote routes: list, new form, detail', async () => {
   render(<App />)
   expect(await screen.findByRole('heading', { name: /DEV-0009/ }, { timeout: 15000 })).toBeInTheDocument()
 }, 30000)
-test('logout returns to the login page', async () => {
+test('logout asks for confirmation, then returns to the login page', async () => {
+  const u = userEvent.setup()
   signIn()
   window.history.pushState({}, '', '/app/')
   render(<App />)
-  ;(await screen.findByRole('button', { name: 'Menu utilisateur' })).click()
-  ;(await screen.findByRole('button', { name: 'Déconnexion' })).click()
+  await u.click(await screen.findByRole('button', { name: 'Menu utilisateur' }))
+  await u.click(await screen.findByRole('button', { name: 'Déconnexion' }))
+  const dlg = await screen.findByRole('dialog', { name: 'Se déconnecter ?' })
+  await u.click(within(dlg).getByRole('button', { name: 'Annuler' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(localStorage.getItem('token')).not.toBeNull()
+  await u.click(screen.getByRole('button', { name: 'Menu utilisateur' }))
+  await u.click(await screen.findByRole('button', { name: 'Déconnexion' }))
+  await u.click(within(await screen.findByRole('dialog', { name: 'Se déconnecter ?' })).getByRole('button', { name: 'Se déconnecter' }))
   expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
   expect(localStorage.getItem('token')).toBeNull()
 })

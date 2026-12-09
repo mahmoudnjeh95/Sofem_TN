@@ -68,6 +68,7 @@ def calcul(db, periode: str) -> dict:
                                        WHERE c.statut IN ('APPROUVEE','PAYEE') AND c.date_charge BETWEEN %(du)s AND %(au)s
                                        GROUP BY k.nom ORDER BY ht DESC""", p)))
     paie = one("""SELECT COALESCE(SUM(brut),0) AS brut, COALESCE(SUM(cnss_patronal),0) AS patronal, COALESCE(SUM(net_a_payer),0) AS net,
+                         COALESCE(SUM(accident_travail),0) AS at, COALESCE(SUM(tfp),0) + COALESCE(SUM(foprolos),0) AS taxes,
                          COUNT(*) AS nb FROM salaires WHERE periode=%(per)s AND statut IN ('VALIDE','PAYE')""")
     marge = one("""SELECT COALESCE(SUM(montant_ht),0) AS ht, COALESCE(SUM(cout_total),0) AS cout FROM bons_livraison
                    WHERE type_bl='STOCK' AND statut IN ('LIVRE','LIVRE_PARTIEL') AND date_livraison BETWEEN %(du)s AND %(au)s""")
@@ -75,14 +76,17 @@ def calcul(db, periode: str) -> dict:
     ca = _f(D(ventes.get("ht")) - D(av.get("ht")))
     achats = _f(D(fa.get("ht")) + D(rec.get("ht")) - D(avf.get("ht")))
     tot_charges = _f(sum(D(c["ht"]) for c in charges))
-    masse = _f(D(paie.get("brut")) + D(paie.get("patronal")))
-    resultat = _f(ca - achats - tot_charges - masse)
+    masse = _f(D(paie.get("brut")) + D(paie.get("patronal")) + D(paie.get("at")) + D(paie.get("taxes")))
+    from routes.immobilisations import dotations_periode
+    dotations = _f(dotations_periode(db, du, au))
+    resultat = _f(ca - achats - tot_charges - masse - dotations)
 
     try:
         from routes.tva import tva_declaration
         t = tva_declaration(year=du.year, month=du.month, db=db)
-        tva = {"collectee": t.get("tva_collectee"), "deductible": t.get("tva_deductible"), "a_payer": t.get("tva_due"),
-               "credit": t.get("credit_reportable")}
+        tva = {"collectee": t.get("tva_collectee"), "deductible": t.get("tva_deductible"),
+               "a_payer": t.get("tva_a_payer", t.get("tva_due")), "credit": t.get("credit_reportable"),
+               "total_impots": t.get("total_a_payer")}
     except Exception as e:
         logger.warning(f"TVA in closing {periode}: {e}")
         tva = None
@@ -127,6 +131,7 @@ def calcul(db, periode: str) -> dict:
                      "avoirs_fournisseurs_ht": _f(avf.get("ht")),
                      "charges_ht": tot_charges, "charges_par_categorie": [{"categorie": c["categorie"], "ht": _f(c["ht"])} for c in charges],
                      "masse_salariale": masse, "salaires_bruts": _f(paie.get("brut")), "cnss_patronale": _f(paie.get("patronal")),
+                     "accident_travail": _f(paie.get("at")), "tfp_foprolos": _f(paie.get("taxes")), "dotations": dotations,
                      "salaires_nets": _f(paie.get("net")), "nb_fiches": int(paie.get("nb") or 0),
                      "resultat_gestion": resultat,
                      "ventes_stock_ht": _f(marge.get("ht")), "cout_ventes_stock": _f(marge.get("cout")),

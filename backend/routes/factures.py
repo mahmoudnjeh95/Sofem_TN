@@ -50,6 +50,27 @@ def cancel_blockers(db, facture_id):
     return None
 
 
+def issued_blocker(current_statut):
+    """An issued invoice (sent, being collected, paid) is a tax document: it is never
+    cancelled by changing its status. The legal way is a credit note (avoir) of the
+    same amount, dated the day it is made. Only a draft can be cancelled."""
+    if current_statut in (None, "BROUILLON", "ANNULEE"):
+        return None
+    return ("Une facture émise ne s'annule pas : établissez un avoir (total ou partiel) "
+            "depuis la fiche de la facture")
+
+
+def draft_numero(cur_or_db, facture_id: int) -> str:
+    """Provisional number of a draft: PROV-<id>. The definitive FAC-YYYY-NNN number is
+    given when the invoice is issued, so cancelled drafts never leave a hole in the series."""
+    return f"PROV-{int(facture_id):06d}"
+
+
+def provisional_placeholder() -> str:
+    import uuid
+    return f"PROV-TMP-{uuid.uuid4().hex[:12]}"
+
+
 def cancel_period_blocker(db, facture_id, current_statut):
     """An ISSUED invoice dated in a closed period (VAT already declared) cannot simply be
     cancelled: that would silently change a closed month. A credit note (avoir), dated
@@ -94,9 +115,17 @@ def _rates(cfg: dict):
     return tva, fodec, timbre, delai
 
 
-def _compute_of_totals(of: dict, cfg: dict) -> dict:
-    """Replicate the financial math used by the facture PDF generator."""
+def _compute_of_totals(of: dict, cfg: dict, regime: dict = None) -> dict:
+    """Replicate the financial math used by the facture PDF generator; the customer's
+    VAT regime (fiscal.regime_of) removes VAT / FODEC / stamp where it applies."""
     tva_rate, fodec_rate, timbre, _ = _rates(cfg)
+    regime = regime or {}
+    if regime.get("sans_tva"):
+        tva_rate = 0.0
+    if regime.get("sans_fodec"):
+        fodec_rate = 0.0
+    if regime.get("sans_timbre"):
+        timbre = 0.0
     qty = float(of.get("quantite") or 1)
     pu_ht = float(of.get("prix_vente_ht") or 0)
     ht = round(pu_ht * qty, 3)
@@ -304,10 +333,12 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         raise HTTPException(400, f"Une facture existe déjà pour cet OF: {existing['numero']}")
 
     cfg = get_all_settings(db)
-    totals = _compute_of_totals(of, cfg)
     _, _, _, delai = _rates(cfg)
 
     date_facture = data.get("date_facture") or date.today().isoformat()
+    from fiscal import client_regime
+    regime = client_regime(db, of.get("client_id"), date_facture) if of.get("client_id") else {"regime": "ASSUJETTI", "mention": None}
+    totals = _compute_of_totals(of, cfg, regime)
     if data.get("date_echeance"):
         date_echeance = data["date_echeance"]
     else:
@@ -319,7 +350,7 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
 
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
-    numero = invoice_numero(db, date_facture)
+    numero = provisional_placeholder()
     client_id = of.get("client_id")
     client_nom = of.get("client_nom")
 
@@ -327,15 +358,26 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         INSERT INTO factures
             (numero, of_id, client_id, client_nom, date_facture, date_echeance,
              montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
-             montant_paye, statut, notes, created_by)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s)
+             montant_paye, statut, notes, created_by, regime_tva, mention_fiscale)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s,%s,%s)
         RETURNING *
     """, (
         numero, of_id, client_id, client_nom, date_facture, date_echeance,
         totals["montant_ht"], totals["montant_fodec"], totals["taux_tva"],
         totals["montant_tva"], totals["timbre"], totals["montant_ttc"],
-        data.get("notes", ""), user.get("id"),
+        data.get("notes", ""), user.get("id"), regime["regime"], regime["mention"],
     ), fetch_one=True)
+    numero = draft_numero(db, row["id"])
+    exe(db, "UPDATE factures SET numero=%s WHERE id=%s", (numero, row["id"]))
+    # One invoice line, so the invoice prints like the others (lines, VAT recap, mention)
+    qty = float(of.get("quantite") or 1)
+    exe(db, """INSERT INTO facture_lignes (facture_id, produit_id, designation, unite, quantite, prix_unitaire_ht,
+                                          remise_pct, montant_ht, soumis_fodec, montant_fodec, taux_tva, montant_tva, montant_ttc)
+               VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s,%s)""",
+        (row["id"], of.get("produit_id"), f"{of.get('produit_nom') or 'Produit'} — {of.get('numero')}", "u", qty,
+         float(of.get("prix_vente_ht") or 0), totals["montant_ht"], totals["montant_fodec"] > 0, totals["montant_fodec"],
+         totals["taux_tva"], totals["montant_tva"], round(totals["montant_ht"] + totals["montant_fodec"] + totals["montant_tva"], 3)))
+    row = dict(row, numero=numero)
 
     log_activity(
         db, action="FACTURE_CREATE", entity_type="FACTURE",
@@ -359,8 +401,8 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     statut = (data.get("statut") or "").upper()
     if statut not in VALID_STATUTS:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(sorted(VALID_STATUTS))}")
-    fac = q(db, "SELECT numero, statut, montant_ttc, montant_paye FROM factures WHERE id=%s",
-            (facture_id,), fetch_one=True)
+    fac = q(db, """SELECT numero, statut, montant_ttc, montant_paye, date_facture, date_echeance
+                   FROM factures WHERE id=%s""", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
     paid = float(fac.get("montant_paye") or 0)
@@ -371,7 +413,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     if statut == "BROUILLON" and current not in (None, "BROUILLON"):
         raise HTTPException(409, "Une facture émise ne peut pas revenir en brouillon")
     if statut == "ANNULEE" and current != "ANNULEE":
-        why = cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, current)
+        why = issued_blocker(current) or cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, current)
         if why:
             raise HTTPException(409, why)
     # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
@@ -391,7 +433,10 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     if statut == "ENVOYEE":
         require_or_request_approval(db, user, "FACTURE", facture_id, fac["numero"],
                                     ttc, "STATUT:ENVOYEE")
+    numero = fac["numero"]
     with transaction(db):
+        if statut == "ENVOYEE" and current in (None, "BROUILLON"):
+            numero = _issue(db, facture_id, fac, data.get("date_facture"))
         exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (statut, facture_id))
         if statut == "ENVOYEE":
@@ -406,9 +451,34 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
             user_role=user.get("role"),
             ip_address=request.client.host if request.client else None,
             old_value={"statut": fac["statut"]}, new_value={"statut": statut},
-            changes_summary=f"Statut: {fac['statut']} → {statut}",
+            changes_summary=f"Statut: {fac['statut']} → {statut}"
+                            + (f" — numéro définitif {numero}" if numero != fac["numero"] else ""),
         )
-    return {"ok": True, "statut": statut}
+    return {"ok": True, "statut": statut, "numero": numero}
+
+
+def _issue(db, facture_id, fac, new_date=None):
+    """Give a draft its definitive, chronological number when it is issued.
+    ``new_date`` (optional) re-dates the draft first (e.g. the draft is older than the
+    last issued invoice); the due date keeps the same delay."""
+    from routes.tresorerie_comptes import check_periode
+    d = fac.get("date_facture")
+    if isinstance(d, str):
+        d = date.fromisoformat(d[:10])
+    if new_date:
+        nd = date.fromisoformat(str(new_date)[:10])
+        ech = fac.get("date_echeance")
+        if isinstance(ech, str):
+            ech = date.fromisoformat(ech[:10])
+        new_ech = (nd + (ech - d)) if (ech and d) else ech
+        d = nd
+        exe(db, "UPDATE factures SET date_facture=%s, date_echeance=%s WHERE id=%s", (d, new_ech, facture_id))
+    check_periode(db, d, "La facture")
+    numero = fac["numero"]
+    if not str(numero).startswith("FAC-"):
+        numero = invoice_numero(db, d)
+        exe(db, "UPDATE factures SET numero=%s WHERE id=%s", (numero, facture_id))
+    return numero
 
 
 # ── DELETE / CANCEL ────────────────────────────────────────────
@@ -423,12 +493,13 @@ def delete_facture(facture_id: int, request: Request,
         raise HTTPException(404, "Facture introuvable")
     if fac["statut"] == "ANNULEE":
         raise HTTPException(409, "Facture déjà annulée")
-    why = cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, fac["statut"])
+    why = issued_blocker(fac["statut"]) or cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, fac["statut"])
     if why:
         raise HTTPException(409, why)
     exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
-    # A numbered invoice is never deleted, not even a draft: removing it would leave a
-    # hole in the FAC-YYYY-NNN series (or let the number be reused). It stays, cancelled.
+    # Only drafts get here (issued invoices need a credit note). A draft carries a
+    # provisional PROV- number, so cancelling it leaves no hole in the FAC series; it is
+    # kept, cancelled, for the audit trail.
     exe(db, "UPDATE factures SET statut='ANNULEE', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (facture_id,))
     if fac["statut"] == "BROUILLON":

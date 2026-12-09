@@ -14,10 +14,10 @@ import { alertCls, btn, btnPrimary, okCls } from './Panels'
 import { DateInput } from '../../../components/DateInput'
 
 type Op = { id: number; nom: string; prenom?: string | null }
-type F = { matricule: string; nom: string; prenom: string; poste: string; operateur: number | null; cin: string; cnss: string; hired: string; base: string; mode: string; rib: string; actif: boolean }
+type F = { matricule: string; nom: string; prenom: string; poste: string; operateur: number | null; cin: string; cnss: string; hired: string; base: string; mode: string; rib: string; actif: boolean; chef: boolean; enfants: string }
 const FORM = 'pay-emp-form'
-const empty = (): F => ({ matricule: '', nom: '', prenom: '', poste: '', operateur: null, cin: '', cnss: '', hired: '', base: '0', mode: 'VIREMENT', rib: '', actif: true })
-const from = (e: Employe): F => ({ matricule: e.matricule, nom: e.nom, prenom: e.prenom ?? '', poste: e.poste ?? '', operateur: e.operateur_id ?? null, cin: e.cin ?? '', cnss: e.cnss ?? '', hired: (e.date_embauche ?? '').slice(0, 10), base: String(e.salaire_base ?? 0), mode: e.mode_paiement, rib: e.rib ?? '', actif: e.actif })
+const empty = (): F => ({ matricule: '', nom: '', prenom: '', poste: '', operateur: null, cin: '', cnss: '', hired: '', base: '0', mode: 'VIREMENT', rib: '', actif: true, chef: false, enfants: '0' })
+const from = (e: Employe): F => ({ matricule: e.matricule, nom: e.nom, prenom: e.prenom ?? '', poste: e.poste ?? '', operateur: e.operateur_id ?? null, cin: e.cin ?? '', cnss: e.cnss ?? '', hired: (e.date_embauche ?? '').slice(0, 10), base: String(e.salaire_base ?? 0), mode: e.mode_paiement, rib: e.rib ?? '', actif: e.actif, chef: !!e.chef_famille, enfants: String(e.nb_enfants ?? 0) })
 
 export function EmployesTab() {
   const { t, i18n } = useT()
@@ -37,7 +37,7 @@ export function EmployesTab() {
 
   const save = useMutation({
     mutationFn: () => {
-      const body: Record<string, unknown> = { nom: f.nom.trim(), salaire_base: Number(f.base), mode_paiement: f.mode, actif: f.actif }
+      const body: Record<string, unknown> = { nom: f.nom.trim(), salaire_base: Number(f.base), mode_paiement: f.mode, actif: f.actif, chef_famille: f.chef, nb_enfants: Math.max(0, Math.trunc(Number(f.enfants) || 0)) }
       const opt: [string, string][] = [['matricule', f.matricule.trim()], ['prenom', f.prenom.trim()], ['poste', f.poste.trim()], ['cin', f.cin.trim()], ['cnss', f.cnss.trim()], ['date_embauche', f.hired], ['rib', f.rib.trim()]]
       for (const [k, v] of opt) if (v) body[k] = v
       if (f.operateur !== null) body.operateur_id = f.operateur
@@ -104,6 +104,9 @@ export function EmployesTab() {
             <Field label={t('pay.emp.base')} htmlFor="pe-base"><input id="pe-base" inputMode="decimal" value={f.base} onChange={(e) => set('base', e.target.value)} className={inputCls} />{fe.base && <p className="mt-1 text-sm text-danger">{fe.base}</p>}</Field>
             <Field label={t('pay.mode')} htmlFor="pe-mode"><SmartSelect id="pe-mode" options={modeOptions} value={f.mode} onChange={(v) => set('mode', v === null ? 'VIREMENT' : String(v))} /></Field>
             <Field label={t('pay.emp.rib')} htmlFor="pe-rib"><input id="pe-rib" value={f.rib} onChange={(e) => set('rib', e.target.value)} className={inputCls} /></Field>
+            <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.chef} onChange={(e) => set('chef', e.target.checked)} />{t('pay.emp.chefFamille')}</label>
+            <Field label={t('pay.emp.enfants')} htmlFor="pe-enf"><input id="pe-enf" inputMode="numeric" value={f.enfants} onChange={(e) => set('enfants', e.target.value)} className={inputCls} /></Field>
+            <p className="text-sm text-muted sm:col-span-2">{t('pay.emp.familyHint')}</p>
             <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={f.actif} onChange={(e) => set('actif', e.target.checked)} />{t('pay.emp.active')}</label>
             {err && <p role="alert" className={`${alertCls} sm:col-span-2`}>{err}</p>}
           </form>

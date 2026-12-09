@@ -602,26 +602,46 @@ def retenue_rates(cfg):
     return D(cfg.get("retenue_source_taux", 1), "1"), D(cfg.get("retenue_source_seuil", 1000), "1000")
 
 
+def retenue_client_calc(cfg, client: dict, f: dict, taux=None):
+    """Withholding a customer makes on an invoice: income-tax part on the TTC (stamp
+    excluded) at the customer's rate (else the company rate), plus, for public bodies
+    (clients.retenue_tva), 25 % (setting retenue_tva_taux) of the invoice VAT."""
+    taux_def, _ = retenue_rates(cfg)
+    if taux is None:
+        taux = D(client.get("taux_retenue")) if client.get("taux_retenue") is not None else taux_def
+    base = D(f["montant_ttc"]) - D(f.get("timbre"))
+    ir = r3(base * D(taux) / 100)
+    taux_tva = D(cfg.get("retenue_tva_taux", 25), "25") if client.get("retenue_tva") else Decimal(0)
+    tva_ret = r3(D(f.get("montant_tva")) * taux_tva / 100)
+    return {"taux": D(taux), "base": base, "montant_ir": ir, "taux_tva_retenue": taux_tva,
+            "montant_tva_retenue": tva_ret, "montant": r3(ir + tva_ret)}
+
+
 def auto_retenue(db, facture_id: int, user: Optional[dict] = None):
     """When a customer who withholds gets an invoice at or above the threshold
     (TTC without the timbre), record the withholding expected from them."""
     try:
-        f = q(db, """SELECT f.id, f.client_id, f.montant_ttc, f.timbre, c.soumis_retenue
+        f = q(db, """SELECT f.id, f.client_id, f.montant_ttc, f.montant_tva, f.timbre, c.soumis_retenue,
+                            c.taux_retenue, c.retenue_tva, c.regime_tva
                      FROM factures f JOIN clients c ON c.id = f.client_id WHERE f.id=%s""",
               (facture_id,), fetch_one=True)
-        if not f or not f.get("soumis_retenue"):
+        if not f or not (f.get("soumis_retenue") or f.get("retenue_tva")) or f.get("regime_tva") == "NON_ASSUJETTI":
             return None
         if q(db, "SELECT 1 FROM retenues_clients WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,), fetch_one=True):
             return None
-        taux, seuil = retenue_rates(get_all_settings(db))
-        base = D(f["montant_ttc"]) - D(f["timbre"])
-        if base < seuil:
+        cfg = get_all_settings(db)
+        _, seuil = retenue_rates(cfg)
+        if D(f["montant_ttc"]) - D(f["timbre"]) < seuil:
             return None
-        montant = r3(base * taux / 100)
+        k = retenue_client_calc(cfg, f, f, taux=None if f.get("soumis_retenue") else Decimal(0))
+        if k["montant"] <= 0:
+            return None
         with tx(db) as cur:
-            cur.execute("""INSERT INTO retenues_clients (facture_id, client_id, taux, base, montant, created_by)
-                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (facture_id, f["client_id"], taux, base, montant, (user or {}).get("id")))
+            cur.execute("""INSERT INTO retenues_clients (facture_id, client_id, taux, base, montant, montant_ir,
+                                                         taux_tva_retenue, montant_tva_retenue, created_by)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (facture_id, f["client_id"], k["taux"], k["base"], k["montant"], k["montant_ir"],
+                         k["taux_tva_retenue"], k["montant_tva_retenue"], (user or {}).get("id")))
             rid = cur.fetchone()["id"]
         recompute(db, [facture_id])
         return rid
@@ -662,7 +682,6 @@ def list_retenues(statut: Optional[str] = None, client_id: Optional[int] = None,
 @router_retenues.post("", status_code=201, dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def create_retenue(data: RetenueIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     cfg = get_all_settings(db)
-    taux_def, _ = retenue_rates(cfg)
     with tx(db) as cur:
         cur.execute("SELECT * FROM factures WHERE id=%s FOR UPDATE", (data.facture_id,))
         f = cur.fetchone()
@@ -671,17 +690,20 @@ def create_retenue(data: RetenueIn, request: Request, user=Depends(get_current_u
         cur.execute("SELECT 1 FROM retenues_clients WHERE facture_id=%s AND statut<>'ANNULE'", (f["id"],))
         if cur.fetchone():
             raise HTTPException(409, "Une retenue existe déjà pour cette facture: modifiez-la")
-        base = D(f["montant_ttc"]) - D(f["timbre"])
-        taux = D(data.taux) if data.taux is not None else taux_def
-        montant = r3(D(data.montant)) if data.montant is not None else r3(base * taux / 100)
+        cur.execute("SELECT taux_retenue, retenue_tva FROM clients WHERE id=%s", (f["client_id"],))
+        cl = cur.fetchone() or {}
+        k = retenue_client_calc(cfg, cl, f, taux=D(data.taux) if data.taux is not None else None)
+        base, taux = k["base"], k["taux"]
+        montant = r3(D(data.montant)) if data.montant is not None else k["montant"]
         if montant <= 0 or montant > _facture_reste(cur, f["id"]) + EPS:
             raise HTTPException(409, "Montant de retenue invalide (doit être ≤ reste de la facture)")
+        tva_ret = min(k["montant_tva_retenue"], montant)
         statut = "RECU" if (data.numero_certificat or "").strip() else "ATTENDU"
-        cur.execute("""INSERT INTO retenues_clients (facture_id, client_id, taux, base, montant, numero_certificat,
-                           date_certificat, statut, notes, created_by)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (f["id"], f["client_id"], taux, base, montant, (data.numero_certificat or "").strip() or None,
-                     data.date_certificat, statut, data.notes, user.get("id")))
+        cur.execute("""INSERT INTO retenues_clients (facture_id, client_id, taux, base, montant, montant_ir,
+                           taux_tva_retenue, montant_tva_retenue, numero_certificat, date_certificat, statut, notes, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                    (f["id"], f["client_id"], taux, base, montant, montant - tva_ret, k["taux_tva_retenue"], tva_ret,
+                     (data.numero_certificat or "").strip() or None, data.date_certificat, statut, data.notes, user.get("id")))
         rid = cur.fetchone()["id"]
     recompute(db, [f["id"]])
     _audit(db, user, request, "RETENUE_CREATE", "FACTURE", f["id"], f["numero"],
@@ -705,9 +727,11 @@ def update_retenue(rid: int, data: RetenueUpdate, request: Request, user=Depends
                 raise HTTPException(409, "Montant de retenue invalide")
         cert = (data.numero_certificat if data.numero_certificat is not None else r["numero_certificat"]) or None
         cert = cert.strip() if cert else None
-        cur.execute("""UPDATE retenues_clients SET montant=%s, numero_certificat=%s, date_certificat=%s,
-                           statut=%s, notes=COALESCE(%s, notes) WHERE id=%s""",
-                    (montant, cert, data.date_certificat or r["date_certificat"] or (date.today() if cert else None),
+        tva_ret = min(D(r.get("montant_tva_retenue")), montant)
+        cur.execute("""UPDATE retenues_clients SET montant=%s, montant_ir=%s, montant_tva_retenue=%s, numero_certificat=%s,
+                           date_certificat=%s, statut=%s, notes=COALESCE(%s, notes) WHERE id=%s""",
+                    (montant, montant - tva_ret, tva_ret, cert,
+                     data.date_certificat or r["date_certificat"] or (date.today() if cert else None),
                      "RECU" if cert else "ATTENDU", data.notes, rid))
     recompute(db, [r["facture_id"]])
     _audit(db, user, request, "RETENUE_UPDATE", "FACTURE", r["facture_id"], None,

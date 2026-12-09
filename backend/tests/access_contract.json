@@ -672,6 +672,46 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/comptabilite/balance": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/balance.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/export.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/grand-livre": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/journaux": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/od": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/parametres": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/comptabilite/plan": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/creances/client/{client_id}": [
   "ADMIN",
   "FINANCE",
@@ -882,6 +922,26 @@
   "QUALITY_MANAGER",
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/immobilisations": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/immobilisations/categories": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/immobilisations/tableau": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/immobilisations/{iid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
  ],
  "GET /api/inventory/dashboard": [
   "ADMIN",
@@ -1369,7 +1429,22 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/tva/calendrier": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/tva/declaration": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tva/declaration/{periode}/export.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tva/declarations": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1724,6 +1799,18 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/comptabilite/od": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/comptabilite/od/{eid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/comptabilite/plan": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/creances/relance": [
   "ADMIN",
   "FINANCE",
@@ -1823,6 +1910,14 @@
   "ADMIN",
   "MANAGER",
   "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/immobilisations": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/immobilisations/{iid}/sortie": [
+  "ADMIN",
+  "MANAGER"
  ],
  "POST /api/inventory/purchase-orders": [
   "ADMIN",
@@ -2117,6 +2212,13 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/tva/declaration/{periode}/annuler-depot": [
+  "ADMIN"
+ ],
+ "POST /api/tva/declaration/{periode}/deposer": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/variants/characteristics": [
   "ADMIN",
   "MANAGER"
@@ -2251,6 +2353,14 @@
   "FINANCE",
   "MANAGER"
  ],
+ "PUT /api/comptabilite/parametres": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "PUT /api/comptabilite/plan/{numero}": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "PUT /api/devis/{devis_id}": [
   "ADMIN",
   "FINANCE",
@@ -2285,6 +2395,10 @@
   "ADMIN",
   "MANAGER",
   "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/immobilisations/{iid}": [
+  "ADMIN",
+  "MANAGER"
  ],
  "PUT /api/machines/{mid}": [
   "ADMIN",

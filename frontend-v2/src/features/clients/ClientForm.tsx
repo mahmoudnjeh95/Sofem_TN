@@ -5,7 +5,7 @@ import { Field, inputCls } from '../../components/Field'
 import { SmartSelect } from '../../components/smart-select'
 import { optionsFrom } from '../../lib/options'
 import type { Client } from '../../lib/queries'
-import { emptyForm, formFromClient, useDeactivateClient, useSaveClient, type ClientForm as Form } from './clientApi'
+import { REGIMES_TVA, emptyForm, formFromClient, useDeactivateClient, useSaveClient, type ClientForm as Form } from './clientApi'
 import { mfOk } from './mf'
 
 const PAY_MODES = ['Espèces', 'Chèque', 'Virement', 'Traite', 'Carte bancaire']
@@ -44,6 +44,7 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
     const limit = parseDecimal(f.plafond_credit)
     if (limit !== undefined && !(limit >= 0)) return onError(t('customers.creditLimitInvalid'))
     if (!mfOk(f.matricule_fiscal, f.pays)) return onError(t('customers.taxIdInvalid'))
+    if (f.regime_tva === 'SUSPENSION' && !f.attestation_numero.trim()) return onError(t('customers.certificateRequired'))
     onBusy(true)
     try {
       await save.mutateAsync({ id: client?.id, form: f })
@@ -86,7 +87,29 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
         <Field label={t('customers.payMode')} htmlFor="c-mode"><SmartSelect id="c-mode" options={modes} value={f.mode_reglement || null} onChange={(v) => set('mode_reglement', v === null ? '' : String(v))} onCreate={(q) => set('mode_reglement', q)} clearable /></Field>
         <Field label={t('customers.payDelay')} htmlFor="c-delai"><SmartSelect id="c-delai" options={delays} value={f.delai_paiement_jours} onChange={(v) => set('delai_paiement_jours', v === null ? null : Number(v))} clearable /></Field>
         <Field label={t('customers.creditLimit')} htmlFor="c-plafond"><input id="c-plafond" inputMode="decimal" value={f.plafond_credit} onChange={(e) => set('plafond_credit', e.target.value)} className={`${inputCls} num`} /></Field>
-        <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.soumis_retenue} onChange={(e) => set('soumis_retenue', e.target.checked)} />{t('customers.withholding')}</label>
+        <fieldset className="grid gap-4 rounded-lg border border-line p-4 sm:col-span-2 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-semibold">{t('customers.fiscal')}</legend>
+          <Field label={t('customers.vatRegime')} htmlFor="c-regime">
+            <select id="c-regime" value={f.regime_tva} onChange={(e) => set('regime_tva', e.target.value)} className={inputCls}>
+              {REGIMES_TVA.map((r) => <option key={r} value={r}>{t(`customers.regime.${r}`)}</option>)}
+            </select>
+          </Field>
+          {['EXONERE', 'SUSPENSION'].includes(f.regime_tva) ? (
+            <>
+              <Field label={t('customers.certificate')} htmlFor="c-att"><input id="c-att" value={f.attestation_numero} onChange={(e) => set('attestation_numero', e.target.value)} className={`${inputCls} num`} /></Field>
+              <Field label={t('customers.certificateEnd')} htmlFor="c-att-fin"><input id="c-att-fin" type="date" value={f.attestation_date_fin} onChange={(e) => set('attestation_date_fin', e.target.value)} className={`${inputCls} num`} /></Field>
+            </>
+          ) : <span />}
+          {f.regime_tva !== 'ASSUJETTI' && f.regime_tva !== 'NON_ASSUJETTI' && <p className="text-sm text-muted sm:col-span-2">{t(`customers.regimeHint.${f.regime_tva}`)}</p>}
+          {f.regime_tva !== 'NON_ASSUJETTI' && (
+            <>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={f.soumis_retenue} onChange={(e) => set('soumis_retenue', e.target.checked)} />{t('customers.withholding')}</label>
+              {f.soumis_retenue ? <Field label={t('customers.withholdingRate')} htmlFor="c-ras"><input id="c-ras" inputMode="decimal" placeholder={t('customers.withholdingRateDefault')} value={f.taux_retenue} onChange={(e) => set('taux_retenue', e.target.value)} className={`${inputCls} num`} /></Field> : <span />}
+              <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={f.retenue_tva} onChange={(e) => set('retenue_tva', e.target.checked)} />{t('customers.vatWithholding')}</label>
+            </>
+          )}
+          <Field label={t('customers.account')} htmlFor="c-compte"><input id="c-compte" value={f.compte_comptable} placeholder={t('customers.accountDefault')} onChange={(e) => set('compte_comptable', e.target.value)} className={`${inputCls} num`} /></Field>
+        </fieldset>
         <Field label={t('customers.notes')} htmlFor="c-notes" className="sm:col-span-2"><textarea id="c-notes" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>
       </form>
 

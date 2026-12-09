@@ -351,7 +351,8 @@ class PFLigne(BaseModel):
     banque: Optional[str] = None
     date_echeance: Optional[date] = None
     fa_id: Optional[int] = None      # RETENUE: the invoice the withholding is on
-    taux: Optional[float] = None     # RETENUE rate (default: supplier's, else settings)
+    taux: Optional[float] = None     # RETENUE rate (default: supplier's, else the nature's)
+    nature: Optional[str] = None     # RETENUE nature (default: supplier's, else ACHATS)
     compte_id: Optional[int] = None  # treasury account paid from (default: caisse / banque)
 
 
@@ -370,10 +371,29 @@ class PaiementIn(BaseModel):
     notes: Optional[str] = None
 
 
-def retenue_fournisseur_taux(cfg, f):
+def nature_retenue(f) -> str:
+    from fiscal import NATURES_RETENUE
+    n = (f.get("nature_retenue") or "ACHATS").upper()
+    return n if n in NATURES_RETENUE else "ACHATS"
+
+
+def retenue_fournisseur_taux(cfg, f, nature=None):
+    """Rate withheld on a supplier: its own rate if set, else the rate of the nature of
+    the operation (achats 1 %, honoraires 10 %, loyers 10 %, non-résidents 15 % by default)."""
+    from fiscal import NATURES_RETENUE
     if f.get("taux_retenue") is not None:
         return D(f["taux_retenue"])
-    return D(cfg.get("retenue_fournisseur_taux", 1), "1")
+    _, key, default, _ = NATURES_RETENUE[nature or nature_retenue(f)]
+    return D(cfg.get(key, default), default) if key else Decimal(0)
+
+
+def retenue_seuil_applicable(cfg, nature, ttc) -> bool:
+    """Purchases of goods and services are withheld only from the threshold (1 000 DT TTC);
+    fees, rents and non-residents from the first dinar."""
+    from fiscal import NATURES_RETENUE
+    if not NATURES_RETENUE[nature][3]:
+        return True
+    return D(ttc) >= D(cfg.get("retenue_fournisseur_seuil", 1000), "1000")
 
 
 def _open_fas(cur, fournisseur_id):
@@ -414,7 +434,15 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
                             (fa["id"],))
                 if cur.fetchone():
                     raise HTTPException(409, f"Retenue déjà faite sur {fa['numero']}")
-                taux = D(l.taux) if l.taux is not None else retenue_fournisseur_taux(cfg, f)
+                nature = (getattr(l, "nature", None) or nature_retenue(f)).upper()
+                from fiscal import NATURES_RETENUE
+                if nature not in NATURES_RETENUE or nature == "AUCUNE":
+                    raise HTTPException(400, f"Ligne {i}: nature de retenue invalide")
+                if not retenue_seuil_applicable(cfg, nature, fa["montant_ttc"]):
+                    raise HTTPException(400, f"Ligne {i}: {fa['numero']} ({r3(D(fa['montant_ttc']))} TND TTC) est sous le seuil "
+                                             f"de {D(cfg.get('retenue_fournisseur_seuil', 1000), '1000')} TND : pas de retenue à la source")
+                taux = D(l.taux) if l.taux is not None else retenue_fournisseur_taux(cfg, f, nature)
+                rec["nature"] = nature
                 base = D(fa["montant_ttc"])
                 montant = r3(D(l.montant)) if l.montant is not None else r3(base * taux / 100)
                 rec.update(fa_id=fa["id"], taux=taux, base=base, statut="RETENU", montant=montant)
@@ -472,11 +500,11 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
             cert = (next_numero(cur, "paiement_fournisseur_lignes", "RS", day, column="numero_certificat")
                     if rec["methode"] == "RETENUE" else None)
             cur.execute("""INSERT INTO paiement_fournisseur_lignes (paiement_id, methode, montant, reference, banque,
-                               date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat, compte_id)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                               date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat, compte_id, nature_retenue)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                         (pid, rec["methode"], rec["montant"], rec["reference"], rec["banque"], rec["date_echeance"],
                          rec["statut"], day if rec["statut"] == "DEBITE" else None, rec["fa_id"], rec["taux"],
-                         rec["base"], cert, rec["compte_id"] if rec["methode"] != "RETENUE" else None))
+                         rec["base"], cert, rec["compte_id"] if rec["methode"] != "RETENUE" else None, rec.get("nature")))
         for fa_id, m in alloc.items():
             if m > EPS:
                 cur.execute("INSERT INTO paiement_fournisseur_affectations (paiement_id, fa_id, montant) VALUES (%s,%s,%s)",
@@ -654,6 +682,7 @@ def list_effets(statut: Optional[str] = "EMIS", db=Depends(get_db)):
 @router.get("/api/achats/retenues", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
 def list_retenues_fournisseurs(year: Optional[int] = None, month: Optional[int] = None, db=Depends(get_db)):
     sql = """SELECT l.id, l.numero_certificat, l.montant, l.taux, l.base, p.date_paiement, p.numero AS paiement_numero,
+                    COALESCE(l.nature_retenue, f.nature_retenue, 'ACHATS') AS nature,
                     fa.numero AS fa_numero, fa.numero_fournisseur, f.nom AS fournisseur_nom, f.matricule_fiscal
              FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
              LEFT JOIN factures_achat fa ON fa.id = l.fa_id LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
@@ -663,7 +692,16 @@ def list_retenues_fournisseurs(year: Optional[int] = None, month: Optional[int] 
         sql += " AND EXTRACT(YEAR FROM p.date_paiement)=%s AND EXTRACT(MONTH FROM p.date_paiement)=%s"
         params += [year, month]
     rows = _ser(q(db, sql + " ORDER BY p.date_paiement, l.id", params))
-    return {"retenues": rows, "total": round(sum(float(r["montant"]) for r in rows), 3)}
+    from fiscal import NATURES_RETENUE
+    par_nature = {}
+    for r in rows:
+        k = par_nature.setdefault(r["nature"], {"nature": r["nature"], "libelle": NATURES_RETENUE.get(r["nature"], (r["nature"],))[0],
+                                                "base": 0.0, "montant": 0.0, "nb": 0})
+        k["base"] = round(k["base"] + float(r["base"] or 0), 3)
+        k["montant"] = round(k["montant"] + float(r["montant"] or 0), 3)
+        k["nb"] += 1
+    return {"retenues": rows, "total": round(sum(float(r["montant"]) for r in rows), 3),
+            "par_nature": list(par_nature.values())}
 
 
 @router.get("/api/achats/retenues/{lid}/certificat")
@@ -695,6 +733,7 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
         ("Facture", f"{r.get('numero_fournisseur') or r.get('fa_numero')} du {str(r.get('date_facture') or '')[:10]}"),
         ("Date du paiement", str(r["date_paiement"])[:10]),
         ("Montant brut (base)", f"{float(r['base'] or 0):.3f} TND"),
+        ("Nature de l'opération", __import__("fiscal").NATURES_RETENUE.get(r.get("nature_retenue") or "ACHATS", ("—",))[0]),
         ("Taux de la retenue", f"{float(r['taux'] or 0):g} %"),
         ("Montant retenu", f"{float(r['montant']):.3f} TND"),
         ("Montant net payé", f"{float(r['base'] or 0) - float(r['montant']):.3f} TND"),
@@ -983,12 +1022,15 @@ def situation_fournisseur(db, fid):
 
 @router.get("/api/fournisseurs/{fid}/situation", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
 def get_situation_fournisseur(fid: int, db=Depends(get_db)):
-    f = q(db, "SELECT id, nom, delai_paiement_jours, soumis_retenue, taux_retenue FROM fournisseurs WHERE id=%s",
-          (fid,), fetch_one=True)
+    f = q(db, """SELECT id, nom, delai_paiement_jours, soumis_retenue, taux_retenue, nature_retenue
+                 FROM fournisseurs WHERE id=%s""", (fid,), fetch_one=True)
     if not f:
         raise HTTPException(404, "Fournisseur introuvable")
     f = serialize(f)
-    f["taux_retenue_effectif"] = float(retenue_fournisseur_taux(get_all_settings(db), f))
+    cfg = get_all_settings(db)
+    f["nature_retenue_effective"] = nature_retenue(f)
+    f["taux_retenue_effectif"] = float(retenue_fournisseur_taux(cfg, f))
+    f["seuil_retenue"] = float(D(cfg.get("retenue_fournisseur_seuil", 1000), "1000")) if f["nature_retenue_effective"] == "ACHATS" else 0.0
     return {"fournisseur": f, **situation_fournisseur(db, fid)}
 
 

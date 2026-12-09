@@ -11,7 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { api } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, type Fournisseur } from '../../lib/queries'
-import { empty, fromSupplier, toCreateBody, toUpdateBody, type F } from './supplierForm'
+import { NATURES_RETENUE, empty, fromSupplier, toCreateBody, toUpdateBody, type F } from './supplierForm'
 
 const FORM_ID = 'supplier-form'
 const PAY_MODES = ['Espèces', 'Chèque', 'Virement', 'Traite', 'Carte bancaire']
@@ -91,7 +91,13 @@ export function SuppliersPage() {
               <Field label={t('suppliers.payDelay')} htmlFor="s-delai"><SmartSelect id="s-delai" options={delays} value={f.delai} clearable onChange={(v) => set('delai', v === null ? null : Number(v))} /></Field>
               <Field label={t('suppliers.vat')} htmlFor="s-tva"><input id="s-tva" inputMode="decimal" value={f.tva} onChange={(e) => set('tva', e.target.value)} className={`${inputCls} num`} /></Field>
               <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.retenue} onChange={(e) => set('retenue', e.target.checked)} />{t('suppliers.withholding')}</label>
-              {f.retenue && <Field label={t('suppliers.withholdingRate')} htmlFor="s-tr"><input id="s-tr" inputMode="decimal" value={f.tauxRetenue} onChange={(e) => set('tauxRetenue', e.target.value)} className={`${inputCls} num`} /></Field>}
+              {f.retenue && <Field label={t('suppliers.withholdingNature')} htmlFor="s-nat">
+                <select id="s-nat" value={f.nature} onChange={(e) => set('nature', e.target.value)} className={inputCls}>
+                  <option value="">{t('suppliers.nature.ACHATS')}</option>
+                  {NATURES_RETENUE.filter((n) => n !== 'ACHATS').map((n) => <option key={n} value={n}>{t(`suppliers.nature.${n}`)}</option>)}
+                </select>
+              </Field>}
+              {f.retenue && <Field label={t('suppliers.withholdingRate')} htmlFor="s-tr"><input id="s-tr" inputMode="decimal" placeholder={t('suppliers.withholdingRateDefault')} value={f.tauxRetenue} onChange={(e) => set('tauxRetenue', e.target.value)} className={`${inputCls} num`} /></Field>}
               <Field label={t('suppliers.notes')} htmlFor="s-notes" className="sm:col-span-2"><textarea id="s-notes" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>
             </form>
             {err && <p role="alert" className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}

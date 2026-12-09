@@ -27,7 +27,20 @@ SUPPLIER_DB_FIELDS = {
     "ville", "matricule_fiscal", "statut", "notes",
     "mode_reglement", "parametres_custom",
     "delai_paiement_jours", "tva_defaut", "soumis_retenue", "taux_retenue",
+    "nature_retenue", "compte_comptable",
 }
+
+
+def _check_fiscal(payload: dict, pays=None):
+    from fiscal import NATURES_RETENUE, clean_matricule
+    if "matricule_fiscal" in payload:
+        payload["matricule_fiscal"] = clean_matricule(payload["matricule_fiscal"], pays, "fournisseur")
+    n = payload.get("nature_retenue")
+    if n is not None:
+        n = str(n).upper() or None
+        if n and n not in NATURES_RETENUE:
+            raise HTTPException(400, f"Nature de retenue invalide ({', '.join(NATURES_RETENUE)})")
+        payload["nature_retenue"] = n
 
 
 def _next_code(db) -> str:
@@ -93,6 +106,7 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
     if not data.code:
         data.code = _next_code(conn)
     payload = data.dict(exclude_none=True)
+    _check_fiscal(payload, data.pays)
     payload.pop("pays", None)
     payload = {k: v for k, v in payload.items() if k in SUPPLIER_DB_FIELDS}
     if "parametres_custom" in payload and isinstance(payload["parametres_custom"], dict):
@@ -113,9 +127,10 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
     _migrate(conn)
     fields, vals = [], []
     changes = data.dict(exclude_none=True)
-    for k in ("delai_paiement_jours", "tva_defaut", "taux_retenue"):   # may be cleared (null = default)
+    for k in ("delai_paiement_jours", "tva_defaut", "taux_retenue", "nature_retenue", "compte_comptable"):   # may be cleared (null = default)
         if k in data.__fields_set__:
             changes[k] = getattr(data, k)
+    _check_fiscal(changes, data.pays)
     for f, v in changes.items():
         if f not in SUPPLIER_DB_FIELDS:
             continue
