@@ -112,11 +112,11 @@ export function FactureDetailPage() {
                   <span className="min-w-0 font-medium">{l.designation}</span>
                   <span className="num shrink-0 font-semibold">{fmt(l.montant_ht)}</span>
                 </div>
-                <p className="num mt-1 text-sm text-muted">
+                <p className="mt-1 font-mono text-sm text-muted tabular-nums">
                   {l.quantite} × {fmt(l.prix_unitaire_ht)}
                   {Number(l.remise_pct) > 0 && <> · {t('invoices.discount')} : {l.remise_pct}</>}
                   {l.taux_tva != null && <> · {t('invoices.vatPct')} : {l.taux_tva}</>}
-                  {l.bl_numero && <> · {l.bl_numero}</>}
+                  {l.bl_numero && <> · <span className="whitespace-nowrap">{l.bl_numero}</span></>}
                 </p>
               </li>
             ))}

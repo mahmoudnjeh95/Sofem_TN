@@ -50,6 +50,19 @@ body {
 .drawer-in { animation: drawer-in .16s ease-out; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--c-accent); }
 
+/* Phones: every control in the page or a drawer is at least 44 px, a comfortable touch target
+   (pagination, filters, form fields, small icon buttons). In the base layer, so a utility can still
+   override it; desktops keep their density. Switches, checkboxes and radios keep their own size. */
+@layer base {
+  @media (max-width: 639px) {
+    :is(main, [role="dialog"]) :is(button:not([role="switch"]), select, textarea,
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="color"], [aria-hidden="true"])) {
+      min-height: 2.75rem;
+    }
+    :is(main, [role="dialog"]) button:not([role="switch"]) { min-width: 2.75rem; }
+  }
+}
+
 /* ── Motion system ─────────────────────────────────────────────────────────────
    Short, purposeful animations. All of them stop under prefers-reduced-motion (above). */
 @keyframes gear-spin { to { transform: rotate(360deg) } }
