@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePhone } from '../../../lib/useMediaQuery'
 import { capFirst } from '../../../lib/format'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../../auth/authContext'
@@ -36,7 +37,10 @@ export function CalendarPage({ now }: { now?: Date }) {
   const todayIso = isoDate(today)
 
   const [cursor, setCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }))
-  const [view, setView] = useState<View>('month')
+  // Phones open on the agenda: a 7-column month grid does not fit a phone screen. The user's own choice wins.
+  const phone = usePhone()
+  const [chosenView, setView] = useState<View | null>(null)
+  const view: View = chosenView ?? (phone ? 'agenda' : 'month')
   const [enabled, setEnabled] = useState<Record<CalType, boolean>>(DEFAULT_ON)
   const [selected, setSelected] = useState<CalEvent | null>(null)
 
@@ -63,11 +67,11 @@ export function CalendarPage({ now }: { now?: Date }) {
       <PageHeader title={t('cal.title')} subtitle={t('cal.subtitle')} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" aria-label={t('cal.prev')} onClick={() => move(-1)} className="rounded-md border border-line p-2 hover:bg-surface-3"><ChevronLeft size={18} aria-hidden /></button>
-          <h2 className="min-w-44 text-center text-xl font-semibold">{capFirst(monthTitle(cursor.year, cursor.month, locale))}</h2>
+          <h2 className="min-w-36 text-center text-xl font-semibold sm:min-w-44">{capFirst(monthTitle(cursor.year, cursor.month, locale))}</h2>
           <button type="button" aria-label={t('cal.next')} onClick={() => move(1)} className="rounded-md border border-line p-2 hover:bg-surface-3"><ChevronRight size={18} aria-hidden /></button>
-          <button type="button" onClick={() => setCursor({ year: today.getFullYear(), month: today.getMonth() })} className="ms-2 rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('cal.today')}</button>
+          <button type="button" onClick={() => setCursor({ year: today.getFullYear(), month: today.getMonth() })} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent sm:ms-2">{t('cal.today')}</button>
         </div>
         <div className="flex gap-1 rounded-md border border-line p-0.5">
           {(['month', 'agenda'] as View[]).map((v) => (
