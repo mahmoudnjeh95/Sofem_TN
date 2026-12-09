@@ -4,6 +4,7 @@ import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
 import { axisTick, dayOf, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
+import { moneyAxis } from '../../../lib/chartScale'
 
 type Stock = { nom: string; code: string; unite: string; stock_actuel: number; stock_minimum: number; pct: number; prix_unitaire: number; valeur_stock: number }
 type Mv = { type: string; quantite: number; stock_avant: number; stock_apres: number; motif?: string | null; created_at: string; materiau_nom: string; unite?: string; of_numero?: string | null }
@@ -23,7 +24,7 @@ type Achats = {
 }
 
 export function AchatsTab() {
-  const { t } = useT()
+  const { t, i18n } = useT()
   const f = useFmt()
   const q = useAna<Achats>('/achats')
   const stockCols: Col<Stock>[] = [
@@ -70,7 +71,7 @@ export function AchatsTab() {
                   <BarChart data={d.depenses_mensuelles.map((r) => ({ ...r, montant: num(r.montant) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={false} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.depenses_mensuelles.map((r) => num(r.montant)), i18n.language)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="montant" name={t('ana.spend')} fill="var(--color-info)" radius={[4, 4, 0, 0]} />
@@ -81,7 +82,7 @@ export function AchatsTab() {
                 <ChartBox label={t('ana.ach.topSuppliers')} empty={d.top_fournisseurs.length === 0}>
                   <BarChart data={d.top_fournisseurs.map((r) => ({ ...r, montant_total: num(r.montant_total) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_fournisseurs.map((r) => num(r.montant_total)), i18n.language)} width={undefined} />
                     <YAxis type="category" dataKey="fournisseur" width={120} tick={axisTick} tickLine={false} axisLine={false} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />

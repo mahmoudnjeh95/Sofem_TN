@@ -2423,8 +2423,6 @@
   "ana.year": "Année",
   "ana.month": "Mois",
   "ana.pts": "pts",
-  "ana.perWeek": "/ semaine",
-  "ana.perYear": "/ an",
   "ana.product": "Produit",
   "ana.client": "Client",
   "ana.code": "Code",
@@ -3665,5 +3663,6 @@
   "home.tax.PASSEE": "Passée",
   "logout.title": "Se déconnecter ?",
   "logout.ask": "Vous allez quitter votre session. Les saisies non enregistrées seront perdues.",
-  "logout.confirm": "Se déconnecter"
+  "logout.confirm": "Se déconnecter",
+  "ana.biz.projectionSub": "Moyenne des 3 derniers mois complets · soit {{w}} par semaine, {{y}} par an"
 }

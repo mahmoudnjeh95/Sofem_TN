@@ -26,7 +26,7 @@ export function Kpi({ id, label, value, sub, tone }: { id: string; label: string
     <div className="min-w-0 bg-surface p-4">
       <dt className="text-sm text-muted">{label}</dt>
       <dd data-testid={`kpi-${id}`} className={`num mt-1 text-lg leading-tight font-semibold break-words sm:text-xl ${color}`}>{text != null ? <Amount text={text} /> : value}</dd>
-      {sub && <p className="num mt-0.5 text-sm text-muted">{sub}</p>}
+      {sub && <p className="mt-0.5 text-sm text-muted tabular-nums">{sub}</p>}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { ChartBox, Delta, Kpi, KpiGrid, Load, Section } from './ui'
 import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
+import { moneyAxis } from '../../../lib/chartScale'
 
 type Month = { mois: string; mois_label: string; montant: number; nb_ofs?: number }
 type Top = { nom: string; nb_ofs: number; qte_totale: number; ca_total: number; marge_moy_pct: number }
@@ -21,7 +22,7 @@ type Mom = Partial<{
 }>
 
 export function BusinessTab() {
-  const { t } = useT()
+  const { t, i18n } = useT()
   const invoicesSub = (n = 0, a = 0) => a > 0 ? t('ana.biz.invoicesCredits', { n, a }) : t('ana.biz.invoices', { n })
   const f = useFmt()
   const biz = useAna<Biz>('/business')
@@ -57,7 +58,7 @@ export function BusinessTab() {
               <Kpi id="spendYtd" label={t('ana.biz.spendYtd')} value={f.m(d.depenses_ytd)} />
               <Kpi id="revenueMonth" label={t('ana.biz.revenueMonth')} value={f.m(d.revenue_mois)} sub={invoicesSub(d.nb_factures_mois, d.nb_avoirs_mois)} />
               <Kpi id="pipeline" label={t('ana.biz.pipeline')} value={f.m(d.pipeline_value)} sub={t('ana.biz.pipelineSub', { n: d.pipeline_count, m: f.m(d.pipeline_marge) })} />
-              <Kpi id="projection" label={t('ana.biz.projection')} value={f.m(d.projection_mensuelle)} sub={`${f.m(d.projection_hebdo)} ${t('ana.perWeek')} · ${f.m(d.projection_annuelle)} ${t('ana.perYear')}`} />
+              <Kpi id="projection" label={t('ana.biz.projection')} value={f.m(d.projection_mensuelle)} sub={t('ana.biz.projectionSub', { w: f.m(d.projection_hebdo), y: f.m(d.projection_annuelle) })} />
             </KpiGrid>
             <Section title={t('ana.mom.title')}>
               <ul className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-4">
@@ -69,7 +70,7 @@ export function BusinessTab() {
                 <BarChart data={series}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis tick={axisTick} tickLine={false} axisLine={false} />
+                  <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(series.flatMap((r) => [r.revenue, r.spend]), i18n.language)} />
                   <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="revenue" name={t('ana.revenue')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
@@ -82,7 +83,7 @@ export function BusinessTab() {
                 <ChartBox label={t('ana.biz.top')} empty={d.top_produits.length === 0}>
                   <BarChart data={d.top_produits.map((p) => ({ ...p, ca: num(p.ca_total) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_produits.map((p) => num(p.ca_total)), i18n.language)} width={undefined} />
                     <YAxis type="category" dataKey="nom" width={140} tick={axisTick} tickLine={false} axisLine={false} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />

@@ -19,6 +19,7 @@ test('opens on the overview with money KPIs, month-over-month deltas and top pro
   // Revenue counts issued invoices; margin and cost are estimates from completed work orders.
   expect(screen.getByText('42 factures · 3 avoirs déduits')).toBeInTheDocument()
   expect(screen.getByText('7 factures émises')).toBeInTheDocument()
+  expect(screen.getByTestId('kpi-projection').nextElementSibling).toHaveTextContent(/^Moyenne des 3 derniers mois complets · soit .+ par semaine, .+ par an$/)
   expect(screen.getByText('30 OF terminés')).toBeInTheDocument()
   expect(screen.getByText('Marge brute estimée (OF terminés)')).toBeInTheDocument()
   expect(await screen.findByText(/\+12,5/)).toBeInTheDocument()
