@@ -5,6 +5,7 @@ Fix: 7 independent serial queries collapsed into 2 queries (one aggregated OF st
 import logging
 from fastapi import APIRouter, Depends
 from database import get_db, q, serialize
+from utils.chiffre_affaires import CA_MOUVEMENTS
 from auth import require_any_role, require_roles_decorator
 from access_policy import own_operator_path
 
@@ -115,14 +116,14 @@ def dashboard_operator(operateur_id: int, db=Depends(get_db)):
 
 @router.get("/finance", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
 def dashboard_finance(db=Depends(get_db)):
-    """Money at a glance for the home page: invoiced this month (HT) vs last month,
+    """Money at a glance for the home page: revenue this month (HT, net of credit notes) vs last month,
     cash collected this month, and the treasury balance (all accounts)."""
-    row = q(db, """
+    row = q(db, f"""
         SELECT
-          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('month', date_facture) = date_trunc('month', CURRENT_DATE)), 0) AS ca_mois,
-          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('month', date_facture) = date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'), 0) AS ca_mois_prec,
-          COALESCE(SUM(montant_ht) FILTER (WHERE date_trunc('year', date_facture) = date_trunc('year', CURRENT_DATE)), 0) AS ca_annee
-        FROM factures WHERE statut NOT IN ('BROUILLON', 'ANNULEE')
+          COALESCE(SUM(ht) FILTER (WHERE date_trunc('month', d) = date_trunc('month', CURRENT_DATE)), 0) AS ca_mois,
+          COALESCE(SUM(ht) FILTER (WHERE date_trunc('month', d) = date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'), 0) AS ca_mois_prec,
+          COALESCE(SUM(ht) FILTER (WHERE date_trunc('year', d) = date_trunc('year', CURRENT_DATE)), 0) AS ca_annee
+        FROM {CA_MOUVEMENTS} m
     """, fetch_one=True) or {}
     enc = q(db, """
         SELECT COALESCE(SUM(montant), 0) AS s FROM encaissements
