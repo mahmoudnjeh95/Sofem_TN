@@ -13,7 +13,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
-from routes.settings import get_all_settings
+from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_fiche_data_from_snapshot
 
 logger = logging.getLogger("sofem-fiche")
@@ -122,7 +122,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     S_VILLE  = cfg.get("societe_ville",     "Sfax")
     S_TEL    = cfg.get("societe_telephone", "+216 74 469 181")
     S_EMAIL  = cfg.get("societe_email",     "contact@sofem-tn.com")
-    S_MF     = cfg.get("societe_mf",        "000000000/A/M/000")
+    S_MF     = company_ids(cfg)
     S_WEB    = cfg.get("societe_website",   "sofem-tn.com")
     TVA_RATE = float(cfg.get("tva_rate",    19)) / 100
     PDF_REV  = cfg.get("pdf_rev",           "00")

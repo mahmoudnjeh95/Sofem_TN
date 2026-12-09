@@ -145,8 +145,9 @@ test('MFA-required reveals the code field and retries with the code', async () =
   const code = await screen.findByLabelText('Code d’authentification')
   await u.type(code, '123456')
   await u.click(screen.getByRole('button', { name: 'Se connecter' }))
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ username: 'boss', password: 'Forge@3026', mfa_code: '123456' })
+  const logins = () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('/api/auth/login'))
+  await waitFor(() => expect(logins()).toHaveLength(2))
+  expect(JSON.parse(logins()[1][1].body)).toMatchObject({ username: 'boss', password: 'Forge@3026', mfa_code: '123456' })
 })
 test('rate limiting shows the wait time', async () => {
   const u = userEvent.setup()

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getSession, login, logout, onUnauthorized, setupPassword, type Session } from '../lib/api'
 import { AuthCtx, type Ctx } from './authContext'
+import { loadIdleMinutes, watchIdle } from './idleLogout'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => getSession())
@@ -19,6 +20,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout()
     setSession(null)
   }, [])
+  // Sign out after the inactivity delay set in Paramètres (session_timeout_min)
+  const signedIn = session !== null
+  useEffect(() => {
+    if (!signedIn) return
+    let stop = () => {}
+    let live = true
+    void loadIdleMinutes().then((m) => { if (live) stop = watchIdle(m, signOut) })
+    return () => { live = false; stop() }
+  }, [signedIn, signOut])
   const value = useMemo(() => ({ session, signIn, completePasswordSetup, signOut }), [session, signIn, completePasswordSetup, signOut])
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
 }

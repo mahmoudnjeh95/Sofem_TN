@@ -45,6 +45,13 @@ def get_all_settings(db) -> dict:
     return result
 
 
+def company_ids(cfg: dict) -> str:
+    """Tax number (MF) for PDF footers, followed by the trade register number (RC) when set."""
+    mf = str(cfg.get("societe_mf") or "000000000/A/M/000").strip()
+    rc = str(cfg.get("societe_rc") or "").strip()
+    return f"{mf} · RC: {rc}" if rc else mf
+
+
 def _seed_defaults(db):
     """Ensure new settings exist (idempotent)."""
     defaults = [

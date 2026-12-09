@@ -13,7 +13,13 @@ export type FieldDef = {
 export type SectionDef = { id: string; fields: FieldDef[] }
 
 /** Managed by other pages (period closing), never edited here. */
-export const HIDDEN_KEYS = ['periode_cloturee_au', 'da_approval_threshold']
+export const HIDDEN_KEYS = ['periode_cloturee_au', 'da_approval_threshold',
+  // Not used by the app yet: shown again once a feature reads them.
+  // Numbering is fixed (PREFIX-YYYY-NNN, continuous, legally required); there is no planning engine;
+  // PIN login is retired (passwords); PDF headers carry the company block from "Société".
+  'of_numero_format', 'da_numero_format', 'bc_numero_format', 'fa_numero_format', 'bl_numero_format',
+  'usine_heure_debut', 'usine_heure_fin', 'usine_nb_shifts', 'usine_duree_pause_min', 'capacite_journaliere_h', 'usine_jours_travail',
+  'pin_min_length', 'pdf_entete_custom']
 
 export const SECTIONS: SectionDef[] = [
   { id: 'societe', fields: [
@@ -49,21 +55,6 @@ export const SECTIONS: SectionDef[] = [
     { cle: 'taux_cnss_salarie', kind: 'number', def: 9.18, step: '0.01' },
     { cle: 'taux_cnss_patronal', kind: 'number', def: 16.57, step: '0.01' },
   ] },
-  { id: 'numerotation', fields: [
-    { cle: 'of_numero_format', kind: 'text', def: 'OF-{YYYY}-{NNN}' },
-    { cle: 'da_numero_format', kind: 'text', def: 'DA-{YYYY}-{NNN}' },
-    { cle: 'bc_numero_format', kind: 'text', def: 'BC-{YYYY}-{NNN}' },
-    { cle: 'fa_numero_format', kind: 'text', def: 'FA-{YYYY}-{NNN}' },
-    { cle: 'bl_numero_format', kind: 'text', def: 'BL-{YYYY}-{NNN}' },
-  ] },
-  { id: 'planification', fields: [
-    { cle: 'usine_heure_debut', kind: 'time', def: '08:00' },
-    { cle: 'usine_heure_fin', kind: 'time', def: '17:00' },
-    { cle: 'usine_nb_shifts', kind: 'number', def: 1, step: '1' },
-    { cle: 'usine_duree_pause_min', kind: 'number', def: 60, step: '1' },
-    { cle: 'capacite_journaliere_h', kind: 'number', def: 8, step: '0.5' },
-    { cle: 'usine_jours_travail', kind: 'text', def: '1,2,3,4,5', description: true },
-  ] },
   { id: 'workflow', fields: [
     { cle: 'bl_auto_creation', kind: 'boolean', def: true },
     { cle: 'stock_deduction_auto', kind: 'boolean', def: true },
@@ -83,12 +74,10 @@ export const SECTIONS: SectionDef[] = [
     { cle: 'da_approve_role', kind: 'select', options: ['MANAGER', 'ADMIN'] },
     { cle: 'of_delete_role', kind: 'select', options: ['MANAGER', 'ADMIN'] },
     { cle: 'session_timeout_min', kind: 'number', step: '1' },
-    { cle: 'pin_min_length', kind: 'number', step: '1' },
   ] },
   { id: 'pdf', fields: [
     { cle: 'pdf_rev', kind: 'text', def: '00' },
     { cle: 'pdf_pied_custom', kind: 'text' },
-    { cle: 'pdf_entete_custom', kind: 'textarea' },
   ] },
   { id: 'sauvegarde', fields: [
     { cle: 'backup_local_path', kind: 'text', def: 'C:\\SOFEM_BACKUPS' },

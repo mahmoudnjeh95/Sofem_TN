@@ -136,7 +136,16 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
             if not da_id:
                 continue
             da_num = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
-            das.append({"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty})
+            entry = {"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty}
+            try:   # setting da_auto_approve_seuil: small requests are ordered at once
+                from routes.achats.da import auto_approve_small_da
+                with transaction(db):
+                    auto = auto_approve_small_da(db, da_id)
+                if auto:
+                    entry.update(auto_approved=True, bc_numero=auto.get("bc_numero"))
+            except Exception as e:
+                logger.warning(f"DA {da_num}: automatic approval failed: {e}")
+            das.append(entry)
         except (ValueError, TypeError):
             pass  # Skip if quantites invalid
     return das
@@ -755,84 +764,14 @@ def update_of(of_id: int, data: OFUpdate,
             except Exception as e:
                 logger.warning(f"Failed to auto-create quality control for OF {of_id}: {e}")
 
+            # Actual costs (BOM + completed operations), the same calculation as the operations path
             try:
-                user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
-            
-                # Calculate actual material and labor costs from of_completed_* tables
-                material_costs = q(db, """
-                    SELECT COALESCE(SUM(quantite_consommee * prix_unitaire), 0) as total
-                    FROM of_completed_materials WHERE of_id=%s
-                """, (of_id,), fetch_one=True)
-                actual_material_cost = material_costs.get("total", 0) if material_costs else 0
-            
-                labor_costs = q(db, """
-                    SELECT COALESCE(SUM(cout_reel), 0) as total
-                    FROM of_completed_operations WHERE of_id=%s
-                """, (of_id,), fetch_one=True)
-                actual_labor_cost = labor_costs.get("total", 0) if labor_costs else 0
-            
-                # Get current snapshot to calculate new margin
-                snapshot = q(db, """
-                    SELECT montant_vente_ht, cost_sous_traitance
-                    FROM of_invoice_snapshot WHERE of_id=%s
-                """, (of_id,), fetch_one=True)
-            
-                if snapshot:
-                    montant_vente_ht = snapshot.get("montant_vente_ht", 0)
-                    sous_traitance = snapshot.get("cost_sous_traitance", 0)
-                    total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
-                    actual_margin = montant_vente_ht - total_actual_cost
-                    actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
-                
-                    # UPDATE snapshot with actual costs at completion
-                    exe(db, """
-                        UPDATE of_invoice_snapshot
-                        SET cost_materiel_reel = %s,
-                            cost_main_oeuvre_reel = %s,
-                            cost_total_reel = %s,
-                            marge_brute_reel = %s,
-                            marge_pourcentage_reel = %s,
-                            snapshot_at_completion = NOW(),
-                            updated_by = %s
-                        WHERE of_id = %s
-                    """, (actual_material_cost, actual_labor_cost, total_actual_cost,
-                          actual_margin, actual_margin_pct, user_id, of_id))
-                
-                    logger.info(f"OF {of_id}: Snapshot updated with actual costs - Material: {actual_material_cost}, Labor: {actual_labor_cost}")
-            
-                # Get snapshot data for notification
-                snapshot = q(db, """SELECT * FROM of_invoice_snapshot WHERE of_id=%s""", (of_id,), fetch_one=True)
-                materials_count = q(db, "SELECT COUNT(*) as count FROM of_completed_materials WHERE of_id=%s", 
-                                  (of_id,), fetch_one=True).get("count", 0) if q else 0
-                operations_count = q(db, "SELECT COUNT(*) as count FROM of_completed_operations WHERE of_id=%s",
-                                   (of_id,), fetch_one=True).get("count", 0) if q else 0
-            
-                # Return detailed notification response
-                return {
-                    "success": True,
-                    "message": f"OF completed with updated immutable snapshot",
-                    "notification": {
-                        "type": "snapshot",
-                        "level": "success",
-                        "icon": "📸",
-                        "title": f"✅ Snapshot mis à jour",
-                        "summary": f"{materials_count} materials + {operations_count} operations with actual costs",
-                        "data": {
-                            "materials_captured": materials_count,
-                            "operations_captured": operations_count,
-                            "actual_material_cost": float(actual_material_cost),
-                            "actual_labor_cost": float(actual_labor_cost),
-                            "msg": "All data frozen at completion with actual costs"
-                        }
-                    },
-                    "bl_message": bl_message,
-                    "timestamp": datetime.now().isoformat()
-                }
+                from routes.of.operations import recompute_actual_costs
+                with transaction(db):
+                    recompute_actual_costs(db, of_id)
             except Exception as e:
-                logger.error(f"Snapshot update failed for OF {of_id}: {e}")
-                # Don't fail the whole operation if snapshot update fails, just continue
-                pass
-        
+                logger.error(f"Actual cost update failed for OF {of_id}: {e}")
+
             # Log completion
             log_activity(
                 db,
@@ -1169,6 +1108,12 @@ def cancel_of(of_id: int, data: CancelRequest,
         raise HTTPException(403, "Accès refusé pour cet OF")
     if of["statut"] == "CANCELLED":
         raise HTTPException(400, "OF déjà annulé")
+    # Setting of_delete_role: ADMIN = admins only; MANAGER = managers and admins
+    need = str(get_all_settings(db).get("of_delete_role") or "").strip().upper()
+    allowed = {"ADMIN": {"ADMIN"}, "MANAGER": {"ADMIN", "MANAGER"}}.get(need)
+    if allowed and _user_role(user) not in allowed:
+        raise HTTPException(403, f"Annulation d'un OF réservée au rôle {need}"
+                                 f"{' ou ADMIN' if need == 'MANAGER' else ''} (Paramètres > Accès)")
     if of["statut"] == "COMPLETED":
         raise HTTPException(400,
             "Un OF terminé ne peut pas être annulé. "
