@@ -25,6 +25,15 @@ FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 METHODES = {"VIREMENT", "CHEQUE", "ESPECES", "TRAITE"}
 EPS = 0.001
 
+# Cheques / bills (traites) already allocated to the invoice and not yet cashed: they
+# cover the balance, so they cannot be allocated a second time. `f` is the invoice alias.
+PENDING_SQL = """(SELECT COALESCE(SUM(a.montant_affecte),0)
+                  FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
+                  WHERE a.facture_id = f.id AND e.statut = 'EN_ATTENTE' AND e.rapproche IS NOT TRUE)"""
+PENDING_NUMEROS_SQL = """(SELECT string_agg(DISTINCT e.numero || COALESCE(' (' || e.methode || ')', ''), ', ')
+                          FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
+                          WHERE a.facture_id = f.id AND e.statut = 'EN_ATTENTE' AND e.rapproche IS NOT TRUE)"""
+
 
 def _list(rows):
     rows = serialize(rows)
@@ -180,15 +189,18 @@ def _check_affectations(db, affectations, client_id):
                                      f"à une facture {'annulée' if f['statut'] == 'ANNULEE' else 'brouillon'}")
         if client_id and f.get("client_id") and int(f["client_id"]) != int(client_id):
             raise HTTPException(400, f"Facture {f['numero']} : elle appartient à un autre client")
-        pending = q(db, """SELECT COALESCE(SUM(a.montant_affecte),0) AS s
-                           FROM encaissement_affectations a JOIN encaissements e ON e.id = a.encaissement_id
-                           WHERE a.facture_id=%s AND e.statut='EN_ATTENTE' AND e.rapproche IS NOT TRUE""",
-                    (fid,), fetch_one=True) or {}
-        reste = round(float(f.get("montant_ttc") or 0) - float(f.get("montant_paye") or 0)
-                      - float(pending.get("s") or 0), 3)
+        pending = q(db, f"""SELECT {PENDING_SQL} AS s, {PENDING_NUMEROS_SQL} AS numeros
+                            FROM factures f WHERE f.id=%s""", (fid,), fetch_one=True) or {}
+        en_attente = round(float(pending.get("s") or 0), 3)
+        reste = round(float(f.get("montant_ttc") or 0) - float(f.get("montant_paye") or 0) - en_attente, 3)
         if m - reste > EPS:
-            raise HTTPException(400, f"Facture {f['numero']} : affectation {m:.3f} supérieure au reste dû "
-                                     f"({max(reste, 0):.3f} TND)")
+            msg = (f"Facture {f['numero']} : affectation {m:.3f} supérieure au reste dû "
+                   f"({max(reste, 0):.3f} TND)")
+            if en_attente > EPS:
+                msg += (f". {en_attente:.3f} TND sont déjà couverts par un paiement en attente d'encaissement "
+                        f"({pending.get('numeros')}) : confirmez-le ou annulez-le dans Encaissements avant "
+                        f"d'enregistrer un autre paiement")
+            raise HTTPException(400, msg)
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -230,7 +242,8 @@ def open_invoices(client_id: int, db=Depends(get_db)):
     return _list(q(db, """
         SELECT f.id, f.numero, f.date_facture, f.date_echeance,
                f.montant_ttc, f.montant_paye,
-               (f.montant_ttc - f.montant_paye) AS reste
+               (f.montant_ttc - f.montant_paye) AS reste,
+               """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros
         FROM factures f
         WHERE f.client_id = %s AND f.statut <> 'ANNULEE'
           AND (f.montant_ttc - f.montant_paye) > 0.001

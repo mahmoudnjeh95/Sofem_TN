@@ -542,6 +542,16 @@ def run():
         check("E19 the cheque appears in the treasury cheque portfolio", db_one("select count(*) from cheques where encaissement_id=%s", (chq,)) == 1)
         r = pay(cl_c, 1, [(fof, 1)])
         check("E20 while the cheque is pending, its amount is reserved (no double allocation)", r.status_code == 400, r.status_code)
+        chq_num = db_one("select numero from encaissements where id=%s", (chq,))
+        check("E20b the refusal names the pending cheque and says what to do",
+              chq_num in r.text and "en attente" in r.text and "Encaissements" in r.text, r.text[:300])
+        fd = js(get(f"/api/factures/{fof}"))
+        check("E20c the invoice shows the amount awaiting collection", f3(fd.get("en_attente")) == rest_of
+              and chq_num in (fd.get("en_attente_numeros") or ""), (fd.get("en_attente"), fd.get("en_attente_numeros")))
+        oi = [x for x in (js(get(f"/api/encaissements/open-invoices?client_id={cl_c}")) or []) if x.get("id") == fof]
+        cc_ = [x for x in (js(get(f"/api/creances/client/{cl_c}")).get("factures") or []) if x.get("id") == fof]
+        check("E20d payment forms get the pending amount too", oi and f3(oi[0].get("en_attente")) == rest_of
+              and cc_ and f3(cc_[0].get("en_attente")) == rest_of, (oi, cc_))
         put(f"/api/encaissements/{chq}/statut", {"statut": "ENCAISSE"})
         check("E21 cheque cashed → invoice PAYEE", st(fof) == "PAYEE" and paye(fof) == Tof, f"{st(fof)} {paye(fof)} {Tof}")
         put(f"/api/encaissements/{chq}/statut", {"statut": "REFUSE"})
