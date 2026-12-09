@@ -1032,6 +1032,12 @@ def run():
         r = put(f"/api/of/{of_b}", {"statut": "COMPLETED"})
         check("S10 completion: stock not taken a second time, still one delivery note",
               r.status_code == 200 and stock(m_raw) == s0 - 2 and n_bl(of_b) == 1, f"{r.status_code} {stock(m_raw)} {n_bl(of_b)}")
+        snap_b = db_one("select count(*) from of_invoice_snapshot where of_id=%s", (of_b,))
+        check("S10b completion by status records the actual costs (BOM 2 steel)",
+              snap_b == 0 or (db_one("select snapshot_at_completion is not null from of_invoice_snapshot where of_id=%s", (of_b,))
+                              and f3(db_one("select cost_materiel_reel from of_invoice_snapshot where of_id=%s", (of_b,))) > 0),
+              (snap_b, db_one("select cost_materiel_reel from of_invoice_snapshot where of_id=%s", (of_b,))))
+        check("S10c every work order has its cost snapshot", snap_b == 1, snap_b)
         s0 = stock(m_raw)
         of_c = new_of()
         put(f"/api/of/{of_c}", {"statut": "APPROVED"})

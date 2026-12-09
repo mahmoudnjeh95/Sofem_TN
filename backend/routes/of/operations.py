@@ -191,48 +191,11 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
     return {"message": f"Opération → {data.statut or 'mis à jour'}"}
 
 
-def _sync_of_after_op_change(db, of_id: int):
-    """Re-evaluate OF status and update snapshot/costs after any operation change."""
-    ops_all = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
-    statuts = [o["statut"] for o in (ops_all or [])]
-    if not statuts:
-        return
+def recompute_actual_costs(db, of_id: int):
+    """Actual costs of the OF from its BOM and COMPLETED operations, written to of_invoice_snapshot.
 
-    settings = {}
-    try:
-        settings = get_all_settings(db)
-    except Exception as e:
-        logger.warning(f"Failed to get settings: {e}")
-
-    of_row = q(db, "SELECT id, numero, statut, quantite FROM ordres_fabrication WHERE id=%s",
-               (of_id,), fetch_one=True) or {"id": of_id, "statut": None}
-    all_done = all(s == "COMPLETED" for s in statuts)
-    target = None
-    if all_done:
-        # With "contrôle qualité avant de terminer", the OF waits IN_PROGRESS for a CONFORME control
-        target = "IN_PROGRESS" if rules.quality_block(db, of_row, settings) else "COMPLETED"
-    elif any(s in ("IN_PROGRESS", "COMPLETED") for s in statuts):
-        target = "IN_PROGRESS"
-    if target:
-        exe(db, "UPDATE ordres_fabrication SET statut=%s WHERE id=%s", (target, of_id))
-        if of_row.get("statut") not in ("IN_PROGRESS", "COMPLETED"):
-            # production has started: materials leave the stock (setting stock_deduction_auto)
-            rules.deduct_stock_at_start(db, of_row, None, settings)
-    else:
-        # All PENDING — revert OF to approved/draft if it was completed
-        exe(db, """
-            UPDATE ordres_fabrication
-            SET statut = CASE WHEN statut='COMPLETED' THEN 'APPROVED' ELSE statut END
-            WHERE id=%s
-        """, (of_id,))
-
-    # Always re-capture snapshot so fiche/intern PDFs reflect latest operation state
-    try:
-        capture_of_snapshot(db, of_id, user_id=None)
-    except Exception as e:
-        logger.warning(f"capture_of_snapshot failed for OF {of_id}: {e}")
-
-    # Recompute actual costs from COMPLETED operations only
+    Used after every operation change and when the OF is completed by its status.
+    """
     try:
         bom_cost = q(db, """
             SELECT COALESCE(SUM(ob.quantite_requise * m.prix_unitaire), 0) AS total
@@ -308,6 +271,50 @@ def _sync_of_after_op_change(db, of_id: int):
     except Exception as e:
         logger.warning(f"Failed to update invoice snapshot for OF {of_id}: {e}")
         import traceback; traceback.print_exc()
+
+
+def _sync_of_after_op_change(db, of_id: int):
+    """Re-evaluate OF status and update snapshot/costs after any operation change."""
+    ops_all = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
+    statuts = [o["statut"] for o in (ops_all or [])]
+    if not statuts:
+        return
+
+    settings = {}
+    try:
+        settings = get_all_settings(db)
+    except Exception as e:
+        logger.warning(f"Failed to get settings: {e}")
+
+    of_row = q(db, "SELECT id, numero, statut, quantite FROM ordres_fabrication WHERE id=%s",
+               (of_id,), fetch_one=True) or {"id": of_id, "statut": None}
+    all_done = all(s == "COMPLETED" for s in statuts)
+    target = None
+    if all_done:
+        # With "contrôle qualité avant de terminer", the OF waits IN_PROGRESS for a CONFORME control
+        target = "IN_PROGRESS" if rules.quality_block(db, of_row, settings) else "COMPLETED"
+    elif any(s in ("IN_PROGRESS", "COMPLETED") for s in statuts):
+        target = "IN_PROGRESS"
+    if target:
+        exe(db, "UPDATE ordres_fabrication SET statut=%s WHERE id=%s", (target, of_id))
+        if of_row.get("statut") not in ("IN_PROGRESS", "COMPLETED"):
+            # production has started: materials leave the stock (setting stock_deduction_auto)
+            rules.deduct_stock_at_start(db, of_row, None, settings)
+    else:
+        # All PENDING — revert OF to approved/draft if it was completed
+        exe(db, """
+            UPDATE ordres_fabrication
+            SET statut = CASE WHEN statut='COMPLETED' THEN 'APPROVED' ELSE statut END
+            WHERE id=%s
+        """, (of_id,))
+
+    # Always re-capture snapshot so fiche/intern PDFs reflect latest operation state
+    try:
+        capture_of_snapshot(db, of_id, user_id=None)
+    except Exception as e:
+        logger.warning(f"capture_of_snapshot failed for OF {of_id}: {e}")
+
+    recompute_actual_costs(db, of_id)
 
     # Quality control created when the OF is completed (setting cq_auto_creation)
     if target == "COMPLETED":
