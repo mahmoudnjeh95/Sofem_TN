@@ -146,6 +146,7 @@ const BADGE_ENDPOINTS: Record<string, ApiKey> = {
   '/api/of/late-count': 'lateWorkOrders',
   '/api/qualite/nc/open-count': 'openNonConformities',
   '/api/inventory/low-stock-count': 'lowStock',
+  '/api/produits/a-completer/count': 'productsToComplete',
 }
 afterEach(() => vi.unstubAllGlobals())
 test.each(ROLES)('menu badges of %s only ask what the role may read', async (role) => {
@@ -155,6 +156,7 @@ test.each(ROLES)('menu badges of %s only ask what the role may read', async (rol
     'GET /api/of/late-count': { count: 3 },
     'GET /api/qualite/nc/open-count': { count: 4 },
     'GET /api/inventory/low-stock-count': { count: 5 },
+    'GET /api/produits/a-completer/count': { count: 6 },
   })
   const client = createQueryClient({ retry: false })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>

@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { PageHeader } from '../../components/PageHeader'
@@ -28,7 +29,8 @@ export function CommandesListPage() {
 
   return (
     <div>
-      <PageHeader title={t('nav.i.orders')} />
+      <PageHeader title={t('nav.i.orders')}
+        actions={<Link to="/sales/orders/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('orders.new')}</Link>} />
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : (

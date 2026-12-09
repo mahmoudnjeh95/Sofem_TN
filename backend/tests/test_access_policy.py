@@ -539,6 +539,7 @@ API_ROLES_ENDPOINTS = {
     "invoiceStats": ["GET /api/factures/stats"],
     "lateWorkOrders": ["GET /api/of/late-count"],
     "lowStock": ["GET /api/inventory/low-stock-count"],
+    "productsToComplete": ["GET /api/produits/a-completer/count"],
     "openNonConformities": ["GET /api/qualite/nc/open-count"],
     "notifications": ["GET /api/notifications"],
     "operatorScreens": ["GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline"],

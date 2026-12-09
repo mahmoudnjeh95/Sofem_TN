@@ -118,6 +118,9 @@ def _clean_lignes(raw):
             "variant_key": (l.get("variant_key") or None),
             "variant_selections": l.get("selections") or l.get("variant_selections") or None,
             "variant_price_delta": delta,
+            # Typed in the article picker as a product that is not in the catalogue yet:
+            # it becomes one once the customer's agreement exists (order).
+            "nouveau_produit": bool(l.get("nouveau_produit")) and produit_id is None,
         })
     return out, round(total_ht, 3)
 
@@ -173,68 +176,126 @@ def _ensure_client_record(db, d, user):
 
 
 PRODUCT_ROLES = {"ADMIN", "MANAGER"}
+_LINE_TABLES = {"devis_lignes": "devis_id", "commande_client_lignes": "commande_id"}
 
 
-def _create_quoted_products(db, lignes, items, user):
-    """New products a customer asked about are quoted as lines without a catalogue
-    item. Nothing goes into the catalogue while it is only a quote (a refused quote
-    leaves no trace there). When the accepted quote is converted, each such line that
-    the user chose to keep as a product is created in the catalogue from the details
-    filled in at conversion, and the quote line is linked to it — in the same
-    transaction as the order, so it is all or nothing."""
-    if not items:
-        return
+def _insert_line(db, table, parent_col, parent_id, l):
+    """One quote / order line (copied as is from a quote line on conversion)."""
+    if _LINE_TABLES.get(table) != parent_col:
+        raise ValueError(table)
+    exe(db, f"""INSERT INTO {table} ({parent_col}, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                   variant_key, variant_selections, variant_price_delta, nouveau_produit)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (parent_id, l.get("produit_id"), l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+         l.get("variant_key"),
+         json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
+         l.get("variant_price_delta") or 0,
+         bool(l.get("nouveau_produit")) and not l.get("produit_id")))
+
+
+def _create_line_products(db, table, lignes, items, user):
+    """Turn sales lines into catalogue products, once the customer's agreement exists
+    (quote converted into an order, or an order entered directly). Nothing goes into
+    the catalogue while it is only a quote: a refused quote leaves no trace there.
+
+      • a line typed as a new product (nouveau_produit) is created automatically from
+        its designation and price (unit "pcs"), and listed "to complete" so a manager
+        fills in its sheet;
+      • `items` lets the user give the details instead (ligne_id, nom, unite, prix_vente_ht,
+        famille, materiau_id…), for any line without a catalogue item, or skip a line
+        with {"ligne_id": …, "create": false};
+      • other free-text lines (transport, service…) stay plain text.
+
+    Only managers may add to the catalogue: explicit details from anyone else are
+    refused (403); automatic creation is then left for a manager (the line keeps its
+    flag). The quote / order line is linked to the product, in the caller's
+    transaction (all or nothing). Returns the products created or linked."""
+    items = items or []
     if not isinstance(items, list):
         raise HTTPException(400, "nouveaux_produits : liste attendue")
-    if (user or {}).get("role") not in PRODUCT_ROLES:
-        raise HTTPException(403, "Créer des produits au catalogue est réservé aux responsables (Manager / Admin)")
-    from pydantic import ValidationError
-    from models import ProduitCreate
-    from routes.produits.produits import create_produit
+    if _LINE_TABLES.get(table) is None:
+        raise ValueError(table)
+    manager = (user or {}).get("role") in PRODUCT_ROLES
     by_id = {int(l["id"]): l for l in lignes}
-    seen = set()
+    explicit = {}
     for i, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             raise HTTPException(400, f"Nouveau produit {i} : format invalide")
         try:
             lid = int(item.get("ligne_id"))
         except (TypeError, ValueError):
-            raise HTTPException(400, f"Nouveau produit {i} : ligne du devis manquante")
+            raise HTTPException(400, f"Nouveau produit {i} : ligne manquante")
         line = by_id.get(lid)
-        if not line or lid in seen:
-            raise HTTPException(400, f"Nouveau produit {i} : ligne du devis introuvable")
-        seen.add(lid)
+        if not line or lid in explicit:
+            raise HTTPException(400, f"Nouveau produit {i} : ligne introuvable")
         if line.get("produit_id"):
             raise HTTPException(400, f"« {line['designation']} » est déjà un article du catalogue")
+        explicit[lid] = item
+    if not manager and any(it.get("create", True) is not False for it in explicit.values()):
+        raise HTTPException(403, "Créer des produits au catalogue est réservé aux responsables (Manager / Admin)")
+
+    from pydantic import ValidationError
+    from models import ProduitCreate
+    from routes.produits.produits import insert_produit
+    uid, unom, urole = _user_fields(user or {})
+    out = []
+    for line in lignes:
+        lid = int(line["id"])
+        if line.get("produit_id"):
+            continue
+        item = explicit.get(lid)
+        if item is not None:
+            if item.get("create", True) is False:
+                continue
+            auto = False
+        elif line.get("nouveau_produit") and manager:
+            item, auto = {}, True
+        else:
+            continue
         nom = (item.get("nom") or line.get("designation") or "").strip()
-        unite = (item.get("unite") or "").strip()
+        unite = (item.get("unite") or "").strip() or ("pcs" if auto else "")
         if not nom:
-            raise HTTPException(400, f"Nouveau produit {i} : le nom est obligatoire")
+            raise HTTPException(400, "Nouveau produit : le nom est obligatoire")
         if not unite:
             raise HTTPException(400, f"« {nom} » : l'unité est obligatoire")
-        if q(db, "SELECT 1 FROM produits WHERE LOWER(TRIM(nom))=LOWER(%s)", (nom,), fetch_one=True):
-            raise HTTPException(409, f"Un produit « {nom} » existe déjà au catalogue : choisissez-le sur la ligne du devis")
-        try:
-            pc = ProduitCreate(
-                nom=nom, unite=unite,
-                prix_vente_ht=num(item.get("prix_vente_ht"), f"« {nom} » — prix de vente",
-                                  default=float(line.get("prix_unitaire_ht") or 0), min_value=0),
-                famille=(item.get("famille") or "").strip() or None,
-                description=(item.get("description") or "").strip() or None,
-                materiau_id=item.get("materiau_id") or None,
-                taux_tva=num(item.get("taux_tva"), f"« {nom} » — TVA", min_value=0, max_value=100),
-                soumis_fodec=item.get("soumis_fodec"),
-                code_manuel=(item.get("code_manuel") or "").strip() or None,
-            )
-        except ValidationError as e:
-            raise HTTPException(400, f"« {nom} » : {e.errors()[0].get('msg', 'donnée invalide')}")
-        created = create_produit(pc, db=db)
-        exe(db, "UPDATE devis_lignes SET produit_id=%s WHERE id=%s", (created["id"], lid))
+        same = q(db, "SELECT id, code FROM produits WHERE LOWER(TRIM(nom))=LOWER(%s) ORDER BY id LIMIT 1",
+                 (nom,), fetch_one=True)
+        if same and not auto:
+            raise HTTPException(409, f"Un produit « {nom} » existe déjà au catalogue : choisissez-le sur la ligne")
+        if same:
+            # Created meanwhile (another order, the catalogue page): use it rather than a duplicate
+            created = {"id": same["id"], "code": same.get("code")}
+        else:
+            try:
+                pc = ProduitCreate(
+                    nom=nom, unite=unite,
+                    prix_vente_ht=num(item.get("prix_vente_ht"), f"« {nom} » — prix de vente",
+                                      default=float(line.get("prix_unitaire_ht") or 0), min_value=0),
+                    famille=(item.get("famille") or "").strip() or None,
+                    description=(item.get("description") or "").strip() or None,
+                    materiau_id=item.get("materiau_id") or None,
+                    taux_tva=num(item.get("taux_tva"), f"« {nom} » — TVA", min_value=0, max_value=100),
+                    soumis_fodec=item.get("soumis_fodec"),
+                    code_manuel=(item.get("code_manuel") or "").strip() or None,
+                )
+            except ValidationError as e:
+                raise HTTPException(400, f"« {nom} » : {e.errors()[0].get('msg', 'donnée invalide')}")
+            created = insert_produit(db, pc, a_completer=auto)
+            log_activity(db, action="CREATE", entity_type="PRODUIT", entity_id=created["id"],
+                         entity_numero=created.get("code"), user_id=uid, user_nom=unom, user_role=urole,
+                         changes_summary=f"Produit {created.get('code')} — {nom} créé depuis "
+                                         f"{'un devis accepté' if table == 'devis_lignes' else 'une commande client'}"
+                                         f"{' (fiche à compléter)' if auto else ''}")
+        exe(db, f"UPDATE {table} SET produit_id=%s WHERE id=%s", (created["id"], lid))
         line["produit_id"] = created["id"]
-        uid, unom, urole = _user_fields(user)
-        log_activity(db, action="CREATE", entity_type="PRODUIT", entity_id=created["id"],
-                     entity_numero=created.get("code"), user_id=uid, user_nom=unom, user_role=urole,
-                     changes_summary=f"Produit {created.get('code')} — {nom} créé depuis un devis accepté")
+        out.append({"id": created["id"], "code": created.get("code"), "nom": nom, "ligne_id": lid,
+                    "a_completer": auto and not same, "existant": bool(same)})
+    return out
+
+
+def _pending_new_products(lignes):
+    """Lines typed as new products that are still not in the catalogue."""
+    return sum(1 for l in lignes if l.get("nouveau_produit") and not l.get("produit_id"))
 
 
 def _user_fields(user):
@@ -552,7 +613,10 @@ def get_devis(devis_id: int, db=Depends(get_db)):
     if not d:
         raise HTTPException(404, "Devis introuvable")
     d = serialize(d)
-    d["lignes"] = _serialize_list(q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)))
+    d["lignes"] = _serialize_list(q(db, """
+        SELECT dl.*, p.code AS produit_code, COALESCE(p.a_completer, FALSE) AS produit_a_completer
+        FROM devis_lignes dl LEFT JOIN produits p ON p.id = dl.produit_id
+        WHERE dl.devis_id=%s ORDER BY dl.id""", (devis_id,)))
     cmd = q(db, "SELECT id, numero FROM commandes_client WHERE devis_id=%s ORDER BY id DESC LIMIT 1",
             (devis_id,), fetch_one=True)
     d["commande_id"] = cmd["id"] if cmd else None
@@ -584,13 +648,7 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
         fetch_one=True)
     devis_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO devis_lignes (devis_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
-                       variant_key, variant_selections, variant_price_delta)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (devis_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
-             l.get("variant_key"),
-             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
-             l.get("variant_price_delta") or 0))
+        _insert_line(db, "devis_lignes", "devis_id", devis_id, l)
 
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_CREATE", entity_type="DEVIS", entity_id=devis_id,
@@ -633,13 +691,7 @@ def update_devis(devis_id: int, data: dict, request: Request, user=Depends(get_c
          t["taux_tva"], t["montant_tva"], t["timbre"], t["montant_ttc"], data.get("notes", ""), devis_id))
     exe(db, "DELETE FROM devis_lignes WHERE devis_id=%s", (devis_id,))
     for l in lignes:
-        exe(db, """INSERT INTO devis_lignes (devis_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
-                       variant_key, variant_selections, variant_price_delta)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (devis_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
-             l.get("variant_key"),
-             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
-             l.get("variant_price_delta") or 0))
+        _insert_line(db, "devis_lignes", "devis_id", devis_id, l)
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_UPDATE", entity_type="DEVIS", entity_id=devis_id,
                  entity_numero=d["numero"], user_id=uid, user_nom=unom, user_role=urole,
@@ -710,7 +762,7 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
     if float(d.get("montant_ht") or 0) <= 0:
         raise HTTPException(409, "Ce devis a un montant nul : corrigez-le avant de le convertir")
     lignes = q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)) or []
-    _create_quoted_products(db, lignes, data.get("nouveaux_produits") or [], user)
+    produits_crees = _create_line_products(db, "devis_lignes", lignes, data.get("nouveaux_produits") or [], user)
     client_id = _ensure_client_record(db, d, user)
     if client_id != d.get("client_id"):
         exe(db, "UPDATE devis SET client_id=%s WHERE id=%s", (client_id, devis_id))
@@ -728,13 +780,7 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
           data.get("notes", d.get("notes", "")), user.get("id")), fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
-                       variant_key, variant_selections, variant_price_delta)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (cmd_id, l.get("produit_id"), l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
-             l.get("variant_key"),
-             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
-             l.get("variant_price_delta") or 0))
+        _insert_line(db, "commande_client_lignes", "commande_id", cmd_id, l)
 
     exe(db, "UPDATE devis SET statut='CONVERTI', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (devis_id,))
     uid, unom, urole = _user_fields(user)
@@ -742,7 +788,10 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
                  entity_numero=numero, user_id=uid, user_nom=unom, user_role=urole,
                  ip_address=request.client.host if request.client else None,
                  changes_summary=f"Commande {numero} créée depuis devis {d['numero']}")
-    return serialize(head)
+    out = serialize(head)
+    out["produits_crees"] = produits_crees
+    out["produits_en_attente"] = _pending_new_products(lignes)
+    return out
 
 
 # ════════════════════════════════════════════════════════════════
@@ -791,7 +840,10 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
     if not cc:
         raise HTTPException(404, "Commande introuvable")
     cc = _attach_statuses(serialize(cc))
-    cc["lignes"] = _serialize_list(q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)))
+    cc["lignes"] = _serialize_list(q(db, """
+        SELECT cl.*, p.code AS produit_code, COALESCE(p.a_completer, FALSE) AS produit_a_completer
+        FROM commande_client_lignes cl LEFT JOIN produits p ON p.id = cl.produit_id
+        WHERE cl.commande_id=%s ORDER BY cl.id""", (cmd_id,)))
     # Linked production orders, with their delivery / invoicing state (traceability view)
     cc["ordres_fabrication"] = _serialize_list(q(db, """
         SELECT o.id, o.numero, o.statut, o.quantite,
@@ -864,19 +916,53 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
         fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
-        exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
-                       variant_key, variant_selections, variant_price_delta)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (cmd_id, l["produit_id"], l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
-             l.get("variant_key"),
-             json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
-             l.get("variant_price_delta") or 0))
+        _insert_line(db, "commande_client_lignes", "commande_id", cmd_id, l)
+    # An order is the customer's agreement: articles typed as new become catalogue products now.
+    saved = q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)) or []
+    produits_crees = _create_line_products(db, "commande_client_lignes", saved, [], user)
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="COMMANDE_CREATE", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
                  entity_numero=numero, user_id=uid, user_nom=unom, user_role=urole,
                  ip_address=request.client.host if request.client else None,
                  changes_summary=f"Commande {numero} créée — {t['montant_ttc']:.3f} TND TTC")
-    return serialize(head)
+    out = serialize(head)
+    out["produits_crees"] = produits_crees
+    out["produits_en_attente"] = _pending_new_products(saved)
+    return out
+
+
+@router_cmd.post("/{cmd_id}/produits", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
+@atomic
+def create_commande_products(cmd_id: int, request: Request, data: dict = None,
+                             user=Depends(get_current_user), db=Depends(get_db)):
+    """Add an order's new articles to the catalogue later: the order was entered by
+    someone who may not create products (Finance), or a free-text line turns out to
+    be a product. Lines typed as new products are created automatically; `nouveaux_produits`
+    gives details for (or adds) other free-text lines. Managers only."""
+    data = data or {}
+    if (user or {}).get("role") not in PRODUCT_ROLES:
+        raise HTTPException(403, "Créer des produits au catalogue est réservé aux responsables (Manager / Admin)")
+    cc = q(db, "SELECT id, numero, devis_id FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    lignes = q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)) or []
+    created = _create_line_products(db, "commande_client_lignes", lignes, data.get("nouveaux_produits") or [], user)
+    if not created:
+        raise HTTPException(400, "Aucun nouveau produit à créer sur cette commande")
+    if cc.get("devis_id"):
+        # Keep the quote's lines pointing at the same articles (same designation, still free text)
+        for c in created:
+            line = next((l for l in lignes if int(l["id"]) == c["ligne_id"]), None)
+            if line:
+                exe(db, """UPDATE devis_lignes SET produit_id=%s
+                           WHERE devis_id=%s AND produit_id IS NULL AND designation=%s""",
+                    (c["id"], cc["devis_id"], line["designation"]))
+    uid, unom, urole = _user_fields(user)
+    log_activity(db, action="COMMANDE_PRODUITS", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
+                 entity_numero=cc["numero"], user_id=uid, user_nom=unom, user_role=urole,
+                 ip_address=request.client.host if request.client else None,
+                 changes_summary=f"{len(created)} produit(s) ajouté(s) au catalogue depuis la commande {cc['numero']}")
+    return {"produits_crees": created, "produits_en_attente": _pending_new_products(lignes)}
 
 
 @router_cmd.post("/{cmd_id}/create-ofs", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)

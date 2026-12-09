@@ -23,6 +23,8 @@ export type GridCol<L> = {
   placeholder?: string
   /** Remembers recent choices for select columns. */
   storageKey?: string
+  /** Select columns: offers "Create « … »" for a typed text that matches no option. */
+  onCreate?: (rowIndex: number, query: string) => void
   /** Custom display for readonly columns (defaults to the value). */
   render?: (line: L, index: number) => ReactNode
 }
@@ -143,7 +145,8 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
         )}
         {c.kind === 'select' && (
           <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
-            value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)} />
+            value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)}
+            onCreate={c.onCreate ? (query) => c.onCreate?.(r, query) : undefined} />
         )}
         {c.kind === 'readonly' && (
           <div className={`flex h-9 items-center px-2 ${c.align === 'right' ? 'num justify-end' : 'text-muted'}`}>{c.render ? c.render(line, r) : (v ?? '')}</div>

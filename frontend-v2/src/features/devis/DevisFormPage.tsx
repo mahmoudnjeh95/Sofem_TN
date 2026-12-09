@@ -8,29 +8,45 @@ import { PageHeader } from '../../components/PageHeader'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { SmartSelect, type Option } from '../../components/smart-select'
 import { reduceAuto, type AutoState } from '../../lib/autofill'
-import { api } from '../../lib/api'
+import { api, getSession } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
+import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
 import { DateInput } from '../../components/DateInput'
 
 const PROSPECT = 'prospect'
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1 }, touched: new Set(), auto: new Set() })
 
-function initialHead(): AutoState<Head> {
+/** A quote, or a sales order entered directly (the customer orders without a quote). */
+type Mode = 'quote' | 'order'
+/** Orders: the second date is the planned delivery, never filled automatically. */
+const rulesFor = (mode: Mode) => (mode === 'quote' ? headRules : [])
+
+function initialHead(mode: Mode): AutoState<Head> {
   const today = isoToday()
   return reduceAuto<Head>(
     { values: { client_id: null, client_nom: '', date_devis: '', date_validite: '', notes: '' }, touched: new Set(), auto: new Set() },
-    'date_devis', today, false, headRules, null,
+    'date_devis', today, false, rulesFor(mode), null,
   )
 }
 
 export function DevisFormPage() {
+  return <SalesDocForm mode="quote" />
+}
+
+/** New sales order without a quote: same lines, and articles typed as new become catalogue products on confirmation. */
+export function CommandeFormPage() {
+  return <SalesDocForm mode="order" />
+}
+
+function SalesDocForm({ mode }: { mode: Mode }) {
   const { t, i18n } = useT()
+  const isOrder = mode === 'order'
   const navigate = useNavigate()
   const clientsQ = useClients()
   const clients = useMemo(() => clientsQ.data ?? [], [clientsQ.data])
@@ -38,11 +54,14 @@ export function DevisFormPage() {
   const produits = useMemo(() => produitsQ.data ?? [], [produitsQ.data])
   const rates = useRates()
   const create = useCreateDevis()
-  const editId = Number(useParams().id) || null
+  const createOrder = useCreateCommande()
+  const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
+  const paramId = Number(useParams().id) || null
+  const editId = isOrder ? null : paramId
   const existing = useDevis(editId ?? NaN)
   const update = useUpdateDevis(editId ?? 0)
   const qc = useQueryClient()
-  const [head, setHead] = useState(initialHead)
+  const [head, setHead] = useState(() => initialHead(mode))
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -58,7 +77,7 @@ export function DevisFormPage() {
     const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
     setHead(typed<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
     setLines((d.lignes ?? []).length > 0
-      ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht) }))
+      ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht), nouveau_produit: !!l.nouveau_produit && l.produit_id == null }))
       : [newLine()])
   }, [editId, existing.data])
 
@@ -84,15 +103,29 @@ export function DevisFormPage() {
     return () => clearTimeout(timer)
   }, [lines, h.client_id, produits])
 
-  const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, headRules, null))
+  const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, rulesFor(mode), null))
   const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>
-    setLines((ls) => ls.map((s, j) => (j === i ? reduceAuto(s, k, v, true, lineRules, { produits }) : s)))
+    setLines((ls) => ls.map((s, j) => {
+      if (j !== i) return s
+      const next = reduceAuto(s, k, v, true, lineRules, { produits })
+      // Choosing (or clearing) a catalogue article ends a "new product" line.
+      return k === 'produit_id' && next.values.nouveau_produit ? { ...next, values: { ...next.values, nouveau_produit: false } } : next
+    }))
+  /** The article typed is not in the catalogue: quote it as a new product, created once the customer orders. */
+  const newProduct = (i: number, name: string) =>
+    setLines((ls) => ls.map((s, j) => {
+      if (j !== i) return s
+      const cleared = s.values.produit_id == null ? s : reduceAuto(s, 'produit_id', null, true, lineRules, { produits })
+      // Filled from the article cell (not typed in the description): picking a catalogue item later replaces it.
+      const named = reduceAuto(cleared, 'designation', name.trim(), false, lineRules, { produits })
+      return { ...named, values: { ...named.values, nouveau_produit: true } }
+    }))
 
   const clientOptions = useMemo<Option[]>(() => {
     const o: Option[] = clients.map((c) => ({ value: c.id, label: c.nom, hint: c.ville ?? c.code ?? undefined, keywords: [c.code ?? ''] }))
-    if (h.client_nom) o.unshift({ value: PROSPECT, label: h.client_nom, hint: t('quotes.prospect') })
+    if (h.client_nom && !isOrder) o.unshift({ value: PROSPECT, label: h.client_nom, hint: t('quotes.prospect') })
     return o
-  }, [clients, h.client_nom, t])
+  }, [clients, h.client_nom, isOrder, t])
   const produitOptions = useMemo<Option[]>(
     () => produits.map((p) => ({ value: p.id, label: p.nom, hint: p.code ?? undefined, group: p.famille ?? undefined, keywords: [p.code ?? ''] })),
     [produits],
@@ -104,17 +137,20 @@ export function DevisFormPage() {
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
   const gridCols: GridCol<Line>[] = [
-    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item' },
+    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item', onCreate: newProduct },
     { id: 'designation', header: t('quotes.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('quotes.designation') },
-    { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
+    { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite,
+      render: (l) => (l.nouveau_produit && l.produit_id == null ? <span data-testid="new-product-tag" className="rounded bg-accent-bg px-1.5 py-0.5 text-xs font-medium text-accent">{t('quotes.newTag')}</span> : l.unite) },
     { id: 'quantite', header: t('quotes.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('quotes.qty') },
     { id: 'prix_unitaire_ht', header: t('quotes.unitPrice'), kind: 'number', align: 'right', width: 'w-40', value: (l) => l.prix_unitaire_ht, ariaLabel: t('quotes.unitPrice') },
     { id: 'total', header: t('quotes.lineTotal'), kind: 'readonly', align: 'right', width: 'w-40', value: (l) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), render: (l) => fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)) },
   ]
 
-  // Lines typed by hand (no catalogue article) can be quoted, but cannot be delivered from stock,
-  // produced or invoiced from a delivery: say so now, not when the order is stuck.
-  const freeText = validLines.filter((l) => l.produit_id == null)
+  // Articles typed as new products become catalogue products once ordered; other lines without an
+  // article are services (transport, assembly…). Say which is which now, not when the order is stuck.
+  const newProducts = validLines.filter((l) => l.produit_id == null && l.nouveau_produit)
+  const freeText = validLines.filter((l) => l.produit_id == null && !l.nouveau_produit)
+  const names = (ls: Line[]) => ls.map((l) => `« ${l.designation.trim()} »`).join(', ')
 
   async function createClient(nom: string) {
     setInfo('')
@@ -124,7 +160,9 @@ export function DevisFormPage() {
       setH('client_nom', '')
       setH('client_id', r.id)
       setInfo(t('quotes.clientCreated', { nom: nom.trim() }))
-    } catch {
+    } catch (e) {
+      // An order needs a real customer record.
+      if (isOrder) { setError((e as Error).message || t('orders.needClient')); return }
       // No right to create customers (or the server refused): keep it as a prospect name.
       // The customer record is created when the accepted quote is converted into an order.
       setH('client_id', null)
@@ -133,19 +171,43 @@ export function DevisFormPage() {
     }
   }
 
-  function buildBody(): DevisPayload | null {
-    if (validLines.length === 0) { setError(t('quotes.needLine')); return null }
+  const bodyLines = () => validLines.map((l) => ({
+    produit_id: l.produit_id, designation: l.designation.trim(), quantite: l.quantite ?? 0, prix_unitaire_ht: l.prix_unitaire_ht ?? 0,
+    ...(l.produit_id == null && l.nouveau_produit ? { nouveau_produit: true } : {}),
+  }))
+  function checkLines(): boolean {
+    if (validLines.length === 0) { setError(t('quotes.needLine')); return false }
     const bad = validLines.findIndex((l) => !(Number(l.quantite) > 0) || Number(l.prix_unitaire_ht ?? 0) < 0)
-    if (bad >= 0) { setError(t('quotes.badLine', { n: bad + 1 })); return null }
+    if (bad >= 0) { setError(t('quotes.badLine', { n: bad + 1 })); return false }
+    return true
+  }
+  function buildBody(): DevisPayload | null {
+    if (!checkLines()) return null
     return {
       client_id: h.client_id, client_nom: h.client_id ? null : h.client_nom.trim() || null,
       date_devis: h.date_devis || isoToday(), date_validite: h.date_validite || addDays(h.date_devis || isoToday(), 30), notes: h.notes,
-      lignes: validLines.map((l) => ({ produit_id: l.produit_id, designation: l.designation.trim(), quantite: l.quantite ?? 0, prix_unitaire_ht: l.prix_unitaire_ht ?? 0 })),
+      lignes: bodyLines(),
     }
+  }
+  function buildOrderBody(): CommandePayload | null {
+    if (h.client_id == null) { setError(t('orders.needClient')); return null }
+    if (!checkLines()) return null
+    return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, lignes: bodyLines() }
   }
 
   async function save() {
     setError('')
+    if (isOrder) {
+      const body = buildOrderBody()
+      if (!body) return
+      try {
+        const res = await createOrder.mutateAsync(body)
+        navigate(`/sales/orders/${res.id}`, { state: { flash: t('orders.created', { numero: res.numero }), produitsCrees: res.produits_crees ?? [], enAttente: res.produits_en_attente ?? 0 } })
+      } catch (e) {
+        setError((e as Error).message)
+      }
+      return
+    }
     const body = buildBody()
     if (!body) return
     try {
@@ -163,11 +225,11 @@ export function DevisFormPage() {
 
   async function preview() {
     setError('')
-    const body = buildBody()
+    const body = isOrder ? buildOrderBody() : buildBody()
     if (!body) return
     setPreviewing(true)
     try {
-      await previewPdf('/api/devis/preview/pdf', { body, title: t('quotes.previewTitle'), draft: true })
+      await previewPdf(isOrder ? '/api/commandes-client/preview/pdf' : '/api/devis/preview/pdf', { body, title: t(isOrder ? 'orders.previewTitle' : 'quotes.previewTitle'), draft: true })
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -175,12 +237,13 @@ export function DevisFormPage() {
     }
   }
 
-  const busy = create.isPending || update.isPending
+  const busy = create.isPending || update.isPending || createOrder.isPending
+  const listPath = isOrder ? '/sales/orders' : '/sales/quotes'
 
   const none = t('quotes.customerCard.none')
   return (
     <div>
-      <PageHeader back={{ to: '/sales/quotes', label: t('nav.i.quotes') }} title={editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
+      <PageHeader back={{ to: listPath, label: t(isOrder ? 'nav.i.orders' : 'nav.i.quotes') }} title={isOrder ? t('orders.new') : editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
       <div className="max-w-6xl space-y-6">
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -203,10 +266,14 @@ export function DevisFormPage() {
                 </p>
               </section>
             )}
-            <Field label={t('quotes.date')} htmlFor="q-date"><DateInput id="q-date" value={h.date_devis} onChange={(e) => setH('date_devis', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('quotes.validUntil')} htmlFor="q-valid">
-              <AutoInput id="q-valid" type="date" value={h.date_validite} auto={head.auto.has('date_validite')} onChange={(e) => setH('date_validite', e.target.value)} />
-            </Field>
+            <Field label={t(isOrder ? 'orders.date' : 'quotes.date')} htmlFor="q-date"><DateInput id="q-date" value={h.date_devis} onChange={(e) => setH('date_devis', e.target.value)} className={inputCls} /></Field>
+            {isOrder ? (
+              <Field label={t('orders.delivery')} htmlFor="q-valid"><DateInput id="q-valid" value={h.date_validite} onChange={(e) => setH('date_validite', e.target.value)} className={inputCls} /></Field>
+            ) : (
+              <Field label={t('quotes.validUntil')} htmlFor="q-valid">
+                <AutoInput id="q-valid" type="date" value={h.date_validite} auto={head.auto.has('date_validite')} onChange={(e) => setH('date_validite', e.target.value)} />
+              </Field>
+            )}
           </div>
         </section>
 
@@ -222,10 +289,15 @@ export function DevisFormPage() {
             onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
             onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
           />
-          <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')}</p>
+          <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')} {t('quotes.newProductHint')}</p>
+          {newProducts.length > 0 && (
+            <p role="status" data-testid="new-products-info" className="mt-3 rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">
+              {t(isOrder ? (canCreateProducts ? 'orders.newProductsInfo' : 'orders.newProductsInfoAsk') : 'quotes.newProductsInfo', { lines: names(newProducts) })}
+            </p>
+          )}
           {freeText.length > 0 && (
             <p role="status" data-testid="free-text-warning" className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
-              {t('quotes.freeTextWarn', { lines: freeText.map((l) => `« ${l.designation.trim()} »`).join(', ') })}
+              {t(isOrder ? 'orders.serviceLines' : 'quotes.freeTextWarn', { lines: names(freeText) })}
             </p>
           )}
         </section>
@@ -247,9 +319,9 @@ export function DevisFormPage() {
         </dl>
         <div className="flex shrink-0 gap-2 sm:gap-3">
           {/* Phones: the back link at the top already cancels; keep the bar to one row. */}
-          <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : '/sales/quotes')} className="hidden rounded-md border border-line px-4 py-2 font-medium hover:border-accent sm:inline-flex">{t('common.cancel')}</button>
+          <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : listPath)} className="hidden rounded-md border border-line px-4 py-2 font-medium hover:border-accent sm:inline-flex">{t('common.cancel')}</button>
           <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>
-          <button type="button" onClick={save} disabled={busy} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{busy ? t('common.saving') : t('quotes.saveDraft')}</button>
+          <button type="button" onClick={save} disabled={busy} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{busy ? t('common.saving') : t(isOrder ? 'orders.confirmCreate' : 'quotes.saveDraft')}</button>
         </div>
       </div>
     </div>
