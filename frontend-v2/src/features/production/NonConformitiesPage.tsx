@@ -95,7 +95,7 @@ export function NonConformitiesPage() {
     <div>
       <PageHeader title={t('nav.i.nonConformities')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('nc.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="nc" rows={data ?? []} columns={columns} getRowId={(n) => n.id} loading={isLoading} onRowClick={openRow} exportName="non-conformites"
+        <DataTable id="nc" empty={{ text: t('empty.nonConformities'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.nonConformities')}</button> }} rows={data ?? []} columns={columns} getRowId={(n) => n.id} loading={isLoading} onRowClick={openRow} exportName="non-conformites"
           facets={[{ id: 'statut', label: t('nc.filterStatus'), accessor: (n) => n.statut, format: (v) => t(`status.nc.${v}`, { defaultValue: String(v) }) }, { id: 'grav', label: t('nc.filterSeverity'), accessor: (n) => n.gravite, format: (v) => t(`status.gravite.${v}`, { defaultValue: String(v) }) }]} />
       )}
       <Drawer open={open} onOpenChange={onOpenChange} title={cur ? `${cur.nc_numero} — ${cur.type_defaut}` : t('nc.new')} width="max-w-2xl"

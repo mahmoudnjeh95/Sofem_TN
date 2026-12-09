@@ -119,7 +119,7 @@ export function UsersPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.users')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('usr.new')}</button>} />
-      {(weak.data?.users.length ?? 0) > 0 && (
+      {(weak.data?.users?.length ?? 0) > 0 && (
         <div role="alert" className="mb-4 rounded-md border border-danger bg-danger-bg px-4 py-3 text-danger">
           <p className="font-semibold">{t('usr.weakPins', { count: weak.data!.users.length })}</p>
           <p className="mt-1">{weak.data!.users.map((u) => `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.username).join(', ')}</p>
@@ -127,7 +127,7 @@ export function UsersPage() {
       )}
       {notice && <p role="status" className="mb-4 rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {users.error ? <QueryError error={users.error} onRetry={() => users.refetch()} /> : (
-        <DataTable id="admin-users" rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"
+        <DataTable id="admin-users" empty={{ text: t('empty.users'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.users')}</button> }} rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"
           facets={[
             { id: 'role', label: t('usr.filter.role'), accessor: (u) => u.role, format: (v) => roleLabel(String(v)) },
             { id: 'statut', label: t('usr.filter.status'), accessor: (u) => statusOf(u), format: (v) => t(`status.usr.${v}`) },

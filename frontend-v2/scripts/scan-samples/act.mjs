@@ -29,7 +29,7 @@ export const STATES = [
     await p.waitForTimeout(400)
   }],
   ['/activity (user filter open)', async (p) => {
-    await p.getByLabel('Utilisateur').click()
+    await p.getByLabel('Utilisateur', { exact: true }).click()
     await p.waitForTimeout(300)
   }],
 ]

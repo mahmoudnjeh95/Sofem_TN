@@ -71,6 +71,7 @@ export function SuppliersPage() {
       <PageHeader title={t('nav.i.suppliers')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('suppliers.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="fournisseurs" rows={data ?? []} columns={columns} getRowId={(s) => s.id} loading={isLoading} onRowClick={openRow} exportName="fournisseurs"
+          empty={{ text: t('empty.suppliers'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.suppliers')}</button> }}
           facets={[{ id: 'statut', label: t('suppliers.filterStatus'), accessor: (s) => s.statut ?? 'ACTIF', format: statusLabel }, { id: 'ville', label: t('suppliers.filterCity'), accessor: (s) => s.ville }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={current ? t('suppliers.edit') : t('suppliers.new')}

@@ -12,7 +12,11 @@ not change existing devis/facture math until a caller opts in via /quote.
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity
-from auth import require_any_role, require_manager_or_admin, get_current_user
+from auth import require_any_role, require_manager_or_admin, get_current_user, require_roles_decorator
+
+# Pricing page and quote form: sales (management, finance).
+SALES_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
+require_sales = require_roles_decorator(SALES_ROLES)
 
 logger = logging.getLogger("sofem-pricing")
 router = APIRouter(prefix="/api/pricing", tags=["pricing"])
@@ -97,7 +101,7 @@ def compute_price(db, produit_id=None, materiau_id=None, client_id=None,
     return {"unit_price": unit, "total": round(unit * qty, 3), "quantity": qty, "steps": steps}
 
 
-@router.post("/quote", dependencies=[Depends(require_any_role)])
+@router.post("/quote", dependencies=[Depends(require_sales)])
 def quote(data: dict, db=Depends(get_db)):
     """Compute a price for a line (produit/materiau, client, qty, optional base)."""
     return compute_price(
@@ -108,7 +112,7 @@ def quote(data: dict, db=Depends(get_db)):
     )
 
 
-@router.get("/conditions", dependencies=[Depends(require_any_role)])
+@router.get("/conditions", dependencies=[Depends(require_sales)])
 def list_conditions(db=Depends(get_db)):
     return _list(q(db, """
         SELECT pc.*, c.nom AS client_nom
@@ -117,7 +121,7 @@ def list_conditions(db=Depends(get_db)):
     """))
 
 
-@router.post("/conditions", dependencies=[Depends(require_manager_or_admin)], status_code=201)
+@router.post("/conditions", dependencies=[Depends(require_sales)], status_code=201)
 def create_condition(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     ctype = (data.get("condition_type") or "").upper()
     if ctype not in TYPES:
@@ -145,7 +149,7 @@ def create_condition(data: dict, user=Depends(get_current_user), db=Depends(get_
     return serialize(rec)
 
 
-@router.delete("/conditions/{cond_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/conditions/{cond_id}", dependencies=[Depends(require_sales)])
 def delete_condition(cond_id: int, db=Depends(get_db)):
     if not q(db, "SELECT 1 FROM price_conditions WHERE id=%s", (cond_id,), fetch_one=True):
         raise HTTPException(404, "Condition introuvable")

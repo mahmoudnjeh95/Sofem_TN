@@ -3,12 +3,14 @@ import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { PurchaseFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
 import { useFA } from './achatsApi'
+import { FAHistory } from './FAHistory'
 
 const th = 'pb-2 font-medium'
 
@@ -23,9 +25,10 @@ export function FADetailPage() {
   if (error || !f) return <QueryError error={error} onRetry={() => refetch()} />
   const reste = Number(f.montant_ttc) - Number(f.montant_paye ?? 0)
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/invoices', label: t('nav.i.purchaseInvoices') }} title={`${t('doc.pinvoice')} ${f.fa_numero ?? f.numero}`} subtitle={f.fournisseur}
         actions={<button type="button" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent" onClick={async () => { setErr(''); try { await previewPdf(`/api/achats/fa/${id}/pdf`, { title: `${t('doc.pinvoice')} ${f.fa_numero ?? f.numero}` }) } catch (e) { setErr((e as Error).message) } }}><FileDown size={16} aria-hidden />{t('pinv.pdf')}</button>} />
+      <PurchaseFlow kind="fa" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="fa" value={f.statut} />
         {f.numero_fournisseur && <span>{t('pinv.supplierNumber')} : <span className="num text-fg">{f.numero_fournisseur}</span></span>}
@@ -49,6 +52,7 @@ export function FADetailPage() {
         </dl>
       </section>
       {reste > 0.001 && f.statut !== 'ANNULEE' && <p className="mt-4 text-sm text-muted">{t('pinv.payHint')}</p>}
+      <FAHistory id={id} fmt={fmt} />
     </div>
   )
 }

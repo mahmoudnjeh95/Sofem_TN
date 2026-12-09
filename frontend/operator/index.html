@@ -342,11 +342,12 @@ main { flex:1; overflow-y:auto; padding:1.25rem; min-width:0 }
       <span class="nav-icon">🔄</span>Pipeline
     </div>
 
-    <div class="sidebar-section" style="margin-top:.5rem">Logistique</div>
-    <div class="nav-item" id="nav-da" onclick="showPage('page-da',this);loadMyDA()">
+    <!-- Purchase requests and stock are office data: shown to chefs only (the API refuses operators). -->
+    <div class="sidebar-section" id="sec-logistique" style="margin-top:.5rem;display:none">Logistique</div>
+    <div class="nav-item" id="nav-da" style="display:none" onclick="showPage('page-da',this);loadMyDA()">
       <span class="nav-icon">🛒</span>Dem. Achat
     </div>
-    <div class="nav-item" id="nav-stock" onclick="showPage('page-stock',this);loadStock()">
+    <div class="nav-item" id="nav-stock" style="display:none" onclick="showPage('page-stock',this);loadStock()">
       <span class="nav-icon">📦</span>Stock
     </div>
 
@@ -642,7 +643,9 @@ function hidePinPad() {
 
 // ── AUTO-DETECT operateur_id by name if not set ──────────
 async function detectOperateurId() {
-  if (_operId || ['ADMIN','MANAGER'].includes(_role)) return;
+  // The server uses the operator linked to the account (users.operateur_id); an OPERATOR
+  // may not list operators, so no guessing by name for that role.
+  if (_operId || ['ADMIN','MANAGER','OPERATOR'].includes(_role)) return;
   try {
     const opers = await api('/api/operateurs') || [];
     const fn = (_prenom || '').toLowerCase().trim();
@@ -694,6 +697,9 @@ async function initApp() {
     $('nav-board').style.display    = 'flex';
     $('nav-attendance').style.display = 'flex';
     $('nav-kpis').style.display     = 'flex';
+    $('sec-logistique').style.display = 'block';
+    $('nav-da').style.display       = 'flex';
+    $('nav-stock').style.display    = 'flex';
     $('btn-end-shift').style.display = 'inline-flex';
   }
 

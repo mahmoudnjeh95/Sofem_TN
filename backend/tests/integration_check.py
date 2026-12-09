@@ -1047,6 +1047,124 @@ def qa_fix_checks():
               and db_one("select count(*) from commandes_client") == before, f"{r.status_code}")
 
 
+def document_chain_checks():
+    """Flow bar and history routes: who may read them, and how they answer bad input."""
+    from fastapi.testclient import TestClient
+    import auth
+    import pin_policy
+    import rate_limit as rl
+    import main
+
+    print("== document chain / histories: access and input")
+    pins = {"OPERATOR": "5182", "FINANCE": "6397", "WAREHOUSE_MANAGER": "7254", "CHEF_ATELIER": "8613"}
+    cx = psycopg2.connect(uri); cx.autocommit = True
+    for role, pin in pins.items():
+        cx.cursor().execute("INSERT INTO users (username,nom,prenom,role,pin_hash,pin_lookup,actif) VALUES (%s,'D','C',%s,%s,%s,TRUE)",
+                            (f"dc_{role.lower()}", role, auth.hash_pin(pin), pin_policy.pin_lookup(pin)))
+    cx.close()
+    fac = db_one("SELECT id FROM factures ORDER BY id LIMIT 1")
+    fa = db_one("SELECT id FROM factures_achat ORDER BY id LIMIT 1")
+    bc = db_one("SELECT id FROM bons_commande ORDER BY id LIMIT 1")
+    fac_id, fa_id, bc_id = fac or 999999, fa or 999999, bc or 999999
+    sales_chain = f"/api/document-chain/facture/{fac_id}"
+    purchase_chain = f"/api/document-chain/achat/fa/{fa_id}"
+    sales_hist = f"/api/factures/{fac_id}/historique"
+    purchase_hist = f"/api/achats/fa/{fa_id}/historique"
+    # Who may read what (backend/access_policy.py; the front end's DocFlow / FAHistory mirror it).
+    # The purchasing chain follows the purchase documents: workshop chiefs only see request lists.
+    allowed = {
+        sales_chain: {"ADMIN", "FINANCE"},
+        sales_hist: {"ADMIN", "FINANCE"},
+        purchase_chain: {"ADMIN", "FINANCE", "WAREHOUSE_MANAGER"},
+        purchase_hist: {"ADMIN", "FINANCE"},
+    }
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        rl.clear_all_for_tests()
+        heads = {"ADMIN": {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "4821", "username": "admin"}).json()["token"]}}
+        for role, pin in pins.items():
+            rl.clear_all_for_tests()
+            heads[role] = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": pin, "username": f"dc_{role.lower()}"}).json()["token"]}
+        for url, ok in allowed.items():
+            r = c.get(url)
+            check(f"{url}: no token is refused (401)", r.status_code == 401, f"{r.status_code}")
+            for role, h in heads.items():
+                r = c.get(url, headers=h)
+                if role in ok:
+                    # 404 only when the database holds no such document; the guard let the role through either way.
+                    check(f"{url}: {role} may read it", r.status_code in (200, 404), f"{r.status_code} {r.text[:100]}")
+                else:
+                    check(f"{url}: {role} is refused (403)", r.status_code == 403, f"{r.status_code} {r.text[:100]}")
+        H = heads["ADMIN"]
+        if fac:
+            r = c.get(sales_chain, headers=H)
+            check("sales chain of an invoice lists that invoice", r.status_code == 200 and any(f["id"] == fac_id for f in r.json()["factures"]), r.text[:150])
+            r = c.get(sales_hist, headers=H)
+            check("invoice history starts from its creation", r.status_code == 200 and any(e["type"] == "CREATION" for e in r.json()), r.text[:150])
+        if bc:
+            r = c.get(f"/api/document-chain/achat/bc/{bc_id}", headers=H)
+            check("purchase chain of an order lists that order", r.status_code == 200 and any(b["id"] == bc_id for b in r.json()["bcs"]), r.text[:150])
+        if fa:
+            r = c.get(purchase_hist, headers=H)
+            check("supplier invoice history starts from its creation", r.status_code == 200 and any(e["type"] == "CREATION" for e in r.json()), r.text[:150])
+        for url, code in (("/api/document-chain/nope/1", 400), ("/api/document-chain/achat/nope/1", 400),
+                          ("/api/document-chain/facture/999999", 404), ("/api/document-chain/achat/bc/999999", 404),
+                          ("/api/factures/999999/historique", 404), ("/api/achats/fa/999999/historique", 404)):
+            r = c.get(url, headers=H)
+            check(f"{url} answers {code}", r.status_code == code, f"{r.status_code} {r.text[:100]}")
+
+
+def revenue_checks():
+    """One definition of revenue (CA): the analytics page and the dashboard give the same figures."""
+    from fastapi.testclient import TestClient
+    import rate_limit as rl
+    import main
+
+    print("== revenue: analytics agrees with the dashboard")
+    with TestClient(main.app, raise_server_exceptions=False, base_url="http://localhost") as c:
+        rl.clear_all_for_tests()
+        H = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "4821", "username": "admin"}).json()["token"]}
+        biz = c.get("/api/analytics/business", headers=H).json()
+        dash = c.get("/api/dashboard/finance", headers=H).json()
+        expected = db_one("""SELECT (SELECT COALESCE(SUM(montant_ht), 0) FROM factures WHERE statut NOT IN ('BROUILLON','ANNULEE')
+                                     AND COALESCE(source,'OF') <> 'OUVERTURE' AND DATE_TRUNC('year', date_facture) = DATE_TRUNC('year', CURRENT_DATE))
+                                  - (SELECT COALESCE(SUM(montant_ht), 0) FROM avoirs WHERE statut = 'VALIDE'
+                                     AND DATE_TRUNC('year', date_avoir) = DATE_TRUNC('year', CURRENT_DATE))""")
+        check("analytics revenue this year = invoices - credit notes before tax = dashboard",
+              abs(float(biz.get("revenue_ytd", -1)) - float(expected)) < 0.001 and abs(float(dash.get("ca_annee", -1)) - float(expected)) < 0.001,
+              f"analytics={biz.get('revenue_ytd')} dashboard={dash.get('ca_annee')} invoices={expected}")
+        check("analytics revenue this month = dashboard", abs(float(biz.get("revenue_mois", -1)) - float(dash.get("ca_mois", -2))) < 0.001,
+              f"analytics={biz.get('revenue_mois')} dashboard={dash.get('ca_mois')}")
+
+        # a 1000 invoice with a 300 credit note adds 700; an opening-balance invoice adds nothing
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cu = cx.cursor()
+        try:
+            cu.execute("SELECT id FROM clients ORDER BY id LIMIT 1")
+            cl = cu.fetchone()[0]
+            cu.execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut)
+                          VALUES ('FAC-CA-CHECK', %s, 'x', CURRENT_DATE, 1000, 1190, 'ENVOYEE') RETURNING id""", (cl,))
+            fid = cu.fetchone()[0]
+            cu.execute("""INSERT INTO factures (numero, client_id, client_nom, date_facture, montant_ht, montant_ttc, statut, source)
+                          VALUES ('FAC-CA-OUV', %s, 'x', CURRENT_DATE, 500, 500, 'ENVOYEE', 'OUVERTURE')""", (cl,))
+            cu.execute("""INSERT INTO avoirs (numero, facture_id, client_id, date_avoir, motif, montant_ht, montant_ttc, statut)
+                          VALUES ('AV-CA-CHECK', %s, %s, CURRENT_DATE, 'check', 300, 357, 'VALIDE')""", (fid, cl))
+            cu.execute("""INSERT INTO avoirs (numero, facture_id, client_id, date_avoir, motif, montant_ht, montant_ttc, statut)
+                          VALUES ('AV-CA-ANNULE', %s, %s, CURRENT_DATE, 'check', 999, 999, 'ANNULE')""", (fid, cl))
+            biz2 = c.get("/api/analytics/business", headers=H).json()
+            dash2 = c.get("/api/dashboard/finance", headers=H).json()
+            d_dash = float(dash2.get("ca_mois", 0)) - float(dash.get("ca_mois", 0))
+            d_biz = float(biz2.get("revenue_mois", 0)) - float(biz.get("revenue_mois", 0))
+            check("revenue deducts validated credit notes and skips opening-balance invoices (dashboard and analytics)",
+                  abs(d_dash - 700) < 0.001 and abs(d_biz - 700) < 0.001
+                  and biz2.get("nb_avoirs_mois") == biz.get("nb_avoirs_mois", 0) + 1
+                  and biz2.get("nb_factures_mois") == biz.get("nb_factures_mois", 0) + 1,
+                  f"dashboard +{d_dash} analytics +{d_biz} credit notes {biz2.get('nb_avoirs_mois')}")
+        finally:
+            cu.execute("DELETE FROM avoirs WHERE numero IN ('AV-CA-CHECK','AV-CA-ANNULE')")
+            cu.execute("DELETE FROM factures WHERE numero IN ('FAC-CA-CHECK','FAC-CA-OUV')")
+            cx.close()
+
+
 def server_log_guard():
     print("== server logs")
     bad = SERVER_ERRORS.messages
@@ -1224,6 +1342,8 @@ try:
     apply_migrations()
     run_checks()
     qa_fix_checks()
+    document_chain_checks()
+    revenue_checks()
     limiter_checks()
     ui_smoke()
     server_log_guard()

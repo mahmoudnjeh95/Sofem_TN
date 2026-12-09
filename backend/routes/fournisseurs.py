@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from database import get_db, q, exe, serialize, log_activity, atomic
 from safe_files import validate_upload, safe_file_response, clean_filename
-from auth import require_roles_decorator, require_manager_or_admin
+from auth import require_roles_decorator, require_manager_or_admin, get_current_user
+
+# Suppliers page: warehouse manager (nav.ts); finance reads them for supplier invoices and payments.
+SUPPLIER_READ_ROLES = ["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]
+SUPPLIER_WRITE_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]
 from models import FournisseurCreate, FournisseurUpdate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_with_data
 
@@ -55,7 +59,7 @@ def _migrate(db):
     return None
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
+@router.get("", dependencies=[Depends(require_roles_decorator(SUPPLIER_READ_ROLES))])
 def list_fournisseurs(conn=Depends(get_db)):
     try:
         _migrate(conn)
@@ -66,8 +70,8 @@ def list_fournisseurs(conn=Depends(get_db)):
         return []
 
 
-@router.get("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
-def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager_or_admin)):
+@router.get("/{fid}", dependencies=[Depends(require_roles_decorator(SUPPLIER_READ_ROLES))])
+def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(get_current_user)):
     _migrate(conn)
     row = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True)
     if not row:
@@ -95,9 +99,9 @@ def get_fournisseur(fid: int, conn=Depends(get_db), user=Depends(require_manager
     return serialize(row)
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(SUPPLIER_WRITE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="FOURNISSEUR")
-def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     _migrate(conn)
     if not data.code:
         data.code = _next_code(conn)
@@ -117,9 +121,9 @@ def create_fournisseur(data: FournisseurCreate, conn=Depends(get_db), user=Depen
     return {"id": fid, "message": "Fournisseur créé"}
 
 
-@router.put("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
+@router.put("/{fid}", dependencies=[Depends(require_roles_decorator(SUPPLIER_WRITE_ROLES))])
 @log_with_data(action="UPDATE", entity_type="FOURNISSEUR", entity_id_param="fid")
-def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(require_manager_or_admin), request: Request = None):
+def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     _migrate(conn)
     fields, vals = [], []
     changes = data.dict(exclude_none=True)
@@ -142,10 +146,10 @@ def update_fournisseur(fid: int, data: FournisseurUpdate, conn=Depends(get_db), 
     return {"message": "Fournisseur mis à jour"}
 
 
-@router.delete("/{fid}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "WAREHOUSE_MANAGER"]))])
+@router.delete("/{fid}", dependencies=[Depends(require_roles_decorator(SUPPLIER_WRITE_ROLES))])
 @atomic
 def delete_fournisseur(fid: int, force: bool = False, conn=Depends(get_db),
-                       user=Depends(require_manager_or_admin), request: Request = None):
+                       user=Depends(get_current_user), request: Request = None):
     _migrate(conn)
     fourn = q(conn, "SELECT * FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True)
     if not fourn:
@@ -197,7 +201,7 @@ def delete_fournisseur(fid: int, force: bool = False, conn=Depends(get_db),
 
 # ── File attachments ──────────────────────────────────────────
 
-@router.get("/{fid}/files", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
+@router.get("/{fid}/files", dependencies=[Depends(require_roles_decorator(SUPPLIER_READ_ROLES))])
 def list_files(fid: int, conn=Depends(get_db)):
     _migrate(conn)
     return serialize(q(conn, """
@@ -206,7 +210,7 @@ def list_files(fid: int, conn=Depends(get_db)):
     """, (fid,)))
 
 
-@router.post("/{fid}/files", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{fid}/files", status_code=201, dependencies=[Depends(require_roles_decorator(SUPPLIER_WRITE_ROLES))])
 def upload_file(fid: int, data: FournisseurFileCreate, conn=Depends(get_db)):
     _migrate(conn)
     if not q(conn, "SELECT id FROM fournisseurs WHERE id=%s", (fid,), fetch_one=True):
@@ -226,7 +230,7 @@ def upload_file(fid: int, data: FournisseurFileCreate, conn=Depends(get_db)):
     return {"id": file_id, "message": "Fichier ajouté"}
 
 
-@router.get("/{fid}/files/{file_id}", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
+@router.get("/{fid}/files/{file_id}", dependencies=[Depends(require_roles_decorator(SUPPLIER_READ_ROLES))])
 def download_file(fid: int, file_id: int, conn=Depends(get_db)):
     _migrate(conn)
     row = q(conn, "SELECT * FROM fournisseur_files WHERE id=%s AND fournisseur_id=%s",
@@ -240,7 +244,7 @@ def download_file(fid: int, file_id: int, conn=Depends(get_db)):
         raise HTTPException(500, "Erreur lors du téléchargement")
 
 
-@router.delete("/{fid}/files/{file_id}", dependencies=[Depends(require_manager_or_admin)])
+@router.delete("/{fid}/files/{file_id}", dependencies=[Depends(require_roles_decorator(SUPPLIER_WRITE_ROLES))])
 def delete_file(fid: int, file_id: int, conn=Depends(get_db)):
     _migrate(conn)
     if not q(conn, "SELECT id FROM fournisseur_files WHERE id=%s AND fournisseur_id=%s",

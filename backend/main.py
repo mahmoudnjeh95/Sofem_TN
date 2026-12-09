@@ -38,6 +38,7 @@ from routes.tva          import router as tva_router
 from routes.comptabilite import router as comptabilite_router
 from routes.immobilisations import router as immobilisations_router
 from routes.devis        import router as devis_router, router_cmd as commandes_client_router
+from routes.document_chain import router as document_chain_router
 from routes.operateurs   import router as operateurs_router
 from routes.operator_dashboard import router as operator_dashboard_router
 from routes.ventes_stock import router as ventes_stock_router
@@ -377,80 +378,88 @@ def _backfill_of_commandes(db):
         logger.info(f"✅ Backfilled {n} commande(s) for existing OFs")
 
 # ── Register all routers ──────────────────────────────────
-app.include_router(auth_router)
-app.include_router(dashboard_router)
+# Every /api route passes the central access policy (access_policy.py: who may call what)
+# on top of its own role guard. A route the policy does not cover is refused.
+from access_policy import GUARD as POLICY_GUARD  # noqa: E402
+app.include_router(auth_router, dependencies=POLICY_GUARD)
+app.include_router(dashboard_router, dependencies=POLICY_GUARD)
 
 # OF module
-app.include_router(of_router)
-app.include_router(of_ops_router)
-app.include_router(of_bom_router)
-app.include_router(of_fiche_router)
+app.include_router(of_router, dependencies=POLICY_GUARD)
+app.include_router(of_ops_router, dependencies=POLICY_GUARD)
+app.include_router(of_bom_router, dependencies=POLICY_GUARD)
+app.include_router(of_fiche_router, dependencies=POLICY_GUARD)
 
 # Produits module
-app.include_router(produits_router)
-app.include_router(produits_bom_router)
+app.include_router(produits_router, dependencies=POLICY_GUARD)
+app.include_router(produits_bom_router, dependencies=POLICY_GUARD)
 
 # Achats module
-app.include_router(achats_finance_router)
-app.include_router(demandes_prix_router)
-app.include_router(da_router)
-app.include_router(bc_router)
-app.include_router(br_router)
-app.include_router(fa_router)
+app.include_router(achats_finance_router, dependencies=POLICY_GUARD)
+app.include_router(demandes_prix_router, dependencies=POLICY_GUARD)
+app.include_router(da_router, dependencies=POLICY_GUARD)
+app.include_router(bc_router, dependencies=POLICY_GUARD)
+app.include_router(br_router, dependencies=POLICY_GUARD)
+app.include_router(fa_router, dependencies=POLICY_GUARD)
 
 # Standalone
-app.include_router(clients_router)
-app.include_router(op_types_router)
-app.include_router(settings_router)
-app.include_router(admin_backup_router)
-app.include_router(facture_router)
+app.include_router(clients_router, dependencies=POLICY_GUARD)
+app.include_router(op_types_router, dependencies=POLICY_GUARD)
+app.include_router(settings_router, dependencies=POLICY_GUARD)
+app.include_router(admin_backup_router, dependencies=POLICY_GUARD)
+app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
-app.include_router(factures_bl_router)
-app.include_router(creances_ext_router)
-app.include_router(avoirs_router)
-app.include_router(retenues_router)
-app.include_router(remboursements_router)
-app.include_router(ventes_stock_router)
-app.include_router(factures_router)
-app.include_router(creances_router)
-app.include_router(tva_router)
-app.include_router(comptabilite_router)
-app.include_router(immobilisations_router)
-app.include_router(devis_router)
-app.include_router(commandes_client_router)
-app.include_router(operateurs_router)
-app.include_router(operator_dashboard_router)
-app.include_router(bl_router)
-app.include_router(materiaux_router)
-app.include_router(achats_list_router)
-app.include_router(rapports_router)
-app.include_router(machines_router)
-app.include_router(maintenance_router)
-app.include_router(planification_router)
-app.include_router(qualite_router)
-app.include_router(fournisseurs_router)
-app.include_router(inventory_router)
-app.include_router(inventory_procurement_router)
-app.include_router(analytics_router)
-app.include_router(shifts_router)
-app.include_router(notifications_router)
-app.include_router(dossier_router)
-app.include_router(tresorerie_comptes_router)
-app.include_router(charges_router)
-app.include_router(paie_router)
-app.include_router(cloture_router)
-app.include_router(tresorerie_router)
-app.include_router(encaissements_router)
-app.include_router(echeanciers_router)
-app.include_router(authz_router)
-app.include_router(approvals_router)
-app.include_router(warehouses_router)
-app.include_router(atp_router)
-app.include_router(mrp_router)
-app.include_router(pricing_router)
-app.include_router(variants_router)
+app.include_router(factures_bl_router, dependencies=POLICY_GUARD)
+app.include_router(creances_ext_router, dependencies=POLICY_GUARD)
+app.include_router(avoirs_router, dependencies=POLICY_GUARD)
+app.include_router(retenues_router, dependencies=POLICY_GUARD)
+app.include_router(remboursements_router, dependencies=POLICY_GUARD)
+app.include_router(ventes_stock_router, dependencies=POLICY_GUARD)
+app.include_router(factures_router, dependencies=POLICY_GUARD)
+app.include_router(creances_router, dependencies=POLICY_GUARD)
+app.include_router(tva_router, dependencies=POLICY_GUARD)
+app.include_router(comptabilite_router, dependencies=POLICY_GUARD)
+app.include_router(immobilisations_router, dependencies=POLICY_GUARD)
+app.include_router(devis_router, dependencies=POLICY_GUARD)
+app.include_router(commandes_client_router, dependencies=POLICY_GUARD)
+app.include_router(document_chain_router, dependencies=POLICY_GUARD)
+app.include_router(operateurs_router, dependencies=POLICY_GUARD)
+app.include_router(operator_dashboard_router, dependencies=POLICY_GUARD)
+app.include_router(bl_router, dependencies=POLICY_GUARD)
+app.include_router(materiaux_router, dependencies=POLICY_GUARD)
+app.include_router(achats_list_router, dependencies=POLICY_GUARD)
+app.include_router(rapports_router, dependencies=POLICY_GUARD)
+app.include_router(machines_router, dependencies=POLICY_GUARD)
+app.include_router(maintenance_router, dependencies=POLICY_GUARD)
+app.include_router(planification_router, dependencies=POLICY_GUARD)
+app.include_router(qualite_router, dependencies=POLICY_GUARD)
+app.include_router(fournisseurs_router, dependencies=POLICY_GUARD)
+app.include_router(inventory_router, dependencies=POLICY_GUARD)
+app.include_router(inventory_procurement_router, dependencies=POLICY_GUARD)
+app.include_router(analytics_router, dependencies=POLICY_GUARD)
+app.include_router(shifts_router, dependencies=POLICY_GUARD)
+app.include_router(notifications_router, dependencies=POLICY_GUARD)
+app.include_router(dossier_router, dependencies=POLICY_GUARD)
+app.include_router(tresorerie_comptes_router, dependencies=POLICY_GUARD)
+app.include_router(charges_router, dependencies=POLICY_GUARD)
+app.include_router(paie_router, dependencies=POLICY_GUARD)
+app.include_router(cloture_router, dependencies=POLICY_GUARD)
+app.include_router(tresorerie_router, dependencies=POLICY_GUARD)
+app.include_router(encaissements_router, dependencies=POLICY_GUARD)
+app.include_router(echeanciers_router, dependencies=POLICY_GUARD)
+app.include_router(authz_router, dependencies=POLICY_GUARD)
+app.include_router(approvals_router, dependencies=POLICY_GUARD)
+app.include_router(warehouses_router, dependencies=POLICY_GUARD)
+app.include_router(atp_router, dependencies=POLICY_GUARD)
+app.include_router(mrp_router, dependencies=POLICY_GUARD)
+app.include_router(pricing_router, dependencies=POLICY_GUARD)
+app.include_router(variants_router, dependencies=POLICY_GUARD)
 
 # ── Health ───────────────────────────────────────────────
+# Git commit this process runs (Render sets RENDER_GIT_COMMIT). The CI deploy job polls it
+# to confirm that the merged code is really live. Public repository: the hash is not a secret.
+DEPLOYED_COMMIT = os.environ.get("RENDER_GIT_COMMIT", "")
+
 @app.get("/api/health")
 def health():
     """Liveness + database check, for uptime monitors (UptimeRobot, Better Stack...).
@@ -469,10 +478,10 @@ def health():
             _dbp.connection_pool.putconn(conn)
     except Exception as e:
         logger.error(f"Health check: database unreachable: {e}")
-        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0"})
+        return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0", "commit": DEPLOYED_COMMIT})
     # What startup did with the "admin" account (created / kept / no-secret / failed: ...); never a secret.
     from password_policy import LAST_SEED
-    return {"status": "ok", "database": "ok", "version": "6.0.0", "admin_seed": LAST_SEED["outcome"]}
+    return {"status": "ok", "database": "ok", "version": "6.0.0", "commit": DEPLOYED_COMMIT, "admin_seed": LAST_SEED["outcome"]}
 
 # ── Frontend ─────────────────────────────────────────────
 # Never cache the SPA shells: the HTML references versioned (?v=N) JS/CSS, so the

@@ -16,10 +16,12 @@ def _run_migrations(conn):
     return None
 
 
+# Planning page: workshop chief (nav.ts). The supervisor reads it on the calendar.
 _DEPS = [Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))]
+_READ_DEPS = [Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))]
 
 
-@router.get("", dependencies=_DEPS)
+@router.get("", dependencies=_READ_DEPS)
 def list_planning(conn=Depends(get_db)):
     _run_migrations(conn)
     rows = q(conn, """
@@ -98,7 +100,7 @@ def delete_planning(pid: int, conn=Depends(get_db)):
     return {"message": "Créneau supprimé"}
 
 
-@router.get("/gantt", dependencies=_DEPS)
+@router.get("/gantt", dependencies=_READ_DEPS)
 def gantt_data(conn=Depends(get_db)):
     _run_migrations(conn)
     rows = q(conn, """

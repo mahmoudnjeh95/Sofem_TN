@@ -29,6 +29,7 @@ export function FAListPage() {
       <PageHeader title={t('nav.i.purchaseInvoices')} actions={<Link to="/purchasing/invoices/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pinv.new')}</Link>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="fa" rows={data ?? []} columns={columns} getRowId={(f) => f.id} loading={isLoading} onRowClick={(f) => navigate(`/purchasing/invoices/${f.id}`)} exportName="factures-achat"
+          empty={{ text: t('empty.purchaseInvoices'), action: <Link to="/purchasing/invoices/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.purchaseInvoices')}</Link> }}
           facets={[{ id: 'statut', label: t('pinv.filterStatus'), accessor: (f) => f.statut, format: label }, { id: 'fournisseur', label: t('pinv.supplier'), accessor: (f) => f.fournisseur }]} />
       )}
     </div>

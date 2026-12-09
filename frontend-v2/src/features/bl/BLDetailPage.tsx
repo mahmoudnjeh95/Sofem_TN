@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
+import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
@@ -65,7 +66,7 @@ export function BLDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }}
         title={`${t('doc.delivery')} ${b.numero}`}
         subtitle={b.client_nom ?? undefined}
@@ -82,6 +83,7 @@ export function BLDetailPage() {
           </>
         }
       />
+      <DocFlow kind="bl" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bl" value={b.statut} />
         {b.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{b.commande_numero}</span></span>}
@@ -117,14 +119,14 @@ export function BLDetailPage() {
         <p className="mb-3 text-sm text-muted">{[b.destinataire, b.adresse].filter(Boolean).join(' — ')}</p>
         {stock ? (
           <>
-            <table className="w-full text-left">
+            <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
               <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-right`}>{t('delivery.qty')}</th><th className={`${th} text-right`}>{t('delivery.unitPrice')}</th><th className={`${th} text-right`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (
                   <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
               <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(b.montant_ht)}</dd></div>
               <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(b.montant_ttc)}</dd></div>

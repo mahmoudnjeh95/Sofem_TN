@@ -6,6 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize
 from auth import require_roles_decorator, get_current_user
+from access_policy import own_operator_path
 from datetime import datetime, timedelta
 
 logger = logging.getLogger("sofem-operator-dashboard")
@@ -15,7 +16,7 @@ OPERATOR_DASHBOARD_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER", "SUPERVISOR", "O
 
 
 # ── ALERTS: Real-time critical information ────────────────
-@router.get("/{opId}/alerts", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
+@router.get("/{opId}/alerts", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES)), Depends(own_operator_path)])
 def get_operator_alerts(opId: int, db=Depends(get_db)):
     """
     Real-time alerts for operator:
@@ -122,7 +123,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
 
 
 # ── TASK TIMELINE: Smart task organization ────────────────
-@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
+@router.get("/{opId}/tasks-timeline", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES)), Depends(own_operator_path)])
 def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
     """
     Tasks organized by: URGENCY (< 2h, TODAY, THIS WEEK) → then by STATUS
@@ -181,7 +182,7 @@ def get_operator_tasks_timeline(opId: int, db=Depends(get_db)):
 
 
 # ── MATERIALS: For current task ────────────────────────────
-@router.get("/{opId}/material-status", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
+@router.get("/{opId}/material-status", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES)), Depends(own_operator_path)])
 def get_operator_materials(opId: int, db=Depends(get_db)):
     """
     Materials needed for operator's current task (most urgent)
@@ -228,7 +229,7 @@ def get_operator_materials(opId: int, db=Depends(get_db)):
 
 
 # ── MESSAGES: Task comments and communications ─────────────
-@router.get("/{opId}/messages", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
+@router.get("/{opId}/messages", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES)), Depends(own_operator_path)])
 def get_operator_messages(opId: int, db=Depends(get_db)):
     """
     Recent comments, messages, and task handover notes from audit log
@@ -237,13 +238,17 @@ def get_operator_messages(opId: int, db=Depends(get_db)):
     try:
         msgs = q(db, """
             SELECT id, timestamp_utc as created_at, user_nom, action_type,
-                   entity_numero, detail, changes_summary
+                   entity_numero, changes_summary
             FROM audit_log
-            WHERE (user_role IN ('SUPERVISOR', 'MANAGER') OR detail LIKE %s)
+            WHERE application_module = 'OPERATOR_MESSAGE'
+              AND user_id IN (SELECT id FROM users WHERE operateur_id = %s)
             ORDER BY timestamp_utc DESC
             LIMIT 20
-        """, (f'%{opId}%',))
-    except:
+        """, (opId,))
+        # Only this operator's own messages: the audit trail of managers (invoices, payroll…)
+        # is not shop-floor information.
+    except Exception:
+        logger.exception("operator messages")
         msgs = []
 
     messages = []
@@ -253,7 +258,7 @@ def get_operator_messages(opId: int, db=Depends(get_db)):
             'from': msg.get('user_nom', 'System'),
             'type': msg.get('action_type', 'INFO'),
             'task': msg.get('entity_numero', 'N/A'),
-            'message': msg.get('detail') or msg.get('changes_summary', ''),
+            'message': msg.get('changes_summary') or '',
             'timestamp': msg.get('created_at').isoformat() if msg.get('created_at') else datetime.now().isoformat()
         })
 
@@ -265,22 +270,29 @@ def get_operator_messages(opId: int, db=Depends(get_db)):
 
 
 # ── POST MESSAGE: Operator can send messages/requests ──────
-@router.post("/{opId}/message", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES))])
+@router.post("/{opId}/message", dependencies=[Depends(require_roles_decorator(OPERATOR_DASHBOARD_ROLES)), Depends(own_operator_path)])
 def post_operator_message(opId: int, data: dict, user=Depends(get_current_user), db=Depends(get_db)):
     """
     Operator sends message: help request, issue report, etc.
     """
     try:
-        msg_type = data.get('type', 'REQUEST')  # REQUEST, ISSUE, HELP, OTHER
+        msg_type = str(data.get('type', 'REQUEST')).upper()  # REQUEST, ISSUE, HELP, OTHER
+        if msg_type not in {'REQUEST', 'ISSUE', 'HELP', 'OTHER'}:
+            msg_type = 'OTHER'
+        if not str(data.get('message', '')).strip():
+            raise HTTPException(400, "Message vide")
         content = data.get('message', '')
         task_id = data.get('task_id')
 
         exe(db, """
-            INSERT INTO audit_log (user_id, user_nom, user_role, action_type, entity_type, detail, application_module)
+            INSERT INTO audit_log (user_id, user_nom, user_role, action_type, entity_type, changes_summary, application_module)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """, (user.get('user_id', 0), user.get('nom', 'Unknown'), user.get('role', 'operator'), f'OPERATOR_{msg_type}', 'OPERATOR', content, 'OPERATOR_MESSAGE'))
+        """, (user.get('id'), f"{user.get('prenom', '')} {user.get('nom', '')}".strip() or 'Unknown',
+              user.get('role'), f'OPERATOR_{msg_type}', 'OPERATOR', str(content)[:2000], 'OPERATOR_MESSAGE'))
 
         return {'status': 'sent', 'message': 'Message sent to supervisor'}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error posting message: {e}")
-        raise HTTPException(500, str(e))
+        raise HTTPException(500, "Message non envoyé")

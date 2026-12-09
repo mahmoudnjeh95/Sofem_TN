@@ -1,11 +1,34 @@
-import type { ReactNode } from 'react'
+import { Children, Fragment, cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import * as Popover from '@radix-ui/react-popover'
+import { ArrowLeft, MoreHorizontal } from 'lucide-react'
 import { useT } from '../i18n'
+import { usePhone } from '../lib/useMediaQuery'
 
-/** Page title row. `back` adds a "← Retour : <list>" link above the title (detail and form pages). */
+type El = ReactElement<{ className?: string; children?: ReactNode; onClick?: unknown }>
+
+/** The action buttons as a flat list: fragments opened, `false` / `null` (hidden actions) dropped. */
+function flatten(node: ReactNode): El[] {
+  return Children.toArray(node).flatMap((c) =>
+    isValidElement(c) && c.type === Fragment ? flatten((c as El).props.children) : isValidElement(c) ? [c as El] : [])
+}
+const isPrimary = (el: El) => /\bbg-accent\b/.test(el.props.className ?? '')
+
+/**
+ * Page title row. `back` adds a "← Retour : <list>" link above the title (detail and form pages).
+ * On phones, when there are more than two actions, the main (filled) ones stay and the others go
+ * under a "⋯" menu, so the buttons do not fill half the screen.
+ */
 export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: string; actions?: ReactNode; back?: { to: string; label: string } }) {
   const { t } = useT()
+  const phone = usePhone()
+  const items = flatten(actions)
+  let shown: ReactNode = actions
+  if (phone && items.length > 2) {
+    const main = items.filter(isPrimary)
+    const keep = main.length ? main : items.slice(0, 1)
+    shown = <>{keep}<MoreActions items={items.filter((el) => !keep.includes(el))} /></>
+  }
   return (
     <div className="mb-5">
       {back && (
@@ -18,8 +41,27 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {subtitle && <p className="text-muted">{subtitle}</p>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap gap-2">{shown}</div>}
       </div>
     </div>
+  )
+}
+
+function MoreActions({ items }: { items: El[] }) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger aria-label={t('common.moreActions')} className="grid size-10 place-items-center rounded-md border border-line bg-surface text-fg hover:border-accent">
+        <MoreHorizontal size={18} aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        {/* A click on any action closes the menu (the action's own dialogs live in the page, not here). */}
+        <Popover.Content align="end" sideOffset={6} onClick={() => setOpen(false)}
+          className="anim-scale-in z-50 flex w-60 flex-col gap-1 rounded-xl border border-line bg-surface-2 p-2 text-fg shadow-2xl">
+          {items.map((el, i) => cloneElement(el, { key: el.key ?? i, className: `${el.props.className ?? ''} w-full justify-start text-left` }))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

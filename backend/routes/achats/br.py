@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, transaction, atomic
-from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user
+from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
+from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
+                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import BRCreate, BRConfirm
 from activity_logger import log_database_operation, log_status_transition, log_with_data
 from datetime import datetime
@@ -41,7 +43,7 @@ def _run_br_migrations(conn):
     return None
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
+@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
 def list_br(db=Depends(get_db)):
     _run_br_migrations(db)
     brs = serialize(q(db, """
@@ -97,7 +99,7 @@ def list_br(db=Depends(get_db)):
     return brs
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_database_operation(action="CREATE", entity_type="BR")
 @atomic
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
@@ -161,7 +163,7 @@ def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db)
     return {"id": br_id, "br_numero": numero, "message": "BR créé — stock mis à jour"}
 
 
-@router.put("/{br_id}/confirmer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{br_id}/confirmer", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_status_transition(entity_type="BR")
 def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
     """Confirm a BR atomically: stock, WAC, statuses and split-BR all commit or none do."""
@@ -413,7 +415,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
     return response
 
 
-@router.put("/{br_id}/quantite", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{br_id}/quantite", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_with_data(action="UPDATE", entity_type="BR", entity_id_param="br_id")
 @atomic
 def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), request: Request = None):
@@ -434,7 +436,7 @@ def update_br_quantite(br_id: int, quantite_recue: float, db=Depends(get_db), re
 
 
 @router.get("/{br_id}/pdf")
-def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def print_br(br_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db=Depends(get_db)):
     br = q(db, """
         SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero
         FROM bons_reception br
@@ -564,7 +566,7 @@ def print_br(br_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=BR_{br['br_numero']}.pdf"})
 
 
-@router.put("/{br_id}/cancel", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
+@router.put("/{br_id}/cancel", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_status_transition(entity_type="BR")
 @atomic
 def cancel_br(br_id: int, cancel_data: dict, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):

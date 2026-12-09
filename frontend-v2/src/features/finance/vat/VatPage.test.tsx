@@ -36,7 +36,7 @@ test('a negative balance is shown as a carried-forward credit', async () => {
   mockApi({ 'GET /api/tva/declaration': () => ({ ...decl(11, 50, 120), tva_due: -70, credit_reportable: 70 }) })
   renderWithProviders(<VatPage />)
   await screen.findByText('FAC-1')
-  const el = screen.getByTestId('vat-payable')
+  const el = screen.getByTestId('vat-payable').parentElement!
   expect(el).toHaveTextContent('Crédit de TVA reportable')
   expect(el).toHaveTextContent(/70,000/)
 })

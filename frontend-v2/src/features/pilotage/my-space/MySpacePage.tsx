@@ -6,6 +6,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
+import { mayCall } from '../../../auth/roles'
 import { money } from '../../../lib/format'
 
 type Me = { id?: number; sub?: string; role: string; nom: string; prenom: string; operateur_id?: number | string | null; mfa_verified?: boolean; auth_method?: string }
@@ -17,8 +18,6 @@ type Timeline = { urgent: Task[]; today: Task[]; this_week: Task[] }
 type OpAlert = { type: string; severity: string; message: string; task_numero?: string }
 type Approval = { id: number; document_type: string; document_numero?: string; action?: string; amount?: number; statut: string; requested_by?: number; requested_by_nom?: string; created_at?: string }
 
-// Mirrors OPERATOR_DASHBOARD_ROLES in backend/routes/operator_dashboard.py
-const OPERATOR_ROLES = ['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'SUPERVISOR', 'OPERATOR']
 const READ_KEY = 'me.readNotifs'
 
 function notifLink(n: Notif): string {
@@ -56,9 +55,11 @@ export function MySpacePage() {
   const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : '')
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/auth/me') })
   const opId = me.data?.operateur_id ? Number(me.data.operateur_id) : null
-  const opOk = !!opId && !!me.data && OPERATOR_ROLES.includes(me.data.role)
-  const notifs = useQuery({ queryKey: ['me', 'notifications'], queryFn: () => api<Notifs>('/api/notifications') })
-  const approvals = useQuery({ queryKey: ['me', 'approvals'], queryFn: () => api<Approval[]>('/api/approvals?statut=PENDING') })
+  const opOk = !!opId && !!me.data && mayCall('operatorScreens', me.data.role)
+  const canApprove = mayCall('approvals', me.data?.role)
+  const canNotify = mayCall('notifications', me.data?.role)
+  const notifs = useQuery({ queryKey: ['me', 'notifications'], enabled: canNotify, queryFn: () => api<Notifs>('/api/notifications') })
+  const approvals = useQuery({ queryKey: ['me', 'approvals'], enabled: canApprove, queryFn: () => api<Approval[]>('/api/approvals?statut=PENDING') })
   const kpis = useQuery({ queryKey: ['me', 'kpis', opId], enabled: opOk, queryFn: () => api<Kpis>(`/api/dashboard/operator/${opId}`) })
   const tasks = useQuery({ queryKey: ['me', 'tasks', opId], enabled: opOk, queryFn: () => api<Timeline>(`/api/dashboard/operator/${opId}/tasks-timeline`) })
   const opAlerts = useQuery({ queryKey: ['me', 'alerts', opId], enabled: opOk, queryFn: () => api<{ alerts: OpAlert[] }>(`/api/dashboard/operator/${opId}/alerts`) })
@@ -98,7 +99,8 @@ export function MySpacePage() {
           )}
         </Section>
 
-        <Section
+        {/* Notifications are office alerts (late orders, stock, invoices…): not for the shop floor. */}
+        {canNotify && <Section
           title={t('me.notifs')}
           aside={!notifs.isError && (
             <div className="flex items-center gap-3">
@@ -128,7 +130,7 @@ export function MySpacePage() {
               <p className="mt-3 text-xs text-muted">{t('me.notifs.localNote')}{notifs.data.refreshed_at ? ` ${t('me.notifs.refreshed', { time: notifs.data.refreshed_at })}` : ''}</p>
             </>
           )}
-        </Section>
+        </Section>}
 
         <Section title={t('me.tasks')}>
           {me.isLoading ? <Muted>{t('common.loading')}</Muted> : !opId ? <Muted>{t('me.noOperator')}</Muted> : !opOk ? <Muted>{t('me.noOperatorRole')}</Muted> : (
@@ -171,7 +173,8 @@ export function MySpacePage() {
           )}
         </Section>
 
-        <div className="lg:col-span-2">
+        {/* Approvals concern the roles that decide them (API_ROLES.approvals): others never see the block. */}
+        {canApprove && <div className="lg:col-span-2">
           <Section
             title={t('me.appr')}
             aside={<Link to="/approvals" className="rounded-md border border-line px-3 py-1.5 font-medium text-accent hover:border-accent">{t('me.appr.open')}</Link>}
@@ -193,7 +196,7 @@ export function MySpacePage() {
               </>
             )}
           </Section>
-        </div>
+        </div>}
       </div>
     </div>
   )

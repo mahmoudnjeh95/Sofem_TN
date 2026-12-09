@@ -2,16 +2,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { RefreshCw } from 'lucide-react'
-import { Gear } from '../../../components/brand/Gear'
-import { CountUp } from '../../../components/CountUp'
+import { AlertTriangle, CheckCheck, CheckCircle2, ChevronRight, Clock, Factory, FileText, Receipt, RefreshCw, Boxes, type LucideIcon } from 'lucide-react'
+import { Stat, StatGrid } from '../../../components/Stat'
+import { useBadgeCounts } from '../../../app/useNavBadges'
+import { visibleGroups } from '../../../app/nav'
+import type { Devis } from '../../devis/devisApi'
 import { prefersReducedMotion } from '../../../lib/motion'
 import { useAuth } from '../../../auth/authContext'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { api } from '../../../lib/api'
 import { capFirst, money, fmtDate } from '../../../lib/format'
-import { isoToday } from '../../../lib/dates'
+import { addDays, isoToday } from '../../../lib/dates'
 import type { CreanceSummary } from '../../creances/creancesApi'
 
 type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; alertes_stock: number; en_retard: number; graphique: { mois: string; total: number | string }[] }
@@ -26,7 +28,6 @@ const STOCK = [...FINANCE, 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'QUALITY_MANAGER
 const AXIS = { fill: 'var(--color-muted)', fontSize: 12 }
 const TIP = { background: 'var(--color-surface-2)', border: '1px solid var(--color-line)', color: 'var(--color-fg)', borderRadius: 8 }
 const num = (v: unknown) => Number(v) || 0
-const TONE = { danger: 'text-danger', warning: 'text-warning' }
 
 const Skeleton = ({ rows = 3 }: { rows?: number }) => (
   <div aria-busy="true" data-testid="skeleton" className="space-y-2 p-4">
@@ -48,17 +49,6 @@ function Card({ title, to, q, rows, children }: { title: string; to?: string; q:
   )
 }
 
-/** KPI tile. Numeric values count up; `format` turns the animated number into text. */
-function Kpi({ label, value, format, to, tone }: { label: string; value: number | null; format?: (n: number) => string; to?: string; tone?: keyof typeof TONE }) {
-  const body = (
-    <>
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className={`num mt-1 text-2xl font-semibold ${tone ? TONE[tone] : ''}`}>{value == null ? '—' : <CountUp value={value} format={format} />}</dd>
-    </>
-  )
-  return <div className="bg-surface p-4 transition-colors hover:bg-surface-2">{to ? <Link to={to} className="block hover:text-accent">{body}</Link> : body}</div>
-}
-
 const hourInTunis = (now: number) => Number(new Date(now).toLocaleString('en-GB', { timeZone: 'Africa/Tunis', hour: '2-digit', hour12: false })) % 24
 
 /** Greeting banner: who is signed in, today's date (Tunis), when the figures were last refreshed. */
@@ -73,18 +63,67 @@ function Greeting({ name, updatedAt, refreshing, onRefresh }: { name: string; up
   const date = new Date(now).toLocaleDateString(locale, { timeZone: 'Africa/Tunis', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const mins = updatedAt ? Math.max(0, Math.floor((now - updatedAt) / 60_000)) : null
   return (
-    <section className="relative overflow-hidden rounded-xl border border-line bg-gradient-to-r from-accent-bg via-surface to-surface px-6 py-5 anim-fade-up">
-      <Gear size={160} teeth={14} speed={40} className="pointer-events-none absolute -top-10 -right-8 text-accent/15" />
-      <div className="relative flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{name ? t(key, { name }) : t('home.title')}</h1>
-          <p className="mt-1 text-muted">{capFirst(date)} · {t('greeting.subtitle')}</p>
-        </div>
-        <button type="button" onClick={onRefresh} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-fg">
-          <RefreshCw size={14} aria-hidden className={refreshing ? 'animate-spin' : ''} />
-          {mins === null ? t('home.refresh') : mins < 1 ? t('home.updatedNow') : t('home.updatedAgo', { n: mins })}
-        </button>
+    <header className="flex flex-wrap items-end justify-between gap-3 anim-fade-up">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">{name ? t(key, { name }) : t('home.title')}</h1>
+        <p className="mt-0.5 text-muted">{capFirst(date)} · {t('greeting.subtitle')}</p>
       </div>
+      <button type="button" onClick={onRefresh} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-fg">
+        <RefreshCw size={14} aria-hidden className={refreshing ? 'animate-spin' : ''} />
+        {mins === null ? t('home.refresh') : mins < 1 ? t('home.updatedNow') : t('home.updatedAgo', { n: mins })}
+      </button>
+    </header>
+  )
+}
+
+type Todo = { id: string; page: string; icon: LucideIcon; n: number; to: string; tone: 'danger' | 'warning' | 'info' }
+const TODO_TONE = { danger: 'bg-danger-bg text-danger', warning: 'bg-warning-bg text-warning', info: 'bg-info-bg text-info' }
+const SALES = ['ADMIN', 'MANAGER', 'FINANCE']
+
+/**
+ * "To do" list: what needs someone today, most pressing first. Each line links to the page where it gets done.
+ * Uses the menu badge counts (no extra request) plus quotes about to expire; lines for pages the role cannot open are left out.
+ */
+function TodoCard({ role, today }: { role: string; today: string }) {
+  const { t } = useT()
+  const c = useBadgeCounts(role)
+  const canSales = SALES.includes(role)
+  const quotes = useQuery({ queryKey: ['devis'], queryFn: () => api<Devis[]>('/api/devis'), enabled: canSales, retry: false })
+  const in7 = addDays(today, 7)
+  const expiring = (quotes.data ?? []).filter((d) => d.statut === 'ENVOYE' && d.date_validite && d.date_validite.slice(0, 10) >= today && d.date_validite.slice(0, 10) <= in7).length
+  const pages = new Set(visibleGroups(role).flatMap((g) => g.items.flatMap((e) => [e.id, ...(e.tabs ?? []).map((x) => x.id)])))
+  const items: Todo[] = ([
+    { id: 'overdueInvoices', page: 'receivables', icon: Receipt, n: c.overdueInvoices, to: '/sales/receivables', tone: 'danger' },
+    { id: 'lateWorkOrders', page: 'workOrders', icon: Factory, n: c.lateWorkOrders, to: '/production/work-orders', tone: 'danger' },
+    { id: 'approvals', page: 'approvals', icon: CheckCheck, n: c.approvals, to: '/approvals', tone: 'warning' },
+    { id: 'lowStock', page: 'inventory', icon: Boxes, n: c.lowStock, to: '/stock/inventory', tone: 'warning' },
+    { id: 'openNonConformities', page: 'nonConformities', icon: AlertTriangle, n: c.openNonConformities, to: '/production/non-conformities', tone: 'warning' },
+    { id: 'expiringQuotes', page: 'quotes', icon: Clock, n: expiring, to: '/sales/quotes', tone: 'info' },
+    { id: 'draftInvoices', page: 'invoices', icon: FileText, n: c.draftInvoices, to: '/sales/invoices', tone: 'info' },
+  ] satisfies Todo[]).filter((i) => i.n > 0 && pages.has(i.page))
+  const total = items.reduce((a, i) => a + i.n, 0)
+  return (
+    <section aria-label={t('home.todo.title')} className="flex flex-col rounded-xl border border-line bg-surface">
+      <h2 className="flex items-center justify-between border-b border-line px-5 py-3 text-base font-semibold">
+        {t('home.todo.title')}
+        {total > 0 && <span className="num min-w-6 rounded-full bg-accent px-2 text-center text-xs font-semibold text-on-accent">{total}</span>}
+      </h2>
+      {items.length === 0 ? (
+        <p className="flex flex-1 items-center gap-3 px-5 py-6 text-muted"><CheckCircle2 size={22} className="shrink-0 text-success" aria-hidden />{t('home.todo.none')}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.map((i) => (
+            <li key={i.id}>
+              <Link to={i.to} className="group flex items-center gap-3 px-5 py-2.5 hover:bg-surface-2">
+                <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${TODO_TONE[i.tone]}`}><i.icon size={16} aria-hidden /></span>
+                <span className="min-w-0 flex-1">{t(`home.todo.${i.id}`, { count: i.n })}</span>
+                <span className="num font-semibold">{i.n}</span>
+                <ChevronRight size={16} aria-hidden className="text-muted group-hover:text-accent" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -121,42 +160,47 @@ export function DashboardPage() {
   const aging = tot ? (['non_echu', 'j_1_30', 'j_31_60', 'j_61_90', 'j_90_plus'] as const).map((k) => ({ label: t(`home.aging.${k}`), v: num(tot[k]) })) : []
   const ofSeries = (d?.graphique ?? []).map((g) => ({ mois: g.mois, total: num(g.total) }))
 
+  const production = (
+    <section aria-label={t('home.production')}>
+      {dash.isLoading ? <div className="rounded-xl border border-line bg-surface"><Skeleton rows={2} /></div> : dash.error ? <QueryError error={dash.error} onRetry={() => dash.refetch()} /> : d && (
+        <StatGrid cols={5} className="stagger">
+          <Stat label={t('home.kpi.actifs')} value={num(d.ordres_actifs)} to="/production/work-orders" />
+          <Stat label={t('home.kpi.urgents')} value={num(d.urgents)} to="/production/work-orders" tone="warning" />
+          <Stat label={t('home.kpi.taux')} value={num(d.taux_completion)} format={(n) => `${Math.round(n * 10) / 10} %`} tone="success" />
+          <Stat label={t('home.kpi.stock')} value={num(d.alertes_stock)} to="/stock/inventory" tone="warning" />
+          <Stat label={t('home.kpi.retard')} value={num(d.en_retard)} to="/production/work-orders" tone="danger" />
+        </StatGrid>
+      )}
+    </section>
+  )
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="max-w-7xl space-y-6">
       <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching || ofs.isFetching}
         onRefresh={() => { void dash.refetch(); void ofs.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
-      {canFinance && (
-        <section aria-label={t('home.money')} className="rounded-xl border border-line bg-surface">
-          {fin.isLoading ? <Skeleton rows={1} /> : fin.error ? <QueryError error={fin.error} onRetry={() => fin.refetch()} /> : fin.data && (
-            <dl className="stagger grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line md:grid-cols-4">
-              <Kpi label={t('home.kpi.caMois')} value={num(fin.data.ca_mois)} format={tnd} to="/sales/invoices" />
-              <Kpi label={t('home.kpi.caPrec')} value={num(fin.data.ca_mois_prec)} format={tnd} />
-              <Kpi label={t('home.kpi.encaisse')} value={num(fin.data.encaisse_mois)} format={tnd} to="/sales/collections" />
-              <Kpi label={t('home.kpi.tresorerie')} value={fin.data.tresorerie == null ? null : num(fin.data.tresorerie)} format={tnd} to="/finance/accounts" tone={fin.data.tresorerie != null && fin.data.tresorerie < 0 ? 'danger' : undefined} />
-            </dl>
-          )}
-        </section>
-      )}
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <TodoCard role={role} today={today} />
 
-      <section className="rounded-xl border border-line bg-surface">
-        {dash.isLoading ? <Skeleton rows={2} /> : dash.error ? <QueryError error={dash.error} onRetry={() => dash.refetch()} /> : d && (
-          <>
-            <dl className="stagger grid grid-cols-2 gap-px overflow-hidden rounded-t-xl bg-line md:grid-cols-5">
-              <Kpi label={t('home.kpi.actifs')} value={num(d.ordres_actifs)} to="/production/work-orders" />
-              <Kpi label={t('home.kpi.urgents')} value={num(d.urgents)} to="/production/work-orders" tone={d.urgents ? 'warning' : undefined} />
-              <Kpi label={t('home.kpi.taux')} value={num(d.taux_completion)} format={(n) => `${Math.round(n * 10) / 10} %`} />
-              <Kpi label={t('home.kpi.stock')} value={num(d.alertes_stock)} to="/stock/inventory" tone={d.alertes_stock ? 'warning' : undefined} />
-              <Kpi label={t('home.kpi.retard')} value={num(d.en_retard)} to="/production/work-orders" tone={d.en_retard ? 'danger' : undefined} />
-            </dl>
-            <div className="border-t border-line px-4 py-2.5" aria-hidden>
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
-                <div key={num(d.taux_completion)} className="bar-grow h-full rounded-full bg-gradient-to-r from-accent to-success" style={{ width: `${Math.max(0, Math.min(100, num(d.taux_completion)))}%` }} />
-              </div>
-            </div>
-          </>
-        )}
-      </section>
+        <div className="space-y-6 xl:col-span-2">
+          {!canFinance && production}
+          {canFinance && (
+            <section aria-label={t('home.money')}>
+              {fin.isLoading ? <div className="rounded-xl border border-line bg-surface"><Skeleton rows={1} /></div> : fin.error ? <QueryError error={fin.error} onRetry={() => fin.refetch()} /> : fin.data && (
+                <StatGrid className="stagger">
+                  <Stat label={t('home.kpi.caMois')} value={num(fin.data.ca_mois)} format={tnd} to="/sales/invoices"
+                    trend={num(fin.data.ca_mois_prec) > 0 ? ((num(fin.data.ca_mois) - num(fin.data.ca_mois_prec)) / num(fin.data.ca_mois_prec)) * 100 : null} trendLabel={t('home.kpi.vsLastMonth')} />
+                  <Stat label={t('home.kpi.caPrec')} value={num(fin.data.ca_mois_prec)} format={tnd} />
+                  <Stat label={t('home.kpi.encaisse')} value={num(fin.data.encaisse_mois)} format={tnd} to="/sales/collections" />
+                  <Stat label={t('home.kpi.tresorerie')} value={fin.data.tresorerie == null ? null : num(fin.data.tresorerie)} format={tnd} to="/finance/accounts" tone={fin.data.tresorerie != null && fin.data.tresorerie < 0 ? 'danger' : undefined} />
+                </StatGrid>
+              )}
+            </section>
+          )}
+
+        </div>
+      </div>
+      {canFinance && production}
 
       <div className="stagger grid items-start gap-6 lg:grid-cols-2">
         <Card title={t('home.attention.of')} to="/production/work-orders" q={ofs}>
@@ -234,8 +278,8 @@ export function DashboardPage() {
             {!tot || num(tot.total_du) === 0 ? <p className="p-5 text-muted">{t('home.noReceivables')}</p> : (
               <>
                 <dl className="grid grid-cols-2 gap-px border-b border-line bg-line">
-                  <Kpi label={t('home.kpi.du')} value={num(tot.total_du)} format={tnd} />
-                  <Kpi label={t('home.kpi.echu')} value={overdue} format={tnd} tone={overdue ? 'danger' : undefined} />
+                  <Stat label={t('home.kpi.du')} value={num(tot.total_du)} format={tnd} />
+                  <Stat label={t('home.kpi.echu')} value={overdue} format={tnd} tone="danger" />
                 </dl>
                 <div className="h-48 p-4" role="img" aria-label={t('home.aging')}>
                   <ResponsiveContainer width="100%" height="100%" minWidth={200} minHeight={150}>

@@ -15,6 +15,11 @@ from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize
 from safe_files import validate_upload, safe_file_response, clean_filename
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
+from access_policy import redact_for_role
+
+# Who may change a work order (status, cancel). A workshop chief only changes the OFs he leads
+# (_can_access_of), the same ones he sees in the list.
+OF_WRITE_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
 from routes.variants import resolve_variant
@@ -222,7 +227,9 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     if role == "CHEF_ATELIER" and user_id is not None:
         sql += " AND o.chef_projet_id=%s"
         params.append(user_id)
-    elif role == "OPERATOR" and user and user.get("operateur_id"):
+    elif role == "OPERATOR":
+        if not (user or {}).get("operateur_id"):
+            return []          # an operator account not linked to an operator sees no work order
         sql += " AND EXISTS (SELECT 1 FROM of_operations op JOIN op_operateurs oo ON oo.of_operation_id = op.id WHERE op.of_id = o.id AND oo.operateur_id=%s)"
         params.append(user.get("operateur_id"))
     if statut:   sql += " AND o.statut=%s";   params.append(statut)
@@ -270,8 +277,8 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     if serialized is None:
         return []
     if isinstance(serialized, dict):
-        return [serialized]
-    return serialized
+        serialized = [serialized]
+    return redact_for_role(serialized, role)
 
 
 # ── GET single OF ─────────────────────────────────────────
@@ -339,7 +346,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
     except Exception as e:
         logger.warning(f"Cost summary failed for OF {of_id}: {e}")
 
-    return serialize(of)
+    return redact_for_role(serialize(of), _user_role(user))
 
 
 # ── CREATE OF ─────────────────────────────────────────────
@@ -608,14 +615,16 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
 
 # ── UPDATE OF ─────────────────────────────────────────────
 
-@router.put("/{of_id}")
+@router.put("/{of_id}", dependencies=[Depends(require_roles_decorator(OF_WRITE_ROLES))])
 @log_status_transition(entity_type="OF")
 def update_of(of_id: int, data: OFUpdate,
-              user=Depends(require_any_role), db=Depends(get_db), request: Request = None):
-    of = q(db, "SELECT id,statut,quantite,produit_id,numero FROM ordres_fabrication WHERE id=%s",
+              user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    of = q(db, "SELECT id,statut,quantite,produit_id,numero,chef_projet_id FROM ordres_fabrication WHERE id=%s",
            (of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, "OF non trouvé")
+    if not _can_access_of(db, of, user):
+        raise HTTPException(403, "Accès refusé pour cet OF")
     
     # Extract user information for audit logging
     user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
@@ -1259,7 +1268,7 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
     return summary
 
 
-@router.put("/{of_id}/cancel")
+@router.put("/{of_id}/cancel", dependencies=[Depends(require_roles_decorator(OF_WRITE_ROLES))])
 @log_delete(entity_type="OF")
 @atomic
 def cancel_of(of_id: int, data: CancelRequest,
@@ -1277,6 +1286,8 @@ def cancel_of(of_id: int, data: CancelRequest,
 
     if not of:
         raise HTTPException(404, "OF introuvable")
+    if not _can_access_of(db, of, user):
+        raise HTTPException(403, "Accès refusé pour cet OF")
     if of["statut"] == "CANCELLED":
         raise HTTPException(400, "OF déjà annulé")
     if of["statut"] == "COMPLETED":
@@ -1319,7 +1330,7 @@ def cancel_of(of_id: int, data: CancelRequest,
     }
 
 
-@router.delete("/{of_id}")
+@router.delete("/{of_id}", dependencies=[Depends(require_roles_decorator(OF_WRITE_ROLES))])
 def delete_of(of_id: int, data: CancelRequest,
               user=Depends(get_current_user), db=Depends(get_db)):
     """

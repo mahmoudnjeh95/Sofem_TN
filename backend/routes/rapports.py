@@ -2,11 +2,14 @@
 
 from fastapi import APIRouter, Depends
 from database import get_db, q, serialize
-from auth import require_manager_or_admin
+from auth import require_manager_or_admin, require_roles_decorator
+
+# Reports page (nav.ts): management, quality manager, finance.
+REPORT_ROLES = ["ADMIN", "MANAGER", "QUALITY_MANAGER", "FINANCE"]
 
 router = APIRouter(prefix="/api/rapports", tags=["rapports"])
 
-@router.get("/production-mensuelle", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/production-mensuelle", dependencies=[Depends(require_roles_decorator(REPORT_ROLES))])
 def rapport_mensuel(db=Depends(get_db)):
     return serialize(q(db, """SELECT TO_CHAR(created_at, 'YYYY-MM') mois,
         COUNT(*) total, SUM(CASE WHEN statut='COMPLETED' THEN 1 ELSE 0 END) completes
@@ -14,7 +17,7 @@ def rapport_mensuel(db=Depends(get_db)):
         WHERE created_at >= NOW() - INTERVAL '12 MONTH'
         GROUP BY TO_CHAR(created_at, 'YYYY-MM') ORDER BY mois"""))
 
-@router.get("/operateurs", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/operateurs", dependencies=[Depends(require_roles_decorator(REPORT_ROLES))])
 def rapport_operateurs(db=Depends(get_db)):
     return serialize(q(db, """SELECT (o.prenom||' '||o.nom) operateur, o.specialite,
         COUNT(DISTINCT oo.of_operation_id) total_ops,
@@ -25,7 +28,7 @@ def rapport_operateurs(db=Depends(get_db)):
         LEFT JOIN of_operations ep ON ep.id = oo.of_operation_id
         WHERE o.actif=TRUE GROUP BY o.id ORDER BY etapes_completes DESC"""))
 
-@router.get("/stock-alertes", dependencies=[Depends(require_manager_or_admin)])
+@router.get("/stock-alertes", dependencies=[Depends(require_roles_decorator(REPORT_ROLES))])
 def rapport_stock(db=Depends(get_db)):
     return serialize(q(db, """SELECT *, ROUND(stock_actuel/stock_minimum*100,0) pct
         FROM materiaux WHERE stock_actuel < stock_minimum

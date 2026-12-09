@@ -5,6 +5,7 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Field, inputCls } from '../../../components/Field'
 import { PageHeader } from '../../../components/PageHeader'
+import { Stat, StatGrid, type StatTone } from '../../../components/Stat'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
@@ -88,12 +89,8 @@ export function VatPage() {
     { id: 'ttc', header: t('vat.total'), numeric: true, accessor: (r) => r.montant_ttc, cell: (r) => <span className="num">{m(r.montant_ttc)}</span> },
   ]
   const facets = [{ id: 'nature', label: t('vat.filterSource'), accessor: (r: Row) => r.nature, format: natureLabel }]
-  const card = (id: string, label: string, value: number | undefined, sub: string, tone: string) => (
-    <div data-testid={id} className="rounded-xl border border-line bg-surface p-4">
-      <div className="text-sm text-muted">{label}</div>
-      <div className={`num mt-1 text-2xl font-semibold ${tone}`}>{m(value)}</div>
-      <div className="mt-1 text-sm text-muted">{sub}</div>
-    </div>
+  const card = (id: string, label: string, value: number | undefined, sub: string, tone?: StatTone) => (
+    <Stat testId={id} label={label} value={value ?? 0} format={m} hint={sub || undefined} tone={tone} />
   )
   const credit = (d?.credit_reportable ?? 0) > 0
   const tvaRow = (label: string, v: number | undefined, sign = '', strong = false, testid?: string) => (
@@ -155,12 +152,12 @@ export function VatPage() {
           {d.depot && (Math.abs(d.depot.ecart_total) > 0.0005 || Math.abs(d.depot.ecart_credit) > 0.0005) && (
             <p role="alert" className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('vat.gap', { filed: m(d.depot.total_a_payer), live: m(d.total_a_payer) })}</p>
           )}
-          <div className="grid gap-4 sm:grid-cols-4">
-            {card('vat-collected', t('vat.collected'), d.tva_collectee, t('vat.salesBase', { base: m(d.ventes.base_ht), nb: d.ventes.nb }), 'text-info')}
-            {card('vat-deductible', t('vat.deductible'), d.tva_deductible, t('vat.purchasesBase', { base: m(d.achats.base_ht), nb: d.achats.nb }), 'text-warning')}
-            {card('vat-payable', credit ? t('vat.credit') : t('vat.payable'), credit ? d.credit_reportable : (d.tva_a_payer ?? d.tva_due), credit ? t('vat.creditNote') : '', credit ? 'text-success' : 'text-danger')}
-            {card('vat-total', t('vat.totalDue'), d.total_a_payer ?? 0, t('vat.totalDueSub'), 'text-fg')}
-          </div>
+          <StatGrid cols={4}>
+            {card('vat-collected', t('vat.collected'), d.tva_collectee, t('vat.salesBase', { base: m(d.ventes.base_ht), nb: d.ventes.nb }), 'info')}
+            {card('vat-deductible', t('vat.deductible'), d.tva_deductible, t('vat.purchasesBase', { base: m(d.achats.base_ht), nb: d.achats.nb }), 'warning')}
+            {card('vat-payable', credit ? t('vat.credit') : t('vat.payable'), credit ? d.credit_reportable : (d.tva_a_payer ?? d.tva_due), credit ? t('vat.creditNote') : '', credit ? 'success' : 'danger')}
+            {card('vat-total', t('vat.totalDue'), d.total_a_payer ?? 0, t('vat.totalDueSub'))}
+          </StatGrid>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <section aria-label={t('vat.vatSection')} className="rounded-xl border border-line bg-surface p-5">

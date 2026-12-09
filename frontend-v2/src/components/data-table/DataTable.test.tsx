@@ -94,3 +94,14 @@ test('facet options can be shown with a display format', async () => {
   await u.click(screen.getByRole('option', { name: 'Ville Tunis' }))
   expect(screen.getByText('30 lignes')).toBeInTheDocument()
 })
+test('an empty list says what to do next and offers the action', () => {
+  render(<DataTable id="e" rows={[]} columns={cols} getRowId={(r) => r.id} empty={{ text: 'Aucun client.', action: <button type="button">Ajouter un premier client</button> }} />)
+  expect(screen.getByText('Aucun client.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ajouter un premier client' })).toBeInTheDocument()
+})
+test('codes and document numbers use the monospace font', () => {
+  type C = { id: number; code: string; nom: string }
+  render(<DataTable id="m" rows={[{ id: 1, code: 'MAT-002', nom: 'Acier' }]} columns={[{ id: 'code', header: 'Code', accessor: (r: C) => r.code }, { id: 'nom', header: 'Nom', accessor: (r: C) => r.nom }]} getRowId={(r) => r.id} />)
+  expect(screen.getByText('MAT-002').closest('td')).toHaveClass('num')
+  expect(screen.getByText('Acier').closest('td')).not.toHaveClass('num')
+})

@@ -16,6 +16,11 @@ test('opens on the overview with money KPIs, month-over-month deltas and top pro
   renderWithProviders(<AnalyticsPage />)
   expect(await screen.findByTestId('kpi-revenueYtd')).toHaveTextContent(/90[\s  ]000,500/)
   expect(screen.getByTestId('kpi-marginPct')).toHaveTextContent(/27,8/)
+  // Revenue counts issued invoices; margin and cost are estimates from completed work orders.
+  expect(screen.getByText('42 factures · 3 avoirs déduits')).toBeInTheDocument()
+  expect(screen.getByText('7 factures émises')).toBeInTheDocument()
+  expect(screen.getByText('30 OF terminés')).toBeInTheDocument()
+  expect(screen.getByText('Marge brute estimée (OF terminés)')).toBeInTheDocument()
   expect(await screen.findByText(/\+12,5/)).toBeInTheDocument()
   expect(screen.getAllByText('Axe transmission Ø120').length).toBeGreaterThan(0)
   expect(tab('Vue d’ensemble')).toHaveAttribute('aria-selected', 'true')

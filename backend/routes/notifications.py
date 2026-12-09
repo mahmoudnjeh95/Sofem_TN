@@ -3,7 +3,7 @@ Now reads from audit_log table with full ISO 9001 audit data
 """
 
 import logging
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -13,9 +13,30 @@ logger = logging.getLogger("sofem-notifications")
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
+# Which alerts each role receives: an alert is shown only to the roles whose pages handle it
+# (nav.ts ROLE_PAGES). ADMIN and MANAGER receive every alert.
+NOTIF_AUDIENCE = {
+    "stock":       {"SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER"},
+    "retard":      {"SUPERVISOR", "CHEF_ATELIER", "QUALITY_MANAGER"},
+    "soon":        {"SUPERVISOR", "CHEF_ATELIER"},
+    "urgent":      {"SUPERVISOR", "CHEF_ATELIER"},
+    "da":          {"CHEF_ATELIER", "WAREHOUSE_MANAGER"},
+    "bc":          {"WAREHOUSE_MANAGER"},
+    "br":          {"WAREHOUSE_MANAGER"},
+    "nc":          {"SUPERVISOR", "QUALITY_MANAGER"},
+    "maintenance": {"CHEF_ATELIER"},
+}
+
+
+def notifications_for_role(items, role):
+    if role in ("ADMIN", "MANAGER"):
+        return list(items)
+    return [n for n in items if role in NOTIF_AUDIENCE.get(n.get("type"), set())]
+
+
 @router.get("", dependencies=[Depends(require_any_role)])
-def get_notifications(db=Depends(get_db)):
-    """Return all active alerts grouped by type"""
+def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
+    """Return the active alerts that concern the caller's role."""
     notifs = []
 
     # Stock critique
@@ -170,6 +191,7 @@ def get_notifications(db=Depends(get_db)):
     except Exception as e:
         logger.error(f"maint notifs: {e}")
 
+    notifs = notifications_for_role(notifs, (user or {}).get("role"))
     return {
         "total":        len(notifs),
         "danger":       sum(1 for n in notifs if n['level'] == 'danger'),
@@ -371,6 +393,9 @@ def get_entity_history(entity_type: str, entity_id: int, db=Depends(get_db)):
         return []
 
 
+CLIENT_ACTIONS = {"VIEW", "PRINT", "EXPORT", "DOWNLOAD", "EMAIL"}
+
+
 @router.post("/activity", dependencies=[Depends(require_any_role)])
 def log_activity_endpoint(
     request: Request,
@@ -378,11 +403,15 @@ def log_activity_endpoint(
     user=Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """Frontend can log actions (PDF prints, page views, etc.)"""
+    """Frontend can log actions (PDF prints, page views, etc.). Only these harmless actions:
+    a client must never be able to write CREATE / DELETE / LOGIN… lines into the audit trail."""
+    action = str(data.get('action') or 'VIEW').upper()
+    if action not in CLIENT_ACTIONS:
+        raise HTTPException(400, f"Action non autorisée. Valeurs: {', '.join(sorted(CLIENT_ACTIONS))}")
     try:
         log_activity(
             db,
-            action        = data.get('action', 'VIEW'),
+            action        = action,
             entity_type   = data.get('entity_type', 'UNKNOWN'),
             entity_id     = data.get('entity_id'),
             entity_numero = data.get('entity_numero'),

@@ -23,6 +23,8 @@
   --color-info: var(--c-info);
   --color-info-bg: var(--c-info-bg);
   --color-brand: #E3262F;
+  /* Brand red for text on the always-dark steel panels (login, welcome): #E3262F there is only 4.2:1. */
+  --color-brand-light: #FF5C63;
   --color-steel: #0B1016;
   --font-sans: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;

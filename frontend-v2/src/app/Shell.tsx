@@ -45,7 +45,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar userName={userName} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} />
+        <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />
           <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>

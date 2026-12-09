@@ -7,6 +7,9 @@ services:
     # Source code
     repo: https://github.com/mahmoudnjeh95/Sofem_TN
     branch: main
+    # Deploys come ONLY from the GitHub Actions CI deploy job (after every check passed, merges batched).
+    # Render's own auto-deploy would ship each push to main immediately, untested, and twice.
+    autoDeploy: false
     
     buildCommand: |
       pip install -r backend/requirements.txt

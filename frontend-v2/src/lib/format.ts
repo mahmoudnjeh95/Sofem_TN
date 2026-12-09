@@ -44,3 +44,6 @@ export function money(n: number, currency = 'TND', lang = 'fr', digitsOverride?:
 
 /** First letter upper-case only ("lundi 7 décembre" → "Lundi 7 décembre"): CSS capitalize would also capitalise the month. */
 export const capFirst = (s: string) => (s ? s[0].toLocaleUpperCase() + s.slice(1) : s)
+
+/** True for a formatted zero such as "0", "0,000 TND" or "0 %" (figure tiles draw these muted). */
+export const isZeroText = (v: string) => /^0([.,]0+)?(\s*\S{1,4})?$/.test(v.replace(/[\s  ]+/g, ' ').trim())

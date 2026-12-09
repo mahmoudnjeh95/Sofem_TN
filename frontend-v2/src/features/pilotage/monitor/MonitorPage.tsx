@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play, CheckCircle2, RefreshCw } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Stat, StatGrid } from '../../../components/Stat'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
@@ -29,15 +30,6 @@ const minutesSince = (debut: string | null | undefined, now: number) => {
 const pct = (o: OF) => {
   const ops = o.operations ?? []
   return ops.length ? Math.round((ops.filter((x) => x.statut === 'COMPLETED').length / ops.length) * 100) : o.statut === 'COMPLETED' ? 100 : 0
-}
-
-function Kpi({ label, value, hint, tone = 'text-fg' }: { label: string; value: string | number; hint?: string; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold ${tone}`}>{value} {hint && <span className="text-sm font-normal text-muted">{hint}</span>}</div>
-    </div>
-  )
 }
 
 export function MonitorPage() {
@@ -111,13 +103,13 @@ export function MonitorPage() {
       />
       {error ? <QueryError error={error} onRetry={refetch} /> : (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Kpi label={t('mon.kpi.running')} value={running.length} tone="text-warning" />
-            <Kpi label={t('mon.kpi.late')} value={late.length} tone={late.length ? 'text-danger' : 'text-fg'} />
-            <Kpi label={t('mon.kpi.done')} value={done.length} tone="text-success" />
-            <Kpi label={t('mon.kpi.machines')} value={activeMachines} hint={t('mon.kpi.machinesOf', { n: machines.length })} />
-            <Kpi label={t('mon.kpi.completion')} value={`${completion}%`} />
-          </div>
+          <StatGrid cols={5} className="mb-4">
+            <Stat label={t('mon.kpi.running')} value={running.length} tone="warning" />
+            <Stat label={t('mon.kpi.late')} value={late.length} tone="danger" />
+            <Stat label={t('mon.kpi.done')} value={done.length} tone="success" />
+            <Stat label={t('mon.kpi.machines')} value={activeMachines} hint={t('mon.kpi.machinesOf', { n: machines.length })} />
+            <Stat label={t('mon.kpi.completion')} value={completion} format={(n) => `${Math.round(n)} %`} />
+          </StatGrid>
 
           <div className="mb-4 grid gap-4 lg:grid-cols-3">
             <section className="rounded-xl border border-line bg-surface p-4">
