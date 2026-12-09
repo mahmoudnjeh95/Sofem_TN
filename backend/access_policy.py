@@ -152,6 +152,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/mrp/run", {M, C, W}),
     (WR,  "/api/mrp/*", {M, C, W}),
     (R,   "/api/produits/{pid}/prix-historique", {M, W, F}),
+    (R,   "/api/produits/a-completer/count", {M}),           # menu badge: products to complete
     (R,   "/api/produits*", LOOKUPS),
     (WR,  "/api/produits*", {M}),
     (R,   "/api/variants/product/*", {M, S, C, W}),     # the OF form configures a product

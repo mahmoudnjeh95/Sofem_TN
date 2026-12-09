@@ -761,6 +761,72 @@ def qa_fix_checks():
               db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Transport'", (r.json().get("id"),)) is None
               and db_one("select count(*) from produits where nom='Transport'") == 0)
 
+        print("== QA: articles typed as new products are created automatically once ordered")
+        typed = {"designation": "Carter soudé CX-9", "quantite": 2, "prix_unitaire_ht": 350, "nouveau_produit": True}
+        service = {"designation": "Livraison express", "quantite": 1, "prix_unitaire_ht": 40}
+        dn = c.post("/api/devis", headers=H, json={"client_id": cl, "lignes": [typed, service]}).json()["id"]
+        check("a quote with a typed new product adds nothing to the catalogue",
+              db_one("select count(*) from produits where nom='Carter soudé CX-9'") == 0
+              and db_one("select nouveau_produit from devis_lignes where devis_id=%s and designation='Carter soudé CX-9'", (dn,)) is True)
+        c.put(f"/api/devis/{dn}/statut", headers=H, json={"statut": "ACCEPTE"})
+        r = c.post(f"/api/devis/{dn}/convert", headers=H, json={})
+        pid_t = db_one("select id from produits where nom='Carter soudé CX-9'")
+        check("converting the accepted quote creates the typed product, to complete, linked on the order",
+              r.status_code == 201 and pid_t is not None
+              and db_one("select a_completer from produits where id=%s", (pid_t,)) is True
+              and db_one("select unite from produits where id=%s", (pid_t,)) == "pcs"
+              and float(db_one("select prix_vente_ht from produits where id=%s", (pid_t,))) == 350.0
+              and db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Carter soudé CX-9'", (r.json().get("id"),)) == pid_t
+              and [p["id"] for p in r.json().get("produits_crees", [])] == [pid_t],
+              f"{r.status_code} {r.text[:160]}")
+        check("the service line of that quote stays plain text",
+              db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Livraison express'", (r.json().get("id"),)) is None
+              and db_one("select count(*) from produits where nom='Livraison express'") == 0)
+        r = c.get("/api/produits/a-completer/count", headers=H)
+        n_todo = r.json().get("count")
+        check("the products to complete are counted for the menu", r.status_code == 200 and n_todo >= 1, r.text[:100])
+        c.put(f"/api/produits/{pid_t}", headers=H, json={"famille": "Carters"})
+        check("saving the product sheet completes it",
+              db_one("select a_completer from produits where id=%s", (pid_t,)) is False
+              and c.get("/api/produits/a-completer/count", headers=H).json().get("count") == n_todo - 1)
+
+        r = c.post("/api/commandes-client", headers=H, json={"client_id": cl, "lignes": [
+            {"designation": "Bride usinée BU-12", "quantite": 3, "prix_unitaire_ht": 90, "nouveau_produit": True},
+            {"designation": "Carter soudé CX-9", "quantite": 1, "prix_unitaire_ht": 350, "nouveau_produit": True}, service]})
+        cmd_d = r.json().get("id")
+        pid_b = db_one("select id from produits where nom='Bride usinée BU-12'")
+        check("a direct order (no quote) creates its typed new products at once",
+              r.status_code == 201 and pid_b is not None
+              and db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Bride usinée BU-12'", (cmd_d,)) == pid_b
+              and db_one("select a_completer from produits where id=%s", (pid_b,)) is True,
+              f"{r.status_code} {r.text[:160]}")
+        check("a typed name already in the catalogue is linked, not duplicated",
+              db_one("select count(*) from produits where nom='Carter soudé CX-9'") == 1
+              and db_one("select produit_id from commande_client_lignes where commande_id=%s and designation='Carter soudé CX-9'", (cmd_d,)) == pid_t)
+        r = c.get(f"/api/commandes-client/{cmd_d}", headers=H)
+        check("the order detail tells which articles are to complete",
+              any(l.get("produit_id") == pid_b and l.get("produit_a_completer") is True for l in r.json().get("lignes", [])), r.text[:160])
+
+        rl.clear_all_for_tests()
+        tok_f2 = c.post("/api/auth/login", json={"pin": "5093"}).json().get("token")
+        HF = {"Authorization": f"Bearer {tok_f2}"}
+        r = c.post("/api/commandes-client", headers=HF, json={"client_id": cl, "lignes": [
+            {"designation": "Palier FIN-7", "quantite": 1, "prix_unitaire_ht": 70, "nouveau_produit": True}]})
+        cmd_f = r.json().get("id")
+        check("an order entered by Finance keeps its new article pending (no product created)",
+              r.status_code == 201 and r.json().get("produits_en_attente") == 1
+              and db_one("select count(*) from produits where nom='Palier FIN-7'") == 0, f"{r.status_code} {r.text[:120]}")
+        r = c.post(f"/api/commandes-client/{cmd_f}/produits", headers=HF, json={})
+        check("Finance cannot create the pending product (403)", r.status_code == 403, f"{r.status_code}")
+        r = c.post(f"/api/commandes-client/{cmd_f}/produits", headers=H, json={})
+        pid_f = db_one("select id from produits where nom='Palier FIN-7'")
+        check("a manager creates the pending product from the order",
+              r.status_code == 201 and pid_f is not None
+              and db_one("select produit_id from commande_client_lignes where commande_id=%s", (cmd_f,)) == pid_f,
+              f"{r.status_code} {r.text[:120]}")
+        r = c.post(f"/api/commandes-client/{cmd_f}/produits", headers=H, json={})
+        check("nothing left to create is a 400", r.status_code == 400, f"{r.status_code}")
+
         print("== QA P2: tax id, finance summary")
         r = c.post("/api/clients", headers=H, json={"nom": "MF Bad", "matricule_fiscal": "abc"})
         check("a Tunisian customer with a malformed tax id is refused (400)", r.status_code == 400, f"{r.status_code} {r.text[:100]}")

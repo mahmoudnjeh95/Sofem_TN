@@ -33,7 +33,8 @@ async function pickClient(u: ReturnType<typeof userEvent.setup>, name: string) {
 async function pickItem(u: ReturnType<typeof userEvent.setup>, r: HTMLElement, text: string) {
   await u.click(within(r).getByLabelText('Article'))
   await u.keyboard(text)
-  await u.click(screen.getByRole('option', { name: new RegExp(text, 'i') }))
+  // A catalogue item, not the "Créer « … »" row offered for a new product
+  await u.click(screen.getAllByRole('option', { name: new RegExp(text, 'i') }).filter((o) => !o.textContent?.startsWith('Créer'))[0])
 }
 
 test('picking an item auto-fills designation and price; totals follow the server formula', async () => {

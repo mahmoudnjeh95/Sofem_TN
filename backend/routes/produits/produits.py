@@ -61,11 +61,26 @@ def get_produit(pid: int, db=Depends(get_db)):
     return serialize(p)
 
 
+@router.get("/a-completer/count", dependencies=[Depends(require_manager_or_admin)])
+def count_produits_a_completer(db=Depends(get_db)):
+    """Products created automatically from a quote or an order whose sheet a manager
+    has not completed yet (menu badge)."""
+    row = q(db, "SELECT COUNT(*) AS n FROM produits WHERE a_completer", fetch_one=True)
+    return {"count": int((row or {}).get("n") or 0)}
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
 def create_produit(data: ProduitCreate, db=Depends(get_db)):
+    return insert_produit(db, data)
+
+
+def insert_produit(db, data: ProduitCreate, *, a_completer: bool = False):
+    """Create a catalogue product. `a_completer`: created automatically from a sales
+    line (name, unit and price only): it gets a code even when codes are typed by
+    hand (MANUAL mode) and is listed "to complete" until a manager saves its sheet."""
     _migrate(db)
     mode = _code_mode(db)
-    if mode == "MANUAL":
+    if mode == "MANUAL" and not (a_completer and not (data.code_manuel or "").strip()):
         code = (data.code_manuel or "").strip()
         if not code:
             raise HTTPException(400, "Code produit requis en mode Manuel")
@@ -76,10 +91,11 @@ def create_produit(data: ProduitCreate, db=Depends(get_db)):
         code = next_code(db)
     _check_sale_fields(db, data.materiau_id, data.taux_tva)
     row = q(db,
-        """INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite,materiau_id,taux_tva,soumis_fodec)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        """INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite,materiau_id,taux_tva,soumis_fodec,a_completer)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs',
-         data.materiau_id, data.taux_tva, True if data.soumis_fodec is None else data.soumis_fodec),
+         data.materiau_id, data.taux_tva, True if data.soumis_fodec is None else data.soumis_fodec,
+         bool(a_completer)),
         fetch_one=True)
     if not in_transaction(db):      # also called from inside a quote conversion (one transaction)
         db.commit()
@@ -112,6 +128,8 @@ def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
     for f, v in changes.items():
         fields.append(f"{f}=%s"); vals.append(v)
     if not fields: raise HTTPException(400, "Aucune donnée")
+    # A manager saving the sheet is what completes a product created from a sales line.
+    fields.append("a_completer=FALSE")
     vals.append(pid)
     exe(db, f"UPDATE produits SET {','.join(fields)} WHERE id=%s", vals)
 

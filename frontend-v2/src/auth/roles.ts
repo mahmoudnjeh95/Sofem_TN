@@ -16,6 +16,7 @@ export const API_ROLES = {
   lowStock: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER'],          // GET /api/inventory/low-stock-count
   openNonConformities: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'QUALITY_MANAGER'],                 // GET /api/qualite/nc/open-count
   taxCalendar: ['ADMIN', 'MANAGER', 'FINANCE'],                                               // GET /api/tva/calendrier (dashboard)
+  productsToComplete: ['ADMIN', 'MANAGER'],                                                    // GET /api/produits/a-completer/count
   operatorScreens: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'OPERATOR'],            // GET /api/dashboard/operator/{id}/…
 } as const
 

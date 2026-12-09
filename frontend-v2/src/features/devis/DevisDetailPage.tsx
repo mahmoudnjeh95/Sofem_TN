@@ -9,7 +9,8 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
-import { useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
+import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
+import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
 import { draftsError, draftsFor, draftsPayload, type NewProductDraft } from './newProducts'
 
@@ -27,7 +28,7 @@ export function DevisDetailPage() {
   const statut = useDevisStatut(id)
   const convert = useConvertDevis(id)
   const del = useDeleteDevis(id)
-  const [msg, setMsg] = useState<{ text: string; orderId: number } | null>(null)
+  const [msg, setMsg] = useState<{ text: string; orderId: number; created: ProduitCree[]; pending: number } | null>(null)
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const [confirmConvert, setConfirmConvert] = useState(false)
@@ -50,17 +51,19 @@ export function DevisDetailPage() {
     )
   if (error || !d) return <QueryError error={error} onRetry={() => refetch()} />
 
-  const freeText = (d.lignes ?? []).filter((l) => l.produit_id == null)
+  const freeText = (d.lignes ?? []).filter((l) => l.produit_id == null && !l.nouveau_produit)
+  const typedNew = (d.lignes ?? []).filter((l) => l.produit_id == null && l.nouveau_produit)
   const prospect = !d.client_id
   const change = (s: DevisStatut) => run(() => statut.mutateAsync(s))
-  const openConvert = () => { setDrafts(draftsFor(d.lignes ?? [])); setConfirmConvert(true) }
+  // Only managers add to the catalogue: for anyone else the typed new products stay pending on the order.
+  const openConvert = () => { setDrafts(canCreateProducts ? draftsFor(d.lignes ?? []) : []); setConfirmConvert(true) }
   const doConvert = () => run(async () => {
     const problem = draftsError(drafts, (k, o) => String(t(k, o ?? {})))
     if (problem) throw new Error(problem)
-    if (!canCreateProducts && drafts.some((x) => x.create)) throw new Error(t('quotes.np.managerOnly'))
-    const o = await convert.mutateAsync(drafts.length ? { nouveaux_produits: draftsPayload(drafts) } : undefined)
+    const payload = draftsPayload(drafts)
+    const o = await convert.mutateAsync(payload.length ? { nouveaux_produits: payload } : undefined)
     setConfirmConvert(false)
-    setMsg({ text: t('quotes.converted', { numero: o.numero }), orderId: o.id })
+    setMsg({ text: t('quotes.converted', { numero: o.numero }), orderId: o.id, created: o.produits_crees ?? [], pending: o.produits_en_attente ?? 0 })
   })
 
   return (
@@ -106,6 +109,7 @@ export function DevisDetailPage() {
           <Link to={`/sales/orders/${msg.orderId}`} className="font-semibold underline">{t('quotes.openOrderLink')}</Link>
         </p>
       )}
+      {msg && <NewProductsCreated created={msg.created} pending={msg.pending} />}
       {err && !confirmConvert && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       {confirmConvert && (
@@ -113,6 +117,7 @@ export function DevisDetailPage() {
           <p className="font-medium">{t('quotes.convertAsk', { numero: d.numero, total: fmt(d.montant_ttc) })}</p>
           {prospect && <p className="rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">{t('quotes.convertProspect', { nom: d.client_nom ?? '' })}</p>}
           {drafts.length > 0 && <NewProductsForm drafts={drafts} onChange={setDrafts} />}
+          {!canCreateProducts && typedNew.length > 0 && <p className="rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">{t('quotes.np.pendingForManager', { lines: typedNew.map((l) => `« ${l.designation} »`).join(', ') })}</p>}
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">{err}</p>}
           <div className="flex gap-3">
             <button type="button" className={primary} disabled={convert.isPending} onClick={doConvert}>{t('quotes.convertConfirm')}</button>
@@ -121,6 +126,9 @@ export function DevisDetailPage() {
         </section>
       )}
 
+      {typedNew.length > 0 && !confirmConvert && d.statut !== 'CONVERTI' && (
+        <p role="status" className="mb-4 rounded-md bg-accent-bg px-4 py-3 text-sm text-accent">{t('quotes.newProductsInfo', { lines: typedNew.map((l) => `« ${l.designation} »`).join(', ') })}</p>
+      )}
       {freeText.length > 0 && !confirmConvert && d.statut !== 'CONVERTI' && (
         <p role="status" className="mb-4 rounded-md bg-warning-bg px-4 py-3 text-sm text-warning">{t('quotes.freeTextWarn', { lines: freeText.map((l) => `« ${l.designation} »`).join(', ') })}</p>
       )}
@@ -131,7 +139,9 @@ export function DevisDetailPage() {
           <tbody>
             {(d.lignes ?? []).map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
-                <td className="py-2">{l.designation}{l.produit_id == null && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>}</td>
+                <td className="py-2">{l.designation}{l.produit_id == null && (l.nouveau_produit
+                  ? <span className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent">{t('quotes.newTag')}</span>
+                  : <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>)}</td>
                 <td className="num py-2 text-right">{l.quantite}</td>
                 <td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
                 <td className="num py-2 text-right font-medium">{fmt(l.montant_ht ?? l.quantite * l.prix_unitaire_ht)}</td>

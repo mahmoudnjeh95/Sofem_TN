@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import type { ProduitCree } from '../devis/devisApi'
 
-export type CommandeLigne = { id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number }
+export type CommandeLigne = {
+  id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number
+  nouveau_produit?: boolean; produit_code?: string | null; produit_a_completer?: boolean
+}
 export type Commande = {
   id: number; numero: string; devis_id?: number | null; devis_numero?: string | null; client_id: number | null; client_name?: string
   date_commande: string; date_livraison_prevue?: string | null; montant_ht: number; montant_fodec: number; taux_tva: number
@@ -36,4 +40,28 @@ export function useCommandeStatut(id: number) {
 export function useDeleteCommande(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: () => api(`/api/commandes-client/${id}`, { method: 'DELETE' }), onSuccess: () => inv(qc) })
+}
+
+/** Body of POST /api/commandes-client: an order entered directly, without a quote. */
+export type CommandePayload = {
+  client_id: number | null; date_commande: string; date_livraison_prevue: string | null; notes: string
+  lignes: { produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; nouveau_produit?: boolean }[]
+}
+/** What creating an order returns: the order, and the catalogue products made from its new articles. */
+export type CommandeCreated = { id: number; numero: string; produits_crees?: ProduitCree[]; produits_en_attente?: number }
+
+export function useCreateCommande() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CommandePayload) => api<CommandeCreated>('/api/commandes-client', { method: 'POST', body }),
+    onSuccess: () => { inv(qc); qc.invalidateQueries({ queryKey: ['produits'] }) },
+  })
+}
+/** Managers: add the order's new articles to the catalogue (those still pending). */
+export function useCreateCommandeProducts(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<{ produits_crees: ProduitCree[]; produits_en_attente: number }>(`/api/commandes-client/${id}/produits`, { method: 'POST', body: {} }),
+    onSuccess: () => { inv(qc); qc.invalidateQueries({ queryKey: ['produits'] }) },
+  })
 }
