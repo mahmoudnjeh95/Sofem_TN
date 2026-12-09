@@ -468,14 +468,24 @@ def health():
         import database_postgres as _dbp
         if _dbp.connection_pool is None:
             init_db()
-        conn = _dbp.getconn_waiting(timeout=5)
-        try:
-            cur = conn.cursor()
-            cur.execute("SELECT 1")
-            cur.fetchone()
-            conn.rollback()
-        finally:
-            _dbp.connection_pool.putconn(conn)
+        # getconn_waiting already discards connections Neon dropped while idle; one more try covers
+        # a connection that dies between that check and this query.
+        for attempt in (1, 2):
+            conn = _dbp.getconn_waiting(timeout=5)
+            try:
+                cur = conn.cursor()
+                cur.execute("SELECT 1")
+                cur.fetchone()
+                conn.rollback()
+                _dbp.release(conn)
+                break
+            except (_pg.OperationalError, _pg.InterfaceError):
+                _dbp.release(conn, discard=True)
+                if attempt == 2:
+                    raise
+            except Exception:
+                _dbp.release(conn)
+                raise
     except Exception as e:
         logger.error(f"Health check: database unreachable: {e}")
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "unreachable", "version": "6.0.0", "commit": DEPLOYED_COMMIT})

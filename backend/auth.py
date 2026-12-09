@@ -272,10 +272,7 @@ def _load_account(uid: int):
             pass
         return None
     finally:
-        try:
-            _dbp.connection_pool.putconn(conn)
-        except Exception:
-            pass
+        _dbp.release(conn)
     if row is None:
         state = "missing"
     else:

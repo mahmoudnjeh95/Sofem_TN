@@ -66,6 +66,14 @@ def _seed_defaults(db):
         ("usine_duree_pause_min",  "60",          "number", "Planification",  "Durée pauses totales (minutes/jour)"),
         ("capacite_journaliere_h", "8",           "number", "Planification",  "Capacité journalière (heures)"),
         ("usine_jours_travail",    "1,2,3,4,5",   "text",   "Planification",  "Jours ouvrés (1=Lun … 7=Dim)"),
+        # Automatismes de production (lus par routes/of/workflow_rules.py)
+        ("bl_auto_creation",       "true",        "boolean", "workflow",      "Créer le BL automatiquement à la création de l'OF"),
+        ("stock_deduction_auto",   "true",        "boolean", "workflow",      "Déduire le stock au démarrage de la production"),
+        ("cq_avant_completed",     "false",       "boolean", "workflow",      "Exiger un contrôle qualité conforme avant de terminer un OF"),
+        ("cq_auto_creation",       "false",       "boolean", "workflow",      "Créer un contrôle qualité à la fin de l'OF"),
+        ("stock_alerte_auto",      "true",        "boolean", "Alertes",       "Alertes de stock automatiques"),
+        ("retard_alerte_jours",    "3",           "number",  "Alertes",       "Alerte d'échéance d'OF: jours avant l'échéance"),
+        ("urgent_auto_jours",      "0",           "number",  "Alertes",       "Passer un OF en URGENT après X jours de retard (0 = jamais)"),
         # Finance (clients, fournisseurs, trésorerie) — taux à confirmer avec le comptable
         ("retenue_source_taux",    "1",           "number", "Finance",        "Retenue à la source faite par nos clients (%)"),
         ("retenue_source_seuil",   "1000",        "number", "Finance",        "Seuil de la retenue client: facture TTC hors timbre ≥ (TND)"),
@@ -99,6 +107,10 @@ def _seed_defaults(db):
             VALUES (%s,%s,%s,%s,%s)
             ON CONFLICT (cle) DO NOTHING
         """, (cle, valeur, typ, groupe, description))
+    # Rows first written by the settings page have no type ('string'): give the switches
+    # their boolean type so get_all_settings() parses them (the text 'false' is truthy).
+    exe(db, "UPDATE settings SET type='boolean' WHERE cle = ANY(%s) AND COALESCE(type,'') <> 'boolean'",
+        ([cle for cle, _v, typ, _g, _d in defaults if typ == "boolean"],))
 
 
 @router.get("", dependencies=[Depends(require_any_role)])

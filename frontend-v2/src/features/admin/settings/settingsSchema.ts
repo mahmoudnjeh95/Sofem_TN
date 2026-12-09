@@ -65,15 +65,15 @@ export const SECTIONS: SectionDef[] = [
     { cle: 'usine_jours_travail', kind: 'text', def: '1,2,3,4,5', description: true },
   ] },
   { id: 'workflow', fields: [
-    { cle: 'bl_auto_creation', kind: 'boolean', def: false },
+    { cle: 'bl_auto_creation', kind: 'boolean', def: true },
     { cle: 'stock_deduction_auto', kind: 'boolean', def: true },
     { cle: 'cq_avant_completed', kind: 'boolean', def: false },
     { cle: 'cq_auto_creation', kind: 'boolean', def: false },
   ] },
   { id: 'alertes', fields: [
-    { cle: 'stock_alerte_auto', kind: 'boolean', def: false },
-    { cle: 'retard_alerte_jours', kind: 'number', step: '1' },
-    { cle: 'urgent_auto_jours', kind: 'number', step: '1' },
+    { cle: 'stock_alerte_auto', kind: 'boolean', def: true },
+    { cle: 'retard_alerte_jours', kind: 'number', def: 3, step: '1' },
+    { cle: 'urgent_auto_jours', kind: 'number', def: 0, step: '1' },
   ] },
   { id: 'produits', fields: [
     { cle: 'produit_code_mode', kind: 'select', def: 'AUTO', options: ['AUTO', 'MANUAL'], description: true },

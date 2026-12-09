@@ -84,6 +84,55 @@ def init_postgres():
 
 POOL_WAIT_SECONDS = float(os.environ.get("DB_POOL_WAIT_SECONDS", "15"))
 
+# Neon suspends an idle database after a few minutes and drops its connections, but the pool
+# still holds them and psycopg2 cannot tell (conn.closed stays 0). The first query on such a
+# connection used to fail: /api/health answered "database unreachable" and the first user
+# after a quiet spell could get an error. A connection idle longer than this is checked with
+# SELECT 1 before it is handed out; a dead one is discarded and another is taken.
+IDLE_PING_SECONDS = float(os.environ.get("DB_IDLE_PING_SECONDS", "30"))
+_MAX_DEAD_CONNECTIONS = 5          # dead connections discarded per checkout before giving up
+_returned_at: dict = {}            # id(conn) -> monotonic time it went back to the pool
+
+
+def _alive(conn) -> bool:
+    """True if the pooled connection can be used. Pings only connections idle for a while."""
+    import time as _time
+    if conn.closed:
+        return False
+    if conn.info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_UNKNOWN:
+        return False
+    last = _returned_at.get(id(conn))
+    if last is not None and _time.monotonic() - last < IDLE_PING_SECONDS:
+        return True
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        cur.close()
+        conn.rollback()
+        return True
+    except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+        logger.warning(f"Discarding a dead pooled connection: {str(e).strip()[:120]}")
+        return False
+
+
+def release(conn, discard: bool = False) -> None:
+    """Give a connection back to the pool. A closed or broken one is discarded, but it is ALWAYS
+    handed back: psycopg2 counts a connection as in use until putconn, so skipping it for a dead
+    connection used to leak one of the 20 slots for good (and end in "server busy" 503s)."""
+    import time as _time
+    if conn is None or connection_pool is None:
+        return
+    discard = discard or bool(conn.closed)
+    _returned_at.pop(id(conn), None)
+    try:
+        connection_pool.putconn(conn, close=discard)
+    except pool.PoolError as e:
+        logger.warning(f"putconn refused: {e}")
+        return
+    if not discard:
+        _returned_at[id(conn)] = _time.monotonic()
+
 
 def getconn_waiting(timeout: float = None):
     """Take a pooled connection, waiting for one to be released instead of failing at once.
@@ -95,10 +144,22 @@ def getconn_waiting(timeout: float = None):
     import time as _time
     deadline = _time.monotonic() + (POOL_WAIT_SECONDS if timeout is None else timeout)
     pause = 0.02
+    dead = 0
     while True:
         try:
-            return connection_pool.getconn()
+            conn = connection_pool.getconn()
         except pool.PoolError:
+            conn = None
+        if conn is not None:
+            if _alive(conn):
+                return conn
+            release(conn, discard=True)
+            dead += 1
+            if dead >= _MAX_DEAD_CONNECTIONS:
+                raise HTTPException(503, "Base de données indisponible : réessayez dans quelques secondes",
+                                    headers={"Retry-After": "5"})
+            continue        # take (or open) another connection right away
+        else:
             if _time.monotonic() >= deadline:
                 logger.warning("Connection pool exhausted for %.0fs: answering 503", POOL_WAIT_SECONDS)
                 raise HTTPException(503, "Serveur très sollicité : réessayez dans quelques secondes",
@@ -136,11 +197,9 @@ def get_db():
                 logger.error(f"❌ Rollback error (connection already closed): {rollback_err}")
         raise
     finally:
-        # Return connection to pool if not closed
-        if conn and not conn.closed:
-            connection_pool.putconn(conn)
-        else:
+        if conn is not None and conn.closed:
             logger.warning("⚠️ Connection closed unexpectedly, discarding from pool")
+        release(conn)
 
 # ════════════════════════════════════════════════════════════
 # QUERY HELPERS (Named as used in routes)
@@ -196,8 +255,7 @@ def q(db, query: str, params: Tuple = None, fetch_one: bool = False):
                 retry_conn.commit()
             return result
         finally:
-            if retry_conn and not retry_conn.closed:
-                connection_pool.putconn(retry_conn)
+            release(retry_conn)
 
 _TX_CONNECTIONS: set = set()
 
@@ -355,8 +413,7 @@ def exe(db, query: str, params: Tuple = None):
             retry_conn = getconn_waiting(5)
             return _run(retry_conn)
         finally:
-            if retry_conn and not retry_conn.closed:
-                connection_pool.putconn(retry_conn)
+            release(retry_conn)
 
 def exe_id(db, query: str, params: Tuple = None) -> int:
     """INSERT and return the NEW ROW'S id (exe() returns the affected-row count,

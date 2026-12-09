@@ -8,6 +8,7 @@ from database import get_db, q, exe, serialize, log_change, atomic
 from auth import require_any_role, require_manager_or_admin
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
+from routes.of import workflow_rules as rules
 from routes.of.snapshot_capture import capture_of_snapshot
 
 logger = logging.getLogger(__name__)
@@ -203,10 +204,20 @@ def _sync_of_after_op_change(db, of_id: int):
     except Exception as e:
         logger.warning(f"Failed to get settings: {e}")
 
-    if all(s == "COMPLETED" for s in statuts):
-        exe(db, "UPDATE ordres_fabrication SET statut='COMPLETED' WHERE id=%s", (of_id,))
-    elif any(s == "IN_PROGRESS" for s in statuts):
-        exe(db, "UPDATE ordres_fabrication SET statut='IN_PROGRESS' WHERE id=%s", (of_id,))
+    of_row = q(db, "SELECT id, numero, statut, quantite FROM ordres_fabrication WHERE id=%s",
+               (of_id,), fetch_one=True) or {"id": of_id, "statut": None}
+    all_done = all(s == "COMPLETED" for s in statuts)
+    target = None
+    if all_done:
+        # With "contrôle qualité avant de terminer", the OF waits IN_PROGRESS for a CONFORME control
+        target = "IN_PROGRESS" if rules.quality_block(db, of_row, settings) else "COMPLETED"
+    elif any(s in ("IN_PROGRESS", "COMPLETED") for s in statuts):
+        target = "IN_PROGRESS"
+    if target:
+        exe(db, "UPDATE ordres_fabrication SET statut=%s WHERE id=%s", (target, of_id))
+        if of_row.get("statut") not in ("IN_PROGRESS", "COMPLETED"):
+            # production has started: materials leave the stock (setting stock_deduction_auto)
+            rules.deduct_stock_at_start(db, of_row, None, settings)
     else:
         # All PENDING — revert OF to approved/draft if it was completed
         exe(db, """
@@ -298,18 +309,15 @@ def _sync_of_after_op_change(db, of_id: int):
         logger.warning(f"Failed to update invoice snapshot for OF {of_id}: {e}")
         import traceback; traceback.print_exc()
 
-    # Auto-create quality ticket only once, only when fully completed
-    if all(s == "COMPLETED" for s in statuts) and settings.get("cq_auto_creation"):
+    # Quality control created when the OF is completed (setting cq_auto_creation)
+    if target == "COMPLETED":
         try:
-            of_data = q(db, "SELECT id, numero, quantite, produit_id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-            if of_data and not q(db, "SELECT id FROM controles_qualite WHERE of_id=%s", (of_id,), fetch_one=True):
-                count = q(db, "SELECT COUNT(*) AS c FROM controles_qualite", fetch_one=True)["c"]
-                cq_num = f"CQ-{date.today().year}-{count+1:04d}"
-                exe(db, """
-                    INSERT INTO controles_qualite
-                    (cq_numero, of_id, type_controle, date_control, statut, quantite_controlée)
-                    VALUES (%s, %s, 'FINAL', %s, 'EN_ATTENTE', %s)
-                """, (cq_num, of_id, date.today(), of_data["quantite"]))
+            rules.create_auto_bl(db, of_id, of_row.get("quantite"), settings=settings,
+                                 notes=f"Auto-créé à la fin de OF #{of_row.get('numero') or of_id}")
+        except Exception as e:
+            logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+        try:
+            rules.on_completed(db, of_row, settings)
         except Exception as e:
             logger.warning(f"Failed to auto-create quality ticket for OF {of_id}: {e}")
 
