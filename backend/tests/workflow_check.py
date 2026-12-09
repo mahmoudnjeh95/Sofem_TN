@@ -1467,6 +1467,20 @@ def run():
         check("N9 an article typed in a material picker is created with stock 0 and a MAT code",
               r.status_code == 201 and nm and stock(nm) == 0.0 and str(js(r).get("code", "")).startswith("MAT-"), r.text[:150])
 
+        s_raw = stock(m_raw)
+        r = put(f"/api/of/{of_n}/bom", [{"materiau_id": m_raw, "quantite_requise": 3}, {"materiau_id": nm, "quantite_requise": 2}])
+        check("N10 OF in progress: material added and quantity raised, only the extra goes out of stock",
+              r.status_code == 200 and stock(m_raw) == s_raw - 1 and stock(nm) == -2.0, f"{r.status_code} {stock(m_raw)} {stock(nm)} {r.text[:150]}")
+        r = put(f"/api/of/{of_n}/bom", [{"materiau_id": m_raw, "quantite_requise": 3}])
+        check("N11 OF in progress: material removed again, it comes back into stock",
+              r.status_code == 200 and stock(nm) == 0.0 and stock(m_raw) == s_raw - 1, f"{r.status_code} {stock(nm)} {stock(m_raw)}")
+        r = put(f"/api/of/{of_n}/bom", [{"materiau_id": m_raw, "quantite_requise": 3}])
+        check("N12 saving the same list again moves nothing", r.status_code == 200 and js(r).get("mouvements") == [], r.text[:150])
+        r = put(f"/api/of/{of_n}", {"statut": "COMPLETED"})
+        check("N13 completion does not take the materials out a second time", stock(m_raw) == s_raw - 1, f"{r.status_code} {stock(m_raw)}")
+        r = put(f"/api/of/{of_n}/bom", [{"materiau_id": m_raw, "quantite_requise": 9}])
+        check("N14 materials of a completed OF can no longer be changed", r.status_code == 400 and stock(m_raw) == s_raw - 1, r.status_code)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

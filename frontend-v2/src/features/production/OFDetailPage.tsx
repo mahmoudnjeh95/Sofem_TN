@@ -113,7 +113,7 @@ export function OFDetailPage() {
         {of.notes && <p className="mt-4 text-muted">{of.notes}</p>}
       </section>
       <Operations of={of} editable={open} onChanged={refresh} />
-      <Materials of={of} editable={editable} onChanged={refresh} />
+      <Materials of={of} editable={editable || of.statut === 'IN_PROGRESS'} onChanged={refresh} />
       <section aria-label={t('wo.costs')} className={card}>
         <h2 className="mb-3 text-base font-semibold">{t('wo.costs')}</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -268,6 +268,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
   return (
     <section aria-label={t('wo.bom')} className={card}>
       <h2 className="mb-3 text-base font-semibold">{t('wo.bom')}</h2>
+      {editable && of.statut === 'IN_PROGRESS' && <p role="note" className="mb-3 text-sm text-muted">{t('wo.bom.startedNote')}</p>}
       <LineGrid<R> rows={rows} minWidth="min-w-[520px]" fixedRows={!editable} addLabel={t('wo.bom.add')} removeLabel={t('wo.bom.remove')}
         columns={[
           { id: 'materiau_id', header: t('wo.bom.material'), kind: editable ? 'select' : 'readonly', options, loading: isLoading, ariaLabel: t('wo.bom.material'), onCreate: editable ? createArticle : undefined, value: (r) => r.materiau_id, render: (r) => mats.find((m) => m.id === r.materiau_id)?.nom ?? of.bom.find((b) => b.materiau_id === r.materiau_id)?.materiau_nom ?? '' },
