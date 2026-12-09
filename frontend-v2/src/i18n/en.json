@@ -1314,6 +1314,7 @@
   "wo.bom.add": "Add a material",
   "wo.bom.remove": "Remove line",
   "wo.bom.save": "Save materials",
+  "wo.bom.startedNote": "Production has started: on save, an added material (or a higher quantity) is taken out of stock, a removed one is put back.",
   "wo.bom.saved": "Materials saved",
   "wo.bom.short": "Insufficient stock",
   "wo.costs": "Costs",

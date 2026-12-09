@@ -1314,6 +1314,7 @@
   "wo.bom.add": "Ajouter une matière",
   "wo.bom.remove": "Retirer la ligne",
   "wo.bom.save": "Enregistrer les matières",
+  "wo.bom.startedNote": "Production démarrée : à l'enregistrement, une matière ajoutée (ou une quantité augmentée) est sortie du stock, une matière retirée y est remise.",
   "wo.bom.saved": "Matières enregistrées",
   "wo.bom.short": "Stock insuffisant",
   "wo.costs": "Coûts",
