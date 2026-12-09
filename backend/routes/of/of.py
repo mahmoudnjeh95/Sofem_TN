@@ -22,6 +22,7 @@ from access_policy import redact_for_role
 OF_WRITE_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
+from routes.of import workflow_rules as rules
 from routes.variants import resolve_variant
 
 logger = logging.getLogger("sofem-of")
@@ -461,33 +462,17 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
                 VALUES (%s, %s, %s)
             """, (of_id, bom_item.materiau_id, bom_item.quantite_requise))
 
-    # Auto BL — race-free numbering
+    # Delivery note created with the OF (setting bl_auto_creation)
     bl_numero = None
     try:
-        tmp_bl = temp_numero("BL", db)
         dest, addr = "SOFEM", "Route Sidi Salem 2.5KM, Sfax"
         if data.client_id:
             cl = q(db, "SELECT nom,adresse FROM clients WHERE id=%s", (data.client_id,), fetch_one=True)
             if cl:
                 dest = cl["nom"]
                 addr = cl["adresse"] or addr
-        
-        # ── CRITICAL VALIDATION: Ensure of_id is valid ──
-        if not of_id or of_id <= 0:
-            raise ValueError(f"Invalid OF ID: {of_id}")
-        logger.debug(f"Auto-creating BL for OF {of_id}: dest={dest}, addr={addr}")
-        
-        bl_row = q(db, """
-            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
-            VALUES (%s,%s,%s,%s,%s,'DRAFT')
-            RETURNING id
-        """, (tmp_bl, of_id, data.quantite, dest, addr), fetch_one=True)
-        bl_id = bl_row["id"] if bl_row else None
-        if bl_id:
-            bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
-            logger.info(f"Auto-created BL {bl_numero} for OF {of_id}")
-        else:
-            raise ValueError("Failed to create BL record")
+        with transaction(db):
+            bl_numero = rules.create_auto_bl(db, of_id, data.quantite, dest, addr)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
@@ -702,32 +687,18 @@ def update_of(of_id: int, data: OFUpdate,
         fields.append(f"{f}=%s")
         params.append(v)
 
-    # Get settings BEFORE transaction (cannot use inside transaction)
-    deduct_stock_enabled = get_all_settings(db).get("stock_deduction_auto", True)
+    settings = get_all_settings(db)
+    changing = bool(data.statut) and data.statut != of["statut"]
 
-    # Two deduction modes supported:
-    # 1) Reservation on APPROVED (DRAFT -> APPROVED) — legacy behaviour
-    # 2) Actual stock removal on START (APPROVED -> IN_PROGRESS) — requested behaviour
-    deduct_on_approve = (
-        data.statut == "APPROVED"
-        and of["statut"] == "DRAFT"
-        and deduct_stock_enabled
-    )
-    deduct_on_start = (
-        data.statut == "IN_PROGRESS"
-        and of["statut"] == "APPROVED"
-        and deduct_stock_enabled
-    )
+    # "Exiger un contrôle qualité avant de terminer un OF"
+    if changing and data.statut == "COMPLETED":
+        with transaction(db):   # keeps the quality control created for the team
+            block = rules.quality_block(db, of, settings)
+        if block:
+            raise HTTPException(409, block)
 
-    # Read BOM BEFORE opening the transaction if either mode is enabled
-    bom = None
-    if deduct_on_approve or deduct_on_start:
-        bom = q(db, """
-            SELECT ob.materiau_id, ob.quantite_planifiee AS quantite_requise,
-                   m.nom, m.unite, m.stock_actuel
-            FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
-            WHERE ob.of_id = %s
-        """, (of_id,))
+    # Stock leaves when production starts (or at completion if the OF never went IN_PROGRESS)
+    deduct_on_start = changing and data.statut in ("IN_PROGRESS", "COMPLETED")
 
     # ── Atomic: status, stock deduction and (on COMPLETED) snapshot + BL commit together ──
     with transaction(db):
@@ -756,87 +727,10 @@ def update_of(of_id: int, data: OFUpdate,
                     application_module="ordres_fabrication"
                 )
 
-            # 3. Deduct stock atomically with the status change (on APPROVED or on START)
-            deducted_materials = []
-            if bom and (deduct_on_approve or deduct_on_start):
-                for b in bom:
-                    try:
-                        materiau_id = b.get('materiau_id')
-                        avant  = float(b.get("stock_actuel") or 0)
-                        deduct = float(b.get("quantite_requise") or 0)
+            # 3. Take the materials out of stock in the same transaction as the status change
+            if deduct_on_start:
+                rules.deduct_stock_at_start(db, of, user if isinstance(user, dict) else None, settings)
 
-                        # Avoid double-deduction: skip if a SORTIE movement already recorded for this OF+material
-                        exists = q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1", (of_id, materiau_id), fetch_one=True)
-                        if exists:
-                            logger.info(f"Skipping stock deduction for materiau {materiau_id} in OF {of_id}: already deducted")
-                            continue
-
-                        apres  = max(0.0, avant - deduct)
-                        exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                            (apres, materiau_id))
-                        motif_text = (f"Réservation matériaux — OF {of.get('numero')} approuvée" if deduct_on_approve
-                                      else f"Sortie stock — OF {of.get('numero')} démarré")
-                        exe(db, """
-                            INSERT INTO mouvements_stock
-                              (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
-                            VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
-                        """, (materiau_id, of_id, deduct, avant, apres, motif_text))
-
-                        # Track for summary logging
-                        deducted_materials.append({
-                            "materiau_nom": b.get('nom', 'Material'),
-                            "materiau_code": b.get('code', '—'),
-                            "quantite": deduct,
-                            "unite": b.get('unite', 'pcs'),
-                            "stock_avant": avant,
-                            "stock_apres": apres
-                        })
-
-                        # Log stock deduction for audit trail
-                        log_activity(
-                            db,
-                            action="STOCK_DEDUCTED",
-                            entity_type="STOCK_MOVEMENT",
-                            entity_id=of_id,
-                            entity_numero=of.get("numero"),
-                            user_id=user_id,
-                            user_email=user_email,
-                            user_role=user_role,
-                            old_value={"stock_materiau": avant},
-                            new_value={"stock_materiau": apres},
-                            changes_summary=(f"Stock réservé: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})" if deduct_on_approve
-                                             else f"Stock sorti: {b.get('nom', 'Material')} -{deduct} {b.get('unite')} ({avant}→{apres})"),
-                            reason=("OF approved - materials reserved for production" if deduct_on_approve else "OF started - materials removed from stock"),
-                            application_module="stock_management"
-                        )
-                    except (ValueError, TypeError) as e:
-                        logger.warning(f"Stock deduction error for material {b.get('materiau_id')} in OF {of_id}: {e}")
-                        pass  # Skip if quantites invalid
-
-        
-            # 4. Log summary of stock deduction after successful commit
-            if deducted_materials:
-                materials_summary = "; ".join([
-                    f"{m['materiau_nom']} -{m['quantite']}{m['unite']}"
-                    for m in deducted_materials
-                ])
-                log_activity(
-                    db,
-                    action="OF_APPROVED_STOCK_RESERVED",
-                    entity_type="OF",
-                    entity_id=of_id,
-                    entity_numero=of.get("numero"),
-                    user_id=user_id,
-                    user_email=user_email,
-                    user_role=user_role,
-                    old_value={"statut": of["statut"]},
-                    new_value={"statut": "APPROVED", "stock_deducted": len(deducted_materials)},
-                    changes_summary=f"OF approved with {len(deducted_materials)} materials reserved: {materials_summary}",
-                    reason="Stock reservation for approved OF",
-                    application_module="ordres_fabrication"
-                )
-                logger.info(f"OF {of_id} ({of.get('numero')}): {len(deducted_materials)} materials reserved during approval")
-            
         except Exception as e:
             logger.error(f"update_of transaction failed for OF {of_id}: {e}")
             raise HTTPException(500, f"Error lors de la mise à jour automatic de stock: {e}")
@@ -844,6 +738,23 @@ def update_of(of_id: int, data: OFUpdate,
         # ── SNAPSHOT UPDATE: When transitioning to COMPLETED ──
         # Update of_invoice_snapshot with actual costs at completion
         if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
+            # Delivery note and quality control, as the settings ask
+            bl_message = "BL auto-creation skipped"
+            try:
+                with transaction(db):
+                    bl_numero = rules.create_auto_bl(
+                        db, of_id, of.get("quantite"), date_livraison=datetime.now().date(),
+                        notes=f"Auto-créé à la fin de OF #{of.get('numero', of_id)}", settings=settings)
+                if bl_numero:
+                    bl_message = f"BL #{bl_numero} automatically created"
+            except Exception as e:
+                logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
+            try:
+                with transaction(db):
+                    rules.on_completed(db, of, settings)
+            except Exception as e:
+                logger.warning(f"Failed to auto-create quality control for OF {of_id}: {e}")
+
             try:
                 user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
             
@@ -895,27 +806,6 @@ def update_of(of_id: int, data: OFUpdate,
                                   (of_id,), fetch_one=True).get("count", 0) if q else 0
                 operations_count = q(db, "SELECT COUNT(*) as count FROM of_completed_operations WHERE of_id=%s",
                                    (of_id,), fetch_one=True).get("count", 0) if q else 0
-            
-                # Try to auto-create BL
-                bl_message = "BL auto-creation skipped"
-                try:
-                    bl_year = datetime.now().year
-                    bl_tmp = temp_numero("BL", db)
-                    of_numero = of.get("numero", of_id)
-                    bl_row = q(db, """
-                        INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
-                        RETURNING id
-                    """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
-                           f'Auto-créé à la fin de OF #{of_numero}'), fetch_one=True)
-                    if bl_row:
-                        bl_id = bl_row["id"]
-                        bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
-                        bl_message = f"BL #{bl_numero} automatically created"
-                        log_activity(db, user_id, 'BL_AUTO_CREATED',
-                                   f"BL #{bl_numero} automatically created for OF #{of_numero}", bl_id)
-                except Exception as e:
-                    logger.warning(f"Failed to auto-create BL for OF {of_id}: {e}")
             
                 # Return detailed notification response
                 return {
@@ -1032,22 +922,11 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
         exe(db, "INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee) VALUES (%s,%s,%s)",
             (new_id, b["materiau_id"], b["quantite_planifiee"]))
 
-    # Auto BL — race-free
+    # Delivery note created with the OF (setting bl_auto_creation)
     try:
-        tmp_bl = temp_numero("BL", db)
-        
-        # ── CRITICAL VALIDATION: Ensure new_id is valid ──
-        if not new_id or new_id <= 0:
-            raise ValueError(f"Invalid duplicated OF ID: {new_id}")
-        logger.debug(f"Auto-creating BL for duplicated OF {new_id}")
-        
-        bl_id = q(db, """
-            INSERT INTO bons_livraison (numero, of_id, quantite, destinataire, adresse, statut)
-            VALUES (%s,%s,(SELECT quantite FROM ordres_fabrication WHERE id=%s),%s,%s,'DRAFT')
-            RETURNING id
-        """, (tmp_bl, new_id, new_id, "SOFEM", "Route Sidi Salem 2.5KM, Sfax"), fetch_one=True)["id"]
-        finalize_number(db, "bons_livraison", "numero", bl_id, "BL", year)
-        logger.info(f"Auto-created BL for duplicated OF {new_id}")
+        with transaction(db):
+            rules.create_auto_bl(db, new_id, q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s",
+                                               (new_id,), fetch_one=True)["quantite"])
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
 

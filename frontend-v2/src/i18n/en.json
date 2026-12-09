@@ -1864,7 +1864,7 @@
   "set.f.cq_auto_creation": "Create a quality check automatically after a work order is completed",
   "set.f.stock_alerte_auto": "Automatic stock alerts",
   "set.f.retard_alerte_jours": "Late work order alert (days before due date)",
-  "set.f.urgent_auto_jours": "Set to URGENT when the delay exceeds (days)",
+  "set.f.urgent_auto_jours": "Set to URGENT when the delay exceeds (days, 0 = never)",
   "set.f.produit_code_mode": "Product code mode",
   "set.d.produit_code_mode": "Automatic generates SOFEM-XXX; manual lets you type a free code.",
   "set.f.da_auto_approve_seuil": "Auto-approve purchase requests below (TND, 0 = off)",

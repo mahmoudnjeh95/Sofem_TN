@@ -9,7 +9,13 @@ from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from datetime import datetime
 
+from routes.of import workflow_rules as rules
+
 logger = logging.getLogger("sofem-notifications")
+
+
+class _Skip(Exception):
+    pass
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
@@ -38,9 +44,46 @@ def notifications_for_role(items, role):
 def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     """Return the active alerts that concern the caller's role."""
     notifs = []
-
-    # Stock critique
+    settings = rules.load_settings(db)
+    raw = settings.get("retard_alerte_jours")
     try:
+        soon_days = 3 if raw in (None, "") else max(0, int(float(raw)))
+    except (TypeError, ValueError):
+        soon_days = 3
+    try:
+        urgent_days = max(0, int(float(settings.get("urgent_auto_jours") or 0)))
+    except (TypeError, ValueError):
+        urgent_days = 0
+
+    # "Passer en URGENT si le retard dépasse (jours)": late OFs past the threshold become URGENT
+    if urgent_days > 0:
+        try:
+            late = q(db, """
+                UPDATE ordres_fabrication SET priorite='URGENT'
+                WHERE date_echeance IS NOT NULL
+                  AND date_echeance::date < CURRENT_DATE - %s::int
+                  AND statut NOT IN ('COMPLETED','CANCELLED')
+                  AND COALESCE(priorite,'') <> 'URGENT'
+                RETURNING id, numero
+            """, (urgent_days,)) or []
+            for o in late:
+                log_activity(db, action="OF_AUTO_URGENT", entity_type="OF", entity_id=o["id"],
+                             entity_numero=o["numero"], new_value={"priorite": "URGENT"},
+                             changes_summary=f"OF {o['numero']} passé en URGENT: plus de {urgent_days} jour(s) de retard",
+                             application_module="ordres_fabrication")
+            if late:
+                db.commit()
+        except Exception as e:
+            logger.error(f"auto urgent: {e}")
+            try:
+                db.rollback()
+            except Exception:
+                pass
+
+    # Stock critique (setting "Alertes de stock automatiques")
+    try:
+        if not rules.setting_on(settings, "stock_alerte_auto"):
+            raise _Skip()
         stock = q(db, """
             SELECT id, nom, stock_actuel, stock_minimum, unite
             FROM materiaux
@@ -56,6 +99,8 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "title": f"Stock critique — {s['nom']}",
                 "detail": f"Stock: {s['stock_actuel']} {s['unite']} / Min: {s['stock_minimum']} {s['unite']}",
             })
+    except _Skip:
+        pass
     except Exception as e:
         logger.error(f"stock notifs: {e}")
 
@@ -79,16 +124,16 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     except Exception as e:
         logger.error(f"retard notifs: {e}")
 
-    # OFs echeance dans les 3 prochains jours
+    # OFs dont l'échéance approche (setting retard_alerte_jours, 3 jours par défaut)
     try:
         soon = q(db, """
             SELECT o.id, o.numero, p.nom produit_nom,
                    CAST(o.date_echeance::date - CURRENT_DATE AS INTEGER) jours
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
-            WHERE o.date_echeance::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '3 days'
+            WHERE o.date_echeance::date BETWEEN CURRENT_DATE AND CURRENT_DATE + %s::int
               AND o.statut NOT IN ('COMPLETED','CANCELLED')
             ORDER BY jours ASC LIMIT 4
-        """)
+        """, (soon_days,))
         for s in soon:
             notifs.append({
                 "type": "soon", "level": "warning", "icon": "soon",

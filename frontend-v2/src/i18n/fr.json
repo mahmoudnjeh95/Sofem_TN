@@ -1864,7 +1864,7 @@
   "set.f.cq_auto_creation": "Créer automatiquement un contrôle qualité après la fin de l’OF",
   "set.f.stock_alerte_auto": "Alertes de stock automatiques",
   "set.f.retard_alerte_jours": "Alerte de retard d’OF (jours avant l’échéance)",
-  "set.f.urgent_auto_jours": "Passer en URGENT si le retard dépasse (jours)",
+  "set.f.urgent_auto_jours": "Passer en URGENT si le retard dépasse (jours, 0 = jamais)",
   "set.f.produit_code_mode": "Mode de codification produit",
   "set.d.produit_code_mode": "Automatique génère SOFEM-XXX ; manuelle permet de saisir un code libre.",
   "set.f.da_auto_approve_seuil": "Approuver automatiquement les DA sous (TND, 0 = désactivé)",

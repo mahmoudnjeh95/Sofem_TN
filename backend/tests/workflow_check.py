@@ -970,6 +970,154 @@ def run():
         check("H44 nothing more can be paid on a settled supplier invoice", r.status_code in (400, 409), r.status_code)
 
         # ═══════════════════════════════════════════════════════════════════
+        section("S. Production settings (Automatismes de production)")
+
+        def settings_set(**kw):
+            r = put("/api/settings/bulk", {"settings": kw})
+            return r.status_code == 200
+
+        def new_of(qte=1):
+            cmd = order(cl_a, [L_MADE(qte)])
+            post(f"/api/commandes-client/{cmd}/create-ofs")
+            return db_one("select id from ordres_fabrication where commande_id=%s", (cmd,))
+
+        n_bl = lambda of_: db_one("select count(*) from bons_livraison where of_id=%s", (of_,))
+        n_out = lambda of_: db_one("select count(*) from mouvements_stock where of_id=%s and type='SORTIE'", (of_,))
+        of_st = lambda of_: db_one("select statut from ordres_fabrication where id=%s", (of_,))
+        n_cq = lambda of_: db_one("select count(*) from controles_qualite where of_id=%s", (of_,))
+
+        def run_ops(of_, finish=True):
+            o = js(post(f"/api/of/{of_}/operations", {"operation_nom": "Montage S", "operateur_ids": [op_id]})).get("id") \
+                or db_one("select max(id) from of_operations where of_id=%s", (of_,))
+            put(f"/api/of/{of_}/operations/{o}", {"statut": "IN_PROGRESS"})
+            if finish:
+                put(f"/api/of/{of_}/operations/{o}", {"statut": "COMPLETED"})
+            return o
+
+        # Saved from the settings page the switches are stored as text: 'false' must read as off
+        check("S0 settings saved (switches off)", settings_set(
+            bl_auto_creation=False, stock_deduction_auto=False, cq_avant_completed=False, cq_auto_creation=False))
+        s0 = stock(m_raw)
+        of_a = new_of()
+        check("S1 bl_auto_creation off: no delivery note with the new OF", of_a and n_bl(of_a) == 0, n_bl(of_a))
+        put(f"/api/of/{of_a}", {"statut": "APPROVED"})
+        run_ops(of_a)
+        check("S2 stock_deduction_auto off: production started and finished, stock untouched",
+              of_st(of_a) == "COMPLETED" and stock(m_raw) == s0 and n_out(of_a) == 0, f"{of_st(of_a)} {s0}→{stock(m_raw)}")
+        check("S3 bl_auto_creation off: no delivery note at completion either", n_bl(of_a) == 0, n_bl(of_a))
+        check("S4 cq_auto_creation off: no quality control created", n_cq(of_a) == 0, n_cq(of_a))
+
+        check("S5 settings saved (BL + stock on)", settings_set(bl_auto_creation=True, stock_deduction_auto=True))
+        s0 = stock(m_raw)
+        of_b = new_of()
+        check("S6 bl_auto_creation on: one delivery note created with the OF", n_bl(of_b) == 1, n_bl(of_b))
+        check("S7 the automatic delivery note is addressed to the customer",
+              db_one("select destinataire from bons_livraison where of_id=%s", (of_b,)) == "Client Alpha",
+              db_one("select destinataire from bons_livraison where of_id=%s", (of_b,)))
+        put(f"/api/of/{of_b}", {"statut": "APPROVED"})
+        check("S8 approval does not touch the stock (it leaves at production start)", stock(m_raw) == s0, f"{s0}→{stock(m_raw)}")
+        r = put(f"/api/of/{of_b}", {"statut": "IN_PROGRESS"})
+        check("S9 start by status: BOM (2 steel) taken out of stock once",
+              r.status_code == 200 and stock(m_raw) == s0 - 2 and n_out(of_b) == 1, f"{r.status_code} {s0}→{stock(m_raw)}")
+        r = put(f"/api/of/{of_b}", {"statut": "COMPLETED"})
+        check("S10 completion: stock not taken a second time, still one delivery note",
+              r.status_code == 200 and stock(m_raw) == s0 - 2 and n_bl(of_b) == 1, f"{r.status_code} {stock(m_raw)} {n_bl(of_b)}")
+        s0 = stock(m_raw)
+        of_c = new_of()
+        put(f"/api/of/{of_c}", {"statut": "APPROVED"})
+        run_ops(of_c, finish=False)
+        check("S11 start by the first operation: stock taken out", of_st(of_c) == "IN_PROGRESS" and stock(m_raw) == s0 - 2,
+              f"{of_st(of_c)} {s0}→{stock(m_raw)}")
+
+        check("S12 settings saved (quality control required, not auto-created)",
+              settings_set(cq_avant_completed=True, cq_auto_creation=False))
+        of_d = new_of()
+        put(f"/api/of/{of_d}", {"statut": "APPROVED"})
+        run_ops(of_d)
+        check("S13 all operations done but no conforming control: OF stays IN_PROGRESS", of_st(of_d) == "IN_PROGRESS", of_st(of_d))
+        r = put(f"/api/of/{of_d}", {"statut": "COMPLETED"})
+        det = js(r).get("detail") or {}
+        check("S14 completing by status refused (409 CQ_REQUIRED)",
+              r.status_code == 409 and isinstance(det, dict) and det.get("code") == "CQ_REQUIRED" and of_st(of_d) == "IN_PROGRESS",
+              f"{r.status_code} {r.text[:200]}")
+        r = post("/api/qualite/controles", {"of_id": of_d, "date_controle": TODAY.isoformat(), "statut": "NON_CONFORME",
+                                             "quantite_controlee": 1})
+        r2 = put(f"/api/of/{of_d}", {"statut": "COMPLETED"})
+        check("S16 a NON_CONFORME control does not allow completion", r.status_code == 201 and r2.status_code == 409,
+              f"{r.status_code} {r2.status_code}")
+        post("/api/qualite/controles", {"of_id": of_d, "date_controle": TODAY.isoformat(), "statut": "CONFORME",
+                                        "quantite_controlee": 1, "quantite_conforme": 1})
+        r = put(f"/api/of/{of_d}", {"statut": "COMPLETED"})
+        check("S17 with a CONFORME control the OF can be completed", r.status_code == 200 and of_st(of_d) == "COMPLETED",
+              f"{r.status_code} {r.text[:200]}")
+
+        check("S18 settings saved (control required and auto-created)", settings_set(cq_avant_completed=True, cq_auto_creation=True))
+        of_e = new_of()
+        put(f"/api/of/{of_e}", {"statut": "APPROVED"})
+        run_ops(of_e)
+        cq_e = db_one("select cq_numero from controles_qualite where of_id=%s", (of_e,))
+        check("S19 operations done: OF waits IN_PROGRESS and a pending control is created for it",
+              of_st(of_e) == "IN_PROGRESS" and n_cq(of_e) == 1 and
+              db_one("select statut from controles_qualite where of_id=%s", (of_e,)) == "EN_ATTENTE", f"{of_st(of_e)} {n_cq(of_e)}")
+        r = put(f"/api/of/{of_e}", {"statut": "COMPLETED"})
+        check("S20 the refusal names the pending control, and no second control is created",
+              r.status_code == 409 and cq_e and cq_e in str(js(r).get("detail")) and n_cq(of_e) == 1, f"{r.status_code} {r.text[:200]}")
+        cq_id = db_one("select id from controles_qualite where of_id=%s", (of_e,))
+        put(f"/api/qualite/controles/{cq_id}", {"statut": "CONFORME", "quantite_conforme": 1})
+        o = db_one("select max(id) from of_operations where of_id=%s", (of_e,))
+        put(f"/api/of/{of_e}/operations/{o}", {"statut": "COMPLETED", "notes": "après CQ"})
+        check("S21 once the control is CONFORME, saving the operation completes the OF", of_st(of_e) == "COMPLETED", of_st(of_e))
+
+        check("S22 settings saved (control auto-created, not required)", settings_set(cq_avant_completed=False, cq_auto_creation=True))
+        of_f = new_of()
+        put(f"/api/of/{of_f}", {"statut": "APPROVED"})
+        run_ops(of_f)
+        check("S23 completed through its operations: one pending control created",
+              of_st(of_f) == "COMPLETED" and n_cq(of_f) == 1, f"{of_st(of_f)} {n_cq(of_f)}")
+        of_g = new_of()
+        put(f"/api/of/{of_g}", {"statut": "APPROVED"})
+        put(f"/api/of/{of_g}", {"statut": "IN_PROGRESS"})
+        r = put(f"/api/of/{of_g}", {"statut": "COMPLETED"})
+        check("S24 completed by status: one pending control created", r.status_code == 200 and n_cq(of_g) == 1,
+              f"{r.status_code} {n_cq(of_g)}")
+        nums = [db_one("select cq_numero from controles_qualite where of_id=%s", (x,)) for x in (of_f, of_g)]
+        check("S25 control numbers are distinct", nums[0] and nums[1] and nums[0] != nums[1], nums)
+
+        # Alerts
+        db_exec("update materiaux set stock_minimum=10 where id=%s", (m_rare,))
+        db_exec("update materiaux set stock_actuel=3 where id=%s", (m_rare,))
+        notif_items = lambda: js(get("/api/notifications")).get("items") or []
+        types = lambda: [n.get("type") for n in notif_items()]
+        settings_set(stock_alerte_auto=False)
+        check("S26 stock_alerte_auto off: no stock alert", "stock" not in types(), types())
+        settings_set(stock_alerte_auto=True)
+        check("S27 stock_alerte_auto on: critical stock alerted", "stock" in types(), types())
+        of_h = new_of()
+        db_exec("update ordres_fabrication set date_echeance=%s where id=%s", (TODAY + timedelta(days=5), of_h))
+        num_h = db_one("select numero from ordres_fabrication where id=%s", (of_h,))
+        soon_titles = lambda: str([n.get("title") for n in notif_items() if n.get("type") == "soon"])
+        settings_set(retard_alerte_jours=3)
+        check("S28 due in 5 days, alert window 3 days: no alert", num_h not in soon_titles(), soon_titles())
+        settings_set(retard_alerte_jours=7)
+        check("S29 due in 5 days, alert window 7 days: alerted", num_h in soon_titles(), soon_titles())
+        of_i, of_j = new_of(), new_of()
+        db_exec("update ordres_fabrication set date_echeance=%s, priorite='NORMAL' where id=%s", (TODAY - timedelta(days=5), of_i))
+        db_exec("update ordres_fabrication set date_echeance=%s, priorite='NORMAL' where id=%s", (TODAY - timedelta(days=1), of_j))
+        settings_set(urgent_auto_jours=0)
+        get("/api/notifications")
+        check("S30 urgent_auto_jours 0: priorities untouched",
+              db_one("select priorite from ordres_fabrication where id=%s", (of_i,)) == "NORMAL")
+        settings_set(urgent_auto_jours=2)
+        get("/api/notifications")
+        check("S31 urgent_auto_jours 2: 5 days late → URGENT, 1 day late unchanged",
+              db_one("select priorite from ordres_fabrication where id=%s", (of_i,)) == "URGENT"
+              and db_one("select priorite from ordres_fabrication where id=%s", (of_j,)) == "NORMAL",
+              (db_one("select priorite from ordres_fabrication where id=%s", (of_i,)),
+               db_one("select priorite from ordres_fabrication where id=%s", (of_j,))))
+        settings_set(bl_auto_creation=True, stock_deduction_auto=True, cq_avant_completed=False, cq_auto_creation=False,
+                     stock_alerte_auto=True, retard_alerte_jours=3, urgent_auto_jours=0)
+
+        # ═══════════════════════════════════════════════════════════════════
         section("T. Customer tax profile: VAT regime, certificate, withholding")
         r = post("/api/clients", {"nom": "Mauvais MF", "matricule_fiscal": "1234567A/Z/M/000"})
         check("T1 tax id with an unknown VAT code is refused (400)", r.status_code == 400, r.status_code)
