@@ -28,7 +28,10 @@ export function DevisListPage() {
     <div>
       <PageHeader
         title={t('nav.i.quotes')}
-        actions={<Link to="/sales/quotes/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('quotes.new')}</Link>}
+        actions={<>
+          <Link to="/sales/orders/new" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('orders.direct')}</Link>
+          <Link to="/sales/quotes/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('quotes.new')}</Link>
+        </>}
       />
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />

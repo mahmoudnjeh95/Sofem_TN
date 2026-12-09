@@ -5,7 +5,7 @@ import type { FactureStats } from '../features/factures/facturesApi'
 import type { NavEntry, NavItem } from './nav'
 
 /** Kinds of "to do" counts a page can show in the menu. */
-export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock' | 'lateWorkOrders' | 'openNonConformities'
+export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock' | 'lateWorkOrders' | 'openNonConformities' | 'productsToComplete'
 
 
 /** Total count, and the count per kind (for the accessible name). */
@@ -16,7 +16,7 @@ export type Badge = { n: number; parts: [BadgeKind, number][] }
  * Polled every minute, and keyed like the pages that change them so a save refreshes them at once:
  * ['approvals', …] for approvals, ['factures-stats'] (shared with the invoices page) for overdue invoices,
  * ['inventory', …] for materials below their minimum, ['of', …] for late work orders, ['qualite', …] for open
- * non-conformities.
+ * non-conformities, ['produits', …] for products created from an order whose sheet is still to complete.
  * A failed count shows nothing rather than an error: the menu must never break.
  */
 export function useNavBadges(role: string): (i: NavItem | NavEntry) => Badge {
@@ -64,6 +64,13 @@ export function useBadgeCounts(role: string): Record<BadgeKind | 'draftInvoices'
     retry: false,
     enabled: mayCall('lowStock', role),
   })
+  const products = useQuery({
+    queryKey: ['produits', 'to-complete-count'],
+    queryFn: () => api<{ count: number }>('/api/produits/a-completer/count'),
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: mayCall('productsToComplete', role),
+  })
   return {
     approvals: Number(approvals.data?.count) || 0,
     draftInvoices: Number(invoices.data?.brouillon) || 0,
@@ -71,6 +78,7 @@ export function useBadgeCounts(role: string): Record<BadgeKind | 'draftInvoices'
     lowStock: Number(stock.data?.count) || 0,
     lateWorkOrders: Number(workOrders.data?.count) || 0,
     openNonConformities: Number(quality.data?.count) || 0,
+    productsToComplete: Number(products.data?.count) || 0,
   }
 }
 

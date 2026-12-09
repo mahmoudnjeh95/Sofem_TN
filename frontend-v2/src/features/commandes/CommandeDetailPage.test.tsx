@@ -112,3 +112,36 @@ test('a cancelled order cannot create a delivery note', async () => {
   await screen.findByRole('heading', { name: /CMD-0040/ })
   expect(screen.queryByRole('button', { name: 'Créer un BL' })).toBeNull()
 })
+
+test('a manager creates the new articles still pending on the order, then is pointed to their sheets', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
+  const calls = mockApi({
+    'GET /api/commandes-client/40': { ...CMD_DETAIL, lignes: [{ id: 2, produit_id: null, designation: 'Palier FIN-7', quantite: 1, prix_unitaire_ht: 70, montant_ht: 70, nouveau_produit: true }] },
+    'POST /api/commandes-client/40/produits': { produits_crees: [{ id: 12, code: 'SOFEM-012', nom: 'Palier FIN-7', ligne_id: 2, a_completer: true }], produits_en_attente: 0 },
+  })
+  mount()
+  expect(await screen.findByTestId('pending-new-products')).toHaveTextContent('Palier FIN-7')
+  expect(screen.getByText('produit à créer')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Créer les produits' }))
+  expect(await screen.findByRole('link', { name: 'Compléter la fiche' })).toHaveAttribute('href', '/stock/products?edit=12')
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/api/commandes-client/40/produits')).toBe(true)
+})
+test('products to complete are linked from the order; Finance only sees what waits for a manager', async () => {
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'MANAGER')
+  const lignes = [
+    { id: 1, produit_id: 9, designation: 'Carter CX-9', quantite: 1, prix_unitaire_ht: 350, montant_ht: 350, nouveau_produit: true, produit_a_completer: true },
+    { id: 2, produit_id: null, designation: 'Palier FIN-7', quantite: 1, prix_unitaire_ht: 70, montant_ht: 70, nouveau_produit: true },
+  ]
+  mockApi({ 'GET /api/commandes-client/40': { ...CMD_DETAIL, lignes } })
+  const v = mount()
+  const banner = await screen.findByTestId('products-to-complete')
+  expect(within(banner).getByRole('link', { name: 'Carter CX-9' })).toHaveAttribute('href', '/stock/products?edit=9')
+  v.unmount()
+  localStorage.setItem('role', 'FINANCE')
+  mockApi({ 'GET /api/commandes-client/40': { ...CMD_DETAIL, lignes } })
+  mount()
+  expect(await screen.findByTestId('pending-new-products')).toHaveTextContent('Un responsable (Manager / Admin) doit les créer')
+  expect(screen.queryByRole('button', { name: 'Créer les produits' })).toBeNull()
+  expect(screen.queryByTestId('products-to-complete')).toBeNull()
+})

@@ -1142,6 +1142,10 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/produits/a-completer/count": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "GET /api/produits/{pid}": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1706,6 +1710,11 @@
   "MANAGER"
  ],
  "POST /api/commandes-client/{cmd_id}/create-ofs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/commandes-client/{cmd_id}/produits": [
   "ADMIN",
   "FINANCE",
   "MANAGER"

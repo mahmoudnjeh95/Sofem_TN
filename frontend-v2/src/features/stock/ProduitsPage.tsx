@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -16,7 +17,7 @@ import { optionsFrom } from '../../lib/options'
 import { useMateriaux, useSettingsFlat } from '../../lib/queries'
 
 type BomLine = { materiau_id: number; materiau_nom?: string; quantite_par_unite: number }
-type Prod = { id: number; code: string; nom: string; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
+type Prod = { id: number; code: string; nom: string; a_completer?: boolean | null; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
 type Hist = { id: number; price_ancien: number; price_nouveau: number; date_changement: string; reason_change?: string | null; changed_by_nom?: string | null }
 type F = { code: string; nom: string; famille: string; unite: string; prix: string; description: string; materiau: number | null; tva: string; fodec: boolean }
 const UNITS = ['pièce', 'pcs', 'kg', 'm', 'm²', 'm³', 'L', 'lot']
@@ -40,6 +41,14 @@ export function ProduitsPage() {
   const [reason, setReason] = useState('')
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const refresh = () => { qc.invalidateQueries({ queryKey: ['produits'] }) }
+  // ?edit=<id>: opened from an order whose new article was just added to the catalogue — open its sheet.
+  // Opened once per link (closing the drawer does not reopen it).
+  const editParam = Number(useSearchParams()[0].get('edit')) || null
+  const [linkOpened, setLinkOpened] = useState<number | null>(null)
+  const linked = editParam && editParam !== linkOpened ? data?.find((x) => x.id === editParam) : undefined
+  if (linked) {
+    setLinkOpened(linked.id); setCur(linked); setF(fromProd(linked)); setErr(''); setNameErr(''); setReason(''); setOpen(true)
+  }
 
   const units = useMemo(() => optionsFrom((data ?? []).map((p) => p.unite), [...UNITS, ...(f.unite ? [f.unite] : [])]), [data, f.unite])
   const families = useMemo(() => optionsFrom((data ?? []).map((p) => p.famille), f.famille ? [f.famille] : []), [data, f.famille])
@@ -75,7 +84,7 @@ export function ProduitsPage() {
   const fmt = (v: number | null | undefined) => money(Number(v ?? 0), 'TND', i18n.language)
   const columns: Col<Prod>[] = [
     { id: 'code', header: t('prd.code'), accessor: (p) => p.code },
-    { id: 'nom', header: t('prd.name'), accessor: (p) => p.nom, cell: (p) => <span className="font-medium">{p.nom}</span> },
+    { id: 'nom', header: t('prd.name'), accessor: (p) => p.nom, cell: (p) => <span className="font-medium">{p.nom}{p.a_completer && <span className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs font-normal text-accent">{t('prd.toComplete')}</span>}</span> },
     { id: 'famille', header: t('prd.family'), accessor: (p) => p.famille },
     { id: 'unite', header: t('prd.unit'), accessor: (p) => p.unite },
     { id: 'prix', header: t('prd.price'), numeric: true, accessor: (p) => Number(p.prix_vente_ht ?? 0), cell: (p) => fmt(p.prix_vente_ht) },
@@ -88,12 +97,14 @@ export function ProduitsPage() {
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="produits" rows={data ?? []} columns={columns} getRowId={(p) => p.id} loading={isLoading} onRowClick={openRow} exportName="produits"
           empty={{ text: t('empty.products'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.products')}</button> }}
-          facets={[{ id: 'famille', label: t('prd.filterFamily'), accessor: (p) => p.famille }]} />
+          facets={[{ id: 'famille', label: t('prd.filterFamily'), accessor: (p) => p.famille },
+            { id: 'a_completer', label: t('prd.filterToComplete'), accessor: (p) => (p.a_completer ? t('prd.toComplete') : t('prd.complete')) }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? cur.nom : t('prd.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <div className="space-y-8">
+            {cur?.a_completer && <p role="status" className="rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">{t('prd.toCompleteHint')}</p>}
             <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
               {manual && !cur && <Field label={t('prd.codeManual')} htmlFor="p-code"><input id="p-code" value={f.code} onChange={(e) => set('code', e.target.value)} className={inputCls} /></Field>}
               <Field label={t('prd.name')} htmlFor="p-nom" className={manual && !cur ? '' : 'sm:col-span-2'}><input id="p-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} autoFocus />{nameErr && <p className="mt-1 text-sm text-danger">{nameErr}</p>}</Field>

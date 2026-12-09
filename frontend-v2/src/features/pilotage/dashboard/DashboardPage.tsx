@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AlertTriangle, CheckCheck, CheckCircle2, ChevronRight, Clock, Factory, FileText, Receipt, RefreshCw, Boxes, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, CheckCheck, CheckCircle2, ChevronRight, Clock, Factory, FileText, Receipt, RefreshCw, Boxes, PackagePlus, type LucideIcon } from 'lucide-react'
 import { Stat, StatGrid } from '../../../components/Stat'
 import { useBadgeCounts } from '../../../app/useNavBadges'
 import { visibleGroups } from '../../../app/nav'
@@ -97,6 +97,7 @@ function TodoCard({ role, today }: { role: string; today: string }) {
     { id: 'approvals', page: 'approvals', icon: CheckCheck, n: c.approvals, to: '/approvals', tone: 'warning' },
     { id: 'lowStock', page: 'inventory', icon: Boxes, n: c.lowStock, to: '/stock/inventory', tone: 'warning' },
     { id: 'openNonConformities', page: 'nonConformities', icon: AlertTriangle, n: c.openNonConformities, to: '/production/non-conformities', tone: 'warning' },
+    { id: 'productsToComplete', page: 'products', icon: PackagePlus, n: c.productsToComplete, to: '/stock/products', tone: 'info' },
     { id: 'expiringQuotes', page: 'quotes', icon: Clock, n: expiring, to: '/sales/quotes', tone: 'info' },
     { id: 'draftInvoices', page: 'invoices', icon: FileText, n: c.draftInvoices, to: '/sales/invoices', tone: 'info' },
   ] satisfies Todo[]).filter((i) => i.n > 0 && pages.has(i.page))

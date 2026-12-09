@@ -19,6 +19,7 @@ const DevisListPage = lazy(() => import('./features/devis/DevisListPage').then((
 const DevisFormPage = lazy(() => import('./features/devis/DevisFormPage').then((m) => ({ default: m.DevisFormPage })))
 const DevisDetailPage = lazy(() => import('./features/devis/DevisDetailPage').then((m) => ({ default: m.DevisDetailPage })))
 const CommandesListPage = lazy(() => import('./features/commandes/CommandesListPage').then((m) => ({ default: m.CommandesListPage })))
+const CommandeFormPage = lazy(() => import('./features/devis/DevisFormPage').then((m) => ({ default: m.CommandeFormPage })))
 const CommandeDetailPage = lazy(() => import('./features/commandes/CommandeDetailPage').then((m) => ({ default: m.CommandeDetailPage })))
 const BLListPage = lazy(() => import('./features/bl/BLListPage').then((m) => ({ default: m.BLListPage })))
 const BLFormPage = lazy(() => import('./features/bl/BLFormPage').then((m) => ({ default: m.BLFormPage })))
@@ -155,6 +156,7 @@ export default function App() {
             <Route path="/purchasing/orders/:id" element={<BCDetailPage />} />
             <Route path="/sales/receivables" element={<ReceivablesPage />} />
             <Route path="/sales/orders" element={<CommandesListPage />} />
+            <Route path="/sales/orders/new" element={<CommandeFormPage />} />
             <Route path="/sales/orders/:id" element={<CommandeDetailPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/approvals" element={<ApprovalsPage />} />
