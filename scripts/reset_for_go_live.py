@@ -27,6 +27,9 @@ import sys
 
 import psycopg2
 
+# Tables from an early design that the application never reads or writes: left untouched
+LEGACY = {"audit_logs", "invoices", "journals", "purchase_orders", "stock_items", "stock_movements"}
+
 KEEP = {
     "clients", "client_files", "fournisseurs", "fournisseur_files",
     "materiaux", "materiau_fournisseurs", "produits", "bom",
@@ -106,7 +109,7 @@ def main():
     cur = cn.cursor()
 
     present = tables(cur)
-    unknown = sorted(present - KEEP - OF - EMPTY)
+    unknown = sorted(present - KEEP - OF - EMPTY - LEGACY)
     if unknown:
         sys.exit("Refused: tables not classified in this script: " + ", ".join(unknown)
                  + "\nAdd each to KEEP, OF or EMPTY, then run again.")
@@ -132,6 +135,9 @@ def main():
         f"{t} {count(cur, t)}" for t in ("clients", "fournisseurs", "materiaux", "produits", "bom",
                                          "operateurs", "users", "ordres_fabrication")
         if t in present and t not in to_empty))
+    legacy = sorted(LEGACY & present)
+    if legacy:
+        print("Unused old tables, left untouched: " + ", ".join(f"{t} {count(cur, t)}" for t in legacy))
 
     if not a.apply:
         cn.rollback()
