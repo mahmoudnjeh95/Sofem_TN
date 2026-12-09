@@ -3,7 +3,7 @@ import { api } from '../../lib/api'
 
 export type Facture = {
   id: number; numero: string; client_id?: number | null; client_name?: string; date_facture: string; date_echeance?: string | null; statut: string
-  montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number
+  montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number; en_attente?: number | null; en_attente_numeros?: string | null
   bl_numeros?: string | null; of_numero?: string | null; commande_numero?: string | null
   regime_tva?: string | null; mention_fiscale?: string | null
   /** Non-cash parts of montant_paye: credit notes, customer withholding, write-offs. */

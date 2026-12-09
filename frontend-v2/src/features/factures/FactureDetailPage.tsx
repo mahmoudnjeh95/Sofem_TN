@@ -147,6 +147,7 @@ export function FactureDetailPage() {
             </div>
           )}
           <div className="flex justify-between font-semibold"><dt>{t('invoices.remaining')}</dt><dd data-testid="remaining" className="num">{fmt(f.reste_a_payer)}</dd></div>
+          {Number(f.en_attente ?? 0) > 0.001 && <div className="flex justify-between text-sm text-warning" title={f.en_attente_numeros ?? ''}><dt>{t('invoices.pendingCollection')}</dt><dd data-testid="pending" className="num">{fmt(Number(f.en_attente))}</dd></div>}
         </dl>
       </section>
 
@@ -181,8 +182,8 @@ export function FactureDetailPage() {
       )}
       <Drawer open={payOpen} onOpenChange={setPayOpen} title={t('invoices.recordPaymentFor', { numero: f.numero })} width="max-w-2xl">
         {payOpen && f.client_id != null && (
-          <PaymentForm clientId={f.client_id} fmt={fmt} initialAmount={Number(f.reste_a_payer)}
-            factures={[{ id: f.id, numero: f.numero, date_facture: f.date_facture, date_echeance: f.date_echeance, montant_ttc: Number(f.montant_ttc), montant_paye: Number(f.montant_paye), reste: Number(f.reste_a_payer), statut: f.statut, jours_retard: 0 }]}
+          <PaymentForm clientId={f.client_id} fmt={fmt} initialAmount={Math.max(0, Number(f.reste_a_payer) - Number(f.en_attente ?? 0))}
+            factures={[{ id: f.id, numero: f.numero, date_facture: f.date_facture, date_echeance: f.date_echeance, montant_ttc: Number(f.montant_ttc), montant_paye: Number(f.montant_paye), reste: Number(f.reste_a_payer), en_attente: f.en_attente, en_attente_numeros: f.en_attente_numeros, statut: f.statut, jours_retard: 0 }]}
             onDone={(m) => { setPayOpen(false); setMsg(m); void qc.invalidateQueries({ queryKey: ['factures', id] }) }} onBack={() => setPayOpen(false)} />
         )}
       </Drawer>

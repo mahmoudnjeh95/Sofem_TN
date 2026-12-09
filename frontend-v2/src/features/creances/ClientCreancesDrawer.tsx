@@ -22,6 +22,8 @@ import { DateInput } from '../../components/DateInput'
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+/** What can still be allocated: the balance minus cheques/bills already allocated and not yet cashed. */
+const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, Math.round((Number(f.reste) - Number(f.en_attente ?? 0)) * 1000) / 1000)
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 type Mode = 'detail' | 'pay' | 'remind'
 type Adj = 'retenue' | 'abandon' | 'refund' | null
@@ -125,20 +127,20 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
   const [locked, setLocked] = useState<Record<number, number>>({})
   const [error, setError] = useState('')
   const total = parseNumber(montant) ?? 0
-  const alloc = useMemo(() => allocate(total, factures.map((f) => ({ id: f.id, reste: Number(f.reste) })), locked), [total, factures, locked])
+  const alloc = useMemo(() => allocate(total, factures.map((f) => ({ id: f.id, reste: available(f) })), locked), [total, factures, locked])
   const methodOptions = METHODS.map((m) => ({ value: m, label: t(`receivables.method.${m}`) }))
 
   const cols: GridCol<OpenInvoice>[] = [
     { id: 'numero', header: t('receivables.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.numero}</span> },
     { id: 'echeance', header: t('receivables.dueDate'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{fmtDate(f.date_echeance) || '—'}</span> },
-    { id: 'reste', header: t('receivables.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => f.reste, render: (f) => fmt(Number(f.reste)) },
+    { id: 'reste', header: t('receivables.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => available(f), render: (f) => fmt(available(f)) },
     { id: 'affecte', header: t('receivables.allocated'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('receivables.allocated'), value: (f) => alloc.amounts[f.id] ?? 0 },
   ]
 
   async function submit() {
     setError('')
     if (total <= 0) return setError(t('receivables.needAmount'))
-    const bad = factures.find((f) => (alloc.amounts[f.id] ?? 0) > Number(f.reste) + 0.001)
+    const bad = factures.find((f) => (alloc.amounts[f.id] ?? 0) > available(f) + 0.001)
     if (bad) return setError(t('receivables.overBalance', { numero: bad.numero }))
     if (alloc.over > 0.001) return setError(t('receivables.overAllocated', { amount: fmt(alloc.over) }))
     try {
@@ -168,6 +170,11 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
           onCell={(i, _c, v) => setLocked((l) => { const next = { ...l }; next[factures[i].id] = v === undefined || v === null || v === '' ? 0 : Number(v); return next })}
         />
         <p className="mt-2 text-sm text-muted">{t('receivables.allocatedAuto')}</p>
+        {factures.filter((f) => Number(f.en_attente ?? 0) > 0.001).map((f) => (
+          <p key={f.id} role="note" className="mt-1 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
+            {t('receivables.pendingCover', { numero: f.numero, amount: fmt(Number(f.en_attente)), payments: f.en_attente_numeros ?? '' })}
+          </p>
+        ))}
         {alloc.advance > 0.001 && <p className="mt-1 font-medium text-warning">{t('receivables.advance', { amount: fmt(alloc.advance) })}</p>}
       </section>
       <Field label={t('receivables.notes')} htmlFor="pay-notes"><textarea id="pay-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
