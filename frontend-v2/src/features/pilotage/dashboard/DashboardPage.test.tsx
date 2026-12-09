@@ -70,12 +70,12 @@ test('finance roles see the money figures: invoiced this month, last month, coll
   expect(money).toHaveTextContent(/41\s250,500/)
   // Month over month: 12 500 vs 9 800 → +27.6 %
   expect(money).toHaveTextContent('+27.6 %')
-  expect(money).not.toHaveTextContent('Avoirs déduits')
+  expect(money).not.toHaveTextContent('d’avoirs')
 })
 test('the net revenue tile says how much was credited this month', async () => {
   mockApi({ ...base, 'GET /api/dashboard/finance': { ...FIN, avoirs_mois: 1200, nb_avoirs_mois: 2 } })
   setup('FINANCE')
-  expect(await screen.findByText(/Avoirs déduits : 1\s200,000 TND \(2\)/)).toBeInTheDocument()
+  expect(await screen.findByText(/−1\s200,000 TND d’avoirs \(2\)/)).toBeInTheDocument()
 })
 test('the to-do list sends each pending item to its page, and says when nothing is pending', async () => {
   mockApi({ ...base, 'GET /api/approvals/pending-count': { count: 2 }, 'GET /api/factures/stats': { en_retard: 3, brouillon: 0 } })

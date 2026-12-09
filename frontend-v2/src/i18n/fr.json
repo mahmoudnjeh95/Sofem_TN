@@ -3360,5 +3360,5 @@
   "empty.action.supplierPayments": "Enregistrer un premier règlement",
   "ana.biz.invoices": "{{n}} facture(s) émise(s)",
   "ana.biz.invoicesCredits": "{{n}} facture(s) · {{a}} avoir(s) déduit(s)",
-  "home.kpi.avoirsDeduits": "Avoirs déduits : {{m}} ({{n}})"
+  "home.kpi.avoirsDeduits": "−{{m}} d’avoirs ({{n}})"
 }
