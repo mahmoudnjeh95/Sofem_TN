@@ -955,9 +955,17 @@ def qa_fix_checks():
         check("field validation messages are in French", r.status_code == 422 and "supérieur ou égal à 0" in r.json().get("detail", "")
               and "Input should" not in r.json().get("detail", ""), r.text[:140])
         m_sf = c.post("/api/materiaux", headers=H, json={"nom": "Tôle S355", "unite": "kg", "stock_actuel": 2.5}).json()["id"]
+        c.put("/api/settings/bulk", headers=H, json={"settings": {"stock_negatif_autorise": "false"}})
         r = c.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": m_sf, "type": "SORTIE", "quantite": 4})
-        check("a stock shortage names the article with readable quantities", r.status_code == 400
+        check("negative stock off: a stock shortage names the article with readable quantities", r.status_code == 400
               and "Tôle S355" in r.json()["detail"] and "2,5" in r.json()["detail"], r.text[:140])
+        c.put("/api/settings/bulk", headers=H, json={"settings": {"stock_negatif_autorise": "true"}})
+        r = c.post("/api/materiaux/mouvement", headers=H, json={"materiau_id": m_sf, "type": "SORTIE", "quantite": 4})
+        check("negative stock on (default): the exit is recorded and the stock goes below zero",
+              r.status_code == 200 and r.json().get("stock_apres") == -1.5, r.text[:140])
+        r = c.get("/api/rapports/stock-alertes", headers=H)
+        check("stock alert report lists an article below zero with a minimum of 0",
+              r.status_code == 200 and any(x.get("id") == m_sf for x in r.json()), f"{r.status_code} {r.text[:140]}")
 
         print("== QA: payments and invoice cancellation")
         cx = psycopg2.connect(uri); cx.autocommit = True
