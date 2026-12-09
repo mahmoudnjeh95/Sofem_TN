@@ -14,7 +14,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
 import { money, fmtDate } from '../../lib/format'
 import { optionsFrom } from '../../lib/options'
-import { useMateriaux, useSettingsFlat } from '../../lib/queries'
+import { useCreateArticle, useMateriaux, useSettingsFlat } from '../../lib/queries'
 
 type BomLine = { materiau_id: number; materiau_nom?: string; quantite_par_unite: number }
 type Prod = { id: number; code: string; nom: string; a_completer?: boolean | null; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
@@ -135,6 +135,15 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const save = useMutation({ mutationFn: (body: unknown) => api(`/api/produits/${prod.id}/bom`, { method: 'PUT', body }), onSuccess: onSaved })
+  const article = useCreateArticle()
+  async function createArticle(i: number, nom: string) {
+    setMsg(''); setErr('')
+    try {
+      const id = await article.create(nom)
+      setRows((s) => s.map((r, j) => (j === i ? { ...r, materiau_id: id } : r)))
+      setMsg(t('mat.createdInline', { nom }))
+    } catch (x) { setErr((x as Error).message) }
+  }
   async function submit() {
     setMsg(''); setErr('')
     const body = rows.flatMap((r) => { const q = parseNumber(r.qty); return r.materiau_id !== null && q !== undefined && q > 0 ? [{ materiau_id: r.materiau_id, quantite_par_unite: q }] : [] })
@@ -145,7 +154,7 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
       <h3 className="mb-3 font-semibold">{t('prd.bom')}</h3>
       <LineGrid<R> rows={rows} minWidth="min-w-[420px]" addLabel={t('prd.bomAdd')} removeLabel={t('prd.bomRemove')}
         columns={[
-          { id: 'materiau_id', header: t('prd.bomMaterial'), kind: 'select', options: mats, loading, ariaLabel: t('prd.bomMaterial'), value: (r) => r.materiau_id },
+          { id: 'materiau_id', header: t('prd.bomMaterial'), kind: 'select', options: mats, loading, ariaLabel: t('prd.bomMaterial'), onCreate: createArticle, value: (r) => r.materiau_id },
           { id: 'qty', header: t('prd.bomQty'), kind: 'number', width: 'w-40', align: 'right', ariaLabel: t('prd.bomQty'), value: (r) => r.qty },
         ]}
         onAdd={() => setRows((s) => [...s, { materiau_id: null, qty: '' }])} onRemove={(i) => setRows((s) => s.filter((_, j) => j !== i))}

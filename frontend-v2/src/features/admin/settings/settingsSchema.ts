@@ -58,6 +58,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'workflow', fields: [
     { cle: 'bl_auto_creation', kind: 'boolean', def: true },
     { cle: 'stock_deduction_auto', kind: 'boolean', def: true },
+    { cle: 'stock_negatif_autorise', kind: 'boolean', def: true },
     { cle: 'cq_avant_completed', kind: 'boolean', def: false },
     { cle: 'cq_auto_creation', kind: 'boolean', def: false },
   ] },

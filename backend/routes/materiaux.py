@@ -15,6 +15,7 @@ STOCK_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANA
 PRICE_HISTORY_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
+from routes.of.workflow_rules import load_settings, setting_on
 
 logger = logging.getLogger("sofem-mes")
 
@@ -166,7 +167,8 @@ def mouvement_stock(data: MouvementCreate, request: Request,
     apres = avant + data.quantite if data.type=="ENTREE" \
         else avant - data.quantite if data.type=="SORTIE" \
         else data.quantite
-    if apres < 0:
+    negatif_ok = data.type == "SORTIE" and setting_on(load_settings(db), "stock_negatif_autorise")
+    if apres < 0 and not negatif_ok:
         dispo = f"{avant:g}".replace(".", ",")
         raise HTTPException(400, f"Stock insuffisant pour « {mat.get('nom')} » : {dispo} disponible(s), "
                                  f"{f'{data.quantite:g}'.replace('.', ',')} demandé(s)")

@@ -625,8 +625,12 @@ def update_of(of_id: int, data: OFUpdate,
     user_email = user.get("email") if isinstance(user, dict) else getattr(user, "email", None)
     user_role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
 
+    # With negative stock allowed, a shortfall never blocks approval or start:
+    # the materials are taken out at start and the stock goes below zero.
+    negatif_ok = rules.setting_on(rules.load_settings(db), "stock_negatif_autorise")
+
     # DRAFT → APPROVED: check stock, create DAs, warn on shortfall
-    if data.statut == "APPROVED" and of["statut"] == "DRAFT":
+    if data.statut == "APPROVED" and of["statut"] == "DRAFT" and not negatif_ok:
         bom = q(db, """
             SELECT ob.quantite_planifiee, m.nom, m.unite,
                    m.stock_actuel, m.stock_minimum, m.id materiau_id
@@ -678,7 +682,7 @@ def update_of(of_id: int, data: OFUpdate,
             })
 
     # APPROVED → IN_PROGRESS: block if pending DAs exist
-    if data.statut == "IN_PROGRESS" and of["statut"] == "APPROVED":
+    if data.statut == "IN_PROGRESS" and of["statut"] == "APPROVED" and not negatif_ok:
         pending_das = q(db, """
             SELECT COUNT(*) n FROM demandes_achat
             WHERE of_id = %s AND statut IN ('PENDING', 'ORDERED')

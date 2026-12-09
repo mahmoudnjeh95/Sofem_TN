@@ -21,6 +21,7 @@ logger = logging.getLogger("sofem-of-rules")
 BOOL_DEFAULTS = {
     "bl_auto_creation": True,
     "stock_deduction_auto": True,
+    "stock_negatif_autorise": True,
     "cq_avant_completed": False,
     "cq_auto_creation": False,
     "stock_alerte_auto": True,
@@ -123,7 +124,7 @@ def deduct_stock_at_start(db, of, user=None, settings=None):
         if q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1",
              (of_id, mid), fetch_one=True):
             continue
-        apres = max(0.0, avant - qte)
+        apres = avant - qte if setting_on(settings, "stock_negatif_autorise") else max(0.0, avant - qte)
         exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, mid))
         exe(db, """
             INSERT INTO mouvements_stock (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)

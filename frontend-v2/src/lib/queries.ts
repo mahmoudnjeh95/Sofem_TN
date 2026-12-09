@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { ratesFromSettings, type Rates } from './totals'
 
@@ -46,6 +46,16 @@ export type Materiau = {
   prix_unitaire?: number | null; prix_wac?: number | null; fournisseur?: string | null; actif?: boolean | null; categorie?: string | null
 }
 export const useMateriaux = () => useQuery({ queryKey: ['materiaux'], queryFn: () => api<Materiau[]>('/api/materiaux') })
+
+/** Creates an article typed in a material picker (stock 0, unit "pcs"); resolves to its id. */
+export function useCreateArticle() {
+  const qc = useQueryClient()
+  const m = useMutation({
+    mutationFn: (nom: string) => api<{ id: number; code: string }>('/api/materiaux', { method: 'POST', body: { nom, unite: 'pcs', stock_actuel: 0 } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['materiaux'] }),
+  })
+  return { create: async (nom: string) => (await m.mutateAsync(nom.trim())).id, pending: m.isPending }
+}
 
 export type OFLite = { id: number; numero: string; statut?: string; produit_nom?: string | null; client_nom?: string | null; quantite?: number }
 export const useOrdres = () => useQuery({ queryKey: ['of', 'lookup'], queryFn: () => api<OFLite[]>('/api/of?limit=500') })
