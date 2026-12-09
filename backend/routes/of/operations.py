@@ -252,7 +252,11 @@ def recompute_actual_costs(db, of_id: int):
         """, (of_id,), fetch_one=True)
         montant_ht     = float((snap or {}).get("montant_vente_ht") or 0)
         sous_traitance = float((snap or {}).get("cost_sous_traitance") or 0)
-        actual_total   = actual_material_cost + actual_labor_cost + sous_traitance
+        try:   # Paramètres > Finance: overhead (frais généraux) on materials and labour
+            overhead_pct = max(0.0, float(get_all_settings(db).get("overhead_pct") or 0))
+        except (TypeError, ValueError):
+            overhead_pct = 0.0
+        actual_total   = round((actual_material_cost + actual_labor_cost) * (1 + overhead_pct / 100), 3) + sous_traitance
         margin         = montant_ht - actual_total
         margin_pct     = (margin / montant_ht * 100) if montant_ht > 0 else 0
 

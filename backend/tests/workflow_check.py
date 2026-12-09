@@ -1130,6 +1130,78 @@ def run():
               and db_one("select priorite from ordres_fabrication where id=%s", (of_j,)) == "NORMAL",
               (db_one("select priorite from ordres_fabrication where id=%s", (of_i,)),
                db_one("select priorite from ordres_fabrication where id=%s", (of_j,))))
+
+        # Access, purchasing and cost settings
+        db_exec("INSERT INTO users (username,nom,prenom,role,pin_hash,actif) VALUES ('wfmgr','Mgr','Wf','MANAGER',%s,TRUE)",
+                (auth.hash_pin("5931"),))
+        rl.clear_all_for_tests()
+        HM = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"pin": "5931", "username": "wfmgr"}).json()["token"]}
+        settings_set(of_delete_role="ADMIN")
+        of_k = new_of()
+        r = c.put(f"/api/of/{of_k}/cancel", headers=HM, json={"reason": "test rôle"})
+        check("S32 of_delete_role ADMIN: a manager cannot cancel an OF", r.status_code == 403 and of_st(of_k) != "CANCELLED",
+              f"{r.status_code} {r.text[:150]}")
+        settings_set(of_delete_role="MANAGER")
+        r = c.put(f"/api/of/{of_k}/cancel", headers=HM, json={"reason": "test rôle"})
+        check("S33 of_delete_role MANAGER: the manager can", r.status_code == 200 and of_st(of_k) == "CANCELLED", f"{r.status_code} {r.text[:150]}")
+
+        prix_raw = f3(db_one("select prix_unitaire from materiaux where id=%s", (m_raw,)))
+        r_nos = None
+        settings_set(da_auto_approve_seuil=round(prix_raw * 5 + 1, 3))
+        m_nos = new_mat("Sans fournisseur WF", 0, 1)
+        r_nos = post("/api/achats/da", {"materiau_id": m_nos, "description": "sans fournisseur", "quantite": 2, "unite": "pcs"})
+        check("S33b under the threshold but no known supplier: the request is created and waits",
+              r_nos.status_code == 201 and not js(r_nos).get("auto_approved"), r_nos.text[:200])
+        db_exec("INSERT INTO materiau_fournisseurs (materiau_id, fournisseur_id) VALUES (%s,%s)", (m_raw, f1))
+        r = post("/api/achats/da", {"materiau_id": m_raw, "description": "petit achat", "quantite": 5, "unite": "kg"})
+        da_s = js(r).get("id")
+        check("S34 da_auto_approve_seuil: a request under the threshold is approved and ordered at once",
+              r.status_code == 201 and js(r).get("auto_approved") and db_one("select count(*) from bons_commande where da_id=%s", (da_s,)) == 1,
+              r.text[:200])
+        r = post("/api/achats/da", {"materiau_id": m_raw, "description": "gros achat", "quantite": 500, "unite": "kg"})
+        da_b = js(r).get("id")
+        check("S35 a request over the threshold waits for approval",
+              r.status_code == 201 and not js(r).get("auto_approved") and db_one("select count(*) from bons_commande where da_id=%s", (da_b,)) == 0,
+              r.text[:200])
+        settings_set(da_auto_approve_seuil=0, da_approve_role="ADMIN")
+        r = c.put(f"/api/achats/da/{da_b}", headers=HM, json={"statut": "APPROVED"})
+        check("S36 da_approve_role ADMIN: a manager cannot approve", r.status_code == 403, f"{r.status_code} {r.text[:150]}")
+        r = c.post("/api/achats/da/bulk-approve", headers=HM, json={"ids": [da_b]})
+        check("S37 nor in bulk", r.status_code == 403, f"{r.status_code} {r.text[:150]}")
+        r = put(f"/api/achats/da/{da_b}", {"statut": "APPROVED"})
+        check("S38 the admin can", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+        settings_set(da_approve_role="")
+
+        settings_set(prix_horaire_defaut=7.5, prix_piece_defaut=0.25)
+        r = post("/api/operateurs", {"nom": "Defaut", "prenom": "Taux", "specialite": "Monteur", "role": "OPERATOR", "type_taux": "HORAIRE"})
+        oid = js(r).get("id") or db_one("select max(id) from operateurs where nom='Defaut'")
+        check("S39 new operator without rates takes the default rates",
+              f3(db_one("select taux_horaire from operateurs where id=%s", (oid,))) == 7.5
+              and f3(db_one("select taux_piece from operateurs where id=%s", (oid,))) == 0.25, r.text[:150])
+        r = post("/api/operateurs", {"nom": "Propre", "prenom": "Taux", "specialite": "Soudeur", "role": "OPERATOR", "taux_horaire": 9, "type_taux": "HORAIRE"})
+        oid2 = js(r).get("id") or db_one("select max(id) from operateurs where nom='Propre'")
+        check("S40 a rate given explicitly is kept", f3(db_one("select taux_horaire from operateurs where id=%s", (oid2,))) == 9.0)
+        settings_set(prix_horaire_defaut=0, prix_piece_defaut=0)
+
+        tot = lambda of_: f3(db_one("select cost_total_reel from of_invoice_snapshot where of_id=%s", (of_,)))
+        mat = lambda of_: f3(db_one("select cost_materiel_reel from of_invoice_snapshot where of_id=%s", (of_,)))
+        mo = lambda of_: f3(db_one("select cost_main_oeuvre_reel from of_invoice_snapshot where of_id=%s", (of_,)))
+        st_ = lambda of_: f3(db_one("select coalesce(cost_sous_traitance,0) from of_invoice_snapshot where of_id=%s", (of_,)))
+        settings_set(overhead_pct=10)
+        of_o = new_of()
+        put(f"/api/of/{of_o}", {"statut": "APPROVED"})
+        run_ops(of_o)
+        check("S41 overhead_pct 10: actual total = (materials + labour) × 1.10 + subcontracting",
+              abs(tot(of_o) - (round((mat(of_o) + mo(of_o)) * 1.10, 3) + st_(of_o))) < 0.002 and mat(of_o) > 0,
+              (tot(of_o), mat(of_o), mo(of_o), st_(of_o)))
+        settings_set(overhead_pct=0)
+
+        put("/api/settings/bulk", {"settings": {"societe_rc": "B0123452026"}})
+        from routes.settings import company_ids
+        check("S42 trade register shown after the tax ID in PDF footers",
+              company_ids({"societe_mf": "1234567A/A/M/000", "societe_rc": "B0123452026"}) == "1234567A/A/M/000 · RC: B0123452026"
+              and company_ids({"societe_mf": "1234567A/A/M/000"}) == "1234567A/A/M/000")
+
         settings_set(bl_auto_creation=True, stock_deduction_auto=True, cq_avant_completed=False, cq_auto_creation=False,
                      stock_alerte_auto=True, retard_alerte_jours=3, urgent_auto_jours=0)
 

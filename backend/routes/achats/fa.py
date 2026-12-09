@@ -10,7 +10,7 @@ from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE
 from models import FACreate, FournisseurFileCreate
 from activity_logger import log_database_operation, log_status_transition
 from datetime import datetime
-from routes.settings import get_all_settings
+from routes.settings import get_all_settings, company_ids
 import logging
 import base64
 import io
@@ -429,7 +429,7 @@ def print_fa(fa_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db
     S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
     S_VILLE = cfg.get("societe_ville",     "Sfax")
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
-    S_MF    = cfg.get("societe_mf",        "000000000/A/M/000")
+    S_MF    = company_ids(cfg)
     S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
 

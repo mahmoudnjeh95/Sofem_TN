@@ -136,7 +136,16 @@ def auto_create_das(db, of_id, of_numero, produit_id, quantite, bom_overrides):
             if not da_id:
                 continue
             da_num = finalize_number(db, "demandes_achat", "numero", da_id, "DA", year)
-            das.append({"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty})
+            entry = {"da_numero": da_num, "materiau": mat.get("nom", "—"), "quantite": da_qty}
+            try:   # setting da_auto_approve_seuil: small requests are ordered at once
+                from routes.achats.da import auto_approve_small_da
+                with transaction(db):
+                    auto = auto_approve_small_da(db, da_id)
+                if auto:
+                    entry.update(auto_approved=True, bc_numero=auto.get("bc_numero"))
+            except Exception as e:
+                logger.warning(f"DA {da_num}: automatic approval failed: {e}")
+            das.append(entry)
         except (ValueError, TypeError):
             pass  # Skip if quantites invalid
     return das
@@ -1086,6 +1095,12 @@ def cancel_of(of_id: int, data: CancelRequest,
     ISO 9001 — Cancel an OF with full cascade.
     Called by frontend cancel modal.
     """
+    # Setting of_delete_role: ADMIN = admins only; MANAGER = managers and admins
+    need = str(get_all_settings(db).get("of_delete_role") or "").strip().upper()
+    allowed = {"ADMIN": {"ADMIN"}, "MANAGER": {"ADMIN", "MANAGER"}}.get(need)
+    if allowed and _user_role(user) not in allowed:
+        raise HTTPException(403, f"Annulation d'un OF réservée au rôle {need}"
+                                 f"{' ou ADMIN' if need == 'MANAGER' else ''} (Paramètres > Accès)")
     of = q(db, """
         SELECT o.*, p.nom produit_nom
         FROM ordres_fabrication o

@@ -117,6 +117,54 @@ def _make_bc_br(db, da_id, override_fournisseur_id=None):
     }
 
 
+
+# ── Settings: who approves, and automatic approval of small requests ──────
+
+def _da_amount(db, da_id):
+    """Estimated value of a purchase request: quantity × the article's unit price (0 if unknown)."""
+    r = q(db, """SELECT COALESCE(m.prix_unitaire, 0) * COALESCE(da.quantite, 0) AS montant
+                 FROM demandes_achat da LEFT JOIN materiaux m ON m.id = da.materiau_id
+                 WHERE da.id = %s""", (da_id,), fetch_one=True)
+    return float((r or {}).get("montant") or 0)
+
+
+def check_da_approver(settings, user):
+    """Setting da_approve_role: ADMIN = admins only; MANAGER = managers and admins; empty = role rules only."""
+    need = str(settings.get("da_approve_role") or "").strip().upper()
+    allowed = {"ADMIN": {"ADMIN"}, "MANAGER": {"ADMIN", "MANAGER"}}.get(need)
+    if allowed and (user or {}).get("role") not in allowed:
+        raise HTTPException(403, f"Approbation des demandes d'achat réservée au rôle {need}"
+                                 f"{' ou ADMIN' if need == 'MANAGER' else ''} (Paramètres > Accès)")
+
+
+def auto_approve_small_da(db, da_id, user=None, settings=None):
+    """Setting da_auto_approve_seuil: a request worth less than the threshold is approved at
+    once (its BC and BR are created). Requests with no known price are never auto-approved."""
+    from routes.settings import get_all_settings
+    settings = get_all_settings(db) if settings is None else settings
+    try:
+        seuil = float(settings.get("da_auto_approve_seuil") or 0)
+    except (TypeError, ValueError):
+        seuil = 0
+    if seuil <= 0:
+        return None
+    montant = _da_amount(db, da_id)
+    if not (0 < montant < seuil):
+        return None
+    try:   # no known supplier (or any refusal): the request simply waits for a manual approval
+        with transaction(db):
+            result = _make_bc_br(db, da_id)
+    except HTTPException as e:
+        logger.info(f"DA {da_id}: not approved automatically: {e.detail}")
+        return None
+    if result:
+        da = q(db, "SELECT numero FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True) or {}
+        log_activity(db, action="APPROVED", entity_type="DA", entity_id=da_id, entity_numero=da.get("numero"),
+                     user_id=(user or {}).get("id"),
+                     changes_summary=f"DA {da.get('numero')} approuvée automatiquement ({montant:.3f} TND < seuil {seuil:.3f} TND)"
+                                     f" — {result['bc_numero']} + {result['br_numero']} créés")
+    return result
+
 # ── LIST ──────────────────────────────────────────────────
 
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
@@ -203,6 +251,10 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  new_value=data.dict(), changes_summary=f"DA {numero} créée")
     
+    auto = auto_approve_small_da(db, da_id, user)
+    if auto:
+        return {"id": da_id, "da_numero": numero, "auto_approved": True, **auto,
+                "message": f"Demande créée et approuvée automatiquement — {auto['bc_numero']} + {auto['br_numero']} créés"}
     return {"id": da_id, "da_numero": numero, "message": "Demande créée"}
 
 
@@ -221,15 +273,10 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         try:
             from routes.settings import get_all_settings
             settings = get_all_settings(db)
+            check_da_approver(settings, user)
             threshold = float(settings.get("da_approval_threshold", 0) or 0)
             if threshold > 0:
-                mat = q(db, """
-                    SELECT COALESCE(da.montant_estime, m.prix_unitaire * da.quantite, 0) AS montant
-                    FROM demandes_achat da
-                    LEFT JOIN materiaux m ON m.id = da.materiau_id
-                    WHERE da.id = %s
-                """, (da_id,), fetch_one=True)
-                montant = float((mat or {}).get("montant") or 0)
+                montant = _da_amount(db, da_id)
                 user_role_val = user.get("role", "")
                 if montant > threshold and user_role_val not in ("ADMIN", "DIRECTION"):
                     raise HTTPException(403, {
@@ -470,6 +517,8 @@ def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_
     ids = data.get("ids", [])
     if not ids:
         raise HTTPException(400, "Aucun ID fourni")
+    from routes.settings import get_all_settings
+    check_da_approver(get_all_settings(db), user)
 
     results = []
     for da_id in ids:
