@@ -3359,5 +3359,6 @@
   "empty.supplierPayments": "No supplier payments yet.",
   "empty.action.supplierPayments": "Record a first payment",
   "ana.biz.invoices": "{{n}} invoice(s) issued",
-  "ana.biz.invoicesCredits": "{{n}} invoice(s) · {{a}} credit note(s) deducted"
+  "ana.biz.invoicesCredits": "{{n}} invoice(s) · {{a}} credit note(s) deducted",
+  "home.kpi.avoirsDeduits": "Credit notes deducted: {{m}} ({{n}})"
 }

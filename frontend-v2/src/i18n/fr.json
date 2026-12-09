@@ -3359,5 +3359,6 @@
   "empty.supplierPayments": "Aucun règlement fournisseur pour l'instant.",
   "empty.action.supplierPayments": "Enregistrer un premier règlement",
   "ana.biz.invoices": "{{n}} facture(s) émise(s)",
-  "ana.biz.invoicesCredits": "{{n}} facture(s) · {{a}} avoir(s) déduit(s)"
+  "ana.biz.invoicesCredits": "{{n}} facture(s) · {{a}} avoir(s) déduit(s)",
+  "home.kpi.avoirsDeduits": "Avoirs déduits : {{m}} ({{n}})"
 }

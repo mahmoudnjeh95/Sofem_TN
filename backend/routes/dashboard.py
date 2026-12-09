@@ -122,7 +122,9 @@ def dashboard_finance(db=Depends(get_db)):
         SELECT
           COALESCE(SUM(ht) FILTER (WHERE date_trunc('month', d) = date_trunc('month', CURRENT_DATE)), 0) AS ca_mois,
           COALESCE(SUM(ht) FILTER (WHERE date_trunc('month', d) = date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'), 0) AS ca_mois_prec,
-          COALESCE(SUM(ht) FILTER (WHERE date_trunc('year', d) = date_trunc('year', CURRENT_DATE)), 0) AS ca_annee
+          COALESCE(SUM(ht) FILTER (WHERE date_trunc('year', d) = date_trunc('year', CURRENT_DATE)), 0) AS ca_annee,
+          COALESCE(-SUM(ht) FILTER (WHERE avoir = 1 AND date_trunc('month', d) = date_trunc('month', CURRENT_DATE)), 0) AS avoirs_mois,
+          COALESCE(SUM(avoir) FILTER (WHERE date_trunc('month', d) = date_trunc('month', CURRENT_DATE)), 0) AS nb_avoirs_mois
         FROM {CA_MOUVEMENTS} m
     """, fetch_one=True) or {}
     enc = q(db, """
@@ -138,4 +140,5 @@ def dashboard_finance(db=Depends(get_db)):
         logger.warning(f"dashboard finance: treasury balance unavailable ({e})")
     f = lambda v: round(float(v or 0), 3)
     return {"ca_mois": f(row.get("ca_mois")), "ca_mois_prec": f(row.get("ca_mois_prec")), "ca_annee": f(row.get("ca_annee")),
+            "avoirs_mois": f(row.get("avoirs_mois")), "nb_avoirs_mois": int(row.get("nb_avoirs_mois") or 0),
             "encaisse_mois": f(enc.get("s")), "tresorerie": tresorerie}
