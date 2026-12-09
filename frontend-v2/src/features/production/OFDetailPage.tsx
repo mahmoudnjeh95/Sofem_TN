@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, FileText, Trash2 } from 'lucide-react'
+import { ArrowLeft, FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { Drawer } from '../../components/Drawer'
@@ -14,7 +14,8 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
-import { useCreateArticle, useMateriaux } from '../../lib/queries'
+import { useMateriaux } from '../../lib/queries'
+import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 
@@ -198,6 +199,15 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
     try { await add.mutateAsync(); setNf({ name: '', machine: null, ids: [] }) } catch (x) { setNfErr((x as Error).message) }
   }
   const running = of.statut === 'IN_PROGRESS'
+  // The actual time of an operation stays correctable, even once the OF is finished (costs follow)
+  const timeEditable = of.statut !== 'CANCELLED'
+  const [time, setTime] = useState<{ id: number; val: string } | null>(null)
+  async function saveTime() {
+    if (!time) return
+    const v = time.val.trim() === '' ? NaN : Number(time.val.replace(',', '.'))
+    if (!Number.isInteger(v) || v < 0) return setErr(t('wo.op.timeInvalid'))
+    await run(async () => { await put.mutateAsync({ op: time.id, body: { duree_reelle: v } }); setTime(null) })
+  }
   return (
     <section aria-label={t('wo.ops')} className={card}>
       <h2 className="mb-3 text-base font-semibold">{t('wo.ops')}</h2>
@@ -208,7 +218,25 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
           <tbody>{of.operations.map((o) => (
             <tr key={o.id} className="border-t border-line">
               <td className="num py-2">{o.ordre}</td><td className="py-2 font-medium">{o.operation_nom}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
-              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-right">{o.duree_reelle ?? ''}</td>
+              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-right whitespace-nowrap">
+                {time?.id === o.id ? (
+                  <span className="inline-flex items-center gap-1">
+                    <input aria-label={t('wo.op.timeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={time.val}
+                      onChange={(e) => setTime({ id: o.id, val: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveTime() } else if (e.key === 'Escape') setTime(null) }}
+                      className={`${inputCls} num w-24 py-1 text-right`} />
+                    <button type="button" onClick={saveTime} disabled={put.isPending} className="rounded-md border border-line px-2 py-1 text-sm hover:border-accent">{t('common.save')}</button>
+                    <button type="button" onClick={() => setTime(null)} className="rounded-md px-2 py-1 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
+                  </span>
+                ) : (
+                  <>
+                    {o.duree_reelle ?? ''}
+                    {timeEditable && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
+                      onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
+                      className="ml-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
+                  </>
+                )}
+              </td>
               <td className="py-2 text-right whitespace-nowrap">
                 {running && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
                 {running && o.statut === 'IN_PROGRESS' && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'COMPLETED' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
@@ -251,14 +279,14 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
   const options = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const stockOf = (id: number | null) => Number(mats.find((m) => m.id === id)?.stock_actuel ?? of.bom.find((b) => b.materiau_id === id)?.stock_actuel ?? 0)
   const save = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${of.id}/bom`, { method: 'PUT', body }), onSuccess: onChanged })
-  const article = useCreateArticle()
-  async function createArticle(i: number, nom: string) {
-    setMsg(''); setErr('')
-    try {
-      const id = await article.create(nom)
-      setRows((s) => s.map((r, j) => (j === i ? { ...r, materiau_id: id } : r)))
-      setMsg(t('mat.createdInline', { nom }))
-    } catch (x) { setErr((x as Error).message) }
+  // "Create «…»" opens the article popup; the row gets the article once it is created
+  const [ask, setAsk] = useState<{ row: number; nom: string } | null>(null)
+  const createArticle = (row: number, nom: string) => { setMsg(''); setErr(''); setAsk({ row, nom }) }
+  function created(id: number, nom: string) {
+    const row = ask?.row
+    setAsk(null)
+    setRows((s) => s.map((r, j) => (j === row ? { ...r, materiau_id: id } : r)))
+    setMsg(t('mat.createdInline', { nom }))
   }
   async function submit() {
     setMsg(''); setErr('')
@@ -279,6 +307,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
         onCell={(i, c, v) => setRows((s) => s.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v) } : { ...r, qty: String(v ?? '') })))} />
       {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
       {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      <NewArticleDialog nom={ask?.nom ?? null} onClose={() => setAsk(null)} onCreated={created} />
       {editable && <button type="button" onClick={submit} disabled={save.isPending} className={`${btn} mt-4`}>{t('wo.bom.save')}</button>}
     </section>
   )
