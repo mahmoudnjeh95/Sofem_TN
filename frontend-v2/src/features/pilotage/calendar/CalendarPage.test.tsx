@@ -154,3 +154,19 @@ test('another failure offers a retry that asks again', async () => {
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   expect(calls.filter((c) => c.path === '/api/achats/da').length).toBeGreaterThanOrEqual(2)
 })
+
+test('on a phone the calendar opens on the agenda, and the month grid is one tap away', async () => {
+  const real = window.matchMedia
+  window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+  try {
+    const u = userEvent.setup()
+    setup()
+    expect(await screen.findByText('Tôle inox 2 mm')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('day-2026-11-20')).not.toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Mois' }))
+    expect(screen.getByTestId('day-2026-11-20')).toBeInTheDocument()
+  } finally {
+    window.matchMedia = real
+  }
+})

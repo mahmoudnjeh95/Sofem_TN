@@ -21,6 +21,21 @@ test('shows lines, VAT summary, totals, balance and source delivery notes', asyn
   expect(screen.getByTestId('remaining').textContent).toMatch(/301[,.]475/)
   expect(screen.getAllByText('BL-0010').length).toBeGreaterThan(0)
 })
+test('on a phone each line is a card with its quantity, unit price and total', async () => {
+  const real = window.matchMedia
+  window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+  try {
+    mockApi({ 'GET /api/factures/21': FAC_DETAIL })
+    mount()
+    const cards = await screen.findAllByTestId('line-card')
+    expect(cards).toHaveLength(FAC_DETAIL.lignes.length)
+    expect(cards[0]).toHaveTextContent('Axe transmission Ø120')
+    expect(cards[0]).toHaveTextContent(/×/)
+    expect(within(screen.getByRole('region', { name: 'Lignes' })).queryByRole('table')).toBeNull()
+  } finally {
+    window.matchMedia = real
+  }
+})
 test('a draft can be issued', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ 'GET /api/factures/21': FAC_DETAIL, 'PUT /api/factures/21/statut': { ok: true } })

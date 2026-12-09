@@ -27,7 +27,7 @@ export function AutoInput({ auto, ...props }: { auto?: boolean } & React.InputHT
     return (
       <div className="relative">
         <DateInput {...rest} value={value as string} onChange={onChange} className={`${inputCls} ${auto ? 'border-accent' : ''} ${props.className ?? ''}`} />
-        {auto && <span className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2"><AutoBadge /></span>}
+        {auto && <span className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2 max-sm:right-12"><AutoBadge /></span>}
       </div>
     )
   }

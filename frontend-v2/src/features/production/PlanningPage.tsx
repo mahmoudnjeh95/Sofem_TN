@@ -107,9 +107,9 @@ export function PlanningPage() {
   const dayTicks = Array.from({ length: days }, (_, i) => addDays(from, i))
   return (
     <div className="space-y-6">
-      <PageHeader title={t('nav.i.planning')} actions={<div className="flex items-center gap-3">
+      <PageHeader title={t('nav.i.planning')} actions={<div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label={t('pl.viewLabel')} className="inline-flex rounded-md border border-line p-0.5">{toggle('timeline', t('pl.viewTimeline'))}{toggle('list', t('pl.viewList'))}</div>
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
+        <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md whitespace-nowrap bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
       </div>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : view === 'list' ? (
         <DataTable id="planning" rows={slots} columns={columns} getRowId={(s) => s.id} loading={isLoading} onRowClick={openRow} exportName="planning"

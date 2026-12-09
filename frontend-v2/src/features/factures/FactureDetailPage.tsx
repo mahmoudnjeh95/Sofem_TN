@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Drawer } from '../../components/Drawer'
 import { PaymentForm } from '../creances/ClientCreancesDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
+import { usePhone } from '../../lib/useMediaQuery'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -36,6 +37,7 @@ export function FactureDetailPage() {
   const [payOpen, setPayOpen] = useState(false)
   const [issueDate, setIssueDate] = useState('')
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
+  const phone = usePhone()
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
@@ -101,7 +103,25 @@ export function FactureDetailPage() {
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       <section aria-label={t('invoices.lines')} className="rounded-xl border border-line bg-surface p-5">
-        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+        {phone ? (
+          // Phones: one card per line, so no column is cut off.
+          <ul className="divide-y divide-line">
+            {f.lignes.map((l, i) => (
+              <li key={l.id ?? i} data-testid="line-card" className="py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 font-medium">{l.designation}</span>
+                  <span className="num shrink-0 font-semibold">{fmt(l.montant_ht)}</span>
+                </div>
+                <p className="mt-1 font-mono text-sm text-muted tabular-nums">
+                  {l.quantite} × {fmt(l.prix_unitaire_ht)}
+                  {Number(l.remise_pct) > 0 && <> · {t('invoices.discount')} : {l.remise_pct}</>}
+                  {l.taux_tva != null && <> · {t('invoices.vatPct')} : {l.taux_tva}</>}
+                  {l.bl_numero && <> · <span className="whitespace-nowrap">{l.bl_numero}</span></>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('invoices.designation')}</th><th className={`${th} text-right`}>{t('invoices.qty')}</th><th className={`${th} text-right`}>{t('invoices.unitPrice')}</th><th className={`${th} text-right`}>{t('invoices.discount')}</th><th className={`${th} text-right`}>{t('invoices.vatPct')}</th><th className={`${th} text-right`}>{t('invoices.lineTotal')}</th></tr></thead>
           <tbody>
             {f.lignes.map((l, i) => (
@@ -112,7 +132,7 @@ export function FactureDetailPage() {
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></div>}
         <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(f.montant_fodec)}</dd></div>
