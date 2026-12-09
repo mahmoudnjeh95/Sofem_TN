@@ -2421,8 +2421,6 @@
   "ana.year": "Year",
   "ana.month": "Month",
   "ana.pts": "pts",
-  "ana.perWeek": "/ week",
-  "ana.perYear": "/ year",
   "ana.product": "Product",
   "ana.client": "Client",
   "ana.code": "Code",
@@ -3663,5 +3661,6 @@
   "home.tax.PASSEE": "Past",
   "logout.title": "Log out?",
   "logout.ask": "You are about to end your session. Unsaved entries will be lost.",
-  "logout.confirm": "Log out"
+  "logout.confirm": "Log out",
+  "ana.biz.projectionSub": "Average of the last 3 complete months · i.e. {{w}} a week, {{y}} a year"
 }

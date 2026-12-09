@@ -1,3 +1,4 @@
+import { moneyAxis } from '../../../lib/chartScale'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -286,10 +287,10 @@ export function DashboardPage() {
                 </dl>
                 <div className="h-48 p-4" role="img" aria-label={t('home.aging')}>
                   <ResponsiveContainer width="100%" height="100%" minWidth={200} minHeight={150}>
-                    <BarChart data={aging} margin={{ left: -8, right: 4, top: 4 }}>
+                    <BarChart data={aging} margin={{ left: 0, right: 4, top: 4 }}>
                       <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} />
-                      <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
+                      <YAxis tick={AXIS} tickLine={false} axisLine={false} {...moneyAxis(aging.map((a) => a.v), lang)} />
                       <Tooltip contentStyle={TIP} cursor={{ fill: 'var(--color-surface-3)' }} formatter={(v) => money(num(v), 'TND', lang)} />
                       <Bar isAnimationActive={animate} dataKey="v" name={t('home.kpi.du')} fill="var(--color-warning)" radius={[4, 4, 0, 0]} />
                     </BarChart>

@@ -5,12 +5,13 @@ import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ChartBox, Kpi, KpiGrid, Load, PeriodSelect, Section } from './ui'
 import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
+import { moneyAxis } from '../../../lib/chartScale'
 
 type Flux = { date: string; type: 'ENTREE' | 'SORTIE'; numero: string; tiers: string; montant: number; statut: string; mois: string }
 type Cash = { summary: { total_sorties: number; total_entrees: number; solde_net: number; en_attente: number }; flux: Flux[] }
 
 export function CashflowTab() {
-  const { t } = useT()
+  const { t, i18n } = useT()
   const f = useFmt()
   const [periode, setPeriode] = useState('90')
   const q = useAna<Cash>(`/cashflow?periode=${periode}`, [periode])
@@ -50,7 +51,7 @@ export function CashflowTab() {
                   <BarChart data={data}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="k" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={false} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(data.flatMap((r) => [num(r.in), num(r.out)]), i18n.language)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="in" name={t('ana.cash.in')} fill="var(--color-success)" radius={[4, 4, 0, 0]} />
