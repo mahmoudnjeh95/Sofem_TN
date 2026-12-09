@@ -23,7 +23,7 @@ const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 /** What can still be allocated: the balance minus cheques/bills already allocated and not yet cashed. */
-export const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, Math.round((Number(f.reste) - Number(f.en_attente ?? 0)) * 1000) / 1000)
+const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, Math.round((Number(f.reste) - Number(f.en_attente ?? 0)) * 1000) / 1000)
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 type Mode = 'detail' | 'pay' | 'remind'
 type Adj = 'retenue' | 'abandon' | 'refund' | null
