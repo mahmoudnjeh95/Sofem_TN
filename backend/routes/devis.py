@@ -25,7 +25,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, preview_rollback
 from validation import num
 from auth import require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
-from routes.settings import get_all_settings
+from routes.settings import get_all_settings, company_ids
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
 
 logger = logging.getLogger("sofem-devis")
@@ -1217,7 +1217,7 @@ def _load_cfg(db):
         "addr":   cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM"),
         "ville":  cfg.get("societe_ville",     "Sfax"),
         "tel":    cfg.get("societe_telephone", "+216 74 469 181"),
-        "mf":     cfg.get("societe_mf",        "000000000/A/M/000"),
+        "mf":     company_ids(cfg),
         "web":    cfg.get("societe_website",   "sofem-tn.com"),
         "pied":   cfg.get("pdf_pied_custom",   "SOFEM MES v6.0 · SMARTMOVE"),
     }

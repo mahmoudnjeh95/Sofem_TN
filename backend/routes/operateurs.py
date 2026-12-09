@@ -64,6 +64,18 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(get
     # Determine statut and actif values
     statut = data.statut or "ACTIF"
     actif = data.actif if data.actif is not None else (statut == "ACTIF")
+    # Rates left at 0 take the defaults from Paramètres > Finance
+    from routes.settings import get_all_settings
+    cfg = get_all_settings(db)
+    def _default(key):
+        try:
+            return max(0.0, float(cfg.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+    if not data.taux_horaire:
+        data.taux_horaire = _default("prix_horaire_defaut")
+    if not data.taux_piece:
+        data.taux_piece = _default("prix_piece_defaut")
     
     try:
         oid = exe_id(db, """

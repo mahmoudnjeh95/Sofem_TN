@@ -19,7 +19,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
-from routes.settings import get_all_settings
+from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
 from utils.email_utils import send_document_email
 from pydantic import BaseModel
@@ -221,7 +221,7 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     S_ADDR = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
     S_VILLE = cfg.get("societe_ville",    "Sfax")
     S_TEL  = cfg.get("societe_telephone", "+216 74 469 181")
-    S_MF   = cfg.get("societe_mf",        "000000000/A/M/000")
+    S_MF   = company_ids(cfg)
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
     PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
 
