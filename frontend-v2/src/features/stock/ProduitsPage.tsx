@@ -14,7 +14,8 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
 import { money, fmtDate } from '../../lib/format'
 import { optionsFrom } from '../../lib/options'
-import { useCreateArticle, useMateriaux, useSettingsFlat } from '../../lib/queries'
+import { useMateriaux, useSettingsFlat } from '../../lib/queries'
+import { NewArticleDialog } from '../../components/NewArticleDialog'
 
 type BomLine = { materiau_id: number; materiau_nom?: string; quantite_par_unite: number }
 type Prod = { id: number; code: string; nom: string; a_completer?: boolean | null; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
@@ -135,14 +136,14 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const save = useMutation({ mutationFn: (body: unknown) => api(`/api/produits/${prod.id}/bom`, { method: 'PUT', body }), onSuccess: onSaved })
-  const article = useCreateArticle()
-  async function createArticle(i: number, nom: string) {
-    setMsg(''); setErr('')
-    try {
-      const id = await article.create(nom)
-      setRows((s) => s.map((r, j) => (j === i ? { ...r, materiau_id: id } : r)))
-      setMsg(t('mat.createdInline', { nom }))
-    } catch (x) { setErr((x as Error).message) }
+  // "Create «…»" opens the article popup; the row gets the article once it is created
+  const [ask, setAsk] = useState<{ row: number; nom: string } | null>(null)
+  const createArticle = (row: number, nom: string) => { setMsg(''); setErr(''); setAsk({ row, nom }) }
+  function created(id: number, nom: string) {
+    const row = ask?.row
+    setAsk(null)
+    setRows((s) => s.map((r, j) => (j === row ? { ...r, materiau_id: id } : r)))
+    setMsg(t('mat.createdInline', { nom }))
   }
   async function submit() {
     setMsg(''); setErr('')
@@ -161,6 +162,7 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
         onCell={(i, c, v) => setRows((s) => s.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v) } : { ...r, qty: String(v ?? '') })))} />
       {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
       {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      <NewArticleDialog nom={ask?.nom ?? null} onClose={() => setAsk(null)} onCreated={created} />
       <button type="button" onClick={submit} disabled={save.isPending} className={`${btn} mt-4`}>{t('prd.bomSave')}</button>
     </section>
   )

@@ -1481,6 +1481,27 @@ def run():
         r = put(f"/api/of/{of_n}/bom", [{"materiau_id": m_raw, "quantite_requise": 9}])
         check("N14 materials of a completed OF can no longer be changed", r.status_code == 400 and stock(m_raw) == s_raw - 1, r.status_code)
 
+        section("OT. Operation time corrected after the OF is finished")
+        mo = lambda of_: f3(db_one("select cost_main_oeuvre_reel from of_invoice_snapshot where of_id=%s", (of_,)) or 0)
+        bl_before = db_one("select count(*) from bons_livraison where of_id=%s", (of_mix,))
+        cq_before = db_one("select count(*) from controles_qualite where of_id=%s", (of_mix,))
+        r = put(f"/api/of/{of_mix}/operations/{op1}", {"duree_reelle": 60})
+        l1 = mo(of_mix)
+        r2 = put(f"/api/of/{of_mix}/operations/{op1}", {"duree_reelle": 180})
+        l2 = mo(of_mix)
+        rate = f3(db_one("select taux_horaire from operateurs where id=%s", (op_id,)))
+        check("OT1 finished OF: the duration of an operation can still be changed",
+              r.status_code == 200 and r2.status_code == 200
+              and db_one("select duree_reelle from of_operations where id=%s", (op1,)) == 180, f"{r.status_code} {r2.status_code} {r2.text[:120]}")
+        check("OT2 the labour cost follows the corrected time (+2 h × hourly rate)", abs((l2 - l1) - 2 * rate) < 0.01, f"{l1} → {l2}, rate {rate}")
+        check("OT3 the OF stays finished, no second delivery note or quality control",
+              of_st(of_mix) == "COMPLETED"
+              and db_one("select count(*) from bons_livraison where of_id=%s", (of_mix,)) == bl_before
+              and db_one("select count(*) from controles_qualite where of_id=%s", (of_mix,)) == cq_before, of_st(of_mix))
+        r = put(f"/api/of/{of_mix}/operations/{op1}", {"duree_reelle": -5})
+        check("OT4 a negative duration is refused", r.status_code == 422
+              and db_one("select duree_reelle from of_operations where id=%s", (op1,)) == 180, r.status_code)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)
