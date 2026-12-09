@@ -8,7 +8,7 @@ export type CreanceRow = {
   niveau_relance: number; derniere_relance_niveau?: number | null; derniere_relance_date?: string | null
 }
 export type CreanceSummary = { clients: CreanceRow[]; totals: Omit<CreanceRow, 'client_id' | 'client_nom' | 'nb_factures' | 'niveau_relance'> & { nb_clients: number } }
-export type OpenInvoice = { id: number; numero: string; date_facture: string; date_echeance?: string | null; montant_ttc: number; montant_paye: number; reste: number; statut: string; jours_retard: number }
+export type OpenInvoice = { id: number; numero: string; date_facture: string; date_echeance?: string | null; montant_ttc: number; montant_paye: number; reste: number; statut: string; jours_retard: number; en_attente?: number | null; en_attente_numeros?: string | null }
 export type ClientCreances = {
   client: { id: number; nom: string }; factures: OpenInvoice[]
   paiements: { id: number; source: string; type: string; numero: string; montant: number; date_paiement: string; statut: string }[]

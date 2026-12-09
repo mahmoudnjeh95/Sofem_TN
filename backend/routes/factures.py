@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
 from database import get_db, q, exe, serialize, temp_numero, invoice_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
@@ -257,6 +258,7 @@ def get_facture(facture_id: int, db=Depends(get_db)):
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros,
                o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id

@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_roles_decorator, get_current_user
+from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
 
 logger = logging.getLogger("sofem-creances")
 router = APIRouter(prefix="/api/creances", tags=["creances"])
@@ -104,6 +105,7 @@ def creances_client(client_id: int, db=Depends(get_db)):
     factures = _serialize_list(q(db, f"""
         SELECT f.id, f.numero, f.date_facture, f.date_echeance,
                f.montant_ttc, f.montant_paye, {_RESTE} AS reste, f.statut,
+               {PENDING_SQL} AS en_attente, {PENDING_NUMEROS_SQL} AS en_attente_numeros,
                o.numero AS of_numero, cc.numero AS commande_numero,
                CASE WHEN f.date_echeance < CURRENT_DATE
                     THEN (CURRENT_DATE - f.date_echeance) ELSE 0 END AS jours_retard
