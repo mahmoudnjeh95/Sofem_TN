@@ -22,7 +22,7 @@ type OF = { id: number; numero: string; statut: string; priorite?: string | null
 type Mat = { id: number; nom: string; unite?: string; stock_actuel: number | string; stock_minimum: number | string; alerte?: boolean }
 type Q = { isLoading: boolean; error: unknown; refetch: () => unknown }
 type Echeance = { date: string; code: string; libelle: string; statut: 'A_VENIR' | 'EN_RETARD' | 'FAITE' | 'PASSEE'; montant?: number; estime?: boolean; lien?: string; periode?: string }
-type Fin = { ca_mois: number; ca_mois_prec: number; ca_annee: number; encaisse_mois: number; tresorerie: number | null }
+type Fin = { ca_mois: number; ca_mois_prec: number; ca_annee: number; avoirs_mois?: number; nb_avoirs_mois?: number; encaisse_mois: number; tresorerie: number | null }
 
 const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE']
 const STOCK = [...FINANCE, 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'QUALITY_MANAGER']
@@ -191,7 +191,8 @@ export function DashboardPage() {
               {fin.isLoading ? <div className="rounded-xl border border-line bg-surface"><Skeleton rows={1} /></div> : fin.error ? <QueryError error={fin.error} onRetry={() => fin.refetch()} /> : fin.data && (
                 <StatGrid className="stagger">
                   <Stat label={t('home.kpi.caMois')} value={num(fin.data.ca_mois)} format={tnd} to="/sales/invoices"
-                    trend={num(fin.data.ca_mois_prec) > 0 ? ((num(fin.data.ca_mois) - num(fin.data.ca_mois_prec)) / num(fin.data.ca_mois_prec)) * 100 : null} trendLabel={t('home.kpi.vsLastMonth')} />
+                    trend={num(fin.data.ca_mois_prec) > 0 ? ((num(fin.data.ca_mois) - num(fin.data.ca_mois_prec)) / num(fin.data.ca_mois_prec)) * 100 : null} trendLabel={t('home.kpi.vsLastMonth')}
+                    hint={num(fin.data.nb_avoirs_mois) > 0 ? t('home.kpi.avoirsDeduits', { n: num(fin.data.nb_avoirs_mois), m: tnd(num(fin.data.avoirs_mois)) }) : undefined} />
                   <Stat label={t('home.kpi.caPrec')} value={num(fin.data.ca_mois_prec)} format={tnd} />
                   <Stat label={t('home.kpi.encaisse')} value={num(fin.data.encaisse_mois)} format={tnd} to="/sales/collections" />
                   <Stat label={t('home.kpi.tresorerie')} value={fin.data.tresorerie == null ? null : num(fin.data.tresorerie)} format={tnd} to="/finance/accounts" tone={fin.data.tresorerie != null && fin.data.tresorerie < 0 ? 'danger' : undefined} />

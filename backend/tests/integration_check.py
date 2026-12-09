@@ -1223,8 +1223,10 @@ def revenue_checks():
             check("revenue deducts validated credit notes and skips opening-balance invoices (dashboard and analytics)",
                   abs(d_dash - 700) < 0.001 and abs(d_biz - 700) < 0.001
                   and biz2.get("nb_avoirs_mois") == biz.get("nb_avoirs_mois", 0) + 1
-                  and biz2.get("nb_factures_mois") == biz.get("nb_factures_mois", 0) + 1,
-                  f"dashboard +{d_dash} analytics +{d_biz} credit notes {biz2.get('nb_avoirs_mois')}")
+                  and biz2.get("nb_factures_mois") == biz.get("nb_factures_mois", 0) + 1
+                  and abs(float(dash2.get("avoirs_mois", 0)) - float(dash.get("avoirs_mois", 0)) - 300) < 0.001
+                  and dash2.get("nb_avoirs_mois") == dash.get("nb_avoirs_mois", 0) + 1,
+                  f"dashboard +{d_dash} analytics +{d_biz} credit notes {biz2.get('nb_avoirs_mois')} credited {dash2.get('avoirs_mois')}")
         finally:
             cu.execute("DELETE FROM avoirs WHERE numero IN ('AV-CA-CHECK','AV-CA-ANNULE')")
             cu.execute("DELETE FROM factures WHERE numero IN ('FAC-CA-CHECK','FAC-CA-OUV')")
