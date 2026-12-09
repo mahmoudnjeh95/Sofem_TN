@@ -1095,12 +1095,6 @@ def cancel_of(of_id: int, data: CancelRequest,
     ISO 9001 — Cancel an OF with full cascade.
     Called by frontend cancel modal.
     """
-    # Setting of_delete_role: ADMIN = admins only; MANAGER = managers and admins
-    need = str(get_all_settings(db).get("of_delete_role") or "").strip().upper()
-    allowed = {"ADMIN": {"ADMIN"}, "MANAGER": {"ADMIN", "MANAGER"}}.get(need)
-    if allowed and _user_role(user) not in allowed:
-        raise HTTPException(403, f"Annulation d'un OF réservée au rôle {need}"
-                                 f"{' ou ADMIN' if need == 'MANAGER' else ''} (Paramètres > Accès)")
     of = q(db, """
         SELECT o.*, p.nom produit_nom
         FROM ordres_fabrication o
@@ -1114,6 +1108,12 @@ def cancel_of(of_id: int, data: CancelRequest,
         raise HTTPException(403, "Accès refusé pour cet OF")
     if of["statut"] == "CANCELLED":
         raise HTTPException(400, "OF déjà annulé")
+    # Setting of_delete_role: ADMIN = admins only; MANAGER = managers and admins
+    need = str(get_all_settings(db).get("of_delete_role") or "").strip().upper()
+    allowed = {"ADMIN": {"ADMIN"}, "MANAGER": {"ADMIN", "MANAGER"}}.get(need)
+    if allowed and _user_role(user) not in allowed:
+        raise HTTPException(403, f"Annulation d'un OF réservée au rôle {need}"
+                                 f"{' ou ADMIN' if need == 'MANAGER' else ''} (Paramètres > Accès)")
     if of["statut"] == "COMPLETED":
         raise HTTPException(400,
             "Un OF terminé ne peut pas être annulé. "
