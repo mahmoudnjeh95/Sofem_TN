@@ -14,7 +14,7 @@ import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
-import { calcSlip, toM, type SlipInput } from './payrollMath'
+import { calcSlip, toM, type IrppAuto, type SlipInput } from './payrollMath'
 import { DateInput } from '../../../components/DateInput'
 
 const FIELDS = ['salaire_base', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
@@ -38,6 +38,13 @@ export function SalairesTab() {
   const comptes = useComptes()
   const $ = (n: number) => money(n, 'TND', i18n.language)
   const taux = data?.taux ?? { cnss_salarie: 9.18, cnss_patronal: 16.57 }
+  /** IRPP computed from the scale unless the slip's IRPP was typed (kept or being edited). */
+  const isManual = (s: Salaire) => !taux.irpp_auto || !!s.irpp_manuel || (edits[s.id]?.irpp !== undefined)
+  const auto = (s: Salaire): IrppAuto | undefined => (isManual(s) ? undefined : {
+    irpp_frais_pro_taux: taux.irpp_frais_pro_taux ?? 10, irpp_frais_pro_plafond: taux.irpp_frais_pro_plafond ?? 2000,
+    irpp_deduction_chef_famille: taux.irpp_deduction_chef_famille ?? 300, irpp_deduction_enfant: taux.irpp_deduction_enfant ?? 100,
+    css_taux: taux.css_taux ?? 0.5, chef_famille: !!s.chef_famille, nb_enfants: s.nb_enfants ?? 0,
+  })
   const rows = data?.salaires ?? []
   const drafts = rows.filter((s) => s.statut === 'BROUILLON')
   const others = rows.filter((s) => s.statut !== 'BROUILLON')
@@ -46,8 +53,8 @@ export function SalairesTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['paie'] })
 
   const val = (s: Salaire, k: Key) => (edits[s.id] && k in edits[s.id] ? edits[s.id][k] : s[k])
-  const input = (s: Salaire): SlipInput => Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as SlipInput
-  const calc = (s: Salaire) => calcSlip(input(s), taux.cnss_salarie, taux.cnss_patronal)
+  const input = (s: Salaire): SlipInput => ({ ...(Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as SlipInput), css: Number(s.css) || 0 })
+  const calc = (s: Salaire) => calcSlip(input(s), taux.cnss_salarie, taux.cnss_patronal, auto(s))
   const advanceTooHigh = (s: Salaire) => toM(input(s).avances) > toM(s.avances_disponibles)
   const blocked = drafts.some((s) => edits[s.id] && (!calc(s).ok || advanceTooHigh(s)))
 
@@ -69,7 +76,9 @@ export function SalairesTab() {
     for (const s of drafts) {
       if (!edits[s.id]) continue
       const i = input(s)
-      await api(`/api/paie/salaires/${s.id}`, { method: 'PUT', body: { salaire_base: i.salaire_base, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, irpp: i.irpp, autres_retenues: i.autres_retenues, avances: i.avances } })
+      const body: Record<string, unknown> = { salaire_base: i.salaire_base, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, autres_retenues: i.autres_retenues, avances: i.avances }
+      if (edits[s.id]?.irpp !== undefined || !taux.irpp_auto) { body.irpp = i.irpp; body.irpp_manuel = true }
+      await api(`/api/paie/salaires/${s.id}`, { method: 'PUT', body })
       setEdits((e) => { const rest = { ...e }; delete rest[s.id]; return rest })
     }
     await done(t('pay.saved'))
@@ -97,7 +106,8 @@ export function SalairesTab() {
     </span>
   )
 
-  const num = (id: Key, header: string): GridCol<Salaire> => ({ id, header, kind: 'number', width: 'w-28', align: 'right', value: (s) => val(s, id) ?? '' })
+  const num = (id: Key, header: string): GridCol<Salaire> => ({ id, header, kind: 'number', width: 'w-28', align: 'right',
+    value: (s) => { if (id === 'irpp' && !isManual(s)) { const c = calc(s); return c.ok ? c.irpp : '' } return val(s, id) ?? '' } })
   const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
   const cols: GridCol<Salaire>[] = [
     { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ml-1 text-xs text-muted">{s.matricule}</span></span> },
@@ -105,7 +115,9 @@ export function SalairesTab() {
     num('salaire_base', t('pay.col.base')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
     ro('brut', t('pay.col.brut'), (s) => { const c = calc(s); return c.ok ? $(c.brut) : '—' }),
     ro('cnss', t('pay.col.cnss'), (s) => { const c = calc(s); return c.ok ? $(c.cnss_salarie) : '—' }),
-    num('irpp', t('pay.col.irpp')), num('autres_retenues', t('pay.col.other')), num('avances', t('pay.col.advance')),
+    num('irpp', t('pay.col.irpp')),
+    ro('css', t('pay.col.css'), (s) => { const c = calc(s); return c.ok ? $(c.css) : '—' }, 'w-24'),
+    num('autres_retenues', t('pay.col.other')), num('avances', t('pay.col.advance')),
     ro('net', t('pay.col.net'), (s) => {
       const c = calc(s)
       if (!c.ok) return <span className="text-danger">{t(`pay.err.${c.error}`)}</span>
@@ -122,6 +134,7 @@ export function SalairesTab() {
     { id: 'brut', header: t('pay.col.brut'), accessor: (s) => s.brut, numeric: true, cell: (s) => m(s.brut) },
     { id: 'cnss', header: t('pay.col.cnss'), accessor: (s) => s.cnss_salarie, numeric: true, cell: (s) => m(s.cnss_salarie) },
     { id: 'irpp', header: t('pay.col.irpp'), accessor: (s) => s.irpp, numeric: true, hidden: true, cell: (s) => m(s.irpp) },
+    { id: 'css', header: t('pay.col.css'), accessor: (s) => s.css ?? 0, numeric: true, hidden: true, cell: (s) => m(Number(s.css) || 0) },
     { id: 'avances', header: t('pay.col.advance'), accessor: (s) => s.avances, numeric: true, hidden: true, cell: (s) => m(s.avances) },
     { id: 'net', header: t('pay.col.net'), accessor: (s) => s.net_a_payer, numeric: true, cell: (s) => <b className="num">{money(s.net_a_payer, 'TND', i18n.language)}</b> },
     { id: 'patronal', header: t('pay.col.patronal'), accessor: (s) => s.cnss_patronal, numeric: true, hidden: true, cell: (s) => m(s.cnss_patronal) },
@@ -134,7 +147,7 @@ export function SalairesTab() {
   const payTotal = act?.kind === 'pay' ? act.ids.reduce((sum, id) => sum + toM(rows.find((r) => r.id === id)?.net_a_payer), 0) / 1000 : 0
   const modeOpts = MODES.map((x) => ({ value: x, label: t(`pay.mode.${x}`) }))
   const target = act ? rows.find((r) => r.id === act.ids[0]) : undefined
-  const kpis: [string, number | undefined][] = [['pay.kpi.brut', data?.totaux.brut], ['pay.kpi.cnss', data?.totaux.cnss_salarie], ['pay.kpi.irpp', data?.totaux.irpp], ['pay.kpi.avances', data?.totaux.avances], ['pay.kpi.net', data?.totaux.net_a_payer], ['pay.kpi.patronal', data?.totaux.cnss_patronal], ['pay.kpi.cout', data?.totaux.cout_total]]
+  const kpis: [string, number | undefined][] = [['pay.kpi.brut', data?.totaux.brut], ['pay.kpi.cnss', data?.totaux.cnss_salarie], ['pay.kpi.irpp', data?.totaux.irpp], ['pay.kpi.avances', data?.totaux.avances], ['pay.kpi.net', data?.totaux.net_a_payer], ['pay.kpi.patronal', data?.totaux.cnss_patronal], ['pay.kpi.taxes', (data?.totaux.accident_travail ?? 0) + (data?.totaux.tfp ?? 0) + (data?.totaux.foprolos ?? 0)], ['pay.kpi.cout', data?.totaux.cout_total]]
 
   return (
     <div>
@@ -181,7 +194,8 @@ export function SalairesTab() {
             <section className="mb-6">
               <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pay.drafts')}</h2>
                 <button type="button" onClick={onSave} disabled={busy || !dirty || blocked} className={btnPrimary}>{t('pay.save')}</button></div>
-              <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1650px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
+              {taux.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
+              <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1750px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
             </section>
           )}
           {(isLoading || others.length > 0) && (

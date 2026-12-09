@@ -15,8 +15,8 @@ import { money, fmtDate } from '../../../lib/format'
 type Closure = { id: number; periode: string; statut: string; cloture_le?: string | null; rouvert_le?: string | null; motif_reouverture?: string | null; resultat_gestion?: number | null; chiffre_affaires_ht?: number | null }
 type List = { clotures: Closure[]; periode_cloturee_au: string | null }
 type Figures = {
-  resultat: { chiffre_affaires_ht: number; ventes_ht: number; avoirs_ht: number; achats_ht: number; charges_ht: number; charges_par_categorie: { categorie: string; ht: number }[]; masse_salariale: number; resultat_gestion: number; marge_ventes_stock: number }
-  tva: { collectee: number; deductible: number; a_payer: number; credit: number } | null
+  resultat: { chiffre_affaires_ht: number; ventes_ht: number; avoirs_ht: number; achats_ht: number; charges_ht: number; charges_par_categorie: { categorie: string; ht: number }[]; masse_salariale: number; dotations?: number; resultat_gestion: number; marge_ventes_stock: number }
+  tva: { collectee: number; deductible: number; a_payer: number; credit: number; total_impots?: number | null } | null
   tresorerie: { comptes: { compte: string; type: string; solde: number }[]; total: number }
   encours: { creances_clients: number; dettes_fournisseurs: number }
 }
@@ -185,14 +185,15 @@ function FiguresView({ f, title }: { f: Figures; title: string }) {
           <Row label={t('clo.purchases')} value={-r.achats_ht} />
           <Row label={t('clo.charges')} value={-r.charges_ht} />
           {r.charges_par_categorie.map((c) => <div key={c.categorie} className="flex justify-between gap-3 pl-4 text-sm text-muted"><span>{c.categorie}</span><span className="num">{money(c.ht)}</span></div>)}
-          <Row label={t('clo.payroll')} value={-r.masse_salariale} />
+          <Row label={t('clo.payroll')} value={-r.masse_salariale} hint={t('clo.payrollNote')} />
+          {r.dotations ? <Row label={t('clo.depreciation')} value={-r.dotations} /> : null}
           <Row label={t('clo.mgmtResult')} value={r.resultat_gestion} strong hint={t('clo.resultNote')} />
           <Row label={t('clo.stockMargin')} value={r.marge_ventes_stock} />
         </div>
         <div className="space-y-4">
           <div className={card}>
             <h4 className="mb-2 font-semibold">{t('clo.vat')}</h4>
-            {f.tva ? <><Row label={t('clo.vatCollected')} value={f.tva.collectee} /><Row label={t('clo.vatDeductible')} value={f.tva.deductible} /><Row label={t('clo.vatDue')} value={f.tva.a_payer} strong /><Row label={t('clo.vatCredit')} value={f.tva.credit} /></> : <p className="text-muted">{t('clo.vatNone')}</p>}
+            {f.tva ? <><Row label={t('clo.vatCollected')} value={f.tva.collectee} /><Row label={t('clo.vatDeductible')} value={f.tva.deductible} /><Row label={t('clo.vatDue')} value={f.tva.a_payer} strong /><Row label={t('clo.vatCredit')} value={f.tva.credit} />{f.tva.total_impots != null && <Row label={t('clo.taxesTotal')} value={f.tva.total_impots} />}</> : <p className="text-muted">{t('clo.vatNone')}</p>}
           </div>
           <div className={card}>
             <h4 className="mb-2 font-semibold">{t('clo.treasury')}</h4>

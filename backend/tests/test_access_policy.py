@@ -480,6 +480,7 @@ PAGE_PRIMARY = {
     "treasury": ["GET /api/tresorerie/dashboard", "GET /api/tresorerie/cheques", "GET /api/tresorerie/batches"],
     "expenses": ["GET /api/charges", "GET /api/charges/categories"],
     "payroll": ["GET /api/paie/salaires"], "employees": ["GET /api/paie/employes"],
+    "accounting": ["GET /api/comptabilite/balance"], "fixedAssets": ["GET /api/immobilisations"],
     "vat": ["GET /api/tva/declaration"], "closing": ["GET /api/cloture"],
     "operators": ["GET /api/operateurs"],
     "users": ["GET /api/auth/users"], "settings": ["GET /api/settings"],
@@ -542,6 +543,7 @@ API_ROLES_ENDPOINTS = {
     "productsToComplete": ["GET /api/produits/a-completer/count"],
     "openNonConformities": ["GET /api/qualite/nc/open-count"],
     "notifications": ["GET /api/notifications"],
+    "taxCalendar": ["GET /api/tva/calendrier"],
     "operatorScreens": ["GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline"],
 }
 

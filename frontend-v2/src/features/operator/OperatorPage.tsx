@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, LogOut, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
+import { AlertTriangle, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
 import { useAuth } from '../../auth/authContext'
 import { Field, inputCls } from '../../components/Field'
 import { QueryError } from '../../components/QueryState'
@@ -8,6 +8,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { setLang, useT } from '../../i18n'
 import { api } from '../../lib/api'
+import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate } from '../../lib/format'
 
@@ -85,7 +86,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
         {resolved === 'dark' ? <Moon size={20} /> : <Sun size={20} />}
       </button>
       <button type="button" onClick={onEndShift} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold hover:border-accent">{t('opd.endShift')}</button>
-      <button type="button" onClick={onLogout} aria-label={t('common.logout')} title={t('common.logout')} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line text-muted hover:text-fg"><LogOut size={20} /></button>
+      <LogoutButton onLogout={onLogout} size={20} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line text-muted hover:text-fg" />
     </header>
   )
 }

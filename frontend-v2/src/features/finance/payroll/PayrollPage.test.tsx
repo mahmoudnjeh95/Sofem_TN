@@ -55,7 +55,7 @@ test('editing a bonus previews the same net as the backend and saves the exact b
   expect(screen.getByText(/146,880/)).toBeInTheDocument()
   await u.click(btn('Enregistrer les modifications'))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, autres_retenues: 0, avances: 0 })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, irpp_manuel: true, autres_retenues: 0, avances: 0 })
 })
 
 test('a negative net is flagged and cannot be saved; advances above outstanding are flagged', async () => {
@@ -191,7 +191,7 @@ test('employees: a new employee posts only filled fields; the name is required',
   await u.click(await screen.findByRole('option', { name: /Mejri/ }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nom: 'Mejri', prenom: 'Ali', operateur_id: 5, salaire_base: 1200.5, mode_paiement: 'VIREMENT', actif: true })
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nom: 'Mejri', prenom: 'Ali', operateur_id: 5, salaire_base: 1200.5, mode_paiement: 'VIREMENT', actif: true, chef_famille: false, nb_enfants: 0 })
 })
 
 test('employees: edit sends a PUT; import from operators reports the count', async () => {

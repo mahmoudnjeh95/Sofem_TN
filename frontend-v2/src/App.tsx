@@ -64,6 +64,8 @@ const ReportsPage = lazy(() => import('./features/pilotage/reports/ReportsPage')
 const ApprovalsPage = lazy(() => import('./features/pilotage/approvals/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
 const MonitorPage = lazy(() => import('./features/pilotage/monitor/MonitorPage').then((m) => ({ default: m.MonitorPage })))
 const DashboardPage = lazy(() => import('./features/pilotage/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const AccountingPage = lazy(() => import('./features/finance/accounting/AccountingPage').then((m) => ({ default: m.AccountingPage })))
+const FixedAssetsPage = lazy(() => import('./features/finance/fixed-assets/FixedAssetsPage').then((m) => ({ default: m.FixedAssetsPage })))
 const VatPage = lazy(() => import('./features/finance/vat/VatPage').then((m) => ({ default: m.VatPage })))
 const ClosingPage = lazy(() => import('./features/finance/closing/ClosingPage').then((m) => ({ default: m.ClosingPage })))
 const MySpacePage = lazy(() => import('./features/pilotage/my-space/MySpacePage').then((m) => ({ default: m.MySpacePage })))
@@ -87,7 +89,7 @@ const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPag
 const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/users', '/finance/treasury', '/finance/payroll', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -162,6 +164,8 @@ export default function App() {
             <Route path="/approvals" element={<ApprovalsPage />} />
             <Route path="/monitor" element={<MonitorPage />} />
             <Route path="/finance/vat" element={<VatPage />} />
+            <Route path="/finance/accounting" element={<AccountingPage />} />
+            <Route path="/finance/fixed-assets" element={<FixedAssetsPage />} />
             <Route path="/finance/closing" element={<ClosingPage />} />
             <Route path="/my-space" element={<MySpacePage />} />
             <Route path="/admin/operation-types" element={<OperationTypesPage />} />

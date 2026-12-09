@@ -865,10 +865,8 @@ def qa_fix_checks():
               and db_one("select count(*) from facture_lignes where facture_id=%s and designation='Transport'", (r.json().get("id"),)) == 1, r.text[:160])
         inv_id = r.json().get("id")
         from datetime import date as _d
-        check("invoice number uses the invoice date's year",
-              str(r.json().get("numero", "")).startswith(f"FAC-{_d.today().year}-") or
-              db_one("select numero from factures where id=%s", (inv_id,)).startswith(f"FAC-{_d.today().year}-"),
-              str(r.json())[:120])
+        check("a draft invoice carries a provisional number (PROV-)",
+              str(r.json().get("numero", "")).startswith("PROV-"), str(r.json())[:120])
         # chronological, per-year series (direct calls on a scratch connection, rolled back)
         from database_postgres import invoice_numero
         from fastapi import HTTPException as _HE2
@@ -992,8 +990,12 @@ def qa_fix_checks():
         r = c.put(f"/api/factures/{f1}/statut", headers=H, json={"statut": "ANNULEE"})
         check("...nor through the status endpoint (409)", r.status_code == 409, f"{r.status_code}")
         r = c.delete(f"/api/factures/{f2}", headers=H)
-        check("an unpaid invoice can be cancelled", r.status_code == 200
-              and db_one("select statut from factures where id=%s", (f2,)) == "ANNULEE", f"{r.status_code} {r.text[:100]}")
+        check("an issued unpaid invoice is not cancelled either: credit note required (409)", r.status_code == 409
+              and "avoir" in r.text and db_one("select statut from factures where id=%s", (f2,)) == "ENVOYEE", f"{r.status_code} {r.text[:100]}")
+        r = c.put(f"/api/factures/{f2}/statut", headers=H, json={"statut": "ANNULEE"})
+        check("...nor through the status endpoint (409)", r.status_code == 409, f"{r.status_code}")
+        cx2 = psycopg2.connect(uri); cx2.autocommit = True
+        cx2.cursor().execute("UPDATE factures SET statut='ANNULEE' WHERE id=%s", (f2,)); cx2.close()
         r = c.put(f"/api/factures/{f2}/statut", headers=H, json={"statut": "ENVOYEE"})
         check("a cancelled invoice cannot be reopened (409)", r.status_code == 409
               and db_one("select statut from factures where id=%s", (f2,)) == "ANNULEE", f"{r.status_code}")

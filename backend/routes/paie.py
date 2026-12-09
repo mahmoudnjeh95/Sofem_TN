@@ -10,8 +10,13 @@ SOFEM — Paie simplifiée (employés, avances, salaires du mois, fiche de paie)
         CNSS patronale = brut × taux_cnss_patronal %       (cost, not paid to the employee)
     BROUILLON (editable) → VALIDE → PAYE (espèces / virement / chèque, account) → treasury movement
 
-The CNSS rates are settings and IRPP is typed per slip: the legal scale (IRPP, CSS,
-family deductions…) must be confirmed with the accountant before it is computed here.
+        IRPP + CSS = annual scale on 12 × (brut − CNSS) − 10 % professional expenses −
+                     family deductions, divided by 12 (fiscal.calcul_irpp_mensuel);
+                     typed by hand when the slip says so (irpp_manuel) or when the
+                     setting irpp_calcul_auto is off
+        employer: CNSS patronale, accident du travail, TFP, FOPROLOS (settings, % of brut)
+
+Rates and the scale are settings (Paramètres › Paie) to confirm each finance law.
 """
 import io
 import logging
@@ -69,6 +74,23 @@ def _taux(db):
     return D(cfg.get("taux_cnss_salarie", 9.18), "9.18"), D(cfg.get("taux_cnss_patronal", 16.57), "16.57")
 
 
+def _rates(db) -> dict:
+    """Every payroll rate, from the settings (with their defaults)."""
+    cfg = get_all_settings(db)
+    auto = cfg.get("irpp_calcul_auto", True)
+    if isinstance(auto, str):
+        auto = auto.lower() in ("true", "1", "yes")
+    return {
+        "cnss_salarie": D(cfg.get("taux_cnss_salarie", 9.18), "9.18"),
+        "cnss_patronal": D(cfg.get("taux_cnss_patronal", 16.57), "16.57"),
+        "accident_travail": D(cfg.get("taux_accident_travail", 0.5), "0.5"),
+        "tfp": D(cfg.get("tfp_taux", 1), "1"),
+        "foprolos": D(cfg.get("foprolos_taux", 1), "1"),
+        "irpp_auto": bool(auto),
+        "cfg": cfg,
+    }
+
+
 def _check_compte(cur, mode, compte_id):
     if mode not in MODES:
         raise HTTPException(400, f"Mode de paiement: {', '.join(sorted(MODES))}")
@@ -96,6 +118,8 @@ class EmployeIn(BaseModel):
     mode_paiement: str = "VIREMENT"
     rib: Optional[str] = None
     actif: bool = True
+    chef_famille: bool = False
+    nb_enfants: int = 0
 
 
 @router.get("/employes", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -117,15 +141,19 @@ def _save_employe(cur, data: EmployeIn, eid=None):
     if not mat:
         cur.execute("SELECT COUNT(*) + 1 AS n FROM employes")
         mat = f"EMP-{int(cur.fetchone()['n']):03d}"
+    if not 0 <= int(data.nb_enfants or 0) <= 20:
+        raise HTTPException(400, "Nombre d'enfants invalide")
     vals = (mat, data.nom.strip(), data.prenom, data.poste, data.operateur_id, data.cin, data.cnss, data.date_embauche,
-            r3(D(data.salaire_base)), mode, data.rib, data.actif)
+            r3(D(data.salaire_base)), mode, data.rib, data.actif, bool(data.chef_famille), int(data.nb_enfants or 0))
     if eid:
         cur.execute("""UPDATE employes SET matricule=%s, nom=%s, prenom=%s, poste=%s, operateur_id=%s, cin=%s, cnss=%s,
-                           date_embauche=%s, salaire_base=%s, mode_paiement=%s, rib=%s, actif=%s WHERE id=%s RETURNING id""",
+                           date_embauche=%s, salaire_base=%s, mode_paiement=%s, rib=%s, actif=%s, chef_famille=%s, nb_enfants=%s
+                       WHERE id=%s RETURNING id""",
                     vals + (eid,))
     else:
         cur.execute("""INSERT INTO employes (matricule, nom, prenom, poste, operateur_id, cin, cnss, date_embauche, salaire_base,
-                           mode_paiement, rib, actif) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", vals)
+                           mode_paiement, rib, actif, chef_famille, nb_enfants)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", vals)
     r = cur.fetchone()
     if not r:
         raise HTTPException(404, "Employé introuvable")
@@ -227,15 +255,27 @@ def annuler_avance(aid: int, data: Motif, request: Request, user=Depends(get_cur
 
 # ── Monthly pay ─────────────────────────────────────────────────────
 
-def _calc(s, taux_s, taux_p):
+def _calc(s, rates: dict, emp: Optional[dict] = None):
+    """One pay slip. ``emp``: the employee (family situation for the IRPP)."""
+    from fiscal import calcul_irpp_mensuel
     brut = r3(D(s["salaire_base"]) + D(s["heures_sup"]) + D(s["primes"]) + D(s["indemnites"]) - D(s["absences"]))
     if brut < 0:
         raise HTTPException(400, "Brut négatif")
-    cnss = r3(brut * taux_s / 100)
-    net = r3(brut - cnss - D(s["irpp"]) - D(s["autres_retenues"]) - D(s["avances"]))
+    cnss = r3(brut * rates["cnss_salarie"] / 100)
+    manuel = bool(s.get("irpp_manuel")) or not rates["irpp_auto"]
+    if manuel:
+        irpp, css = r3(D(s.get("irpp"))), r3(D(s.get("css")))
+    else:
+        k = calcul_irpp_mensuel(brut, cnss, bool((emp or {}).get("chef_famille")), int((emp or {}).get("nb_enfants") or 0),
+                                rates["cfg"])
+        irpp, css = k["irpp"], k["css"]
+    net = r3(brut - cnss - irpp - css - D(s["autres_retenues"]) - D(s["avances"]))
     if net < -EPS:
         raise HTTPException(400, f"Net à payer négatif ({net}) : réduisez les retenues ou l'avance déduite")
-    return {"brut": brut, "cnss_salarie": cnss, "net_a_payer": net, "cnss_patronal": r3(brut * taux_p / 100)}
+    pct = lambda k: r3(brut * rates[k] / 100)
+    return {"brut": brut, "cnss_salarie": cnss, "irpp": irpp, "css": css, "net_a_payer": net,
+            "cnss_patronal": pct("cnss_patronal"), "accident_travail": pct("accident_travail"),
+            "tfp": pct("tfp"), "foprolos": pct("foprolos")}
 
 
 class Preparer(BaseModel):
@@ -247,7 +287,7 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
     """One draft slip per active employee without one this month; outstanding advances deducted."""
     first, last = _periode(data.periode)
     _check(db, last, "La paie du mois")
-    ts, tp = _taux(db)
+    rates = _rates(db)
     n = 0
     with tx(db) as cur:
         cur.execute("""SELECT e.* FROM employes e WHERE e.actif AND NOT EXISTS
@@ -258,16 +298,18 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
                            AND statut='VALIDE' AND date_avance <= %s""", (e["id"], last))
             avances = D(cur.fetchone()["m"])
             s = {"salaire_base": e["salaire_base"], "heures_sup": 0, "primes": 0, "indemnites": 0, "absences": 0, "irpp": 0,
-                 "autres_retenues": 0, "avances": 0}
-            c0 = _calc(s, ts, tp)
+                 "css": 0, "autres_retenues": 0, "avances": 0}
+            c0 = _calc(s, rates, e)
             s["avances"] = min(avances, max(Decimal(0), c0["net_a_payer"]))
-            c = _calc(s, ts, tp)
+            c = _calc(s, rates, e)
             numero = f"SAL-{data.periode}-{e['matricule']}"
-            cur.execute("""INSERT INTO salaires (numero, employe_id, periode, salaire_base, avances, brut, cnss_salarie, net_a_payer,
-                               cnss_patronal, mode_paiement, created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute("""INSERT INTO salaires (numero, employe_id, periode, salaire_base, avances, brut, cnss_salarie, irpp, css,
+                               net_a_payer, cnss_patronal, accident_travail, tfp, foprolos, mode_paiement, created_by)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (numero) DO NOTHING RETURNING id""",
                         (numero, e["id"], data.periode, e["salaire_base"], s["avances"], c["brut"], c["cnss_salarie"],
-                         c["net_a_payer"], c["cnss_patronal"], e["mode_paiement"], user.get("id")))
+                         c["irpp"], c["css"], c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"],
+                         c["foprolos"], e["mode_paiement"], user.get("id")))
             if cur.fetchone():
                 n += 1
     _audit(db, user, request, "PAIE_PREPAREE", None, data.periode, f"{n} fiche(s) préparée(s)")
@@ -277,20 +319,31 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
 @router.get("/salaires", dependencies=[Depends(require_roles_decorator(ROLES))])
 def list_salaires(periode: str, db=Depends(get_db)):
     rows = serialize(_rows(q(db, """SELECT s.*, e.matricule, e.nom || ' ' || COALESCE(e.prenom,'') AS employe_nom, e.poste,
-                                           e.rib, t.nom AS compte_nom,
+                                           e.rib, t.nom AS compte_nom, e.chef_famille, e.nb_enfants,
                                            COALESCE((SELECT SUM(a.montant - a.montant_deduit) FROM avances_salaire a
                                                      WHERE a.employe_id = e.id AND a.statut='VALIDE'), 0) AS avances_disponibles
                                     FROM salaires s JOIN employes e ON e.id = s.employe_id
                                     LEFT JOIN comptes_tresorerie t ON t.id = s.compte_id
                                     WHERE s.periode=%s ORDER BY s.statut = 'ANNULE', e.nom""", (periode,))))
     act = [r for r in rows if r["statut"] != "ANNULE"]
-    keys = ("brut", "cnss_salarie", "irpp", "avances", "net_a_payer", "cnss_patronal")
-    tot = {k: round(sum(float(r[k]) for r in act), 3) for k in keys}
-    tot["cout_total"] = round(tot["brut"] + tot["cnss_patronal"], 3)
+    keys = ("brut", "cnss_salarie", "irpp", "css", "avances", "net_a_payer", "cnss_patronal", "accident_travail", "tfp", "foprolos")
+    tot = {k: round(sum(float(r.get(k) or 0) for r in act), 3) for k in keys}
+    tot["cout_total"] = round(tot["brut"] + tot["cnss_patronal"] + tot["accident_travail"] + tot["tfp"] + tot["foprolos"], 3)
     missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE actif AND NOT EXISTS
                             (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%s AND s.statut <> 'ANNULE')""", (periode,)))
     return {"periode": periode, "salaires": rows, "totaux": tot, "employes_sans_fiche": serialize(missing),
-            "taux": {k: float(v) for k, v in zip(("cnss_salarie", "cnss_patronal"), _taux(db))}}
+            "taux": _taux_public(db)}
+
+
+def _taux_public(db) -> dict:
+    r = _rates(db)
+    cfg = r["cfg"]
+    out = {k: float(r[k]) for k in ("cnss_salarie", "cnss_patronal", "accident_travail", "tfp", "foprolos")}
+    out["irpp_auto"] = r["irpp_auto"]
+    for k, d in (("irpp_frais_pro_taux", "10"), ("irpp_frais_pro_plafond", "2000"), ("irpp_deduction_chef_famille", "300"),
+                 ("irpp_deduction_enfant", "100"), ("css_taux", "0.5")):
+        out[k] = float(D(cfg.get(k), d))
+    return out
 
 
 class SalaireEdit(BaseModel):
@@ -298,7 +351,9 @@ class SalaireEdit(BaseModel):
     primes: float = 0
     indemnites: float = 0
     absences: float = 0
-    irpp: float = 0
+    irpp: Optional[float] = None
+    css: Optional[float] = None
+    irpp_manuel: Optional[bool] = None    # None: manual as soon as a typed IRPP differs from the computed one
     autres_retenues: float = 0
     avances: Optional[float] = None
     salaire_base: Optional[float] = None
@@ -307,7 +362,7 @@ class SalaireEdit(BaseModel):
 
 @router.put("/salaires/{sid}", dependencies=[Depends(require_roles_decorator(ROLES))])
 def edit_salaire(sid: int, data: SalaireEdit, db=Depends(get_db)):
-    ts, tp = _taux(db)
+    rates = _rates(db)
     with tx(db) as cur:
         cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
         s = cur.fetchone()
@@ -316,23 +371,33 @@ def edit_salaire(sid: int, data: SalaireEdit, db=Depends(get_db)):
         cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit),0) AS m FROM avances_salaire WHERE employe_id=%s
                        AND statut='VALIDE'""", (s["employe_id"],))
         dispo = D(cur.fetchone()["m"])
-        new = {**s, **{k: D(v) for k, v in data.dict(exclude={"notes", "avances", "salaire_base"}).items()}}
+        new = {**s, **{k: D(v) for k, v in data.dict(exclude={"notes", "avances", "salaire_base", "irpp", "css", "irpp_manuel"}).items()}}
+        if data.irpp_manuel is not None:
+            new["irpp_manuel"] = data.irpp_manuel
+        elif data.irpp is not None and abs(D(data.irpp) - D(s["irpp"])) > EPS:
+            new["irpp_manuel"] = True
+        if data.irpp is not None:
+            new["irpp"] = D(data.irpp)
+        if data.css is not None:
+            new["css"] = D(data.css)
+        cur.execute("SELECT chef_famille, nb_enfants FROM employes WHERE id=%s", (s["employe_id"],))
+        emp = cur.fetchone() or {}
         if data.salaire_base is not None:
             new["salaire_base"] = D(data.salaire_base)
         if data.avances is not None:
             if D(data.avances) < 0 or D(data.avances) > dispo + EPS:
                 raise HTTPException(409, f"Avance déduite ≤ avances en cours ({dispo})")
             new["avances"] = D(data.avances)
-        if any(D(new[k]) < 0 for k in ("heures_sup", "primes", "indemnites", "absences", "irpp", "autres_retenues")):
+        if any(D(new[k]) < 0 for k in ("heures_sup", "primes", "indemnites", "absences", "irpp", "css", "autres_retenues")):
             raise HTTPException(400, "Montants négatifs interdits")
-        c = _calc(new, ts, tp)
+        c = _calc(new, rates, emp)
         cur.execute("""UPDATE salaires SET salaire_base=%s, heures_sup=%s, primes=%s, indemnites=%s, absences=%s, irpp=%s,
-                           autres_retenues=%s, avances=%s, brut=%s, cnss_salarie=%s, net_a_payer=%s, cnss_patronal=%s,
-                           notes=COALESCE(%s, notes) WHERE id=%s""",
-                    (new["salaire_base"], new["heures_sup"], new["primes"], new["indemnites"], new["absences"], new["irpp"],
-                     new["autres_retenues"], new["avances"], c["brut"], c["cnss_salarie"], c["net_a_payer"], c["cnss_patronal"],
-                     data.notes, sid))
-    return {"ok": True, **{k: float(v) for k, v in c.items()}}
+                           css=%s, irpp_manuel=%s, autres_retenues=%s, avances=%s, brut=%s, cnss_salarie=%s, net_a_payer=%s,
+                           cnss_patronal=%s, accident_travail=%s, tfp=%s, foprolos=%s, notes=COALESCE(%s, notes) WHERE id=%s""",
+                    (new["salaire_base"], new["heures_sup"], new["primes"], new["indemnites"], new["absences"], c["irpp"],
+                     c["css"], bool(new.get("irpp_manuel")), new["autres_retenues"], new["avances"], c["brut"], c["cnss_salarie"],
+                     c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"], c["foprolos"], data.notes, sid))
+    return {"ok": True, "irpp_manuel": bool(new.get("irpp_manuel")), **{k: float(v) for k, v in c.items()}}
 
 
 class Valider(BaseModel):
@@ -453,7 +518,8 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     rows = [("Salaire de base", s["salaire_base"], ""), ("Heures supplémentaires", s["heures_sup"], "+"),
             ("Primes", s["primes"], "+"), ("Indemnités", s["indemnites"], "+"), ("Absences", s["absences"], "−"),
             ("SALAIRE BRUT", s["brut"], "="), (f"CNSS salarié ({float(ts):g} %)", s["cnss_salarie"], "−"),
-            ("IRPP", s["irpp"], "−"), ("Autres retenues", s["autres_retenues"], "−"), ("Avances sur salaire", s["avances"], "−"),
+            ("IRPP", s["irpp"], "−"), ("CSS (contribution sociale de solidarité)", s.get("css") or 0, "−"),
+            ("Autres retenues", s["autres_retenues"], "−"), ("Avances sur salaire", s["avances"], "−"),
             ("NET À PAYER", s["net_a_payer"], "=")]
     for lbl, v, sign in rows:
         big = sign == "="
@@ -464,8 +530,10 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         y -= 8 * mm
     y -= 4 * mm
     c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-    c.drawString(15 * mm, y, f"Charge patronale CNSS ({float(tp):g} %) : {float(s['cnss_patronal']):.3f} TND — coût employeur "
-                             f"{float(s['brut']) + float(s['cnss_patronal']):.3f} TND")
+    patr = sum(float(s.get(k) or 0) for k in ("cnss_patronal", "accident_travail", "tfp", "foprolos"))
+    c.drawString(15 * mm, y, f"Charges patronales : CNSS ({float(tp):g} %) {float(s['cnss_patronal']):.3f} · accident du travail "
+                             f"{float(s.get('accident_travail') or 0):.3f} · TFP {float(s.get('tfp') or 0):.3f} · FOPROLOS "
+                             f"{float(s.get('foprolos') or 0):.3f} TND — coût employeur {float(s['brut']) + patr:.3f} TND")
     y -= 6 * mm
     c.drawString(15 * mm, y, "Net à payer en lettres : " + montant_en_toutes_lettres_fr(float(s["net_a_payer"] or 0)))
     y -= 6 * mm

@@ -78,24 +78,26 @@ def get_client(cid: int, db=Depends(get_db)):
     return serialize(c)
 
 
-import re as _re
-# Tunisian "matricule fiscal": 7 digits (older ones padded to 8–9) + control letter,
-# optionally followed by "/code TVA/catégorie/établissement", e.g. 1234567A/A/M/000.
-_MF_RE = _re.compile(r"^\d{6,9}[A-Z](?:/[A-Z]/[A-Z]/\d{3})?$")
+from fiscal import REGIMES, clean_matricule as _clean_mf
 
 
 def clean_matricule(mf, pays):
-    """Normalised tax id ('1234567 a / a / m / 000' -> '1234567A/A/M/000'); 400 when a
-    Tunisian customer's id does not have the official shape. Other countries: free text."""
-    if mf is None:
-        return None
-    v = _re.sub(r"\s+", "", str(mf)).upper()
-    if not v:
-        return None
-    if (pays or "Tunisie").strip().lower() in ("tunisie", "tunisia", "tn") and not _MF_RE.match(v):
-        raise HTTPException(400, "Matricule fiscal invalide : format attendu 1234567A/A/M/000 (7 chiffres, une lettre, "
-                                 "puis code TVA / catégorie / n° d'établissement)")
-    return v
+    return _clean_mf(mf, pays, "client")
+
+
+def _check_fiscal(d: dict, old: dict = None):
+    """Validate the VAT regime fields (create or update)."""
+    old = old or {}
+    if "regime_tva" in d and d["regime_tva"] is not None:
+        d["regime_tva"] = str(d["regime_tva"]).upper()
+        if d["regime_tva"] not in REGIMES:
+            raise HTTPException(400, f"Régime TVA invalide ({', '.join(REGIMES)})")
+    regime = d.get("regime_tva") or old.get("regime_tva") or "ASSUJETTI"
+    num = d["attestation_numero"] if "attestation_numero" in d else old.get("attestation_numero")
+    if regime == "SUSPENSION" and not (num or "").strip():
+        raise HTTPException(400, "Suspension de TVA : le numéro de l'attestation est obligatoire")
+    if regime == "NON_ASSUJETTI" and (d.get("soumis_retenue") or d.get("retenue_tva")):
+        raise HTTPException(400, "Un client non assujetti n'effectue pas de retenue à la source")
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(CLIENT_WRITE_ROLES))])
@@ -107,16 +109,22 @@ def create_client(data: ClientCreate, request: Request,
     data.matricule_fiscal = clean_matricule(data.matricule_fiscal, data.pays)
     if data.plafond_credit is not None and data.plafond_credit < 0:
         raise HTTPException(400, "Plafond de crédit invalide")
+    fisc = {k: getattr(data, k) for k in ("regime_tva", "attestation_numero", "soumis_retenue", "retenue_tva")}
+    fisc["regime_tva"] = fisc["regime_tva"] or "ASSUJETTI"
+    _check_fiscal(fisc)
     row = q(db, """
         INSERT INTO clients
             (code, nom, contact, matricule_fiscal, adresse, ville, pays,
              telephone, email, mode_reglement, notes, parametres_custom,
-             plafond_credit, soumis_retenue, delai_paiement_jours)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s) RETURNING id
+             plafond_credit, soumis_retenue, delai_paiement_jours,
+             regime_tva, attestation_numero, attestation_date_fin, taux_retenue, retenue_tva, compte_comptable)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, (code, data.nom, data.contact, data.matricule_fiscal, data.adresse,
           data.ville, data.pays or 'Tunisie', data.telephone, data.email,
           data.mode_reglement, data.notes, params_json,
-          data.plafond_credit, bool(data.soumis_retenue), data.delai_paiement_jours), fetch_one=True)
+          data.plafond_credit, bool(data.soumis_retenue), data.delai_paiement_jours,
+          fisc["regime_tva"], (data.attestation_numero or "").strip() or None, data.attestation_date_fin,
+          data.taux_retenue, bool(data.retenue_tva), (data.compte_comptable or "").strip() or None), fetch_one=True)
     db.commit()
     cid = row["id"] if row else None
 
@@ -143,9 +151,11 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
     if "matricule_fiscal" in update_dict:
         update_dict["matricule_fiscal"] = clean_matricule(update_dict["matricule_fiscal"], update_dict.get("pays") or old.get("pays"))
     # These may be cleared on purpose (null = no limit / company default)
-    for k in ("plafond_credit", "delai_paiement_jours"):
+    for k in ("plafond_credit", "delai_paiement_jours", "attestation_numero", "attestation_date_fin",
+              "taux_retenue", "compte_comptable"):
         if k in data.__fields_set__:
             update_dict[k] = getattr(data, k)
+    _check_fiscal(update_dict, old)
     if (update_dict.get("plafond_credit") or 0) < 0:
         raise HTTPException(400, "Plafond de crédit invalide")
     if not update_dict: raise HTTPException(400, "Aucune donnée")

@@ -8,6 +8,8 @@ export type Client = {
   mode_reglement?: string | null; delai_paiement_jours?: number | null; plafond_credit?: number | null
   soumis_retenue?: boolean | null; actif?: boolean; notes?: string | null
   alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null
+  regime_tva?: string | null; attestation_numero?: string | null; attestation_date_fin?: string | null
+  taux_retenue?: number | null; retenue_tva?: boolean | null; compte_comptable?: string | null
 }
 export type Produit = {
   id: number; code?: string; nom: string; unite?: string | null; prix_vente_ht?: number | null
@@ -35,6 +37,7 @@ export type Fournisseur = {
   id: number; code?: string; nom: string; contact?: string | null; telephone?: string | null; email?: string | null; adresse?: string | null
   ville?: string | null; matricule_fiscal?: string | null; statut?: string; mode_reglement?: string | null; delai_paiement_jours?: number | null
   tva_defaut?: number | null; soumis_retenue?: boolean | null; taux_retenue?: number | null; notes?: string | null
+  nature_retenue?: string | null; compte_comptable?: string | null
 }
 export const useFournisseurs = () => useQuery({ queryKey: ['fournisseurs'], queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
 

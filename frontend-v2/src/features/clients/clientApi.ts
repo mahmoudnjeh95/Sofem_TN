@@ -8,16 +8,22 @@ export type ClientPayload = {
   nom: string; contact: string | null; matricule_fiscal: string | null; adresse: string | null; ville: string | null
   pays: string; telephone: string | null; email: string | null; mode_reglement: string | null; notes: string | null
   plafond_credit: number | null; soumis_retenue: boolean; delai_paiement_jours: number | null
+  regime_tva: string; attestation_numero: string | null; attestation_date_fin: string | null
+  taux_retenue: number | null; retenue_tva: boolean; compte_comptable: string | null
 }
+
+export const REGIMES_TVA = ['ASSUJETTI', 'NON_ASSUJETTI', 'EXONERE', 'SUSPENSION', 'EXPORT'] as const
 
 export type ClientForm = {
   nom: string; contact: string; matricule_fiscal: string; adresse: string; ville: string; pays: string; telephone: string
   email: string; mode_reglement: string; notes: string; plafond_credit: string; soumis_retenue: boolean; delai_paiement_jours: number | null
+  regime_tva: string; attestation_numero: string; attestation_date_fin: string; taux_retenue: string; retenue_tva: boolean; compte_comptable: string
 }
 
 export const emptyForm = (): ClientForm => ({
   nom: '', contact: '', matricule_fiscal: '', adresse: '', ville: '', pays: 'Tunisie', telephone: '', email: '',
   mode_reglement: '', notes: '', plafond_credit: '', soumis_retenue: false, delai_paiement_jours: null,
+  regime_tva: 'ASSUJETTI', attestation_numero: '', attestation_date_fin: '', taux_retenue: '', retenue_tva: false, compte_comptable: '',
 })
 
 export const formFromClient = (c: Client): ClientForm => ({
@@ -25,16 +31,21 @@ export const formFromClient = (c: Client): ClientForm => ({
   pays: c.pays ?? 'Tunisie', telephone: c.telephone ?? '', email: c.email ?? '', mode_reglement: c.mode_reglement ?? '', notes: c.notes ?? '',
   plafond_credit: c.plafond_credit == null ? '' : String(c.plafond_credit), soumis_retenue: !!c.soumis_retenue,
   delai_paiement_jours: c.delai_paiement_jours ?? null,
+  regime_tva: c.regime_tva ?? 'ASSUJETTI', attestation_numero: c.attestation_numero ?? '', attestation_date_fin: (c.attestation_date_fin ?? '').slice(0, 10),
+  taux_retenue: c.taux_retenue == null ? '' : String(c.taux_retenue), retenue_tva: !!c.retenue_tva, compte_comptable: c.compte_comptable ?? '',
 })
 
 const nul = (s: string) => (s.trim() === '' ? null : s.trim())
 
 export function toPayload(f: ClientForm): ClientPayload {
   const limit = parseDecimal(f.plafond_credit) ?? null
+  const ras = parseDecimal(f.taux_retenue) ?? null
   return {
     nom: f.nom.trim(), contact: nul(f.contact), matricule_fiscal: nul(f.matricule_fiscal), adresse: nul(f.adresse), ville: nul(f.ville),
     pays: f.pays.trim() || 'Tunisie', telephone: nul(f.telephone), email: nul(f.email), mode_reglement: nul(f.mode_reglement), notes: nul(f.notes),
     plafond_credit: limit !== null && Number.isFinite(limit) ? limit : null, soumis_retenue: f.soumis_retenue, delai_paiement_jours: f.delai_paiement_jours,
+    regime_tva: f.regime_tva || 'ASSUJETTI', attestation_numero: nul(f.attestation_numero), attestation_date_fin: nul(f.attestation_date_fin),
+    taux_retenue: ras !== null && Number.isFinite(ras) ? ras : null, retenue_tva: f.retenue_tva, compte_comptable: nul(f.compte_comptable),
   }
 }
 

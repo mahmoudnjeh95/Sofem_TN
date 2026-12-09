@@ -1,5 +1,5 @@
 import {
-  Activity, AlertTriangle, Boxes, Calculator, Calendar, CalendarRange, CheckCheck, Cog, Coins, CreditCard, Factory, FilePlus,
+  Activity, AlertTriangle, BookOpen, Building2, Boxes, Calculator, Calendar, CalendarRange, CheckCheck, Cog, Coins, CreditCard, Factory, FilePlus,
   FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
@@ -77,7 +77,7 @@ export const NAV: NavGroup[] = [
     item('supplierPayments', CreditCard, '/purchasing/payments'),
     workspace('bankCash', Landmark, [item('accounts', Landmark, '/finance/accounts'), item('treasury', Wallet, '/finance/treasury')]),
     workspace('spending', Coins, [item('expenses', ReceiptText, '/finance/expenses'), item('payroll', UsersRound, '/finance/payroll')]),
-    workspace('taxClosing', Percent, [item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing')]),
+    workspace('taxClosing', Percent, [item('accounting', BookOpen, '/finance/accounting'), item('fixedAssets', Building2, '/finance/fixed-assets'), item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing')]),
   ]),
   // People: employee records (payroll identity) and shop-floor operators (an employee may be linked to one).
   // Opérateurs keeps its /production URL so bookmarks still work; salaries stay in Finance › Paie.
@@ -109,7 +109,7 @@ export const ROLE_PAGES: Record<string, string[]> = {
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
   finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
     'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'accounts', 'treasury', 'expenses', 'payroll',
-    'employees', 'vat', 'closing', 'reports', 'analytics', 'approvals'],
+    'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'reports', 'analytics', 'approvals'],
   supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses'],
 }
 const EVERY_OFFICE_ROLE = new Set(['dashboard', 'mySpace'])

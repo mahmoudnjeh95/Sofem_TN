@@ -3,5 +3,5 @@ export function mfOk(mf: string, pays: string): boolean {
   const v = mf.replace(/\s+/g, '').toUpperCase()
   if (!v) return true
   if (!['tunisie', 'tunisia', 'tn', ''].includes(pays.trim().toLowerCase())) return true
-  return /^\d{6,9}[A-Z](?:\/[A-Z]\/[A-Z]\/\d{3})?$/.test(v)
+  return /^\d{6,9}[A-Z](?:\/[ABPDN]\/[MPCNE]\/\d{3})?$/.test(v)
 }

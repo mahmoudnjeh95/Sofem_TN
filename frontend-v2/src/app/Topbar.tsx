@@ -1,5 +1,7 @@
 import * as Popover from '@radix-ui/react-popover'
 import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { useState } from 'react'
+import { LogoutConfirm } from '../components/ConfirmLogout'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
@@ -38,8 +40,11 @@ function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: s
   const roleKey = role ? `usr.role.${role.toUpperCase()}` : ''
   const roleLabel = roleKey && i18n.exists(roleKey) ? t(roleKey) : ''
   const item = 'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-surface-3'
+  const [menu, setMenu] = useState(false)
+  const [confirm, setConfirm] = useState(false)
   return (
-    <Popover.Root>
+    <>
+    <Popover.Root open={menu} onOpenChange={setMenu}>
       <Popover.Trigger asChild>
         <button type="button" aria-label={t('user.menu')} className="flex items-center gap-2 rounded-full border border-line py-1 pr-2 pl-1 hover:border-accent data-[state=open]:border-accent">
           <span aria-hidden className="grid size-8 place-items-center rounded-full bg-brand text-xs font-bold text-white">
@@ -80,12 +85,14 @@ function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: s
             </Popover.Close>
           )}
           {onLogout && (
-            <button type="button" className={`${item} mt-1 border-t border-line pt-2.5 text-danger hover:bg-danger-bg`} onClick={onLogout}>
+            <button type="button" className={`${item} mt-1 border-t border-line pt-2.5 text-danger hover:bg-danger-bg`} onClick={() => { setMenu(false); setConfirm(true) }}>
               <LogOut size={16} aria-hidden />{t('common.logout')}
             </button>
           )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+    {onLogout && <LogoutConfirm open={confirm} onOpenChange={setConfirm} onLogout={onLogout} />}
+    </>
   )
 }

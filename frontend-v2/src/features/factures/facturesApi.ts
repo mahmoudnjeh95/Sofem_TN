@@ -5,6 +5,7 @@ export type Facture = {
   id: number; numero: string; client_id?: number | null; client_name?: string; date_facture: string; date_echeance?: string | null; statut: string
   montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number
   bl_numeros?: string | null; of_numero?: string | null; commande_numero?: string | null
+  regime_tva?: string | null; mention_fiscale?: string | null
   /** Non-cash parts of montant_paye: credit notes, customer withholding, write-offs. */
   montant_avoir?: number; montant_retenue?: number; montant_abandon?: number
 }
@@ -34,7 +35,11 @@ const refresh = (qc: ReturnType<typeof useQueryClient>) => {
 }
 export function useFactureStatut(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (statut: string) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut } }), onSuccess: () => refresh(qc) })
+  return useMutation({
+    mutationFn: (arg: string | { statut: string; date_facture?: string }) =>
+      api(`/api/factures/${id}/statut`, { method: 'PUT', body: typeof arg === 'string' ? { statut: arg } : arg }),
+    onSuccess: () => refresh(qc),
+  })
 }
 export function useDeleteFacture(id: number) {
   const qc = useQueryClient()
