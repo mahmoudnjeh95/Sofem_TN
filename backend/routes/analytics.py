@@ -257,12 +257,14 @@ def analytics_achats(db=Depends(get_db)):
         LIMIT 8
     """)
 
-    # Average delivery time (BC created_at → BR date_reception), last 90 days
+    # Average delivery time in whole days (order date → reception date), last 90 days.
+    # Both are dates: subtracting the order's creation time from a midnight reception date
+    # gave negative delays for same-day receptions.
     try:
         delai = q(db, """
-            SELECT ROUND(AVG(
-                       EXTRACT(EPOCH FROM (br.date_reception::timestamp - bc.created_at)) / 86400
-                   ), 1) AS delai_moyen_jours,
+            SELECT ROUND(AVG(GREATEST(0,
+                       br.date_reception::date - COALESCE(bc.date_commande, bc.created_at::date)
+                   ))::numeric, 1) AS delai_moyen_jours,
                    COUNT(DISTINCT bc.id) AS nb_commandes
             FROM bons_commande bc
             JOIN bons_reception br ON br.bc_id = bc.id
@@ -891,7 +893,7 @@ def analytics_fournisseurs(db=Depends(get_db), periode: str = "365"):
                 COUNT(DISTINCT br.id) AS nb_receptions,
                 ROUND(COALESCE(AVG(
                     CASE WHEN br.date_reception IS NOT NULL
-                    THEN EXTRACT(EPOCH FROM (br.date_reception::timestamp - bc.created_at)) / 86400.0
+                    THEN GREATEST(0, br.date_reception::date - COALESCE(bc.date_commande, bc.created_at::date))
                     END
                 ), 0)::NUMERIC, 1) AS delai_moyen_jours,
                 ROUND(100.0 * COUNT(DISTINCT CASE WHEN br.statut = 'COMPLET' THEN br.id END)

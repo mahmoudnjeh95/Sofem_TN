@@ -748,6 +748,13 @@ def run():
         r = put(f"/api/achats/br/{br2}/confirmer", {"quantite_recue": 20, "prix_unitaire": 7.5})
         check("F13 a reception cannot be confirmed twice (stock not doubled)", r.status_code >= 400 and stock(m_raw) == sr0 + 30,
               f"{r.status_code} {stock(m_raw)}")
+        a_ = js(get("/api/analytics/achats"))
+        d_ = (a_.get("delai_livraison") or {}).get("delai_moyen_jours")
+        fr_ = js(get("/api/analytics/fournisseurs"))
+        fr_rows = fr_ if isinstance(fr_, list) else (fr_.get("fournisseurs") or fr_.get("items") or [])
+        check("F13b delivery delays are never negative (same-day reception = 0 day)",
+              d_ is not None and float(d_) >= 0 and all(float(x.get("delai_moyen_jours") or 0) >= 0 for x in fr_rows),
+              (d_, [x.get("delai_moyen_jours") for x in fr_rows]))
         r = get("/api/achats/br-a-facturer")
         check("F14 both receptions are waiting for a supplier invoice", r.status_code == 200 and
               sum(1 for x in (js(r).get("brs") or js(r) if isinstance(js(r), list) else js(r).get("brs", [])) if x.get("id") in (br, br2)) == 2,
