@@ -148,7 +148,7 @@ def _run(fn):
             discard = True
         raise
     finally:
-        pool.putconn(conn, close=discard)
+        _dbp.release(conn, discard=discard)
 
 
 def _lockout_pg(ip: str, username: str | None):
