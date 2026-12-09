@@ -73,7 +73,8 @@ export function PurchaseFlow({ kind, id }: { kind: PurchaseKind; id: number }) {
 
 function FlowBar({ steps, current, id }: { steps: Step[]; current: string; id: number }) {
   const { t } = useT()
-  // On narrow screens the bar scrolls sideways: bring this document's step into view.
+  // Phones: the steps wrap into two columns, so none is cut off. In between (tablets), the bar can still
+  // scroll sideways: bring this document's step into view.
   const bar = useRef<HTMLElement>(null)
   useEffect(() => {
     const nav = bar.current
@@ -83,15 +84,15 @@ function FlowBar({ steps, current, id }: { steps: Step[]; current: string; id: n
 
   return (
     <nav ref={bar} aria-label={t('flow.title')} className="relative mb-5 overflow-x-auto rounded-xl border border-line bg-surface">
-      <ol className="flex min-w-max items-stretch">
+      <ol className="grid grid-cols-2 items-stretch sm:flex sm:min-w-max">
         {steps.map((s, i) => {
           const here = s.key === current
           const Icon = s.done && !here ? Check : s.icon
           const ring = here ? 'bg-accent text-on-accent' : s.done ? 'bg-success-bg text-success' : 'bg-surface-3 text-muted'
           return (
             <Fragment key={s.key}>
-              {i > 0 && <li aria-hidden className="flex items-center text-line"><ChevronRight size={18} className={steps[i - 1].done ? 'text-success' : 'text-muted/50'} /></li>}
-              <li aria-current={here ? 'step' : undefined} className={`flex items-center gap-2.5 px-3 py-2.5 ${here ? 'bg-accent-bg' : ''}`}>
+              {i > 0 && <li aria-hidden className="hidden items-center text-line sm:flex"><ChevronRight size={18} className={steps[i - 1].done ? 'text-success' : 'text-muted/50'} /></li>}
+              <li aria-current={here ? 'step' : undefined} className={`flex min-w-0 items-center gap-2.5 px-3 py-2.5 ${here ? 'bg-accent-bg' : ''}`}>
                 <span className={`grid size-7 shrink-0 place-items-center rounded-full ${ring}`}><Icon size={14} aria-hidden /></span>
                 <span className="min-w-0 leading-tight">
                   <span className={`block text-xs font-semibold ${here ? 'text-accent' : s.done ? 'text-fg' : 'text-muted'}`}>
