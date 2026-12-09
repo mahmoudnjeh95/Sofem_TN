@@ -542,6 +542,7 @@ API_ROLES_ENDPOINTS = {
     "lowStock": ["GET /api/inventory/low-stock-count"],
     "openNonConformities": ["GET /api/qualite/nc/open-count"],
     "notifications": ["GET /api/notifications"],
+    "taxCalendar": ["GET /api/tva/calendrier"],
     "operatorScreens": ["GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline"],
 }
 

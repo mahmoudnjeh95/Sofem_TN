@@ -9,6 +9,7 @@ import { visibleGroups } from '../../../app/nav'
 import type { Devis } from '../../devis/devisApi'
 import { prefersReducedMotion } from '../../../lib/motion'
 import { useAuth } from '../../../auth/authContext'
+import { mayCall } from '../../../auth/roles'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { api } from '../../../lib/api'
@@ -141,7 +142,7 @@ export function DashboardPage() {
   const mats = useQuery({ queryKey: ['materiaux', 'dashboard'], queryFn: () => api<Mat[]>('/api/materiaux'), enabled: canStock })
   const fin = useQuery({ queryKey: ['dashboard', 'finance'], queryFn: () => api<Fin>('/api/dashboard/finance'), enabled: canFinance })
   const cre = useQuery({ queryKey: ['creances', 'summary'], queryFn: () => api<CreanceSummary>('/api/creances/summary'), enabled: canFinance })
-  const cal = useQuery({ queryKey: ['tva', 'calendrier'], queryFn: () => api<{ echeances: Echeance[] }>('/api/tva/calendrier'), enabled: canFinance })
+  const cal = useQuery({ queryKey: ['tva', 'calendrier'], queryFn: () => api<{ echeances: Echeance[] }>('/api/tva/calendrier'), enabled: mayCall('taxCalendar', role) })
   const today = isoToday()
   const tnd = (n: number) => money(n, 'TND', lang)
   const animate = !prefersReducedMotion()
