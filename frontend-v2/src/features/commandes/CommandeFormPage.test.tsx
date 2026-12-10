@@ -34,6 +34,8 @@ test('a direct order: an article typed as new is sent as a new product, and the 
   await u.click(within(row()).getByLabelText('Article'))
   await u.keyboard('Carter soudé CX-9')
   await u.click(screen.getByRole('option', { name: /Créer « Carter soudé CX-9 »/ }))
+  // Allowed to create products: the popup opens; « later » keeps it as a new product line
+  await u.click(within(await screen.findByRole('dialog', { name: 'Nouveau produit' })).getByRole('button', { name: /Plus tard/ }))
   expect(within(row()).getByLabelText('Désignation')).toHaveValue('Carter soudé CX-9')
   expect(within(row()).getByTestId('new-product-tag')).toBeInTheDocument()
   expect(screen.getByTestId('new-products-info')).toHaveTextContent('ajoutés automatiquement au catalogue à la confirmation de la commande')
@@ -55,6 +57,8 @@ test('choosing a catalogue item afterwards ends the "new product" line', async (
   await u.click(within(row()).getByLabelText('Article'))
   await u.keyboard('Axe spécial')
   await u.click(screen.getByRole('option', { name: /Créer « Axe spécial »/ }))
+  // Allowed to create products: the popup opens; « later » keeps it as a new product line
+  await u.click(within(await screen.findByRole('dialog', { name: 'Nouveau produit' })).getByRole('button', { name: /Plus tard/ }))
   await u.click(within(row()).getByLabelText('Article'))
   await u.keyboard('Axe transmission')
   await u.click(screen.getAllByRole('option', { name: /Axe transmission/ }).filter((o) => !o.textContent?.startsWith('Créer'))[0])

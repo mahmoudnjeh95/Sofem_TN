@@ -1165,6 +1165,12 @@ def run():
         check("S34 da_auto_approve_seuil: a request under the threshold is approved and ordered at once",
               r.status_code == 201 and js(r).get("auto_approved") and db_one("select count(*) from bons_commande where da_id=%s", (da_s,)) == 1,
               r.text[:200])
+        r = post("/api/achats/da", {"materiau_id": m_raw, "description": "brouillon popup", "quantite": 5, "unite": "kg", "brouillon": True})
+        da_d = js(r).get("id")
+        check("S34b asked as a draft (new-article popup): stays a draft even under the threshold",
+              r.status_code == 201 and not js(r).get("auto_approved")
+              and db_one("select statut from demandes_achat where id=%s", (da_d,)) == "DRAFT"
+              and db_one("select count(*) from bons_commande where da_id=%s", (da_d,)) == 0, r.text[:200])
         r = post("/api/achats/da", {"materiau_id": m_raw, "description": "gros achat", "quantite": 500, "unite": "kg"})
         da_b = js(r).get("id")
         check("S35 a request over the threshold waits for approval",
