@@ -87,7 +87,7 @@ export function NewProductDialog({ nom, onClose, onCreated, onLater }: {
             <p className="text-sm text-muted sm:col-span-2">{t('newProd.hint')}</p>
             {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             <div className="flex flex-wrap items-center justify-end gap-3 sm:col-span-2">
-              <button type="button" onClick={() => onLater(f.nom.trim() || (nom ?? '').trim())} className="mr-auto rounded-md px-2 py-2 text-sm text-muted underline-offset-2 hover:text-fg hover:underline">{t('newProd.later')}</button>
+              <button type="button" title={t('newProd.laterHint')} onClick={() => onLater(f.nom.trim() || (nom ?? '').trim())} className="mr-auto rounded-md px-2 py-2 text-sm text-muted underline-offset-2 hover:text-fg hover:underline">{t('newProd.later')}</button>
               <Dialog.Close asChild>
                 <button type="button" className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
               </Dialog.Close>
