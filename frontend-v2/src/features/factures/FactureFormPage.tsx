@@ -11,7 +11,7 @@ import { SmartSelect, type Option } from '../../components/smart-select'
 import { addDays, isoToday } from '../../lib/dates'
 import { money, fmtDate } from '../../lib/format'
 import { useClients, useSettingsFlat } from '../../lib/queries'
-import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate } from './facturesApi'
+import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate, type FromOFBody } from './facturesApi'
 import { DateInput } from '../../components/DateInput'
 import { useOnChange } from '../../lib/useOnChange'
 
@@ -35,10 +35,10 @@ export function FactureFormPage() {
   const [ofId, setOfId] = useState<number | null>(null)
   const ofs = useEligibleOFs(source === 'of')
   const selectedOf = (ofs.data ?? []).find((o) => o.id === ofId)
-  // Owner decision 2026-11-28: an order without a frozen price may be invoiced, but only after an explicit confirmation.
+  // An order without a frozen price cannot be invoiced as "stamp only": the unit price must be entered here (it is then frozen on the order).
   const ofDetail = useQuery({ queryKey: ['of', ofId], queryFn: () => api<{ produit_prix_snapshot?: number | null }>(`/api/of/${ofId}`), enabled: source === 'of' && ofId != null })
   const unpriced = source === 'of' && ofId != null && !!ofDetail.data && !(Number(ofDetail.data.produit_prix_snapshot) > 0)
-  const [unpricedOk, setUnpricedOk] = useState(false)
+  const [unitPrice, setUnitPrice] = useState('')
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
   useOnChange([clientId, mine.data], () => setSelected(bls.map((b) => b.id)))
@@ -60,9 +60,12 @@ export function FactureFormPage() {
     if (source === 'of') {
       if (ofId == null) return setError(t('invoices.needOf'))
       if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
-      if (unpriced && !unpricedOk) return setError(t('invoices.unpricedNeedConfirm'))
+      const price = Number(unitPrice.replace(',', '.'))
+      if (unpriced && !(Number.isFinite(price) && price > 0)) return setError(t('invoices.unpricedNeedPrice'))
       try {
-        const r = await createOF.mutateAsync({ ofId, body: { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null } })
+        const body: FromOFBody = { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }
+        if (unpriced) body.prix_unitaire_ht = price
+        const r = await createOF.mutateAsync({ ofId, body })
         navigate(`/sales/invoices/${r.id}`)
       } catch (e) { setError((e as Error).message) }
       return
@@ -118,14 +121,16 @@ export function FactureFormPage() {
             ) : (
               <div className="sm:col-span-3">
                 <Field label={t('invoices.pickOf')} htmlFor="f-of">
-                  <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null); setUnpricedOk(false) }} />
+                  <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null); setUnitPrice('') }} />
                 </Field>
                 {selectedOf && <p className="mt-2 text-muted">{t('invoices.ofSummary', { product: selectedOf.produit_nom, qty: selectedOf.quantite })}</p>}
                 {unpriced && (
                   <div data-testid="of-unpriced" className="mt-3 space-y-2 rounded-md bg-warning-bg px-3 py-2 text-warning">
                     <p className="font-medium">{t('invoices.unpricedWarn')}</p>
                     <Link to={`/production/work-orders/${ofId}`} className="font-medium underline">{t('invoices.unpricedFix')}</Link>
-                    <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={unpricedOk} onChange={(e) => setUnpricedOk(e.target.checked)} />{t('invoices.unpricedConfirm')}</label>
+                    <Field label={t('invoices.unpricedPrice')} htmlFor="f-of-price">
+                      <input id="f-of-price" inputMode="decimal" required value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} className={`${inputCls} num max-w-xs`} />
+                    </Field>
                   </div>
                 )}
                 {ofs.data && ofs.data.length === 0 && <p className="mt-2 text-muted">{t('invoices.noOf')}</p>}

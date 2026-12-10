@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -237,36 +237,15 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
         <div className="overflow-x-auto"><table className="w-full">
           <thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('wo.op.order')}</th><th className="py-1 font-medium">{t('wo.op.name')}</th><th className="py-1 font-medium">{t('wo.op.machine')}</th><th className="py-1 font-medium">{t('wo.op.operators')}</th><th className="py-1 font-medium">{t('wo.op.status')}</th><th className="py-1 text-right font-medium">{t('wo.op.duration')}</th><th /></tr></thead>
           <tbody>{of.operations.map((o) => (
-            <tr key={o.id} className="border-t border-line">
+            <Fragment key={o.id}>
+            <tr className="border-t border-line">
               <td className="num py-2">{o.ordre}</td><td className="py-2"><span className="font-medium">{o.operation_nom}</span>
                 {(o.debut || o.fin) && <span className="block text-xs text-muted">{o.debut ? t('wo.op.startedAt', { time: hm(o.debut) }) : ''}{o.debut && o.fin ? ' · ' : ''}{o.fin ? t('wo.op.endedAt', { time: hm(o.fin) }) : ''}</span>}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
               <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-right whitespace-nowrap">
-                {finish?.id === o.id ? (
-                  <span className="inline-flex items-center gap-1">
-                    <input aria-label={t('wo.op.finishTimeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={finish.val}
-                      onChange={(e) => setFinish({ id: o.id, val: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmFinish() } else if (e.key === 'Escape') setFinish(null) }}
-                      className={`${inputCls} num w-24 py-1 text-right`} />
-                    <button type="button" onClick={confirmFinish} disabled={put.isPending} className="rounded-md bg-accent px-2 py-1 text-sm font-semibold text-on-accent hover:bg-accent-hover">{t('wo.op.finishConfirm')}</button>
-                    <button type="button" onClick={() => setFinish(null)} className="rounded-md px-2 py-1 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
-                  </span>
-                ) : time?.id === o.id ? (
-                  <span className="inline-flex items-center gap-1">
-                    <input aria-label={t('wo.op.timeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={time.val}
-                      onChange={(e) => setTime({ id: o.id, val: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveTime() } else if (e.key === 'Escape') setTime(null) }}
-                      className={`${inputCls} num w-24 py-1 text-right`} />
-                    <button type="button" onClick={saveTime} disabled={put.isPending} className="rounded-md border border-line px-2 py-1 text-sm hover:border-accent">{t('common.save')}</button>
-                    <button type="button" onClick={() => setTime(null)} className="rounded-md px-2 py-1 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
-                  </span>
-                ) : (
-                  <>
-                    {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
-                    {!(canRun && o.statut === 'IN_PROGRESS') && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
+                {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
+                    {!(canRun && o.statut === 'IN_PROGRESS') && time?.id !== o.id && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
                       onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
                       className="ml-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
-                  </>
-                )}
               </td>
               <td className="py-2 text-right whitespace-nowrap">
                 {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
@@ -274,7 +253,33 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
                 {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => run(() => del.mutateAsync(o.id))} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
               </td>
-            </tr>))}
+            </tr>
+            {(finish?.id === o.id || time?.id === o.id) && (
+              <tr className="border-t-0">
+                <td colSpan={7} className="pb-3">
+                  {finish?.id === o.id ? (
+                    <div className="sticky left-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ml-auto">
+                    <input aria-label={t('wo.op.finishTimeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={finish.val}
+                      onChange={(e) => setFinish({ id: o.id, val: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmFinish() } else if (e.key === 'Escape') setFinish(null) }}
+                      className={`${inputCls} num w-28 py-1 text-right`} />
+                    <button type="button" onClick={confirmFinish} disabled={put.isPending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">{t('wo.op.finishConfirm')}</button>
+                    <button type="button" onClick={() => setFinish(null)} className="rounded-md px-3 py-1.5 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
+                  </div>
+                  ) : time && (
+                    <div className="sticky left-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ml-auto">
+                    <input aria-label={t('wo.op.timeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={time.val}
+                      onChange={(e) => setTime({ id: o.id, val: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveTime() } else if (e.key === 'Escape') setTime(null) }}
+                      className={`${inputCls} num w-28 py-1 text-right`} />
+                    <button type="button" onClick={saveTime} disabled={put.isPending} className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent">{t('common.save')}</button>
+                    <button type="button" onClick={() => setTime(null)} className="rounded-md px-3 py-1.5 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
+                  </div>
+                  )}
+                </td>
+              </tr>
+            )}
+            </Fragment>))}
           </tbody></table></div>
       )}
       {assign && (

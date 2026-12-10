@@ -125,7 +125,7 @@ const OFS = [
 ]
 const ofBase = (extra = {}) => ({ ...base(), 'GET /api/factures/eligible-ofs': OFS, 'GET /api/of/7': { id: 7, numero: 'OF-0007', produit_prix_snapshot: 25 }, 'GET /api/of/8': { id: 8, numero: 'OF-0008', produit_prix_snapshot: 0 }, ...extra })
 
-test('an order without a price is flagged and needs an explicit confirmation before invoicing', async () => {
+test('an order without a price is flagged and needs a unit price before invoicing', async () => {
   const u = userEvent.setup()
   const calls = mockApi(ofBase({ 'POST /api/factures/from-of/8': { id: 32 } }))
   mount()
@@ -136,12 +136,12 @@ test('an order without a price is flagged and needs an explicit confirmation bef
   expect(warn).toHaveTextContent('Cet ordre de fabrication n’a pas de prix')
   expect(within(warn).getByRole('link', { name: 'Fixer le prix sur l’ordre' })).toHaveAttribute('href', '/production/work-orders/8')
   await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Confirmez la facturation sans prix ou fixez d’abord le prix.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Saisissez un prix unitaire HT supérieur à zéro.')
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  await u.click(within(warn).getByRole('checkbox', { name: 'Je confirme facturer cet ordre sans prix' }))
+  await u.type(within(warn).getByLabelText('Prix unitaire HT (TND)'), '12,5')
   await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/32'))
-  expect(calls.find((c) => c.path === '/api/factures/from-of/8')!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 30), notes: null })
+  expect(calls.find((c) => c.path === '/api/factures/from-of/8')!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 30), notes: null, prix_unitaire_ht: 12.5 })
 })
 test('a priced order shows no price warning', async () => {
   const u = userEvent.setup()

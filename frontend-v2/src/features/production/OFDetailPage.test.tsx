@@ -199,7 +199,7 @@ test('a completed order without a frozen price warns and lets the price be set',
   const u = userEvent.setup()
   const calls = mockApi({ ...base(withStatus('COMPLETED', { produit_prix_snapshot: 0 })), 'PUT /api/of/7/prix-snapshot': { message: 'ok' } })
   page()
-  expect(await screen.findByText(/ne contiendrait que le timbre/)).toBeInTheDocument()
+  expect(await screen.findByText(/devra être saisi lors de la création de la facture/)).toBeInTheDocument()
   await u.click(screen.getByRole('button', { name: 'Figer ce prix' }))
   expect(await screen.findByText('Le prix doit être supérieur à zéro.')).toBeInTheDocument()
   await u.type(screen.getByLabelText('Définir le prix unitaire'), '130')
