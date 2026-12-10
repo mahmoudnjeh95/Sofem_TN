@@ -138,7 +138,11 @@ test('an order without a price is flagged and needs a unit price before invoicin
   await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Saisissez un prix unitaire HT supérieur à zéro.')
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  expect(screen.getByTestId('of-qty')).toHaveTextContent('4')
+  expect(screen.getByTestId('of-unit-price')).toHaveTextContent('—')
   await u.type(within(warn).getByLabelText('Prix unitaire HT (TND)'), '12,5')
+  expect(screen.getByTestId('of-unit-price')).toHaveTextContent('12,500')
+  expect(screen.getByTestId('of-total-ht')).toHaveTextContent('50,000')
   await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/32'))
   expect(calls.find((c) => c.path === '/api/factures/from-of/8')!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 30), notes: null, prix_unitaire_ht: 12.5 })
@@ -152,6 +156,9 @@ test('a priced order shows no price warning', async () => {
   await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/of/7')).toBe(true))
   expect(screen.queryByTestId('of-unpriced')).toBeNull()
+  expect(screen.getByTestId('of-qty')).toHaveTextContent('10')
+  await waitFor(() => expect(screen.getByTestId('of-unit-price')).toHaveTextContent('25,000'))
+  expect(screen.getByTestId('of-total-ht')).toHaveTextContent('250,000')
 })
 
 test('a production order can be invoiced instead of delivery notes', async () => {
@@ -170,7 +177,8 @@ test('choosing an order shows what is invoiced and derives the due date from the
   await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
   await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
   await u.click(await screen.findByRole('option', { name: /OF-0007/ }))
-  expect(screen.getByText('Bague bronze Ø45 × 10')).toBeInTheDocument()
+  expect(screen.getByTestId('of-billing')).toHaveTextContent('Bague bronze Ø45')
+  expect(screen.getByTestId('of-qty')).toHaveTextContent('10')
   await waitFor(() => expect(screen.getByLabelText('Échéance')).toHaveValue(isoToDisplay(addDays(isoToday(), 45))))
 })
 test('creates from the order with the exact body and opens the invoice', async () => {

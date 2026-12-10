@@ -39,6 +39,9 @@ export function FactureFormPage() {
   const ofDetail = useQuery({ queryKey: ['of', ofId], queryFn: () => api<{ produit_prix_snapshot?: number | null }>(`/api/of/${ofId}`), enabled: source === 'of' && ofId != null })
   const unpriced = source === 'of' && ofId != null && !!ofDetail.data && !(Number(ofDetail.data.produit_prix_snapshot) > 0)
   const [unitPrice, setUnitPrice] = useState('')
+  const ofQty = Number(selectedOf?.quantite) || 1
+  const typedPrice = Number(unitPrice.replace(',', '.'))
+  const billPrice = unpriced ? (Number.isFinite(typedPrice) ? typedPrice : 0) : Number(ofDetail.data?.produit_prix_snapshot) || 0
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
   useOnChange([clientId, mine.data], () => setSelected(bls.map((b) => b.id)))
@@ -60,7 +63,7 @@ export function FactureFormPage() {
     if (source === 'of') {
       if (ofId == null) return setError(t('invoices.needOf'))
       if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
-      const price = Number(unitPrice.replace(',', '.'))
+      const price = typedPrice
       if (unpriced && !(Number.isFinite(price) && price > 0)) return setError(t('invoices.unpricedNeedPrice'))
       try {
         const body: FromOFBody = { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }
@@ -123,7 +126,14 @@ export function FactureFormPage() {
                 <Field label={t('invoices.pickOf')} htmlFor="f-of">
                   <SmartSelect id="f-of" options={ofOptions} value={ofId} clearable onChange={(v) => { setOfId(v === null ? null : Number(v)); setDueOverride(null); setUnitPrice('') }} />
                 </Field>
-                {selectedOf && <p className="mt-2 text-muted">{t('invoices.ofSummary', { product: selectedOf.produit_nom, qty: selectedOf.quantite })}</p>}
+                {selectedOf && (
+                  <dl data-testid="of-billing" className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-line p-3 sm:grid-cols-4">
+                    <div className="col-span-2"><dt className="text-sm text-muted">{t('invoices.of.product')}</dt><dd className="font-medium">{selectedOf.produit_nom || '—'}</dd></div>
+                    <div><dt className="text-sm text-muted">{t('invoices.of.qty')}</dt><dd data-testid="of-qty" className="num font-medium">{ofQty}</dd></div>
+                    <div><dt className="text-sm text-muted">{t('invoices.of.unitPrice')}</dt><dd data-testid="of-unit-price" className="num font-medium">{billPrice > 0 ? fmt(billPrice) : '—'}</dd></div>
+                    <div className="col-span-2 border-t border-line pt-2 sm:col-span-4 flex items-baseline justify-between"><dt className="text-muted">{t('invoices.of.totalHt', { qty: ofQty })}</dt><dd data-testid="of-total-ht" className="num text-lg font-semibold">{billPrice > 0 ? fmt(billPrice * ofQty) : '—'}</dd></div>
+                  </dl>
+                )}
                 {unpriced && (
                   <div data-testid="of-unpriced" className="mt-3 space-y-2 rounded-md bg-warning-bg px-3 py-2 text-warning">
                     <p className="font-medium">{t('invoices.unpricedWarn')}</p>
