@@ -71,6 +71,12 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      request: Request = None):
     op = _get_op(db, of_id, op_id)
     before_op = serialize(dict(op))  # snapshot for the audit trail
+    if data.statut is not None and data.statut != op.get("statut"):
+        of_statut = (q(db, "SELECT statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True) or {}).get("statut")
+        if of_statut == "DRAFT":
+            raise HTTPException(400, "Approuvez l'OF avant de démarrer ses opérations")
+        if of_statut == "CANCELLED":
+            raise HTTPException(400, "OF annulé : ses opérations ne peuvent plus être démarrées ni terminées")
 
     role = user.get("role") if user else None
 
@@ -186,7 +192,9 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
         logger.warning(f"Failed to log operation change (of={of_id}, op={op_id}): {e}")
 
     # ── Sync OF status & snapshot after every operation save ────────────────
-    _sync_of_after_op_change(db, of_id)
+    # A correction that does not change the operation's status (time, notes, rates)
+    # only recomputes the costs: the OF keeps its status (finished, cancelled...).
+    _sync_of_after_op_change(db, of_id, status_changed=data.statut is not None)
 
     return {"message": f"Opération → {data.statut or 'mis à jour'}"}
 
@@ -277,11 +285,18 @@ def recompute_actual_costs(db, of_id: int):
         import traceback; traceback.print_exc()
 
 
-def _sync_of_after_op_change(db, of_id: int):
+def _sync_of_after_op_change(db, of_id: int, status_changed: bool = True):
     """Re-evaluate OF status and update snapshot/costs after any operation change."""
     ops_all = q(db, "SELECT statut FROM of_operations WHERE of_id=%s", (of_id,))
     statuts = [o["statut"] for o in (ops_all or [])]
     if not statuts:
+        return
+    if not status_changed or (q(db, "SELECT statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True) or {}).get("statut") == "CANCELLED":
+        try:
+            capture_of_snapshot(db, of_id, user_id=None)
+        except Exception as e:
+            logger.warning(f"capture_of_snapshot failed for OF {of_id}: {e}")
+        recompute_actual_costs(db, of_id)
         return
 
     settings = {}

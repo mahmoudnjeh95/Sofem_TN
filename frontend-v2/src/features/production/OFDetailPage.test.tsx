@@ -92,16 +92,53 @@ test('duplicating asks for quantity and due date and opens the copy', async () =
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/duplicate'))).toBe(true))
   expect(calls.find((c) => c.path.endsWith('/duplicate'))!.body).toMatchObject({ quantite: 25, date_echeance: '2026-12-20' })
 })
-test('operations: start, finish and the empty-state', async () => {
+const runningOps = (statut: string, minutesAgo = 10) => withStatus(statut, { operations: [
+  { ...OF_DETAIL.operations[0] },
+  { ...OF_DETAIL.operations[1], debut: new Date(Date.now() - minutesAgo * 60000).toISOString() },
+] })
+test('operations: start, live timer, finish with the measured minutes (editable)', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ ...base(withStatus('IN_PROGRESS')), 'PUT /api/of/7/operations/1': { message: 'ok' }, 'PUT /api/of/7/operations/2': { message: 'ok' } })
+  const calls = mockApi({ ...base(runningOps('IN_PROGRESS', 10)), 'PUT /api/of/7/operations/1': { message: 'ok' }, 'PUT /api/of/7/operations/2': { message: 'ok' } })
   page()
   await u.click(await screen.findByRole('button', { name: 'Démarrer l’opération Tournage' }))
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/operations/1'))).toBe(true))
   expect(calls.find((c) => c.path.endsWith('/operations/1'))!.body).toEqual({ statut: 'IN_PROGRESS' })
-  await u.click(await screen.findByRole('button', { name: 'Terminer l’opération Rectification' }))
+  const timer = screen.getByRole('timer', { name: 'Temps écoulé de Rectification' })
+  expect(timer.textContent).toMatch(/^00:(09|10):\d\d$/)
+  expect(screen.getByText(/^Début \d\d:\d\d$/)).toBeInTheDocument()
+  // no pencil on the running operation: its time is set when it is finished
+  expect(screen.queryByRole('button', { name: 'Modifier la durée de Rectification' })).not.toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Terminer l’opération Rectification' }))
+  const box = screen.getByLabelText('Durée finale de Rectification (min)')
+  expect(box).toHaveValue('10')
+  await u.clear(box); await u.type(box, '12')
+  await u.click(screen.getByRole('button', { name: 'Confirmer la fin' }))
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/operations/2'))).toBe(true))
-  expect(calls.find((c) => c.path.endsWith('/operations/2'))!.body).toEqual({ statut: 'COMPLETED' })
+  expect(calls.find((c) => c.path.endsWith('/operations/2'))!.body).toEqual({ statut: 'COMPLETED', duree_reelle: 12 })
+})
+test('operations: finishing can be cancelled, nothing is sent', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(base(runningOps('IN_PROGRESS')))
+  page()
+  await u.click(await screen.findByRole('button', { name: 'Terminer l’opération Rectification' }))
+  await u.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(screen.queryByLabelText('Durée finale de Rectification (min)')).not.toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+})
+test('an approved order: operations are started from the order page, with a hint', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base(withStatus('APPROVED')), 'PUT /api/of/7/operations/1': { message: 'ok' } })
+  page()
+  expect(await screen.findByText(/Démarrez les opérations ici/)).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Démarrer l’opération Tournage' }))
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/operations/1'))).toBe(true))
+})
+test('a draft order: operations cannot be started yet, but times can be edited', async () => {
+  mockApi(base(withStatus('DRAFT')))
+  page()
+  expect(await screen.findByText('Rectification')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Démarrer l’opération/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Modifier la durée de Tournage' })).toBeInTheDocument()
 })
 test('an operation is added from the catalogue with machine and operators', async () => {
   const u = userEvent.setup()
@@ -285,11 +322,16 @@ test('a finished order: the actual time of an operation can still be corrected',
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/operations/2'))).toBe(true))
   expect(calls.find((c) => c.path.endsWith('/operations/2'))!.body).toEqual({ duree_reelle: 95 })
 })
-test('a cancelled order: operation times are read-only', async () => {
-  mockApi(base(withStatus('CANCELLED')))
+test('a cancelled order: operation times can still be corrected, nothing can be started', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base(withStatus('CANCELLED')), 'PUT /api/of/7/operations/2': { message: 'ok' } })
   page()
-  expect(await screen.findByText('Rectification')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /Modifier la durée/ })).not.toBeInTheDocument()
+  await u.click(await screen.findByRole('button', { name: 'Modifier la durée de Rectification' }))
+  const box = screen.getByLabelText('Durée réelle de Rectification (min)')
+  await u.clear(box); await u.type(box, '45{Enter}')
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/operations/2'))).toBe(true))
+  expect(calls.find((c) => c.path.endsWith('/operations/2'))!.body).toEqual({ duree_reelle: 45 })
+  expect(screen.queryByRole('button', { name: /Démarrer l’opération|Terminer l’opération/ })).not.toBeInTheDocument()
 })
 test('new item popup: the switch also opens a draft purchase request linked to the order', async () => {
   const u = userEvent.setup()

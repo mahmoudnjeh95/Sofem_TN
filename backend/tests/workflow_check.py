@@ -1508,6 +1508,64 @@ def run():
         check("OT4 a negative duration is refused", r.status_code == 422
               and db_one("select duree_reelle from of_operations where id=%s", (op1,)) == 180, r.status_code)
 
+        section("OP. Operations driven from the OF page: start, timer, finish, times in every status")
+        op_of = lambda of_: db_one("select statut from of_operations where of_id=%s order by id limit 1", (of_,))
+        def add_op(of_, nom="Usinage OP"):
+            r_ = post(f"/api/of/{of_}/operations", {"operation_nom": nom, "operateur_ids": [op_id]})
+            return js(r_).get("id") or db_one("select max(id) from of_operations where of_id=%s", (of_,))
+        db_exec("update materiaux set stock_actuel=100 where id=%s", (m_raw,))
+        of_x = new_of()
+        ox = add_op(of_x)
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"statut": "IN_PROGRESS"})
+        check("OP1 draft OF: an operation cannot be started before approval", r.status_code == 400 and op_of(of_x) == "PENDING"
+              and of_st(of_x) == "DRAFT", f"{r.status_code} {r.text[:120]}")
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"duree_reelle": 25})
+        check("OP2 draft OF: the planned time can be set, the OF stays a draft", r.status_code == 200 and of_st(of_x) == "DRAFT"
+              and db_one("select duree_reelle from of_operations where id=%s", (ox,)) == 25, f"{r.status_code} {of_st(of_x)}")
+        put(f"/api/of/{of_x}", {"statut": "APPROVED"})
+        s0 = stock(m_raw)
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"statut": "IN_PROGRESS"})
+        check("OP3 approved OF: starting an operation from the OF page puts the OF in production",
+              r.status_code == 200 and op_of(of_x) == "IN_PROGRESS" and of_st(of_x) == "IN_PROGRESS"
+              and db_one("select debut is not null from of_operations where id=%s", (ox,)), f"{r.status_code} {of_st(of_x)} {r.text[:120]}")
+        check("OP4 ... and takes its materials out of stock once (2 steel)", stock(m_raw) == s0 - 2 and n_out(of_x) == 1, f"{s0}→{stock(m_raw)}")
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"duree_reelle": 7})
+        check("OP5 running operation: its time can be changed, the OF stays in production",
+              r.status_code == 200 and of_st(of_x) == "IN_PROGRESS" and op_of(of_x) == "IN_PROGRESS", f"{r.status_code} {of_st(of_x)}")
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"statut": "COMPLETED", "duree_reelle": 12})
+        check("OP6 finish with the minutes confirmed on the page: kept as given (not recomputed), end time set",
+              r.status_code == 200 and db_one("select duree_reelle from of_operations where id=%s", (ox,)) == 12
+              and db_one("select fin is not null from of_operations where id=%s", (ox,)), r.text[:120])
+        check("OP7 last operation finished: the OF is completed, stock not taken twice", of_st(of_x) == "COMPLETED" and stock(m_raw) == s0 - 2,
+              f"{of_st(of_x)} {stock(m_raw)}")
+        mo1 = mo(of_x)
+        r = put(f"/api/of/{of_x}/operations/{ox}", {"duree_reelle": 72})
+        check("OP8 completed OF: time corrected, labour cost follows (+1 h), OF stays completed",
+              r.status_code == 200 and of_st(of_x) == "COMPLETED" and abs((mo(of_x) - mo1) - rate) < 0.01, f"{mo1} → {mo(of_x)}")
+
+        # Cancelling gives back exactly what is still out (start + added - removed), once per material
+        nm_s0 = stock(nm)
+        of_y = new_of()
+        oy = add_op(of_y, "Montage OP")
+        put(f"/api/of/{of_y}", {"statut": "APPROVED"})
+        s0 = stock(m_raw)
+        put(f"/api/of/{of_y}/operations/{oy}", {"statut": "IN_PROGRESS"})
+        put(f"/api/of/{of_y}/bom", [{"materiau_id": m_raw, "quantite_requise": 5}, {"materiau_id": nm, "quantite_requise": 2}])
+        put(f"/api/of/{of_y}/bom", [{"materiau_id": m_raw, "quantite_requise": 4}])
+        check("OP9 in production: 2 at start, +3, -1 → 4 steel out; added item taken then given back",
+              stock(m_raw) == s0 - 4 and stock(nm) == nm_s0, f"{s0}→{stock(m_raw)} item {nm_s0}→{stock(nm)}")
+        r = put(f"/api/of/{of_y}/cancel", {"reason": "test annulation"})
+        check("OP10 cancel: stock restored exactly (net per material, no double return, no lost update)",
+              r.status_code == 200 and stock(m_raw) == s0 and stock(nm) == nm_s0, f"{r.status_code} {s0}→{stock(m_raw)} item {stock(nm)}")
+        r = put(f"/api/of/{of_y}/operations/{oy}", {"duree_reelle": 40})
+        check("OP11 cancelled OF: the time can still be corrected and the OF stays cancelled",
+              r.status_code == 200 and of_st(of_y) == "CANCELLED"
+              and db_one("select duree_reelle from of_operations where id=%s", (oy,)) == 40, f"{r.status_code} {of_st(of_y)}")
+        r = put(f"/api/of/{of_y}/operations/{oy}", {"statut": "COMPLETED"})
+        check("OP12 cancelled OF: its operations can no longer be started or finished", r.status_code == 400 and of_st(of_y) == "CANCELLED",
+              f"{r.status_code} {of_st(of_y)}")
+        check("OP13 cancelled OF: stock untouched by the later edits", stock(m_raw) == s0, stock(m_raw))
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

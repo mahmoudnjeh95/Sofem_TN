@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,13 +13,25 @@ import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 
-type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null }
+type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null; debut?: string | null; fin?: string | null }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
+const hm = (iso: string) => fmtTime(iso)
+const elapsedSecs = (start: string | null | undefined, now: number) => { const t0 = businessTimeMs(start); return Number.isNaN(t0) ? 0 : Math.max(0, Math.floor((now - t0) / 1000)) }
+
+/** Live counter of a running operation, refreshed every second. */
+function Elapsed({ start, label }: { start: string; label: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const h = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(h) }, [])
+  return <span role="timer" aria-label={label} className="font-mono font-semibold text-accent">{hms(elapsedSecs(start, now))}</span>
+}
 type BomLine = { id?: number; materiau_id: number; materiau_nom?: string; unite?: string; stock_actuel?: number; quantite_requise: number }
 type OF = { id: number; numero: string; produit_id: number; produit_nom: string; produit_code?: string; quantite: number; priorite?: string; statut: string; client_nom?: string | null; commande_numero?: string | null; date_echeance?: string | null; atelier?: string | null; chef_projet_nom?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_cout?: number; produit_prix_snapshot?: number; cout_matieres?: number; cout_main_oeuvre?: number; cout_sous_traitance?: number; cout_revient?: number; operations: Op[]; bom: BomLine[] }
 type Doc = { id: number; filename: string; content_type: string; file_size: number; uploaded_by?: string | null; uploaded_at?: string }
@@ -198,10 +210,18 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
     if (!nf.name) return setNfErr(t('wo.op.needName'))
     try { await add.mutateAsync(); setNf({ name: '', machine: null, ids: [] }) } catch (x) { setNfErr((x as Error).message) }
   }
-  const running = of.statut === 'IN_PROGRESS'
-  // The actual time of an operation stays correctable, even once the OF is finished (costs follow)
-  const timeEditable = of.statut !== 'CANCELLED'
+  // Operations are started from here once the OF is approved: the first one puts the OF in production
+  const canRun = of.statut === 'APPROVED' || of.statut === 'IN_PROGRESS'
+  // The actual time of an operation stays correctable in every status (costs follow)
   const [time, setTime] = useState<{ id: number; val: string } | null>(null)
+  // Finishing: the measured minutes are proposed and can be corrected before confirming
+  const [finish, setFinish] = useState<{ id: number; val: string } | null>(null)
+  async function confirmFinish() {
+    if (!finish) return
+    const v = finish.val.trim() === '' ? NaN : Number(finish.val.replace(',', '.'))
+    if (!Number.isInteger(v) || v < 0) return setErr(t('wo.op.timeInvalid'))
+    await run(async () => { await put.mutateAsync({ op: finish.id, body: { statut: 'COMPLETED', duree_reelle: v } }); setFinish(null) })
+  }
   async function saveTime() {
     if (!time) return
     const v = time.val.trim() === '' ? NaN : Number(time.val.replace(',', '.'))
@@ -212,14 +232,25 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
     <section aria-label={t('wo.ops')} className={card}>
       <h2 className="mb-3 text-base font-semibold">{t('wo.ops')}</h2>
       {err && <p role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      {of.statut === 'APPROVED' && of.operations.some((o) => o.statut === 'PENDING') && <p role="note" className="mb-3 text-sm text-muted">{t('wo.op.startHint')}</p>}
       {of.operations.length === 0 ? <p className="text-muted">{t('wo.op.none')}</p> : (
         <div className="overflow-x-auto"><table className="w-full">
           <thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('wo.op.order')}</th><th className="py-1 font-medium">{t('wo.op.name')}</th><th className="py-1 font-medium">{t('wo.op.machine')}</th><th className="py-1 font-medium">{t('wo.op.operators')}</th><th className="py-1 font-medium">{t('wo.op.status')}</th><th className="py-1 text-right font-medium">{t('wo.op.duration')}</th><th /></tr></thead>
           <tbody>{of.operations.map((o) => (
             <tr key={o.id} className="border-t border-line">
-              <td className="num py-2">{o.ordre}</td><td className="py-2 font-medium">{o.operation_nom}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
+              <td className="num py-2">{o.ordre}</td><td className="py-2"><span className="font-medium">{o.operation_nom}</span>
+                {(o.debut || o.fin) && <span className="block text-xs text-muted">{o.debut ? t('wo.op.startedAt', { time: hm(o.debut) }) : ''}{o.debut && o.fin ? ' · ' : ''}{o.fin ? t('wo.op.endedAt', { time: hm(o.fin) }) : ''}</span>}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
               <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-right whitespace-nowrap">
-                {time?.id === o.id ? (
+                {finish?.id === o.id ? (
+                  <span className="inline-flex items-center gap-1">
+                    <input aria-label={t('wo.op.finishTimeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={finish.val}
+                      onChange={(e) => setFinish({ id: o.id, val: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmFinish() } else if (e.key === 'Escape') setFinish(null) }}
+                      className={`${inputCls} num w-24 py-1 text-right`} />
+                    <button type="button" onClick={confirmFinish} disabled={put.isPending} className="rounded-md bg-accent px-2 py-1 text-sm font-semibold text-on-accent hover:bg-accent-hover">{t('wo.op.finishConfirm')}</button>
+                    <button type="button" onClick={() => setFinish(null)} className="rounded-md px-2 py-1 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
+                  </span>
+                ) : time?.id === o.id ? (
                   <span className="inline-flex items-center gap-1">
                     <input aria-label={t('wo.op.timeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={time.val}
                       onChange={(e) => setTime({ id: o.id, val: e.target.value })}
@@ -230,16 +261,16 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
                   </span>
                 ) : (
                   <>
-                    {o.duree_reelle ?? ''}
-                    {timeEditable && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
+                    {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
+                    {!(canRun && o.statut === 'IN_PROGRESS') && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
                       onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
                       className="ml-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
                   </>
                 )}
               </td>
               <td className="py-2 text-right whitespace-nowrap">
-                {running && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
-                {running && o.statut === 'IN_PROGRESS' && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'COMPLETED' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
+                {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
+                {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => run(() => del.mutateAsync(o.id))} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
               </td>
