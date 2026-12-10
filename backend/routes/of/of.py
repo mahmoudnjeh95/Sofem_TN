@@ -1029,55 +1029,47 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
         )
 
     # 5. Reverse ALL stock movements (SORTIE, RESERVATION, DEDUCTION)
+    # Net quantity still out of stock per material for this OF: exits (start, materials added
+    # in production) minus what already came back (materials removed in production, returns).
+    # One update per material on its current, locked stock (several exits must not overwrite each other).
     movements = q(db, """
-        SELECT ms.materiau_id, ms.quantite, ms.type,
-               m.nom materiau_nom, m.code materiau_code,
-               m.stock_actuel
+        SELECT ms.materiau_id,
+               SUM(CASE WHEN ms.type IN ('SORTIE', 'RESERVATION', 'DEDUCTION') THEN ms.quantite
+                        WHEN ms.type = 'ENTREE' THEN -ms.quantite ELSE 0 END) AS net
         FROM mouvements_stock ms
-        JOIN materiaux m ON m.id = ms.materiau_id
-        WHERE ms.of_id = %s AND ms.type IN ('SORTIE', 'RESERVATION', 'DEDUCTION')
-    """, (of_id,))
+        WHERE ms.of_id = %s
+        GROUP BY ms.materiau_id
+        ORDER BY ms.materiau_id
+    """, (of_id,)) or []
     for mv in movements:
         try:
-            stock_avant = float(mv.get("stock_actuel") or 0)
-            quantite_mv = float(mv.get("quantite") or 0)
-            mouvement_type = mv.get("type", "SORTIE")
+            quantite_mv = round(float(mv.get("net") or 0), 6)
+            if quantite_mv <= 0:
+                continue
+            mat = q(db, "SELECT nom, code, stock_actuel FROM materiaux WHERE id=%s FOR UPDATE",
+                    (mv["materiau_id"],), fetch_one=True) or {}
+            stock_avant = float(mat.get("stock_actuel") or 0)
             stock_apres = round(stock_avant + quantite_mv, 6)
-            
-            exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                (stock_apres, mv.get("materiau_id")))
+            exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (stock_apres, mv["materiau_id"]))
             exe(db, """
                 INSERT INTO mouvements_stock
                     (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
                 VALUES (%s, %s, 'ENTREE', %s, %s, %s, %s)
-            """, (mv.get("materiau_id"), of_id, quantite_mv,
-                  stock_avant, stock_apres,
-                  f"Reversal: {mouvement_type} automatique — OF {numero} annulé"))
+            """, (mv["materiau_id"], of_id, quantite_mv, stock_avant, stock_apres,
+                  f"Reversal: sortie automatique — OF {numero} annulé"))
             log_activity(db, "STOCK_REVERSAL", "MATERIAU",
-                         mv.get("materiau_id"), mv.get("materiau_code"),
+                         mv["materiau_id"], mat.get("code"),
                          user_id, user_nom,
-                         old_value={"stock": stock_avant, "mouvement_type": mouvement_type},
-                         new_value={"stock": stock_apres},
-                         changes_summary=f"Stock restauré: {mv.get('materiau_nom','—')} +{quantite_mv} ({stock_avant}→{stock_apres}) reversing {mouvement_type} — OF {numero} annulé")
+                         old_value={"stock": stock_avant}, new_value={"stock": stock_apres},
+                         changes_summary=f"Stock restauré: {mat.get('nom','—')} +{quantite_mv:g} ({stock_avant:g}→{stock_apres:g}) — OF {numero} annulé")
             summary["stock_reversed"].append({
-                "materiau": mv.get("materiau_nom", "—"),
-                "quantite": quantite_mv,
-                "before": stock_avant,
-                "after": stock_apres,
-                "type_reversed": mouvement_type
+                "materiau": mat.get("nom", "—"), "code": mat.get("code", "—"),
+                "quantite": quantite_mv, "before": stock_avant, "after": stock_apres,
+                "stock_avant": stock_avant, "stock_apres": stock_apres, "type_reversed": "SORTIE",
             })
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, KeyError) as e:
             logger.error(f"Stock reversal error for OF {of_id}: {e}")
-            summary["warnings"].append(f"⚠ Erreur reversal stock {mv.get('materiau_nom','—')}: {e}")
-            summary["stock_reversed"].append({
-                "materiau":    mv.get("materiau_nom", "—"),
-                "code":        mv.get("materiau_code", "—"),
-                "quantite":    quantite_mv,
-                "stock_avant": stock_avant,
-                "stock_apres": stock_apres,
-            })
-        except (ValueError, TypeError, KeyError):
-            pass  # Skip invalid stock movements
+            summary["warnings"].append(f"⚠ Erreur reversal stock: {e}")
 
     # 5. Suggest NC if production had started
     ops_started = q(db, """
