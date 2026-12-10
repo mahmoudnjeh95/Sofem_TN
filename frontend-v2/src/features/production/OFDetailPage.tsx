@@ -55,7 +55,7 @@ export function OFDetailPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const { data: of, isLoading, error, refetch } = useQuery({ queryKey: ['of', id], queryFn: () => api<OF>(`/api/of/${id}`) })
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['of'] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['of'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }) }  // stock column follows OF stock moves
   const [err, setErr] = useState('')
   const [short, setShort] = useState<{ items: Short[]; das: number } | null>(null)
   const [cancelling, setCancelling] = useState(false)

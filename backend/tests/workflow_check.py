@@ -1566,6 +1566,16 @@ def run():
               f"{r.status_code} {of_st(of_y)}")
         check("OP13 cancelled OF: stock untouched by the later edits", stock(m_raw) == s0, stock(m_raw))
 
+        # The OF page and the actual costs give the same labour: the measured time is for the whole OF, not per piece
+        of_q = new_of(3)
+        put(f"/api/of/{of_q}", {"statut": "APPROVED"})
+        oq = add_op(of_q, "Contrôle OP14")
+        put(f"/api/of/{of_q}/operations/{oq}", {"statut": "IN_PROGRESS"})
+        put(f"/api/of/{of_q}/operations/{oq}", {"statut": "COMPLETED", "duree_reelle": 30})
+        page_mo = f3(js(get(f"/api/of/{of_q}")).get("cout_main_oeuvre"))
+        check("OP14 OF of 3 pieces, 30 min: the OF page labour = actual cost = 0.5 h × rate (not × 3)",
+              abs(page_mo - mo(of_q)) < 0.01 and abs(page_mo - 0.5 * rate) < 0.01, f"page {page_mo}, actual {mo(of_q)}, rate {rate}")
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)

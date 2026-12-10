@@ -199,6 +199,37 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
     return {"message": f"Opération → {data.statut or 'mis à jour'}"}
 
 
+def op_labour_cost(db, op_rec: dict, qty: float, default_minutes: float = 60) -> float:
+    """Labour cost of one OF operation. The actual time (duree_reelle, minutes) is the time of the
+    operation for the whole OF, not per piece; a piece rate is paid per piece. Every operator on the
+    operation is paid. The OF page, the actual costs and the reports all use this."""
+    minutes = float(op_rec.get("duree_reelle") or 0) or default_minutes
+    mode = op_rec.get("mode_calcul_mo") or "AUTO"
+    if mode == "MANUEL_PCS":
+        return float(op_rec.get("montant_mo_pcs") or 0) * qty
+    if mode == "MANUEL_HEURE":
+        return float(op_rec.get("montant_mo_heure") or 0) * minutes / 60
+    operateurs = q(db, """
+        SELECT DISTINCT o.id, o.taux_horaire, o.taux_piece, o.type_taux
+        FROM op_operateurs oo JOIN operateurs o ON o.id = oo.operateur_id
+        WHERE oo.of_operation_id = %s
+    """, (op_rec["id"],))
+    operateurs = operateurs if isinstance(operateurs, list) else ([operateurs] if isinstance(operateurs, dict) else [])
+    is_autocad = "autocad" in str(op_rec.get("operation_nom", "")).lower()
+    cost = 0.0
+    for oper in operateurs:
+        if not isinstance(oper, dict):
+            continue
+        if is_autocad:
+            if oper.get("type_taux") == "PIECE":
+                cost += float(oper.get("taux_piece") or 0)
+        elif oper.get("type_taux") == "PIECE":
+            cost += qty * float(oper.get("taux_piece") or 0)
+        elif oper.get("type_taux") == "HORAIRE":
+            cost += minutes / 60 * float(oper.get("taux_horaire") or 0)
+    return cost
+
+
 def recompute_actual_costs(db, of_id: int):
     """Actual costs of the OF from its BOM and COMPLETED operations, written to of_invoice_snapshot.
 
@@ -226,33 +257,8 @@ def recompute_actual_costs(db, of_id: int):
         actual_labor_cost = 0.0
 
         for op_rec in ops_done:
-            if not isinstance(op_rec, dict):
-                continue
-            mode = op_rec.get("mode_calcul_mo") or "AUTO"
-            if mode == "MANUEL_PCS":
-                actual_labor_cost += float(op_rec.get("montant_mo_pcs") or 0) * qty
-            elif mode == "MANUEL_HEURE":
-                dur_h = (float(op_rec.get("duree_reelle") or 60)) / 60
-                actual_labor_cost += float(op_rec.get("montant_mo_heure") or 0) * dur_h
-            else:
-                operateurs = q(db, """
-                    SELECT DISTINCT o.taux_horaire, o.taux_piece, o.type_taux
-                    FROM op_operateurs oo JOIN operateurs o ON o.id = oo.operateur_id
-                    WHERE oo.of_operation_id = %s
-                """, (op_rec["id"],))
-                operateurs = operateurs if isinstance(operateurs, list) else ([operateurs] if isinstance(operateurs, dict) else [])
-                is_autocad = "autocad" in str(op_rec.get("operation_nom", "")).lower()
-                for oper in operateurs:
-                    if not isinstance(oper, dict):
-                        continue
-                    if is_autocad:
-                        if oper.get("type_taux") == "PIECE":
-                            actual_labor_cost += float(oper.get("taux_piece") or 0)
-                    elif oper.get("type_taux") == "PIECE":
-                        actual_labor_cost += qty * float(oper.get("taux_piece") or 0)
-                    elif oper.get("type_taux") == "HORAIRE":
-                        dur_h = (float(op_rec.get("duree_reelle") or 60)) / 60
-                        actual_labor_cost += dur_h * float(oper.get("taux_horaire") or 0)
+            if isinstance(op_rec, dict):
+                actual_labor_cost += op_labour_cost(db, op_rec, qty)
 
         snap = q(db, """
             SELECT montant_vente_ht, cost_sous_traitance

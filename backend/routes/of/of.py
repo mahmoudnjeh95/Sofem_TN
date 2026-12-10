@@ -322,31 +322,16 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
         """, (of_id,))
         total_mat = sum(float(b.get("quantite_planifiee") or 0) * float(b.get("prix_unitaire") or 0) for b in bom)
 
+        from routes.of.operations import op_labour_cost
         ops = q(db, """
             SELECT op.id, op.duree_reelle, op.nom operation_nom,
-                   COALESCE(array_to_string(array_agg(DISTINCT o2.taux_horaire::text), ','), '') taux_h,
-                   COALESCE(array_to_string(array_agg(DISTINCT o2.taux_piece::text), ','), '') taux_p,
-                   COALESCE(array_to_string(array_agg(DISTINCT o2.type_taux::text), ','), '') type_t
+                   op.mode_calcul_mo, op.montant_mo_pcs, op.montant_mo_heure
             FROM of_operations op
-            LEFT JOIN op_operateurs oo ON oo.of_operation_id = op.id
-            LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
-            WHERE op.of_id = %s 
-            GROUP BY op.id, op.duree_reelle, op.nom
+            WHERE op.of_id = %s
         """, (of_id,))
-        qte = int(of.get("quantite", 1))
-        total_mo = 0
-        for op in ops:
-            dur = float(op.get("duree_reelle") or 0) / 60
-            mult = 1 if "autocad" in str(op.get("operation_nom", "")).lower() else qte
-            try:
-                th = float((op.get("taux_h") or "0").split(",")[0])
-                tp = float((op.get("taux_p") or "0").split(",")[0])
-                tt = (op.get("type_t") or "HORAIRE").split(",")[0]
-                if tt == "HORAIRE":   total_mo += dur * mult * th
-                elif tt == "PIECE":   total_mo += mult * tp
-                else:                 total_mo += dur * mult * th + mult * tp
-            except Exception as e:
-                logger.warning(f"Cost calc error for op in OF {of_id}: {e}")
+        qte = float(of.get("quantite") or 1)
+        # only operations with a recorded time count here (a running one has none yet)
+        total_mo = sum(op_labour_cost(db, op, qte, default_minutes=0) for op in (ops or []) if isinstance(op, dict))
 
         st_cost = float(of.get("sous_traitant_cout") or 0)
         of["cout_matieres"]       = round(total_mat, 3)
