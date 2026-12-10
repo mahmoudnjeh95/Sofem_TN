@@ -339,6 +339,8 @@ class DACreate(BaseModel):
     urgence: str = "NORMAL"
     notes: Optional[str] = None
     demandeur_id: Optional[int] = None
+    # Asked for as a draft (e.g. from the new-article popup): never auto-approved on creation
+    brouillon: bool = False
 
 class DAUpdate(BaseModel):
     statut: Optional[str] = None

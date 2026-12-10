@@ -282,11 +282,12 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
   // "Create «…»" opens the article popup; the row gets the article once it is created
   const [ask, setAsk] = useState<{ row: number; nom: string } | null>(null)
   const createArticle = (row: number, nom: string) => { setMsg(''); setErr(''); setAsk({ row, nom }) }
-  function created(id: number, nom: string) {
+  function created(id: number, nom: string, da?: { numero?: string; error?: string }) {
     const row = ask?.row
     setAsk(null)
     setRows((s) => s.map((r, j) => (j === row ? { ...r, materiau_id: id } : r)))
-    setMsg(t('mat.createdInline', { nom }))
+    if (da?.error) setErr(t('mat.createdDaFailed', { nom, error: da.error }))
+    else setMsg(da?.numero ? t('mat.createdWithDa', { nom, numero: da.numero }) : t('mat.createdInline', { nom }))
   }
   async function submit() {
     setMsg(''); setErr('')
@@ -307,7 +308,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
         onCell={(i, c, v) => setRows((s) => s.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v) } : { ...r, qty: String(v ?? '') })))} />
       {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
       {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-      <NewArticleDialog nom={ask?.nom ?? null} onClose={() => setAsk(null)} onCreated={created} />
+      {ask && <NewArticleDialog key={`${ask.row}:${ask.nom}`} nom={ask.nom} ofId={of.id} onClose={() => setAsk(null)} onCreated={created} />}
       {editable && <button type="button" onClick={submit} disabled={save.isPending} className={`${btn} mt-4`}>{t('wo.bom.save')}</button>}
     </section>
   )

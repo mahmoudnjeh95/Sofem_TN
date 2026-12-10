@@ -251,7 +251,7 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
                  new_value=data.dict(), changes_summary=f"DA {numero} créée")
     
-    auto = auto_approve_small_da(db, da_id, user)
+    auto = None if data.brouillon else auto_approve_small_da(db, da_id, user)
     if auto:
         return {"id": da_id, "da_numero": numero, "auto_approved": True, **auto,
                 "message": f"Demande créée et approuvée automatiquement — {auto['bc_numero']} + {auto['br_numero']} créés"}

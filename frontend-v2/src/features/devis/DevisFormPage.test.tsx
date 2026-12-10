@@ -297,3 +297,34 @@ test('the PDF preview posts the form being typed and saves nothing', async () =>
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/devis')).toBe(false)
   open.mockRestore()
 })
+test('allowed to create products: a product not in the catalogue opens a popup, is created and goes on the line', async () => {
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'ADMIN')
+  const u = userEvent.setup()
+  let created = false
+  const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } })
+  const calls = mockApi({
+    ...base, 'GET /api/materiaux': [],
+    'GET /api/produits': () => json(created ? [...PRODUITS, { id: 99, code: 'SOFEM-099', nom: 'Carter CX-9', unite: 'pièce', prix_vente_ht: 80 }] : PRODUITS),
+    'POST /api/produits': () => { created = true; return json({ id: 99, code: 'SOFEM-099' }) },
+    'POST /api/devis': { id: 21 },
+  })
+  mount()
+  await pickClient(u, 'Delta')
+  await u.click(within(row()).getByLabelText('Article'))
+  await u.keyboard('Carter CX-9')
+  await u.click(screen.getByRole('option', { name: /Créer « Carter CX-9 »/ }))
+  const dlg = within(await screen.findByRole('dialog', { name: 'Nouveau produit' }))
+  expect(dlg.getByLabelText('Désignation')).toHaveValue('Carter CX-9')
+  await u.click(dlg.getByRole('button', { name: 'Créer le produit' }))
+  expect(await dlg.findByText(/Choisissez l.unité/)).toBeInTheDocument()
+  expect(dlg.getByText(/Indiquez le prix de vente/)).toBeInTheDocument()
+  await u.type(dlg.getByLabelText('Unité'), 'pièce')
+  await u.click(await screen.findByRole('option', { name: 'pièce' }))
+  await u.type(dlg.getByLabelText('Prix de vente HT'), '80')
+  await u.click(dlg.getByRole('button', { name: 'Créer le produit' }))
+  expect(await screen.findByText(/Produit « Carter CX-9 » créé au catalogue/)).toBeInTheDocument()
+  expect(calls.find((c) => c.method === 'POST' && c.path === '/api/produits')!.body).toEqual({ nom: 'Carter CX-9', unite: 'pièce', prix_vente_ht: 80, famille: null, materiau_id: null })
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/devis')).toBe(true))
+  expect((calls.find((c) => c.method === 'POST' && c.path === '/api/devis')!.body as { lignes: unknown[] }).lignes[0]).toMatchObject({ produit_id: 99, designation: 'Carter CX-9', prix_unitaire_ht: 80 })
+})

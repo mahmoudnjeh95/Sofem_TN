@@ -11,6 +11,7 @@ import { reduceAuto, type AutoState } from '../../lib/autofill'
 import { api, getSession } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
+import { NewProductDialog } from '../../components/NewProductDialog'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
@@ -111,8 +112,22 @@ function SalesDocForm({ mode }: { mode: Mode }) {
       // Choosing (or clearing) a catalogue article ends a "new product" line.
       return k === 'produit_id' && next.values.nouveau_produit ? { ...next, values: { ...next.values, nouveau_produit: false } } : next
     }))
-  /** The article typed is not in the catalogue: quote it as a new product, created once the customer orders. */
-  const newProduct = (i: number, name: string) =>
+  /** Not in the catalogue: those allowed to create products get the product popup; the others
+   *  (or "later" in the popup) quote it as a new product, created once the customer orders. */
+  const [askProd, setAskProd] = useState<{ row: number; nom: string } | null>(null)
+  const newProduct = (i: number, name: string) => {
+    if (canCreateProducts) { setInfo(''); setAskProd({ row: i, nom: name }) } else markNewProduct(i, name)
+  }
+  async function productCreated(id: number, nom: string) {
+    const row = askProd?.row
+    setAskProd(null)
+    if (row === undefined) return
+    // The line takes its designation, unit and price from the new catalogue product
+    const fresh = (await produitsQ.refetch()).data ?? produits
+    setLines((ls) => ls.map((s, j) => (j === row ? reduceAuto(s, 'produit_id', id, true, lineRules, { produits: fresh }) : s)))
+    setInfo(t('quotes.productCreated', { nom }))
+  }
+  const markNewProduct = (i: number, name: string) =>
     setLines((ls) => ls.map((s, j) => {
       if (j !== i) return s
       const cleared = s.values.produit_id == null ? s : reduceAuto(s, 'produit_id', null, true, lineRules, { produits })
@@ -289,6 +304,8 @@ function SalesDocForm({ mode }: { mode: Mode }) {
             onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
             onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
           />
+          {askProd && <NewProductDialog key={`${askProd.row}:${askProd.nom}`} nom={askProd.nom} onClose={() => setAskProd(null)} onCreated={productCreated}
+            onLater={(nom) => { setAskProd(null); markNewProduct(askProd.row, nom) }} />}
           <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')} {t('quotes.newProductHint')}</p>
           {newProducts.length > 0 && (
             <p role="status" data-testid="new-products-info" className="mt-3 rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">
