@@ -300,6 +300,8 @@ test('materials: an order in progress can still get another material, with a not
   await u.click(table.getByRole('button', { name: 'Ajouter une matière' }))
   await u.click(table.getByRole('button', { name: 'Enregistrer les matières' }))
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/bom'))).toBe(true))
+  // the stock column is reloaded after the save, so it shows the stock after the move
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/materiaux').length).toBeGreaterThan(1))
 })
 test('materials of a completed order are read-only', async () => {
   mockApi(base(withStatus('COMPLETED')))
