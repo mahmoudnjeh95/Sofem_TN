@@ -13,7 +13,7 @@ import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { isLate } from './ofRow'
@@ -23,8 +23,8 @@ type Op = { id: number; ordre: number; operation_nom: string; statut: string; ma
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
-const hm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })
-const elapsedSecs = (start: string | null | undefined, now: number) => (start ? Math.max(0, Math.floor((now - new Date(start).getTime()) / 1000)) : 0)
+const hm = (iso: string) => fmtTime(iso)
+const elapsedSecs = (start: string | null | undefined, now: number) => { const t0 = businessTimeMs(start); return Number.isNaN(t0) ? 0 : Math.max(0, Math.floor((now - t0) / 1000)) }
 
 /** Live counter of a running operation, refreshed every second. */
 function Elapsed({ start, label }: { start: string; label: string }) {

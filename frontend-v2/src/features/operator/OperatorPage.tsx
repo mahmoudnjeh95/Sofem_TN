@@ -10,7 +10,7 @@ import { setLang, useT } from '../../i18n'
 import { api } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
-import { fmtDate } from '../../lib/format'
+import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
@@ -24,7 +24,7 @@ const REFRESH_MS = 30_000
 const big = 'min-h-14 rounded-xl px-5 text-lg font-semibold disabled:opacity-60 active:scale-[0.98]'
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
-const hm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })
+const hm = (iso: string) => fmtTime(iso)
 
 function normalize(ofs: Of[]): Op[] {
   const out: Op[] = []
@@ -54,7 +54,8 @@ function useElapsedSecs(start: string | null | undefined, pause: Pause | undefin
   }, [])
   if (!start) return 0
   const paused = (pause?.total ?? 0) + (pause?.since ? now - pause.since : 0)
-  return Math.max(0, Math.floor((now - new Date(start).getTime() - paused) / 1000))
+  const t0 = businessTimeMs(start)
+  return Number.isNaN(t0) ? 0 : Math.max(0, Math.floor((now - t0 - paused) / 1000))
 }
 
 function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onEndShift: () => void; onLogout: () => void }) {
@@ -67,7 +68,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
     return () => clearInterval(h)
   }, [])
   const name = [session?.prenom, session?.nom].filter(Boolean).join(' ')
-  const elapsed = shiftStart ? Math.max(0, Math.floor((now.getTime() - new Date(shiftStart).getTime()) / 1000)) : null
+  const elapsed = shiftStart && !Number.isNaN(businessTimeMs(shiftStart)) ? Math.max(0, Math.floor((now.getTime() - businessTimeMs(shiftStart)) / 1000)) : null
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3">
       <div className="min-w-0 flex-1">

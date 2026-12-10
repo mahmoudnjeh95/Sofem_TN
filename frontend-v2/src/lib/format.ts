@@ -19,6 +19,23 @@ export function fmtDate(v: string | null | undefined, withTime = false): string 
   return `${m[3]}/${m[2]}/${m[1]}` + (withTime && m[4] ? ` ${m[4]}:${m[5]}` : '')
 }
 
+/** Instant (ms) of a server timestamp. Naive timestamps are business time (Africa/Tunis, UTC+1 all
+ *  year, no daylight saving): read them as such, whatever the browser's own time zone, so a timer
+ *  started in Tunis does not look an hour off (or frozen) on a device set to another zone. */
+export function businessTimeMs(v: string | null | undefined): number {
+  if (!v) return NaN
+  const iso = v.includes('T') ? v : v.replace(' ', 'T')
+  return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}+01:00`).getTime()
+}
+
+/** "HH:MM" of a server timestamp in business time (Tunis). */
+export function fmtTime(v: string | null | undefined): string {
+  const ms = businessTimeMs(v)
+  if (Number.isNaN(ms)) return ''
+  const p = Object.fromEntries(TUNIS_PARTS.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  return `${p.hour}:${p.minute}`
+}
+
 /** Number in the user's language with up to 3 decimals: 8633.647 → "8 633,647". */
 export function fmtNum(n: number | string | null | undefined, maxDigits = 3): string {
   const x = Number(n)
