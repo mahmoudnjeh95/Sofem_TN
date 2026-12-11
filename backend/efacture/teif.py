@@ -242,3 +242,17 @@ def validate(xml: bytes) -> List[str]:
     if ht and ttc and abs(ht[0] + sum(taxes) - ttc[0]) > Decimal("0.001"):
         errors.append(f"Total HT + taxes ({ht[0] + sum(taxes):.3f}) différent du TTC ({ttc[0]:.3f})")
     return errors
+
+
+XSD_SIGNED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "teif-1.8.8-withSig.xsd11.xsd")
+_signed_schema = None
+
+
+def validate_signed(xml: bytes) -> List[str]:
+    """Errors of a SIGNED file: TTN's schema for signed invoices (it requires the ds:Signature;
+    the XML-DSig schema is the local copy, no download)."""
+    import xmlschema
+    global _signed_schema
+    if _signed_schema is None:
+        _signed_schema = xmlschema.XMLSchema11(XSD_SIGNED_PATH)
+    return [f"{e.path or ''} : {e.reason}" for e in _signed_schema.iter_errors(xml.decode("utf-8"))]

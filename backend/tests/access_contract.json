@@ -35,6 +35,9 @@
   "FINANCE",
   "MANAGER"
  ],
+ "DELETE /api/efacture/certificat": [
+  "ADMIN"
+ ],
  "DELETE /api/encaissements/{enc_id}": [
   "ADMIN",
   "FINANCE",
@@ -830,6 +833,11 @@
   "MANAGER"
  ],
  "GET /api/efacture/avoirs/{avoir_id}/xml": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/efacture/certificat": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1867,6 +1875,9 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "POST /api/efacture/certificat": [
+  "ADMIN"
  ],
  "POST /api/efacture/export": [
   "ADMIN",

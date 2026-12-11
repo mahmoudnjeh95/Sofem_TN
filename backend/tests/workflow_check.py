@@ -1665,6 +1665,67 @@ def run():
         check("EF18 one ZIP can mix invoices and credit notes", len(names) == 2, r.text[:200])
         r = put("/api/efacture/statut", {"avoir_ids": [999999], "soumise": True})
         check("EF19 only valid credit notes can be marked (400)", r.status_code == 400, r.status_code)
+        # Signing certificate (.p12) imported in Paramètres: files then come out signed (XAdES-B)
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        from cryptography import x509 as _x509
+        from cryptography.hazmat.primitives import hashes as _h, serialization as _ser
+        from cryptography.hazmat.primitives.asymmetric import rsa as _rsa
+        from cryptography.hazmat.primitives.serialization import pkcs12 as _pk
+        from efacture.signing import verify as _sig_verify
+        from efacture.teif import validate_signed as _teif_validate_signed
+
+        def _p12(days_to=365):
+            k = _rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            n = _x509.Name([_x509.NameAttribute(_x509.NameOID.COMMON_NAME, "SOFEM Signataire")])
+            now = _dt.now(_tz.utc)
+            crt = (_x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key()).serial_number(77)
+                   .not_valid_before(now - _td(days=400)).not_valid_after(now + _td(days=days_to)).sign(k, _h.SHA256()))
+            return _pk.serialize_key_and_certificates(b"s", k, crt, None, _ser.BestAvailableEncryption(b"pw"))
+
+        def upload(data, pw, headers=None):
+            return c.post("/api/efacture/certificat", headers=headers or H, data={"mot_de_passe": pw, "role": "Gérant"},
+                          files={"fichier": ("sofem.p12", data, "application/x-pkcs12")})
+
+        check("EF20 no certificate: status says so, files are unsigned",
+              js(get("/api/efacture/certificat")) == {"configure": False}
+              and b"Signature" not in get(f"/api/efacture/{fa1}/xml").content)
+        r = upload(_p12(), "wrong")
+        check("EF21 wrong password is refused with the reason (400), nothing stored",
+              r.status_code == 400 and "mot de passe" in r.text and not js(get("/api/efacture/certificat")).get("configure"), r.text[:200])
+        r = upload(_p12(days_to=-1), "pw")
+        check("EF22 an expired certificate is refused (400)", r.status_code == 400 and "expiré" in r.text, r.text[:200])
+        r = upload(_p12(), "pw", headers=HM)
+        check("EF23 only an administrator imports the certificate (manager: 403)", r.status_code == 403, r.status_code)
+        r = upload(_p12(), "pw")
+        st = js(get("/api/efacture/certificat"))
+        check("EF24 imported: holder, validity and role shown; never the file or the password",
+              r.status_code == 200 and st.get("titulaire") == "SOFEM Signataire" and st.get("role_signataire") == "Gérant"
+              and not st.get("probleme") and not any(k in st for k in ("p12_chiffre", "mdp_chiffre"))
+              and b"pw" not in bytes(db_one("select mdp_chiffre from efacture_certificat")), st)
+        check("EF24b the list tells the page that files are signed",
+              js(get("/api/efacture")).get("signature", {}).get("titulaire") == "SOFEM Signataire")
+        r = get(f"/api/efacture/{fa1}/xml")
+        check("EF25 one file: signed (XAdES-B, Id SigFrs), valid against TTN's signed schema, signature verifies",
+              r.status_code == 200 and b'Id="SigFrs"' in r.content and _teif_validate_signed(r.content) == []
+              and _sig_verify(r.content) == (True, []), r.text[:300])
+        r = post("/api/efacture/export", {"ids": all_ids, "avoir_ids": all_av})
+        bad = []
+        if r.status_code == 200:
+            zf = _zip.ZipFile(_io.BytesIO(r.content))
+            bad = [n for n in zf.namelist() if _teif_validate_signed(zf.read(n)) or not _sig_verify(zf.read(n))[0]]
+        check(f"EF26 the ZIP of all {len(all_ids) + len(all_av)} documents: every file signed and verifying",
+              r.status_code == 200 and not bad, bad[:3] or r.text[:300])
+        r = c.delete("/api/efacture/certificat", headers=HM)
+        check("EF27 only an administrator removes it (manager: 403)", r.status_code == 403, r.status_code)
+        db_exec("UPDATE efacture_certificat SET mdp_chiffre = %s", (b"x" * 40,))
+        r = get(f"/api/efacture/{fa1}/xml")
+        check("EF28 a stored certificate that cannot sign stops the export with the reason (409), never an unsigned file",
+              r.status_code == 409 and "Paramètres" in r.text and js(get("/api/efacture/certificat")).get("probleme"), r.text[:200])
+        r = c.delete("/api/efacture/certificat", headers=H)
+        check("EF29 removed: files are unsigned again, removal logged",
+              r.status_code == 200 and not js(get("/api/efacture/certificat")).get("configure")
+              and b"Signature" not in get(f"/api/efacture/{fa1}/xml").content
+              and db_one("select count(*) from audit_log where changes_summary like 'Certificat de signature retiré%'") == 1)
 
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")

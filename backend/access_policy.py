@@ -243,6 +243,7 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/paie/*", FINANCE_DESK),
     (ANY, "/api/cloture*", FINANCE_DESK),
     (ANY, "/api/tva/*", FINANCE_DESK),
+    (WR,  "/api/efacture/certificat", ADMIN_ONLY),         # the signing certificate: administrators only
     (ANY, "/api/efacture*", FINANCE_DESK),
     (ANY, "/api/comptabilite/*", FINANCE_DESK),
     (ANY, "/api/immobilisations*", FINANCE_DESK),

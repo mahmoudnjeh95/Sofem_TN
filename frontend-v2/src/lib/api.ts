@@ -115,6 +115,17 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   return (await res.json().catch(() => undefined)) as T
 }
 
+/** multipart/form-data request (file uploads). The browser sets the boundary header itself. */
+export async function apiForm<T = unknown>(path: string, form: FormData, method = 'POST'): Promise<T> {
+  const token = localStorage.getItem('token')
+  const res = await fetch(path, { method, headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form })
+  if (!res.ok) {
+    if (res.status === 401) expire()
+    throw await toError(res)
+  }
+  return (await res.json().catch(() => undefined)) as T
+}
+
 type LoginResponse = Session & { operateur_id: number | null }
 function startSession(r: LoginResponse): Session {
   const s: Session = { token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined }

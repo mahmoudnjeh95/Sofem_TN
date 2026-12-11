@@ -11,6 +11,12 @@ always visible.
   GET  /api/efacture/avoirs/{avoir_id}/xml the TEIF file of one credit note (I-12, refers to its invoice)
   POST /api/efacture/export                {ids, avoir_ids}: a ZIP of TEIF files
   PUT  /api/efacture/statut                {ids, avoir_ids, soumise, reference?}: mark submitted / not
+  GET  /api/efacture/certificat            the signing certificate (holder, validity), never the key
+  POST /api/efacture/certificat            ADMIN: import a .p12/.pfx (fichier, mot_de_passe, role)
+  DELETE /api/efacture/certificat          ADMIN: remove it (files are then exported unsigned)
+
+When a certificate is imported, every file is signed (XAdES-B, TTN's signature specification)
+before it is handed out; without one, files are unsigned and are signed outside the app.
 
 Listed: issued invoices (drafts have no final number, cancelled ones are not sent) and valid
 credit notes (cancelled ones are not sent). A document is "blocked" while a mandatory identifier
@@ -22,13 +28,15 @@ import zipfile
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
-from auth import get_current_user, require_roles_decorator
+from auth import get_current_user, require_admin, require_roles_decorator
 from database import exe, get_db, log_activity, q, serialize
-from efacture.teif import build_teif, identifier_type, normalize_identifier, validate
+from efacture import certificat
+from efacture.signing import CertificateError, sign_teif, verify
+from efacture.teif import build_teif, identifier_type, normalize_identifier, validate, validate_signed
 from routes.settings import get_all_settings
 
 router = APIRouter(prefix="/api/efacture", tags=["efacture"])
@@ -153,6 +161,28 @@ def _xml_for(db, row: dict, cfg: dict) -> bytes:
     return xml
 
 
+def _signer(db):
+    """The stored certificate ready to sign, None when there is none. A certificate that is
+    there but cannot sign (expired, unreadable) stops the export: a file signed by nobody
+    when the user expects it signed would only be refused later by TTN."""
+    try:
+        return certificat.signer(db)
+    except CertificateError as e:
+        raise HTTPException(409, f"Signature impossible : {e}. Remplacez ou retirez le certificat dans Paramètres.")
+
+
+def _signed(xml: bytes, signer, numero: str) -> bytes:
+    if not signer:
+        return xml
+    key, cert, chain, role = signer
+    out = sign_teif(xml, key, cert, chain, role)
+    errors = validate_signed(out)
+    ok, sig_errors = verify(out)
+    if errors or not ok:
+        raise HTTPException(422, f"Signature de {numero} invalide : " + " ; ".join((errors + sig_errors)[:3]))
+    return out
+
+
 def _filename(numero: str) -> str:
     return "TEIF_" + "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in numero) + ".xml"
 
@@ -187,7 +217,7 @@ def _single(db, row: dict):
     probs = _problems(row, _seller_problem(_seller(cfg)))
     if probs:
         raise HTTPException(400, f"{row['numero']} : " + " ; ".join(probs))
-    xml = _xml_for(db, row, cfg)
+    xml = _signed(_xml_for(db, row, cfg), _signer(db), row["numero"])
     _mark_generated(db, [row])
     return Response(content=xml, media_type="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="{_filename(row["numero"])}"'})
@@ -226,7 +256,51 @@ def list_efactures(statut: str = "a_soumettre", type: str = "toutes", du: Option
             continue
         if statut == "toutes" or (statut == "soumises") == bool(r.get("efacture_soumise")):
             out.append(r)
-    return {"documents": out, "counts": counts, "societe_probleme": seller_problem}
+    return {"documents": out, "counts": counts, "societe_probleme": seller_problem,
+            "signature": serialize(_signature_summary(db))}
+
+
+def _signature_summary(db) -> dict:
+    st = certificat.status(db)
+    keep = ("configure", "titulaire", "valide_au", "probleme")
+    return {k: st.get(k) for k in keep}
+
+
+@router.get("/certificat", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def get_certificat(db=Depends(get_db)):
+    return serialize(certificat.status(db))
+
+
+@router.post("/certificat")
+async def import_certificat(request: Request, fichier: UploadFile = File(...), mot_de_passe: str = Form(""),
+                           role: str = Form("CEO"), user=Depends(require_admin), db=Depends(get_db)):
+    data = await fichier.read(certificat.MAX_P12_BYTES + 1)
+    try:
+        st = certificat.save(db, data, mot_de_passe, role, user.get("id"))
+    except CertificateError as e:
+        raise HTTPException(400, str(e))
+    _log_certificat(db, request, user, "EFACTURE_CERTIFICAT_IMPORTE",
+                    f"Certificat de signature importé : {st.get('titulaire')} (n° {st.get('numero_serie')}, "
+                    f"valide jusqu'au {str(st.get('valide_au'))[:10]})")
+    return serialize(st)
+
+
+@router.delete("/certificat")
+def delete_certificat(request: Request, user=Depends(require_admin), db=Depends(get_db)):
+    st = certificat.status(db)
+    if not st.get("configure"):
+        raise HTTPException(404, "Aucun certificat enregistré")
+    certificat.delete(db)
+    _log_certificat(db, request, user, "EFACTURE_CERTIFICAT_RETIRE",
+                    f"Certificat de signature retiré : {st.get('titulaire')} (n° {st.get('numero_serie')})")
+    return {"ok": True}
+
+
+def _log_certificat(db, request: Request, user: dict, action: str, summary: str):
+    log_activity(db, action=action, entity_type="EFACTURE", entity_id=None, entity_numero="CERTIFICAT",
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 user_role=user.get("role"), ip_address=request.client.host if request.client else None,
+                 changes_summary=summary[:400], application_module="EFACTURE")
 
 
 @router.get("/{facture_id}/xml", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -253,10 +327,11 @@ def export_zip(body: ExportBody, db=Depends(get_db)):
     if blocked:
         raise HTTPException(400, "Documents à corriger avant export — " + " | ".join(blocked[:10])
                             + (f" (+{len(blocked) - 10})" if len(blocked) > 10 else ""))
+    signer = _signer(db)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for r in rows:
-            z.writestr(_filename(r["numero"]), _xml_for(db, r, cfg))
+            z.writestr(_filename(r["numero"]), _signed(_xml_for(db, r, cfg), signer, r["numero"]))
     _mark_generated(db, rows)
     buf.seek(0)
     name = f"TEIF_{datetime.now().strftime('%Y%m%d_%H%M')}_{len(rows)}_documents.zip"
