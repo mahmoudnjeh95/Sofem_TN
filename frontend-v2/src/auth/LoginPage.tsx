@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, Loader2, LockKeyhole, ShieldCheck, User } from 'lu
 import { useT } from '../i18n'
 import { ApiError } from '../lib/api'
 import { inputCls } from '../components/Field'
+import { InstallApp } from '../components/InstallApp'
 import { IndustrialBackdrop, Gear } from '../components/brand/Gear'
 import { passwordOk } from '../lib/password'
 import { LangSwitch, PasswordInput, PasswordRules } from './PasswordFields'
@@ -179,6 +180,7 @@ export function LoginPage() {
                   </button>
                 )}
                 <p className="flex items-start gap-2 text-xs text-muted"><KeyRound size={14} className="mt-0.5 shrink-0" aria-hidden />{t('login.help')}</p>
+                <InstallApp className="flex w-full items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:border-accent" />
               </form>
             )}
           </div>

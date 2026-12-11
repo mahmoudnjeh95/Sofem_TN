@@ -17,6 +17,8 @@ def client(tmp_path):
     (dist / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
     (dist / "assets" / "main.js").write_text("console.log(1)", encoding="utf-8")
     (dist / "favicon.svg").write_text("<svg/>", encoding="utf-8")
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})", encoding="utf-8")
+    (dist / "manifest.webmanifest").write_text('{"name": "SOFEM"}', encoding="utf-8")
     (tmp_path / "secret.txt").write_text("nope", encoding="utf-8")
     app = FastAPI()
 
@@ -71,3 +73,18 @@ def test_unbuilt_app_returns_503_with_hint(tmp_path):
     register_spa(app, tmp_path / "missing")
     r = TestClient(app).get("/app/")
     assert r.status_code == 503 and "npm run build" in r.text
+
+
+def test_service_worker_is_never_cached(client):
+    # A cached service worker would keep installed apps on an old version after a deploy.
+    r = client.get("/app/sw.js")
+    assert r.status_code == 200 and "addEventListener" in r.text
+    assert r.headers["content-type"].startswith("text/javascript")
+    assert "no-store" in r.headers["cache-control"]
+    assert r.headers["service-worker-allowed"] == "/app/"
+
+
+def test_manifest_served_as_web_app_manifest(client):
+    r = client.get("/app/manifest.webmanifest")
+    assert r.status_code == 200 and r.json()["name"] == "SOFEM"
+    assert r.headers["content-type"].startswith("application/manifest+json")
