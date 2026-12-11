@@ -54,7 +54,7 @@ export function useCreateFromBLs() {
 export type EligibleOF = { id: number; numero: string; quantite: number; client_id?: number | null; client_nom?: string; produit_nom?: string }
 export const useEligibleOFs = (enabled: boolean) =>
   useQuery({ queryKey: ['eligible-ofs'], queryFn: () => api<EligibleOF[]>('/api/factures/eligible-ofs'), enabled })
-export type FromOFBody = { date_facture: string; date_echeance: string; notes: string | null }
+export type FromOFBody = { date_facture: string; date_echeance: string; notes: string | null; prix_unitaire_ht?: number }
 export function useCreateFromOF() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })

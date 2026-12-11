@@ -334,6 +334,24 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
     if existing:
         raise HTTPException(400, f"Une facture existe déjà pour cet OF: {existing['numero']}")
 
+    # An order without a frozen price cannot be invoiced as "stamp only": the unit price
+    # must be given here; it is then frozen on the OF (same path as "Fixer le prix").
+    if float(of.get("prix_vente_ht") or 0) <= 0:
+        try:
+            prix = float(data.get("prix_unitaire_ht") or 0)
+        except (TypeError, ValueError):
+            prix = 0
+        if prix <= 0:
+            raise HTTPException(400, "Prix unitaire HT requis : cet ordre de fabrication n'a pas de prix de facturation")
+        prix = round(prix, 3)
+        frozen = q(db, "SELECT produit_prix_snapshot FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+        if float((frozen or {}).get("produit_prix_snapshot") or 0) <= 0:
+            from routes.of.of import set_of_prix_snapshot
+            set_of_prix_snapshot(of_id, prix, user=user, db=db)
+            of = get_of_data(of_id, db)
+        if float(of.get("prix_vente_ht") or 0) <= 0:
+            of["prix_vente_ht"] = prix
+
     cfg = get_all_settings(db)
     _, _, _, delai = _rates(cfg)
 
