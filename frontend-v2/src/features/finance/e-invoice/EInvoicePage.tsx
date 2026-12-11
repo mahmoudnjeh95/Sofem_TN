@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Download, FileArchive, Undo2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileArchive, ShieldCheck, ShieldOff, Undo2 } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
 import { Stat, StatGrid } from '../../../components/Stat'
@@ -19,7 +19,7 @@ export type EInvoice = {
   facture_id?: number | null; facture_numero?: string | null
   problemes: string[]; avertissements?: string[]
 }
-type Data = { documents: EInvoice[]; counts: { a_soumettre: number; soumises: number; bloquees: number; toutes: number; factures?: number; avoirs?: number }; societe_probleme?: string | null }
+type Data = { documents: EInvoice[]; counts: { a_soumettre: number; soumises: number; bloquees: number; toutes: number; factures?: number; avoirs?: number }; societe_probleme?: string | null; signature?: { configure: boolean; titulaire?: string | null; valide_au?: string | null; probleme?: string | null } }
 type Filter = 'a_soumettre' | 'soumises' | 'toutes'
 type Kind = 'toutes' | 'FACTURE' | 'AVOIR'
 const keyOf = (r: EInvoice) => `${r.type}-${r.id}`
@@ -86,6 +86,21 @@ export function EInvoicePage() {
             {isAdmin ? <Link to="/admin/settings" className="font-medium underline">{t('einv.openSettings')}</Link> : <span>{t('einv.askAdmin')}</span>}
           </div>
         )}
+        {data?.signature && (data.signature.configure ? data.signature.probleme ? (
+          <div role="alert" data-testid="einv-sign" className="flex flex-wrap items-center gap-2 rounded-md bg-danger-bg px-4 py-3 text-danger">
+            <AlertTriangle size={16} aria-hidden /><span className="font-medium">{data.signature.probleme}</span>
+            {isAdmin ? <Link to="/admin/settings" className="font-medium underline">{t('einv.openSettings')}</Link> : <span>{t('einv.askAdminCert')}</span>}
+          </div>
+        ) : (
+          <p data-testid="einv-sign" className="flex items-start gap-2 rounded-md bg-success-bg px-4 py-3 text-success">
+            <ShieldCheck size={16} aria-hidden /><span className="min-w-0 flex-1">{t('einv.signed', { name: data.signature.titulaire ?? '', date: fmtDate(data.signature.valide_au) })}</span>
+          </p>
+        ) : (
+          <p data-testid="einv-sign" className="flex flex-wrap items-center gap-2 rounded-md bg-info-bg px-4 py-3 text-info">
+            <ShieldOff size={16} aria-hidden /><span>{t('einv.unsigned')}</span>
+            {isAdmin ? <Link to="/admin/settings" className="font-medium underline">{t('einv.importCert')}</Link> : <span>{t('einv.askAdminCert')}</span>}
+          </p>
+        ))}
         <StatGrid cols={3}>
           <Stat testId="einv-pending" label={t('einv.count.pending')} value={data?.counts.a_soumettre ?? 0} tone={data?.counts.a_soumettre ? 'warning' : undefined} />
           <Stat testId="einv-blocked" label={t('einv.count.blocked')} value={data?.counts.bloquees ?? 0} tone={data?.counts.bloquees ? 'danger' : undefined} />

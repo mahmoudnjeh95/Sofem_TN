@@ -131,3 +131,23 @@ test('the document type filter asks the server for credit notes only', async () 
   await u.click(screen.getByRole('button', { name: 'Avoirs' }))
   await waitFor(() => expect(calls.some((c) => c.url.includes('type=AVOIR'))).toBe(true))
 })
+
+test('tells whether files are signed, and with whose certificate', async () => {
+  mockApi({ 'GET /api/efacture': list([inv(1)], { signature: { configure: true, titulaire: 'Mahmoud Test', valide_au: '2027-06-30T00:00:00+00:00', probleme: null } }) })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-sign')).toHaveTextContent('signés automatiquement avec le certificat de Mahmoud Test (valide jusqu\'au 30/06/2027)')
+})
+
+test('unsigned files: says so; a certificate that cannot sign is an alert', async () => {
+  localStorage.setItem('token', 't')
+  localStorage.setItem('role', 'ADMIN')
+  mockApi({ 'GET /api/efacture': list([inv(1)], { signature: { configure: false } }) })
+  const { unmount } = renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-sign')).toHaveTextContent('Fichiers non signés')
+  expect(screen.getByRole('link', { name: 'Importer le certificat' })).toHaveAttribute('href', '/admin/settings')
+  unmount()
+  mockApi({ 'GET /api/efacture': list([inv(1)], { signature: { configure: true, titulaire: 'X', probleme: 'Le certificat a expiré le 01/12/2026' } }) })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-sign')).toHaveAttribute('role', 'alert')
+  expect(screen.getByTestId('einv-sign')).toHaveTextContent('a expiré')
+})
