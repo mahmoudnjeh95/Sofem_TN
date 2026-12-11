@@ -34,7 +34,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
   FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
-    'supplierPayments', 'accounts', 'treasury', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
+    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
   OPERATOR: [],
 }
 
@@ -56,7 +56,7 @@ const ONLY: Record<string, string[]> = {
   payroll: ['ADMIN', 'MANAGER', 'FINANCE'], employees: ['ADMIN', 'MANAGER', 'FINANCE'],
   treasury: ['ADMIN', 'MANAGER', 'FINANCE'], accounts: ['ADMIN', 'MANAGER', 'FINANCE'], vat: ['ADMIN', 'MANAGER', 'FINANCE'],
   closing: ['ADMIN', 'MANAGER', 'FINANCE'], invoices: ['ADMIN', 'MANAGER', 'FINANCE'], quotes: ['ADMIN', 'MANAGER', 'FINANCE'],
-  customers: ['ADMIN', 'MANAGER', 'FINANCE'], pricing: ['ADMIN', 'MANAGER', 'FINANCE'], supplierPayments: ['ADMIN', 'MANAGER', 'FINANCE'],
+  customers: ['ADMIN', 'MANAGER', 'FINANCE'], pricing: ['ADMIN', 'MANAGER', 'FINANCE'], supplierPayments: ['ADMIN', 'MANAGER', 'FINANCE'], eInvoice: ['ADMIN', 'MANAGER', 'FINANCE'],
   purchaseInvoices: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER', 'FINANCE'],
   approvals: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'FINANCE'],
   planning: ['ADMIN', 'MANAGER', 'CHEF_ATELIER'], machines: ['ADMIN', 'MANAGER', 'CHEF_ATELIER'],

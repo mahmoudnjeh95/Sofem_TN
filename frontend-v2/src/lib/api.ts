@@ -166,6 +166,23 @@ const fileNameOf = (res: Response) => {
   try { return m ? decodeURIComponent(m[1]).replace(/[\\/]/g, '_') : 'document' } catch { return 'document' }
 }
 
+/** Download a file from an authenticated endpoint (POST with `body`, else GET), always as inert bytes. */
+export async function downloadFile(url: string, body?: unknown): Promise<void> {
+  const token = localStorage.getItem('token')
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url, { method: body !== undefined ? 'POST' : 'GET', headers, body: body !== undefined ? JSON.stringify(body) : undefined })
+  if (!res.ok) throw await toError(res)
+  const blob = await res.blob()
+  const href = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }))
+  const a = document.createElement('a')
+  a.href = href
+  a.download = fileNameOf(res)
+  a.rel = 'noopener'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(href), 120_000)
+}
+
 /**
  * Open a document from an authenticated endpoint. The token travels in a header, never in the URL.
  * A blob URL runs in the app's origin, so only PDFs and raster images are shown inline; any other type (e.g. an

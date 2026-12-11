@@ -22,3 +22,4 @@ neo4j==5.13.0
 num2words==0.5.12
 # Error monitoring (optional; active only when SENTRY_DSN is set)
 sentry-sdk[fastapi]==2.19.2
+lxml==6.1.3

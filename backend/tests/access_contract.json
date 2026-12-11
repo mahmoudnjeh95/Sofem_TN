@@ -824,6 +824,16 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/efacture": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/efacture/{facture_id}/xml": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/encaissements": [
   "ADMIN",
   "FINANCE",
@@ -1853,6 +1863,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/efacture/export": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/encaissements": [
   "ADMIN",
   "FINANCE",
@@ -2372,6 +2387,11 @@
   "MANAGER"
  ],
  "PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/efacture/statut": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
