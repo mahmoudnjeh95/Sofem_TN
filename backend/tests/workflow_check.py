@@ -1619,6 +1619,17 @@ def run():
               r.status_code == 200 and any(x["id"] == fa1 and not x["efacture_reference"] for x in js(get("/api/efacture")).get("factures", [])))
         r = put("/api/efacture/statut", {"ids": [999999], "soumise": True})
         check("EF11 only issued invoices can be marked (400)", r.status_code == 400, r.status_code)
+        # Every invoice issued during the whole run (multi-line, discounts, FODEC, exempt customers…)
+        # must give a file TTN's schema accepts and whose amounts add up.
+        db_exec("UPDATE clients SET matricule_fiscal = lpad(id::text, 7, '0') || 'AAM000'")
+        all_ids = [x["id"] for x in js(get("/api/efacture?statut=toutes")).get("factures", [])]
+        r = post("/api/efacture/export", {"ids": all_ids})
+        bad = []
+        if r.status_code == 200:
+            zf = _zip.ZipFile(_io.BytesIO(r.content))
+            bad = [(n, _teif_validate(zf.read(n))[:2]) for n in zf.namelist() if _teif_validate(zf.read(n))]
+        check(f"EF12 all {len(all_ids)} invoices issued in the run export to valid TEIF files (schema + totals)",
+              r.status_code == 200 and len(all_ids) > 3 and not bad, bad[:3] or r.text[:300])
 
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")

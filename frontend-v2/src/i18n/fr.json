@@ -3746,5 +3746,7 @@
   "einv.generatedOn": "XML généré le {{date}}",
   "einv.emptyPending": "Toutes les factures émises ont été soumises.",
   "einv.empty": "Aucune facture.",
-  "einv.howto": "Téléchargez le XML (une facture ou un ZIP), signez-le et déposez-le sur El Fatoora, puis marquez la facture « soumise ». Les brouillons et factures annulées ne sont pas listés."
+  "einv.howto": "Téléchargez le XML (une facture ou un ZIP), signez-le et déposez-le sur El Fatoora, puis marquez la facture « soumise ». Les brouillons et factures annulées ne sont pas listés.",
+  "einv.askAdmin": "Demandez à un administrateur de le corriger dans Paramètres.",
+  "einv.fixCustomer": "Corriger dans Clients"
 }

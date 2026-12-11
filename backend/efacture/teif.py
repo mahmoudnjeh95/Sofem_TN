@@ -5,8 +5,10 @@ build_teif(...) turns one issued sales invoice into an UNSIGNED TEIF document, l
 TTN's own sample invoice. The supplier's XAdES signature (DigiGO / ANCE certificate) is added
 when the file is signed and submitted on the El Fatoora platform; it is not produced here.
 
-validate(xml) checks the document against TTN's schema (teif-1.8.8-withoutSig.xsd, kept next
-to this file), so a file that leaves SOFEM is at least structurally accepted.
+validate(xml) checks the document against TTN's schema in its XSD 1.1 form
+(teif-1.8.8-withoutSig.xsd11.xsd, kept next to this file: it carries TTN's assertions on tax
+numbers), then that its amounts add up (lines = total HT, total HT + taxes = TTC), so a file
+that leaves SOFEM is at least structurally and arithmetically accepted.
 
 Codes used (TTN referentials):
   I-01 matricule fiscal tunisien · I-02 CIN · I-11 Facture
@@ -24,10 +26,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Iterable, List, Optional
 from xml.sax.saxutils import escape
 
-XSD_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "teif-1.8.8-withoutSig.xsd")
+XSD_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "teif-1.8.8-withoutSig.xsd11.xsd")
 
-# 7 digits, control key (no I, O, U), VAT code, category, establishment number.
-MF_RE = re.compile(r"^[0-9]{7}[ABCDEFGHJKLMNPQRSTVWXYZ][ABDNP][CMNPE][0-9]{3}$")
+# 7 digits, control key (no I, O, U), VAT code, category, establishment number: exactly the
+# assertion of TTN's schema for an I-01 identifier (category C/M/N/P, establishment 000 only).
+MF_RE = re.compile(r"^[0-9]{7}[ABCDEFGHJKLMNPQRSTVWXYZ][ABDNP][CMNP]000$")
 CIN_RE = re.compile(r"^[0-9]{8}$")
 
 
@@ -199,17 +202,31 @@ def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
 _schema = None
 
 
+def _amounts(doc, path: str, code: str) -> List[Decimal]:
+    return [Decimal(m.findtext("Amount")) for m in doc.iterfind(f"{path}//Moa[@amountTypeCode='{code}']")]
+
+
 def validate(xml: bytes) -> List[str]:
-    """Errors of `xml` against TTN's TEIF 1.8.8 schema (empty list = valid).
-    If lxml is not installed, returns [] (the file is still well-formed by construction)."""
+    """Errors of `xml` (empty list = valid): TTN's TEIF 1.8.8 schema (XSD 1.1, assertions
+    included), then the arithmetic TTN's referential implies:
+      sum of line HT (I-171) = invoice HT (I-176)
+      invoice HT (I-176) + every tax (I-178) = invoice TTC (I-180)
+    Never "passes" silently: if the schema library is missing, it raises."""
+    import xml.etree.ElementTree as ET
+    import xmlschema
     global _schema
-    try:
-        from lxml import etree
-    except ImportError:  # pragma: no cover
-        return []
     if _schema is None:
-        _schema = etree.XMLSchema(etree.parse(XSD_PATH))
-    doc = etree.fromstring(xml)
-    if _schema.validate(doc):
-        return []
-    return [f"ligne {e.line}: {e.message}" for e in _schema.error_log]
+        _schema = xmlschema.XMLSchema11(XSD_PATH)
+    errors = [f"{e.path or ''} : {e.reason}" for e in _schema.iter_errors(xml.decode("utf-8"))]
+    if errors:
+        return errors
+    doc = ET.fromstring(xml)
+    ht = _amounts(doc, "InvoiceBody/InvoiceMoa", "I-176")
+    ttc = _amounts(doc, "InvoiceBody/InvoiceMoa", "I-180")
+    lines = _amounts(doc, "InvoiceBody/LinSection", "I-171")
+    taxes = _amounts(doc, "InvoiceBody/InvoiceTax", "I-178")
+    if ht and lines and abs(sum(lines) - ht[0]) > Decimal("0.001"):
+        errors.append(f"Somme des lignes HT ({sum(lines):.3f}) différente du total HT ({ht[0]:.3f})")
+    if ht and ttc and abs(ht[0] + sum(taxes) - ttc[0]) > Decimal("0.001"):
+        errors.append(f"Total HT + taxes ({ht[0] + sum(taxes):.3f}) différent du TTC ({ttc[0]:.3f})")
+    return errors

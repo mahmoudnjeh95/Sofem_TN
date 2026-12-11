@@ -8,7 +8,7 @@ const inv = (id: number, extra: Partial<EInvoice> = {}): EInvoice => ({
   montant_ttc: 100 * id, statut: 'ENVOYEE', efacture_soumise: false, problemes: [], ...extra,
 })
 const list = (factures: EInvoice[], extra = {}) => ({ factures, counts: { a_soumettre: 2, soumises: 1, bloquees: 1, toutes: 3 }, societe_probleme: null, ...extra })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
 
 test('lists the invoices to submit with counters, and a blocked one with its reason', async () => {
   const calls = mockApi({ 'GET /api/efacture': list([inv(1), inv(2, { problemes: ['Matricule fiscal du client manquant'] })]) })
@@ -20,6 +20,7 @@ test('lists the invoices to submit with counters, and a blocked one with its rea
   expect(screen.getByTestId('einv-submitted')).toHaveTextContent('1')
   const blocked = screen.getByTestId('einv-row-2')
   expect(blocked).toHaveTextContent('Matricule fiscal du client manquant')
+  expect(within(blocked).getByRole('link', { name: 'Corriger dans Clients' })).toHaveAttribute('href', '/sales/customers')
   expect(within(blocked).getByRole('button', { name: 'Télécharger le XML de FAC-2026-002' })).toBeDisabled()
   expect(within(screen.getByTestId('einv-row-1')).getByRole('button', { name: 'Télécharger le XML de FAC-2026-001' })).toBeEnabled()
 })
@@ -67,8 +68,9 @@ test('one invoice can be marked submitted, and a submitted one back to not submi
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')[1]?.body).toEqual({ ids: [3], soumise: false }))
 })
 
-test('a missing company tax number is shown with a link to the settings; server errors are shown', async () => {
+test('a missing company tax number is shown with a link to the settings (admin); server errors are shown', async () => {
   const u = userEvent.setup()
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN')
   mockApi({
     'GET /api/efacture': list([inv(1)], { societe_probleme: 'Matricule fiscal de la société invalide' }),
     'POST /api/efacture/export': fail(400, 'Factures à corriger avant export — FAC-2026-001 : Matricule fiscal de la société invalide'),
@@ -79,4 +81,13 @@ test('a missing company tax number is shown with a link to the settings; server 
   await u.click(within(screen.getByTestId('einv-row-1')).getByRole('checkbox'))
   await u.click(screen.getByRole('button', { name: 'Télécharger les XML (ZIP)' }))
   expect(await screen.findByText(/Factures à corriger avant export/)).toBeInTheDocument()
+})
+
+test('finance (not admin) is told to ask an administrator instead of a settings link it cannot open', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'FINANCE')
+  mockApi({ 'GET /api/efacture': list([inv(1)], { societe_probleme: 'Matricule fiscal de la société invalide' }) })
+  renderWithProviders(<EInvoicePage />)
+  const warn = (await screen.findByText('Matricule fiscal de la société invalide')).closest('[role="alert"]') as HTMLElement
+  expect(warn).toHaveTextContent('Demandez à un administrateur')
+  expect(within(warn).queryByRole('link')).toBeNull()
 })

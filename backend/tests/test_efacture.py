@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from lxml import etree  # noqa: E402
+import xml.etree.ElementTree as etree  # noqa: E402
 
 from efacture.teif import build_teif, identifier_type, normalize_identifier, validate  # noqa: E402
 
@@ -27,6 +27,9 @@ def test_identifiers_are_normalized_and_typed():
     assert identifier_type(normalize_identifier("1234567/A/M/000")) is None   # control key missing
     assert identifier_type(normalize_identifier("1234567/I/A/M/000")) is None  # I is not a control key
     assert identifier_type("") is None
+    # TTN's schema assertion: category C/M/N/P and establishment 000 only
+    assert identifier_type("1234567AAM001") is None
+    assert identifier_type("1234567AAE000") is None
 
 
 def test_generated_invoice_is_valid_teif():
@@ -62,3 +65,10 @@ def test_exempt_invoice_without_stamp_or_fodec_is_valid():
 def test_schema_rejects_a_broken_file():
     bad = build_teif(FAC, LIGNES, dict(SELLER, identifier="BAD"), BUYER)
     assert validate(bad)
+
+
+def test_inconsistent_amounts_are_refused():
+    bad = build_teif(dict(FAC, montant_ttc=600), LIGNES, SELLER, BUYER)
+    assert any("TTC" in e for e in validate(bad))
+    bad = build_teif(dict(FAC, montant_ht=460, montant_ttc=551.855), LIGNES, SELLER, BUYER)
+    assert any("lignes" in e for e in validate(bad))

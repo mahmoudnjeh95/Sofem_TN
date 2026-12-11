@@ -8,11 +8,11 @@ import { Stat, StatGrid } from '../../../components/Stat'
 import { QueryError } from '../../../components/QueryState'
 import { DateInput } from '../../../components/DateInput'
 import { Field, inputCls } from '../../../components/Field'
-import { api, downloadFile } from '../../../lib/api'
+import { api, downloadFile, getSession } from '../../../lib/api'
 import { fmtDate, money } from '../../../lib/format'
 
 export type EInvoice = {
-  id: number; numero: string; date_facture: string; client_nom?: string | null; client_mf?: string | null
+  id: number; numero: string; date_facture: string; client_id?: number | null; client_nom?: string | null; client_mf?: string | null
   montant_ttc: number; statut: string; efacture_soumise: boolean; efacture_soumise_at?: string | null
   efacture_soumise_par_nom?: string | null; efacture_reference?: string | null; efacture_genere_at?: string | null
   problemes: string[]
@@ -34,6 +34,7 @@ export function EInvoicePage() {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const isAdmin = getSession()?.role === 'ADMIN'  // Paramètres is admin-only
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['efacture', filter, du, au],
     queryFn: () => api<Data>('/api/efacture', { params: { statut: filter, du, au } }),
@@ -69,7 +70,7 @@ export function EInvoicePage() {
         {data?.societe_probleme && (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md bg-warning-bg px-4 py-3 text-warning">
             <AlertTriangle size={16} aria-hidden /><span className="font-medium">{data.societe_probleme}</span>
-            <Link to="/admin/settings" className="font-medium underline">{t('einv.openSettings')}</Link>
+            {isAdmin ? <Link to="/admin/settings" className="font-medium underline">{t('einv.openSettings')}</Link> : <span>{t('einv.askAdmin')}</span>}
           </div>
         )}
         <StatGrid cols={3}>
@@ -131,7 +132,10 @@ export function EInvoicePage() {
                               {r.efacture_reference && <> · {t('einv.ref')} <span className="num">{r.efacture_reference}</span></>}
                             </p>
                           ) : r.problemes.length > 0 ? (
-                            <ul className="text-sm text-danger">{r.problemes.map((p) => <li key={p}>{p}</li>)}</ul>
+                            <div className="text-sm text-danger">
+                              <ul>{r.problemes.map((p) => <li key={p}>{p}</li>)}</ul>
+                              {r.problemes.some((p) => p.includes('du client')) && <Link to="/sales/customers" className="font-medium underline">{t('einv.fixCustomer')}</Link>}
+                            </div>
                           ) : (
                             <p className="text-sm text-warning">{t('einv.pending')}{r.efacture_genere_at ? ` · ${t('einv.generatedOn', { date: fmtDate(r.efacture_genere_at) })}` : ''}</p>
                           )}

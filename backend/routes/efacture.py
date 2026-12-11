@@ -59,7 +59,7 @@ def _seller(cfg: dict) -> dict:
 def _seller_problem(seller: dict) -> Optional[str]:
     if identifier_type(seller["identifier"]) != "I-01":
         return ("Matricule fiscal de la société invalide : renseignez-le dans Paramètres "
-                "(13 caractères, ex. 1234567AAM000)")
+                "(13 caractères, ex. 1234567AAM000 — catégorie C, M, N ou P, établissement 000)")
     return None
 
 
@@ -72,7 +72,8 @@ def _problems(row: dict, seller_problem: Optional[str]) -> List[str]:
         out.append("Matricule fiscal du client manquant")
     elif identifier_type(mf) is None:
         out.append(f"Matricule fiscal du client invalide ({row.get('client_mf')}) : "
-                   "13 caractères attendus, ex. 1234567AAM000 (ou CIN à 8 chiffres)")
+                   "13 caractères attendus, ex. 1234567AAM000 — catégorie C, M, N ou P, établissement 000 "
+                   "(ou CIN à 8 chiffres)")
     return out
 
 
