@@ -481,7 +481,7 @@ PAGE_PRIMARY = {
     "expenses": ["GET /api/charges", "GET /api/charges/categories"],
     "payroll": ["GET /api/paie/salaires"], "employees": ["GET /api/paie/employes"],
     "accounting": ["GET /api/comptabilite/balance"], "fixedAssets": ["GET /api/immobilisations"],
-    "vat": ["GET /api/tva/declaration"], "closing": ["GET /api/cloture"],
+    "vat": ["GET /api/tva/declaration"], "eInvoice": ["GET /api/efacture"], "closing": ["GET /api/cloture"],
     "operators": ["GET /api/operateurs"],
     "users": ["GET /api/auth/users"], "settings": ["GET /api/settings"],
     "operationTypes": ["GET /api/operation-types/all"], "activity": ["GET /api/auth/activity-logs"],

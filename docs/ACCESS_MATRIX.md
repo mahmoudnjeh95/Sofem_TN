@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-472 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+477 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 472 | 230 | 242 |
-| Responsable (`MANAGER`) | 448 | 221 | 227 |
+| Administrateur (`ADMIN`) | 477 | 233 | 244 |
+| Responsable (`MANAGER`) | 453 | 224 | 229 |
 | Superviseur (`SUPERVISOR`) | 107 | 65 | 42 |
 | Chef d'atelier (`CHEF_ATELIER`) | 118 | 73 | 45 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 122 | 72 | 50 |
 | Chef qualité (`QUALITY_MANAGER`) | 59 | 48 | 11 |
-| Finance (`FINANCE`) | 273 | 171 | 102 |
+| Finance (`FINANCE`) | 278 | 174 | 104 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -41,6 +41,7 @@
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `PUT /api/devis/{devis_id}/statut`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`, `GET /api/document-chain/{kind}/{doc_id}`
 - **echeanciers** : `GET /api/echeanciers`, `POST /api/echeanciers`, `GET /api/echeanciers/open-invoices`, `POST /api/echeanciers/preview`, `DELETE /api/echeanciers/{plan_id}`, `GET /api/echeanciers/{plan_id}`, `PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}`, `POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser`
+- **efacture** : `GET /api/efacture`, `GET /api/efacture/avoirs/{avoir_id}/xml`, `POST /api/efacture/export`, `PUT /api/efacture/statut`, `GET /api/efacture/{facture_id}/xml`
 - **encaissements** : `GET /api/encaissements`, `POST /api/encaissements`, `POST /api/encaissements/batch`, `GET /api/encaissements/open-invoices`, `DELETE /api/encaissements/{enc_id}`, `GET /api/encaissements/{enc_id}`, `POST /api/encaissements/{enc_id}/affecter`, `PUT /api/encaissements/{enc_id}/rapprocher`, `PUT /api/encaissements/{enc_id}/statut`
 - **facture** : `POST /api/facture/grouped`, `GET /api/facture/{of_id}`
 - **factures** : `GET /api/factures`, `GET /api/factures/bl-a-facturer`, `GET /api/factures/eligible-ofs`, `POST /api/factures/estimate-bls`, `POST /api/factures/from-bls`, `POST /api/factures/from-of/{of_id}`, `POST /api/factures/ouverture`, `POST /api/factures/preview-bls/pdf`, `GET /api/factures/stats`, `DELETE /api/factures/{facture_id}`, `GET /api/factures/{facture_id}`, `POST /api/factures/{facture_id}/abandon`, `GET /api/factures/{facture_id}/historique`, `GET /api/factures/{facture_id}/pdf`, `PUT /api/factures/{facture_id}/statut`
@@ -190,6 +191,7 @@
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `PUT /api/devis/{devis_id}/statut`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`, `GET /api/document-chain/{kind}/{doc_id}`
 - **echeanciers** : `GET /api/echeanciers`, `POST /api/echeanciers`, `GET /api/echeanciers/open-invoices`, `POST /api/echeanciers/preview`, `DELETE /api/echeanciers/{plan_id}`, `GET /api/echeanciers/{plan_id}`, `PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}`, `POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser`
+- **efacture** : `GET /api/efacture`, `GET /api/efacture/avoirs/{avoir_id}/xml`, `POST /api/efacture/export`, `PUT /api/efacture/statut`, `GET /api/efacture/{facture_id}/xml`
 - **encaissements** : `GET /api/encaissements`, `POST /api/encaissements`, `POST /api/encaissements/batch`, `GET /api/encaissements/open-invoices`, `DELETE /api/encaissements/{enc_id}`, `GET /api/encaissements/{enc_id}`, `POST /api/encaissements/{enc_id}/affecter`, `PUT /api/encaissements/{enc_id}/rapprocher`, `PUT /api/encaissements/{enc_id}/statut`
 - **facture** : `POST /api/facture/grouped`, `GET /api/facture/{of_id}`
 - **factures** : `GET /api/factures`, `GET /api/factures/bl-a-facturer`, `GET /api/factures/eligible-ofs`, `POST /api/factures/estimate-bls`, `POST /api/factures/from-bls`, `POST /api/factures/from-of/{of_id}`, `POST /api/factures/preview-bls/pdf`, `GET /api/factures/stats`, `DELETE /api/factures/{facture_id}`, `GET /api/factures/{facture_id}`, `GET /api/factures/{facture_id}/historique`, `GET /api/factures/{facture_id}/pdf`, `PUT /api/factures/{facture_id}/statut`
@@ -445,6 +447,11 @@
 | `GET /api/echeanciers/{plan_id}` | ● | ● | · | · | · | · | ● | · |
 | `PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser` | ● | ● | · | · | · | · | ● | · |
+| `GET /api/efacture` | ● | ● | · | · | · | · | ● | · |
+| `GET /api/efacture/avoirs/{avoir_id}/xml` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/efacture/export` | ● | ● | · | · | · | · | ● | · |
+| `PUT /api/efacture/statut` | ● | ● | · | · | · | · | ● | · |
+| `GET /api/efacture/{facture_id}/xml` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/encaissements` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/encaissements` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/encaissements/batch` | ● | ● | · | · | · | · | ● | · |

@@ -1576,6 +1576,96 @@ def run():
         check("OP14 OF of 3 pieces, 30 min: the OF page labour = actual cost = 0.5 h × rate (not × 3)",
               abs(page_mo - mo(of_q)) < 0.01 and abs(page_mo - 0.5 * rate) < 0.01, f"page {page_mo}, actual {mo(of_q)}, rate {rate}")
 
+        section("EF. E-Facture (El Fatoora TEIF export, submission tracking)")
+        import io as _io, zipfile as _zip
+        from efacture.teif import validate as _teif_validate
+        num_fa1 = db_one("select numero from factures where id=%s", (fa1,))
+        num_fof = db_one("select numero from factures where id=%s", (fof,))
+        db_exec("DELETE FROM settings WHERE cle='societe_mf'")
+        r = get("/api/efacture")
+        check("EF1 without a company tax number, every invoice is blocked with the reason",
+              r.status_code == 200 and js(r).get("societe_probleme") and js(r)["counts"]["bloquees"] == js(r)["counts"]["a_soumettre"] > 0, r.text[:200])
+        db_exec("""INSERT INTO settings (cle, valeur, type, groupe) VALUES ('societe_mf','1234567X/A/M/000','text','Societe')
+                   ON CONFLICT (cle) DO UPDATE SET valeur=EXCLUDED.valeur""")
+        r = get("/api/efacture")
+        rows = {x["id"]: x for x in js(r).get("documents", []) if x["type"] == "FACTURE"}
+        check("EF2 issued invoices are listed as to submit; drafts and cancelled ones are not",
+              fa1 in rows and fof in rows and not js(r).get("societe_probleme")
+              and all(x["statut"] in ("ENVOYEE", "EN_REGLEMENT", "PARTIELLE", "PAYEE") for x in rows.values()), str(js(r).get("counts")))
+        check("EF3 a customer without a tax number blocks its invoice (Client Gamma)",
+              rows.get(fof, {}).get("problemes") and not rows.get(fa1, {}).get("problemes"), (rows.get(fof), rows.get(fa1)))
+        r = get(f"/api/efacture/{fa1}/xml")
+        check("EF4 TEIF file of one invoice: valid against TTN's schema, named after the invoice",
+              r.status_code == 200 and _teif_validate(r.content) == [] and num_fa1 in r.headers.get("content-disposition", "")
+              and b"1234567XAM000" in r.content, r.text[:200])
+        check("EF4b generating the file records when it was generated",
+              db_one("select efacture_genere_at is not null from factures where id=%s", (fa1,)))
+        r = get(f"/api/efacture/{fof}/xml")
+        check("EF5 a blocked invoice gives no file, with the reason (400)", r.status_code == 400 and "Matricule fiscal du client" in r.text, r.text[:200])
+        r = post("/api/efacture/export", {"ids": [fa1, fof]})
+        check("EF6 bulk export refuses while a selected invoice is blocked, naming it", r.status_code == 400 and num_fof in r.text, r.text[:200])
+        r = post("/api/efacture/export", {"ids": [fa1]})
+        names = _zip.ZipFile(_io.BytesIO(r.content)).namelist() if r.status_code == 200 else []
+        check("EF7 bulk export: a ZIP with one TEIF file per invoice", r.status_code == 200 and len(names) == 1 and names[0].endswith(".xml"), r.text[:200])
+        r = put("/api/efacture/statut", {"ids": [fa1], "soumise": True, "reference": "TTN-REF-1"})
+        lst = js(get("/api/efacture?statut=soumises"))
+        check("EF8 marked submitted: listed under submitted, with who/when and the TTN reference",
+              r.status_code == 200 and any(x["id"] == fa1 and x["efacture_reference"] == "TTN-REF-1" and x["efacture_soumise_par_nom"]
+                                           for x in lst.get("documents", [])) and lst["counts"]["soumises"] >= 1, lst)
+        check("EF9 a submitted invoice leaves the 'to submit' list",
+              all(not (x["type"] == "FACTURE" and x["id"] == fa1) for x in js(get("/api/efacture")).get("documents", [])))
+        r = put("/api/efacture/statut", {"ids": [fa1], "soumise": False})
+        check("EF10 marked back as not submitted: to submit again, reference cleared",
+              r.status_code == 200 and any(x["type"] == "FACTURE" and x["id"] == fa1 and not x["efacture_reference"] for x in js(get("/api/efacture")).get("documents", [])))
+        r = put("/api/efacture/statut", {"ids": [999999], "soumise": True})
+        check("EF11 only issued invoices can be marked (400)", r.status_code == 400, r.status_code)
+        # Every invoice issued during the whole run (multi-line, discounts, FODEC, exempt customers…)
+        # must give a file TTN's schema accepts and whose amounts add up.
+        db_exec("UPDATE clients SET matricule_fiscal = lpad(id::text, 7, '0') || 'AAM000'")
+        docs = js(get("/api/efacture?statut=toutes")).get("documents", [])
+        all_ids = [x["id"] for x in docs if x["type"] == "FACTURE"]
+        all_av = [x["id"] for x in docs if x["type"] == "AVOIR"]
+        r = post("/api/efacture/export", {"ids": all_ids, "avoir_ids": all_av})
+        bad = []
+        if r.status_code == 200:
+            zf = _zip.ZipFile(_io.BytesIO(r.content))
+            bad = [(n, _teif_validate(zf.read(n))[:2]) for n in zf.namelist() if _teif_validate(zf.read(n))]
+        check(f"EF12 all {len(all_ids)} invoices and {len(all_av)} credit notes of the run export to valid TEIF files (schema + totals)",
+              r.status_code == 200 and len(all_ids) > 3 and len(all_av) >= 2 and not bad, bad[:3] or r.text[:300])
+        # Credit notes (avoirs): TEIF "Facture d'avoir" (I-12) referring to their invoice (I-89)
+        import xml.etree.ElementTree as _ET
+        num_fg = db_one("select numero from factures where id=%s", (fg,))
+        lst = js(get("/api/efacture?type=AVOIR"))
+        avr = {x["id"]: x for x in lst.get("documents", [])}
+        check("EF13 valid credit notes are listed as type AVOIR with their invoice; invoices are filtered out",
+              av in avr and av2 in avr and all(x["type"] == "AVOIR" for x in avr.values())
+              and avr[av]["facture_numero"] == num_fg and lst["counts"]["avoirs"] >= 2, lst.get("counts"))
+        check("EF14 a credit note whose invoice is not submitted yet carries a warning (not a blocker)",
+              avr[av]["avertissements"] and num_fg in avr[av]["avertissements"][0] and not avr[av]["problemes"], avr.get(av))
+        r = get(f"/api/efacture/avoirs/{av}/xml")
+        d_ = _ET.fromstring(r.content) if r.status_code == 200 else None
+        check("EF15 credit note file: valid, document type I-12, refers to its invoice (I-89) and its date",
+              d_ is not None and _teif_validate(r.content) == []
+              and d_.find("InvoiceBody/Bgm/DocumentType").get("code") == "I-12"
+              and d_.findtext("InvoiceBody/Bgm/DocumentReferences/DocumentReference/Reference[@refID='I-89']") == num_fg
+              and d_.find("InvoiceBody/Bgm/DocumentReferences/DocumentReference/ReferenceDate/DateText") is not None
+              and not d_.findall("InvoiceBody/InvoiceTax/InvoiceTaxDetails/Tax/TaxTypeName[@code='I-1601']"),
+              r.text[:300])
+        put("/api/efacture/statut", {"ids": [fg], "soumise": True})
+        avr = {x["id"]: x for x in js(get("/api/efacture?type=AVOIR")).get("documents", [])}
+        check("EF16 once the invoice is submitted, the credit note warning goes away", avr.get(av, {}).get("avertissements") == [], avr.get(av))
+        same_id_before = db_one("select efacture_soumise from factures where id=%s", (av,))
+        r = put("/api/efacture/statut", {"avoir_ids": [av], "soumise": True, "reference": "TTN-AV-1"})
+        sub = {(x["type"], x["id"]): x for x in js(get("/api/efacture?statut=soumises")).get("documents", [])}
+        check("EF17 a credit note is marked submitted on its own (the invoice with the same id is untouched)",
+              r.status_code == 200 and sub.get(("AVOIR", av), {}).get("efacture_reference") == "TTN-AV-1"
+              and db_one("select efacture_soumise from factures where id=%s", (av,)) == same_id_before, list(sub.keys()))
+        r = post("/api/efacture/export", {"ids": [fa1], "avoir_ids": [av2]})
+        names = _zip.ZipFile(_io.BytesIO(r.content)).namelist() if r.status_code == 200 else []
+        check("EF18 one ZIP can mix invoices and credit notes", len(names) == 2, r.text[:200])
+        r = put("/api/efacture/statut", {"avoir_ids": [999999], "soumise": True})
+        check("EF19 only valid credit notes can be marked (400)", r.status_code == 400, r.status_code)
+
         section("G. Consistency across the whole run")
         neg = db_one("select count(*) from materiaux where stock_actuel < 0")
         check("G1 no article with negative stock", neg == 0, neg)
