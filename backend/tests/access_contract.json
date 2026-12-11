@@ -829,6 +829,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/efacture/avoirs/{avoir_id}/xml": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/efacture/{facture_id}/xml": [
   "ADMIN",
   "FINANCE",

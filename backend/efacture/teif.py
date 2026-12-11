@@ -11,7 +11,8 @@ numbers), then that its amounts add up (lines = total HT, total HT + taxes = TTC
 that leaves SOFEM is at least structurally and arithmetically accepted.
 
 Codes used (TTN referentials):
-  I-01 matricule fiscal tunisien · I-02 CIN · I-11 Facture
+  I-01 matricule fiscal tunisien · I-02 CIN · I-11 Facture · I-12 Facture d'avoir
+  I-89 numéro de la facture référencée (the invoice a credit note corrects)
   I-31 date d'émission · I-32 date limite de paiement
   I-62 fournisseur · I-64 client · I-815 registre de commerce
   I-1601 droit de timbre · I-1602 TVA · I-162 FODEC · I-151 réduction (remise)
@@ -93,13 +94,24 @@ def _partner(function_code: str, ident: str, name: str, adresse: str, ville: str
             f'</Nad>{rff}</PartnerDetails>')
 
 
+def _doc_type(avoir_de: Optional[dict]) -> str:
+    if not avoir_de:
+        return '<DocumentType code="I-11">Facture</DocumentType>'
+    return ('<DocumentType code="I-12">Facture d\'avoir</DocumentType>'
+            '<DocumentReferences><DocumentReference>'
+            f'<Reference refID="I-89">{_txt(avoir_de["numero"], 200)}</Reference>'
+            f'<ReferenceDate><DateText format="ddMMyy" functionCode="I-31">{_ddmmyy(avoir_de["date"])}</DateText></ReferenceDate>'
+            '</DocumentReference></DocumentReferences>')
+
+
 def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
                total_en_lettres: Optional[str] = None) -> bytes:
     """facture: numero, date_facture, date_echeance, montant_ht, montant_fodec, montant_tva,
                 timbre, montant_ttc
        lignes:  designation, code, unite, quantite, prix_unitaire_ht, remise_pct, montant_ht,
                 taux_tva, montant_fodec (soumis_fodec)
-       seller / buyer: identifier (normalized), nom, adresse, ville, [rc]"""
+       seller / buyer: identifier (normalized), nom, adresse, ville, [rc]
+       facture["avoir_de"]: for a credit note (I-12), {"numero", "date"} of the invoice it corrects."""
     lignes = list(lignes)
     dates = f'<DateText format="ddMMyy" functionCode="I-31">{_ddmmyy(facture["date_facture"])}</DateText>'
     if facture.get("date_echeance"):
@@ -184,7 +196,7 @@ def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
         '</InvoiceHeader>'
         '<InvoiceBody>'
         f'<Bgm><DocumentIdentifier>{_txt(facture["numero"], 70)}</DocumentIdentifier>'
-        '<DocumentType code="I-11">Facture</DocumentType></Bgm>'
+        f'{_doc_type(facture.get("avoir_de"))}</Bgm>'
         f'<Dtm>{dates}</Dtm>'
         '<PartnerSection>'
         + _partner("I-62", seller["identifier"], seller.get("nom"), seller.get("adresse"), seller.get("ville"), seller.get("rc"))

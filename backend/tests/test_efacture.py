@@ -72,3 +72,17 @@ def test_inconsistent_amounts_are_refused():
     assert any("TTC" in e for e in validate(bad))
     bad = build_teif(dict(FAC, montant_ht=460, montant_ttc=551.855), LIGNES, SELLER, BUYER)
     assert any("lignes" in e for e in validate(bad))
+
+
+def test_credit_note_is_an_i12_document_referring_to_its_invoice():
+    av = dict(FAC, numero="AV-2026-003", date_facture="2026-12-15", date_echeance=None, timbre=0, montant_ttc=540.855,
+              avoir_de={"numero": "FAC-2026-014", "date": "2026-12-10"})
+    xml = build_teif(av, LIGNES, SELLER, BUYER)
+    assert validate(xml) == []
+    doc = etree.fromstring(xml)
+    assert doc.find("InvoiceBody/Bgm/DocumentType").get("code") == "I-12"
+    ref = doc.find("InvoiceBody/Bgm/DocumentReferences/DocumentReference")
+    assert ref.find("Reference").get("refID") == "I-89" and ref.findtext("Reference") == "FAC-2026-014"
+    assert ref.findtext("ReferenceDate/DateText") == "101226"
+    assert [d.get("functionCode") for d in doc.iterfind("InvoiceBody/Dtm/DateText")] == ["I-31"]
+    assert "I-1601" not in {t.get("code") for t in doc.iterfind("InvoiceBody/InvoiceTax/InvoiceTaxDetails/Tax/TaxTypeName")}
