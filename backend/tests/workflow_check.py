@@ -56,6 +56,8 @@ os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 
 import psycopg2  # noqa: E402
 
+import tn_time  # noqa: E402,F401  the app's business time zone (Tunis): "today" must be the app's today
+
 PASS, FAIL = [], []
 TODAY = date.today()
 
