@@ -148,6 +148,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
                 "connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; "
+                # Installable app: its service worker (/app/sw.js) and manifest; also the PDF viewer's worker.
+                "worker-src 'self'; manifest-src 'self'; "
                 "base-uri 'self'; form-action 'self'")
             return response
         # Legacy screens (/admin) still use inline handlers: report-only there.

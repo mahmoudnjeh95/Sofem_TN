@@ -47,5 +47,11 @@ def register_spa(app: FastAPI, dist: Path, prefix: str = "/app") -> None:
         except (ValueError, OSError):
             return _index()
         if path and candidate.is_file():
+            if path == "sw.js":
+                # The service worker must never be cached, or a deploy would not reach installed apps.
+                return FileResponse(str(candidate), media_type="text/javascript",
+                                    headers={**_NO_CACHE, "Service-Worker-Allowed": prefix + "/"})
+            if candidate.suffix == ".webmanifest":
+                return FileResponse(str(candidate), media_type="application/manifest+json", headers=_NO_CACHE)
             return FileResponse(str(candidate))
         return _index()

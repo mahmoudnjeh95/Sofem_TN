@@ -2,6 +2,7 @@ import * as Popover from '@radix-ui/react-popover'
 import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { LogoutConfirm } from '../components/ConfirmLogout'
+import { InstallApp } from '../components/InstallApp'
 import { useT, setLang } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
@@ -79,6 +80,7 @@ function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: s
             <span className="flex-1">{t('user.theme')}</span>
             <span className="text-sm text-muted">{resolved === 'dark' ? t('common.theme.dark') : t('common.theme.light')}</span>
           </button>
+          <InstallApp className={item} />
           {onChangePassword && (
             <Popover.Close asChild>
               <button type="button" className={item} onClick={onChangePassword}><KeyRound size={16} aria-hidden />{t('password.change')}</button>
