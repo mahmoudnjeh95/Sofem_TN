@@ -1,11 +1,34 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vite'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
+
+/** Writes the list of built files (and a version derived from them) into sw.js, so the service
+ *  worker saves the whole app at install and drops the previous version's cache after a deploy. */
+function precacheList(): Plugin {
+  return {
+    name: 'sofem-precache-list',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      const dir = options.dir!
+      const files = Object.keys(bundle).filter((f) => f.startsWith('assets/')).sort()
+      const urls = [...files, 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'sofem-logo.png'].map((f) => `/app/${f}`)
+      const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12)
+      const sw = join(dir, 'sw.js')
+      const src = readFileSync(sw, 'utf8')
+      const out = src.replace("const VERSION = 'dev'", `const VERSION = '${version}'`).replace('const PRECACHE = []', `const PRECACHE = ${JSON.stringify(urls)}`)
+      if (out === src) throw new Error('sw.js: VERSION / PRECACHE placeholders not found')
+      writeFileSync(sw, out)
+    },
+  }
+}
 
 export default defineConfig({
   base: '/app/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), precacheList()],
   build: {
     outDir: '../frontend/app',
     emptyOutDir: true,

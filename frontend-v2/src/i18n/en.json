@@ -3783,5 +3783,11 @@
   "cert.password": "File password",
   "cert.import": "Import",
   "cert.importing": "Importing…",
-  "cert.adminOnly": "Only an administrator can import the certificate."
+  "cert.adminOnly": "Only an administrator can import the certificate.",
+  "install.button": "Install the app",
+  "install.iosTitle": "Install SOFEM on iPhone / iPad",
+  "install.iosStep1": "In Safari, tap the Share button",
+  "install.iosStep2": "Choose “Add to Home Screen”",
+  "install.iosStep3": "Tap “Add”: the SOFEM icon appears on your home screen.",
+  "install.iosNote": "On iPhone, install from Safari."
 }
