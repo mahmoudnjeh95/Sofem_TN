@@ -162,7 +162,7 @@ export function VatPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <section aria-label={t('vat.vatSection')} className="rounded-xl border border-line bg-surface p-5">
               <h2 className="mb-2 text-lg font-semibold">{t('vat.vatSection')}</h2>
-              <table className="mb-4 w-full text-left text-sm">
+              <table className="stack-phone mb-4 w-full text-left text-sm">
                 <thead><tr className="text-muted"><th className={th}>{t('vat.category')}</th><th className={`${th} text-right`}>{t('vat.base')}</th><th className={`${th} text-right`}>{t('vat.vat')}</th></tr></thead>
                 <tbody>
                   {(d.ventes_par_taux ?? []).map((r) => (

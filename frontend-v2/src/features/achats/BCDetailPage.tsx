@@ -50,7 +50,7 @@ export function BCDetailPage() {
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <section aria-label={t('po.lines')} className="rounded-xl border border-line bg-surface p-5">
-        <table className="w-full text-left">
+        <table className="stack-phone w-full text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('po.description')}</th><th className={`${th} text-right`}>{t('po.qty')}</th><th className={th}>{t('po.unit')}</th></tr></thead>
           <tbody>{(b.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-right">{l.quantite}</td><td className="py-2 text-muted">{l.unite}</td></tr>)}</tbody>
         </table>

@@ -58,7 +58,7 @@ export function WarehousesPage() {
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : <DataTable id="warehouses" rows={data ?? []} columns={columns} getRowId={(w) => w.id} loading={isLoading} onRowClick={setSel} exportName="entrepots" />}
       <section className={sect}>
         <h2 className="mb-3 font-semibold">{t('wh.traceTitle')}</h2>
-        <div className="flex gap-3"><input value={lot} onChange={(e) => setLot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') runTrace() }} placeholder={t('wh.tracePlaceholder')} aria-label={t('wh.tracePlaceholder')} className={`${inputCls} max-w-xs`} /><button type="button" onClick={runTrace} className={btn}>{t('wh.trace')}</button></div>
+        <div className="flex gap-3"><input value={lot} onChange={(e) => setLot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') runTrace() }} placeholder={t('wh.tracePlaceholder')} aria-label={t('wh.tracePlaceholder')} className={`${inputCls} min-w-0 flex-1 sm:max-w-xs`} /><button type="button" onClick={runTrace} className={`${btn} shrink-0`}>{t('wh.trace')}</button></div>
         {traceErr && <p role="alert" className="mt-3 text-danger">{traceErr}</p>}
         {trace && (trace.quants.length === 0 ? <p className="mt-3 text-muted">{t('wh.traceNone')}</p> : (
           <div className="mt-3 space-y-3">
@@ -129,7 +129,7 @@ function WarehouseDetail({ wh, all, quants, onChanged }: { wh: WH; all: WH[]; qu
         <h3 className="mb-2 font-semibold">{t('wh.stockHere')}</h3>
         {tOk && <p role="status" className="mb-3 rounded-md bg-success-bg px-3 py-2 text-success">{tOk}</p>}
         {quants.length === 0 ? <p className="text-muted">{t('wh.noStock')}</p> : (
-          <table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('atp.item')}</th><th className="py-1 font-medium">{t('wh.lot')}</th><th className="py-1 font-medium">{t('wh.bin')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th /></tr></thead>
+          <table className="stack-phone w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('atp.item')}</th><th className="py-1 font-medium">{t('wh.lot')}</th><th className="py-1 font-medium">{t('wh.bin')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th /></tr></thead>
             <tbody>{quants.map((q) => <tr key={q.id} className="border-t border-line"><td className="py-1.5">{q.materiau_nom}</td><td className="py-1.5">{q.lot_number ?? ''}</td><td className="py-1.5">{q.bin_code ?? ''}</td><td className="num py-1.5 text-right">{q.quantity} {q.unite}</td><td className="py-1.5 text-right"><button type="button" onClick={() => { setTq(q); setTf({ qty: '', wh: null, bin: null, lot: '' }); setTErr(''); setTOk('') }} className="rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wh.transfer')}</button></td></tr>)}</tbody></table>
         )}
       </section>

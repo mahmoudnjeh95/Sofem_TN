@@ -14,9 +14,10 @@ function splitUnit(text: string): [string, string] {
 export function Amount({ text, className = '' }: { text: string; className?: string }) {
   const [n, unit] = splitUnit(text)
   return (
-    <span className={`num ${className}`}>
-      {n}
-      {unit && <span className="ml-1 text-[0.68em] font-medium text-muted">{unit}</span>}
+    // The figure never breaks, but on a narrow tile the unit may drop below it instead of being cut off.
+    <span className={`num ${className}`} style={{ whiteSpace: 'normal' }}>
+      <span className="whitespace-nowrap">{n}</span>
+      {unit && <>{' '}<span className="whitespace-nowrap text-[0.68em] font-medium text-muted">{unit}</span></>}
     </span>
   )
 }

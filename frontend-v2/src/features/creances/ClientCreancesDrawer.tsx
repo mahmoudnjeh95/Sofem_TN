@@ -57,7 +57,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
               <section>
                 <h3 className="mb-2 font-semibold">{t('receivables.openInvoices')}</h3>
                 {data.factures.length === 0 ? <p className="text-muted">{t('receivables.noOpen')}</p> : (
-                  <table className="w-full text-left text-sm">
+                  <table className="stack-phone w-full text-left text-sm">
                     <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('receivables.invoice')}</th><th className="pb-1 font-medium">{t('receivables.dueDate')}</th><th className="pb-1 text-right font-medium">{t('receivables.balance')}</th><th /></tr></thead>
                     <tbody>
                       {data.factures.map((f) => (

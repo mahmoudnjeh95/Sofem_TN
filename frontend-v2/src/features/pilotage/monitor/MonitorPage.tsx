@@ -164,7 +164,7 @@ export function MonitorPage() {
             {err && <div role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</div>}
             {!shown.length ? <p className="text-sm text-muted">{t('mon.empty')}</p> : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="stack-phone w-full text-left text-sm">
                   <thead className="text-xs uppercase text-muted">
                     <tr><th className="py-2 pr-3">{t('mon.col.of')}</th><th className="pr-3">{t('mon.col.product')}</th><th className="pr-3">{t('mon.col.progress')}</th><th className="pr-3">{t('mon.col.current')}</th><th>{t('mon.col.due')}</th></tr>
                   </thead>

@@ -116,13 +116,13 @@ export function MySpacePage() {
                   const k = nKey(n)
                   const isRead = read.includes(k)
                   return (
-                    <li key={k} className={`flex items-start gap-3 py-2 ${isRead ? 'opacity-60' : ''}`}>
+                    <li key={k} className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-2 ${isRead ? 'opacity-60' : ''}`}>
                       <StatusBadge kind="me" value={n.level.toUpperCase()} />
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-48">
                         <Link to={notifLink(n)} onClick={() => markRead([k])} className={linkCls}>{n.title}</Link>
                         {n.detail && <p className="text-sm text-muted">{n.detail}</p>}
                       </div>
-                      {!isRead && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
+                      {!isRead && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ml-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
                     </li>
                   )
                 })}

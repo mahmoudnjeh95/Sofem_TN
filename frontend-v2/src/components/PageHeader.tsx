@@ -32,7 +32,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
   return (
     <div className="mb-5">
       {back && (
-        <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-accent">
+        <Link to={back.to} className="mb-1 inline-flex min-h-10 items-center gap-1 text-sm text-muted hover:text-accent sm:mb-2 sm:min-h-0">
           <ArrowLeft size={14} aria-hidden />{t('common.backTo', { page: back.label })}
         </Link>
       )}

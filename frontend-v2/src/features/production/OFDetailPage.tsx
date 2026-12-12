@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, FileText, Pencil, Trash2 } from 'lucide-react'
+import { FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { Drawer } from '../../components/Drawer'
@@ -90,7 +90,6 @@ export function OFDetailPage() {
   const row = (k: string, v: React.ReactNode) => <div><dt className="text-sm text-muted">{k}</dt><dd className="font-medium">{v || '—'}</dd></div>
   return (
     <div className="space-y-6">
-      <button type="button" onClick={() => nav('/production/work-orders')} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
         actions={<div className="flex flex-wrap items-center gap-3">
           <StatusBadge kind="of" value={of.statut} />
@@ -104,7 +103,7 @@ export function OFDetailPage() {
         <div role="alert" className="rounded-xl border border-warning bg-warning-bg p-4 text-warning">
           <p className="font-semibold">{t('wo.shortTitle')}</p>
           <p className="mb-2">{t('wo.shortBody', { n: short.das })}</p>
-          <table className="w-full text-fg"><thead><tr className="text-left text-sm"><th className="font-medium">{t('wo.shortMaterial')}</th><th className="text-right font-medium">{t('wo.shortStock')}</th><th className="text-right font-medium">{t('wo.shortNeeded')}</th><th className="text-right font-medium">{t('wo.shortMissing')}</th></tr></thead>
+          <table className="stack-phone w-full text-fg"><thead><tr className="text-left text-sm"><th className="font-medium">{t('wo.shortMaterial')}</th><th className="text-right font-medium">{t('wo.shortStock')}</th><th className="text-right font-medium">{t('wo.shortNeeded')}</th><th className="text-right font-medium">{t('wo.shortMissing')}</th></tr></thead>
             <tbody>{short.items.map((s, i) => <tr key={i} className="border-t border-line"><td>{s.materiau}</td><td className="num text-right">{s.stock} {s.unite}</td><td className="num text-right">{s.requis}</td><td className="num text-right font-semibold">{s.manque}</td></tr>)}</tbody></table>
         </div>
       )}
@@ -234,7 +233,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
       {err && <p role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       {of.statut === 'APPROVED' && of.operations.some((o) => o.statut === 'PENDING') && <p role="note" className="mb-3 text-sm text-muted">{t('wo.op.startHint')}</p>}
       {of.operations.length === 0 ? <p className="text-muted">{t('wo.op.none')}</p> : (
-        <div className="overflow-x-auto"><table className="w-full">
+        <div className="overflow-x-auto"><table className="stack-phone w-full">
           <thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('wo.op.order')}</th><th className="py-1 font-medium">{t('wo.op.name')}</th><th className="py-1 font-medium">{t('wo.op.machine')}</th><th className="py-1 font-medium">{t('wo.op.operators')}</th><th className="py-1 font-medium">{t('wo.op.status')}</th><th className="py-1 text-right font-medium">{t('wo.op.duration')}</th><th /></tr></thead>
           <tbody>{of.operations.map((o) => (
             <Fragment key={o.id}>

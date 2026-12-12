@@ -85,16 +85,16 @@ export function ActivityPage() {
     <div>
       <PageHeader title={t('act.title')} subtitle={t('act.subtitle')} />
       <div className="mb-3 flex flex-wrap items-end gap-3">
-        <div className="w-52"><SmartSelect ariaLabel={t('act.fPeriod')} options={periodOptions} value={period} onChange={(v) => setPeriod((v === null ? '24' : String(v)) as Period)} /></div>
+        <div className="w-full sm:w-52"><SmartSelect ariaLabel={t('act.fPeriod')} options={periodOptions} value={period} onChange={(v) => setPeriod((v === null ? '24' : String(v)) as Period)} /></div>
         {custom && (
           <>
             <Field label={t('act.fFrom')} htmlFor="act-from" className="w-44"><DateInput id="act-from" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} className={inputCls} /></Field>
             <Field label={t('act.fTo')} htmlFor="act-to" className="w-44"><DateInput id="act-to" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} className={inputCls} /></Field>
           </>
         )}
-        <div className="w-56"><SmartSelect ariaLabel={t('act.fUser')} options={userOptions} value={userId} clearable onChange={(v) => setUserId(v === null ? null : Number(v))} /></div>
-        <div className="w-52"><SmartSelect ariaLabel={t('act.fAction')} options={actionOptions} value={action} clearable onChange={(v) => setAction(v === null ? null : String(v))} /></div>
-        <div className="w-56"><SmartSelect ariaLabel={t('act.fEntity')} options={entityOptions} value={entity} clearable onChange={(v) => setEntity(v === null ? null : String(v))} /></div>
+        <div className="w-full sm:w-56"><SmartSelect ariaLabel={t('act.fUser')} placeholder={t('act.fUser')} options={userOptions} value={userId} clearable onChange={(v) => setUserId(v === null ? null : Number(v))} /></div>
+        <div className="w-full sm:w-52"><SmartSelect ariaLabel={t('act.fAction')} placeholder={t('act.fAction')} options={actionOptions} value={action} clearable onChange={(v) => setAction(v === null ? null : String(v))} /></div>
+        <div className="w-full sm:w-56"><SmartSelect ariaLabel={t('act.fEntity')} placeholder={t('act.fEntity')} options={entityOptions} value={entity} clearable onChange={(v) => setEntity(v === null ? null : String(v))} /></div>
         {hasFilters && <button type="button" onClick={() => { setUserId(null); setAction(null); setEntity(null) }} className="rounded-md border border-line px-3 py-2 text-fg hover:border-accent">{t('act.clearFilters')}</button>}
       </div>
       {rangeBad && <p role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{t('act.rangeInvalid')}</p>}
@@ -153,7 +153,7 @@ function Detail({ row }: { row: ActivityRow }) {
           )
         ) : diff.length === 0 ? <p className="text-muted">{t('act.changesNone')}</p> : (
           <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full text-left text-sm">
+            <table className="stack-phone w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-muted">
                   <th scope="col" className="px-3 py-2 font-medium">{t('act.field')}</th>

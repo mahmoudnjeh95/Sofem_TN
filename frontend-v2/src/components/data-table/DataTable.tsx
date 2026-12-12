@@ -97,7 +97,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [f.id]: v }))} clearable />
           </div>
         ))}
-        <div className="relative ml-auto flex items-center gap-2">
+        <div className="relative ml-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
           <button type="button" onClick={exportCsv} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} /></button>
           <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
@@ -232,7 +232,7 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
                 {others.map((c) => (
                   <div key={c.id} className="min-w-0">
                     <dt className="text-xs text-muted">{c.header}</dt>
-                    <dd className={`truncate ${c.numeric || isMono(c) ? 'num' : ''}`}>{orDash(renderCell(c, r))}</dd>
+                    <dd className={`break-words [overflow-wrap:anywhere] [&_.truncate]:whitespace-normal ${c.numeric || isMono(c) ? 'num' : ''}`}>{orDash(renderCell(c, r))}</dd>
                   </div>
                 ))}
               </dl>

@@ -73,7 +73,7 @@ function CertSummary({ rows }: { rows: Retenue[] }) {
           <SmartSelect id="ret-year" options={(years.length ? years : [year]).map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => setPick(v === null ? null : Number(v))} /></div>
       </div>
       {sum.mois.length === 0 ? <p className="text-sm text-muted">{t('vadj.ret.sumEmpty', { year })}</p> : (
-        <table className="w-full text-left text-sm">
+        <table className="stack-phone w-full text-left text-sm">
           <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('vadj.ret.month')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.nbCert')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.amount')}</th></tr></thead>
           <tbody>
             {sum.mois.map((m) => <tr key={m.mois} className="border-t border-line"><td className="py-1.5 capitalize">{monthName(m.mois)}</td><td className="num py-1.5 text-right">{m.nb}</td><td className="num py-1.5 text-right">{fmt(m.montant)}</td></tr>)}

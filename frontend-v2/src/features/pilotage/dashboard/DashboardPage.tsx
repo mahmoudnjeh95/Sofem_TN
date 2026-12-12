@@ -206,12 +206,12 @@ export function DashboardPage() {
       </div>
       {canFinance && production}
 
-      <div className="stagger grid items-start gap-6 lg:grid-cols-2">
+      <div className="stagger grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Card title={t('home.attention.of')} to="/production/work-orders" q={ofs}>
           {attention.length === 0 ? <p className="p-5 text-muted">{t('home.attention.none')}</p> : (
             <ul className="divide-y divide-line">
               {attention.map(({ o, late, urgent }) => (
-                <li key={o.id} className="flex items-center gap-3 px-5 py-2.5">
+                <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
                   <Link to={`/production/work-orders/${o.id}`} className="min-w-0 flex-1 hover:text-accent">
                     <span className="num font-medium">{o.numero}</span> <span className="text-muted">{o.produit_nom ?? ''}{o.client_nom ? ` · ${o.client_nom}` : ''}</span>
                     {o.date_echeance && <span className="block text-sm text-muted">{t('home.attention.due', { date: fmtDate(o.date_echeance) })}</span>}
