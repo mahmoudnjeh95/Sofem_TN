@@ -63,7 +63,7 @@ export function AnalyticsPage() {
           return (
             <button key={x.id} id={`ana-tab-${x.id}`} role="tab" type="button" aria-selected={on} aria-controls="ana-panel" tabIndex={on ? 0 : -1}
               onClick={() => select(x.id)} onKeyDown={(e) => onKey(e, i)}
-              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 font-medium ${on ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>
+              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 font-medium ${on ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>
               {t(`ana.tab.${x.id}`)}
             </button>
           )

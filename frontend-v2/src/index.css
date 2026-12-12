@@ -63,6 +63,36 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--c-accent); }
   }
 }
 
+/* Phones: iPhone Safari zooms the whole page into any field whose text is under 16 px, and stays zoomed.
+   Every typing field is 16 px there (outside the layers on purpose: it must win over text-sm and the like).
+   Checkboxes and radios grow to 20 px so a thumb hits them. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="color"], [type="file"]), select, textarea {
+    font-size: 16px;
+  }
+  input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+  /* Text links (document numbers, "Tout voir"…): a taller touch area without moving anything
+     (the padding is given back by the negative margin). Links drawn as buttons keep their own box. */
+  :is(main, [role="dialog"]) a:not([class*="bg-"], [class*="border"], [class*="rounded"]) { padding-block: .5rem; margin-block: -.5rem; }
+
+  /* Tables marked stack-phone (lib/stackTables.ts): one card per row instead of squeezed or hidden columns. */
+  table.stack-phone, table.stack-phone > :is(tbody, tfoot), table.stack-phone > :is(tbody, tfoot) > tr { display: block; width: 100%; min-width: 0 !important; }
+  table.stack-phone > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  table.stack-phone > :is(tbody, tfoot) > tr { padding: .5rem 0; border-top: 1px solid var(--c-border); }
+  table.stack-phone > :is(tbody, tfoot) > tr:first-child { border-top: 0; }
+  table.stack-phone > :is(tbody, tfoot) > tr > :is(td, th) { display: block; padding: .125rem 0; text-align: right; overflow-wrap: anywhere; }
+  table.stack-phone > :is(tbody, tfoot) > tr > :first-child { text-align: left; font-weight: 600; }
+  /* Column name on the left; whatever the cell holds (one value or several lines) stacked on the right. */
+  table.stack-phone > :is(tbody, tfoot) > tr > :not(:first-child)[data-label] {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1rem; justify-items: end; align-items: baseline;
+  }
+  table.stack-phone > :is(tbody, tfoot) > tr > :not(:first-child)[data-label]::before {
+    content: attr(data-label); grid-column: 1; grid-row: 1 / span 20; justify-self: start; max-width: 12rem; text-align: left;
+    color: var(--c-muted); font-weight: 400; font-family: var(--font-sans); font-size: .875rem;
+  }
+  table.stack-phone > :is(tbody, tfoot) > tr > :empty { display: none; }
+}
+
 /* ── Motion system ─────────────────────────────────────────────────────────────
    Short, purposeful animations. All of them stop under prefers-reduced-motion (above). */
 @keyframes gear-spin { to { transform: rotate(360deg) } }

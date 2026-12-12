@@ -194,7 +194,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
       {msg && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{msg}</p>}
       <section>
         <h3 className="mb-2 font-semibold">{t('venc.ech.schedule')}</h3>
-        <table className="w-full text-sm">
+        <table className="stack-phone w-full text-sm">
           <thead><tr className="text-left text-muted"><th className="pb-1 font-medium">#</th><th className="pb-1 font-medium">{t('venc.dueDate')}</th><th className="pb-1 text-right font-medium">{t('venc.amount')}</th><th className="pb-1 pl-3 font-medium">{t('venc.ech.instrument')}</th><th className="pb-1 font-medium">{t('venc.enc.reference')}</th><th className="pb-1 font-medium">{t('venc.status')}</th><th /></tr></thead>
           <tbody>
             {p.lignes.map((l) => (

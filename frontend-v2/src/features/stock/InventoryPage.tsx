@@ -62,7 +62,7 @@ export function InventoryPage() {
             <section className={card}>
               <h2 className="mb-3 font-semibold">{t('inv.alertsTitle')}</h2>
               {data.alerts_list.length === 0 ? <p className="text-muted">{t('inv.alertsNone')}</p> : (
-                <table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.stock')}</th><th className="py-1 text-right font-medium">{t('inv.min')}</th><th className="py-1 text-right font-medium">{t('inv.level')}</th></tr></thead>
+                <table className="stack-phone w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.stock')}</th><th className="py-1 text-right font-medium">{t('inv.min')}</th><th className="py-1 text-right font-medium">{t('inv.level')}</th></tr></thead>
                   <tbody>{data.alerts_list.map((a) => <tr key={a.id} className="border-t border-line"><td className="py-1.5">{a.nom}</td><td className="num py-1.5 text-right">{num(a.stock_actuel)} {a.unite}</td><td className="num py-1.5 text-right">{num(a.stock_minimum)}</td><td className="num py-1.5 text-right font-semibold text-danger">{Math.round(a.pct_stock)} %</td></tr>)}</tbody></table>
               )}
             </section>
@@ -74,7 +74,7 @@ export function InventoryPage() {
           <section className={card}>
             <h2 className="mb-3 font-semibold">{t('inv.recent')}</h2>
             {data.movements.length === 0 ? <p className="text-muted">{t('inv.noMoves')}</p> : (
-              <div className="overflow-auto"><table className="w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.date')}</th><th className="py-1 font-medium">{t('inv.type')}</th><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th className="py-1 text-right font-medium">{t('inv.before')}</th><th className="py-1 text-right font-medium">{t('inv.after')}</th><th className="py-1 font-medium">{t('inv.reason')}</th></tr></thead>
+              <div className="overflow-auto"><table className="stack-phone w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('inv.date')}</th><th className="py-1 font-medium">{t('inv.type')}</th><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th className="py-1 text-right font-medium">{t('inv.before')}</th><th className="py-1 text-right font-medium">{t('inv.after')}</th><th className="py-1 font-medium">{t('inv.reason')}</th></tr></thead>
                 <tbody>{data.movements.map((m) => <tr key={m.id} className="border-t border-line"><td className="num py-1.5">{fmtDate(m.created_at)}</td><td className="py-1.5">{t(`inv.moveType.${m.type}`, { defaultValue: m.type })}</td><td className="py-1.5">{m.materiau_nom}</td><td className="num py-1.5 text-right">{num(m.quantite)} {m.unite}</td><td className="num py-1.5 text-right">{num(m.stock_avant)}</td><td className="num py-1.5 text-right">{num(m.stock_apres)}</td><td className="py-1.5">{m.of_numero ?? m.motif ?? ''}</td></tr>)}</tbody></table></div>
             )}
           </section>

@@ -137,10 +137,10 @@ export function CalendarPage({ now }: { now?: Date }) {
                   <li key={ev.key} className="border-t border-line first:border-t-0">
                     <button type="button" aria-label={`${t(`cal.one.${ev.type}`)} ${ev.number}`} onClick={() => setSelected(ev)}
                       className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-start hover:bg-surface-2">
-                      <span className="num w-24 shrink-0 text-muted">{ev.time ? (ev.endTime ? `${ev.time} → ${ev.endTime}` : ev.time) : t('cal.allDay')}</span>
+                      <span className="num shrink-0 text-muted sm:w-32">{ev.time ? (ev.endTime ? `${ev.time} → ${ev.endTime}` : ev.time) : t('cal.allDay')}</span>
                       <span className={`rounded border-s-2 px-1.5 text-xs font-semibold ${TONE[ev.type]}`}>{t(`cal.short.${ev.type}`)}</span>
                       <span className="num font-medium">{ev.number}</span>
-                      <span className="min-w-0 flex-1 truncate text-muted">{ev.title ?? t('cal.untitled')}</span>
+                      <span className="min-w-0 basis-full text-muted sm:basis-0 sm:flex-1 sm:truncate">{ev.title ?? t('cal.untitled')}</span>
                       {ev.status && <StatusBadge kind="cal" value={ev.status} />}
                     </button>
                   </li>

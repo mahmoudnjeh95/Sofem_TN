@@ -134,7 +134,7 @@ export function DevisDetailPage() {
       )}
 
       <section className="rounded-xl border border-line bg-surface p-5">
-        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+        <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className="pb-2 font-medium">{t('quotes.designation')}</th><th className="pb-2 text-right font-medium">{t('quotes.qty')}</th><th className="pb-2 text-right font-medium">{t('quotes.unitPrice')}</th><th className="pb-2 text-right font-medium">{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {(d.lignes ?? []).map((l, i) => (

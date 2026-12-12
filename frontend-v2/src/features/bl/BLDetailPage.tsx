@@ -119,7 +119,7 @@ export function BLDetailPage() {
         <p className="mb-3 text-sm text-muted">{[b.destinataire, b.adresse].filter(Boolean).join(' — ')}</p>
         {stock ? (
           <>
-            <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+            <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
               <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-right`}>{t('delivery.qty')}</th><th className={`${th} text-right`}>{t('delivery.unitPrice')}</th><th className={`${th} text-right`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (

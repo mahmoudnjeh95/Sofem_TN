@@ -4,9 +4,11 @@ import './index.css'
 import App from './App.tsx'
 import { installDecimalInputNormalizer } from './lib/decimal'
 import { initPwa } from './lib/pwa'
+import { installStackTables } from './lib/stackTables'
 
 installDecimalInputNormalizer()
 initPwa()
+installStackTables()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

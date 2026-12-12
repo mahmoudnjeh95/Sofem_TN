@@ -15,6 +15,7 @@ import { addDays, isoToday } from '../../lib/dates'
 import { useOrdres } from '../../lib/queries'
 import { barLayout, groupLanes, parseStamp } from './ganttLogic'
 import { DateInput } from '../../components/DateInput'
+import { usePhone } from '../../lib/useMediaQuery'
 
 type Slot = { id: number; type: string; titre?: string | null; priorite?: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; machine_id?: number | null; machine_nom?: string | null; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_debut: string; date_fin: string; statut: string; progression?: number | null; notes?: string | null }
 type Machine = { id: number; code: string; nom: string }
@@ -39,7 +40,10 @@ export function PlanningPage() {
   const { data: ofs = [], isLoading: ofsLoading } = useOrdres()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<Machine[]>('/api/machines') })
   const { data: ops = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Op[]>('/api/operateurs') })
-  const [view, setView] = useState<'timeline' | 'list'>('timeline')
+  // Phones open on the list: the timeline needs a wide screen (it still scrolls sideways when chosen).
+  const phone = usePhone()
+  const [chosenView, setView] = useState<'timeline' | 'list' | null>(null)
+  const view = chosenView ?? (phone ? 'list' : 'timeline')
   const [from, setFrom] = useState(isoToday())
   const [days, setDays] = useState(14)
   const [open, setOpen] = useState(false)

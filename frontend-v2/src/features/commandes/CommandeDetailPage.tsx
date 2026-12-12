@@ -112,7 +112,7 @@ export function CommandeDetailPage() {
       )}
 
       <Section label={t('orders.lines')}>
-        <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+        <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('quotes.designation')}</th><th className={`${th} text-right`}>{t('quotes.qty')}</th><th className={`${th} text-right`}>{t('quotes.unitPrice')}</th><th className={`${th} text-right`}>{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {c.lignes.map((l, i) => (
@@ -135,11 +135,11 @@ export function CommandeDetailPage() {
 
       {c.ordres_fabrication.length > 0 && (
         <Section label={t('orders.ofs')}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+          <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
             <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.of.number')}</th><th className={th}>{t('orders.status')}</th><th className={`${th} text-right`}>{t('orders.of.qty')}</th><th className={`${th} text-right`}>{t('orders.of.delivered')}</th><th className={th}>{t('orders.of.bl')}</th><th className={th}>{t('orders.of.invoice')}</th></tr></thead>
             <tbody>
               {c.ordres_fabrication.map((o) => (
-                <tr key={o.id} className="border-t border-line"><td className="num py-2 font-medium">{o.numero}</td><td className="py-2">{o.statut}</td><td className="num py-2 text-right">{o.quantite}</td><td className="num py-2 text-right">{o.quantite_livree ?? 0}</td><td className="num py-2">{o.bl_numero ?? '—'}</td><td className="num py-2">{o.facture_numero ?? '—'}</td></tr>
+                <tr key={o.id} className="border-t border-line"><td className="num py-2 font-medium">{o.numero}</td><td className="py-2"><StatusBadge kind="of" value={o.statut} /></td><td className="num py-2 text-right">{o.quantite}</td><td className="num py-2 text-right">{o.quantite_livree ?? 0}</td><td className="num py-2">{o.bl_numero ?? '—'}</td><td className="num py-2">{o.facture_numero ?? '—'}</td></tr>
               ))}
             </tbody>
           </table></div>
@@ -158,7 +158,7 @@ export function CommandeDetailPage() {
 
       {c.restes.length > 0 && (
         <Section label={t('orders.remaining')}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
+          <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
             <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.remaining.line')}</th><th className={`${th} text-right`}>{t('orders.remaining.ordered')}</th><th className={`${th} text-right`}>{t('orders.remaining.delivered')}</th><th className={`${th} text-right`}>{t('orders.remaining.planned')}</th><th className={`${th} text-right`}>{t('orders.remaining.left')}</th></tr></thead>
             <tbody>
               {c.restes.map((r) => (

@@ -38,7 +38,7 @@ export function FADetailPage() {
       </div>
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <section aria-label={t('pinv.lines')} className="rounded-xl border border-line bg-surface p-5">
-        <table className="w-full text-left">
+        <table className="stack-phone w-full text-left">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('pinv.description')}</th><th className={`${th} text-right`}>{t('pinv.qty')}</th><th className={`${th} text-right`}>{t('pinv.unitPrice')}</th><th className={`${th} text-right`}>{t('pinv.vatRate')}</th><th className={`${th} text-right`}>{t('pinv.lineTotal')}</th></tr></thead>
           <tbody>{(f.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_snapshot)}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant)}</td></tr>)}</tbody>
         </table>
