@@ -9,6 +9,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
 import { FIELD_BY_KEY, HIDDEN_KEYS, SECTIONS, type Kind } from './settingsSchema'
 import { SigningCertificateCard } from './SigningCertificateCard'
+import { TtnConnectionCard } from './TtnConnectionCard'
 
 // Row of GET /api/settings: rows grouped by `groupe`; `valeur_parsed` is the typed value.
 type Raw = { cle: string; valeur?: string | null; valeur_parsed?: unknown; type?: string; label?: string | null; description?: string | null }
@@ -183,7 +184,7 @@ export function SettingsPage() {
           ))}
         </form>
       )}
-      <div className="mt-6"><SigningCertificateCard admin={admin} /></div>
+      <div className="mt-6 space-y-6"><SigningCertificateCard admin={admin} /><TtnConnectionCard admin={admin} /></div>
     </div>
   )
 }

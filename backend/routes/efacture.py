@@ -14,6 +14,16 @@ always visible.
   GET  /api/efacture/certificat            the signing certificate (holder, validity), never the key
   POST /api/efacture/certificat            ADMIN: import a .p12/.pfx (fichier, mot_de_passe, role)
   DELETE /api/efacture/certificat          ADMIN: remove it (files are then exported unsigned)
+  GET  /api/efacture/ttn                   the TTN web-service connection (never the password)
+  PUT  /api/efacture/ttn                   ADMIN: {environnement, url, login, mot_de_passe?, matricule?}
+  DELETE /api/efacture/ttn                 ADMIN: remove it
+  POST /api/efacture/ttn/tester            ADMIN: check the address and the credentials
+  POST /api/efacture/ttn/envoyer           {ids, avoir_ids}: sign and send to TTN, then ask TTN's answer
+  POST /api/efacture/ttn/actualiser        {ids, avoir_ids}: ask TTN again for documents being processed
+
+Sending to TTN needs both the certificate (TTN only takes signed files) and the connection. A
+document TTN validated gets TTN's reference and is marked submitted; a rejected one shows TTN's
+reasons and can be fixed and sent again.
 
 When a certificate is imported, every file is signed (XAdES-B, TTN's signature specification)
 before it is handed out; without one, files are unsigned and are signed outside the app.
@@ -34,7 +44,8 @@ from pydantic import BaseModel
 
 from auth import get_current_user, require_admin, require_roles_decorator
 from database import exe, get_db, log_activity, q, serialize
-from efacture import certificat
+from efacture import certificat, ttn_store
+from efacture.ttn import TtnError, check_connection, consult_efact, save_efact
 from efacture.signing import CertificateError, sign_teif, verify
 from efacture.teif import build_teif, identifier_type, normalize_identifier, validate, validate_signed
 from routes.settings import get_all_settings
@@ -43,6 +54,7 @@ router = APIRouter(prefix="/api/efacture", tags=["efacture"])
 FINANCE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
 
 _USER_NOM = "NULLIF(TRIM(COALESCE(u.prenom,'') || ' ' || COALESCE(u.nom,'')), '')"
+TTN_STALE_MIN = 10   # an ENVOI older than this was interrupted (crash, restart): it may be sent again
 _FACTURES_SQL = f"""
     SELECT 'FACTURE' AS type, f.id, f.numero, f.date_facture AS date_doc, f.date_echeance, f.client_id,
            COALESCE(c.nom, f.client_nom) AS client_nom, c.matricule_fiscal AS client_mf,
@@ -51,6 +63,9 @@ _FACTURES_SQL = f"""
            NULL::int AS facture_id, NULL::varchar AS facture_numero, NULL::date AS facture_date,
            NULL::boolean AS facture_soumise,
            f.efacture_soumise, f.efacture_soumise_at, f.efacture_reference, f.efacture_genere_at,
+           f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_envoye_at, f.efacture_ttn_id, f.efacture_ttn_maj_at,
+           (f.efacture_ttn_statut = 'ENVOI' AND (f.efacture_ttn_maj_at IS NULL
+            OR f.efacture_ttn_maj_at < CURRENT_TIMESTAMP - make_interval(mins => {TTN_STALE_MIN}))) AS efacture_ttn_interrompu,
            {_USER_NOM} AS efacture_soumise_par_nom
     FROM factures f
     LEFT JOIN clients c ON c.id = f.client_id
@@ -66,6 +81,9 @@ _AVOIRS_SQL = f"""
            f.id AS facture_id, f.numero AS facture_numero, f.date_facture AS facture_date,
            f.efacture_soumise AS facture_soumise,
            a.efacture_soumise, a.efacture_soumise_at, a.efacture_reference, a.efacture_genere_at,
+           a.efacture_ttn_statut, a.efacture_ttn_message, a.efacture_ttn_envoye_at, a.efacture_ttn_id, a.efacture_ttn_maj_at,
+           (a.efacture_ttn_statut = 'ENVOI' AND (a.efacture_ttn_maj_at IS NULL
+            OR a.efacture_ttn_maj_at < CURRENT_TIMESTAMP - make_interval(mins => {TTN_STALE_MIN}))) AS efacture_ttn_interrompu,
            {_USER_NOM} AS efacture_soumise_par_nom
     FROM avoirs a
     JOIN factures f ON f.id = a.facture_id
@@ -256,8 +274,10 @@ def list_efactures(statut: str = "a_soumettre", type: str = "toutes", du: Option
             continue
         if statut == "toutes" or (statut == "soumises") == bool(r.get("efacture_soumise")):
             out.append(r)
+    ttn = ttn_store.status(db)
     return {"documents": out, "counts": counts, "societe_probleme": seller_problem,
-            "signature": serialize(_signature_summary(db))}
+            "signature": serialize(_signature_summary(db)),
+            "ttn": {"configure": ttn.get("configure", False), "environnement": ttn.get("environnement")}}
 
 
 def _signature_summary(db) -> dict:
@@ -349,6 +369,11 @@ class StatutBody(BaseModel):
 @router.put("/statut", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def set_statut(body: StatutBody, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     rows = _load(db, body.ids, body.avoir_ids)
+    if not body.soumise:
+        locked = [r["numero"] for r in rows if r.get("efacture_ttn_statut") in TTN_IN_PROGRESS]
+        if locked:
+            raise HTTPException(409, "Déjà envoyé à TTN (validé ou en cours de traitement), ne peut pas être remis "
+                                     "à soumettre : " + ", ".join(locked))
     ref = (body.reference or "").strip()[:100] or None
     for typ, table in _TABLE.items():
         ids = [r["id"] for r in rows if r["type"] == typ]
@@ -375,3 +400,242 @@ def set_statut(body: StatutBody, request: Request, user=Depends(get_current_user
         application_module="EFACTURE",
     )
     return {"ok": True, "count": len(rows), "soumise": body.soumise}
+
+
+# ── Direct sending to TTN (El Fatoora web service) ──────────────────────
+TTN_BATCH_MAX = 20
+TTN_IN_PROGRESS = ("ENVOI", "DEPOSEE", "ACCEPTEE")
+TTN_RESENDABLE = ("REJETEE", "ERREUR")
+
+
+def _ttn_config(db, cfg: dict):
+    try:
+        conf = ttn_store.config(db, cfg.get("societe_mf"))
+    except ttn_store.TtnConfigError as e:
+        raise HTTPException(409, str(e))
+    if conf is None:
+        raise HTTPException(409, "Connexion TTN non configurée : un administrateur la renseigne dans Paramètres")
+    return conf
+
+
+def _stale(row: dict) -> bool:
+    """An ENVOI left behind by an interrupted sending (older than TTN_STALE_MIN minutes,
+    measured by the database clock)."""
+    return bool(row.get("efacture_ttn_interrompu"))
+
+
+def _claim(db, row: dict) -> bool:
+    """Take the document for sending, atomically: two clicks or two users at once never
+    both send it. False when it is already being sent, deposited, accepted or submitted."""
+    n = exe(db, f"""UPDATE {_TABLE[row['type']]} SET efacture_ttn_statut = 'ENVOI', efacture_ttn_maj_at = CURRENT_TIMESTAMP
+                    WHERE id = %s AND NOT COALESCE(efacture_soumise, FALSE)
+                      AND (efacture_ttn_statut IS NULL OR efacture_ttn_statut IN ('REJETEE', 'ERREUR')
+                           OR (efacture_ttn_statut = 'ENVOI'
+                               AND efacture_ttn_maj_at < CURRENT_TIMESTAMP - make_interval(mins => %s)))""",
+            (row["id"], TTN_STALE_MIN))
+    return bool(n)
+
+
+def _held_by_ttn(conf, row: dict):
+    """A deposit of this document that TTN accepted or is still processing (not a rejected
+    one), or None."""
+    for d in consult_efact(conf, row["numero"]):
+        if d.reference or not d.rejets:
+            return d
+    return None
+
+
+def _ttn_update(db, row: dict, **cols):
+    sets = ", ".join(f"efacture_ttn_{k} = %s" for k in cols) + ", efacture_ttn_maj_at = CURRENT_TIMESTAMP"
+    exe(db, f"UPDATE {_TABLE[row['type']]} SET {sets} WHERE id = %s", (*cols.values(), row["id"]))
+
+
+def _ttn_follow(db, conf, row: dict, user: dict, previous_id: Optional[str] = None) -> dict:
+    """Ask TTN what became of the document and record it. Returns {statut, message, reference}.
+    `previous_id`: the deposit of an earlier attempt (rejected), never taken for the new one."""
+    try:
+        depots = consult_efact(conf, row["numero"])
+    except TtnError as e:
+        return {"statut": "DEPOSEE", "message": f"Déposée ; statut TTN pas encore disponible ({e})"}
+    depots = [d for d in depots if not (previous_id and d.id == previous_id)]
+    if row.get("efacture_ttn_id"):
+        # TTN gave this deposit's id: only that deposit speaks for it (never an older one
+        # of the same number, e.g. sent by hand on the portal or rejected earlier)
+        depot = next((d for d in depots if d.id == row["efacture_ttn_id"]), None)
+    else:
+        depot = depots[0] if depots else None
+    if depot is None:
+        _ttn_update(db, row, statut="DEPOSEE", message="En cours de traitement par TTN")
+        return {"statut": "DEPOSEE", "message": "En cours de traitement par TTN"}
+    if depot.reference:
+        _ttn_update(db, row, statut="ACCEPTEE", message=None, id=depot.id or row.get("efacture_ttn_id"),
+                    xml=depot.xml_ttn or None)
+        exe(db, f"""UPDATE {_TABLE[row['type']]} SET efacture_soumise = TRUE, efacture_soumise_at = CURRENT_TIMESTAMP,
+                       efacture_soumise_par = %s, efacture_reference = %s WHERE id = %s""",
+            (user.get("id"), depot.reference[:100], row["id"]))
+        return {"statut": "ACCEPTEE", "reference": depot.reference}
+    if depot.rejets:
+        msg = " ; ".join(depot.rejets)[:2000]
+        _ttn_update(db, row, statut="REJETEE", message=msg, id=depot.id or row.get("efacture_ttn_id"))
+        return {"statut": "REJETEE", "message": msg}
+    _ttn_update(db, row, statut="DEPOSEE", message="En cours de traitement par TTN", id=depot.id or row.get("efacture_ttn_id"))
+    return {"statut": "DEPOSEE", "message": "En cours de traitement par TTN"}
+
+
+def _log_ttn(db, request: Request, user: dict, rows: List[dict], summary: str):
+    one = rows[0] if len(rows) == 1 else None
+    log_activity(db, action="EFACTURE_TTN", entity_type=one["type"] if one else "EFACTURE",
+                 entity_id=one["id"] if one else None, entity_numero=", ".join(r["numero"] for r in rows)[:100],
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 user_role=user.get("role"), ip_address=request.client.host if request.client else None,
+                 changes_summary=summary[:400], application_module="EFACTURE")
+
+
+def _summary(results: List[dict]) -> dict:
+    counts = {}
+    for r in results:
+        counts[r["statut"]] = counts.get(r["statut"], 0) + 1
+    return counts
+
+
+@router.get("/ttn", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def get_ttn(db=Depends(get_db)):
+    return serialize(ttn_store.status(db))
+
+
+class TtnBody(BaseModel):
+    environnement: str = "TEST"
+    url: str = ""
+    login: str
+    mot_de_passe: Optional[str] = None
+    matricule: Optional[str] = None
+
+
+@router.put("/ttn")
+def put_ttn(body: TtnBody, request: Request, user=Depends(require_admin), db=Depends(get_db)):
+    try:
+        st = ttn_store.save(db, body.environnement, body.url, body.login, body.mot_de_passe, body.matricule, user.get("id"))
+    except ttn_store.TtnConfigError as e:
+        raise HTTPException(400, str(e))
+    _log_certificat(db, request, user, "EFACTURE_TTN_CONFIG",
+                    f"Connexion TTN enregistrée : {st['environnement']}, {st['url']}, identifiant {st['login']}")
+    return serialize(st)
+
+
+@router.delete("/ttn")
+def delete_ttn(request: Request, user=Depends(require_admin), db=Depends(get_db)):
+    if not ttn_store.status(db).get("configure"):
+        raise HTTPException(404, "Aucune connexion TTN enregistrée")
+    ttn_store.delete(db)
+    _log_certificat(db, request, user, "EFACTURE_TTN_CONFIG", "Connexion TTN retirée")
+    return {"ok": True}
+
+
+@router.post("/ttn/tester")
+def test_ttn(user=Depends(require_admin), db=Depends(get_db)):
+    conf = _ttn_config(db, get_all_settings(db))
+    try:
+        check_connection(conf)
+    except TtnError as e:
+        return {"ok": False, "message": str(e)}
+    return {"ok": True, "message": "Connexion à TTN réussie"}
+
+
+@router.post("/ttn/envoyer", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def send_ttn(body: ExportBody, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    rows = _load(db, body.ids, body.avoir_ids)
+    if len(rows) > TTN_BATCH_MAX:
+        raise HTTPException(400, f"{TTN_BATCH_MAX} documents au plus par envoi")
+    cfg = get_all_settings(db)
+    conf = _ttn_config(db, cfg)
+    signer = _signer(db)
+    if not signer:
+        raise HTTPException(409, "TTN n'accepte que des fichiers signés : importez d'abord le certificat de signature dans Paramètres")
+    seller_problem = _seller_problem(_seller(cfg))
+    results, stopped = [], None
+    for r in rows:
+        res = {"type": r["type"], "id": r["id"], "numero": r["numero"]}
+        if stopped:
+            results.append({**res, "statut": "NON_ENVOYEE", "message": stopped})
+            continue
+        if r.get("efacture_soumise") or (r.get("efacture_ttn_statut") in TTN_IN_PROGRESS
+                                         and not _stale(r)):
+            results.append({**res, "statut": "IGNOREE", "message": "Déjà envoyée à TTN ou marquée soumise"})
+            continue
+        probs = _problems(r, seller_problem)
+        if probs:
+            results.append({**res, "statut": "BLOQUEE", "message": " ; ".join(probs)})
+            continue
+        try:
+            xml = _signed(_xml_for(db, r, cfg), signer, r["numero"])
+        except HTTPException as e:
+            results.append({**res, "statut": "BLOQUEE", "message": str(e.detail)})
+            continue
+        before = r.get("efacture_ttn_statut")
+        if not _claim(db, r):
+            # another user (or a double click) is sending it right now
+            results.append({**res, "statut": "IGNOREE", "message": "Déjà en cours d'envoi à TTN"})
+            continue
+        if before in ("ERREUR", "ENVOI"):
+            # The last attempt may have reached TTN although no answer came back (time-out):
+            # what TTN already holds is adopted instead of filing the invoice twice.
+            try:
+                held = _held_by_ttn(conf, r)
+            except TtnError as e:
+                _ttn_update(db, r, statut="ERREUR", message=str(e)[:2000])
+                results.append({**res, "statut": "ERREUR", "message": str(e)})
+                stopped = "Envoi interrompu après l'erreur précédente"
+                continue
+            if held:
+                r["efacture_ttn_id"] = held.id or None
+                _ttn_update(db, r, statut="DEPOSEE", message=None, id=r["efacture_ttn_id"])
+                results.append({**res, **_ttn_follow(db, conf, r, user)})
+                continue
+        try:
+            answer = save_efact(conf, xml)
+        except TtnError as e:
+            _ttn_update(db, r, statut="ERREUR", message=str(e)[:2000])
+            results.append({**res, "statut": "ERREUR", "message": str(e)})
+            stopped = "Envoi interrompu après l'erreur précédente"
+            continue
+        dep_id = answer if answer.isdigit() else None
+        previous_id = r.get("efacture_ttn_id")
+        exe(db, f"""UPDATE {_TABLE[r['type']]} SET efacture_ttn_statut = 'DEPOSEE', efacture_ttn_message = NULL,
+                       efacture_ttn_id = %s, efacture_ttn_envoye_at = CURRENT_TIMESTAMP, efacture_ttn_maj_at = CURRENT_TIMESTAMP,
+                       efacture_genere_at = CURRENT_TIMESTAMP WHERE id = %s""", (dep_id, r["id"]))
+        r["efacture_ttn_id"] = dep_id
+        results.append({**res, **_ttn_follow(db, conf, r, user, previous_id if previous_id != dep_id else None)})
+    counts = _summary(results)
+    _log_ttn(db, request, user, rows, "Envoi à TTN : " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return {"resultats": results, "compte": counts}
+
+
+@router.post("/ttn/actualiser", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def refresh_ttn(body: ExportBody, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    rows = _load(db, body.ids, body.avoir_ids)
+    if len(rows) > TTN_BATCH_MAX:
+        raise HTTPException(400, f"{TTN_BATCH_MAX} documents au plus par actualisation")
+    conf = _ttn_config(db, get_all_settings(db))
+    results = []
+    for r in rows:
+        res = {"type": r["type"], "id": r["id"], "numero": r["numero"]}
+        if r.get("efacture_ttn_statut") not in ("DEPOSEE", "ENVOI"):
+            results.append({**res, "statut": r.get("efacture_ttn_statut") or "NON_ENVOYEE",
+                            "message": "Pas en cours de traitement chez TTN"})
+            continue
+        if r.get("efacture_ttn_statut") == "ENVOI":
+            # Still being sent (or interrupted): it only becomes « deposited » once TTN holds it,
+            # otherwise it could never be sent again
+            try:
+                held = _held_by_ttn(conf, r)
+            except TtnError as e:
+                results.append({**res, "statut": "ENVOI", "message": f"Statut TTN pas encore disponible ({e})"})
+                continue
+            if not held:
+                results.append({**res, "statut": "ENVOI", "message": "Envoi en cours : TTN n'a encore rien reçu"})
+                continue
+            r["efacture_ttn_id"] = held.id or None
+        results.append({**res, **_ttn_follow(db, conf, r, user)})
+    counts = _summary(results)
+    _log_ttn(db, request, user, rows, "Statut TTN actualisé : " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return {"resultats": results, "compte": counts}

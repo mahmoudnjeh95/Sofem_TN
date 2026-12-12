@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Download, FileArchive, ShieldCheck, ShieldOff, Undo2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileArchive, RefreshCw, Send, ShieldCheck, ShieldOff, Undo2 } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
 import { Stat, StatGrid } from '../../../components/Stat'
@@ -18,8 +18,12 @@ export type EInvoice = {
   efacture_soumise_par_nom?: string | null; efacture_reference?: string | null; efacture_genere_at?: string | null
   facture_id?: number | null; facture_numero?: string | null
   problemes: string[]; avertissements?: string[]
+  /** What TTN said when the document was sent from here (El Fatoora web service). */
+  efacture_ttn_statut?: 'ENVOI' | 'DEPOSEE' | 'ACCEPTEE' | 'REJETEE' | 'ERREUR' | null; efacture_ttn_interrompu?: boolean | null; efacture_ttn_message?: string | null; efacture_ttn_envoye_at?: string | null
 }
-type Data = { documents: EInvoice[]; counts: { a_soumettre: number; soumises: number; bloquees: number; toutes: number; factures?: number; avoirs?: number }; societe_probleme?: string | null; signature?: { configure: boolean; titulaire?: string | null; valide_au?: string | null; probleme?: string | null } }
+type TtnResult = { type: string; id: number; numero: string; statut: string; message?: string; reference?: string }
+const TTN_CHUNK = 5  // the server takes up to 20; 5 keeps each request short (two TTN calls per document)
+type Data = { documents: EInvoice[]; counts: { a_soumettre: number; soumises: number; bloquees: number; toutes: number; factures?: number; avoirs?: number }; societe_probleme?: string | null; signature?: { configure: boolean; titulaire?: string | null; valide_au?: string | null; probleme?: string | null }; ttn?: { configure: boolean; environnement?: string | null } }
 type Filter = 'a_soumettre' | 'soumises' | 'toutes'
 type Kind = 'toutes' | 'FACTURE' | 'AVOIR'
 const keyOf = (r: EInvoice) => `${r.type}-${r.id}`
@@ -75,6 +79,52 @@ export function EInvoicePage() {
     setSel([]); setRef('')
   }, t(soumise ? 'einv.markedSubmitted' : 'einv.markedPending', { count: keys.length }))
 
+  const ttnOn = !!data?.ttn?.configure
+  const canSend = (r: EInvoice) => !r.efacture_soumise && r.problemes.length === 0 && r.efacture_ttn_statut !== 'DEPOSEE'
+    && r.efacture_ttn_statut !== 'ACCEPTEE' && (r.efacture_ttn_statut !== 'ENVOI' || !!r.efacture_ttn_interrompu)
+  const canRefresh = (r: EInvoice) => r.efacture_ttn_statut === 'DEPOSEE' || (r.efacture_ttn_statut === 'ENVOI' && !r.efacture_ttn_interrompu)
+  /** Send (or refresh) in chunks the server accepts; the outcome is summed up, with every problem named. */
+  const ttnCall = (path: string, keys: string[]) => run(async () => {
+    const all: TtnResult[] = []
+    let stopped: string | null = null
+    const notSent = (part: string[]) => part.forEach((k) => {
+      const row = rows.find((r) => keyOf(r) === k)
+      all.push({ type: row?.type ?? 'FACTURE', id: row?.id ?? 0, numero: row?.numero ?? k, statut: 'NON_ENVOYEE' })
+    })
+    try {
+      for (let i = 0; i < keys.length; i += TTN_CHUNK) {
+        const part = keys.slice(i, i + TTN_CHUNK)
+        // A failed chunk (TTN unreachable, refused) stops the rest; what was already sent stays reported
+        if (stopped) { notSent(part); continue }
+        try {
+          const r = await api<{ resultats: TtnResult[] }>(path, { method: 'POST', body: split(part) })
+          all.push(...r.resultats)
+          const err = r.resultats.find((x) => x.statut === 'ERREUR')
+          if (err) stopped = err.message ?? t('einv.ttn.st.ERREUR')
+        } catch (e) {
+          if (!all.length) throw e
+          stopped = e instanceof Error ? e.message : String(e)
+          notSent(part)
+        }
+      }
+    } finally {
+      qc.invalidateQueries({ queryKey: ['efacture'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['avoirs'] })
+    }
+    setSel([])
+    const counts = new Map<string, number>()
+    for (const r of all) counts.set(r.statut, (counts.get(r.statut) ?? 0) + 1)
+    const text = t('einv.ttn.summary', { list: [...counts].map(([k, n]) => t(`einv.ttn.n.${k}`, { count: n })).join(', ') })
+    const bad = all.filter((r) => ['REJETEE', 'ERREUR', 'BLOQUEE', 'NON_ENVOYEE'].includes(r.statut))
+    if (stopped) bad.unshift({ type: 'FACTURE', id: 0, numero: '—', statut: 'ERREUR', message: t('einv.ttn.stopped', { error: stopped }) })
+    if (bad.length) throw new Error([text, ...bad.map((r) => `${r.numero} : ${r.message ?? t(`einv.ttn.st.${r.statut}`)}`)].join('\n'))
+    setMsg(text)
+  })
+  const sendTtn = (keys: string[]) => {
+    if (window.confirm(t('einv.ttn.confirm', { count: keys.length, env: data?.ttn?.environnement ?? '' }))) void ttnCall('/api/efacture/ttn/envoyer', keys)
+  }
+  const refreshTtn = (keys: string[]) => ttnCall('/api/efacture/ttn/actualiser', keys)
+  const chosenRows = rows.filter((r) => chosen.includes(keyOf(r)))
+
   const tabs: Filter[] = ['a_soumettre', 'soumises', 'toutes']
   return (
     <div>
@@ -101,6 +151,15 @@ export function EInvoicePage() {
             {isAdmin ? <Link to="/admin/settings" className="font-medium underline">{t('einv.importCert')}</Link> : <span>{t('einv.askAdminCert')}</span>}
           </p>
         ))}
+        {data && !ttnOn && (
+          <p data-testid="einv-ttn-off" className="flex flex-wrap items-center gap-2 rounded-md bg-surface-2 px-4 py-3 text-sm text-muted">
+            <Send size={16} aria-hidden /><span>{t('einv.ttn.off')}</span>
+            {isAdmin && <Link to="/admin/settings" className="font-medium underline">{t('einv.ttn.configure')}</Link>}
+          </p>
+        )}
+        {ttnOn && data?.ttn?.environnement === 'TEST' && (
+          <p data-testid="einv-ttn-test" className="rounded-md bg-info-bg px-4 py-3 text-sm text-info">{t('einv.ttn.testEnv')}</p>
+        )}
         <StatGrid cols={3}>
           <Stat testId="einv-pending" label={t('einv.count.pending')} value={data?.counts.a_soumettre ?? 0} tone={data?.counts.a_soumettre ? 'warning' : undefined} />
           <Stat testId="einv-blocked" label={t('einv.count.blocked')} value={data?.counts.bloquees ?? 0} tone={data?.counts.bloquees ? 'danger' : undefined} />
@@ -138,13 +197,15 @@ export function EInvoicePage() {
               {chosen.length ? t('einv.selected', { count: chosen.length }) : t('einv.selectAll')}
             </label>
             <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-              <button type="button" className={`${primary} col-span-2 justify-center`} disabled={!chosen.length || busy} onClick={() => exportZip(chosen)}><FileArchive size={16} aria-hidden />{t('einv.downloadZip')}</button>
+              {ttnOn && <button type="button" className={`${primary} col-span-2 justify-center`} disabled={!chosenRows.some(canSend) || busy} onClick={() => sendTtn(chosenRows.filter(canSend).map(keyOf))}><Send size={16} aria-hidden />{t('einv.ttn.send')}</button>}
+              {ttnOn && chosenRows.some(canRefresh) && <button type="button" className={`${btn} col-span-2 justify-center`} disabled={busy} onClick={() => refreshTtn(chosenRows.filter(canRefresh).map(keyOf))}><RefreshCw size={16} aria-hidden />{t('einv.ttn.refresh')}</button>}
+              <button type="button" className={`${ttnOn ? btn : primary} col-span-2 justify-center`} disabled={!chosen.length || busy} onClick={() => exportZip(chosen)}><FileArchive size={16} aria-hidden />{t('einv.downloadZip')}</button>
               <input aria-label={t('einv.reference')} placeholder={t('einv.referencePh')} value={ref} onChange={(e) => setRef(e.target.value)} className={`${inputCls} col-span-2 py-1.5 sm:w-40`} />
               <button type="button" className={btn} disabled={!chosen.length || busy} onClick={() => setSubmitted(chosen, true)} style={{ justifyContent: 'center' }}><CheckCircle2 size={16} aria-hidden />{t('einv.markSubmitted')}</button>
               <button type="button" className={btn} disabled={!chosen.length || busy} onClick={() => setSubmitted(chosen, false)} style={{ justifyContent: 'center' }}><Undo2 size={16} aria-hidden />{t('einv.markPending')}</button>
             </div>
           </div>
-          {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+          {err && <p role="alert" className="mt-3 whitespace-pre-line rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
           {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
 
           {error ? <div className="mt-4"><QueryError error={error} onRetry={() => refetch()} /></div>
@@ -177,9 +238,18 @@ export function EInvoicePage() {
                           ) : (
                             <p className="text-sm text-warning">{t('einv.pending')}{r.efacture_genere_at ? ` · ${t('einv.generatedOn', { date: fmtDate(r.efacture_genere_at) })}` : ''}</p>
                           )}
+                          {r.efacture_ttn_statut && r.efacture_ttn_statut !== 'ACCEPTEE' && (
+                            <p data-testid={`einv-ttn-${keyOf(r)}`} className={`text-sm ${canRefresh(r) ? 'text-info' : 'text-danger'}`}>
+                              {t(`einv.ttn.row.${r.efacture_ttn_statut === 'ENVOI' && r.efacture_ttn_interrompu ? 'ENVOI_STALE' : r.efacture_ttn_statut}`, { date: fmtDate(r.efacture_ttn_envoye_at) })}
+                              {r.efacture_ttn_message && r.efacture_ttn_statut !== 'DEPOSEE' ? ` : ${r.efacture_ttn_message}` : ''}
+                            </p>
+                          )}
+                          {r.efacture_ttn_statut === 'ACCEPTEE' && <p className="text-sm text-success">{t('einv.ttn.row.ACCEPTEE')}</p>}
                           {!r.efacture_soumise && (r.avertissements ?? []).map((w) => <p key={w} className="text-sm text-warning">⚠ {w}</p>)}
                         </div>
-                        <div className="flex w-full gap-2 pl-7 sm:w-auto sm:pl-0">
+                        <div className="flex w-full flex-wrap gap-2 pl-7 sm:w-auto sm:pl-0">
+                          {ttnOn && canSend(r) && <button type="button" className={btn} disabled={busy} onClick={() => sendTtn([keyOf(r)])} aria-label={t('einv.ttn.sendOne', { numero: r.numero })}><Send size={16} aria-hidden />TTN</button>}
+                          {ttnOn && canRefresh(r) && <button type="button" className={btn} disabled={busy} onClick={() => refreshTtn([keyOf(r)])} aria-label={t('einv.ttn.refreshOne', { numero: r.numero })}><RefreshCw size={16} aria-hidden /><span className="hidden sm:inline">{t('einv.ttn.refreshShort')}</span></button>}
                           <button type="button" className={btn} disabled={busy || (!r.efacture_soumise && r.problemes.length > 0)} onClick={() => exportOne(r)}
                             aria-label={t('einv.downloadOne', { numero: r.numero })} title={t('einv.downloadOne', { numero: r.numero })}><Download size={16} aria-hidden /><span className="hidden sm:inline">XML</span></button>
                           {r.efacture_soumise
