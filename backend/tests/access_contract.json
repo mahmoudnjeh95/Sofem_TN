@@ -38,6 +38,9 @@
  "DELETE /api/efacture/certificat": [
   "ADMIN"
  ],
+ "DELETE /api/efacture/ttn": [
+  "ADMIN"
+ ],
  "DELETE /api/encaissements/{enc_id}": [
   "ADMIN",
   "FINANCE",
@@ -838,6 +841,11 @@
   "MANAGER"
  ],
  "GET /api/efacture/certificat": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/efacture/ttn": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1884,6 +1892,19 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/efacture/ttn/actualiser": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/efacture/ttn/envoyer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/efacture/ttn/tester": [
+  "ADMIN"
+ ],
  "POST /api/encaissements": [
   "ADMIN",
   "FINANCE",
@@ -2411,6 +2432,9 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "PUT /api/efacture/ttn": [
+  "ADMIN"
  ],
  "PUT /api/encaissements/{enc_id}/rapprocher": [
   "ADMIN",

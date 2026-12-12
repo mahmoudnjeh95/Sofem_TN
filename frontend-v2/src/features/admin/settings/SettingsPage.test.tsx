@@ -24,7 +24,7 @@ const GROUPED = {
     { id: 8, cle: 'delai_paiement_fournisseur_jours', valeur: '30', valeur_parsed: 30, type: 'number', groupe: 'Finance' },
   ],
 }
-const base = { 'GET /api/settings': GROUPED, 'GET /api/efacture/certificat': { configure: false } }
+const base = { 'GET /api/settings': GROUPED, 'GET /api/efacture/certificat': { configure: false }, 'GET /api/efacture/ttn': { configure: false } }
 
 beforeEach(() => {
   localStorage.clear()

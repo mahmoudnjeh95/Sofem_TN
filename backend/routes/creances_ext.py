@@ -504,6 +504,12 @@ def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
         a = cur.fetchone()
         if not a or a["statut"] != "VALIDE":
             raise HTTPException(409, "Avoir introuvable ou déjà annulé")
+        if a.get("efacture_soumise") or a.get("efacture_ttn_statut") in ("ENVOI", "DEPOSEE", "ACCEPTEE"):
+            # A credit note filed with El Fatoora is a tax document: cancelling it here would
+            # leave the books and TTN disagreeing. The correction is a new invoice.
+            raise HTTPException(409, f"L'avoir {a['numero']} est déjà soumis à El Fatoora (TTN) : il ne peut plus être "
+                                     "annulé. Établissez une nouvelle facture pour le corriger ; si le marquage « soumis » "
+                                     "est une erreur, retirez-le d'abord dans E-Facture.")
         cur.execute("SELECT 1 FROM remboursements_clients WHERE avoir_id=%s AND statut='VALIDE'", (avoir_id,))
         if cur.fetchone():
             raise HTTPException(409, "Cet avoir a été remboursé: annulez d'abord le remboursement")

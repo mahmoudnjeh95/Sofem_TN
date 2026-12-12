@@ -67,8 +67,23 @@ def _rate(v) -> str:
     return format(r, "f") if r != r.to_integral() else str(int(r))
 
 
+# Characters XML 1.0 forbids (control characters pasted from a spreadsheet or a PDF,
+# U+FFFE/U+FFFF): one of them makes the whole file unreadable, so they are dropped.
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
+
+
+def _clean(v) -> str:
+    return _NOT_XML.sub("", str(v or "")).strip()
+
+
 def _txt(v, limit: int) -> str:
-    return escape(str(v or "").strip()[:limit])
+    return escape(_clean(v)[:limit])
+
+
+def _pct(v: Decimal) -> str:
+    """A percentage as TTN's schema takes it (5 characters at most): "10", "12.5", "33.33", "100"."""
+    p = Decimal(v).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP).normalize()
+    return format(p, "f")
 
 
 def _moa(code: str, amount, words: Optional[str] = None) -> str:
@@ -124,13 +139,13 @@ def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
         if remise > 0:
             alc = ('<LinAlc><Alc allowanceCode="I-151"><AllowanceIdentifier>REM</AllowanceIdentifier>'
                    '<SpecialServices lang="fr">Remise</SpecialServices></Alc>'
-                   f'<Pcd><Percentage>{remise:.2f}</Percentage><PercentageBasis>100</PercentageBasis></Pcd></LinAlc>')
+                   f'<Pcd><Percentage>{_pct(remise)}</Percentage><PercentageBasis>100</PercentageBasis></Pcd></LinAlc>')
         unite = re.sub(r"[^0-9A-Za-z]", "", str(l.get("unite") or "")).upper()[:8] or "UNIT"
         if unite == "U":
             unite = "UNIT"
         lins.append(
             f'<Lin><ItemIdentifier>{i}</ItemIdentifier>'
-            f'<LinImd lang="fr"><ItemCode>{_txt(l.get("code") or f"ART{i}", 35)}</ItemCode>'
+            f'<LinImd lang="fr"><ItemCode>{_txt(_clean(l.get("code")) or f"ART{i}", 35)}</ItemCode>'
             f'<ItemDescription>{_txt(l.get("designation"), 500)}</ItemDescription></LinImd>'
             f'<LinQty><Quantity measurementUnit="{unite}">{_amt(l.get("quantite"))}</Quantity></LinQty>'
             f'<LinTax><TaxTypeName code="I-1602">TVA</TaxTypeName>'
