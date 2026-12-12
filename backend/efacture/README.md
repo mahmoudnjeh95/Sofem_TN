@@ -34,6 +34,18 @@ submitted and TTN's returned file is kept; `listAcknowlegments` are TTN's reject
 document still being processed is refreshed later. At most 20 documents per sending; the batch
 stops at the first connection or credential error.
 
+Never filed twice, never lost:
+- a document is claimed atomically before it is sent (`efacture_ttn_statut = 'ENVOI'`): two
+  clicks or two users at once deposit it once;
+- after an error (TTN's answer lost, time-out) or a sending interrupted for over 10 minutes, TTN
+  is asked first: a deposit it already holds (accepted or in progress) is adopted, not re-sent;
+- once TTN gave a deposit id, only that deposit speaks for the document;
+- a document validated or in progress at TTN cannot be put back "to submit", and a credit note
+  submitted to El Fatoora cannot be cancelled (a new invoice corrects it).
+
+TEIF text is cleaned of characters XML forbids (control characters pasted from a spreadsheet);
+`tests/test_efacture_fuzz.py` checks random invoices built with the app's own line arithmetic.
+
 TTN does not publish the answers' schema openly; the client reads them by local element names,
 following open-source clients (tekru-labs/elfatoora-middleware, Apache-2.0; dammbil/Erp). Field
 names must be confirmed on TTN's test platform before production.

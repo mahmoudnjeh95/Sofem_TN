@@ -89,3 +89,32 @@ def test_consult_reference_from_the_ttn_file_when_generated_ref_is_absent(monkey
 def test_consult_with_nothing_found(monkeypatch):
     fake(monkeypatch, ENV.format('<consultEfactResponse><return/></consultEfactResponse>'))
     assert ttn.consult_efact(CFG, "X") == []
+
+
+def test_hostile_answers_never_read_files_nor_blow_up(monkeypatch):
+    # an external entity is never resolved (no local file read through TTN's answer)
+    fake(monkeypatch, '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
+         + ENV.format('<consultEfactResponse><return><item><documentNumber>&x;</documentNumber>'
+                      '<idSaveEfact>5</idSaveEfact></item></return></consultEfactResponse>'))
+    depots = ttn.consult_efact(CFG, "F1")
+    assert [d.id for d in depots] == ["5"] and "root" not in depots[0].numero
+    # an entity expansion bomb is refused at once
+    bomb = "".join(f'<!ENTITY {c} "{("&" + p + ";") * 10}">' for p, c in zip("abcdef", "bcdefg"))
+    fake(monkeypatch, f'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaaaaaaaa">{bomb}]>'
+         + ENV.format("<consultEfactResponse><return><item><documentNumber>&g;</documentNumber>"
+                      "<idSaveEfact>5</idSaveEfact></item></return></consultEfactResponse>"))
+    with pytest.raises(ttn.TtnError):
+        ttn.consult_efact(CFG, "F1")
+
+
+def test_soap12_fault_namespaced_items_and_cdata(monkeypatch):
+    fake(monkeypatch, '<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope"><env:Body><env:Fault>'
+         '<env:Reason><env:Text>Matricule non autorisé</env:Text></env:Reason></env:Fault></env:Body></env:Envelope>')
+    with pytest.raises(ttn.TtnError, match="Matricule non autorisé"):
+        ttn.consult_efact(CFG, "F1")
+    fake(monkeypatch, ENV.format('<n:consultEfactResponse xmlns:n="http://services.elfatoura.tradenet.com.tn/"><return>'
+                                 '<n:item><n:documentNumber>F1</n:documentNumber><n:idSaveEfact>7</n:idSaveEfact>'
+                                 '<n:generatedRef><![CDATA[ TTN-77 ]]></n:generatedRef><n:xmlContent>@@</n:xmlContent></n:item>'
+                                 '</return></n:consultEfactResponse>'))
+    d = ttn.consult_efact(CFG, "F1")[0]
+    assert (d.id, d.reference, d.xml_ttn) == ("7", "TTN-77", "")   # unreadable TTN file: ignored, not a crash

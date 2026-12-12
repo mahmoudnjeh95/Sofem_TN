@@ -1737,6 +1737,8 @@ def run():
 
         class FakeTTN:
             reject, pending, deposits, calls = set(), set(), {}, []
+            drop = set()     # deposit kept, but the answer is lost (time-out after TTN received it)
+            slow = 0.0       # seconds TTN takes to answer a deposit
 
         def _soap(body):
             return ('<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>' + body
@@ -1758,6 +1760,15 @@ def run():
                     numero = _let.fromstring(xml).findtext("InvoiceBody/Bgm/DocumentIdentifier")
                     dep = str(100 + len(FakeTTN.calls))
                     FakeTTN.deposits.setdefault(numero, []).append((dep, _sig_verify(xml)[0], xml))
+                    if FakeTTN.slow:
+                        import time as _time
+                        _time.sleep(FakeTTN.slow)
+                    if numero in FakeTTN.drop:
+                        self.send_response(504)
+                        self.send_header("Content-Type", "text/html")
+                        self.end_headers()
+                        self.wfile.write(b"<html><body>Gateway Time-out</body></html>")
+                        return
                     out, code = _soap(f'<ns2:saveEfactResponse xmlns:ns2="http://services.elfatoura.tradenet.com.tn/"><return>{dep}</return></ns2:saveEfactResponse>'), 200
                 else:
                     numero = op.findtext("efactCriteria/documentNumber")
@@ -1857,6 +1868,56 @@ def run():
         _ef.TTN_BATCH_MAX = _max
         check("EF46 a sending is capped (20 documents; 2 here): more is refused (400), nothing sent",
               r.status_code == 400 and "au plus" in r.text, r.text[:200])
+        # Robustness: double sending, lost answers, interrupted sendings, documents TTN holds
+        put("/api/efacture/ttn", {"environnement": "TEST", "url": ttn_url, "login": "sofem", "mot_de_passe": "s3cret"})
+        err_docs = [x["id"] for x in fresh]
+        n_dep = sum(len(v) for v in FakeTTN.deposits.values())
+        r = post("/api/efacture/ttn/envoyer", {"ids": err_docs})
+        check("EF48 documents in error (credentials refused) are sent once fixed: TTN holds nothing of them, so they are deposited",
+              [x["statut"] for x in js(r).get("resultats", [])] == ["ACCEPTEE", "ACCEPTEE"]
+              and sum(len(v) for v in FakeTTN.deposits.values()) == n_dep + 2, r.text[:300])
+        pool = [x for x in js(get("/api/efacture?type=FACTURE")).get("documents", [])
+                if not x["problemes"] and not x.get("efacture_ttn_statut")]
+        check("EF49 enough invoices left for the robustness checks", len(pool) >= 3, len(pool))
+        dbl, lost, stale = (pool + [{}, {}, {}])[:3]
+        FakeTTN.slow = 0.6
+        outs = []
+        ths = [_th.Thread(target=lambda: outs.append(post("/api/efacture/ttn/envoyer", {"ids": [dbl.get("id")]}))) for _ in range(4)]
+        [t.start() for t in ths]
+        [t.join() for t in ths]
+        FakeTTN.slow = 0.0
+        sts = sorted(js(o).get("resultats", [{}])[0].get("statut", str(o.status_code)) for o in outs)
+        check("EF50 four users click « Envoyer à TTN » on the same invoice at once: it is deposited exactly once",
+              len(FakeTTN.deposits.get(dbl.get("numero"), [])) == 1 and sts.count("ACCEPTEE") == 1 and sts.count("IGNOREE") == 3, sts)
+        FakeTTN.drop.add(lost.get("numero"))
+        r = post("/api/efacture/ttn/envoyer", {"ids": [lost.get("id")]})
+        FakeTTN.drop.discard(lost.get("numero"))
+        check("EF51 TTN received the file but its answer was lost: shown as an error",
+              js(r).get("resultats", [{}])[0].get("statut") == "ERREUR" and len(FakeTTN.deposits.get(lost.get("numero"), [])) == 1, r.text[:300])
+        r = post("/api/efacture/ttn/envoyer", {"ids": [lost.get("id")]})
+        dep_lost = FakeTTN.deposits.get(lost.get("numero"), [("?",)])[0][0]
+        check("EF52 sent again: TTN already holds it, so it is NOT filed twice; TTN's deposit and reference are adopted",
+              js(r).get("resultats", [{}])[0].get("statut") == "ACCEPTEE" and len(FakeTTN.deposits[lost["numero"]]) == 1
+              and db_one("select efacture_reference from factures where id=%s", (lost.get("id"),)) == f"TTN{dep_lost}", r.text[:300])
+        db_exec("UPDATE factures SET efacture_ttn_statut='ENVOI', efacture_ttn_maj_at=CURRENT_TIMESTAMP WHERE id=%s", (stale.get("id"),))
+        r = post("/api/efacture/ttn/envoyer", {"ids": [stale.get("id")]})
+        check("EF53 an invoice being sent right now (another request) is not sent a second time",
+              js(r).get("resultats", [{}])[0].get("statut") == "IGNOREE" and not FakeTTN.deposits.get(stale.get("numero")), r.text[:300])
+        r = post("/api/efacture/ttn/actualiser", {"ids": [stale.get("id")]})
+        check("EF53b refreshing it while TTN has received nothing keeps it « being sent » (never stuck as deposited)",
+              js(r).get("resultats", [{}])[0].get("statut") == "ENVOI"
+              and db_one("select efacture_ttn_statut from factures where id=%s", (stale.get("id"),)) == "ENVOI", r.text[:300])
+        db_exec("UPDATE factures SET efacture_ttn_maj_at=CURRENT_TIMESTAMP - interval '11 minutes' WHERE id=%s", (stale.get("id"),))
+        r = post("/api/efacture/ttn/envoyer", {"ids": [stale.get("id")]})
+        check("EF54 a sending interrupted (server restart) for over 10 minutes can be sent again: TTN is asked first, then it is deposited",
+              js(r).get("resultats", [{}])[0].get("statut") == "ACCEPTEE" and len(FakeTTN.deposits.get(stale.get("numero"), [])) == 1, r.text[:300])
+        r = put("/api/efacture/statut", {"ids": [dbl.get("id")], "soumise": False})
+        check("EF55 an invoice validated by TTN cannot be put back « to submit » (409), it stays submitted",
+              r.status_code == 409 and dbl.get("numero") in r.text
+              and db_one("select efacture_soumise from factures where id=%s", (dbl.get("id"),)), r.text[:200])
+        r = post(f"/api/avoirs/{av}/annuler", {"motif": "test annulation"})
+        check("EF56 a credit note already submitted to El Fatoora cannot be cancelled (409), it stays valid",
+              r.status_code == 409 and "El Fatoora" in r.text and db_one("select statut from avoirs where id=%s", (av,)) == "VALIDE", r.text[:200])
         r = c.delete("/api/efacture/ttn", headers=H)
         check("EF47 the connection is removed; sending is refused again (409)",
               r.status_code == 200 and post("/api/efacture/ttn/envoyer", {"ids": [t1.get("id")]}).status_code == 409, r.text[:200])

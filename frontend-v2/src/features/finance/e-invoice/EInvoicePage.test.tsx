@@ -201,3 +201,44 @@ test('a rejection is listed with TTN reason; rows show TTN status and offer refr
   await waitFor(() => expect(calls.find((c) => c.path === '/api/efacture/ttn/actualiser')?.body).toEqual({ ids: [2], avoir_ids: [] }))
   expect(await screen.findByRole('status')).toHaveTextContent('TTN : 1 validé.')
 })
+
+test('a large sending that fails part-way keeps what was already sent and names what was not', async () => {
+  const u = userEvent.setup()
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const docs = Array.from({ length: 25 }, (_, i) => inv(i + 1, { numero: `FAC-2026-${String(i + 1).padStart(3, '0')}` }))
+  let n = 0
+  const calls = mockApi({
+    'GET /api/efacture': list(docs, TTN_ON),
+    'POST /api/efacture/ttn/envoyer': (c: { body?: unknown }) => {
+      n += 1
+      if (n === 2) return fail(502, 'TTN injoignable')
+      return { resultats: (c.body as { ids: number[] }).ids.map((id) => ({ type: 'FACTURE', id, numero: `FAC-2026-${String(id).padStart(3, '0')}`, statut: 'ACCEPTEE' })) }
+    },
+  })
+  renderWithProviders(<EInvoicePage />)
+  await screen.findByText('FAC-2026-001')
+  const bulk = screen.getByTestId('einv-bulk')
+  await u.click(within(bulk).getByRole('checkbox'))
+  await u.click(within(bulk).getByRole('button', { name: 'Envoyer à TTN' }))
+  const alert = await screen.findByRole('alert')
+  expect(calls.filter((c) => c.path === '/api/efacture/ttn/envoyer')).toHaveLength(2)
+  expect(alert).toHaveTextContent('TTN : 20 validés, 5 non envoyés.')
+  expect(alert).toHaveTextContent('Envoi arrêté : TTN injoignable')
+  expect(alert).toHaveTextContent('FAC-2026-025 : non envoyé')
+})
+
+test('a document being sent offers refresh, not a second sending; an interrupted one can be sent again', async () => {
+  mockApi({
+    'GET /api/efacture': list([
+      inv(1, { efacture_ttn_statut: 'ENVOI' }),
+      inv(2, { efacture_ttn_statut: 'ENVOI', efacture_ttn_interrompu: true }),
+    ], TTN_ON),
+  })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-ttn-FACTURE-1')).toHaveTextContent('Envoi à TTN en cours')
+  const r1 = screen.getByTestId('einv-row-FACTURE-1')
+  expect(within(r1).queryByRole('button', { name: 'Envoyer FAC-2026-001 à TTN' })).not.toBeInTheDocument()
+  expect(within(r1).getByRole('button', { name: 'Actualiser le statut TTN de FAC-2026-001' })).toBeInTheDocument()
+  expect(screen.getByTestId('einv-ttn-FACTURE-2')).toHaveTextContent('Envoi à TTN interrompu')
+  expect(within(screen.getByTestId('einv-row-FACTURE-2')).getByRole('button', { name: 'Envoyer FAC-2026-002 à TTN' })).toBeInTheDocument()
+})

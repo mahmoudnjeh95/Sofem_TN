@@ -19,7 +19,7 @@ export type EInvoice = {
   facture_id?: number | null; facture_numero?: string | null
   problemes: string[]; avertissements?: string[]
   /** What TTN said when the document was sent from here (El Fatoora web service). */
-  efacture_ttn_statut?: 'DEPOSEE' | 'ACCEPTEE' | 'REJETEE' | 'ERREUR' | null; efacture_ttn_message?: string | null; efacture_ttn_envoye_at?: string | null
+  efacture_ttn_statut?: 'ENVOI' | 'DEPOSEE' | 'ACCEPTEE' | 'REJETEE' | 'ERREUR' | null; efacture_ttn_interrompu?: boolean | null; efacture_ttn_message?: string | null; efacture_ttn_envoye_at?: string | null
 }
 type TtnResult = { type: string; id: number; numero: string; statut: string; message?: string; reference?: string }
 const TTN_CHUNK = 20  // the server takes at most 20 documents per sending
@@ -80,14 +80,32 @@ export function EInvoicePage() {
   }, t(soumise ? 'einv.markedSubmitted' : 'einv.markedPending', { count: keys.length }))
 
   const ttnOn = !!data?.ttn?.configure
-  const canSend = (r: EInvoice) => !r.efacture_soumise && r.problemes.length === 0 && r.efacture_ttn_statut !== 'DEPOSEE' && r.efacture_ttn_statut !== 'ACCEPTEE'
+  const canSend = (r: EInvoice) => !r.efacture_soumise && r.problemes.length === 0 && r.efacture_ttn_statut !== 'DEPOSEE'
+    && r.efacture_ttn_statut !== 'ACCEPTEE' && (r.efacture_ttn_statut !== 'ENVOI' || !!r.efacture_ttn_interrompu)
+  const canRefresh = (r: EInvoice) => r.efacture_ttn_statut === 'DEPOSEE' || (r.efacture_ttn_statut === 'ENVOI' && !r.efacture_ttn_interrompu)
   /** Send (or refresh) in chunks the server accepts; the outcome is summed up, with every problem named. */
   const ttnCall = (path: string, keys: string[]) => run(async () => {
     const all: TtnResult[] = []
+    let stopped: string | null = null
+    const notSent = (part: string[]) => part.forEach((k) => {
+      const row = rows.find((r) => keyOf(r) === k)
+      all.push({ type: row?.type ?? 'FACTURE', id: row?.id ?? 0, numero: row?.numero ?? k, statut: 'NON_ENVOYEE' })
+    })
     try {
       for (let i = 0; i < keys.length; i += TTN_CHUNK) {
-        const r = await api<{ resultats: TtnResult[] }>(path, { method: 'POST', body: split(keys.slice(i, i + TTN_CHUNK)) })
-        all.push(...r.resultats)
+        const part = keys.slice(i, i + TTN_CHUNK)
+        // A failed chunk (TTN unreachable, refused) stops the rest; what was already sent stays reported
+        if (stopped) { notSent(part); continue }
+        try {
+          const r = await api<{ resultats: TtnResult[] }>(path, { method: 'POST', body: split(part) })
+          all.push(...r.resultats)
+          const err = r.resultats.find((x) => x.statut === 'ERREUR')
+          if (err) stopped = err.message ?? t('einv.ttn.st.ERREUR')
+        } catch (e) {
+          if (!all.length) throw e
+          stopped = e instanceof Error ? e.message : String(e)
+          notSent(part)
+        }
       }
     } finally {
       qc.invalidateQueries({ queryKey: ['efacture'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['avoirs'] })
@@ -97,6 +115,7 @@ export function EInvoicePage() {
     for (const r of all) counts.set(r.statut, (counts.get(r.statut) ?? 0) + 1)
     const text = t('einv.ttn.summary', { list: [...counts].map(([k, n]) => t(`einv.ttn.n.${k}`, { count: n })).join(', ') })
     const bad = all.filter((r) => ['REJETEE', 'ERREUR', 'BLOQUEE', 'NON_ENVOYEE'].includes(r.statut))
+    if (stopped) bad.unshift({ type: 'FACTURE', id: 0, numero: '—', statut: 'ERREUR', message: t('einv.ttn.stopped', { error: stopped }) })
     if (bad.length) throw new Error([text, ...bad.map((r) => `${r.numero} : ${r.message ?? t(`einv.ttn.st.${r.statut}`)}`)].join('\n'))
     setMsg(text)
   })
@@ -179,7 +198,7 @@ export function EInvoicePage() {
             </label>
             <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {ttnOn && <button type="button" className={`${primary} col-span-2 justify-center`} disabled={!chosenRows.some(canSend) || busy} onClick={() => sendTtn(chosenRows.filter(canSend).map(keyOf))}><Send size={16} aria-hidden />{t('einv.ttn.send')}</button>}
-              {ttnOn && chosenRows.some((r) => r.efacture_ttn_statut === 'DEPOSEE') && <button type="button" className={`${btn} col-span-2 justify-center`} disabled={busy} onClick={() => refreshTtn(chosenRows.filter((r) => r.efacture_ttn_statut === 'DEPOSEE').map(keyOf))}><RefreshCw size={16} aria-hidden />{t('einv.ttn.refresh')}</button>}
+              {ttnOn && chosenRows.some(canRefresh) && <button type="button" className={`${btn} col-span-2 justify-center`} disabled={busy} onClick={() => refreshTtn(chosenRows.filter(canRefresh).map(keyOf))}><RefreshCw size={16} aria-hidden />{t('einv.ttn.refresh')}</button>}
               <button type="button" className={`${ttnOn ? btn : primary} col-span-2 justify-center`} disabled={!chosen.length || busy} onClick={() => exportZip(chosen)}><FileArchive size={16} aria-hidden />{t('einv.downloadZip')}</button>
               <input aria-label={t('einv.reference')} placeholder={t('einv.referencePh')} value={ref} onChange={(e) => setRef(e.target.value)} className={`${inputCls} col-span-2 py-1.5 sm:w-40`} />
               <button type="button" className={btn} disabled={!chosen.length || busy} onClick={() => setSubmitted(chosen, true)} style={{ justifyContent: 'center' }}><CheckCircle2 size={16} aria-hidden />{t('einv.markSubmitted')}</button>
@@ -220,8 +239,8 @@ export function EInvoicePage() {
                             <p className="text-sm text-warning">{t('einv.pending')}{r.efacture_genere_at ? ` · ${t('einv.generatedOn', { date: fmtDate(r.efacture_genere_at) })}` : ''}</p>
                           )}
                           {r.efacture_ttn_statut && r.efacture_ttn_statut !== 'ACCEPTEE' && (
-                            <p data-testid={`einv-ttn-${keyOf(r)}`} className={`text-sm ${r.efacture_ttn_statut === 'DEPOSEE' ? 'text-info' : 'text-danger'}`}>
-                              {t(`einv.ttn.row.${r.efacture_ttn_statut}`, { date: fmtDate(r.efacture_ttn_envoye_at) })}
+                            <p data-testid={`einv-ttn-${keyOf(r)}`} className={`text-sm ${canRefresh(r) ? 'text-info' : 'text-danger'}`}>
+                              {t(`einv.ttn.row.${r.efacture_ttn_statut === 'ENVOI' && r.efacture_ttn_interrompu ? 'ENVOI_STALE' : r.efacture_ttn_statut}`, { date: fmtDate(r.efacture_ttn_envoye_at) })}
                               {r.efacture_ttn_message && r.efacture_ttn_statut !== 'DEPOSEE' ? ` : ${r.efacture_ttn_message}` : ''}
                             </p>
                           )}
@@ -230,7 +249,7 @@ export function EInvoicePage() {
                         </div>
                         <div className="flex w-full flex-wrap gap-2 pl-7 sm:w-auto sm:pl-0">
                           {ttnOn && canSend(r) && <button type="button" className={btn} disabled={busy} onClick={() => sendTtn([keyOf(r)])} aria-label={t('einv.ttn.sendOne', { numero: r.numero })}><Send size={16} aria-hidden />TTN</button>}
-                          {ttnOn && r.efacture_ttn_statut === 'DEPOSEE' && <button type="button" className={btn} disabled={busy} onClick={() => refreshTtn([keyOf(r)])} aria-label={t('einv.ttn.refreshOne', { numero: r.numero })}><RefreshCw size={16} aria-hidden /><span className="hidden sm:inline">{t('einv.ttn.refreshShort')}</span></button>}
+                          {ttnOn && canRefresh(r) && <button type="button" className={btn} disabled={busy} onClick={() => refreshTtn([keyOf(r)])} aria-label={t('einv.ttn.refreshOne', { numero: r.numero })}><RefreshCw size={16} aria-hidden /><span className="hidden sm:inline">{t('einv.ttn.refreshShort')}</span></button>}
                           <button type="button" className={btn} disabled={busy || (!r.efacture_soumise && r.problemes.length > 0)} onClick={() => exportOne(r)}
                             aria-label={t('einv.downloadOne', { numero: r.numero })} title={t('einv.downloadOne', { numero: r.numero })}><Download size={16} aria-hidden /><span className="hidden sm:inline">XML</span></button>
                           {r.efacture_soumise

@@ -48,7 +48,7 @@ def test_generated_invoice_is_valid_teif():
     assert taxes == {"I-1601", "I-162", "I-1602"}
     tva = doc.find("InvoiceBody/InvoiceTax/InvoiceTaxDetails[3]")
     assert {m.get("amountTypeCode"): m.findtext("Amount") for m in tva.iterfind("AmountDetails/Moa")} == {"I-177": "454.500", "I-178": "86.355"}
-    assert doc.find("InvoiceBody/LinSection/Lin[2]/LinAlc/Pcd/Percentage").text == "10.00"
+    assert doc.find("InvoiceBody/LinSection/Lin[2]/LinAlc/Pcd/Percentage").text == "10"
     assert doc.find("InvoiceBody/LinSection/Lin[1]/LinQty/Quantity").get("measurementUnit") == "UNIT"
 
 
@@ -86,3 +86,16 @@ def test_credit_note_is_an_i12_document_referring_to_its_invoice():
     assert ref.findtext("ReferenceDate/DateText") == "101226"
     assert [d.get("functionCode") for d in doc.iterfind("InvoiceBody/Dtm/DateText")] == ["I-31"]
     assert "I-1601" not in {t.get("code") for t in doc.iterfind("InvoiceBody/InvoiceTax/InvoiceTaxDetails/Tax/TaxTypeName")}
+
+
+def test_awkward_text_and_full_discount_stay_valid():
+    """Control characters pasted from a spreadsheet, Arabic, emoji, a code of spaces, a 100 % discount."""
+    lignes = [dict(LIGNES[0], designation="Pièce\x01\x0b copiée 🔧 قطعة", code="   "),
+              dict(LIGNES[1], remise_pct=100)]
+    xml = build_teif(FAC, lignes, SELLER, dict(BUYER, nom="شركة\x02 & Fils"), "x￿")
+    doc = etree.fromstring(xml)
+    assert doc.findtext("InvoiceBody/LinSection/Lin[1]/LinImd/ItemDescription") == "Pièce copiée 🔧 قطعة"
+    assert doc.findtext("InvoiceBody/LinSection/Lin[1]/LinImd/ItemCode") == "ART1"
+    assert doc.find("InvoiceBody/LinSection/Lin[2]/LinAlc/Pcd/Percentage").text == "100"
+    errors = [e for e in validate(xml) if "Somme" not in e and "Total" not in e]   # amounts of the sample unchanged
+    assert errors == [], errors
