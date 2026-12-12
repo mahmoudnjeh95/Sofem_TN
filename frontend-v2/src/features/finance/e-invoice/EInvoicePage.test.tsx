@@ -205,7 +205,7 @@ test('a rejection is listed with TTN reason; rows show TTN status and offer refr
 test('a large sending that fails part-way keeps what was already sent and names what was not', async () => {
   const u = userEvent.setup()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
-  const docs = Array.from({ length: 25 }, (_, i) => inv(i + 1, { numero: `FAC-2026-${String(i + 1).padStart(3, '0')}` }))
+  const docs = Array.from({ length: 12 }, (_, i) => inv(i + 1, { numero: `FAC-2026-${String(i + 1).padStart(3, '0')}` }))
   let n = 0
   const calls = mockApi({
     'GET /api/efacture': list(docs, TTN_ON),
@@ -222,9 +222,9 @@ test('a large sending that fails part-way keeps what was already sent and names 
   await u.click(within(bulk).getByRole('button', { name: 'Envoyer à TTN' }))
   const alert = await screen.findByRole('alert')
   expect(calls.filter((c) => c.path === '/api/efacture/ttn/envoyer')).toHaveLength(2)
-  expect(alert).toHaveTextContent('TTN : 20 validés, 5 non envoyés.')
+  expect(alert).toHaveTextContent('TTN : 5 validés, 7 non envoyés.')
   expect(alert).toHaveTextContent('Envoi arrêté : TTN injoignable')
-  expect(alert).toHaveTextContent('FAC-2026-025 : non envoyé')
+  expect(alert).toHaveTextContent('FAC-2026-012 : non envoyé')
 })
 
 test('a document being sent offers refresh, not a second sending; an interrupted one can be sent again', async () => {

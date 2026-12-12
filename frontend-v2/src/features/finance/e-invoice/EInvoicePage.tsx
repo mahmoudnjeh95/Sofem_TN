@@ -22,7 +22,7 @@ export type EInvoice = {
   efacture_ttn_statut?: 'ENVOI' | 'DEPOSEE' | 'ACCEPTEE' | 'REJETEE' | 'ERREUR' | null; efacture_ttn_interrompu?: boolean | null; efacture_ttn_message?: string | null; efacture_ttn_envoye_at?: string | null
 }
 type TtnResult = { type: string; id: number; numero: string; statut: string; message?: string; reference?: string }
-const TTN_CHUNK = 20  // the server takes at most 20 documents per sending
+const TTN_CHUNK = 5  // the server takes up to 20; 5 keeps each request short (two TTN calls per document)
 type Data = { documents: EInvoice[]; counts: { a_soumettre: number; soumises: number; bloquees: number; toutes: number; factures?: number; avoirs?: number }; societe_probleme?: string | null; signature?: { configure: boolean; titulaire?: string | null; valide_au?: string | null; probleme?: string | null }; ttn?: { configure: boolean; environnement?: string | null } }
 type Filter = 'a_soumettre' | 'soumises' | 'toutes'
 type Kind = 'toutes' | 'FACTURE' | 'AVOIR'
