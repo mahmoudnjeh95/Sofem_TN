@@ -28,7 +28,12 @@ export function initPwa(): void {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallPromptEvent; emit() })
   window.addEventListener('appinstalled', () => { deferred = null; installed = true; emit() })
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    window.addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {}) })
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {})
+      // Ask the browser to keep the saved app files instead of clearing them when space runs low
+      // (granted automatically to installed apps; a refusal changes nothing).
+      navigator.storage?.persist?.().catch(() => false)
+    })
   }
 }
 

@@ -2,11 +2,23 @@
 // It never stores API answers (business data stays on the server, nothing is left on the phone):
 // only the app's own files are kept, and pages always try the network first, so a deploy
 // shows up at the next launch.
-const CACHE = 'sofem-app-v1'
+// The build (vite.config.ts, precacheList) fills in VERSION and PRECACHE: every file of the app,
+// saved at install so every screen opens fast, and offline, even before it was first visited.
+const VERSION = 'dev'
+const PRECACHE = []
+const CACHE = `sofem-app-${VERSION}`
 const SHELL = '/app/'
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add(new Request(SHELL, { cache: 'reload' }))).then(() => self.skipWaiting()))
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.allSettled([
+        c.add(new Request(SHELL, { cache: 'reload' })),
+        // One by one: a file that fails to download is fetched later, it does not stop the install.
+        ...PRECACHE.map((f) => c.add(f)),
+      ]))
+      .then(() => self.skipWaiting()),
+  )
 })
 
 self.addEventListener('activate', (event) => {
