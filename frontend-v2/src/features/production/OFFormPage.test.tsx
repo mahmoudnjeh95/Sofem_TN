@@ -105,6 +105,33 @@ test('a product missing from the catalogue can be created from the order and is 
   await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/of')).toBe(true))
   expect(calls.find((c) => c.method === 'POST' && c.path === '/api/of')!.body).toMatchObject({ produit_id: 99, quantite: 1 })
 })
+test('a material missing from stock can be created from the order and fills the row', async () => {
+  const u = userEvent.setup()
+  let created = false
+  const calls = mockApi({
+    ...base,
+    'GET /api/materiaux': () => (created ? [...MATERIAUX, { id: 77, code: 'MAT-077', nom: 'Thyrite', unite: 'kg', stock_actuel: 0 }] : MATERIAUX),
+    'POST /api/materiaux': () => { created = true; return { id: 77, code: 'MAT-077' } },
+    'POST /api/of': { id: 23, numero: 'OF-2026-0023', das_crees: [] },
+  })
+  page()
+  await pickProduct(u, /Axe/)
+  await u.click(screen.getByRole('button', { name: 'Ajouter une matière' }))
+  const cells = await screen.findAllByLabelText('Matière')
+  await u.click(cells[cells.length - 1])
+  await u.keyboard('Thyrite')
+  await u.click(await screen.findByRole('option', { name: /Créer « Thyrite »/ }))
+  const dlg = within(await screen.findByRole('dialog', { name: 'Nouvel article' }))
+  expect(dlg.getByLabelText('Désignation')).toHaveValue('Thyrite')
+  await u.type(dlg.getByLabelText('Unité'), 'kg')
+  await u.click(await screen.findByRole('option', { name: 'kg' }))
+  await u.click(dlg.getByRole('button', { name: 'Créer l\'article' }))
+  expect(await screen.findByText(/Article « Thyrite » créé/)).toBeInTheDocument()
+  const q = screen.getAllByLabelText('Quantité requise'); await u.type(q[q.length - 1], '3')
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/of')).toBe(true))
+  expect((calls.find((c) => c.method === 'POST' && c.path === '/api/of')!.body as { bom_overrides: unknown[] }).bom_overrides).toContainEqual({ materiau_id: 77, quantite_requise: 3 })
+})
 test('a product and a quantity of at least 1 are required', async () => {
   const u = userEvent.setup()
   const calls = mockApi(base)

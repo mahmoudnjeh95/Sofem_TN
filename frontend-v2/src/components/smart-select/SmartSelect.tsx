@@ -73,17 +73,35 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
   // eslint-disable-next-line react-hooks/incompatible-library
   const virt = useVirtualizer({ count: virtual ? rows.length : 0, getScrollElement: () => scroller.current, estimateSize: () => ROW_H, overscan: 8 })
 
-  // Cell variant: the list is portalled and fixed-positioned so a scrolling grid cannot clip it.
+  // Cell variant: the list is portalled so a scrolling grid cannot clip it. It is placed with
+  // absolute coordinates relative to its host (the dialog, else the document), worked out as a
+  // difference of two rects: iOS Safari reports rects against the visual viewport while the
+  // keyboard is up, which put a fixed-positioned list hundreds of pixels away from its field.
+  const portalHost = () => (wrap.current?.closest('[role="dialog"]') as HTMLElement | null) ?? document.body
   useLayoutEffect(() => {
     if (!open || !cell) return
     const measure = () => {
       const r = wrap.current?.getBoundingClientRect()
-      if (r) setPos({ top: r.bottom + 4, left: r.left, width: r.width })
+      if (!r) return
+      const host = wrap.current?.closest('[role="dialog"]') as HTMLElement | null
+      if (host) {
+        const h = host.getBoundingClientRect()
+        setPos({ top: r.bottom - h.top - host.clientTop + host.scrollTop + 4, left: r.left - h.left - host.clientLeft + host.scrollLeft, width: r.width })
+      } else {
+        const d = document.documentElement.getBoundingClientRect()
+        setPos({ top: r.bottom - d.top + 4, left: r.left - d.left, width: r.width })
+      }
     }
     measure()
     window.addEventListener('scroll', measure, true)
     window.addEventListener('resize', measure)
-    return () => { window.removeEventListener('scroll', measure, true); window.removeEventListener('resize', measure) }
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', measure)
+    vv?.addEventListener('scroll', measure)
+    return () => {
+      window.removeEventListener('scroll', measure, true); window.removeEventListener('resize', measure)
+      vv?.removeEventListener('resize', measure); vv?.removeEventListener('scroll', measure)
+    }
   }, [open, cell])
 
   useEffect(() => setActive(0), [query])
@@ -213,7 +231,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
           ref={scroller}
           id={uid + '-list'}
           role="listbox"
-          style={cell && pos ? { position: 'fixed', top: pos.top, left: pos.left, minWidth: Math.max(pos.width, 288) } : undefined}
+          style={cell && pos ? { position: 'absolute', top: pos.top, left: pos.left, minWidth: Math.min(Math.max(pos.width, 288), document.documentElement.clientWidth - 16) } : undefined}
           className={`z-50 max-h-72 overflow-auto rounded-md border border-line bg-surface-2 py-1 shadow-xl ${cell ? 'w-max max-w-[28rem]' : 'absolute mt-1 w-full'}`}
         >
           {loading ? (
@@ -232,8 +250,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
         </div>
               )
         if (!cell) return list
-        const host = wrap.current?.closest('[role="dialog"]') ?? document.body
-        return createPortal(list, host)
+        return createPortal(list, portalHost())
       })()}
     </div>
   )

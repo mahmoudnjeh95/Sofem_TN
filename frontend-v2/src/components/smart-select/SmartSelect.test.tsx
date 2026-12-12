@@ -98,7 +98,7 @@ test('cell variant renders its list outside clipping containers so grids cannot 
   await u.click(screen.getByRole('combobox'))
   const list = screen.getByRole('listbox')
   expect(list.closest('[style*="overflow"]')).toBeNull()
-  expect(list).toHaveStyle({ position: 'fixed' })
+  expect(list).toHaveStyle({ position: 'absolute' })
   await u.click(screen.getByRole('option', { name: 'Beta' }))
   expect(onChange).toHaveBeenCalledWith(2)
 })

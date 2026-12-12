@@ -15,6 +15,7 @@ import { optionsFrom } from '../../lib/options'
 import { useClients, useMateriaux } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
 import { NewProductDialog } from '../../components/NewProductDialog'
+import { NewArticleDialog } from '../../components/NewArticleDialog'
 
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
@@ -61,6 +62,16 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   const [askProd, setAskProd] = useState<string | null>(null)
+  // "Create «…»" in a material cell opens the article popup; the row gets the article once created
+  const [askMat, setAskMat] = useState<{ row: number; nom: string } | null>(null)
+  const [matMsg, setMatMsg] = useState('')
+  function matCreated(mid: number, nom: string, da?: { numero?: string; error?: string }) {
+    const row = askMat?.row
+    setAskMat(null)
+    setF((s) => ({ ...s, bom: s.bom.map((r, j) => (j === row ? { ...r, materiau_id: mid, manual: true } : r)) }))
+    if (da?.error) { setMatMsg(''); setErr(t('mat.createdDaFailed', { nom, error: da.error })) }
+    else setMatMsg(da?.numero ? t('mat.createdWithDa', { nom, numero: da.numero }) : t('mat.createdInline', { nom }))
+  }
   const set = <K extends keyof Initial>(k: K, v: Initial[K]) => setF((s) => ({ ...s, [k]: v }))
   const { data: clients = [], isLoading: clientsLoading } = useClients()
   const { data: mats = [], isLoading: matsLoading } = useMateriaux()
@@ -169,11 +180,12 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
         <p className="mb-3 text-sm text-muted">{t('wf.bomHint')}</p>
         <LineGrid<BomRow> rows={f.bom} minWidth="min-w-[520px]" addLabel={t('wo.bom.add')} removeLabel={t('wo.bom.remove')} isAuto={(i, c) => c === 'qty' && !f.bom[i]?.manual && f.bom[i]?.per !== null}
           columns={[
-            { id: 'materiau_id', header: t('wo.bom.material'), kind: 'select', options: matOptions, loading: matsLoading, ariaLabel: t('wo.bom.material'), value: (r) => r.materiau_id },
+            { id: 'materiau_id', header: t('wo.bom.material'), kind: 'select', options: matOptions, loading: matsLoading, ariaLabel: t('wo.bom.material'), onCreate: (row, nom) => { setMatMsg(''); setAskMat({ row, nom }) }, value: (r) => r.materiau_id },
             { id: 'qty', header: t('wo.bom.qty'), kind: 'number', width: 'w-40', align: 'right', ariaLabel: t('wo.bom.qty'), value: (r) => r.qty },
           ]}
           onAdd={() => setF((s) => ({ ...s, bom: [...s.bom, { materiau_id: null, qty: '', per: null, manual: true }] }))} onRemove={(i) => setF((s) => ({ ...s, bom: s.bom.filter((_, j) => j !== i) }))}
           onCell={(i, c, v) => setF((s) => ({ ...s, bom: s.bom.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v), manual: true } : { ...r, qty: String(v ?? ''), manual: true })) }))} />
+        {matMsg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{matMsg}</p>}
       </section>
       <section aria-label={t('wf.subcontract')} className={`${card} grid gap-4 sm:grid-cols-3`}>
         <Field label={t('wf.subName')} htmlFor="of-sub"><input id="of-sub" value={f.subName} onChange={(e) => set('subName', e.target.value)} className={inputCls} /></Field>
@@ -182,6 +194,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
       </section>
       {askProd !== null && <NewProductDialog key={askProd} nom={askProd} onClose={() => setAskProd(null)}
         onCreated={(pid) => { setAskProd(null); pickProduct(pid); setErrs((e) => { const n = { ...e }; delete n.produit; return n }) }} />}
+      {askMat && <NewArticleDialog key={`${askMat.row}:${askMat.nom}`} nom={askMat.nom} ofId={id ?? undefined} onClose={() => setAskMat(null)} onCreated={matCreated} />}
       {err && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 flex justify-end border-t border-line bg-surface px-6 py-3">
         <button type="button" onClick={submit} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : edit ? t('wf.saveEdit') : t('wf.save')}</button>
