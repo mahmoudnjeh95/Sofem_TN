@@ -77,6 +77,34 @@ test('creating posts the exact body (total material quantities) and opens the ne
   })
   expect(await screen.findByText('detail-page')).toBeInTheDocument()
 })
+test('a product missing from the catalogue can be created from the order and is then selected', async () => {
+  const u = userEvent.setup()
+  let created = false
+  const NEW = { id: 99, code: 'SOFEM-099', nom: 'Arbre diamètre 50', unite: 'pièce', prix_vente_ht: 80, bom: [] }
+  const calls = mockApi({
+    ...base,
+    'GET /api/produits': () => (created ? [...PRODUITS, NEW] : PRODUITS),
+    'GET /api/variants/product/99/config': { produit_id: 99, characteristics: [] },
+    'POST /api/produits': () => { created = true; return { id: 99, code: 'SOFEM-099' } },
+    'POST /api/of': { id: 22, numero: 'OF-2026-0022', das_crees: [] },
+  })
+  page()
+  await u.click(await screen.findByLabelText('Produit'))
+  await u.keyboard('Arbre diamètre 50')
+  await u.click(await screen.findByRole('option', { name: /Créer « Arbre diamètre 50 »/ }))
+  const dlg = within(await screen.findByRole('dialog', { name: 'Nouveau produit' }))
+  expect(dlg.getByLabelText('Désignation')).toHaveValue('Arbre diamètre 50')
+  expect(dlg.queryByRole('button', { name: 'Plus tard' })).toBeNull()
+  await u.type(dlg.getByLabelText('Unité'), 'pièce')
+  await u.click(await screen.findByRole('option', { name: 'pièce' }))
+  await u.type(dlg.getByLabelText('Prix de vente HT'), '80')
+  await u.click(dlg.getByRole('button', { name: 'Créer le produit' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByLabelText('Produit')).toHaveValue('Arbre diamètre 50')
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/of')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST' && c.path === '/api/of')!.body).toMatchObject({ produit_id: 99, quantite: 1 })
+})
 test('a product and a quantity of at least 1 are required', async () => {
   const u = userEvent.setup()
   const calls = mockApi(base)

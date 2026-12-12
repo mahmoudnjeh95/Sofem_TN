@@ -14,6 +14,7 @@ import { addDays, isoToday } from '../../lib/dates'
 import { optionsFrom } from '../../lib/options'
 import { useClients, useMateriaux } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
+import { NewProductDialog } from '../../components/NewProductDialog'
 
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
@@ -59,6 +60,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
   const [sel, setSel] = useState<Record<string, string>>({})
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
+  const [askProd, setAskProd] = useState<string | null>(null)
   const set = <K extends keyof Initial>(k: K, v: Initial[K]) => setF((s) => ({ ...s, [k]: v }))
   const { data: clients = [], isLoading: clientsLoading } = useClients()
   const { data: mats = [], isLoading: matsLoading } = useMateriaux()
@@ -133,7 +135,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
       {edit && <p className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.editWarn')}</p>}
       <section aria-label={t('wf.header')} className={`${card} grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
-        <Field label={t('wo.product')} htmlFor="of-prod" className="lg:col-span-2"><SmartSelect id="of-prod" options={prodOptions} value={f.produit} onChange={(v) => pickProduct(v === null ? null : Number(v))} />{err1('produit')}</Field>
+        <Field label={t('wo.product')} htmlFor="of-prod" className="lg:col-span-2"><SmartSelect id="of-prod" options={prodOptions} value={f.produit} onChange={(v) => pickProduct(v === null ? null : Number(v))} onCreate={(q) => setAskProd(q)} />{err1('produit')}</Field>
         <Field label={t('wo.qty')} htmlFor="of-qty"><input id="of-qty" inputMode="numeric" value={f.qty} onChange={(e) => setQty(e.target.value)} className={`${inputCls} num`} />{err1('qty')}</Field>
         <Field label={t('wo.client')} htmlFor="of-client"><SmartSelect id="of-client" options={clientOptions} value={f.client} clearable loading={clientsLoading} onChange={(v) => set('client', v === null ? null : Number(v))} /></Field>
         <Field label={t('wo.priority')} htmlFor="of-prio"><SmartSelect id="of-prio" options={prioOptions} value={f.prio} onChange={(v) => set('prio', v === null ? 'NORMAL' : String(v))} /></Field>
@@ -178,6 +180,8 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
         <Field label={t('wf.subOp')} htmlFor="of-subop"><input id="of-subop" value={f.subOp} onChange={(e) => set('subOp', e.target.value)} className={inputCls} /></Field>
         <Field label={t('wf.subCost')} htmlFor="of-subcost"><input id="of-subcost" inputMode="decimal" value={f.subCost} onChange={(e) => set('subCost', e.target.value)} className={`${inputCls} num`} /></Field>
       </section>
+      {askProd !== null && <NewProductDialog key={askProd} nom={askProd} onClose={() => setAskProd(null)}
+        onCreated={(pid) => { setAskProd(null); pickProduct(pid); setErrs((e) => { const n = { ...e }; delete n.produit; return n }) }} />}
       {err && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 flex justify-end border-t border-line bg-surface px-6 py-3">
         <button type="button" onClick={submit} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : edit ? t('wf.saveEdit') : t('wf.save')}</button>
