@@ -151,3 +151,53 @@ test('unsigned files: says so; a certificate that cannot sign is an alert', asyn
   expect(await screen.findByTestId('einv-sign')).toHaveAttribute('role', 'alert')
   expect(screen.getByTestId('einv-sign')).toHaveTextContent('a expiré')
 })
+
+const TTN_ON = { ttn: { configure: true, environnement: 'TEST' } }
+
+test('TTN not set up: no send button, a hint instead', async () => {
+  mockApi({ 'GET /api/efacture': list([inv(1)], { ttn: { configure: false } }) })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-ttn-off')).toHaveTextContent('Envoi direct à TTN non configuré')
+  expect(screen.queryByRole('button', { name: 'Envoyer à TTN' })).not.toBeInTheDocument()
+})
+
+test('send the selection to TTN after confirmation; the outcome is summed up', async () => {
+  const u = userEvent.setup()
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const calls = mockApi({
+    'GET /api/efacture': list([inv(1), inv(2), inv(3, { problemes: ['Matricule fiscal du client manquant'] })], TTN_ON),
+    'POST /api/efacture/ttn/envoyer': { resultats: [{ type: 'FACTURE', id: 1, numero: 'FAC-2026-001', statut: 'ACCEPTEE', reference: 'TTN1' }, { type: 'FACTURE', id: 2, numero: 'FAC-2026-002', statut: 'DEPOSEE' }] },
+  })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-ttn-test')).toHaveTextContent('mode TEST')
+  const bulk = screen.getByTestId('einv-bulk')
+  await u.click(within(bulk).getByRole('checkbox'))
+  await u.click(within(bulk).getByRole('button', { name: 'Envoyer à TTN' }))
+  expect(window.confirm).toHaveBeenCalledWith('Signer et envoyer 2 documents à TTN (TEST) ?')
+  await waitFor(() => expect(calls.find((c) => c.path === '/api/efacture/ttn/envoyer')?.body).toEqual({ ids: [1, 2], avoir_ids: [] }))
+  expect(await screen.findByRole('status')).toHaveTextContent('TTN : 1 validé, 1 en cours de traitement.')
+})
+
+test('a rejection is listed with TTN reason; rows show TTN status and offer refresh', async () => {
+  const u = userEvent.setup()
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const calls = mockApi({
+    'GET /api/efacture': list([
+      inv(1, { efacture_ttn_statut: 'REJETEE', efacture_ttn_message: 'E-12 : Matricule client inconnu' }),
+      inv(2, { efacture_ttn_statut: 'DEPOSEE', efacture_ttn_envoye_at: '2026-12-12T09:00:00' }),
+    ], TTN_ON),
+    'POST /api/efacture/ttn/envoyer': { resultats: [{ type: 'FACTURE', id: 1, numero: 'FAC-2026-001', statut: 'REJETEE', message: 'E-12 : Matricule client inconnu' }] },
+    'POST /api/efacture/ttn/actualiser': { resultats: [{ type: 'FACTURE', id: 2, numero: 'FAC-2026-002', statut: 'ACCEPTEE', reference: 'TTN9' }] },
+  })
+  renderWithProviders(<EInvoicePage />)
+  expect(await screen.findByTestId('einv-ttn-FACTURE-1')).toHaveTextContent('Rejeté par TTN : E-12 : Matricule client inconnu')
+  expect(screen.getByTestId('einv-ttn-FACTURE-2')).toHaveTextContent('Envoyé à TTN le 12/12/2026 : en cours de traitement')
+  expect(within(screen.getByTestId('einv-row-FACTURE-2')).queryByRole('button', { name: 'Envoyer FAC-2026-002 à TTN' })).not.toBeInTheDocument()
+  await u.click(within(screen.getByTestId('einv-row-FACTURE-1')).getByRole('button', { name: 'Envoyer FAC-2026-001 à TTN' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('TTN : 1 rejeté.')
+  expect(alert).toHaveTextContent('FAC-2026-001 : E-12 : Matricule client inconnu')
+  await u.click(screen.getByRole('button', { name: 'Actualiser le statut TTN de FAC-2026-002' }))
+  await waitFor(() => expect(calls.find((c) => c.path === '/api/efacture/ttn/actualiser')?.body).toEqual({ ids: [2], avoir_ids: [] }))
+  expect(await screen.findByRole('status')).toHaveTextContent('TTN : 1 validé.')
+})

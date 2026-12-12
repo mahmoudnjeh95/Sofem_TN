@@ -23,3 +23,17 @@ The certificate and its password are stored encrypted (AES-256-GCM, key derived 
 
 `xmldsig-core-schema.xsd` is the W3C XML Signature schema, referenced locally by the signed
 TEIF schema so validation never downloads anything.
+
+## Sending to TTN (web service)
+
+With the connection set in Paramètres (environment, address, login and password TTN gives at
+subscription in "Webservice" mode), the E-Facture page sends documents straight to TTN
+(`ttn.py`): `saveEfact` with the signed file in base64, then `consultEfact` by document number.
+TTN's reference (`generatedRef`, or `ReferenceTTN` of the `RefTtnVal` block) marks the document
+submitted and TTN's returned file is kept; `listAcknowlegments` are TTN's rejection reasons. A
+document still being processed is refreshed later. At most 20 documents per sending; the batch
+stops at the first connection or credential error.
+
+TTN does not publish the answers' schema openly; the client reads them by local element names,
+following open-source clients (tekru-labs/elfatoora-middleware, Apache-2.0; dammbil/Erp). Field
+names must be confirmed on TTN's test platform before production.
