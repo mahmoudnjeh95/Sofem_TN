@@ -716,13 +716,13 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
     if not r:
         raise HTTPException(404, "Retenue introuvable")
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
     num = r["numero_certificat"] or f"RS-{lid}"
-    draw_header(c, W, H, colors, "CERTIFICAT DE RETENUE", num, now)
+    draw_header(c, W, H, colors, "CERTIFICAT DE RETENUE", num, now, cfg=cfg)
     y = H - 70 * mm
     rows = [
         ("Payeur (retenue effectuée par)", f"{s['nom']} — MF {s['mf']}"),
@@ -745,7 +745,7 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
     c.setFont("Helvetica", 8.5)
     c.drawString(20 * mm, y - 4 * mm, "Arrêté le montant retenu à: " + montant_en_toutes_lettres_fr(float(r["montant"])))
     c.drawString(W - 75 * mm, y - 25 * mm, "Cachet et signature du payeur")
-    draw_footer(c, W, colors, num, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+    draw_footer(c, W, colors, num, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"], cfg=cfg)
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{num}.pdf"'})

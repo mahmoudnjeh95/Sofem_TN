@@ -2,7 +2,7 @@
 
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from typing import Optional, Dict, Any
 from pydantic import BaseModel
 from database import get_db, q, exe, serialize, atomic, log_activity
@@ -108,7 +108,19 @@ def _seed_defaults(db):
         ("retenue_loyers_taux",    "10",          "number", "Finance",        "Retenue à la source sur loyers (%)"),
         ("retenue_non_resident_taux", "15",       "number", "Finance",        "Retenue à la source sur prestations de non-résidents (%)"),
         ("tcl_taux",               "0.2",         "number", "Finance",        "TCL: taxe sur les établissements (% du chiffre d'affaires local TTC)"),
+        # Déclaration TEJ des retenues à la source (fichier XML importé sur la plateforme TEJ)
+        ("tej_code_achats",        "",            "text",   "TEJ",            "Code d'opération TEJ (IdTypeOperation) — retenue sur achats"),
+        ("tej_code_honoraires",    "",            "text",   "TEJ",            "Code d'opération TEJ — honoraires, commissions, courtages"),
+        ("tej_code_loyers",        "",            "text",   "TEJ",            "Code d'opération TEJ — loyers"),
+        ("tej_code_non_resident",  "",            "text",   "TEJ",            "Code d'opération TEJ — prestations de non-résidents"),
+        ("tej_categorie_declarant", "PM",         "text",   "TEJ",            "Catégorie du déclarant : PM (personne morale) ou PP"),
+        ("tej_acte_depot",         "0",           "text",   "TEJ",            "Type de dépôt (ActeDepot) : 0 = déclaration initiale"),
+        ("tej_cnpc",               "0",           "text",   "TEJ",            "CNPC (généralement 0)"),
+        ("tej_p_charge",           "0",           "text",   "TEJ",            "P_Charge (généralement 0)"),
     ]
+    from pdf_branding import SETTINGS as _DOC_SETTINGS
+    defaults += [(cle, valeur, "text" if typ == "textarea" else typ, "Documents", description)
+                 for cle, valeur, typ, description in _DOC_SETTINGS]
     for cle, valeur, typ, groupe, description in defaults:
         exe(db, """
             INSERT INTO settings (cle, valeur, type, groupe, description)
@@ -228,6 +240,78 @@ def system_info(db=Depends(get_db)):
         _lg.error("system_info: last activity query failed", exc_info=True)
 
     return {"version": "6.0.0", "db_size": size, "counts": counts, "last_activity": last_activity}
+
+
+# ── Document look: logo and invoice preview ─────────────────────────
+
+@router.get("/logo", dependencies=[Depends(require_any_role)])
+def get_logo(db=Depends(get_db)):
+    """The uploaded document logo (404 when the bundled logo is used)."""
+    from fastapi.responses import Response
+    from pdf_branding import load_logo, sniff_logo
+    data = load_logo(db)
+    if not data:
+        raise HTTPException(404, "Aucun logo personnalisé")
+    return Response(data, media_type=sniff_logo(data) or "application/octet-stream",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.put("/logo", dependencies=[Depends(require_admin)])
+async def upload_logo(fichier: UploadFile = File(...), db=Depends(get_db), user=Depends(require_admin)):
+    """Replace the logo printed on documents: PNG or JPEG, 512 KB at most."""
+    from pdf_branding import LOGO_MAX_BYTES, sniff_logo
+    data = await fichier.read(LOGO_MAX_BYTES + 1)
+    if len(data) > LOGO_MAX_BYTES:
+        raise HTTPException(400, "Logo trop lourd (512 Ko au maximum)")
+    ctype = sniff_logo(data)
+    if not ctype:
+        raise HTTPException(400, "Logo: format PNG ou JPEG attendu")
+    try:
+        from reportlab.lib.utils import ImageReader
+        import io as _io
+        ImageReader(_io.BytesIO(data)).getSize()
+    except Exception:
+        raise HTTPException(400, "Image illisible")
+    exe(db, """INSERT INTO pdf_assets (cle, content_type, data) VALUES ('logo', %s, %s)
+               ON CONFLICT (cle) DO UPDATE SET content_type=EXCLUDED.content_type, data=EXCLUDED.data,
+               updated_at=CURRENT_TIMESTAMP""", (ctype, data))
+    log_activity(db, action="UPDATE", entity_type="SETTINGS", entity_numero="logo",
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(),
+                 changes_summary=f"Logo des documents remplacé ({len(data) // 1024} Ko)")
+    return {"message": "Logo enregistré"}
+
+
+@router.delete("/logo", dependencies=[Depends(require_admin)])
+def delete_logo(db=Depends(get_db), user=Depends(require_admin)):
+    exe(db, "DELETE FROM pdf_assets WHERE cle='logo'")
+    log_activity(db, action="UPDATE", entity_type="SETTINGS", entity_numero="logo",
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(),
+                 changes_summary="Logo des documents: retour au logo d'origine")
+    return {"message": "Logo d'origine rétabli"}
+
+
+class ApercuFacture(BaseModel):
+    settings: Optional[Dict[str, Any]] = None   # unsaved values from the settings page
+
+
+@router.post("/apercu-facture", dependencies=[Depends(require_admin)])
+def apercu_facture(data: ApercuFacture, db=Depends(get_db)):
+    """An example invoice printed with the current look, plus the values being edited."""
+    from fastapi.responses import StreamingResponse
+    from routes.devis import _load_cfg
+    from routes.factures_bl import render_facture_pdf, sample_facture
+    cfg, _s = _load_cfg(db)
+    for k, v in (data.settings or {}).items():
+        if isinstance(k, str) and _KEY_RE.match(k) and len(str(v)) <= _MAX_VALUE_LEN:
+            cfg[k] = v
+    s = {
+        "nom": cfg.get("societe_nom", "SOFEM"), "tag": cfg.get("societe_tagline", ""),
+        "addr": cfg.get("societe_adresse", ""), "ville": cfg.get("societe_ville", ""),
+        "web": cfg.get("societe_website", ""), "mf": company_ids(cfg), "pied": cfg.get("pdf_pied_custom", ""),
+    }
+    buf = render_facture_pdf(sample_facture(), cfg, s)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": 'inline; filename="apercu-facture.pdf"'})
 
 
 @router.put("/{cle}", dependencies=[Depends(require_admin)])

@@ -117,14 +117,16 @@ def create_client(data: ClientCreate, request: Request,
             (code, nom, contact, matricule_fiscal, adresse, ville, pays,
              telephone, email, mode_reglement, notes, parametres_custom,
              plafond_credit, soumis_retenue, delai_paiement_jours,
-             regime_tva, attestation_numero, attestation_date_fin, taux_retenue, retenue_tva, compte_comptable)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+             regime_tva, attestation_numero, attestation_date_fin, taux_retenue, retenue_tva, compte_comptable,
+             tva_defaut, modele_facture_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     """, (code, data.nom, data.contact, data.matricule_fiscal, data.adresse,
           data.ville, data.pays or 'Tunisie', data.telephone, data.email,
           data.mode_reglement, data.notes, params_json,
           data.plafond_credit, bool(data.soumis_retenue), data.delai_paiement_jours,
           fisc["regime_tva"], (data.attestation_numero or "").strip() or None, data.attestation_date_fin,
-          data.taux_retenue, bool(data.retenue_tva), (data.compte_comptable or "").strip() or None), fetch_one=True)
+          data.taux_retenue, bool(data.retenue_tva), (data.compte_comptable or "").strip() or None,
+          data.tva_defaut, data.modele_facture_id), fetch_one=True)
     db.commit()
     cid = row["id"] if row else None
 
@@ -152,7 +154,7 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
         update_dict["matricule_fiscal"] = clean_matricule(update_dict["matricule_fiscal"], update_dict.get("pays") or old.get("pays"))
     # These may be cleared on purpose (null = no limit / company default)
     for k in ("plafond_credit", "delai_paiement_jours", "attestation_numero", "attestation_date_fin",
-              "taux_retenue", "compte_comptable"):
+              "taux_retenue", "compte_comptable", "tva_defaut", "modele_facture_id"):
         if k in data.__fields_set__:
             update_dict[k] = getattr(data, k)
     _check_fiscal(update_dict, old)

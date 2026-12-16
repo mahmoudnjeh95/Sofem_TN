@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileCheck2, Undo2 } from 'lucide-react'
+import { Download, FileCheck2, FileCode2, Undo2 } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Field, inputCls } from '../../../components/Field'
@@ -103,6 +103,9 @@ export function VatPage() {
         actions={d && (
           <>
             <button type="button" className={btn} onClick={() => run(() => openDocument(`/api/tva/declaration/${periode}/export.csv`), '')}><Download size={16} aria-hidden />{t('vat.export')}</button>
+            {(d.retenues_fournisseurs ?? []).length > 0
+              ? <button type="button" className={btn} data-testid="vat-tej" onClick={() => run(() => openDocument(`/api/tva/declaration/${periode}/tej.xml`), '')}><FileCode2 size={16} aria-hidden />{t('vat.tej')}</button>
+              : <button type="button" className={btn} data-testid="vat-tej" disabled title={t('vat.tejNone')}><FileCode2 size={16} aria-hidden />{t('vat.tej')}</button>}
             {chief && !d.depot && <button type="button" className={primary} onClick={() => { setFiling(true); setErr(''); setMsg('') }}><FileCheck2 size={16} aria-hidden />{t('vat.file')}</button>}
             {role === 'ADMIN' && d.depot && <button type="button" className={btn} onClick={() => { setUndoing(true); setErr(''); setMsg('') }}><Undo2 size={16} aria-hidden />{t('vat.unfile')}</button>}
           </>

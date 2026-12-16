@@ -135,6 +135,8 @@ class ClientCreate(BaseModel):
     attestation_date_fin: Optional[date] = None
     taux_retenue: Optional[float] = Field(None, ge=0, le=100)   # None = company rate
     retenue_tva: Optional[bool] = False            # public body: also withholds 25 % of the VAT
+    tva_defaut: Optional[float] = Field(None, ge=0, le=100)     # this customer's VAT %; None = company rate
+    modele_facture_id: Optional[int] = None        # invoice template; None = default template
     compte_comptable: Optional[str] = None         # None = 411 + code
 
     @validator("nom")
@@ -166,6 +168,8 @@ class ClientUpdate(BaseModel):
     attestation_date_fin: Optional[date] = None
     taux_retenue: Optional[float] = Field(None, ge=0, le=100)
     retenue_tva: Optional[bool] = None
+    tva_defaut: Optional[float] = Field(None, ge=0, le=100)     # send null for the company rate
+    modele_facture_id: Optional[int] = None        # send null for the default template
     compte_comptable: Optional[str] = None
 
     @validator("nom")

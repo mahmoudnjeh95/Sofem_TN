@@ -170,6 +170,11 @@ def _xml_for(db, row: dict, cfg: dict) -> bytes:
            "timbre": row["timbre"], "montant_ttc": row["montant_ttc"]}
     if row["type"] == "AVOIR":
         doc["avoir_de"] = {"numero": row["facture_numero"], "date": row["facture_date"]}
+    else:
+        # Down-payment invoices deducted on this invoice
+        doc["references"] = [{"numero": r["numero"], "date": r["date_facture"]} for r in (q(db, """
+            SELECT DISTINCT a.id, a.numero, a.date_facture FROM facture_lignes l JOIN factures a ON a.id = l.acompte_facture_id
+            WHERE l.facture_id = %s ORDER BY a.id""", (row["id"],)) or [])]
     buyer = {"identifier": normalize_identifier(row.get("client_mf")), "nom": row.get("client_nom"),
              "adresse": row.get("client_adresse") or "", "ville": row.get("client_ville") or ""}
     xml = build_teif(doc, lignes, _seller(cfg), buyer, _amount_words(row.get("montant_ttc")))

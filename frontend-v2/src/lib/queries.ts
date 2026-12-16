@@ -10,6 +10,9 @@ export type Client = {
   alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null
   regime_tva?: string | null; attestation_numero?: string | null; attestation_date_fin?: string | null
   taux_retenue?: number | null; retenue_tva?: boolean | null; compte_comptable?: string | null
+  tva_defaut?: number | null
+  /** Invoice template (Paramètres › Modèles de facture); null = the default one. */
+  modele_facture_id?: number | null
 }
 export type Produit = {
   id: number; code?: string; nom: string; unite?: string | null; prix_vente_ht?: number | null
@@ -23,6 +26,10 @@ export const useClients = (opts: { showInactive?: boolean } = {}) =>
   })
 
 export const useProduits = () => useQuery({ queryKey: ['produits'], queryFn: () => api<Produit[]>('/api/produits') })
+
+export type ModeleDocument = { id: number; nom: string; par_defaut: boolean; parametres: Record<string, string>; mise_en_page: unknown; nb_clients?: number }
+export const useModelesDocument = (enabled = true) =>
+  useQuery({ queryKey: ['modeles-document'], queryFn: () => api<ModeleDocument[]>('/api/modeles-document'), enabled, staleTime: 60_000 })
 
 export const useSettingsFlat = () =>
   useQuery({ queryKey: ['settings-flat'], queryFn: () => api<Record<string, unknown>>('/api/settings/flat'), staleTime: 5 * 60_000 })

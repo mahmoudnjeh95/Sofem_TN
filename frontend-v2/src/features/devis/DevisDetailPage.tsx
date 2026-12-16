@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FileDown, Pencil, Trash2 } from 'lucide-react'
+import { FileDown, FileText, Pencil, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
@@ -92,6 +92,7 @@ export function DevisDetailPage() {
               ? <Link to={`/sales/orders/${d.commande_id}`} className={primary}>{t('quotes.openOrderNum', { numero: d.commande_numero ?? '' })}</Link>
               : <button type="button" className={primary} onClick={doConvert}>{t('quotes.recreateOrder')}</button>)}
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/pdf`, { title: `${t('doc.quote')} ${d.numero}` }))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
+            <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/proforma/pdf`, { title: `${t('doc.proforma')} ${d.numero}` }))}><FileText size={16} aria-hidden />{t('doc.proforma')}</button>
           </>
         }
       />

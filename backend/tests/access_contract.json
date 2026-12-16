@@ -41,6 +41,9 @@
  "DELETE /api/efacture/ttn": [
   "ADMIN"
  ],
+ "DELETE /api/effets/gabarits/{gid}": [
+  "ADMIN"
+ ],
  "DELETE /api/encaissements/{enc_id}": [
   "ADMIN",
   "FINANCE",
@@ -73,6 +76,9 @@
  "DELETE /api/materiaux/{mat_id}": [
   "ADMIN",
   "MANAGER"
+ ],
+ "DELETE /api/modeles-document/{mid}": [
+  "ADMIN"
  ],
  "DELETE /api/of/{of_id}": [
   "ADMIN",
@@ -118,6 +124,9 @@
  "DELETE /api/produits/{pid}/bom/{mid}": [
   "ADMIN",
   "MANAGER"
+ ],
+ "DELETE /api/settings/logo": [
+  "ADMIN"
  ],
  "DELETE /api/tresorerie/cheques/{cheque_id}": [
   "ADMIN",
@@ -678,6 +687,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/commandes-client/{cmd_id}/proforma/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/comptabilite/balance": [
   "ADMIN",
   "FINANCE",
@@ -804,6 +818,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/devis/{devis_id}/proforma/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/document-chain/achat/{kind}/{doc_id}": [
   "ADMIN",
   "FINANCE",
@@ -855,6 +874,21 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/effets/a-imprimer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/effets/gabarits": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/effets/historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/encaissements": [
   "ADMIN",
   "FINANCE",
@@ -876,6 +910,11 @@
   "MANAGER"
  ],
  "GET /api/factures": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/acomptes": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1066,6 +1105,21 @@
   "FINANCE",
   "MANAGER",
   "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/modeles-document": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/modeles-document/disposition-standard": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/modeles-document/{mid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
  ],
  "GET /api/mrp/run": [
   "ADMIN",
@@ -1347,6 +1401,9 @@
  "GET /api/settings/info": [
   "ADMIN"
  ],
+ "GET /api/settings/logo": [
+  "ADMIN"
+ ],
  "GET /api/shifts/attendance": [
   "ADMIN",
   "MANAGER",
@@ -1471,6 +1528,16 @@
   "MANAGER"
  ],
  "GET /api/tva/declaration/{periode}/export.csv": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tva/declaration/{periode}/tej": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tva/declaration/{periode}/tej.xml": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1905,6 +1972,19 @@
  "POST /api/efacture/ttn/tester": [
   "ADMIN"
  ],
+ "POST /api/effets/calibrage": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/effets/gabarits": [
+  "ADMIN"
+ ],
+ "POST /api/effets/imprimer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/encaissements": [
   "ADMIN",
   "FINANCE",
@@ -1921,6 +2001,11 @@
   "MANAGER"
  ],
  "POST /api/facture/grouped": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/acompte": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1945,6 +2030,11 @@
   "MANAGER"
  ],
  "POST /api/factures/preview-bls/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/factures/preview-of/{of_id}/pdf": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2004,6 +2094,12 @@
   "ADMIN",
   "MANAGER",
   "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/modeles-document": [
+  "ADMIN"
+ ],
+ "POST /api/modeles-document/apercu": [
+  "ADMIN"
  ],
  "POST /api/mrp/create-da": [
   "ADMIN",
@@ -2156,6 +2252,9 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "POST /api/settings/apercu-facture": [
+  "ADMIN"
  ],
  "POST /api/shifts/end": [
   "ADMIN",
@@ -2436,6 +2535,9 @@
  "PUT /api/efacture/ttn": [
   "ADMIN"
  ],
+ "PUT /api/effets/gabarits/{gid}": [
+  "ADMIN"
+ ],
  "PUT /api/encaissements/{enc_id}/rapprocher": [
   "ADMIN",
   "FINANCE",
@@ -2484,6 +2586,9 @@
   "ADMIN",
   "MANAGER",
   "WAREHOUSE_MANAGER"
+ ],
+ "PUT /api/modeles-document/{mid}": [
+  "ADMIN"
  ],
  "PUT /api/of/{of_id}": [
   "ADMIN",
@@ -2575,6 +2680,9 @@
   "MANAGER"
  ],
  "PUT /api/settings/bulk": [
+  "ADMIN"
+ ],
+ "PUT /api/settings/logo": [
   "ADMIN"
  ],
  "PUT /api/settings/{cle}": [

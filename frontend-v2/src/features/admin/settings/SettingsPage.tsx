@@ -10,6 +10,8 @@ import { api } from '../../../lib/api'
 import { FIELD_BY_KEY, HIDDEN_KEYS, SECTIONS, type Kind } from './settingsSchema'
 import { SigningCertificateCard } from './SigningCertificateCard'
 import { TtnConnectionCard } from './TtnConnectionCard'
+import { DocumentLookCard } from './DocumentLookCard'
+import { ColumnsPicker } from './ColumnsPicker'
 
 // Row of GET /api/settings: rows grouped by `groupe`; `valeur_parsed` is the typed value.
 type Raw = { cle: string; valeur?: string | null; valeur_parsed?: unknown; type?: string; label?: string | null; description?: string | null }
@@ -105,6 +107,9 @@ export function SettingsPage() {
       else if (i.kind === 'number') {
         if (v === '' || !Number.isFinite(Number(v))) return setErr(t('set.numberRequired', { label: i.label }))
         settings[i.cle] = Number(v)
+      } else if (i.kind === 'color') {
+        if (!/^#[0-9a-f]{6}$/i.test(String(v).trim())) return setErr(t('set.colorInvalid', { label: i.label }))
+        settings[i.cle] = String(v).trim().toUpperCase()
       } else settings[i.cle] = String(v)
     }
     if (Object.keys(settings).length === 0) return
@@ -141,10 +146,29 @@ export function SettingsPage() {
         </Field>
       )
     }
+    if (i.kind === 'columns') {
+      return (
+        <Field key={i.cle} label={i.label} htmlFor={id} className="sm:col-span-2">
+          <ColumnsPicker id={id} value={String(v)} disabled={disabled} onChange={(nv) => change(i.cle, nv)} />
+          {i.description && <p className="mt-1 text-xs text-muted">{i.description}</p>}
+        </Field>
+      )
+    }
     if (i.kind === 'textarea') {
       return (
         <Field key={i.cle} label={i.label} htmlFor={id} className="sm:col-span-2">
           <textarea id={id} rows={3} value={String(v)} disabled={disabled} onChange={(e) => change(i.cle, e.target.value)} className={inputCls} />
+        </Field>
+      )
+    }
+    if (i.kind === 'color') {
+      const hex = /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : '#000000'
+      return (
+        <Field key={i.cle} label={i.label} htmlFor={id}>
+          <div className="flex items-center gap-2">
+            <input type="color" aria-label={i.label} value={hex} disabled={disabled} onChange={(e) => change(i.cle, e.target.value.toUpperCase())} className="h-10 w-14 cursor-pointer rounded-md border border-line bg-surface p-1" />
+            <input id={id} value={String(v)} disabled={disabled} maxLength={7} placeholder="#RRGGBB" onChange={(e) => change(i.cle, e.target.value)} className={`${inputCls} num`} />
+          </div>
         </Field>
       )
     }
@@ -180,6 +204,7 @@ export function SettingsPage() {
               <h2 className="text-lg font-semibold">{s.title}</h2>
               {s.desc && <p className="mb-4 text-sm text-muted">{s.desc}</p>}
               <div className="grid gap-4 sm:grid-cols-2">{s.items.map(renderField)}</div>
+              {s.id === 'pdf' && <DocumentLookCard admin={admin} pending={Object.fromEntries(s.items.map((i) => [i.cle, current(i)]))} />}
             </section>
           ))}
         </form>

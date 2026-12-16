@@ -16,6 +16,17 @@ const num = (v: unknown, d: number) => {
   return Number.isFinite(n) ? n : d
 }
 
+const SANS_TVA = ['EXONERE', 'SUSPENSION', 'EXPORT']
+
+/** Rates for a document of this customer: no VAT for an exempt / suspended / export regime,
+ *  else the customer's own VAT rate, else the company rate (mirrors backend fiscal.client_tva). */
+export function ratesForClient(rates: Rates, client?: { regime_tva?: string | null; tva_defaut?: number | string | null } | null): Rates {
+  if (!client) return rates
+  if (SANS_TVA.includes(String(client.regime_tva ?? '').toUpperCase())) return { ...rates, tva: 0 }
+  const own = client.tva_defaut == null || client.tva_defaut === '' ? NaN : Number(client.tva_defaut)
+  return Number.isFinite(own) ? { ...rates, tva: own } : rates
+}
+
 /** Read rates from `GET /api/settings/flat` (values may be strings). */
 export function ratesFromSettings(flat: Record<string, unknown> | undefined): Rates {
   const f = flat ?? {}

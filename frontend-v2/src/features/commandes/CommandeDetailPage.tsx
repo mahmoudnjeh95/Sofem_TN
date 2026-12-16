@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FileDown, Factory, Trash2 } from 'lucide-react'
+import { FileDown, FileText, Factory, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
@@ -13,6 +13,7 @@ import { useBLFromCommande } from '../bl/blApi'
 import { useCommande, useCommandeStatut, useCreateCommandeProducts, useDeleteCommande, useLaunchProduction } from './commandesApi'
 import { NewProductsCreated } from '../devis/NewProductsCreated'
 import type { ProduitCree } from '../devis/devisApi'
+import { AcomptesSection } from './AcomptesSection'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -81,6 +82,7 @@ export function CommandeDetailPage() {
             {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('doc.order')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
+            {c.lignes.length > 0 && <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/proforma/pdf`, { title: `${t('doc.proforma')} ${c.numero}` }))}><FileText size={16} aria-hidden />{t('doc.proforma')}</button>}
           </>
         }
       />
@@ -132,6 +134,8 @@ export function CommandeDetailPage() {
           {(c.montant_paye_total ?? 0) > 0 && <div className="flex justify-between text-sm"><dt className="text-muted">{t('orders.paid')}</dt><dd className="num">{fmt(c.montant_paye_total)}</dd></div>}
         </dl>
       </Section>
+
+      <AcomptesSection commandeId={id} montantHt={Number(c.montant_ht) || 0} disabled={cancelled} />
 
       {c.ordres_fabrication.length > 0 && (
         <Section label={t('orders.ofs')}>

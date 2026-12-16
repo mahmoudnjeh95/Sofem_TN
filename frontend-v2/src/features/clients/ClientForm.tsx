@@ -4,7 +4,7 @@ import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
 import { SmartSelect } from '../../components/smart-select'
 import { optionsFrom } from '../../lib/options'
-import type { Client } from '../../lib/queries'
+import { useModelesDocument, useRates, type Client } from '../../lib/queries'
 import { REGIMES_TVA, emptyForm, formFromClient, useDeactivateClient, useSaveClient, type ClientForm as Form } from './clientApi'
 import { mfOk } from './mf'
 
@@ -23,6 +23,8 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const save = useSaveClient()
+  const rates = useRates()
+  const { data: modeles = [] } = useModelesDocument()
   const deactivate = useDeactivateClient()
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }))
   const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -44,6 +46,8 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
     const limit = parseDecimal(f.plafond_credit)
     if (limit !== undefined && !(limit >= 0)) return onError(t('customers.creditLimitInvalid'))
     if (!mfOk(f.matricule_fiscal, f.pays)) return onError(t('customers.taxIdInvalid'))
+    const tva = parseDecimal(f.tva_defaut)
+    if (f.tva_defaut.trim() && !(tva !== undefined && tva >= 0 && tva <= 100)) return onError(t('customers.vatRateInvalid'))
     if (f.regime_tva === 'SUSPENSION' && !f.attestation_numero.trim()) return onError(t('customers.certificateRequired'))
     onBusy(true)
     try {
@@ -100,7 +104,20 @@ export function ClientForm({ client, all, onDone, onError, error, onBusy }: Prop
               <Field label={t('customers.certificateEnd')} htmlFor="c-att-fin"><input id="c-att-fin" type="date" value={f.attestation_date_fin} onChange={(e) => set('attestation_date_fin', e.target.value)} className={`${inputCls} num`} /></Field>
             </>
           ) : <span />}
+          {(f.regime_tva === 'ASSUJETTI' || f.regime_tva === 'NON_ASSUJETTI') && (
+            <Field label={t('customers.vatRate')} htmlFor="c-tva" className="sm:col-span-2">
+              <input id="c-tva" inputMode="decimal" placeholder={t('customers.vatRateDefault', { rate: rates.tva })} value={f.tva_defaut} onChange={(e) => set('tva_defaut', e.target.value)} className={`${inputCls} num`} />
+              <p className="mt-1 text-xs text-muted">{t('customers.vatRateHint')}</p>
+            </Field>
+          )}
           {f.regime_tva !== 'ASSUJETTI' && f.regime_tva !== 'NON_ASSUJETTI' && <p className="text-sm text-muted sm:col-span-2">{t(`customers.regimeHint.${f.regime_tva}`)}</p>}
+          {modeles.length > 0 && (
+            <Field label={t('customers.template')} htmlFor="c-modele" className="sm:col-span-2">
+              <SmartSelect id="c-modele" options={modeles.map((m) => ({ value: m.id, label: m.nom, hint: m.par_defaut ? t('tpl.default') : undefined }))}
+                value={f.modele_facture_id} clearable placeholder={t('customers.templateDefault')} onChange={(v) => set('modele_facture_id', v == null ? null : Number(v))} />
+              <p className="mt-1 text-xs text-muted">{t('customers.templateHint')}</p>
+            </Field>
+          )}
           {f.regime_tva !== 'NON_ASSUJETTI' && (
             <>
               <label className="flex items-center gap-2"><input type="checkbox" checked={f.soumis_retenue} onChange={(e) => set('soumis_retenue', e.target.checked)} />{t('customers.withholding')}</label>

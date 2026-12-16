@@ -5,6 +5,9 @@ import { addDays, isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FactureFormPage } from './FactureFormPage'
 import { isoToDisplay } from '../../components/dateText'
+import { previewPdf } from '../../lib/pdfViewer'
+
+vi.mock('../../lib/pdfViewer', () => ({ previewPdf: vi.fn(async () => undefined) }))
 
 const A_FACTURER = {
   clients: [{ client_id: 5, client_nom: 'Delta Mécanique', nb_bl: 2, montant_ttc: 400 }, { client_id: 6, client_nom: 'Tunisie Câbles', nb_bl: 1, montant_ttc: 90 }],
@@ -73,7 +76,7 @@ test('creates the invoice with the exact body and opens it', async () => {
   await u.type(screen.getByLabelText('Notes'), 'Merci')
   await u.click(screen.getByRole('button', { name: 'Créer la facture' }))
   await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/30'))
-  expect(calls.find((c) => c.path === '/api/factures/from-bls')!.body).toEqual({ bl_ids: [10], date_facture: isoToday(), date_echeance: addDays(isoToday(), 45), notes: 'Merci' })
+  expect(calls.find((c) => c.path === '/api/factures/from-bls')!.body).toEqual({ bl_ids: [10], date_facture: isoToday(), date_echeance: addDays(isoToday(), 45), notes: 'Merci', acompte_ids: null })
 })
 test('a customer must be chosen and at least one note ticked', async () => {
   const u = userEvent.setup()
@@ -214,4 +217,22 @@ test('while delivery notes are loading the customer list says "Chargement…"', 
   expect(await screen.findByText('Chargement…')).toBeInTheDocument()
   release({ clients: A_FACTURER.clients, bls: [] })
   expect(await screen.findByRole('option', { name: /Delta Mécanique/ })).toBeInTheDocument()
+})
+
+test('the order preview is rendered by the server like the saved invoice, with the typed price', async () => {
+  const u = userEvent.setup()
+  mockApi(ofBase())
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Depuis un ordre de fabrication' }))
+  await u.click(screen.getByLabelText('Ordre de fabrication terminé'))
+  await u.click(await screen.findByRole('option', { name: /OF-0008/ }))
+  await screen.findByTestId('of-unpriced')
+  await u.click(screen.getByRole('button', { name: 'Aperçu PDF' }))
+  expect(previewPdf).not.toHaveBeenCalled()
+  await u.type(screen.getByLabelText('Prix unitaire HT (TND)'), '12,5')
+  await u.click(screen.getByRole('button', { name: 'Aperçu PDF' }))
+  await waitFor(() => expect(previewPdf).toHaveBeenCalledTimes(1))
+  const [url, opts] = vi.mocked(previewPdf).mock.calls[0]
+  expect(url).toBe('/api/factures/preview-of/8/pdf')
+  expect(opts!.body).toEqual({ date_facture: isoToday(), date_echeance: addDays(isoToday(), 30), notes: null, prix_unitaire_ht: 12.5 })
 })

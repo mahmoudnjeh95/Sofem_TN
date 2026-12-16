@@ -249,6 +249,12 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/efacture*", FINANCE_DESK),
     (ANY, "/api/comptabilite/*", FINANCE_DESK),
     (ANY, "/api/immobilisations*", FINANCE_DESK),
+    (WR,  "/api/effets/gabarits*", ADMIN_ONLY),            # cheque / bill print layouts
+    (ANY, "/api/effets*", FINANCE_DESK),                   # printing cheques and bills, calibration
+
+    # ── Document templates ────────────────────────────────────────────
+    (R,   "/api/modeles-document*", SALES),                # the customer form picks one
+    (ANY, "/api/modeles-document*", ADMIN_ONLY),
     (R,   "/api/analytics*", {M, Q, F}),
 ]
 

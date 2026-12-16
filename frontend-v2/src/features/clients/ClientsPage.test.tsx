@@ -59,6 +59,7 @@ test('new customer posts the exact API body, then closes and refreshes the list'
     nom: 'ACME', contact: null, matricule_fiscal: null, adresse: null, ville: 'Sfax', pays: 'Tunisie', telephone: null,
     email: null, mode_reglement: 'Virement', notes: null, plafond_credit: null, soumis_retenue: false, delai_paiement_jours: null,
     regime_tva: 'ASSUJETTI', attestation_numero: null, attestation_date_fin: null, taux_retenue: null, retenue_tva: false, compte_comptable: null,
+    tva_defaut: null, modele_facture_id: null,
   })
   await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/clients').length).toBeGreaterThanOrEqual(2))
 })

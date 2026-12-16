@@ -45,7 +45,13 @@ export function FactureFormPage() {
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
   useOnChange([clientId, mine.data], () => setSelected(bls.map((b) => b.id)))
-  const est = useEstimate(selected)
+  // Down-payment invoices to deduct: null = those of the BLs' orders (what the server picks).
+  const [acompteIds, setAcompteIds] = useState<number[] | null>(null)
+  useOnChange([selected.join(',')], () => setAcompteIds(null))
+  const est = useEstimate(selected, acompteIds)
+  const acomptes = est.data?.acomptes ?? []
+  const deduits = acomptes.filter((a) => a.deduit).map((a) => a.id)
+  const toggleAcompte = (aid: number) => setAcompteIds(deduits.includes(aid) ? deduits.filter((x) => x !== aid) : [...deduits, aid])
 
   const delay = useMemo(() => {
     const c = clients.find((x) => x.id === (source === 'bl' ? clientId : selectedOf?.client_id))
@@ -77,7 +83,7 @@ export function FactureFormPage() {
     if (selected.length === 0) return setError(t('invoices.needBl'))
     if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
     try {
-      const r = await create.mutateAsync({ bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null })
+      const r = await create.mutateAsync({ bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null, acompte_ids: acompteIds })
       navigate(`/sales/invoices/${r.id}`)
     } catch (e) {
       setError((e as Error).message)
@@ -91,12 +97,18 @@ export function FactureFormPage() {
     try {
       if (source === 'of') {
         if (ofId == null) return setError(t('invoices.needOf'))
-        await previewPdf(`/api/facture/${ofId}`, { title: t('invoices.previewTitle'), draft: true })
+        if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
+        const price = typedPrice
+        if (unpriced && !(Number.isFinite(price) && price > 0)) return setError(t('invoices.unpricedNeedPrice'))
+        const body: FromOFBody = { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }
+        if (unpriced) body.prix_unitaire_ht = price
+        // Rendered by the server exactly as it will print (customer template, columns, language)
+        await previewPdf(`/api/factures/preview-of/${ofId}/pdf`, { body, title: t('invoices.previewTitle'), draft: true })
       } else {
         if (clientId == null) return setError(t('invoices.needCustomer'))
         if (selected.length === 0) return setError(t('invoices.needBl'))
         if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
-        await previewPdf('/api/factures/preview-bls/pdf', { body: { bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }, title: t('invoices.previewTitle'), draft: true })
+        await previewPdf('/api/factures/preview-bls/pdf', { body: { bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null, acompte_ids: acompteIds }, title: t('invoices.previewTitle'), draft: true })
       }
     } catch (e) {
       setError((e as Error).message)
@@ -182,6 +194,24 @@ export function FactureFormPage() {
         {source === 'bl' && est.data && selected.length > 0 && (
           <section aria-label={t('invoices.estimate')} className="rounded-xl border border-line bg-surface p-5">
             <h2 className="mb-2 text-base font-semibold">{t('invoices.estimate')}</h2>
+            {acomptes.length > 0 && (
+              <fieldset className="mb-4 rounded-md border border-line p-3">
+                <legend className="px-1 text-sm font-medium">{t('invoices.acomptes')}</legend>
+                <p className="mb-2 text-xs text-muted">{t('invoices.acomptesHelp')}</p>
+                <ul className="space-y-1">
+                  {acomptes.map((a) => (
+                    <li key={a.id}>
+                      <label className="flex flex-wrap items-center gap-2 text-sm">
+                        <input type="checkbox" checked={a.deduit} onChange={() => toggleAcompte(a.id)} className="size-4 accent-accent" />
+                        <span className="num font-medium">{a.numero}</span>
+                        <span className="text-muted">{fmtDate(a.date_facture)}{a.commande_numero ? ` · ${a.commande_numero}` : ''}</span>
+                        <span className="num">{fmt(a.montant_ht)} HT</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
             <dl className="ml-auto w-full max-w-xs space-y-1">
               <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(est.data.totaux.montant_ht)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(est.data.totaux.montant_fodec)}</dd></div>

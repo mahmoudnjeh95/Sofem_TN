@@ -9,6 +9,9 @@ Customer VAT regime (clients.regime_tva):
                    certificate number and validity are printed and must cover the invoice date
     EXPORT         export: no VAT, no FODEC, no stamp duty
 
+A customer may also have its own VAT rate (clients.tva_defaut, NULL = company rate). It applies
+to every sale to that customer whose regime invoices VAT, unless a line carries its own rate.
+
 The rates below are company settings (Paramètres › Finance / Paie) with the defaults in
 force when this was written; the accountant confirms them each finance law.
 """
@@ -74,8 +77,11 @@ def regime_of(client: Optional[dict], day=None, strict: bool = True) -> dict:
         mention = "Vente exonérée de la TVA" + (f" — référence : {num}" if num else "")
     elif regime == "EXPORT":
         mention = "Opération d'exportation — exonérée de TVA, de FODEC et du droit de timbre"
+    taux = c.get("tva_defaut")
     return {
         "regime": regime,
+        # The customer's own VAT % (None = company rate); 0 when the regime removes VAT.
+        "taux_tva": Decimal(0) if regime in SANS_TVA else (D(taux) if taux not in (None, "") else None),
         "sans_tva": regime in SANS_TVA,
         "sans_fodec": regime in SANS_FODEC,
         "sans_timbre": regime in SANS_TIMBRE,
@@ -84,7 +90,7 @@ def regime_of(client: Optional[dict], day=None, strict: bool = True) -> dict:
 
 
 def client_regime(cur_or_db, client_id, day=None, strict=True) -> dict:
-    sql = """SELECT regime_tva, attestation_numero, attestation_date_fin FROM clients WHERE id=%s"""
+    sql = """SELECT regime_tva, attestation_numero, attestation_date_fin, tva_defaut FROM clients WHERE id=%s"""
     if hasattr(cur_or_db, "execute") and not hasattr(cur_or_db, "cursor"):
         cur_or_db.execute(sql, (client_id,))
         c = cur_or_db.fetchone()
@@ -92,6 +98,22 @@ def client_regime(cur_or_db, client_id, day=None, strict=True) -> dict:
         from database import q
         c = q(cur_or_db, sql, (client_id,), fetch_one=True)
     return regime_of(c, day, strict)
+
+
+def taux_tva_client(regime: Optional[dict], taux_societe) -> Decimal:
+    """VAT % for a sale to this customer: 0 if the regime removes VAT, else the customer's
+    own rate, else the company rate."""
+    r = regime or {}
+    if r.get("sans_tva"):
+        return Decimal(0)
+    return D(r["taux_tva"]) if r.get("taux_tva") is not None else D(taux_societe, "19")
+
+
+def client_tva(cur_or_db, client_id, taux_societe) -> Decimal:
+    """VAT % for a sale to ``client_id`` (no certificate check: for quotes and estimates)."""
+    if not client_id:
+        return D(taux_societe, "19")
+    return taux_tva_client(client_regime(cur_or_db, client_id, strict=False), taux_societe)
 
 
 # ── Tunisian tax id (matricule fiscal) ──────────────────────────────

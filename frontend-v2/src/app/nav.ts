@@ -3,7 +3,7 @@ import {
   FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
-  ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, type LucideIcon,
+  ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, type LucideIcon,
 } from 'lucide-react'
 import type { BadgeKind } from './useNavBadges'
 
@@ -77,7 +77,7 @@ export const NAV: NavGroup[] = [
     item('supplierPayments', CreditCard, '/purchasing/payments'),
     // E-Facture (El Fatoora): TEIF files to upload on the TTN platform, and which invoices were submitted.
     item('eInvoice', FileCode2, '/finance/e-invoice'),
-    workspace('bankCash', Landmark, [item('accounts', Landmark, '/finance/accounts'), item('treasury', Wallet, '/finance/treasury')]),
+    workspace('bankCash', Landmark, [item('accounts', Landmark, '/finance/accounts'), item('treasury', Wallet, '/finance/treasury'), item('effects', Printer, '/finance/effects')]),
     workspace('spending', Coins, [item('expenses', ReceiptText, '/finance/expenses'), item('payroll', UsersRound, '/finance/payroll')]),
     workspace('taxClosing', Percent, [item('accounting', BookOpen, '/finance/accounting'), item('fixedAssets', Building2, '/finance/fixed-assets'), item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing')]),
   ]),
@@ -90,6 +90,7 @@ export const NAV: NavGroup[] = [
     item('users', KeyRound, '/admin/users', ['admin']),
     workspace('config', Settings, [
       item('settings', Settings, '/admin/settings', ['admin']),
+      item('invoiceTemplates', LayoutTemplate, '/admin/invoice-templates', ['admin']),
       item('operationTypes', SlidersHorizontal, '/admin/operation-types', ['admin']),
     ]),
     // The audit trail (logins, IPs, every change) is admin-only on the backend (/api/auth/activity-logs).
@@ -110,7 +111,7 @@ export const ROLE_PAGES: Record<string, string[]> = {
     'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses'],
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
   finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
-    'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'expenses', 'payroll',
+    'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll',
     'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'reports', 'analytics', 'approvals'],
   supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses'],
 }

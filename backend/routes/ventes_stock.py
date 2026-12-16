@@ -348,6 +348,13 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
     order) is kept as a *service line*: priced and invoiced with the BL, no stock movement."""
     from routes.pricing import compute_price
     tva_def, fodec_rate, _ = company_rates(cfg)
+    # The customer's own VAT rate (Clients › fiscal) comes before the product's and the company's.
+    tva_client = None
+    if client_id:
+        cur.execute("SELECT tva_defaut FROM clients WHERE id=%s", (client_id,))
+        row = cur.fetchone()
+        if row and row.get("tva_defaut") is not None:
+            tva_client = D(row["tva_defaut"])
     out = []
     for i, l in enumerate(raw, 1):
         qte = D(l.quantite)
@@ -387,6 +394,8 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
                 pu = D(base)
         if l.taux_tva is not None:
             taux = D(l.taux_tva)
+        elif tva_client is not None:
+            taux = tva_client
         elif prod and prod.get("taux_tva") is not None:
             taux = D(prod["taux_tva"])
         else:
@@ -808,7 +817,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     from routes.facture import draw_header, draw_footer
     bl = bl_detail(db, bl_id)
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     numero = bl["numero"]
@@ -818,7 +827,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     SAFE_Y = 44 * mm
 
     def footer():
-        draw_footer(c, W, colors, numero, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+        draw_footer(c, W, colors, numero, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"], cfg=cfg)
 
     def new_page():
         footer(); c.showPage()
@@ -826,7 +835,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
         c.drawString(15 * mm, H - 12 * mm, f"{s['nom']}  ·  BON DE LIVRAISON {numero}  (suite)")
         return H - 20 * mm
 
-    draw_header(c, W, H, colors, "BON DE LIVRAISON", numero, now)
+    draw_header(c, W, H, colors, "BON DE LIVRAISON", numero, now, cfg=cfg)
     y = H - 63 * mm
     _draw_client_block(c, W, y, {"nom": bl.get("client_nom") or bl.get("destinataire"),
                                  "adresse": bl.get("adresse") or bl.get("client_adresse"),
@@ -847,7 +856,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     hdrs = ["DÉSIGNATION / LOTS", "UNITÉ", "COMMANDÉ", "LIVRÉ"] + (["P.U. HT", "TOTAL HT"] if avec_prix else [])
 
     def head(yc):
-        c.setFillColor(co["DARK"]); c.rect(15 * mm, yc - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
+        c.setFillColor(co["HEAD"]); c.rect(15 * mm, yc - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
         c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
         for i, h in enumerate(hdrs):
             c.drawString(cols[i] + 1.5 * mm, yc - 3 * mm, h)
