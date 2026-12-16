@@ -41,7 +41,7 @@ export function EmployesTab() {
       const opt: [string, string][] = [['matricule', f.matricule.trim()], ['prenom', f.prenom.trim()], ['poste', f.poste.trim()], ['cin', f.cin.trim()], ['cnss', f.cnss.trim()], ['date_embauche', f.hired], ['rib', f.rib.trim()]]
       for (const [k, v] of opt) if (v) body[k] = v
       if (f.operateur !== null) body.operateur_id = f.operateur
-      return api(cur ? `/api/paie/employes/${cur.id}` : '/api/paie/employes', { method: cur ? 'PUT' : 'POST', body })
+      return api<{ warnings?: string[] }>(cur ? `/api/paie/employes/${cur.id}` : '/api/paie/employes', { method: cur ? 'PUT' : 'POST', body })
     },
     onSuccess: refresh,
   })
@@ -56,7 +56,8 @@ export function EmployesTab() {
     if (!(Number(f.base) >= 0) || f.base.trim() === '') errs.base = t('pay.emp.baseInvalid')
     setFe(errs)
     if (Object.keys(errs).length) return
-    try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
+    setNote('')
+    try { const r = await save.mutateAsync(); setOpen(false); if (r?.warnings?.length) setNote(r.warnings.join(' · ')) } catch (x) { setErr((x as Error).message) }
   }
   async function onImport() {
     setErr(''); setNote('')

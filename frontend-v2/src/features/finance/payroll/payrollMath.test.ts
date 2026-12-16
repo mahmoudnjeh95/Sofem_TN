@@ -36,3 +36,10 @@ test('the slip uses the automatic IRPP and CSS when given the scale', () => {
   const r = calcSlip({ ...base, salaire_base: 1500 }, 9.18, 16.57, AUTO)
   expect(r).toMatchObject({ ok: true, brut: 1500, cnss_salarie: 137.7, irpp: 160.684, css: 6.13, net_a_payer: 1195.486 })
 })
+
+test('a one-off bonus is taxed by annual regularisation, not x 12 (13th month)', () => {
+  const auto = { irpp_frais_pro_taux: 10, irpp_frais_pro_plafond: 2000, irpp_deduction_chef_famille: 300, irpp_deduction_enfant: 100, css_taux: 0.5, chef_famille: true, nb_enfants: 2 }
+  // base 2 500, bonus 2 500: regular monthly IRPP 389.483 + tax of the bonus on top of the year = 1 070.633
+  const r = calcSlip({ salaire_base: 2500, heures_sup: 0, primes: 2500, indemnites: 0, absences: 0, irpp: 0, autres_retenues: 0, avances: 0 }, 9.18, 16.57, auto)
+  expect(r.ok && r.irpp).toBe(1070.633)
+})

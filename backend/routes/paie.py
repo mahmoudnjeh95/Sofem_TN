@@ -19,6 +19,7 @@ SOFEM — Paie simplifiée (employés, avances, salaires du mois, fiche de paie)
 Rates and the scale are settings (Paramètres › Paie) to confirm each finance law.
 """
 import io
+import re
 import logging
 from datetime import date, datetime
 from decimal import Decimal
@@ -131,20 +132,77 @@ def list_employes(db=Depends(get_db)):
                                     ORDER BY e.actif DESC, e.nom, e.prenom""")))
 
 
+_EMP_FIELDS = ("matricule", "nom", "prenom", "poste", "operateur_id", "cin", "cnss", "date_embauche", "salaire_base",
+               "mode_paiement", "rib", "actif", "chef_famille", "nb_enfants")
+_EMP_LABELS = {"salaire_base": "salaire de base", "mode_paiement": "mode de paiement", "rib": "RIB", "cin": "CIN",
+               "cnss": "n° CNSS", "operateur_id": "opérateur", "date_embauche": "date d'embauche",
+               "chef_famille": "chef de famille", "nb_enfants": "enfants"}
+
+
+def _digits(v):
+    return re.sub(r"[\s.\-/]", "", str(v or ""))
+
+
+def _next_matricule(cur):
+    """Next free EMP-NNN: one above the highest number in use (a hand-typed EMP-008 is skipped)."""
+    cur.execute(r"""SELECT COALESCE(MAX(CAST(substring(matricule FROM '^EMP-(\d+)$') AS INTEGER)), 0) AS n
+                    FROM employes WHERE matricule ~ '^EMP-\d+$'""")
+    n = int(cur.fetchone()["n"]) + 1
+    while True:
+        mat = f"EMP-{n:03d}"
+        cur.execute("SELECT 1 FROM employes WHERE matricule=%s", (mat,))
+        if not cur.fetchone():
+            return mat
+        n += 1
+
+
 def _save_employe(cur, data: EmployeIn, eid=None):
+    """Create or update an employee. Returns (id, old row or None, warnings)."""
     mode = (data.mode_paiement or "VIREMENT").upper()
     if mode not in MODES:
         raise HTTPException(400, "Mode de paiement invalide")
     if D(data.salaire_base) < 0:
         raise HTTPException(400, "Salaire de base invalide")
-    mat = (data.matricule or "").strip()
-    if not mat:
-        cur.execute("SELECT COUNT(*) + 1 AS n FROM employes")
-        mat = f"EMP-{int(cur.fetchone()['n']):03d}"
+    nom = (data.nom or "").strip()
+    if not nom:
+        raise HTTPException(400, "Nom obligatoire")
     if not 0 <= int(data.nb_enfants or 0) <= 20:
         raise HTTPException(400, "Nombre d'enfants invalide")
-    vals = (mat, data.nom.strip(), data.prenom, data.poste, data.operateur_id, data.cin, data.cnss, data.date_embauche,
-            r3(D(data.salaire_base)), mode, data.rib, data.actif, bool(data.chef_famille), int(data.nb_enfants or 0))
+    cin = _digits(data.cin) or None
+    if cin and not re.fullmatch(r"\d{8}", cin):
+        raise HTTPException(400, "CIN invalide : 8 chiffres attendus")
+    cnss = _digits(data.cnss) or None
+    if cnss and not re.fullmatch(r"\d{8,10}", cnss):
+        raise HTTPException(400, "N° CNSS invalide : 8 à 10 chiffres attendus (ex. 12345678-90)")
+    rib = _digits(data.rib) or None
+    if rib and not re.fullmatch(r"\d{20}", rib):
+        raise HTTPException(400, "RIB invalide : 20 chiffres attendus (banque, agence, compte, clé)")
+    old = None
+    if eid:
+        cur.execute("SELECT * FROM employes WHERE id=%s FOR UPDATE", (eid,))
+        old = cur.fetchone()
+        if not old:
+            raise HTTPException(404, "Employé introuvable")
+    if cin:
+        cur.execute("SELECT matricule, nom FROM employes WHERE cin=%s AND id <> %s LIMIT 1", (cin, eid or 0))
+        dup = cur.fetchone()
+        if dup:
+            raise HTTPException(409, f"CIN déjà utilisé par {dup['matricule']} ({dup['nom']})")
+    if data.operateur_id:
+        cur.execute("SELECT matricule, nom FROM employes WHERE operateur_id=%s AND id <> %s LIMIT 1", (data.operateur_id, eid or 0))
+        dup = cur.fetchone()
+        if dup:
+            raise HTTPException(409, f"Cet opérateur est déjà relié à l'employé {dup['matricule']} ({dup['nom']})")
+    mat = (data.matricule or "").strip()
+    if not mat:
+        # an update without a matricule keeps the current one; a new employee gets the next free one
+        mat = old["matricule"] if old else _next_matricule(cur)
+    else:
+        cur.execute("SELECT 1 FROM employes WHERE matricule=%s AND id <> %s", (mat, eid or 0))
+        if cur.fetchone():
+            raise HTTPException(409, f"Matricule {mat} déjà utilisé")
+    vals = (mat, nom, data.prenom, data.poste, data.operateur_id, cin, cnss, data.date_embauche,
+            r3(D(data.salaire_base)), mode, rib, data.actif, bool(data.chef_famille), int(data.nb_enfants or 0))
     if eid:
         cur.execute("""UPDATE employes SET matricule=%s, nom=%s, prenom=%s, poste=%s, operateur_id=%s, cin=%s, cnss=%s,
                            date_embauche=%s, salaire_base=%s, mode_paiement=%s, rib=%s, actif=%s, chef_famille=%s, nb_enfants=%s
@@ -157,23 +215,49 @@ def _save_employe(cur, data: EmployeIn, eid=None):
     r = cur.fetchone()
     if not r:
         raise HTTPException(404, "Employé introuvable")
-    return r["id"]
+    warnings = []
+    smig = D(_cfg_value(cur, "smig_mensuel"), "528.320")
+    if data.actif and D(data.salaire_base) > 0 and D(data.salaire_base) < smig:
+        warnings.append(f"Salaire de base inférieur au SMIG ({smig} TND par mois) : vérifiez s'il s'agit d'un temps partiel")
+    return r["id"], old, dict(zip(_EMP_FIELDS, vals)), warnings
+
+
+def _cfg_value(cur, cle):
+    cur.execute("SELECT valeur FROM settings WHERE cle=%s", (cle,))
+    r = cur.fetchone()
+    return r["valeur"] if r else None
+
+
+def _diff(old, new, labels=None, hide=()):
+    """'salaire de base 1200.000 → 1400.000, RIB modifié' (values hidden for sensitive fields)."""
+    out = []
+    for k, v in new.items():
+        a = old.get(k) if old else None
+        same = (str(a if a is not None else "") == str(v if v is not None else "")) if not isinstance(v, Decimal) \
+            else (a is not None and D(a) == v)
+        if same:
+            continue
+        name = (labels or {}).get(k, k)
+        out.append(f"{name} modifié" if k in hide else f"{name} {a if a not in (None, '') else '—'} → {v if v not in (None, '') else '—'}")
+    return ", ".join(out)
 
 
 @router.post("/employes", status_code=201, dependencies=[Depends(require_roles_decorator(CHIEF))])
 def create_employe(data: EmployeIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     with tx(db) as cur:
-        eid = _save_employe(cur, data)
-    _audit(db, user, request, "EMPLOYE_CREATE", eid, data.matricule, f"{data.nom} {data.prenom or ''}")
-    return {"id": eid}
+        eid, _old, new, warnings = _save_employe(cur, data)
+    _audit(db, user, request, "EMPLOYE_CREATE", eid, new["matricule"],
+           f"{new['matricule']} {data.nom} {data.prenom or ''} — salaire de base {new['salaire_base']}")
+    return {"id": eid, "matricule": new["matricule"], "warnings": warnings}
 
 
 @router.put("/employes/{eid}", dependencies=[Depends(require_roles_decorator(CHIEF))])
 def update_employe(eid: int, data: EmployeIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     with tx(db) as cur:
-        _save_employe(cur, data, eid)
-    _audit(db, user, request, "EMPLOYE_UPDATE", eid, data.matricule, "Modifié")
-    return {"ok": True}
+        _id, old, new, warnings = _save_employe(cur, data, eid)
+    changes = _diff(old, new, _EMP_LABELS, hide=("rib", "cin", "cnss"))
+    _audit(db, user, request, "EMPLOYE_UPDATE", eid, new["matricule"], changes or "Aucun changement")
+    return {"ok": True, "matricule": new["matricule"], "warnings": warnings}
 
 
 @router.post("/employes/depuis-operateurs", dependencies=[Depends(require_roles_decorator(CHIEF))])
@@ -184,7 +268,8 @@ def import_operateurs(request: Request, user=Depends(get_current_user), db=Depen
         cur.execute("""SELECT o.* FROM operateurs o WHERE COALESCE(o.actif, TRUE)
                        AND NOT EXISTS (SELECT 1 FROM employes e WHERE e.operateur_id = o.id) ORDER BY o.id""")
         for o in cur.fetchall():
-            _save_employe(cur, EmployeIn(nom=o["nom"], prenom=o.get("prenom"), poste=o.get("specialite"), operateur_id=o["id"]))
+            _save_employe(cur, EmployeIn(nom=(o["nom"] or "").strip() or f"Opérateur {o['id']}", prenom=o.get("prenom"),
+                                         poste=o.get("specialite"), operateur_id=o["id"]))
             n += 1
     _audit(db, user, request, "EMPLOYES_IMPORT", None, None, f"{n} employé(s) créé(s) depuis les opérateurs")
     return {"crees": n}
@@ -266,8 +351,9 @@ def _calc(s, rates: dict, emp: Optional[dict] = None):
     if manuel:
         irpp, css = r3(D(s.get("irpp"))), r3(D(s.get("css")))
     else:
+        # bonuses (13th month, one-off premiums) are taxed by annual regularisation, not x 12
         k = calcul_irpp_mensuel(brut, cnss, bool((emp or {}).get("chef_famille")), int((emp or {}).get("nb_enfants") or 0),
-                                rates["cfg"])
+                                rates["cfg"], exceptionnel_mois=D(s.get("primes") or 0))
         irpp, css = k["irpp"], k["css"]
     net = r3(brut - cnss - irpp - css - D(s["autres_retenues"]) - D(s["avances"]))
     if net < -EPS:
@@ -290,10 +376,19 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
     rates = _rates(db)
     n = 0
     with tx(db) as cur:
-        cur.execute("""SELECT e.* FROM employes e WHERE e.actif AND NOT EXISTS
+        # nobody hired after the month; an employee hired during the month is paid pro rata
+        cur.execute("""SELECT e.* FROM employes e WHERE e.actif AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
                        (SELECT 1 FROM salaires s WHERE s.employe_id = e.id AND s.periode = %s AND s.statut <> 'ANNULE')
-                       ORDER BY e.nom""", (data.periode,))
+                       ORDER BY e.nom""", (first, last, data.periode))
         for e in cur.fetchall():
+            base = D(e["salaire_base"])
+            note = None
+            if e.get("date_embauche") and e["date_embauche"] > first:
+                days = (last - e["date_embauche"]).days + 1
+                total = (last - first).days + 1
+                base = r3(base * days / total)
+                note = f"Embauche le {e['date_embauche']:%d/%m/%Y} : salaire de base au prorata ({days}/{total} jours)"
+            e = {**e, "salaire_base": base}
             cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit),0) AS m FROM avances_salaire WHERE employe_id=%s
                            AND statut='VALIDE' AND date_avance <= %s""", (e["id"], last))
             avances = D(cur.fetchone()["m"])
@@ -304,12 +399,12 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
             c = _calc(s, rates, e)
             numero = f"SAL-{data.periode}-{e['matricule']}"
             cur.execute("""INSERT INTO salaires (numero, employe_id, periode, salaire_base, avances, brut, cnss_salarie, irpp, css,
-                               net_a_payer, cnss_patronal, accident_travail, tfp, foprolos, mode_paiement, created_by)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                               net_a_payer, cnss_patronal, accident_travail, tfp, foprolos, mode_paiement, created_by, notes)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (numero) DO NOTHING RETURNING id""",
                         (numero, e["id"], data.periode, e["salaire_base"], s["avances"], c["brut"], c["cnss_salarie"],
                          c["irpp"], c["css"], c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"],
-                         c["foprolos"], e["mode_paiement"], user.get("id")))
+                         c["foprolos"], e["mode_paiement"], user.get("id"), note))
             if cur.fetchone():
                 n += 1
     _audit(db, user, request, "PAIE_PREPAREE", None, data.periode, f"{n} fiche(s) préparée(s)")
@@ -329,8 +424,11 @@ def list_salaires(periode: str, db=Depends(get_db)):
     keys = ("brut", "cnss_salarie", "irpp", "css", "avances", "net_a_payer", "cnss_patronal", "accident_travail", "tfp", "foprolos")
     tot = {k: round(sum(float(r.get(k) or 0) for r in act), 3) for k in keys}
     tot["cout_total"] = round(tot["brut"] + tot["cnss_patronal"] + tot["accident_travail"] + tot["tfp"] + tot["foprolos"], 3)
-    missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE actif AND NOT EXISTS
-                            (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%s AND s.statut <> 'ANNULE')""", (periode,)))
+    _first, last = _periode(periode)
+    missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE actif
+                            AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
+                            (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%s AND s.statut <> 'ANNULE')""",
+                      (last, last, periode)))
     return {"periode": periode, "salaires": rows, "totaux": tot, "employes_sans_fiche": serialize(missing),
             "taux": _taux_public(db)}
 
@@ -361,7 +459,7 @@ class SalaireEdit(BaseModel):
 
 
 @router.put("/salaires/{sid}", dependencies=[Depends(require_roles_decorator(ROLES))])
-def edit_salaire(sid: int, data: SalaireEdit, db=Depends(get_db)):
+def edit_salaire(sid: int, data: SalaireEdit, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     rates = _rates(db)
     with tx(db) as cur:
         cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
@@ -382,7 +480,10 @@ def edit_salaire(sid: int, data: SalaireEdit, db=Depends(get_db)):
             new["css"] = D(data.css)
         cur.execute("SELECT chef_famille, nb_enfants FROM employes WHERE id=%s", (s["employe_id"],))
         emp = cur.fetchone() or {}
-        if data.salaire_base is not None:
+        if data.salaire_base is not None and abs(D(data.salaire_base) - D(s["salaire_base"])) > EPS:
+            # the base salary is the employee's contract: only a chief changes it on a slip
+            if user.get("role") not in CHIEF:
+                raise HTTPException(403, "Le salaire de base se modifie sur la fiche employé (administrateur ou responsable)")
             new["salaire_base"] = D(data.salaire_base)
         if data.avances is not None:
             if D(data.avances) < 0 or D(data.avances) > dispo + EPS:
@@ -397,6 +498,12 @@ def edit_salaire(sid: int, data: SalaireEdit, db=Depends(get_db)):
                     (new["salaire_base"], new["heures_sup"], new["primes"], new["indemnites"], new["absences"], c["irpp"],
                      c["css"], bool(new.get("irpp_manuel")), new["autres_retenues"], new["avances"], c["brut"], c["cnss_salarie"],
                      c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"], c["foprolos"], data.notes, sid))
+    keys = ("salaire_base", "heures_sup", "primes", "indemnites", "absences", "autres_retenues", "avances", "irpp", "css")
+    after = {**{k: r3(D(new[k])) for k in keys if k not in ("irpp", "css")}, "irpp": c["irpp"], "css": c["css"]}
+    changes = _diff({k: s[k] for k in keys}, after, {"salaire_base": "base", "heures_sup": "heures sup.",
+                                                      "autres_retenues": "autres retenues"})
+    if changes:
+        _audit(db, user, request, "SALAIRE_UPDATE", sid, s["numero"], f"Fiche {s['numero']} : {changes} (net {c['net_a_payer']})")
     return {"ok": True, "irpp_manuel": bool(new.get("irpp_manuel")), **{k: float(v) for k, v in c.items()}}
 
 
@@ -491,9 +598,13 @@ def annuler_salaire(sid: int, data: Motif, request: Request, user=Depends(get_cu
 def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if (user or {}).get("role") not in ROLES:
         raise HTTPException(403, "Accès réservé")
-    from routes.devis import _load_cfg, _pdf_colors
+    from routes.devis import _load_cfg, _pdf_colors, _fr_date
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
-    s = q(db, """SELECT s.*, e.* , s.id AS sid, s.notes AS s_notes FROM salaires s JOIN employes e ON e.id = s.employe_id
+    # Amounts, base salary and payment mode come from the slip only: the employee record may
+    # have changed since (a validated or paid slip never changes after the fact).
+    s = q(db, """SELECT s.*, s.id AS sid, s.notes AS s_notes, e.matricule, e.nom, e.prenom, e.poste, e.cin, e.cnss,
+                        e.date_embauche
+                 FROM salaires s JOIN employes e ON e.id = s.employe_id
                  WHERE s.id=%s""", (sid,), fetch_one=True)
     if not s:
         raise HTTPException(404, "Fiche introuvable")
@@ -508,7 +619,7 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     y = H - 62 * mm
     info = [("Employé", f"{s['nom']} {s.get('prenom') or ''}"), ("Matricule", s["matricule"]), ("Poste", s.get("poste") or "—"),
             ("CIN", s.get("cin") or "—"), ("N° CNSS", s.get("cnss") or "—"),
-            ("Date d'embauche", str(s.get("date_embauche") or "—")[:10])]
+            ("Date d'embauche", _fr_date(s.get("date_embauche")))]
     for i, (k, v) in enumerate(info):
         x = 15 * mm + (i % 2) * 95 * mm
         yy = y - (i // 2) * 6 * mm
@@ -538,7 +649,9 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.drawString(15 * mm, y, "Net à payer en lettres : " + montant_en_toutes_lettres_fr(float(s["net_a_payer"] or 0)))
     y -= 6 * mm
     if s["statut"] == "PAYE":
-        c.drawString(15 * mm, y, f"Payé le {str(s['date_paiement'])[:10]} par {s['mode_paiement'].lower()}"
+        mode = {"ESPECES": "espèces", "VIREMENT": "virement", "CHEQUE": "chèque"}.get(s.get("mode_paiement") or "",
+                                                                                   (s.get("mode_paiement") or "").lower())
+        c.drawString(15 * mm, y, f"Payé le {_fr_date(s['date_paiement'])} par {mode}"
                                  + (f" (réf. {s['reference']})" if s.get("reference") else ""))
     c.drawString(W - 80 * mm, y - 18 * mm, "Signature de l'employé")
     c.drawString(15 * mm, y - 18 * mm, "Cachet de l'employeur")

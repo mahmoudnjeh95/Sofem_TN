@@ -235,24 +235,42 @@ def irpp_annuel(revenu_net_imposable: Decimal, bareme=None) -> Decimal:
 
 
 def calcul_irpp_mensuel(brut_imposable_mois: Decimal, cnss_mois: Decimal, chef_famille: bool = False,
-                        nb_enfants: int = 0, cfg: Optional[dict] = None) -> dict:
+                        nb_enfants: int = 0, cfg: Optional[dict] = None, exceptionnel_mois: Decimal = 0) -> dict:
     """Monthly IRPP and CSS withheld on a salary, from the annualised taxable income:
         annual taxable = 12 × (gross − employee CNSS)
         − professional expenses 10 % (capped, setting irpp_frais_pro_plafond, default 2 000)
         − head of family (setting irpp_deduction_chef_famille, default 300)
         − children (setting irpp_deduction_enfant, default 100 each, at most 4)
         IRPP = scale(annual) / 12 ; CSS = annual × css_taux % / 12 (default 0.5 %).
-    Taxable months are assumed to be 12 (13th-month bonuses are added to the month they are paid)."""
+    ``exceptionnel_mois``: the part of the gross that is a one-off (bonus, 13th month). It is
+    not multiplied by 12: it adds the tax it causes on top of the regular annual income
+    (tax(12 × regular + one-off) − tax(12 × regular)), the annual regularisation method."""
     cfg = cfg or {}
-    base_mois = max(D(brut_imposable_mois) - D(cnss_mois), Decimal(0))
-    annuel = base_mois * 12
-    frais = min(annuel * D(cfg.get("irpp_frais_pro_taux"), "10") / 100, D(cfg.get("irpp_frais_pro_plafond"), "2000"))
+    brut = max(D(brut_imposable_mois), Decimal(0))
+    exc = min(max(D(exceptionnel_mois), Decimal(0)), brut)
+    cnss = D(cnss_mois)
+    cnss_exc = (cnss * exc / brut) if brut > 0 else Decimal(0)
+    base_mois = max(brut - exc - (cnss - cnss_exc), Decimal(0))
+    exc_net = max(exc - cnss_exc, Decimal(0))
     ded = Decimal(0)
     if chef_famille:
         ded += D(cfg.get("irpp_deduction_chef_famille"), "300")
     ded += D(cfg.get("irpp_deduction_enfant"), "100") * min(max(int(nb_enfants or 0), 0), 4)
-    imposable = max(annuel - frais - ded, Decimal(0))
-    irpp = irpp_annuel(imposable) / 12
-    # the income exempt from IRPP (first bracket) is exempt from the CSS too
-    css = (imposable * D(cfg.get("css_taux"), "0.5") / 100 / 12) if imposable > BAREME_IRPP_2025[0][0] else Decimal(0)
+
+    def taxable(annuel):
+        frais = min(annuel * D(cfg.get("irpp_frais_pro_taux"), "10") / 100, D(cfg.get("irpp_frais_pro_plafond"), "2000"))
+        return max(annuel - frais - ded, Decimal(0))
+
+    def css_of(imposable):
+        # the income exempt from IRPP (first bracket) is exempt from the CSS too
+        return imposable * D(cfg.get("css_taux"), "0.5") / 100 if imposable > BAREME_IRPP_2025[0][0] else Decimal(0)
+
+    reg = taxable(base_mois * 12)
+    irpp = irpp_annuel(reg) / 12
+    css = css_of(reg) / 12
+    imposable = reg
+    if exc_net > 0:
+        imposable = taxable(base_mois * 12 + exc_net)
+        irpp += irpp_annuel(imposable) - irpp_annuel(reg)
+        css += css_of(imposable) - css_of(reg)
     return {"revenu_annuel_imposable": r3(imposable), "irpp": r3(irpp), "css": r3(css)}

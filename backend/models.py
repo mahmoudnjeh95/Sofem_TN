@@ -207,6 +207,7 @@ class OperateurUpdate(BaseModel):
 class OperateurUserCreate(BaseModel):
     pin: Optional[str] = None      # ADMIN only; for anyone else the server generates it
     role: str = "OPERATOR"
+    username: Optional[str] = None  # default: initial + last name, in Latin letters
 
 # ── OF ────────────────────────────────────────────────────
 class OperationIn(BaseModel):

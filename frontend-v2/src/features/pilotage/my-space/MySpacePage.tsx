@@ -70,7 +70,8 @@ export function MySpacePage() {
   const unread = useMemo(() => items.filter((n) => !read.includes(nKey(n))), [items, read])
   const markRead = (keys: string[]) => { const next = Array.from(new Set([...read, ...keys])); setRead(next); saveRead(next) }
 
-  const roleLabel = (r: string) => (i18n.exists(`me.role.${r}`) ? t(`me.role.${r}`) : r)
+  // Same names as the Users page (usr.role.*), then the older me.role.* keys, then the code.
+  const roleLabel = (r: string) => (i18n.exists(`usr.role.${r}`) ? t(`usr.role.${r}`) : i18n.exists(`me.role.${r}`) ? t(`me.role.${r}`) : r)
   const mine = (a: Approval) => me.data?.id != null && a.requested_by === me.data.id
 
   const taskGroups: [string, Task[]][] = [
@@ -92,7 +93,7 @@ export function MySpacePage() {
                 <dt className="text-muted">{t('me.role')}</dt><dd>{roleLabel(me.data.role)}</dd>
                 <dt className="text-muted">{t('me.userId')}</dt><dd>{me.data.id ?? me.data.sub ?? '—'}</dd>
                 <dt className="text-muted">{t('me.operatorId')}</dt><dd>{opId ?? t('me.none')}</dd>
-                <dt className="text-muted">{t('me.auth')}</dt><dd>{me.data.auth_method === 'sso' ? t('me.auth.sso') : t('me.auth.password')}</dd>
+                <dt className="text-muted">{t('me.auth')}</dt><dd>{me.data.auth_method === 'sso' ? t('me.auth.sso') : me.data.auth_method === 'pin' ? t('me.auth.pin') : t('me.auth.password')}</dd>
                 <dt className="text-muted">{t('me.mfa')}</dt><dd>{me.data.mfa_verified ? t('me.mfa.on') : t('me.mfa.off')}</dd>
               </dl>
               <p className="mt-4 text-sm text-muted">{t('me.profileNote')}</p>

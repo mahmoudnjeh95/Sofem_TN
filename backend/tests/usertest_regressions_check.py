@@ -614,6 +614,129 @@ def finance_section(X):
 EXTRA_SECTIONS.append(finance_section)
 
 
+def _pdf_text(content: bytes) -> str:
+    """Raw text operators of a ReportLab PDF (ASCII85 + Flate streams inflated), enough to look for a value."""
+    import base64, re as _re, zlib
+    out = []
+    for m in _re.finditer(rb"stream\s*\n(.*?)endstream", content, _re.S):
+        raw = m.group(1).strip()
+        for dec in (lambda b: zlib.decompress(base64.a85decode(b[:-2] if b.endswith(b"~>") else b)), zlib.decompress):
+            try:
+                out.append(dec(raw).decode("latin-1"))
+                break
+            except Exception:
+                continue
+    return "\n".join(out)
+
+
+def hr_section(X):
+    """B = HR report: payslips, employee records, audit, IRPP on bonuses, operator accounts."""
+    section("B. HR (employees, payroll, audit)")
+    A, user = X["A"], X["user"]
+    fin, _ = user("ut_fin", "FINANCE")
+    per_prev = (TODAY.replace(day=1) - timedelta(days=1))
+    P = f"{per_prev:%Y-%m}"
+
+    def emp(**kw):
+        body = dict({"nom": "RH", "salaire_base": 1200, "mode_paiement": "ESPECES"}, **kw)
+        r = A.post("/api/paie/employes", body)
+        return r, js(r).get("id")
+
+    # B4 identity checks
+    r, _ = emp(nom="   ")
+    check("B4 an employee needs a name", r.status_code in (400, 422), r.status_code)
+    r, _ = emp(nom="Cin", cin="0123")
+    check("B4 a CIN must be 8 digits", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+    r, _ = emp(nom="Cnss", cnss="abc")
+    check("B4 a CNSS number must be digits", r.status_code == 400, r.status_code)
+    r, _ = emp(nom="Rib", rib="123")
+    check("B4 a RIB must be 20 digits", r.status_code == 400, r.status_code)
+    r, mans = emp(nom="Mansouri", cin="01234567", cnss="12345678-90", rib="08 007 0002001234567 27",
+                  date_embauche="2020-01-01")
+    check("B4 a valid employee is saved", r.status_code == 201, f"{r.status_code} {r.text[:150]}")
+    r, _ = emp(nom="Doublon", cin="01234567")
+    check("B4 the same CIN twice is refused", r.status_code == 409, r.status_code)
+    r, low = emp(nom="Temps partiel", salaire_base=350, date_embauche="2020-01-01")
+    check("B4 a salary under the SMIG gives a warning", r.status_code == 201 and js(r).get("warnings"), js(r))
+
+    # B2 automatic matricule skips a hand-typed one; an update keeps the matricule
+    n = db_one("select count(*) from employes")
+    r, _ = emp(nom="Manuel", matricule=f"EMP-{n + 2:03d}", date_embauche="2020-01-01")
+    r1, a1 = emp(nom="Auto1", date_embauche="2020-01-01")
+    r2, a2 = emp(nom="Auto2", date_embauche="2020-01-01")
+    check("B2 automatic numbers never collide with a typed one", r1.status_code == 201 and r2.status_code == 201,
+          f"{r1.status_code} {r1.text[:100]} / {r2.status_code} {r2.text[:100]}")
+    m_before = db_one("select matricule from employes where id=%s", (mans,))
+    r = A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri", "salaire_base": 1200, "mode_paiement": "ESPECES",
+                                              "cin": "01234567", "date_embauche": "2020-01-01"})
+    check("B2 saving an employee without a matricule keeps it",
+          r.status_code == 200 and db_one("select matricule from employes where id=%s", (mans,)) == m_before,
+          f"{r.status_code} {r.text[:120]}")
+
+    # B3 nobody paid before being hired; hired mid-month = pro rata
+    first = per_prev.replace(day=1)
+    days = per_prev.day
+    r, fut = emp(nom="Futur", date_embauche=(TODAY + timedelta(days=40)).isoformat())
+    r, mid = emp(nom="Milieu", salaire_base=1500, date_embauche=first.replace(day=16).isoformat())
+    r = A.post("/api/paie/salaires/preparer", {"periode": P})
+    check("B3 prepare the month", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    check("B3 no slip for someone hired after the month",
+          db_one("select count(*) from salaires where employe_id=%s", (fut,)) == 0)
+    base_mid = db_one("select salaire_base from salaires where employe_id=%s and periode=%s", (mid, P))
+    check("B3 hired on the 16th: base pro rata of the days", base_mid is not None
+          and abs(float(base_mid) - round(1500 * (days - 15) / days, 3)) < 0.002, (base_mid, days))
+
+    # B5 FINANCE cannot inflate a base salary; each change is in the log with old -> new
+    sid = db_one("select id from salaires where employe_id=%s and periode=%s", (mans, P))
+    r = fin.put(f"/api/paie/salaires/{sid}", {"salaire_base": 9999, "primes": 0})
+    check("B5 FINANCE cannot change the base salary on a slip", r.status_code == 403, r.status_code)
+    r = fin.put(f"/api/paie/salaires/{sid}", {"heures_sup": 150, "primes": 1000, "absences": 50})
+    check("B5 FINANCE can enter the month's variables", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    log = db_one("""select changes_summary from audit_log where entity_type='PAIE' and action_type='SALAIRE_UPDATE'
+                    and entity_id=%s order by id desc limit 1""", (sid,))
+    check("B5 the slip change is logged with old and new values", log and "primes 0.000 → 1000.000" in log, log)
+
+    # B7 the bonus is not multiplied by 12 (expected 324.160 for this slip)
+    irpp = db_one("select irpp from salaires where id=%s", (sid,))
+    check("B7 IRPP on a one-off bonus by annual regularisation (324.160)", f3(irpp) == 324.16, irpp)
+
+    r = A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri", "salaire_base": 1400, "mode_paiement": "VIREMENT",
+                                              "cin": "01234567", "date_embauche": "2020-01-01"})
+    log = db_one("""select changes_summary from audit_log where entity_type='PAIE' and action_type='EMPLOYE_UPDATE'
+                    and entity_id=%s order by id desc limit 1""", (mans,))
+    check("B5 an employee change is logged with the old and new salary", log and "1200.000 → 1400.000" in log, log)
+
+    # B1 the payslip keeps the slip's own base and payment mode
+    A.post("/api/paie/salaires/valider", {"ids": [sid]})
+    caisse = db_one("select id from comptes_tresorerie where type='CAISSE' and actif limit 1")
+    r = A.post("/api/paie/salaires/payer", {"ids": [sid], "mode": "ESPECES", "compte_id": caisse,
+                                            "date_paiement": per_prev.isoformat(), "reference": "PAIE-UT"})
+    check("B1 slip validated and paid", db_one("select statut from salaires where id=%s", (sid,)) == "PAYE",
+          f"{r.status_code} {r.text[:150]}")
+    r = A.get(f"/api/paie/salaires/{sid}/fiche")
+    txt = _pdf_text(r.content) if r.status_code == 200 else ""
+    check("B1 the payslip shows the slip's base 1 200, not the employee's new 1 400",
+          "1200.000" in txt and "1400.000" not in txt, r.status_code)
+    check("B1 the payslip names the slip's payment mode", "esp" in txt and "virement" not in txt.lower(), r.status_code)
+
+    # B6 MFA on/off is logged
+    _, uid = user("ut_mfa", "SUPERVISOR")
+    A.post(f"/api/auth/users/{uid}/mfa/setup")
+    A.post(f"/api/auth/users/{uid}/mfa/disable")
+    n = db_one("select count(*) from audit_log where entity_type='USER' and entity_id=%s and changes_summary like 'MFA%%'", (uid,))
+    check("B6 enabling and disabling MFA are both in the activity log", n == 2, n)
+
+    # B9 an operator with an Arabic name gets a Latin login
+    op = js(A.post("/api/operateurs", {"nom": "بن عمار", "prenom": "هشام", "specialite": "Soudeur"})).get("id")
+    r = A.post(f"/api/operateurs/{op}/create-user", {"role": "OPERATOR"})
+    un = js(r).get("username") or ""
+    check("B9 the operator account's login is typable (a-z)", r.status_code == 200 and un.isascii() and un.isalnum(),
+          f"{r.status_code} {un!r}")
+
+
+EXTRA_SECTIONS.append(hr_section)
+
+
 def main_():
     try:
         run()
