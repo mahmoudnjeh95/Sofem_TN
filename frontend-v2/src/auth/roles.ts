@@ -18,6 +18,7 @@ export const API_ROLES = {
   taxCalendar: ['ADMIN', 'MANAGER', 'FINANCE'],                                               // GET /api/tva/calendrier (dashboard)
   productsToComplete: ['ADMIN', 'MANAGER'],                                                    // GET /api/produits/a-completer/count
   operatorScreens: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'OPERATOR'],            // GET /api/dashboard/operator/{id}/…
+  suppliers: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER', 'FINANCE'],                             // GET /api/fournisseurs (MRP supplier column)
 } as const
 
 export type ApiKey = keyof typeof API_ROLES

@@ -6,7 +6,7 @@ import { MRP, MRP_ALL } from './mrpFixtures'
 import { MRPPage } from './MRPPage'
 
 const base = { 'GET /api/mrp/run': MRP, 'GET /api/materiaux': MATERIAUX, 'GET /api/fournisseurs': FOURNISSEURS }
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 afterEach(() => vi.unstubAllGlobals())
 const row = (i: number) => screen.getAllByRole('row')[i]
 

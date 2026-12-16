@@ -15,7 +15,8 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
   const [palette, setPalette] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
+  const denied = (state as { denied?: string } | null)?.denied
   useOnChange([pathname], () => setMobileNav(false))
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
           <WorkspaceTabs role={role} />
           <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
             {/* Each page fades in on navigation (skipped under reduced motion). */}
+            {denied && <p role="alert" className="mb-4 rounded-md bg-warning-bg px-4 py-3 text-warning">{t('nav.denied')}</p>}
             <div key={pathname} className="page-in"><Outlet /></div>
           </Suspense>
         </main>

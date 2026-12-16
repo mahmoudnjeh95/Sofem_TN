@@ -79,16 +79,23 @@ test('finishing needs an in-page confirmation and sends the real duration and no
   expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ statut: 'COMPLETED', duree_reelle: 40, notes: 'RAS' })
 })
 
-test('pause and resume stay local to the page', async () => {
+test('pause and resume are recorded on the server, so a reload keeps the pause', async () => {
   const u = userEvent.setup()
-  const calls = mockApi(base)
+  let paused: string | null = null
+  const ofs = () => OFS.map((o) => ({ ...o, operations: o.operations.map((op) => (op.id === 70 ? { ...op, pause_debut: paused, pause_secondes: 0 } : op)) }))
+  const calls = mockApi({
+    ...base,
+    'GET /api/of': () => ofs(),
+    'PUT /api/of/7/operations/70': (c: { body: unknown }) => { paused = (c.body as { pause: boolean }).pause ? new Date().toISOString() : null; return { message: 'ok' } },
+  })
   view()
   const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
   await u.click(within(card).getByRole('button', { name: 'Pause' }))
-  expect(within(card).getByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ pause: true }))
+  expect(await within(card).findByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
   await u.click(within(card).getByRole('button', { name: 'Reprendre' }))
-  expect(within(card).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
-  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').at(-1)!.body).toEqual({ pause: false }))
+  expect(await within(card).findByRole('button', { name: 'Pause' })).toBeInTheDocument()
 })
 
 test('reporting a problem posts a message to the supervisor', async () => {

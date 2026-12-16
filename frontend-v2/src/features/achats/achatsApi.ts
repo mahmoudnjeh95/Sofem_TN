@@ -123,7 +123,7 @@ export function useAnnulerDP(id: number) {
   return useMutation({ mutationFn: () => api(`${DPBASE}/${id}/annuler`, { method: 'POST' }), onSuccess: () => refreshDP(qc) })
 }
 
-export type MRPRow = { id: number; code?: string; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; reorder_point: number; reorder_qty: number; net: number; suggested_qty: number; action: string | null }
+export type MRPRow = { id: number; code?: string; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; requested?: number; reorder_point: number; reorder_qty: number; net: number; suggested_qty: number; action: string | null }
 export type MRPResult = { rows: MRPRow[]; nb_suggestions: number; total_materials: number }
 export const useMRP = (includeOk: boolean) => useQuery({ queryKey: ['mrp', includeOk], queryFn: () => api<MRPResult>('/api/mrp/run', { params: { include_ok: includeOk ? 'true' : undefined } }) })
 export function useCreateDABulk() {

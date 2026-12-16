@@ -7,6 +7,9 @@ import { QueryError } from '../../components/QueryState'
 import { useFournisseurs, useMateriaux } from '../../lib/queries'
 import { useCreateDABulk, useMRP, type MRPRow } from './achatsApi'
 import { useOnChange } from '../../lib/useOnChange'
+import { getSession } from '../../lib/api'
+import { mayCall } from '../../auth/roles'
+import { canOpen } from '../../app/nav'
 
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 
@@ -16,7 +19,10 @@ export function MRPPage() {
   const { data, isLoading, error, refetch } = useMRP(showAll)
   const matQ = useMateriaux()
   const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
-  const fournQ = useFournisseurs()
+  const role = getSession()?.role ?? ''
+  // A workshop chief raises requests but does not see the supplier master: no supplier column, no 403
+  const seesSuppliers = mayCall('suppliers', role)
+  const fournQ = useFournisseurs(seesSuppliers)
   const fournisseurs = (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF')
   const create = useCreateDABulk()
   const [included, setIncluded] = useState<Record<number, boolean>>({})
@@ -47,10 +53,11 @@ export function MRPPage() {
     { id: 'on', header: t('mrp.onHand'), kind: 'readonly', align: 'right', width: 'w-24', value: (r) => r.on_hand },
     { id: 'res', header: t('mrp.reserved'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.reserved },
     { id: 'inc2', header: t('mrp.incoming'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.incoming },
+    { id: 'req', header: t('mrp.requested'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.requested ?? 0 },
     { id: 'net', header: t('mrp.net'), kind: 'readonly', align: 'right', width: 'w-24', value: (r) => r.net, render: (r) => <span className={r.net < 0 ? 'font-semibold text-danger' : 'text-fg'}>{r.net}</span> },
     { id: 'rop', header: t('mrp.rop'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.reorder_point },
     { id: 'qty', header: t('mrp.qty'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('mrp.qty'), value: (r) => qty[r.id] },
-    { id: 'sup', header: t('mrp.supplier'), kind: 'select', width: 'w-52', ariaLabel: t('mrp.supplier'), loading: fournQ.isLoading, options: fournisseurs.map((f) => ({ value: f.id, label: f.nom })), value: (r) => supplier[r.id] ?? null },
+    ...(seesSuppliers ? [{ id: 'sup', header: t('mrp.supplier'), kind: 'select', width: 'w-52', ariaLabel: t('mrp.supplier'), loading: fournQ.isLoading, options: fournisseurs.map((f) => ({ value: f.id, label: f.nom })), value: (r: MRPRow) => supplier[r.id] ?? null } as GridCol<MRPRow>] : []),
   ]
 
   async function submit() {
@@ -75,7 +82,7 @@ export function MRPPage() {
               if (c === 'qty') setQty((s) => ({ ...s, [id]: v === '' || v == null ? undefined : Number(v) }))
               else if (c === 'sup') setSupplier((s) => ({ ...s, [id]: v == null ? null : Number(v) }))
             }} />
-          {msg && <p role="status" className="mt-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg} <Link to="/purchasing/requests" className="font-semibold underline">{t('mrp.viewRequests')}</Link></p>}
+          {msg && <p role="status" className="mt-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg} {canOpen('/purchasing/requests', role) && <Link to="/purchasing/requests" className="font-semibold underline">{t('mrp.viewRequests')}</Link>}</p>}
           {skipped > 0 && <p className="mt-2 text-sm text-warning">{t('mrp.skipped', { n: skipped })}</p>}
           {err && <p role="alert" className="mt-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
           <div className="mt-4"><button type="button" disabled={create.isPending} onClick={submit} className={primary}>{t('mrp.create', { n: picked.length })}</button></div>

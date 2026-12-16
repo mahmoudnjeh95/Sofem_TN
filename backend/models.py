@@ -229,7 +229,7 @@ class OFCreate(BaseModel):
     # When None, a sales order is auto-created so every OF is traceable to one (ISO 9001).
     commande_id: Optional[int] = None
     plan_numero: Optional[str] = None
-    atelier: str = "Atelier A"
+    atelier: Optional[str] = None   # the workshops of the machines (no built-in list)
     date_echeance: str
     notes: Optional[str] = None
     sous_traitant: Optional[str] = None

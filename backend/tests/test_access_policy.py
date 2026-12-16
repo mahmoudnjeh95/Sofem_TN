@@ -548,6 +548,7 @@ API_ROLES_ENDPOINTS = {
     "notifications": ["GET /api/notifications"],
     "taxCalendar": ["GET /api/tva/calendrier"],
     "operatorScreens": ["GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline"],
+    "suppliers": ["GET /api/fournisseurs"],
 }
 
 

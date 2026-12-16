@@ -46,7 +46,7 @@ export type Fournisseur = {
   tva_defaut?: number | null; soumis_retenue?: boolean | null; taux_retenue?: number | null; notes?: string | null
   nature_retenue?: string | null; compte_comptable?: string | null
 }
-export const useFournisseurs = () => useQuery({ queryKey: ['fournisseurs'], queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
+export const useFournisseurs = (enabled = true) => useQuery({ queryKey: ['fournisseurs'], enabled, queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
 
 export type Materiau = {
   id: number; code?: string; nom: string; unite?: string | null; stock_actuel?: number | null; stock_minimum?: number | null

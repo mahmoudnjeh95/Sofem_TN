@@ -7,12 +7,12 @@ import { OF_DETAIL, OF_DOCS } from './ofFixtures'
 import { OFDetailPage } from './OFDetailPage'
 
 const OPS = [{ id: 1, nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATEUR' }, { id: 2, nom: 'Gharbi', prenom: 'Leila', role: 'TECHNICIEN' }]
-const base = (of = OF_DETAIL) => ({
+const base = (of: Record<string, unknown> = OF_DETAIL) => ({
   'GET /api/of/7': of, 'GET /api/of/7/documents': OF_DOCS, 'GET /api/materiaux': MATERIAUX, 'GET /api/machines': [{ id: 1, code: 'M1', nom: 'Tour CNC' }, { id: 2, code: 'M2', nom: 'Rectifieuse' }],
   'GET /api/operateurs': OPS, 'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }, { id: 2, nom: 'Fraisage' }, { id: 3, nom: 'Rectification' }],
 })
 const page = () => renderWithProviders(<Routes><Route path="/production/work-orders/:id" element={<OFDetailPage />} /><Route path="/production/work-orders" element={<div>list-page</div>} /><Route path="/production/work-orders/:id/edit" element={<div>edit-page</div>} /></Routes>, '/production/work-orders/7')
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 afterEach(() => vi.unstubAllGlobals())
 const withStatus = (statut: string, extra: object = {}) => ({ ...OF_DETAIL, statut, ...extra })
 
@@ -179,8 +179,13 @@ test('operators of an operation can be reassigned (body is the id list)', async 
 test('an operation can be deleted', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base(), 'DELETE /api/of/7/operations/1': { message: 'ok' } })
+  const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   page()
+  // asks first: cancelling the confirmation sends nothing
   await u.click(await screen.findByRole('button', { name: 'Supprimer l’opération Tournage' }))
+  expect(ask).toHaveBeenCalledWith('Supprimer l’opération « Tournage » ?')
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  await u.click(screen.getByRole('button', { name: 'Supprimer l’opération Tournage' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
 })
 test('materials: shortage is flagged, and edited quantities replace the list', async () => {
@@ -239,10 +244,36 @@ test('the PDF sheet is fetched with the auth header', async () => {
   const u = userEvent.setup()
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
   vi.spyOn(window, 'open').mockReturnValue(null)
-  const calls = mockApi({ ...base(), 'GET /api/of/7/fiche': {} })
+  const calls = mockApi({ ...base(withStatus('COMPLETED')), 'GET /api/of/7/fiche': {} })
   page()
   await u.click(await screen.findByRole('button', { name: 'Fiche PDF' }))
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/fiche'))).toBe(true))
+})
+test('the PDF sheet is only offered once the order is completed (the server refuses it before)', async () => {
+  mockApi(base())
+  page()
+  expect(await screen.findByText(OF_DETAIL.numero)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Fiche PDF' })).toBeNull()
+})
+test('a read-only role (quality) sees the order but no action that the server would refuse', async () => {
+  localStorage.setItem('role', 'QUALITY_MANAGER')
+  mockApi(base())
+  page()
+  expect(await screen.findByText(OF_DETAIL.numero)).toBeInTheDocument()
+  for (const name of ['Modifier', 'Dupliquer', 'Annuler l’ordre']) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Supprimer l’opération Tournage' })).toBeNull()
+})
+test('the workshop chief keeps every action on his order', async () => {
+  localStorage.setItem('role', 'CHEF_ATELIER')
+  mockApi(base())
+  page()
+  expect(await screen.findByRole('button', { name: 'Dupliquer' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Supprimer l’opération Tournage' })).toBeInTheDocument()
+})
+test('the delivery note of the order is linked', async () => {
+  mockApi(base({ ...OF_DETAIL, bl_id: 12, bl_numero: 'BL-2026-002' }))
+  page()
+  expect(await screen.findByRole('link', { name: 'BL-2026-002' })).toHaveAttribute('href', '/sales/delivery/12')
 })
 test('403 explains the missing access', async () => {
   mockApi({ ...base(), 'GET /api/of/7': () => fail(403, 'Accès refusé') })

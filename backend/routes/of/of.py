@@ -260,6 +260,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     all_ops = q(db, f"""
         SELECT op.id, op.of_id, op.ordre, op.nom operation_nom, op.statut,
                op.debut, op.fin, op.duree_reelle, op.machine_id,
+               op.pause_debut, op.pause_secondes,
                m.nom machine_nom,
                COALESCE(array_to_string(array_agg(DISTINCT oo.operateur_id::text ORDER BY oo.operateur_id::text), ','), '') operateur_ids,
                COALESCE(
@@ -272,7 +273,7 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
         LEFT JOIN operateurs o2 ON o2.id = oo.operateur_id
         WHERE op.of_id IN ({placeholders})
         GROUP BY op.id, op.of_id, op.ordre, op.nom, op.statut,
-                 op.debut, op.fin, op.duree_reelle, op.machine_id, m.nom
+                 op.debut, op.fin, op.duree_reelle, op.machine_id, op.pause_debut, op.pause_secondes, m.nom
         ORDER BY op.of_id, op.ordre, op.id
     """, of_ids)
 

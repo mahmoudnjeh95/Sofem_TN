@@ -29,6 +29,7 @@ function notifLink(n: Notif): string {
     case 'br': return '/purchasing/receipts'
     case 'nc': return '/production/non-conformities'
     case 'maintenance': return '/production/maintenance'
+    case 'atelier': return '/monitor'
     default: return '/'
   }
 }
