@@ -3,7 +3,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from typing import List
 from database import get_db, q, exe, serialize, atomic, log_activity
-from auth import require_any_role, require_manager_or_admin
+from auth import require_any_role, get_current_user
+from routes.of.access import load_of_for
 from models import BOMOverride
 from routes.of import workflow_rules as rules
 
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/api/of/{of_id}/bom", tags=["of-bom"])
 
 @router.get("")
 def get_of_bom(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
+    load_of_for(db, of_id, user)
     return serialize(q(db, """
         SELECT ob.*, m.nom materiau_nom, m.code materiau_code,
                m.unite, m.stock_actuel, m.stock_minimum
@@ -23,10 +25,9 @@ def get_of_bom(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 @router.put("")
 @atomic
 def replace_of_bom(of_id: int, lines: List[BOMOverride],
-                   user=Depends(require_manager_or_admin), db=Depends(get_db)):
+                   user=Depends(get_current_user), db=Depends(get_db)):
+    load_of_for(db, of_id, user, write=True)
     of = q(db, "SELECT id, numero, statut FROM ordres_fabrication WHERE id=%s FOR UPDATE", (of_id,), fetch_one=True)
-    if not of:
-        raise HTTPException(404, "OF non trouvé")
     if of["statut"] in ("COMPLETED", "CANCELLED"):
         raise HTTPException(400, "Les matières d'un OF terminé ou annulé ne peuvent plus être modifiées")
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))
@@ -94,7 +95,10 @@ def _sync_started_stock(db, of, user):
 
 @router.post("", status_code=201)
 def add_of_bom_line(of_id: int, data: BOMOverride,
-                    user=Depends(require_manager_or_admin), db=Depends(get_db)):
+                    user=Depends(get_current_user), db=Depends(get_db)):
+    of = load_of_for(db, of_id, user, write=True)
+    if of["statut"] in ("COMPLETED", "CANCELLED", "IN_PROGRESS"):
+        raise HTTPException(400, "Modifiez les matières d'un OF en cours depuis la liste complète des matières")
     exe(db, """
         INSERT INTO of_bom (of_id,materiau_id,quantite_planifiee) VALUES (%s,%s,%s)
         ON CONFLICT (of_id, materiau_id) DO UPDATE SET quantite_planifiee=EXCLUDED.quantite_planifiee
@@ -102,7 +106,10 @@ def add_of_bom_line(of_id: int, data: BOMOverride,
     return {"message": "Ligne BOM ajoutée"}
 
 
-@router.delete("/{mat_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_of_bom_line(of_id: int, mat_id: int, db=Depends(get_db)):
+@router.delete("/{mat_id}")
+def delete_of_bom_line(of_id: int, mat_id: int, user=Depends(get_current_user), db=Depends(get_db)):
+    of = load_of_for(db, of_id, user, write=True)
+    if of["statut"] in ("COMPLETED", "CANCELLED", "IN_PROGRESS"):
+        raise HTTPException(400, "Modifiez les matières d'un OF en cours depuis la liste complète des matières")
     exe(db, "DELETE FROM of_bom WHERE of_id=%s AND materiau_id=%s", (of_id, mat_id))
     return {"message": "Ligne supprimée"}

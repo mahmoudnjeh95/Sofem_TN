@@ -31,6 +31,7 @@ NOTIF_AUDIENCE = {
     "br":          {"WAREHOUSE_MANAGER"},
     "nc":          {"SUPERVISOR", "QUALITY_MANAGER"},
     "maintenance": {"CHEF_ATELIER"},
+    "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
 }
 
 
@@ -235,6 +236,29 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             })
     except Exception as e:
         logger.error(f"maint notifs: {e}")
+
+    # Shop-floor messages ("Signaler un problème" on the operator screen), last 3 days
+    try:
+        msgs = q(db, """
+            SELECT id, user_nom, action_type, entity_numero, changes_summary
+            FROM audit_log
+            WHERE application_module = 'OPERATOR_MESSAGE'
+              AND timestamp_utc >= NOW() - INTERVAL '3 days'
+            ORDER BY timestamp_utc DESC LIMIT 20
+        """) or []
+        kinds = {"OPERATOR_ISSUE": "Problème", "OPERATOR_HELP": "Demande d'aide",
+                 "OPERATOR_REQUEST": "Demande", "OPERATOR_OTHER": "Message"}
+        for m in msgs:
+            kind = kinds.get(m.get("action_type"), "Message")
+            where = f" — {m['entity_numero']}" if m.get("entity_numero") else ""
+            notifs.append({
+                "type": "atelier", "level": "danger" if m.get("action_type") == "OPERATOR_ISSUE" else "warning",
+                "icon": "atelier", "doc_id": m["id"],
+                "title": f"{kind} de {m.get('user_nom') or 'un opérateur'}{where}",
+                "detail": (m.get("changes_summary") or "")[:300],
+            })
+    except Exception as e:
+        logger.error(f"operator message notifs: {e}")
 
     notifs = notifications_for_role(notifs, (user or {}).get("role"))
     return {

@@ -93,6 +93,10 @@ def complete_of(
                 status_code=400,
                 detail=f"OF {of_id} status is {of['statut']}, cannot complete. Must be IN_PROGRESS."
             )
+        open_ops = q(db, """SELECT nom FROM of_operations WHERE of_id=%s
+                            AND statut NOT IN ('COMPLETED','CANCELLED') ORDER BY ordre, id""", (of_id,)) or []
+        if open_ops:
+            raise HTTPException(409, "Terminez d'abord les opérations ouvertes : " + ", ".join(o["nom"] for o in open_ops))
         
         # 2. Check if snapshot exists (it should - created at OF creation)
         snapshot = q(db, "SELECT * FROM of_invoice_snapshot WHERE of_id=%s", (of_id,), fetch_one=True)
@@ -146,44 +150,19 @@ def complete_of(
             of_id
         )
         
-        # 7. Auto-create BL (Bon de Livraison)
+        # 7. Auto-create BL (same rule as every other completion path: customer address,
+        #    one BL per OF, setting bl_auto_creation)
         bl_message = "BL auto-creation skipped"
         try:
-            bl_year = datetime.now().year
-            bl_tmp = temp_numero("BL", db)
-            logger.info(f"Creating BL with temp_numero: {bl_tmp}")
-            
-            bl_row = q(db, """
-                INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'DRAFT')
-                RETURNING id
-            """, (bl_tmp, of_id, of.get("quantite"), datetime.now().date(), 'SOFEM', 'Route Sidi Salem 2.5KM, Sfax',
-                   f'Auto-créé à la fin de OF #{of["numero"]}'), fetch_one=True)
-            bl_id = bl_row["id"] if bl_row else None
-            if bl_id:
-                bl_numero = finalize_number(db, "bons_livraison", "numero", bl_id, "BL", bl_year)
-                logger.info(f"Auto-created BL {bl_numero} (id={bl_id}) for completed OF {of_id}")
-                
-                # ── VALIDATION: Verify BL numero is properly set in database ──
-                verify = q(db, "SELECT numero FROM bons_livraison WHERE id=%s", (bl_id,), fetch_one=True)
-                if verify and verify.get("numero"):
-                    logger.info(f"✓ BL numero verified in database: {verify['numero']}")
-                else:
-                    logger.error(f"✗ CRITICAL: BL {bl_id} has missing/null numero after finalize_number!")
-                    
-                log_activity(
-                    db, user['id'], 'BL_AUTO_CREATED',
-                    f"BL #{bl_numero} automatically created for OF #{of['numero']}",
-                    bl_id
-                )
+            from routes.of import workflow_rules as rules
+            bl_numero = rules.create_auto_bl(db, of_id, of.get("quantite"), date_livraison=datetime.now().date(),
+                                             notes=f'Auto-créé à la fin de OF #{of["numero"]}')
+            if bl_numero:
                 bl_message = f"BL #{bl_numero} automatically created"
-            else:
-                logger.error(f"BL INSERT failed: no id returned for OF {of_id}")
-                bl_message = "BL auto-creation failed (no ID returned)"
         except Exception as e:
             logger.error(f"Failed to auto-create BL for OF {of_id}: {type(e).__name__}: {str(e)}", exc_info=True)
             bl_message = f"BL auto-creation failed: {str(e)[:60]}"
-        
+
         # 8. Retrieve updated snapshot
         updated_snapshot = get_of_completed(db, of_id)
         snapshot_stats = _get_snapshot_statistics(db, of_id)

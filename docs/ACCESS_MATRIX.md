@@ -2,18 +2,18 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-512 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+513 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 512 | 247 | 265 |
-| Responsable (`MANAGER`) | 472 | 237 | 235 |
-| Superviseur (`SUPERVISOR`) | 107 | 65 | 42 |
-| Chef d'atelier (`CHEF_ATELIER`) | 118 | 73 | 45 |
+| Administrateur (`ADMIN`) | 513 | 248 | 265 |
+| Responsable (`MANAGER`) | 473 | 238 | 235 |
+| Superviseur (`SUPERVISOR`) | 108 | 66 | 42 |
+| Chef d'atelier (`CHEF_ATELIER`) | 128 | 74 | 54 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 122 | 72 | 50 |
-| Chef qualité (`QUALITY_MANAGER`) | 59 | 48 | 11 |
+| Chef qualité (`QUALITY_MANAGER`) | 60 | 49 | 11 |
 | Finance (`FINANCE`) | 297 | 187 | 110 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
@@ -56,7 +56,7 @@
 - **modeles-document** : `GET /api/modeles-document`, `GET /api/modeles-document/disposition-standard`, `GET /api/modeles-document/{mid}`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
 - **notifications** : `GET /api/notifications`, `GET /api/notifications/activity`, `POST /api/notifications/activity`, `GET /api/notifications/activity/entity/{entity_type}/{entity_id}`, `GET /api/notifications/activity/stats`
-- **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `DELETE /api/of/{of_id}/documents/{doc_id}`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`, `PUT /api/of/{of_id}/prix-snapshot`
+- **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `DELETE /api/of/{of_id}/documents/{doc_id}`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`, `PUT /api/of/{of_id}/prix-snapshot`
 - **operateurs** : `GET /api/operateurs`, `POST /api/operateurs`, `DELETE /api/operateurs/{op_id}`, `GET /api/operateurs/{op_id}`, `PUT /api/operateurs/{op_id}`, `POST /api/operateurs/{op_id}/create-user`
 - **operation-types** : `GET /api/operation-types`
 - **paie** : `GET /api/paie/avances`, `POST /api/paie/avances`, `POST /api/paie/avances/{aid}/annuler`, `GET /api/paie/employes`, `POST /api/paie/employes`, `POST /api/paie/employes/depuis-operateurs`, `PUT /api/paie/employes/{eid}`, `GET /api/paie/salaires`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `POST /api/paie/salaires/valider`, `PUT /api/paie/salaires/{sid}`, `POST /api/paie/salaires/{sid}/annuler`, `GET /api/paie/salaires/{sid}/fiche`
@@ -89,7 +89,7 @@
 - **maintenance** : `GET /api/maintenance`, `GET /api/maintenance/{oid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
-- **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
+- **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
 - **planning** : `GET /api/planning`, `GET /api/planning/gantt`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
@@ -115,7 +115,7 @@
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
-- **of** : `GET /api/of`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `GET /api/of/{of_id}/fiche`, `GET /api/of/{of_id}/operations`, `PUT /api/of/{of_id}/operations/{op_id}`
+- **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
 - **operateurs** : `GET /api/operateurs`, `POST /api/operateurs`, `GET /api/operateurs/{op_id}`, `PUT /api/operateurs/{op_id}`
 - **operation-types** : `GET /api/operation-types`
 - **planning** : `GET /api/planning`, `POST /api/planning`, `GET /api/planning/gantt`, `DELETE /api/planning/{pid}`, `PUT /api/planning/{pid}`
@@ -163,7 +163,7 @@
 - **health** : `GET /api/health`
 - **materiaux** : `GET /api/materiaux`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
-- **of** : `GET /api/of`, `GET /api/of/late-count`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `GET /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `GET /api/of/{of_id}/fiche`, `GET /api/of/{of_id}/operations`
+- **of** : `GET /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `GET /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `GET /api/of/{of_id}/fiche`, `GET /api/of/{of_id}/operations`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
@@ -568,29 +568,30 @@
 | `GET /api/notifications/activity/entity/{entity_type}/{entity_id}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/notifications/activity/stats` | ● | ● | · | · | · | · | · | · |
 | `GET /api/of` | ● | ● | ● | ● | ● | ● | ● | ● |
-| `POST /api/of` | ● | ● | ● | · | · | · | · | · |
+| `POST /api/of` | ● | ● | ● | ● | · | · | · | · |
+| `GET /api/of/chefs` | ● | ● | ● | ● | · | ● | · | · |
 | `GET /api/of/late-count` | ● | ● | ● | ● | · | ● | · | · |
 | `DELETE /api/of/{of_id}` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/{of_id}` | ● | ● | ● | ● | · | ● | ● | ● |
 | `PUT /api/of/{of_id}` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/{of_id}/bom` | ● | ● | ● | ● | · | ● | · | · |
-| `POST /api/of/{of_id}/bom` | ● | ● | ● | · | · | · | · | · |
-| `PUT /api/of/{of_id}/bom` | ● | ● | ● | · | · | · | · | · |
-| `DELETE /api/of/{of_id}/bom/{mat_id}` | ● | ● | ● | · | · | · | · | · |
+| `POST /api/of/{of_id}/bom` | ● | ● | ● | ● | · | · | · | · |
+| `PUT /api/of/{of_id}/bom` | ● | ● | ● | ● | · | · | · | · |
+| `DELETE /api/of/{of_id}/bom/{mat_id}` | ● | ● | ● | ● | · | · | · | · |
 | `PUT /api/of/{of_id}/cancel` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/{of_id}/documents` | ● | ● | · | ● | · | ● | ● | · |
 | `POST /api/of/{of_id}/documents` | ● | ● | · | ● | · | · | ● | · |
 | `DELETE /api/of/{of_id}/documents/{doc_id}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/of/{of_id}/documents/{doc_id}/download` | ● | ● | · | ● | · | ● | ● | · |
 | `GET /api/of/{of_id}/dossier` | ● | ● | · | ● | ● | ● | ● | · |
-| `POST /api/of/{of_id}/duplicate` | ● | ● | ● | · | · | · | · | · |
+| `POST /api/of/{of_id}/duplicate` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/{of_id}/fiche` | ● | ● | ● | ● | · | ● | · | · |
-| `PUT /api/of/{of_id}/full` | ● | ● | ● | · | · | · | · | · |
+| `PUT /api/of/{of_id}/full` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/{of_id}/operations` | ● | ● | ● | ● | · | ● | · | · |
-| `POST /api/of/{of_id}/operations` | ● | ● | ● | · | · | · | · | · |
-| `DELETE /api/of/{of_id}/operations/{op_id}` | ● | ● | ● | · | · | · | · | · |
+| `POST /api/of/{of_id}/operations` | ● | ● | ● | ● | · | · | · | · |
+| `DELETE /api/of/{of_id}/operations/{op_id}` | ● | ● | ● | ● | · | · | · | · |
 | `PUT /api/of/{of_id}/operations/{op_id}` | ● | ● | ● | ● | · | · | · | ● |
-| `PUT /api/of/{of_id}/operations/{op_id}/operateurs` | ● | ● | ● | · | · | · | · | · |
+| `PUT /api/of/{of_id}/operations/{op_id}/operateurs` | ● | ● | ● | ● | · | · | · | · |
 | `PUT /api/of/{of_id}/prix-snapshot` | ● | ● | · | · | · | · | · | · |
 | `GET /api/operateurs` | ● | ● | ● | ● | · | ● | ● | · |
 | `POST /api/operateurs` | ● | ● | · | ● | · | · | · | · |

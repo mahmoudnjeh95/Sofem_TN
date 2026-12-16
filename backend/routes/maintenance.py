@@ -140,37 +140,35 @@ def get_ordre(oid: int, conn=Depends(get_db), user=Depends(get_current_user)):
         raise HTTPException(500, str(e))
 
 
+def _next_om_numero(conn) -> str:
+    """OM-YYYY-NNNN: one more than the highest number of the year (and than any number
+    already handed out), under the series lock. COUNT(*)+1 gave a deleted order's
+    successor the number of an existing one."""
+    from database_postgres import _next_in_series
+    year = date.today().year
+    cur = conn.cursor()
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:OM:{year}",))
+    cur.execute("""SELECT COALESCE(MAX(CAST(SPLIT_PART(om_numero, '-', 3) AS INTEGER)), 0) + 1
+                   FROM ordres_maintenance WHERE om_numero ~ %s""", (f"^OM-{year}-[0-9]+$",))
+    floor = cur.fetchone()[0]
+    return f"OM-{year}-{_next_in_series(cur, 'OM', year, floor):04d}"
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_maintenance_write)])
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
 @atomic
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     try:
-        count = q(conn, "SELECT COUNT(*) as c FROM ordres_maintenance", fetch_one=True)["c"]
-        om_num = f"OM-{date.today().year}-{count+1:04d}"
-        
-        # Try to insert with all columns first (full schema)
-        try:
-            oid = exe_id(conn, """
-                INSERT INTO ordres_maintenance
-                (om_numero,machine_id,type_maintenance,titre,description,priorite,statut,
-                 technicien_id,date_planifiee,duree_estimee,cout_estime,notes)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            """, (om_num, data.machine_id, data.type_maintenance, data.titre, data.description,
-                  data.priorite, data.statut, data.technicien_id, data.date_planifiee,
-                  data.duree_estimee, data.cout_estime, data.notes))
-        except Exception as e:
-            # Fallback to minimal schema (missing columns)
-            if "om_numero" in str(e) or "titre" in str(e) or "priorite" in str(e):
-                logger.warning(f"⚠️  Schema incomplete, using minimal insert: {e}")
-                oid = exe_id(conn, """
-                    INSERT INTO ordres_maintenance
-                    (machine_id,type_maintenance,description,statut,technicien_id,date_planifiee,cout)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s)
-                """, (data.machine_id, data.type_maintenance, data.description,
-                      data.statut, data.technicien_id, data.date_planifiee, data.cout_estime))
-            else:
-                raise
-        
+        om_num = _next_om_numero(conn)
+        oid = exe_id(conn, """
+            INSERT INTO ordres_maintenance
+            (om_numero,machine_id,type_maintenance,titre,description,priorite,statut,
+             technicien_id,date_planifiee,duree_estimee,cout_estime,notes)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (om_num, data.machine_id, data.type_maintenance, data.titre, data.description,
+              data.priorite, data.statut, data.technicien_id, data.date_planifiee,
+              data.duree_estimee, data.cout_estime, data.notes))
+
         # Update machine status if maintenance starts
         if data.statut in ("EN_COURS",):
             exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (data.machine_id,))

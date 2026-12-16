@@ -187,31 +187,37 @@ def get_operator_materials(opId: int, db=Depends(get_db)):
     """
     Materials needed for operator's current task (most urgent)
     """
+    # The OF of the operation he is working on (IN_PROGRESS first), else his next one.
+    # Operators are assigned per operation (op_operateurs), not on the OF itself.
     current_task = q(db, """
-        SELECT o.id, o.numero, o.produit_id
+        SELECT o.id, o.numero, o.produit_id, o.statut
         FROM ordres_fabrication o
-        WHERE o.operateur_id = %s
-        AND o.statut IN ('APPROVED', 'IN_PROGRESS')
-        ORDER BY o.date_echeance ASC
+        JOIN of_operations op ON op.of_id = o.id
+        JOIN op_operateurs oo ON oo.of_operation_id = op.id
+        WHERE oo.operateur_id = %s
+          AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+          AND op.statut IN ('PENDING', 'IN_PROGRESS')
+        ORDER BY (op.statut = 'IN_PROGRESS') DESC, o.date_echeance ASC NULLS LAST, op.ordre
         LIMIT 1
     """, (opId,), fetch_one=True)
 
     materials = []
     if current_task:
+        # The OF's own material list (edited quantities included), not the product's default BOM
         mats = q(db, """
-            SELECT m.id, m.nom, m.unite, 
-                   (b.quantite_par_unite * o.quantite) quantite_needed,
-                   m.stock_actuel
-            FROM bom b
-            JOIN materiaux m ON m.id = b.materiau_id
-            JOIN ordres_fabrication o ON o.produit_id = b.produit_id
-            WHERE o.id = %s
+            SELECT m.id, m.nom, m.unite, ob.quantite_planifiee quantite_needed, m.stock_actuel
+            FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id
+            WHERE ob.of_id = %s ORDER BY m.nom
         """, (current_task['id'],))
+        started = current_task.get('statut') == 'IN_PROGRESS'
 
         for mat in mats or []:
-            available = mat.get('stock_actuel', 0) or 0
-            needed = mat.get('quantite_needed', 0) or 0
-            status = 'OK' if available >= needed else ('LOW' if available > 0 else 'MISSING')
+            available = float(mat.get('stock_actuel', 0) or 0)
+            needed = float(mat.get('quantite_needed', 0) or 0)
+            if started:
+                status = 'OK'   # already taken out of stock for this OF at production start
+            else:
+                status = 'OK' if available >= needed else ('LOW' if available > 0 else 'MISSING')
 
             materials.append({
                 'name': mat['nom'],
@@ -283,14 +289,24 @@ def post_operator_message(opId: int, data: dict, user=Depends(get_current_user),
             raise HTTPException(400, "Message vide")
         content = data.get('message', '')
         task_id = data.get('task_id')
+        numero = None   # the work order concerned, so the chief sees where the problem is
+        try:
+            if task_id:
+                row = q(db, """SELECT o.numero FROM of_operations op JOIN ordres_fabrication o ON o.id = op.of_id
+                               WHERE op.id=%s""", (int(task_id),), fetch_one=True)
+                numero = (row or {}).get("numero")
+        except (TypeError, ValueError):
+            numero = None
 
         exe(db, """
-            INSERT INTO audit_log (user_id, user_nom, user_role, action_type, entity_type, changes_summary, application_module)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO audit_log (user_id, user_nom, user_role, action_type, entity_type, entity_numero,
+                                   changes_summary, application_module)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """, (user.get('id'), f"{user.get('prenom', '')} {user.get('nom', '')}".strip() or 'Unknown',
-              user.get('role'), f'OPERATOR_{msg_type}', 'OPERATOR', str(content)[:2000], 'OPERATOR_MESSAGE'))
+              user.get('role'), f'OPERATOR_{msg_type}', 'OPERATOR', numero, str(content)[:2000], 'OPERATOR_MESSAGE'))
 
-        return {'status': 'sent', 'message': 'Message sent to supervisor'}
+        # Delivered to the workshop chief and supervisor through their notifications (Mon espace)
+        return {'status': 'sent', 'message': 'Message envoyé au chef d\'atelier'}
     except HTTPException:
         raise
     except Exception as e:

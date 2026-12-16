@@ -793,7 +793,8 @@ def test_chef_list_is_filtered_on_his_work_orders(monkeypatch):
     db = _FakeDB(rows=[])
     monkeypatch.setattr(of_mod, "q", _fake_q(db))
     of_mod.list_of(user={"role": "CHEF_ATELIER", "id": 12, "sub": "12"}, db=db)
-    assert "o.chef_projet_id=%s" in db.sql[0]
+    # his own OFs and the unassigned ones (which he may pick up), never another chief's
+    assert "o.chef_projet_id = %s OR o.chef_projet_id IS NULL" in db.sql[0]
 
 
 @pytest.mark.parametrize("fn", ["update_of", "cancel_of"])

@@ -14,12 +14,16 @@ logger = logging.getLogger("sofem-dashboard")
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 
-@router.get("", dependencies=[Depends(require_any_role)])
-def dashboard(db=Depends(get_db)):
+@router.get("")
+def dashboard(user=Depends(require_any_role), db=Depends(get_db)):
+    # A workshop chief's figures cover the OFs of his list (his own + unassigned), not the whole plant
+    from routes.of.access import chef_scope_sql
+    scope, sp = chef_scope_sql(user, alias="ordres_fabrication")
     # ── Single aggregated query replaces 6 separate OF queries ──
     stats = q(db, """
         SELECT
             SUM(CASE WHEN statut IN ('DRAFT','APPROVED','IN_PROGRESS') THEN 1 ELSE 0 END)        AS ordres_actifs,
+            SUM(CASE WHEN statut = 'IN_PROGRESS' THEN 1 ELSE 0 END)                             AS en_cours,
             SUM(CASE WHEN priorite='URGENT' AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS urgents,
             SUM(CASE WHEN EXTRACT(MONTH FROM created_at)=EXTRACT(MONTH FROM NOW()) 
                       AND EXTRACT(YEAR FROM created_at)=EXTRACT(YEAR FROM NOW()) THEN 1 ELSE 0 END)  AS total_m,
@@ -28,7 +32,8 @@ def dashboard(db=Depends(get_db)):
                       AND EXTRACT(YEAR FROM created_at)=EXTRACT(YEAR FROM NOW()) THEN 1 ELSE 0 END) AS comp_m,
             SUM(CASE WHEN date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS retard
         FROM ordres_fabrication
-    """, fetch_one=True)
+        WHERE TRUE
+    """ + scope, sp or None, fetch_one=True)
 
     al_stock = q(db, "SELECT COUNT(*) n FROM materiaux WHERE stock_actuel < stock_minimum", fetch_one=True)["n"]
 
@@ -42,10 +47,10 @@ def dashboard(db=Depends(get_db)):
     graphique = q(db, """
         SELECT TO_CHAR(MIN(created_at), 'Mon YYYY') mois, COUNT(*) total
         FROM ordres_fabrication
-        WHERE created_at >= NOW() - INTERVAL '6 MONTH'
+        WHERE created_at >= NOW() - INTERVAL '6 MONTH'""" + scope + """
         GROUP BY EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at)
         ORDER BY EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at)
-    """)
+    """, sp or None)
 
     return serialize({
         "ordres_actifs":    actifs,
@@ -56,7 +61,7 @@ def dashboard(db=Depends(get_db)):
         "graphique":        graphique,
         # Aliases used by dashboard.js
         "total_ofs":              actifs,
-        "in_progress":            actifs,
+        "in_progress":            int(stats["en_cours"] or 0),
         "completed_today":        comp_m,
         "stock_alerts":           al_stock,
         "production_par_semaine": graphique,
@@ -129,7 +134,7 @@ def dashboard_finance(db=Depends(get_db)):
     """, fetch_one=True) or {}
     enc = q(db, """
         SELECT COALESCE(SUM(montant), 0) AS s FROM encaissements
-        WHERE statut NOT IN ('REFUSE', 'ANNULE') AND date_trunc('month', date_paiement) = date_trunc('month', CURRENT_DATE)
+        WHERE statut IN ('RECU', 'ENCAISSE') AND date_trunc('month', date_paiement) = date_trunc('month', CURRENT_DATE)
     """, fetch_one=True) or {}
     tresorerie = None
     try:

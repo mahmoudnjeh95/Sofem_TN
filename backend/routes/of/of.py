@@ -17,9 +17,9 @@ from activity_logger import log_database_operation, log_status_transition, log_f
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
 from access_policy import redact_for_role
 
-# Who may change a work order (status, cancel). A workshop chief only changes the OFs he leads
-# (_can_access_of), the same ones he sees in the list.
-OF_WRITE_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
+# Who may change a work order, and the workshop chief's scope: routes/of/access.py.
+from routes.of.access import (OF_WRITE_ROLES, can_access_of, chef_scope_sql, load_of_for,
+                              check_of_transition)
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
 from routes.of import workflow_rules as rules
@@ -40,12 +40,15 @@ def get_of_full(db, of_id):
                c.nom client_nom, c.matricule_fiscal client_mf,
                c.adresse client_adresse, c.ville client_ville,
                c.telephone client_tel,
-               cc.numero commande_numero
+               cc.numero commande_numero,
+               bl.id bl_id, bl.numero bl_numero, bl.statut bl_statut
         FROM ordres_fabrication o
         JOIN produits p ON o.produit_id = p.id
         LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
         LEFT JOIN commandes_client cc ON cc.id = o.commande_id
+        LEFT JOIN LATERAL (SELECT id, numero, statut FROM bons_livraison
+                           WHERE of_id = o.id ORDER BY id DESC LIMIT 1) bl ON TRUE
         WHERE o.id = %s
     """, (of_id,), fetch_one=True)
     if not of:
@@ -164,29 +167,26 @@ def _user_numeric_id(user: dict) -> Optional[int]:
 
 
 def _can_access_of(db, of_row: dict, user: dict) -> bool:
-    role = _user_role(user)
-    user_id = _user_numeric_id(user)
+    return can_access_of(db, of_row, user)
 
-    if role in ("ADMIN", "MANAGER", "SUPERVISOR"):
-        return True
 
-    if role == "CHEF_ATELIER":
-        return user_id is not None and int(of_row.get("chef_projet_id") or 0) == user_id
+def _check_chef_assignment(db, chef_id, user):
+    """A workshop chief may lead an OF himself or leave it unassigned, never hand it to
+    another chief. The lead must be an active user."""
+    if chef_id is None:
+        return
+    if _user_role(user) == "CHEF_ATELIER" and int(chef_id) != _user_numeric_id(user):
+        raise HTTPException(403, "Un chef d'atelier ne peut affecter un OF qu'à lui-même")
+    if not q(db, "SELECT 1 FROM users WHERE id=%s AND actif=TRUE", (chef_id,), fetch_one=True):
+        raise HTTPException(400, "Chef de projet introuvable ou inactif")
 
-    if role == "OPERATOR":
-        operateur_id = (user or {}).get("operateur_id")
-        if not operateur_id:
-            return False
-        linked = q(db, """
-            SELECT 1
-            FROM of_operations op
-            JOIN op_operateurs oo ON oo.of_operation_id = op.id
-            WHERE op.of_id = %s AND oo.operateur_id = %s
-            LIMIT 1
-        """, (of_row.get("id"), operateur_id), fetch_one=True)
-        return bool(linked)
 
-    return True
+@router.get("/chefs")
+def list_of_chefs(user=Depends(require_any_role), db=Depends(get_db)):
+    """Active workshop chiefs, for the OF form's "Chef de projet" list (the user list
+    itself is admin-only)."""
+    return serialize(q(db, """SELECT id, prenom, nom FROM users
+                              WHERE role='CHEF_ATELIER' AND actif=TRUE ORDER BY prenom, nom"""))
 
 
 # ── LATE COUNT (menu badge) ───────────────────────────────
@@ -195,10 +195,11 @@ def _can_access_of(db, of_row: dict, user: dict) -> bool:
 @router.get("/late-count")
 def late_of_count(user=Depends(require_any_role), db=Depends(get_db)):
     """Open work orders past their due date: same rule as `retard` on the dashboard and `isLate` on the OF list."""
+    scope, params = chef_scope_sql(user)
     row = q(db, """
-        SELECT COUNT(*) AS n FROM ordres_fabrication
-        WHERE date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED', 'CANCELLED')
-    """, fetch_one=True)
+        SELECT COUNT(*) AS n FROM ordres_fabrication o
+        WHERE o.date_echeance < CURRENT_DATE AND o.statut NOT IN ('COMPLETED', 'CANCELLED')
+    """ + scope, params or None, fetch_one=True)
     return {"count": int((row or {}).get("n") or 0)}
 
 
@@ -234,9 +235,10 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
     params = []
     role = _user_role(user)
     user_id = _user_numeric_id(user)
-    if role == "CHEF_ATELIER" and user_id is not None:
-        sql += " AND o.chef_projet_id=%s"
-        params.append(user_id)
+    if role == "CHEF_ATELIER":
+        scope, sp = chef_scope_sql(user)
+        sql += scope
+        params += sp
     elif role == "OPERATOR":
         if not (user or {}).get("operateur_id"):
             return []          # an operator account not linked to an operator sees no work order
@@ -346,18 +348,30 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
 
 # ── CREATE OF ─────────────────────────────────────────────
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(OF_WRITE_ROLES))])
 @log_database_operation(action="CREATE", entity_type="OF")
 @atomic
 def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    return create_of_record(data, user, db, request)
+
+
+def create_of_record(data: OFCreate, user, db, request=None, prix_unitaire_vente: Optional[float] = None):
+    """Create one OF (caller holds the transaction).
+
+    prix_unitaire_vente: set by the launch from a sales order, the price agreed on the
+    order line. It is frozen on the OF so its invoice bills the negotiated price, not
+    the catalogue price. Never taken from the HTTP request."""
     year = datetime.now().year
+    _check_chef_assignment(db, data.chef_projet_id, user)
+    if data.chef_projet_id is None and _user_role(user) == "CHEF_ATELIER":
+        data.chef_projet_id = _user_numeric_id(user)   # a chief leads the OFs he creates
 
     # Get product info (including current price for snapshot)
     produit = q(db, "SELECT * FROM produits WHERE id=%s", (data.produit_id,), fetch_one=True)
     if not produit:
         raise HTTPException(404, "Produit non trouvé")
     
-    produit_prix_snapshot = float(produit.get("prix_vente_ht", 0))
+    produit_prix_snapshot = float(produit.get("prix_vente_ht") or 0)
 
     # ── Variant (configure-to-order) snapshot ──────────────────────────────
     # Resolve the chosen options once: variant_key (ties to pricing), a price
@@ -375,6 +389,8 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     elif data.variant_key:
         variant_key = data.variant_key
     variant_selections_json = json.dumps(data.selections) if data.selections else None
+    if prix_unitaire_vente is not None:
+        produit_prix_snapshot = float(prix_unitaire_vente)   # the order's price, variant included
 
     # ── Race-free OF numbering: check next ID, insert with auto-increment ──
     next_expected_id = get_next_id(db, "ordres_fabrication")
@@ -459,14 +475,8 @@ def create_of(data: OFCreate, user=Depends(get_current_user), db=Depends(get_db)
     # Delivery note created with the OF (setting bl_auto_creation)
     bl_numero = None
     try:
-        dest, addr = "SOFEM", "Route Sidi Salem 2.5KM, Sfax"
-        if data.client_id:
-            cl = q(db, "SELECT nom,adresse FROM clients WHERE id=%s", (data.client_id,), fetch_one=True)
-            if cl:
-                dest = cl["nom"]
-                addr = cl["adresse"] or addr
-        with transaction(db):
-            bl_numero = rules.create_auto_bl(db, of_id, data.quantite, dest, addr)
+        with transaction(db):   # addressed to the OF's customer (address + city), see create_auto_bl
+            bl_numero = rules.create_auto_bl(db, of_id, data.quantite)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for OF {of_id}: {e}")
 
@@ -604,7 +614,21 @@ def update_of(of_id: int, data: OFUpdate,
         raise HTTPException(404, "OF non trouvé")
     if not _can_access_of(db, of, user):
         raise HTTPException(403, "Accès refusé pour cet OF")
-    
+    if data.statut is not None:
+        data.statut = check_of_transition(of["statut"], data.statut)
+        if data.statut == "CANCELLED" and of["statut"] != "CANCELLED":
+            # Cancelling puts the stock back and cancels the BL: only the cancel route does that.
+            raise HTTPException(409, "Pour annuler un OF, utilisez « Annuler l'OF » (un motif est demandé)")
+        if data.statut == "COMPLETED" and of["statut"] != "COMPLETED":
+            open_ops = q(db, """SELECT nom, statut FROM of_operations
+                                WHERE of_id=%s AND statut NOT IN ('COMPLETED','CANCELLED') ORDER BY ordre, id""",
+                         (of_id,)) or []
+            if open_ops:
+                noms = ", ".join(f"{o['nom']} ({'en cours' if o['statut'] == 'IN_PROGRESS' else 'à faire'})" for o in open_ops)
+                raise HTTPException(409, f"Terminez d'abord les opérations ouvertes : {noms}")
+    if data.chef_projet_id is not None and data.chef_projet_id != of.get("chef_projet_id"):
+        _check_chef_assignment(db, data.chef_projet_id, user)
+
     # Extract user information for audit logging
     user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
     user_email = user.get("email") if isinstance(user, dict) else getattr(user, "email", None)
@@ -792,13 +816,16 @@ class DuplicateOverride(BaseModel):
     notes:          Optional[str]   = None
 
 
-@router.post("/{of_id}/duplicate", dependencies=[Depends(require_manager_or_admin)])
+@router.post("/{of_id}/duplicate", dependencies=[Depends(require_roles_decorator(OF_WRITE_ROLES))])
 @log_database_operation(action="DUPLICATE", entity_type="OF")
 @atomic
-def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db), request: Request = None):
-    src = q(db, "SELECT * FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-    if not src:
-        raise HTTPException(404, "OF non trouvé")
+def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=Depends(get_db),
+                 user=Depends(get_current_user), request: Request = None):
+    src = load_of_for(db, of_id, user, write=True)
+    if data.chef_projet_id is not None:
+        _check_chef_assignment(db, data.chef_projet_id, user)
+    elif _user_role(user) == "CHEF_ATELIER":
+        data.chef_projet_id = _user_numeric_id(user)
 
     # Get current product price (snapshot at duplication time)
     produit = q(db, "SELECT * FROM produits WHERE id=%s", (src["produit_id"],), fetch_one=True)
@@ -1150,13 +1177,32 @@ def delete_of(of_id: int, data: CancelRequest,
 @log_with_data(action="UPDATE", entity_type="OF", entity_id_param="of_id")
 @atomic
 def update_of_full(of_id: int, data: OFCreate,
-                   user=Depends(require_manager_or_admin), db=Depends(get_db), request: Request = None):
-    """Full edit of an OF — header + operations + BOM."""
-    of = q(db, "SELECT id,statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
-    if not of:
-        raise HTTPException(404, "OF non trouvé")
-    if of["statut"] == "COMPLETED":
-        raise HTTPException(400, "Impossible de modifier un OF terminé")
+                   user=Depends(require_roles_decorator(OF_WRITE_ROLES)), db=Depends(get_db), request: Request = None):
+    """Full edit of an OF — header + operations + BOM.
+
+    Once production has started (IN_PROGRESS) the operations carry real times and the
+    materials have left the stock: only the header (priority, lead, customer, plan,
+    workshop, due date, notes, subcontracting) changes; product, quantity, operations
+    and materials are kept and any change to them is refused."""
+    of = load_of_for(db, of_id, user, write=True)
+    if of["statut"] in ("COMPLETED", "CANCELLED"):
+        raise HTTPException(400, "Impossible de modifier un OF terminé ou annulé")
+    if data.quantite is None or int(data.quantite) < 1:
+        raise HTTPException(400, "La quantité doit être un entier supérieur ou égal à 1")
+    if data.chef_projet_id is not None and data.chef_projet_id != of.get("chef_projet_id"):
+        _check_chef_assignment(db, data.chef_projet_id, user)
+    if of["statut"] == "IN_PROGRESS":
+        if int(data.produit_id) != int(of["produit_id"]) or int(data.quantite) != int(of["quantite"]):
+            raise HTTPException(409, "OF en cours : le produit et la quantité ne peuvent plus changer")
+        exe(db, """
+            UPDATE ordres_fabrication SET priorite=%s, chef_projet_id=%s, client_id=%s, plan_numero=%s,
+                   atelier=%s, date_echeance=%s, notes=%s, sous_traitant=%s, sous_traitant_op=%s,
+                   sous_traitant_cout=%s
+            WHERE id=%s
+        """, (data.priorite, data.chef_projet_id, data.client_id, data.plan_numero, data.atelier,
+              data.date_echeance, data.notes, data.sous_traitant, data.sous_traitant_op,
+              data.sous_traitant_cout, of_id))
+        return {"message": "OF en cours : en-tête mis à jour (opérations et matières inchangées)"}
 
     exe(db, """
         UPDATE ordres_fabrication SET

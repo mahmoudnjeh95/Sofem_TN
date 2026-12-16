@@ -106,6 +106,18 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     if existing:
         raise HTTPException(400, f"BL already exists for OF {of['numero']}")
 
+    if not data.destinataire or not data.adresse:
+        from routes.of.workflow_rules import _join_addr, load_settings
+        cl = q(db, """SELECT c.nom, c.adresse, c.ville FROM ordres_fabrication o
+                      LEFT JOIN clients c ON c.id = o.client_id WHERE o.id=%s""", (data.of_id,), fetch_one=True) or {}
+        cfg = load_settings(db)
+        if cl.get("nom"):
+            data.destinataire = data.destinataire or cl["nom"]
+            data.adresse = data.adresse or _join_addr(cl.get("adresse"), cl.get("ville"))
+        else:
+            data.destinataire = data.destinataire or cfg.get("societe_nom") or "SOFEM"
+            data.adresse = data.adresse or _join_addr(cfg.get("societe_adresse"), cfg.get("societe_ville"))
+
     year = datetime.now().year
     tmp = temp_numero("BL", db)
     logger.info(f"Creating BL for OF {of['numero']} (id={data.of_id}, destinataire={data.destinataire})")
