@@ -191,8 +191,10 @@ def run():
         check("A1 quote created (10 sheets + transport)", r.status_code in (200, 201) and d1, r.text[:200])
         dv = js(get(f"/api/devis/{d1}"))
         check("A2 quote HT = 10×50 + 60 = 560", f3(dv.get("montant_ht")) == 560.0, dv.get("montant_ht"))
-        check("A3 quote TTC follows FODEC 1 %, TVA 19 %, timbre 1", abs(f3(dv.get("montant_ttc")) - ttc_of(560)) < 0.01,
-              f"{dv.get('montant_ttc')} vs {ttc_of(560)}")
+        # FODEC 1 % on the sheets only (the transport is a service), TVA 19 % on HT+FODEC, timbre 1
+        a3 = round(560 + 5 + round((560 + 5) * 0.19, 3) + 1, 3)
+        check("A3 quote TTC follows FODEC 1 % (goods only), TVA 19 %, timbre 1", abs(f3(dv.get("montant_ttc")) - a3) < 0.01,
+              f"{dv.get('montant_ttc')} vs {a3}")
         check("A4 quote number DEV-YYYY-NNN", str(dv.get("numero", "")).startswith(f"DEV-{TODAY.year}-"), dv.get("numero"))
         r = post(f"/api/devis/{d1}/convert")
         check("A5 a draft quote cannot be converted (409)", r.status_code == 409, r.status_code)

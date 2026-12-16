@@ -116,6 +116,66 @@ def client_tva(cur_or_db, client_id, taux_societe) -> Decimal:
     return taux_tva_client(client_regime(cur_or_db, client_id, strict=False), taux_societe)
 
 
+
+def taux_ligne(regime: Optional[dict], taux_produit, taux_societe) -> Decimal:
+    """VAT % of one sales line: 0 when the customer's regime removes VAT, else the customer's
+    own rate, else the product's rate, else the company rate (same order as stock BLs)."""
+    r = regime or {}
+    if r.get("sans_tva"):
+        return Decimal(0)
+    if r.get("taux_tva") is not None:
+        return D(r["taux_tva"])
+    if taux_produit not in (None, ""):
+        return D(taux_produit)
+    return D(taux_societe, "19")
+
+
+def totaux_document(lignes, taux_societe, fodec_rate, timbre, regime: Optional[dict] = None) -> dict:
+    """Totals of a quote, order, pro-forma or OF invoice, one engine for all of them.
+
+    lignes: dicts with montant_ht, and optionally taux_tva (the product's rate) and
+    soumis_fodec (True for a manufactured product; False for a service or a resold item).
+    Each line gets its own VAT rate (taux_ligne) and FODEC flag; the export regime removes
+    FODEC and the stamp duty. FODEC and VAT are computed per VAT rate on the summed bases
+    (base x rate, the figure the TTN e-invoice check expects), rounded half-up to the millime.
+    The lines are updated in place with taux_tva, montant_fodec and montant_tva (for display;
+    the document totals are the grouped figures)."""
+    r = regime or {}
+    groups = {}   # rate -> [HT, HT subject to FODEC]
+    total_ht = Decimal(0)
+    fr = D(fodec_rate, "1")
+    for l in lignes or []:
+        ht = r3(l.get("montant_ht"))
+        taux = taux_ligne(r, l.get("taux_tva"), taux_societe)
+        fodec_on = bool(l.get("soumis_fodec")) and not r.get("sans_fodec")
+        lf = r3(ht * fr / 100) if fodec_on else Decimal("0.000")
+        l["taux_tva"] = taux
+        l["soumis_fodec"] = fodec_on
+        l["montant_ht"] = ht
+        l["montant_fodec"] = lf
+        l["montant_tva"] = r3((ht + lf) * taux / 100)
+        g = groups.setdefault(taux, [Decimal(0), Decimal(0)])
+        g[0] += ht
+        if fodec_on:
+            g[1] += ht
+        total_ht += ht
+    recap, fodec, tva = [], Decimal(0), Decimal(0)
+    for taux in sorted(groups):
+        ht_g, subj = groups[taux]
+        f_g = r3(subj * fr / 100)
+        t_g = r3((ht_g + f_g) * taux / 100)
+        fodec += f_g
+        tva += t_g
+        recap.append({"taux_tva": taux, "base": r3(ht_g + f_g), "montant_tva": t_g})
+    stamp = Decimal(0) if r.get("sans_timbre") else r3(timbre)
+    # Header rate: the only one, else the one carrying the largest base
+    main = max(recap, key=lambda x: x["base"])["taux_tva"] if recap else taux_ligne(r, None, taux_societe)
+    return {
+        "montant_ht": r3(total_ht), "montant_fodec": r3(fodec), "taux_tva": main,
+        "montant_tva": r3(tva), "timbre": stamp, "montant_ttc": r3(total_ht + fodec + tva + stamp),
+        "tva_recap": recap,
+    }
+
 # ── Tunisian tax id (matricule fiscal) ──────────────────────────────
 import re as _re
 

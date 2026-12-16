@@ -97,8 +97,12 @@ def compute_price(db, produit_id=None, materiau_id=None, client_id=None,
             "delta": round(sign * delta, 3), "unit": round(unit, 3),
             "condition_id": rec.get("id"),
         })
+    floored = unit < 0
     unit = max(0.0, round(unit, 3))
-    return {"unit_price": unit, "total": round(unit * qty, 3), "quantity": qty, "steps": steps}
+    out = {"unit_price": unit, "total": round(unit * qty, 3), "quantity": qty, "steps": steps}
+    if floored or (unit == 0 and len(steps) > 1):
+        out["warning"] = "Les conditions de prix ramènent ce prix à 0 : vérifiez-les"
+    return out
 
 
 @router.post("/quote", dependencies=[Depends(require_sales)])
@@ -131,16 +135,25 @@ def create_condition(data: dict, user=Depends(get_current_user), db=Depends(get_
         raise HTTPException(400, "value_type doit être PERCENT ou AMOUNT")
     try:
         value = float(data.get("value") or 0)
+        min_qty = float(data.get("min_qty") or 0)
     except (TypeError, ValueError):
         raise HTTPException(400, "Valeur invalide")
+    if value < 0:
+        raise HTTPException(400, "Valeur négative : choisissez une remise ou une majoration")
+    if vtype == "PERCENT" and ctype.startswith("REMISE") and value >= 100:
+        raise HTTPException(400, "Une remise doit être inférieure à 100 %")
+    if min_qty < 0:
+        raise HTTPException(400, "Quantité minimum négative")
+    vf, vt = data.get("valid_from") or None, data.get("valid_to") or None
+    if vf and vt and str(vt)[:10] < str(vf)[:10]:
+        raise HTTPException(400, "La date de fin de validité est antérieure à la date de début")
     rec = q(db, """INSERT INTO price_conditions
                    (condition_type, client_id, produit_id, materiau_id, variant_key,
                     min_qty, value_type, value, valid_from, valid_to, notes)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
             (ctype, data.get("client_id") or None, data.get("produit_id") or None,
              data.get("materiau_id") or None, (data.get("variant_key") or "").strip() or None,
-             float(data.get("min_qty") or 0), vtype, value,
-             data.get("valid_from") or None, data.get("valid_to") or None,
+             min_qty, vtype, value, vf, vt,
              (data.get("notes") or "").strip() or None), fetch_one=True)
     log_activity(db, action="CREATE", entity_type="PRICE_CONDITION", entity_id=rec["id"],
                  user_id=user.get("id"),

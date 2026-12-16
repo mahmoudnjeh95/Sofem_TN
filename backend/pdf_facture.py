@@ -71,7 +71,8 @@ class Ctx:
         self.b = branding(cfg)
         self.co = _pdf_colors(cfg)
         self.W, self.H = A4
-        self.now = datetime.now().strftime("%d / %m / %Y")
+        # The document's own date (an old invoice reprinted keeps its date), else today
+        self.now = _d(f.get("date_facture")) or datetime.now().strftime("%d/%m/%Y")
         self.numero = str(f.get("numero") or "")
         self.titre = title_of(f, self.b)
 
@@ -689,23 +690,37 @@ def d(v):
     return float(v) if isinstance(v, Decimal) else v
 
 
-def proforma_from(doc: dict, lignes: list, ref: str, date_doc) -> dict:
+def proforma_from(doc: dict, lignes: list, ref: str, date_doc, fodec_rate=1, mention=None) -> dict:
     """A quote or a customer order as a pro-forma invoice (same layout as the invoice, no number
-    in the invoice series, nothing recorded). Quote / order lines carry no per-line VAT: the
-    document's rate applies to all of them, FODEC is spread in proportion to HT."""
+    in the invoice series, nothing recorded). Lines carry their own VAT rate and FODEC (shared
+    engine); an older document without them keeps one rate, FODEC spread in proportion to HT."""
     ht = float(doc.get("montant_ht") or 0)
     fodec = float(doc.get("montant_fodec") or 0)
     taux = float(doc.get("taux_tva") or 0)
     tva = float(doc.get("montant_tva") or 0)
     out_lines = []
-    for l in lignes or []:
+    per_line = bool(lignes) and all(l.get("taux_tva") is not None for l in lignes)
+    recap = None
+    if per_line:
+        from fiscal import totaux_document
+        calc = [dict(l) for l in lignes]
+        t = totaux_document(calc, taux or 19, fodec_rate, 0)
+        recap = [{"taux_tva": float(g["taux_tva"]), "base": float(g["base"]), "montant_tva": float(g["montant_tva"])}
+                 for g in t["tva_recap"]]
+    for k, l in enumerate(lignes or []):
         lht = float(l.get("montant_ht") or 0)
-        lf = round(fodec * lht / ht, 3) if ht else 0.0
+        if per_line:
+            lt, lf, lv = float(calc[k]["taux_tva"]), float(calc[k]["montant_fodec"]), float(calc[k]["montant_tva"])
+        else:
+            lt = taux
+            lf = round(fodec * lht / ht, 3) if ht else 0.0
+            lv = round((lht + lf) * taux / 100, 3)
         out_lines.append({"designation": l.get("designation"), "produit_code": l.get("produit_code"),
                           "quantite": float(l.get("quantite") or 0), "unite": l.get("unite") or "",
                           "prix_unitaire_ht": float(l.get("prix_unitaire_ht") or 0), "remise_pct": 0,
-                          "taux_tva": taux, "montant_ht": lht, "montant_fodec": lf,
-                          "montant_tva": round((lht + lf) * taux / 100, 3)})
+                          "taux_tva": lt, "montant_ht": lht, "montant_fodec": lf, "montant_tva": lv})
+    if recap is None:
+        recap = [{"taux_tva": taux, "base": ht + fodec, "montant_tva": tva}] if out_lines else []
     return {
         "numero": f"PRO-{doc.get('numero')}", "statut": "PROFORMA", "_titre": "FACTURE PROFORMA",
         "_ref": ref, "_mention_doc": "Facture proforma : document sans valeur comptable ni fiscale, "
@@ -716,8 +731,8 @@ def proforma_from(doc: dict, lignes: list, ref: str, date_doc) -> dict:
         "client_tel": doc.get("telephone"), "matricule_fiscal": doc.get("matricule_fiscal"),
         "date_facture": str(date_doc or date.today())[:10], "date_echeance": None, "bls": [],
         "lignes": out_lines,
-        "tva_recap": [{"taux_tva": taux, "base": ht + fodec, "montant_tva": tva}] if out_lines else [],
+        "tva_recap": recap,
         "montant_ht": ht, "montant_fodec": fodec, "montant_tva": tva,
         "timbre": float(doc.get("timbre") or 0), "montant_ttc": float(doc.get("montant_ttc") or 0),
-        "notes": doc.get("notes"), "mention_fiscale": None, "retenue": None,
+        "notes": doc.get("notes"), "mention_fiscale": mention, "retenue": None,
     }

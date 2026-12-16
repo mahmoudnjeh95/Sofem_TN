@@ -120,33 +120,18 @@ def _rates(cfg: dict):
     return tva, fodec, timbre, delai
 
 
-def _compute_of_totals(of: dict, cfg: dict, regime: dict = None) -> dict:
-    """Replicate the financial math used by the facture PDF generator; the customer's
-    VAT regime (fiscal.regime_of) removes VAT / FODEC / stamp where it applies."""
+def _compute_of_totals(of: dict, cfg: dict, regime: dict = None, produit: dict = None) -> dict:
+    """Totals of an OF invoice through the shared engine (fiscal.totaux_document): the
+    product's VAT rate and FODEC flag, the customer's regime (VAT / FODEC / stamp)."""
+    from fiscal import totaux_document, r3, D
     tva_rate, fodec_rate, timbre, _ = _rates(cfg)
-    regime = regime or {}
-    if regime.get("sans_tva"):
-        tva_rate = 0.0
-    elif regime.get("taux_tva") is not None:
-        tva_rate = float(regime["taux_tva"])   # the customer's own VAT rate
-    if regime.get("sans_fodec"):
-        fodec_rate = 0.0
-    if regime.get("sans_timbre"):
-        timbre = 0.0
-    qty = float(of.get("quantite") or 1)
-    pu_ht = float(of.get("prix_vente_ht") or 0)
-    ht = round(pu_ht * qty, 3)
-    fodec = round(ht * (fodec_rate / 100), 3)
-    tva = round((ht + fodec) * (tva_rate / 100), 3)
-    ttc = round(ht + fodec + tva + timbre, 3)
-    return {
-        "montant_ht": ht,
-        "montant_fodec": fodec,
-        "taux_tva": tva_rate,
-        "montant_tva": tva,
-        "timbre": timbre,
-        "montant_ttc": ttc,
-    }
+    p = produit or {}
+    qty = D(of.get("quantite") or 1)
+    pu_ht = D(of.get("prix_vente_ht") or 0)
+    line = {"montant_ht": r3(pu_ht * qty), "taux_tva": p.get("taux_tva"),
+            "soumis_fodec": p.get("soumis_fodec") is not False}
+    t = totaux_document([line], tva_rate, fodec_rate, timbre, regime or {})
+    return {k: float(t[k]) for k in ("montant_ht", "montant_fodec", "taux_tva", "montant_tva", "timbre", "montant_ttc")}
 
 
 def _serialize_list(rows):
@@ -360,11 +345,17 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
 
     cfg = get_all_settings(db)
     _, _, _, delai = _rates(cfg)
+    if of.get("client_id"):
+        # The customer's own payment term comes first, like invoices from a BL
+        c_delai = q(db, "SELECT delai_paiement_jours FROM clients WHERE id=%s", (of["client_id"],), fetch_one=True)
+        if c_delai and c_delai.get("delai_paiement_jours") is not None:
+            delai = int(c_delai["delai_paiement_jours"])
 
     date_facture = data.get("date_facture") or date.today().isoformat()
     from fiscal import client_regime
     regime = client_regime(db, of.get("client_id"), date_facture) if of.get("client_id") else {"regime": "ASSUJETTI", "mention": None}
-    totals = _compute_of_totals(of, cfg, regime)
+    produit = q(db, "SELECT taux_tva, soumis_fodec FROM produits WHERE id=%s", (of.get("produit_id"),), fetch_one=True)
+    totals = _compute_of_totals(of, cfg, regime, produit)
     if data.get("date_echeance"):
         date_echeance = data["date_echeance"]
     else:

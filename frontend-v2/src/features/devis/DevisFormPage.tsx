@@ -13,7 +13,7 @@ import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { NewProductDialog } from '../../components/NewProductDialog'
 import { useClients, useProduits, useRates } from '../../lib/queries'
-import { computeTotals, ratesForClient } from '../../lib/totals'
+import { computeDocTotals, r3 } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
@@ -148,7 +148,13 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const client = clients.find((c) => c.id === h.client_id)
 
   const validLines = lines.map((l) => l.values).filter((l) => l.designation.trim() !== '')
-  const totals = computeTotals(validLines.reduce((s, l) => s + (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), 0), ratesForClient(rates, client))
+  // Same engine as the server: each line rounded, its product's VAT rate and FODEC flag; a line
+  // with no product is a service (no FODEC) unless it is a new product to be created.
+  const totals = computeDocTotals(validLines.map((l) => {
+    const p = l.produit_id == null ? undefined : produits.find((x) => x.id === l.produit_id)
+    return { ht: r3((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)), taux_tva: p?.taux_tva, soumis_fodec: p ? p.soumis_fodec !== false : !!l.nouveau_produit }
+  }), rates, client)
+  const zeroPrice = validLines.filter((l) => !(Number(l.prix_unitaire_ht) > 0))
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
   const gridCols: GridCol<Line>[] = [
@@ -312,6 +318,11 @@ function SalesDocForm({ mode }: { mode: Mode }) {
               {t(isOrder ? (canCreateProducts ? 'orders.newProductsInfo' : 'orders.newProductsInfoAsk') : 'quotes.newProductsInfo', { lines: names(newProducts) })}
             </p>
           )}
+          {zeroPrice.length > 0 && (
+            <p role="status" data-testid="zero-price-warning" className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
+              {t('quotes.zeroPrice', { lines: names(zeroPrice) })}
+            </p>
+          )}
           {freeText.length > 0 && (
             <p role="status" data-testid="free-text-warning" className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">
               {t(isOrder ? 'orders.serviceLines' : 'quotes.freeTextWarn', { lines: names(freeText) })}
@@ -330,7 +341,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd data-testid="total-ht" className="num">{fmt(totals.ht)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.fodec')}</dt><dd data-testid="total-fodec" className="num">{fmt(totals.fodec)}</dd></div>
-          <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.vat')}</dt><dd data-testid="total-tva" className="num">{fmt(totals.tva)}</dd></div>
+          <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.vat')}{totals.recap.length > 1 ? ` (${totals.recap.map((g) => `${g.taux} %`).join(' · ')})` : ''}</dt><dd data-testid="total-tva" className="num">{fmt(totals.tva)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.stamp')}</dt><dd data-testid="total-timbre" className="num">{fmt(totals.timbre)}</dd></div>
           <div className="flex gap-2 text-base font-semibold sm:text-lg"><dt className="sr-only sm:not-sr-only">{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
         </dl>

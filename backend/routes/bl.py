@@ -235,7 +235,7 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     S_TEL  = cfg.get("societe_telephone", "+216 74 469 181")
     S_MF   = company_ids(cfg)
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
-    PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom", "")
 
     # Determine quantity: for partial deliveries use quantite_livree
     is_partiel = bl.get("statut") == "LIVRE_PARTIEL"

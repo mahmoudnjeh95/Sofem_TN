@@ -405,7 +405,7 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
         elif prod is not None:
             fodec_flag = bool(prod.get("soumis_fodec", True))
         elif mat is None:
-            fodec_flag = True   # a service line of the order: same totals as the quote / order
+            fodec_flag = False  # a service line (transport, assembly): FODEC is on manufactured goods only
         else:
             fodec_flag = False  # a raw stock article sold as is
         remise = D(l.remise_pct or 0)
@@ -592,6 +592,27 @@ def _get_bl_for_update(cur, bl_id):
     return bl
 
 
+def _check_order_rest(cur, bl, lignes):
+    """A draft BL of an order never carries more of a line than is left to deliver on it."""
+    cur.execute("""SELECT commande_ligne_id, SUM(quantite) AS q FROM bl_lignes
+                   WHERE bl_id=%s AND commande_ligne_id IS NOT NULL GROUP BY commande_ligne_id""", (bl["id"],))
+    here = {r["commande_ligne_id"]: D(r["q"]) for r in cur.fetchall()}
+    restes = {r["id"]: r for r in commande_restes(cur, bl["commande_id"])}
+    asked = {}
+    for l in lignes:
+        cl = l.get("commande_ligne_id")
+        if cl:
+            asked[cl] = asked.get(cl, Decimal(0)) + D(l["quantite"])
+    for cl, qte in asked.items():
+        r = restes.get(cl)
+        if not r:
+            continue
+        left = D(r["quantite"]) - D(r["livre"]) - (D(r["prevu"]) - here.get(cl, Decimal(0)))
+        if qte > left + EPS:
+            raise HTTPException(400, f"« {r['designation']} » : {qte.normalize():f} sur ce BL, "
+                                     f"il reste {max(left, Decimal(0)).normalize():f} à livrer sur la commande")
+
+
 @router.put("/{bl_id}/lignes", dependencies=[Depends(require_roles_decorator(BL_WRITE_ROLES))])
 def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
                      user=Depends(get_current_user), db=Depends(get_db)):
@@ -603,6 +624,8 @@ def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
             raise HTTPException(409, "Seul un BL brouillon peut être modifié")
         # service lines (no stock article) that came from the order stay on the edited BL
         lignes = _resolve_lignes(cur, data.lignes, bl["client_id"], cfg, allow_service=True)
+        if bl.get("commande_id"):
+            _check_order_rest(cur, bl, lignes)
         cur.execute("DELETE FROM bl_lignes WHERE bl_id=%s", (bl_id,))
         _insert_lignes(cur, bl_id, lignes)
         cur.execute("""UPDATE bons_livraison SET date_livraison=COALESCE(%s, date_livraison),
@@ -720,6 +743,11 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
             livre = D(a.quantite_livree) if a else prevu
             if livre < 0:
                 raise HTTPException(400, f"Quantité livrée négative ({l['designation']})")
+            if livre > prevu + EPS:
+                # More than the BL (and so than the order) says: invoicing would follow it.
+                raise HTTPException(400, f"« {l['designation']} » : {livre.normalize():f} livré(s) pour "
+                                         f"{prevu.normalize():f} prévu(s) sur le BL — modifiez d'abord le BL "
+                                         "(ou la commande) si le client prend davantage")
             if livre < prevu - EPS:
                 partiel = True
             picks = []

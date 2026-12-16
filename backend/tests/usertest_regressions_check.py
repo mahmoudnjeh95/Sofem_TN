@@ -44,6 +44,9 @@ PASS, FAIL = [], []
 TODAY = date.today()
 
 
+EXTRA_SECTIONS = []   # later sections (sales, finance, HR) register here
+
+
 def check(name, cond, detail=""):
     (PASS if cond else FAIL).append(name)
     print(("  PASS " if cond else "  FAIL ") + name + ("" if cond else f"  -- {str(detail)[:300]}"))
@@ -316,8 +319,156 @@ def run():
             fn(CTX)
 
 
-# Later sections (sales, finance, HR) register here.
-EXTRA_SECTIONS = []
+
+
+def sales_section(X):
+    """S = sales manager report, plus the finance tax bugs F3, F4, F10, F12 (one tax engine)."""
+    section("S. Sales (quotes, orders, deliveries, tax engine)")
+    A, user, cl = X["A"], X["user"], X["cl"]
+    due = X["due"]
+
+    def prod(nom, prix, **kw):
+        r = A.post("/api/produits", dict({"nom": nom, "prix_vente_ht": prix}, **kw))
+        return js(r).get("id") or db_one("select max(id) from produits where nom=%s", (nom,))
+
+    def quote(client_id, lignes):
+        return A.post("/api/devis", {"client_id": client_id, "lignes": lignes})
+
+    def order_from(lignes, client_id=cl):
+        d = js(quote(client_id, lignes)).get("id")
+        A.put(f"/api/devis/{d}/statut", {"statut": "ENVOYE"})
+        A.put(f"/api/devis/{d}/statut", {"statut": "ACCEPTE"})
+        return js(A.post(f"/api/devis/{d}/convert")).get("id")
+
+    p19 = prod("Moule UT", 1234.567)
+    p7 = prod("Pièce UT 7%", 99.999, taux_tva=7)
+    p13 = prod("Maintenance UT", 50, taux_tva=13, soumis_fodec=False)
+    portail = prod("Portail UT", 2450.5)
+
+    # F3/S5 one VAT rate and FODEC flag per line; F10 no FODEC on a service line
+    r = quote(cl, [{"produit_id": p19, "designation": "Moule", "quantite": 3, "prix_unitaire_ht": 1234.567},
+                   {"produit_id": p7, "designation": "Pièce", "quantite": 7, "prix_unitaire_ht": 99.999},
+                   {"produit_id": p13, "designation": "Maintenance", "quantite": 2.5, "prix_unitaire_ht": 333.335},
+                   {"designation": "Transport Sfax", "quantite": 1, "prix_unitaire_ht": 120}])
+    d = js(r)
+    # 19 %: 3703.701 + transport 120 (service: no FODEC); 7 %: 699.993; 13 % (no FODEC): 833.338
+    fodec = round(3703.701 * 0.01, 3) + round(699.993 * 0.01, 3)
+    tva = round((3703.701 + 120 + 37.037) * 0.19, 3) + round((699.993 + 7.0) * 0.07, 3) + round(833.338 * 0.13, 3)
+    check("F12/S12 a line is rounded half-up to the millime (2.5 × 333.335 = 833.338)",
+          db_one("select montant_ht from devis_lignes where devis_id=%s and designation='Maintenance'", (d.get("id"),)) is not None
+          and f3(db_one("select montant_ht from devis_lignes where devis_id=%s and designation='Maintenance'", (d.get("id"),))) == 833.338)
+    check("F3/S5 each line keeps its product's VAT rate and FODEC flag; F10 no FODEC on transport",
+          f3(d.get("montant_fodec")) == f3(fodec) and f3(d.get("montant_tva")) == f3(tva),
+          (d.get("montant_fodec"), fodec, d.get("montant_tva"), tva))
+    r = A.get(f"/api/devis/{d.get('id')}/proforma/pdf")
+    check("F3 the pro-forma prints", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+    # F4/S4 export customer: no VAT, no FODEC, no stamp, on the quote and the order
+    exp = js(A.post("/api/clients", {"nom": "Bâtiment Lyon UT", "pays": "France", "regime_tva": "EXPORT"})).get("id")
+    r = quote(exp, [{"produit_id": portail, "designation": "Portail", "quantite": 1, "prix_unitaire_ht": 1000}])
+    dx = js(r)
+    check("F4/S4 an export quote is 1 000 HT = 1 000 TTC (no FODEC, no stamp)",
+          f3(dx.get("montant_ttc")) == 1000.0 and f3(dx.get("montant_fodec")) == 0 and f3(dx.get("timbre")) == 0, dx)
+
+    # S1 the OF bills the order's price, not the catalogue price; 12.5 ordered → 13 made, same total
+    cmd = order_from([{"produit_id": portail, "designation": "Portail", "quantite": 2, "prix_unitaire_ht": 2300},
+                      {"produit_id": p19, "designation": "Garde-corps", "quantite": 12.5, "prix_unitaire_ht": 176.463}])
+    r = A.post(f"/api/commandes-client/{cmd}/create-ofs")
+    check("S1 production launched from the order", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    snap = db_one("select produit_prix_snapshot from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, portail))
+    check("S1 the OF keeps the negotiated price (2 300, not 2 450.5)", f3(snap) == 2300.0, snap)
+    q13, pu13 = (db_one("select quantite from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)),
+                 db_one("select produit_prix_snapshot from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)))
+    check("S1 12.5 ordered → 13 made, billed for the order line's total (2 205.788)",
+          q13 == 13 and abs(float(q13) * float(pu13) - 2205.788) < 0.007, (q13, pu13))
+
+    # S9 the OF invoice is due on the customer's own term
+    db_exec("update clients set delai_paiement_jours=60 where id=%s", (cl,))
+    of_p = db_one("select id from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, portail))
+    db_exec("update ordres_fabrication set statut='COMPLETED' where id=%s", (of_p,))
+    r = A.post(f"/api/factures/from-of/{of_p}", {"date_facture": TODAY.isoformat()})
+    f = js(r)
+    check("S1 the OF invoice is 2 × 2 300 = 4 600 HT", f3(f.get("montant_ht")) == 4600.0, f"{r.status_code} {r.text[:200]}")
+    check("S9 the OF invoice is due at the customer's 60 days, not the company's 30",
+          str(f.get("date_echeance"))[:10] == (TODAY + timedelta(days=60)).isoformat(), f.get("date_echeance"))
+    db_exec("update clients set delai_paiement_jours=NULL where id=%s", (cl,))
+
+    # S2 order status machine and cancellation cascade
+    db_exec("update ordres_fabrication set statut='IN_PROGRESS' where commande_id=%s and produit_id=%s", (cmd, p19))
+    r = A.put(f"/api/commandes-client/{cmd}/statut", {"statut": "ANNULEE", "reason": "Client a annulé"})
+    check("S2 an order with an OF running (or invoiced) cannot be cancelled", r.status_code == 409, f"{r.status_code} {r.text[:150]}")
+    cmd2 = order_from([{"produit_id": portail, "designation": "Portail", "quantite": 1, "prix_unitaire_ht": 2300}])
+    A.post(f"/api/commandes-client/{cmd2}/create-ofs")
+    r = A.put(f"/api/commandes-client/{cmd2}/statut", {"statut": "ANNULEE"})
+    check("S2 cancelling needs a reason", r.status_code == 400, r.status_code)
+    r = A.put(f"/api/commandes-client/{cmd2}/statut", {"statut": "ANNULEE", "reason": "Chantier reporté"})
+    check("S2 cancelling the order cancels its OFs not started and their BL",
+          r.status_code == 200 and db_one("select count(*) from ordres_fabrication where commande_id=%s and statut<>'CANCELLED'", (cmd2,)) == 0
+          and db_one("select count(*) from bons_livraison where commande_id=%s and statut not in ('ANNULE','CANCELLED')", (cmd2,)) == 0,
+          f"{r.status_code} {r.text[:150]}")
+    r = A.put(f"/api/commandes-client/{cmd2}/statut", {"statut": "FACTUREE"})
+    check("S2 a cancelled order cannot be marked invoiced", r.status_code == 409, r.status_code)
+
+    # S3 no delivery above the BL / the order; S14 partly delivered stock order
+    m = js(A.post("/api/materiaux", {"nom": "Grille UT", "unite": "pcs", "stock_actuel": 100, "prix_unitaire": 20})).get("id")
+    grille = prod("Grille vendue UT", 55, materiau_id=m)
+    cmd3 = order_from([{"produit_id": grille, "designation": "Grille", "quantite": 25, "prix_unitaire_ht": 55},
+                       {"designation": "Transport Tunis", "quantite": 1, "prix_unitaire_ht": 120}])
+    bl = js(A.post(f"/api/bl/from-commande/{cmd3}")).get("id")
+    lines = js(A.get(f"/api/bl/{bl}/detail")).get("lignes", [])
+    g = next((l for l in lines if l.get("produit_id") == grille), {})
+    t = next((l for l in lines if l.get("produit_id") != grille), {})
+    r = A.post(f"/api/bl/{bl}/valider", {"lignes": [{"id": g.get("id"), "quantite_livree": 15},
+                                                   {"id": t.get("id"), "quantite_livree": 3}]})
+    check("S3 delivering 3 transports for 1 planned is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.put(f"/api/bl/{bl}/lignes", {"lignes": [{"produit_id": grille, "commande_ligne_id": g.get("commande_ligne_id"),
+                                                    "designation": "Grille", "quantite": 40, "prix_unitaire_ht": 55}]})
+    check("S3 a BL line cannot carry more than is left on the order", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.post(f"/api/bl/{bl}/valider", {"lignes": [{"id": g.get("id"), "quantite_livree": 15},
+                                                   {"id": t.get("id"), "quantite_livree": 1}]})
+    check("S3 a partial delivery within the BL goes through", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    check("F10 the transport line of the BL is not subject to FODEC (goods only)",
+          db_one("select soumis_fodec from bl_lignes where bl_id=%s and produit_id is null", (bl,)) is False
+          and db_one("select soumis_fodec from bl_lignes where bl_id=%s and produit_id=%s", (bl, grille)) is not None,
+          db_one("select soumis_fodec from bl_lignes where bl_id=%s and produit_id is null", (bl,)))
+    cm = js(A.get(f"/api/commandes-client/{cmd3}"))
+    cm = cm.get("commande", cm)
+    check("S14 a partly delivered stock order reads 'partly delivered', not 'in production'",
+          cm.get("statut_global") == "PARTIELLEMENT_LIVREE", cm.get("statut_global"))
+
+    # S6 pricing bounds
+    r = A.post("/api/pricing/conditions", {"condition_type": "REMISE_CLIENT", "client_id": cl, "produit_id": portail,
+                                           "value_type": "PERCENT", "value": 150})
+    check("S6 a discount of 150 % is refused", r.status_code == 400, r.status_code)
+    r = A.post("/api/pricing/conditions", {"condition_type": "REMISE_CLIENT", "client_id": cl, "value": -20})
+    check("S6 a negative discount is refused", r.status_code == 400, r.status_code)
+    r = A.post("/api/pricing/conditions", {"condition_type": "REMISE_CLIENT", "client_id": cl, "value": 5,
+                                           "valid_from": "2027-01-01", "valid_to": "2026-01-01"})
+    check("S6 an end date before the start date is refused", r.status_code == 400, r.status_code)
+
+    # S7 a quote with a line at price 0 cannot be sent
+    dz = js(quote(cl, [{"designation": "Escalier sur mesure", "quantite": 1, "prix_unitaire_ht": 0},
+                       {"designation": "Pose", "quantite": 1, "prix_unitaire_ht": 100}])).get("id")
+    r = A.put(f"/api/devis/{dz}/statut", {"statut": "ENVOYE"})
+    check("S7 a quote with a missing price cannot be sent", r.status_code == 409 and "Escalier" in r.text, f"{r.status_code} {r.text[:150]}")
+
+    # S8 duplicate customers
+    r = A.post("/api/clients", {"nom": "Autre nom UT", "matricule_fiscal": "1234567 a/a/m/000"})
+    check("S8 a second customer with the same tax id is refused, naming the first", r.status_code == 409 and "Client UT" in r.text,
+          f"{r.status_code} {r.text[:150]}")
+    r = A.post("/api/clients", {"nom": "client  ut"})
+    check("S8 a second customer with the same name (case, spaces) is refused", r.status_code == 409, r.status_code)
+
+    # S15 a sent quote cannot be deleted
+    ds = js(quote(cl, [{"designation": "Pose", "quantite": 1, "prix_unitaire_ht": 100}])).get("id")
+    A.put(f"/api/devis/{ds}/statut", {"statut": "ENVOYE"})
+    r = A.delete(f"/api/devis/{ds}")
+    check("S15 a sent quote cannot be deleted (its number is known to the customer)", r.status_code == 409, r.status_code)
+    r = A.get(f"/api/devis/{ds}/pdf")
+    check("S11 the quote PDF prints", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+
+EXTRA_SECTIONS.append(sales_section)
 
 
 def main_():

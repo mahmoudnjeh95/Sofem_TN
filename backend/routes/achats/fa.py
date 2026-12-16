@@ -431,7 +431,7 @@ def print_fa(fa_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
     S_MF    = company_ids(cfg)
     S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
-    PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom",  "")
 
     W, H = A4
     buf = io.BytesIO()

@@ -8,7 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtNum } from '../../lib/format'
 import { Field, inputCls } from '../../components/Field'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { isoToday } from '../../lib/dates'
@@ -267,7 +267,7 @@ function LotPicker({ lignes, onSubmit, onFail }: { lignes: BLLigne[]; onSubmit: 
 /** After delivery, show what actually left (and what was planned when it differs). */
 function DeliveredQty({ planned, delivered }: { planned?: number | null; delivered?: number | null }) {
   const { t } = useT()
-  if (delivered == null) return <>{planned ?? '—'}</>
-  if (planned == null || Number(delivered) === Number(planned)) return <>{delivered}</>
-  return <>{delivered} <span className="text-xs text-muted">{t('delivery.plannedQty', { qty: planned ?? 0 })}</span></>
+  if (delivered == null) return <>{planned == null ? '—' : fmtNum(planned)}</>
+  if (planned == null || Number(delivered) === Number(planned)) return <>{fmtNum(delivered)}</>
+  return <>{fmtNum(delivered)} <span className="text-xs text-muted">{t('delivery.plannedQty', { qty: fmtNum(planned) })}</span></>
 }

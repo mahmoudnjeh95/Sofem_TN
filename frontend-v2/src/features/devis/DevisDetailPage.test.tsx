@@ -72,7 +72,7 @@ test('lines without a catalogue item are flagged before conversion', async () =>
   const u = userEvent.setup()
   mockApi({ 'GET /api/devis/3': mk('ACCEPTE', { client_id: null, client_nom: 'Prospect X', lignes: [{ id: 1, produit_id: null, designation: 'Montage sur site', quantite: 1, prix_unitaire_ht: 250, montant_ht: 250 }] }) })
   mount()
-  expect(await screen.findByText('nouveau produit')).toBeInTheDocument()
+  expect(await screen.findByText('hors catalogue')).toBeInTheDocument()
   await u.click(screen.getByRole('button', { name: 'Convertir en commande' }))
   expect(screen.getByText(/« Prospect X » n'est pas encore un client enregistré/)).toBeInTheDocument()
 })

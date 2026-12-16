@@ -8,7 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtNum } from '../../lib/format'
 import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
 import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
@@ -17,7 +17,7 @@ import { draftsError, draftsFor, draftsPayload, type NewProductDraft } from './n
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
 /** Same rule as the server: an accepted or converted quote is the record of the customer's agreement. */
-const DELETABLE = new Set(['BROUILLON', 'ENVOYE', 'REFUSE', 'EXPIRE'])
+const DELETABLE = new Set(['BROUILLON'])  // once sent, the number is known to the customer
 
 export function DevisDetailPage() {
   const { t, i18n } = useT()
@@ -143,7 +143,7 @@ export function DevisDetailPage() {
                 <td className="py-2">{l.designation}{l.produit_id == null && (l.nouveau_produit
                   ? <span className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent">{t('quotes.newTag')}</span>
                   : <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>)}</td>
-                <td className="num py-2 text-right">{l.quantite}</td>
+                <td className="num py-2 text-right">{fmtNum(l.quantite)}</td>
                 <td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
                 <td className="num py-2 text-right font-medium">{fmt(l.montant_ht ?? l.quantite * l.prix_unitaire_ht)}</td>
               </tr>

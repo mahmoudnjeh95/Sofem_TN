@@ -8,7 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtNum } from '../../lib/format'
 import { AvoirDrawer } from './AvoirDrawer'
 import { FactureHistory } from './FactureHistory'
 import { useQueryClient } from '@tanstack/react-query'
@@ -113,7 +113,7 @@ export function FactureDetailPage() {
                   <span className="num shrink-0 font-semibold">{fmt(l.montant_ht)}</span>
                 </div>
                 <p className="mt-1 font-mono text-sm text-muted tabular-nums">
-                  {l.quantite} × {fmt(l.prix_unitaire_ht)}
+                  {fmtNum(l.quantite)} × {fmt(l.prix_unitaire_ht)}
                   {Number(l.remise_pct) > 0 && <> · {t('invoices.discount')} : {l.remise_pct}</>}
                   {l.taux_tva != null && <> · {t('invoices.vatPct')} : {l.taux_tva}</>}
                   {l.bl_numero && <> · <span className="whitespace-nowrap">{l.bl_numero}</span></>}
@@ -127,7 +127,7 @@ export function FactureDetailPage() {
             {f.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
                 <td className="py-2">{l.designation}{l.bl_numero && <span className="num ml-2 text-xs text-muted">{l.bl_numero}</span>}</td>
-                <td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
+                <td className="num py-2 text-right">{fmtNum(l.quantite)}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
                 <td className="num py-2 text-right">{l.remise_pct ?? 0}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td>
               </tr>
             ))}

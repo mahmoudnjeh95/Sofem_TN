@@ -140,7 +140,7 @@ def draw_footer(c, W, colors, numero, now,
                 S_NOM="SOFEM", S_TAG="Partenaire des Briqueteries",
                 S_ADDR="Route Sidi Salem 2.5KM", S_VILLE="Sfax",
                 S_WEB="sofem-tn.com", S_MF="000000000/A/M/000",
-                PDF_PIED="SOFEM MES v6.0 · SMARTMOVE", cfg=None):
+                PDF_PIED="", cfg=None):
     from pdf_branding import branding
     RED=colors.HexColor(branding(cfg)["accent"]); GRAY=colors.HexColor("#6B7280"); LIGHT=colors.HexColor("#F9FAFB")
     c.setFillColor(LIGHT); c.rect(0,0,W,14*2.835,fill=1,stroke=0)
@@ -189,26 +189,30 @@ def of_invoice_pdf(db, ofs: list, numero: str, cfg: dict) -> io.BytesIO:
     from fiscal import client_regime
     from pdf_branding import apply_template
     from pdf_facture import render
-    from routes.factures import _compute_of_totals
     first = ofs[0]
     client_id = first.get("client_id")
     regime = client_regime(db, client_id, _date.today(), strict=False) if client_id else {}
-    lignes, recap = [], {}
-    tot = {"montant_ht": 0.0, "montant_fodec": 0.0, "montant_tva": 0.0}
-    timbre = 0.0
+    from fiscal import totaux_document, r3, D
+    from routes.factures import _rates as _f_rates
+    tva_rate, fodec_rate, timbre_cfg, _ = _f_rates(cfg)
+    calc = []
     for of in ofs:
-        t = _compute_of_totals(of, cfg, regime)
-        timbre = t["timbre"]
+        p = (q(db, "SELECT taux_tva, soumis_fodec FROM produits WHERE id=%s", (of["produit_id"],), fetch_one=True)
+             if of.get("produit_id") else None) or {}
+        calc.append({"montant_ht": r3(D(of.get("prix_vente_ht") or 0) * D(of.get("quantite") or 1)),
+                     "taux_tva": p.get("taux_tva"), "soumis_fodec": p.get("soumis_fodec") is not False})
+    t_all = totaux_document(calc, tva_rate, fodec_rate, timbre_cfg, regime)
+    lignes = []
+    for of, l in zip(ofs, calc):
         lignes.append({"designation": f"{of.get('produit_nom') or 'Produit'} — {of.get('numero')}",
                        "produit_code": of.get("produit_code"), "quantite": float(of.get("quantite") or 1),
                        "unite": "u", "prix_unitaire_ht": float(of.get("prix_vente_ht") or 0), "remise_pct": 0,
-                       "taux_tva": t["taux_tva"], "montant_ht": t["montant_ht"], "montant_fodec": t["montant_fodec"],
-                       "montant_tva": t["montant_tva"]})
-        r = recap.setdefault(t["taux_tva"], {"taux_tva": t["taux_tva"], "base": 0.0, "montant_tva": 0.0})
-        r["base"] += t["montant_ht"] + t["montant_fodec"]
-        r["montant_tva"] += t["montant_tva"]
-        for k in tot:
-            tot[k] += t[k]
+                       "taux_tva": float(l["taux_tva"]), "montant_ht": float(l["montant_ht"]),
+                       "montant_fodec": float(l["montant_fodec"]), "montant_tva": float(l["montant_tva"])})
+    tot = {k: float(t_all[k]) for k in ("montant_ht", "montant_fodec", "montant_tva")}
+    timbre = float(t_all["timbre"])
+    recap = [{"taux_tva": float(g["taux_tva"]), "base": float(g["base"]), "montant_tva": float(g["montant_tva"])}
+             for g in t_all["tva_recap"]]
     bls = [b for of in ofs for b in (of.get("bls") or [])]
     f = {
         "numero": numero, "statut": "BROUILLON" if numero.startswith("APER") else "VALIDEE",
@@ -216,10 +220,9 @@ def of_invoice_pdf(db, ofs: list, numero: str, cfg: dict) -> io.BytesIO:
         "client_adresse": first.get("client_adresse"), "client_ville": first.get("client_ville"),
         "client_tel": first.get("client_tel"), "matricule_fiscal": first.get("client_mf"),
         "date_facture": _date.today().isoformat(), "date_echeance": None, "bls": bls, "lignes": lignes,
-        "tva_recap": sorted(({**r, "base": round(r["base"], 3), "montant_tva": round(r["montant_tva"], 3)}
-                             for r in recap.values()), key=lambda r: r["taux_tva"]),
-        **{k: round(v, 3) for k, v in tot.items()}, "timbre": timbre,
-        "montant_ttc": round(sum(tot.values()) + timbre, 3),
+        "tva_recap": recap,
+        **tot, "timbre": timbre,
+        "montant_ttc": float(t_all["montant_ttc"]),
         "notes": None, "mention_fiscale": regime.get("mention"), "retenue": None,
         "_ref": "OF : " + ", ".join(str(of.get("numero")) for of in ofs),
     }
@@ -253,7 +256,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     TVA_RATE = float(client_tva(db, of.get("client_id"), cfg.get("tva_rate", 19))) / 100
     FODEC_RATE = float(cfg.get("fodec_rate", 1)) / 100
     TIMBRE_MONTANT = float(cfg.get("timbre_montant", 1.0))
-    PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom", "")
 
     if of["statut"] != "COMPLETED":
         raise HTTPException(400, "Facture disponible uniquement pour les OFs terminés")

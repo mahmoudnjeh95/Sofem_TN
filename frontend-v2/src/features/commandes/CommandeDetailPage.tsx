@@ -8,7 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
-import { money, fmtDate, fmtCode } from '../../lib/format'
+import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useBLFromCommande } from '../bl/blApi'
 import { useCommande, useCommandeStatut, useCreateCommandeProducts, useDeleteCommande, useLaunchProduction } from './commandesApi'
 import { NewProductsCreated } from '../devis/NewProductsCreated'
@@ -45,6 +45,7 @@ export function CommandeDetailPage() {
   const [msg, setMsg] = useState(nav?.flash ?? '')
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
+  const [reason, setReason] = useState('')
   const fmt = (n: number | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn() } catch (e) { setErr((e as Error).message) } }
 
@@ -120,7 +121,7 @@ export function CommandeDetailPage() {
             {c.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}{l.produit_id == null
                 ? (l.nouveau_produit && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('orders.tagPending')}</span>)
-                : l.produit_a_completer && canCreateProducts && <Link to={`/stock/products?edit=${l.produit_id}`} className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent hover:underline">{t('prd.toComplete')}</Link>}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
+                : l.produit_a_completer && canCreateProducts && <Link to={`/stock/products?edit=${l.produit_id}`} className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent hover:underline">{t('prd.toComplete')}</Link>}</td><td className="num py-2 text-right">{fmtNum(l.quantite)}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
             ))}
           </tbody>
         </table></div>
@@ -189,13 +190,17 @@ export function CommandeDetailPage() {
         {asking === null && (
           <>
             {!cancelled && <button type="button" onClick={() => setAsking('cancel')} className={btn}>{t('orders.cancel')}</button>}
-            <button type="button" onClick={() => setAsking('delete')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>
+            {c.ordres_fabrication.every((o) => o.statut === 'CANCELLED') && c.bons_livraison.length === 0 && <button type="button" onClick={() => setAsking('delete')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>}
           </>
         )}
         {asking === 'cancel' && (
           <>
             <p>{t('orders.cancelAsk')}</p>
-            <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await statut.mutateAsync('ANNULEE'); setAsking(null) })}>{t('orders.confirmCancel')}</button>
+            {c.ordres_fabrication.some((o) => o.statut !== 'CANCELLED') && <p role="status" className="w-full text-sm text-warning">{t('orders.cancelOfs', { n: c.ordres_fabrication.filter((o) => o.statut !== 'CANCELLED').length })}</p>}
+            <label className="flex w-full flex-col gap-1 text-sm">{t('orders.cancelReason')}
+              <input value={reason} onChange={(e) => setReason(e.target.value)} className="rounded-md border border-line bg-bg px-3 py-2" />
+            </label>
+            <button type="button" disabled={reason.trim().length < 5} className="rounded-md bg-danger px-3 py-2 font-semibold text-bg disabled:opacity-50" onClick={() => run(async () => { await statut.mutateAsync({ statut: 'ANNULEE', reason: reason.trim() }); setAsking(null) })}>{t('orders.confirmCancel')}</button>
             <button type="button" className={btn} onClick={() => setAsking(null)}>{t('common.cancel')}</button>
           </>
         )}

@@ -286,7 +286,7 @@ def _build_bc_pdf(bc: dict, cfg: dict) -> bytes:
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
     S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
     S_MF    = company_ids(cfg)
-    PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom",  "")
 
 
 

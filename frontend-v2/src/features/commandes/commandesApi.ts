@@ -19,7 +19,7 @@ export type CommandeDetail = Commande & {
   encaissements: { id: number; numero: string; methode?: string; montant: number; date_paiement?: string; statut?: string; montant_affecte?: number }[]
   restes: { id: number; designation: string; quantite: number; livre: number; prevu: number; reste: number }[]
 }
-export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
+export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'PARTIELLEMENT_LIVREE', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
 
 export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client') })
 export const useCommande = (id: number) => useQuery({ queryKey: ['commandes', id], queryFn: () => api<CommandeDetail>(`/api/commandes-client/${id}`), enabled: Number.isFinite(id) })
@@ -35,7 +35,10 @@ export function useLaunchProduction(id: number) {
 }
 export function useCommandeStatut(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (statut: string) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: { statut } }), onSuccess: () => inv(qc) })
+  return useMutation({
+    mutationFn: (b: string | { statut: string; reason?: string }) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: typeof b === 'string' ? { statut: b } : b }),
+    onSuccess: () => inv(qc),
+  })
 }
 export function useDeleteCommande(id: number) {
   const qc = useQueryClient()

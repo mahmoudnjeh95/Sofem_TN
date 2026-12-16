@@ -10,7 +10,7 @@ export const CMD_DETAIL = {
   ordres_fabrication: [], encaissements: [], bons_livraison: [], restes: [],
 }
 export const CMD_RICH = {
-  ...CMD_DETAIL, statut_global: 'EN_PRODUCTION', statut_production: 'PARTIELLEMENT_LIVRE', statut_facturation: 'PARTIELLEMENT_FACTURE', statut_paiement: 'PARTIELLEMENT_PAYE',
+  ...CMD_DETAIL, statut_global: 'PARTIELLEMENT_LIVREE', statut_production: 'PARTIELLEMENT_LIVRE', statut_facturation: 'PARTIELLEMENT_FACTURE', statut_paiement: 'PARTIELLEMENT_PAYE',
   montant_facture: 150, montant_paye_total: 100,
   ordres_fabrication: [{ id: 7, numero: 'OF-0007', statut: 'IN_PROGRESS', quantite: 2, quantite_livree: 1, bl_numero: 'BL-0003', bl_statut: 'LIVRE_PARTIEL', facture_numero: 'FA-0009', facture_statut: 'EMISE' }],
   bons_livraison: [{ id: 3, numero: 'BL-0010', statut: 'LIVRE', date_livraison: '2026-11-20', montant_ttc: 120, facture_numero: 'FA-0011' }],
