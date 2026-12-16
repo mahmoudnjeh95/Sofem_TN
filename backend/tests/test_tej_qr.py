@@ -84,3 +84,9 @@ def test_qr_drawn_from_image_or_reference():
         assert buf.getvalue().startswith(b"%PDF")
     c = canvas.Canvas(io.BytesIO())
     assert qr.draw_ttn_qr(c, 40, 40, 80, "", None) is False
+
+
+def test_period_helpers_do_not_shadow_each_other():
+    from routes import tva
+    assert tva._periode(2026, 12) == "2026-12"            # used by the monthly VAT return
+    assert tva._parse_periode("2026-12") == (2026, 12)    # used by the TEJ export
