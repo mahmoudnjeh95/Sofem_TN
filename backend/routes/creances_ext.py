@@ -545,13 +545,13 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     a = avoir_detail(db, avoir_id)
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"Avoir {a['numero']}")
-    draw_header(c, W, H, colors, "AVOIR" if a["statut"] == "VALIDE" else "AVOIR (ANNULÉ)", a["numero"], now)
+    draw_header(c, W, H, colors, "AVOIR" if a["statut"] == "VALIDE" else "AVOIR (ANNULÉ)", a["numero"], now, cfg=cfg)
     y = H - 63 * mm
     _draw_client_block(c, W, y, {"nom": a["client_nom"], "adresse": a.get("client_adresse"),
                                  "ville": a.get("client_ville"), "matricule_fiscal": a.get("matricule_fiscal")}, co)
@@ -563,7 +563,7 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
     y_cur -= 9 * mm
     cols = [15 * mm, 95 * mm, 113 * mm, 135 * mm, 155 * mm, 174 * mm]
     hdrs = ["DÉSIGNATION", "QTÉ", "P.U. HT", "TVA%", "RETOUR", "TOTAL HT"]
-    c.setFillColor(co["DARK"]); c.rect(15 * mm, y_cur - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
+    c.setFillColor(co["HEAD"]); c.rect(15 * mm, y_cur - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
     c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
     for i, h in enumerate(hdrs):
         c.drawString(cols[i] + 1.5 * mm, y_cur - 3 * mm, h)
@@ -592,8 +592,16 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
         y_cur -= 10 * mm
     except Exception:
         pass
+    from pdf_branding import branding
+    if branding(cfg)["qr_ttn"] and ((a.get("efacture_reference") or "").strip() or a.get("efacture_ttn_xml")):
+        from efacture.qr import draw_ttn_qr
+        if y_cur - 46 * mm < 16 * mm:
+            draw_footer(c, W, colors, a["numero"], now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"], cfg=cfg)
+            c.showPage()
+            y_cur = H - 20 * mm
+        draw_ttn_qr(c, 15 * mm, y_cur - 44 * mm, 28 * mm, a.get("efacture_reference"), a.get("efacture_ttn_xml"), co["GRAY"])
     _draw_signature(c, W, y_cur, co)
-    draw_footer(c, W, colors, a["numero"], now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+    draw_footer(c, W, colors, a["numero"], now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"], cfg=cfg)
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf",

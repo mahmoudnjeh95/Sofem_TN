@@ -109,14 +109,23 @@ def _partner(function_code: str, ident: str, name: str, adresse: str, ville: str
             f'</Nad>{rff}</PartnerDetails>')
 
 
-def _doc_type(avoir_de: Optional[dict]) -> str:
+def _ref(numero, d) -> str:
+    return ('<DocumentReference>'
+            f'<Reference refID="I-89">{_txt(numero, 200)}</Reference>'
+            f'<ReferenceDate><DateText format="ddMMyy" functionCode="I-31">{_ddmmyy(d)}</DateText></ReferenceDate>'
+            '</DocumentReference>')
+
+
+def _doc_type(avoir_de: Optional[dict], references: Optional[list] = None) -> str:
+    """I-11 invoice (a down-payment invoice is an invoice too: TEIF has no type of its own for it;
+    the final invoice refers to the down-payment invoices it deducts), or I-12 credit note
+    referring to the invoice it corrects."""
     if not avoir_de:
-        return '<DocumentType code="I-11">Facture</DocumentType>'
+        refs = "".join(_ref(r["numero"], r["date"]) for r in references or [])
+        return ('<DocumentType code="I-11">Facture</DocumentType>'
+                + (f'<DocumentReferences>{refs}</DocumentReferences>' if refs else ''))
     return ('<DocumentType code="I-12">Facture d\'avoir</DocumentType>'
-            '<DocumentReferences><DocumentReference>'
-            f'<Reference refID="I-89">{_txt(avoir_de["numero"], 200)}</Reference>'
-            f'<ReferenceDate><DateText format="ddMMyy" functionCode="I-31">{_ddmmyy(avoir_de["date"])}</DateText></ReferenceDate>'
-            '</DocumentReference></DocumentReferences>')
+            f'<DocumentReferences>{_ref(avoir_de["numero"], avoir_de["date"])}</DocumentReferences>')
 
 
 def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
@@ -211,7 +220,7 @@ def build_teif(facture: dict, lignes: Iterable[dict], seller: dict, buyer: dict,
         '</InvoiceHeader>'
         '<InvoiceBody>'
         f'<Bgm><DocumentIdentifier>{_txt(facture["numero"], 70)}</DocumentIdentifier>'
-        f'{_doc_type(facture.get("avoir_de"))}</Bgm>'
+        f'{_doc_type(facture.get("avoir_de"), facture.get("references"))}</Bgm>'
         f'<Dtm>{dates}</Dtm>'
         '<PartnerSection>'
         + _partner("I-62", seller["identifier"], seller.get("nom"), seller.get("adresse"), seller.get("ville"), seller.get("rc"))

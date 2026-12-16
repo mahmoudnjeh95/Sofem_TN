@@ -48,6 +48,10 @@ def cancel_blockers(db, facture_id):
         return "Des paiements sont affectés à cette facture : annulez ou réaffectez-les d'abord"
     if int(r.get("avoirs") or 0):
         return "Cette facture a des avoirs ou un abandon : annulez-les d'abord"
+    used = q(db, """SELECT g.numero FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
+                    WHERE fl.acompte_facture_id=%s AND g.statut<>'ANNULEE' LIMIT 1""", (facture_id,), fetch_one=True)
+    if used:
+        return f"Cet acompte est déduit sur la facture {used['numero']} : annulez-la d'abord"
     return None
 
 
@@ -123,6 +127,8 @@ def _compute_of_totals(of: dict, cfg: dict, regime: dict = None) -> dict:
     regime = regime or {}
     if regime.get("sans_tva"):
         tva_rate = 0.0
+    elif regime.get("taux_tva") is not None:
+        tva_rate = float(regime["taux_tva"])   # the customer's own VAT rate
     if regime.get("sans_fodec"):
         fodec_rate = 0.0
     if regime.get("sans_timbre"):
@@ -263,7 +269,7 @@ def get_facture(facture_id: int, db=Depends(get_db)):
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
-        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
+        LEFT JOIN commandes_client cc ON cc.id = COALESCE(f.commande_id, o.commande_id)
         WHERE f.id = %s
     """, (facture_id,), fetch_one=True)
     if not row:

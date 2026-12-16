@@ -16,17 +16,13 @@ the invoice frees its BLs. The OF-based invoices (routes/factures.py) are untouc
 import io
 import logging
 from collections import OrderedDict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas as rl_canvas
+from pydantic import BaseModel, Field
 
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import exe, get_db, invoice_numero, log_activity, preview_rollback, q, serialize, temp_numero
@@ -44,10 +40,23 @@ class FactureFromBLs(BaseModel):
     date_facture: Optional[date] = None
     date_echeance: Optional[date] = None
     notes: Optional[str] = None
+    # Down-payment invoices to deduct. None: those of the BLs' orders; []: none.
+    acompte_ids: Optional[List[int]] = None
 
 
 class EstimateBLs(BaseModel):
     bl_ids: List[int]
+    acompte_ids: Optional[List[int]] = None
+
+
+class AcompteCreate(BaseModel):
+    commande_id: int
+    montant_ht: Optional[float] = Field(None, gt=0)
+    pourcentage: Optional[float] = Field(None, gt=0, le=100)
+    date_facture: Optional[date] = None
+    date_echeance: Optional[date] = None
+    designation: Optional[str] = Field(None, max_length=300)
+    notes: Optional[str] = None
 
 
 # ════════════════════════════════════════════════════════════════
@@ -109,7 +118,7 @@ def _load_bls(cur, bl_ids, lock=False):
     return bls
 
 
-def _build_lines(cur, bls, cfg, regime=None):
+def _build_lines(cur, bls, cfg, regime=None, acomptes=None):
     """Invoice lines + totals from the BLs' delivered lines. ``regime`` (fiscal.regime_of):
     exempt / suspended / export customers get no VAT; export also no FODEC and no stamp."""
     _, fodec_rate, timbre = company_rates(cfg)
@@ -139,9 +148,66 @@ def _build_lines(cur, bls, cfg, regime=None):
         r["montant_tva"] += a["montant_tva"]
     if not lignes:
         raise HTTPException(400, "Les BL choisis n'ont aucune quantité livrée")
+    for a_ in acomptes or []:
+        # Deduction of a down-payment invoice: minus its HT at the VAT rate it was invoiced with
+        # (no FODEC: the down-payment carried none, the delivered lines carry all of it).
+        taux = D(a_["taux_tva"] or 0)
+        a = line_amounts(1, -D(a_["montant_ht"]), 0, taux, False, fodec_rate)
+        lignes.append({"bl_id": None, "produit_id": None, "bl_ligne_id": None, "unite": None,
+                       "designation": f"Déduction acompte {a_['numero']} du {_dmy(a_['date_facture'])}"
+                                      + (f" (commande {a_['commande_numero']})" if a_.get("commande_numero") else ""),
+                       "prix_unitaire_ht": -D(a_["montant_ht"]), "remise_pct": Decimal(0), "taux_tva": taux,
+                       "soumis_fodec": False, "quantite": Decimal(1), "acompte_facture_id": a_["id"], **a})
+        for k in tot:
+            tot[k] += a[k]
+        r = recap.setdefault(taux.normalize(), {"taux_tva": taux, "base": Decimal(0), "montant_tva": Decimal(0)})
+        r["base"] += a["montant_ht"]
+        r["montant_tva"] += a["montant_tva"]
+    if acomptes and tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] <= 0:
+        raise HTTPException(400, "Les acomptes déduits dépassent le montant des BL")
     tot["timbre"] = timbre
     tot["montant_ttc"] = tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] + timbre
     return lignes, tot, sorted(recap.values(), key=lambda r: r["taux_tva"])
+
+
+def _dmy(v) -> str:
+    v = str(v or "")[:10]
+    return f"{v[8:10]}/{v[5:7]}/{v[0:4]}" if len(v) == 10 else v
+
+
+_ACOMPTES_LIBRES_SQL = """
+    SELECT f.id, f.numero, f.date_facture, f.montant_ht, f.montant_tva, f.montant_ttc, f.commande_id,
+           f.statut, cc.numero AS commande_numero,
+           COALESCE((SELECT MAX(taux_tva) FROM facture_lignes WHERE facture_id = f.id), f.taux_tva) AS taux_tva
+    FROM factures f LEFT JOIN commandes_client cc ON cc.id = f.commande_id
+    WHERE f.source = 'ACOMPTE' AND f.client_id = %s AND f.statut NOT IN ('BROUILLON','ANNULEE')
+      AND NOT EXISTS (SELECT 1 FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
+                      WHERE fl.acompte_facture_id = f.id AND g.statut <> 'ANNULEE')
+    ORDER BY f.date_facture, f.id
+"""
+
+
+def acomptes_libres(cur, client_id):
+    """Issued down-payment invoices of a customer not yet deducted on a live invoice."""
+    cur.execute(_ACOMPTES_LIBRES_SQL, (client_id,))
+    return [dict(r) for r in cur.fetchall()]
+
+
+def _pick_acomptes(cur, bls, acompte_ids):
+    """(chosen, available): ``acompte_ids`` None → those of the BLs' orders."""
+    libres = acomptes_libres(cur, bls[0]["client_id"])
+    cmd_ids = {b.get("commande_id") for b in bls if b.get("commande_id")}
+    if acompte_ids is None:
+        chosen = [a for a in libres if a.get("commande_id") in cmd_ids]
+    else:
+        wanted = {int(i) for i in acompte_ids}
+        chosen = [a for a in libres if a["id"] in wanted]
+        missing = wanted - {a["id"] for a in chosen}
+        if missing:
+            raise HTTPException(409, "Acompte introuvable, non émis ou déjà déduit")
+    for a in libres:
+        a["suggere"] = a.get("commande_id") in cmd_ids
+    return chosen, libres
 
 
 def _f(d):
@@ -156,8 +222,11 @@ def estimate_bls(data: EstimateBLs, db=Depends(get_db)):
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids)
         regime = client_regime(cur, bls[0]["client_id"], date.today(), strict=False)
-        lignes, tot, recap = _build_lines(cur, bls, cfg, regime)
+        chosen, libres = _pick_acomptes(cur, bls, data.acompte_ids)
+        lignes, tot, recap = _build_lines(cur, bls, cfg, regime, chosen)
+    chosen_ids = {a["id"] for a in chosen}
     return serialize({"totaux": _f(tot), "tva_recap": [_f(r) for r in recap],
+                      "acomptes": [{**_f(a), "deduit": a["id"] in chosen_ids} for a in libres],
                       "regime_tva": regime["regime"], "mention_fiscale": regime["mention"],
                       "lignes": [_f(l) for l in lignes], "bls": [b["numero"] for b in bls]})
 
@@ -181,7 +250,15 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         bls = _load_bls(cur, data.bl_ids, lock=True)
         client_id = bls[0]["client_id"]
         regime = client_regime(cur, client_id, date_facture)
-        lignes, tot, recap = _build_lines(cur, bls, cfg, regime)
+        chosen, _libres = _pick_acomptes(cur, bls, data.acompte_ids)
+        if chosen:
+            # Lock the down-payments, then look again: another invoice may have deducted one meanwhile.
+            ids = sorted(a["id"] for a in chosen)
+            cur.execute("SELECT id FROM factures WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids,))
+            again, _libres = _pick_acomptes(cur, bls, data.acompte_ids)
+            if sorted(a["id"] for a in again) != ids:
+                raise HTTPException(409, "Un acompte vient d'être déduit sur une autre facture : recommencez")
+        lignes, tot, recap = _build_lines(cur, bls, cfg, regime, chosen)
         cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
         client = cur.fetchone() or {}
         if not data.date_echeance and client.get("delai_paiement_jours") is not None:
@@ -208,11 +285,12 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
             cur.execute("""
                 INSERT INTO facture_lignes (facture_id, bl_id, bl_ligne_id, produit_id, designation, unite,
                                             quantite, prix_unitaire_ht, remise_pct, montant_ht, soumis_fodec,
-                                            montant_fodec, taux_tva, montant_tva, montant_ttc)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                            montant_fodec, taux_tva, montant_tva, montant_ttc, acompte_facture_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """, (fid, l["bl_id"], l["bl_ligne_id"], l["produit_id"], l["designation"], l["unite"],
                   l["quantite"], l["prix_unitaire_ht"], l["remise_pct"], l["montant_ht"], l["soumis_fodec"],
-                  l["montant_fodec"], l["taux_tva"], l["montant_tva"], l["montant_ttc"]))
+                  l["montant_fodec"], l["taux_tva"], l["montant_tva"], l["montant_ttc"],
+                  l.get("acompte_facture_id")))
         cur.execute("UPDATE bons_livraison SET facture_id=%s WHERE id = ANY(%s)", (fid, [b["id"] for b in bls]))
     try:
         log_activity(db, action="FACTURE_CREATE", entity_type="FACTURE", entity_id=fid, entity_numero=numero,
@@ -232,8 +310,11 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
 
 def facture_lignes_and_recap(db, facture_id: int):
     lignes = serialize(_rows(q(db, """
-        SELECT fl.*, bl.numero AS bl_numero FROM facture_lignes fl
+        SELECT fl.*, bl.numero AS bl_numero, p.code AS produit_code, fa.numero AS acompte_numero
+        FROM facture_lignes fl
         LEFT JOIN bons_livraison bl ON bl.id = fl.bl_id
+        LEFT JOIN produits p ON p.id = fl.produit_id
+        LEFT JOIN factures fa ON fa.id = fl.acompte_facture_id
         WHERE fl.facture_id = %s ORDER BY fl.id
     """, (facture_id,))))
     recap = serialize(_rows(q(db, """
@@ -252,8 +333,10 @@ def facture_detail(db, facture_id: int):
     f = q(db, """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
-               c.telephone AS client_tel, (f.montant_ttc - f.montant_paye) AS reste_a_payer
-        FROM factures f LEFT JOIN clients c ON c.id = f.client_id WHERE f.id = %s
+               c.telephone AS client_tel, (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               cc.numero AS commande_numero
+        FROM factures f LEFT JOIN clients c ON c.id = f.client_id
+        LEFT JOIN commandes_client cc ON cc.id = f.commande_id WHERE f.id = %s
     """, (facture_id,), fetch_one=True)
     if not f:
         raise HTTPException(404, "Facture introuvable")
@@ -270,130 +353,167 @@ def facture_detail(db, facture_id: int):
 
 @router.get("/{facture_id}/pdf")
 def facture_pdf(facture_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
-    from routes.devis import _load_cfg, _pdf_colors, _draw_client_block, _draw_notes, _draw_signature
-    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
+    from routes.devis import _load_cfg
+    from pdf_branding import apply_template
     f = facture_detail(db, facture_id)
     if not f["lignes"]:
-        raise HTTPException(400, "Facture sans lignes: imprimez-la depuis son OF")
+        f["lignes"], f["tva_recap"] = _header_only_lines(db, f)
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
-    W, H = A4
-    buf = io.BytesIO()
-    numero = f["numero"]
-    now = datetime.now().strftime("%d / %m / %Y")
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    c.setTitle(f"Facture {numero}")
-    SAFE_Y = 44 * mm
-
-    def footer():
-        draw_footer(c, W, colors, numero, now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
-
-    def new_page():
-        footer(); c.showPage()
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(15 * mm, H - 12 * mm, f"{s['nom']}  ·  FACTURE {numero}  (suite)")
-        return H - 20 * mm
-
-    title = "FACTURE" if f["statut"] != "BROUILLON" else "FACTURE (BROUILLON)"
-    draw_header(c, W, H, colors, title, numero, now)
-    y = H - 63 * mm
-    _draw_client_block(c, W, y, {"nom": f["client_name"], "adresse": f.get("client_adresse"),
-                                 "ville": f.get("client_ville"), "telephone": f.get("client_tel"),
-                                 "matricule_fiscal": f.get("matricule_fiscal")}, co)
-    y_cur = y - 8 * mm
-    c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-    c.drawString(15 * mm, y_cur, f"Date: {str(f.get('date_facture'))[:10]}   ·   Échéance: "
-                                 f"{str(f.get('date_echeance') or '—')[:10]}")
-    y_cur -= 5 * mm
-    bl_txt = ", ".join(f"{b['numero']} ({str(b.get('date_livraison') or '')[:10]})" for b in f["bls"])
-    c.drawString(15 * mm, y_cur, ("Bons de livraison: " + bl_txt)[:120])
-    y_cur -= 9 * mm
-
-    cols = [15 * mm, 92 * mm, 110 * mm, 124 * mm, 146 * mm, 160 * mm, 174 * mm]
-    hdrs = ["DÉSIGNATION", "QTÉ", "UNITÉ", "P.U. HT", "REM.%", "TVA%", "TOTAL HT"]
-
-    def head(yc):
-        c.setFillColor(co["DARK"]); c.rect(15 * mm, yc - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
-        c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
-        for i, h in enumerate(hdrs):
-            c.drawString(cols[i] + 1.5 * mm, yc - 3 * mm, h)
-        return yc - 6 * mm
-
-    y_cur = head(y_cur)
-    for idx, l in enumerate(f["lignes"]):
-        if y_cur - 8 * mm < SAFE_Y:
-            y_cur = head(new_page())
-        y_cur -= 8 * mm
-        if idx % 2 == 0:
-            c.setFillColor(co["LIGHT"]); c.rect(15 * mm, y_cur, W - 30 * mm, 8 * mm, fill=1, stroke=0)
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-        vals = [str(l["designation"])[:44], f"{float(l['quantite']):g}", str(l.get("unite") or ""),
-                f"{float(l['prix_unitaire_ht']):.3f}", f"{float(l['remise_pct']):g}",
-                "Exo." if float(l["taux_tva"]) == 0 else f"{float(l['taux_tva']):g}",
-                f"{float(l['montant_ht']):.3f}"]
-        for i, v in enumerate(vals):
-            c.drawString(cols[i] + 1.5 * mm, y_cur + 2.5 * mm, v)
-
-    # VAT recap (left) and totals (right)
-    if y_cur < SAFE_Y + 55 * mm:
-        y_cur = new_page()
-    y_cur -= 10 * mm
-    y_top = y_cur
-    c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7)
-    c.drawString(15 * mm, y_cur, "TAUX TVA"); c.drawString(38 * mm, y_cur, "BASE"); c.drawString(68 * mm, y_cur, "TVA")
-    c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-    for r in f["tva_recap"]:
-        y_cur -= 5 * mm
-        taux = float(r["taux_tva"])
-        c.drawString(15 * mm, y_cur, "Exonéré" if taux == 0 else f"{taux:g} %")
-        c.drawString(38 * mm, y_cur, f"{float(r['base']):.3f}")
-        c.drawString(68 * mm, y_cur, f"{float(r['montant_tva']):.3f}")
-    y_left = y_cur
-    y_cur = y_top + 4 * mm
-    bx = W - 85 * mm
-    rows = [("Total HT", f["montant_ht"]), ("FODEC", f["montant_fodec"]), ("Total TVA", f["montant_tva"]),
-            ("Timbre fiscal", f["timbre"]), ("TOTAL TTC", f["montant_ttc"])]
-    for lbl, val in rows:
-        is_ttc = lbl == "TOTAL TTC"
-        rh = 10 * mm if is_ttc else 7 * mm
-        c.setFillColor(co["LIGHT"] if not is_ttc else co["WHITE"])
-        c.rect(bx, y_cur - rh, W - 15 * mm - bx, rh, fill=1, stroke=0)
-        if is_ttc:
-            c.setStrokeColor(co["DARK"]); c.setLineWidth(1.2)
-            c.rect(bx, y_cur - rh, W - 15 * mm - bx, rh, fill=0, stroke=1)
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10 if is_ttc else 8)
-        c.drawString(bx + 3 * mm, y_cur - rh + 2.5 * mm, lbl)
-        c.drawRightString(W - 17 * mm, y_cur - rh + 2.5 * mm, f"{float(val or 0):.3f} TND")
-        y_cur -= rh
-    ret = f.get("retenue")
-    if ret:
-        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-        c.drawString(bx + 3 * mm, y_cur - 5 * mm, f"Retenue à la source ({float(ret['taux']):g} %)")
-        c.drawRightString(W - 17 * mm, y_cur - 5 * mm, f"- {float(ret['montant']):.3f} TND")
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(bx + 3 * mm, y_cur - 11 * mm, "NET À PAYER")
-        c.drawRightString(W - 17 * mm, y_cur - 11 * mm,
-                          f"{float(f['montant_ttc'] or 0) - float(ret['montant']):.3f} TND")
-        y_cur -= 13 * mm
-    y_cur = min(y_cur, y_left) - 8 * mm
-    try:
-        c.setFont("Helvetica-Bold", 8.5)
-        c.drawString(15 * mm, y_cur, "Arrêtée la présente facture à la somme de: "
-                     + montant_en_toutes_lettres_fr(float(f["montant_ttc"] or 0)))
-        y_cur -= 6 * mm
-    except Exception:
-        pass
-    if f.get("mention_fiscale"):
-        c.setFont("Helvetica-Bold", 8); c.setFillColor(co["DARK"])
-        c.drawString(15 * mm, y_cur, str(f["mention_fiscale"])[:140])
-        y_cur -= 6 * mm
-    y_cur = _draw_notes(c, y_cur, f.get("notes"), co)
-    _draw_signature(c, W, y_cur, co)
-    footer()
-    c.save()
-    buf.seek(0)
+    cfg = apply_template(db, cfg, client_id=f.get("client_id"))
+    if f.get("source") == "ACOMPTE":
+        f["_titre"] = "FACTURE D'ACOMPTE"
+        if f.get("commande_numero"):
+            f["_ref"] = f"Commande : {f['commande_numero']}"
+    buf = render_facture_pdf(f, cfg, s)
     return StreamingResponse(buf, media_type="application/pdf",
-                             headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+                             headers={"Content-Disposition": f'inline; filename="{f["numero"]}.pdf"'})
+
+
+def _header_only_lines(db, f):
+    """Invoices made from an OF before invoices carried lines: one line rebuilt from the header
+    (the OF's product and quantity when known), so they print like the others."""
+    ht, fodec, tva = (float(f.get(k) or 0) for k in ("montant_ht", "montant_fodec", "montant_tva"))
+    taux = float(f.get("taux_tva") or 0)
+    of = q(db, """SELECT o.numero, o.quantite, p.nom AS produit_nom, p.code AS produit_code
+                  FROM ordres_fabrication o LEFT JOIN produits p ON p.id = o.produit_id WHERE o.id=%s""",
+           (f.get("of_id"),), fetch_one=True) if f.get("of_id") else None
+    qte = float((of or {}).get("quantite") or 1) or 1
+    des = f"{of.get('produit_nom') or 'Produit'} — {of.get('numero')}" if of else f"Facture {f.get('numero')}"
+    line = {"designation": des, "produit_code": (of or {}).get("produit_code"), "quantite": qte, "unite": "u",
+            "prix_unitaire_ht": round(ht / qte, 3), "remise_pct": 0, "taux_tva": taux, "montant_ht": ht,
+            "montant_fodec": fodec, "montant_tva": tva}
+    return [line], [{"taux_tva": taux, "base": round(ht + fodec, 3), "montant_tva": tva}]
+
+
+def _wrap(text, font, size, width):
+    from pdf_facture import wrap
+    return wrap(text, font, size, width)
+
+
+def render_facture_pdf(f: dict, cfg: dict, s: dict) -> io.BytesIO:
+    """The customer invoice as printed (pdf_facture): standard layout, or the layout drawn in
+    the template designer when ``cfg`` carries one (pdf_branding.apply_template)."""
+    from pdf_facture import render
+    return render(f, cfg, s)
+
+
+def sample_facture(nb_lignes: int = 3) -> dict:
+    """Example invoice for the look / template previews."""
+    from pdf_facture import sample_facture as _sample
+    return _sample(nb_lignes)
+
+
+# ════════════════════════════════════════════════════════════════
+#  Down-payment invoices (factures d'acompte)
+# ════════════════════════════════════════════════════════════════
+
+@router.get("/acomptes", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def list_acomptes(commande_id: Optional[int] = None, client_id: Optional[int] = None, db=Depends(get_db)):
+    """Down-payment invoices of an order (or a customer), with where each one was deducted."""
+    if not commande_id and not client_id:
+        raise HTTPException(400, "commande_id ou client_id requis")
+    where, params = ("f.commande_id = %s", [commande_id]) if commande_id else ("f.client_id = %s", [client_id])
+    rows = q(db, f"""
+        SELECT f.id, f.numero, f.date_facture, f.statut, f.montant_ht, f.montant_tva, f.montant_ttc,
+               f.montant_paye, f.commande_id, cc.numero AS commande_numero,
+               (SELECT g.numero FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
+                 WHERE fl.acompte_facture_id = f.id AND g.statut <> 'ANNULEE' LIMIT 1) AS deduit_sur
+        FROM factures f LEFT JOIN commandes_client cc ON cc.id = f.commande_id
+        WHERE f.source = 'ACOMPTE' AND {where}
+        ORDER BY f.date_facture, f.id
+    """, params)
+    return serialize(_rows(rows))
+
+
+@router.post("/acompte", status_code=201, dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def create_acompte(data: AcompteCreate, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Draft down-payment invoice on a customer order: one line (amount HT, or a percentage of
+    the order HT) at the order's VAT rate (none for an exempt / suspended / export customer),
+    no FODEC, the stamp duty unless the customer is exempt from it. Once issued, it is deducted
+    on the invoice of the order's BLs."""
+    if (data.montant_ht is None) == (data.pourcentage is None):
+        raise HTTPException(400, "Indiquez un montant HT ou un pourcentage")
+    cfg = get_all_settings(db)
+    _, fodec_rate, timbre = company_rates(cfg)
+    date_facture = data.date_facture or date.today()
+    date_echeance = data.date_echeance or date_facture
+    if date_echeance < date_facture:
+        raise HTTPException(400, "L'échéance est avant la date de facture")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, date_facture, "La facture")
+    from fiscal import client_regime
+    from routes.factures import provisional_placeholder, draft_numero
+    with tx(db) as cur:
+        cur.execute("""SELECT cc.*, c.nom AS client_nom_actuel FROM commandes_client cc
+                       LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.id=%s FOR UPDATE OF cc""",
+                    (data.commande_id,))
+        cmd = cur.fetchone()
+        if not cmd:
+            raise HTTPException(404, "Commande introuvable")
+        if cmd["statut"] == "ANNULEE":
+            raise HTTPException(409, "Commande annulée")
+        if not cmd.get("client_id"):
+            raise HTTPException(400, "La commande n'a pas de client")
+        cmd_ht = D(cmd["montant_ht"] or 0)
+        ht = D(data.montant_ht) if data.montant_ht is not None else (cmd_ht * D(data.pourcentage) / 100)
+        ht = ht.quantize(Decimal("0.001"))
+        if ht <= 0:
+            raise HTTPException(400, "Montant d'acompte nul")
+        cur.execute("""SELECT COALESCE(SUM(montant_ht), 0) AS s FROM factures
+                       WHERE source='ACOMPTE' AND commande_id=%s AND statut<>'ANNULEE'""", (cmd["id"],))
+        deja = D(cur.fetchone()["s"])
+        if cmd_ht > 0 and deja + ht > cmd_ht + Decimal("0.001"):
+            raise HTTPException(400, f"Les acomptes dépasseraient le montant HT de la commande "
+                                     f"({float(deja):.3f} déjà facturés sur {float(cmd_ht):.3f})")
+        regime = client_regime(cur, cmd["client_id"], date_facture)
+        taux = Decimal(0) if regime.get("sans_tva") else D(cmd.get("taux_tva") or 0)
+        if regime.get("sans_timbre"):
+            timbre = Decimal("0.000")
+        a = line_amounts(1, ht, 0, taux, False, fodec_rate)
+        ttc = a["montant_ttc"] + timbre
+        pct = f"{float(ht / cmd_ht * 100):.4g} % " if cmd_ht > 0 else ""
+        designation = (data.designation or "").strip() or f"Acompte {pct}sur la commande {cmd['numero']}"
+        numero = provisional_placeholder()
+        cur.execute("""
+            INSERT INTO factures (numero, source, client_id, client_nom, commande_id, date_facture, date_echeance,
+                                  montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
+                                  montant_paye, statut, notes, created_by, regime_tva, mention_fiscale)
+            VALUES (%s,'ACOMPTE',%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,0,'BROUILLON',%s,%s,%s,%s) RETURNING id
+        """, (numero, cmd["client_id"], cmd.get("client_nom_actuel") or cmd.get("client_nom"), cmd["id"],
+              date_facture, date_echeance, a["montant_ht"], taux, a["montant_tva"], timbre, ttc,
+              (data.notes or "").strip() or None, user.get("id"), regime["regime"], regime["mention"]))
+        fid = cur.fetchone()["id"]
+        numero = draft_numero(cur, fid)
+        cur.execute("UPDATE factures SET numero=%s WHERE id=%s", (numero, fid))
+        cur.execute("""
+            INSERT INTO facture_lignes (facture_id, designation, unite, quantite, prix_unitaire_ht, remise_pct,
+                                        montant_ht, soumis_fodec, montant_fodec, taux_tva, montant_tva, montant_ttc)
+            VALUES (%s,%s,'forfait',1,%s,0,%s,FALSE,0,%s,%s,%s)
+        """, (fid, designation[:500], ht, a["montant_ht"], taux, a["montant_tva"], a["montant_ttc"]))
+    try:
+        log_activity(db, action="FACTURE_CREATE", entity_type="FACTURE", entity_id=fid, entity_numero=numero,
+                     user_id=user.get("id"), user_nom=_user_nom(user), user_role=user.get("role"),
+                     ip_address=request.client.host if request.client else None,
+                     changes_summary=f"Facture d'acompte {numero} sur {cmd['numero']} — {float(ttc):.3f} TND TTC")
+    except Exception as e:
+        logger.warning(f"log_activity failed for acompte {numero}: {e}")
+    from routes.creances_ext import auto_retenue
+    auto_retenue(db, fid, user)
+    return facture_detail(db, fid)
+
+
+@router.post("/preview-of/{of_id}/pdf", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def preview_facture_from_of_pdf(of_id: int, request: Request, data: dict = None,
+                                user=Depends(get_current_user), db=Depends(get_db)):
+    """The invoice of an OF being prepared, rendered as it will print (customer template
+    included). Nothing is saved: the draft, its number and a price typed here are rolled back."""
+    from routes.factures import create_facture_from_of
+
+    def run():
+        f = create_facture_from_of(of_id, request, data=data or {}, user=user, db=db)
+        exe(db, "UPDATE factures SET numero=%s WHERE id=%s", ("APERÇU", f["id"]))
+        return facture_pdf(f["id"], user=user, db=db)
+    return preview_rollback(db, run)
 
 
 @router.post("/preview-bls/pdf", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])

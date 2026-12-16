@@ -499,12 +499,12 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         raise HTTPException(404, "Fiche introuvable")
     cfg, so = _load_cfg(db)
     ts, tp = _taux(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    draw_header(c, W, H, colors, f"FICHE DE PAIE {s['periode']}", s["numero"], now)
+    draw_header(c, W, H, colors, f"FICHE DE PAIE {s['periode']}", s["numero"], now, cfg=cfg)
     y = H - 62 * mm
     info = [("Employé", f"{s['nom']} {s.get('prenom') or ''}"), ("Matricule", s["matricule"]), ("Poste", s.get("poste") or "—"),
             ("CIN", s.get("cin") or "—"), ("N° CNSS", s.get("cnss") or "—"),
@@ -542,7 +542,7 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
                                  + (f" (réf. {s['reference']})" if s.get("reference") else ""))
     c.drawString(W - 80 * mm, y - 18 * mm, "Signature de l'employé")
     c.drawString(15 * mm, y - 18 * mm, "Cachet de l'employeur")
-    draw_footer(c, W, colors, s["numero"], now, so["nom"], so["tag"], so["addr"], so["ville"], so["web"], so["mf"], so["pied"])
+    draw_footer(c, W, colors, s["numero"], now, so["nom"], so["tag"], so["addr"], so["ville"], so["web"], so["mf"], so["pied"], cfg=cfg)
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{s["numero"]}.pdf"'})

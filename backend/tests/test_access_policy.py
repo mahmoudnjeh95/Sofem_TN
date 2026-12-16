@@ -485,6 +485,8 @@ PAGE_PRIMARY = {
     "operators": ["GET /api/operateurs"],
     "users": ["GET /api/auth/users"], "settings": ["GET /api/settings"],
     "operationTypes": ["GET /api/operation-types/all"], "activity": ["GET /api/auth/activity-logs"],
+    "invoiceTemplates": ["GET /api/modeles-document"],
+    "effects": ["GET /api/effets/gabarits", "GET /api/effets/a-imprimer"],
 }
 # Read as lookups by forms of other pages (a quote picks a product, an invoice an OF…): reachable
 # without the page itself. Everything else behind a hidden page must be closed.
@@ -495,7 +497,8 @@ LOOKUPS = {"GET /api/of", "GET /api/of/{of_id}", "GET /api/produits", "GET /api/
            "GET /api/achats/bc/{bc_id}", "GET /api/achats/br/{br_id}/pdf", "GET /api/planning",
            "GET /api/maintenance", "GET /api/qualite/controles", "GET /api/tresorerie/comptes",
            "GET /api/charges/categories", "GET /api/inventory/dashboard",
-           "GET /api/bl"}   # finance's orders page lists the delivery notes of an order
+           "GET /api/bl",   # finance's orders page lists the delivery notes of an order
+           "GET /api/modeles-document"}   # the customer form picks an invoice template
 
 NAV_CASES = [(r, p) for r in ROLES for p in sorted(NAV_ITEMS)]
 

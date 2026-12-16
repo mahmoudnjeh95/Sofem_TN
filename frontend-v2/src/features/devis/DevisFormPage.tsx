@@ -13,7 +13,7 @@ import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { NewProductDialog } from '../../components/NewProductDialog'
 import { useClients, useProduits, useRates } from '../../lib/queries'
-import { computeTotals } from '../../lib/totals'
+import { computeTotals, ratesForClient } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
@@ -148,7 +148,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const client = clients.find((c) => c.id === h.client_id)
 
   const validLines = lines.map((l) => l.values).filter((l) => l.designation.trim() !== '')
-  const totals = computeTotals(validLines.reduce((s, l) => s + (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), 0), rates)
+  const totals = computeTotals(validLines.reduce((s, l) => s + (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), 0), ratesForClient(rates, client))
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
   const gridCols: GridCol<Line>[] = [

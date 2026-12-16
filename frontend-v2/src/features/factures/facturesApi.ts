@@ -6,6 +6,8 @@ export type Facture = {
   montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number; en_attente?: number | null; en_attente_numeros?: string | null
   bl_numeros?: string | null; of_numero?: string | null; commande_numero?: string | null
   regime_tva?: string | null; mention_fiscale?: string | null
+  /** BL, OF, ACOMPTE (down-payment invoice on a customer order), OUVERTURE… */
+  source?: string | null
   /** Non-cash parts of montant_paye: credit notes, customer withholding, write-offs. */
   montant_avoir?: number; montant_retenue?: number; montant_abandon?: number
 }
@@ -16,7 +18,9 @@ export type FactureDetail = Facture & {
 export type FactureStats = { total: number; brouillon: number; envoyee: number; partielle: number; payee: number; total_ttc: number; total_paye: number; total_du: number; en_retard?: number }
 export type BLAFacturer = { id: number; numero: string; client_id: number; client_nom?: string; date_livraison?: string; montant_ht?: number; montant_ttc?: number; commande_numero?: string | null }
 export type ClientAFacturer = { client_id: number; client_nom: string; nb_bl: number; montant_ttc: number }
-export type Estimate = { totaux: { montant_ht: number; montant_fodec: number; montant_tva: number; timbre: number; montant_ttc: number }; tva_recap: { taux_tva: number; base: number; montant_tva: number }[] }
+/** An issued down-payment invoice of the customer, not yet deducted. `deduit`: deducted on this invoice; `suggere`: it belongs to one of the BLs' orders. */
+export type AcompteLibre = { id: number; numero: string; date_facture: string; montant_ht: number; montant_ttc: number; commande_numero?: string | null; deduit: boolean; suggere?: boolean }
+export type Estimate = { totaux: { montant_ht: number; montant_fodec: number; montant_tva: number; timbre: number; montant_ttc: number }; tva_recap: { taux_tva: number; base: number; montant_tva: number }[]; acomptes?: AcompteLibre[] }
 export const FACTURE_STATUTS = ['BROUILLON', 'ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE', 'ANNULEE']
 
 export const useFactures = () => useQuery({ queryKey: ['factures'], queryFn: () => api<Facture[]>('/api/factures') })
@@ -27,8 +31,12 @@ export const useFactureHistorique = (id: number) =>
 export const useFacture = (id: number) => useQuery({ queryKey: ['factures', id], queryFn: () => api<FactureDetail>(`/api/factures/${id}`), enabled: Number.isFinite(id) })
 export const useBLsAFacturer = (clientId?: number | null) =>
   useQuery({ queryKey: ['bl-a-facturer', clientId ?? null], queryFn: () => api<{ bls: BLAFacturer[]; clients: ClientAFacturer[] }>('/api/factures/bl-a-facturer', { params: { client_id: clientId ?? undefined } }) })
-export const useEstimate = (ids: number[]) =>
-  useQuery({ queryKey: ['estimate-bls', [...ids].sort()], enabled: ids.length > 0, queryFn: () => api<Estimate>('/api/factures/estimate-bls', { method: 'POST', body: { bl_ids: ids } }) })
+/** `acompteIds` null: the down-payments of the BLs' orders are deducted (server default). */
+export const useEstimate = (ids: number[], acompteIds: number[] | null = null) =>
+  useQuery({
+    queryKey: ['estimate-bls', [...ids].sort(), acompteIds ? [...acompteIds].sort() : null], enabled: ids.length > 0,
+    queryFn: () => api<Estimate>('/api/factures/estimate-bls', { method: 'POST', body: { bl_ids: ids, acompte_ids: acompteIds } }),
+  })
 
 const refresh = (qc: ReturnType<typeof useQueryClient>) => {
   for (const k of ['factures', 'factures-stats', 'bl-a-facturer', 'bl', 'commandes']) qc.invalidateQueries({ queryKey: [k] })
@@ -45,7 +53,7 @@ export function useDeleteFacture(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: () => api(`/api/factures/${id}`, { method: 'DELETE' }), onSuccess: () => refresh(qc) })
 }
-export type FromBLsBody = { bl_ids: number[]; date_facture: string; date_echeance: string; notes: string | null }
+export type FromBLsBody = { bl_ids: number[]; date_facture: string; date_echeance: string; notes: string | null; acompte_ids?: number[] | null }
 export function useCreateFromBLs() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: FromBLsBody) => api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })

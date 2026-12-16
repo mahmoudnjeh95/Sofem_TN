@@ -68,9 +68,12 @@ def _rates(cfg):
     return tva, fodec, timbre
 
 
-def _compute_totals(ht, cfg):
-    """Same math as the invoice generator: TVA on (HT + FODEC), plus timbre."""
+def _compute_totals(ht, cfg, tva=None):
+    """Same math as the invoice generator: TVA on (HT + FODEC), plus timbre.
+    tva: the customer's VAT % (fiscal.client_tva); None = company rate."""
     tva_rate, fodec_rate, timbre = _rates(cfg)
+    if tva is not None:
+        tva_rate = float(tva)
     ht = round(float(ht or 0), 3)
     fodec = round(ht * (fodec_rate / 100), 3)
     tva = round((ht + fodec) * (tva_rate / 100), 3)
@@ -133,6 +136,12 @@ def _iso_date(value, field, default=None):
         return date.fromisoformat(str(value)[:10]).isoformat()
     except ValueError:
         raise HTTPException(400, f"{field} : date invalide « {str(value)[:20]} » (format AAAA-MM-JJ)")
+
+
+def _tva_for(db, client_id, cfg):
+    """VAT % for a document of this customer (own rate, regime, else company rate)."""
+    from fiscal import client_tva
+    return float(client_tva(db, client_id, _rates(cfg)[0]))
 
 
 def _resolve_client(db, data):
@@ -496,7 +505,7 @@ def create_commande_from_of(db, of_id, user=None):
     pu = float(of.get("produit_prix_snapshot") or of.get("prix_vente_ht") or 0)
     total_ht = round(qte * pu, 3)
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg)
+    t = _compute_totals(total_ht, cfg, _tva_for(db, of.get("client_id"), cfg))
 
     client_id = of.get("client_id") or None
     client_nom = None
@@ -543,7 +552,7 @@ def resync_commande_amount(db, commande_id):
     devis/manual orders keep their agreed amounts. Returns True if updated."""
     if not commande_id:
         return False
-    cc = q(db, "SELECT id, auto_from_of FROM commandes_client WHERE id=%s", (commande_id,), fetch_one=True)
+    cc = q(db, "SELECT id, auto_from_of, client_id FROM commandes_client WHERE id=%s", (commande_id,), fetch_one=True)
     if not cc or not cc.get("auto_from_of"):
         return False
     row = q(db, """
@@ -555,7 +564,7 @@ def resync_commande_amount(db, commande_id):
     if total_ht <= 0:
         return False
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg)
+    t = _compute_totals(total_ht, cfg, _tva_for(db, cc.get("client_id"), cfg))
     exe(db, """UPDATE commandes_client SET montant_ht=%s, montant_fodec=%s, taux_tva=%s,
                montant_tva=%s, timbre=%s, montant_ttc=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
         (t["montant_ht"], t["montant_fodec"], t["taux_tva"], t["montant_tva"], t["timbre"],
@@ -631,9 +640,8 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg)
-
     client_id, client_nom = _resolve_client(db, data)
+    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     date_devis, date_validite = _devis_dates(data)
 
     numero = temp_numero("DEV", db)
@@ -681,8 +689,9 @@ def update_devis(devis_id: int, data: dict, request: Request, user=Depends(get_c
     lignes, total_ht = _clean_lignes(data.get("lignes"))
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
-    t = _compute_totals(total_ht, get_all_settings(db))
+    cfg = get_all_settings(db)
     client_id, client_nom = _resolve_client(db, data)
+    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     date_devis, date_validite = _devis_dates(data)
     exe(db, """UPDATE devis SET client_id=%s, client_nom=%s, date_devis=%s, date_validite=%s,
                    montant_ht=%s, montant_fodec=%s, taux_tva=%s, montant_tva=%s, timbre=%s, montant_ttc=%s,
@@ -897,8 +906,8 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg)
     client_id, client_nom = _resolve_client(db, data)
+    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     if not client_id:
         raise HTTPException(400, "Choisissez un client enregistré pour la commande")
     date_commande = _iso_date(data.get("date_commande"), "Date de commande", date.today().isoformat())
@@ -1095,9 +1104,14 @@ def delete_commande(cmd_id: int, request: Request, user=Depends(get_current_user
 #  PDF GENERATION — shared helpers
 # ════════════════════════════════════════════════════════════════
 
-def _pdf_colors():
+def _pdf_colors(cfg=None):
+    """Document palette; RED (accent) and HEAD (table header) follow Paramètres ›
+    Personnalisation des documents."""
+    from pdf_branding import branding
+    b = branding(cfg)
     return {
-        "RED":    colors.HexColor("#D42B2B"),
+        "RED":    colors.HexColor(b["accent"]),
+        "HEAD":   colors.HexColor(b["head"]),
         "DARK":   colors.HexColor("#111111"),
         "GRAY":   colors.HexColor("#6B7280"),
         "LIGHT":  colors.HexColor("#F9FAFB"),
@@ -1129,7 +1143,7 @@ def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
     """Render line-items table; returns updated y_cur."""
     cols = [15*mm, 90*mm, 130*mm, 165*mm]
     hdrs = ["DÉSIGNATION", "QTÉ", "PRIX UNIT. HT", "TOTAL HT"]
-    c.setFillColor(co["DARK"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
+    c.setFillColor(co["HEAD"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
     for i, h in enumerate(hdrs):
         c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
         c.drawString(cols[i] + 2*mm, y_cur - 3*mm, h)
@@ -1137,7 +1151,7 @@ def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
     for idx, l in enumerate(lignes):
         if y_cur < SAFE_Y:
             y_cur = new_page_fn()
-            c.setFillColor(co["DARK"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
+            c.setFillColor(co["HEAD"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
             for i, h in enumerate(hdrs):
                 c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
                 c.drawString(cols[i] + 2*mm, y_cur - 3*mm, h)
@@ -1163,7 +1177,7 @@ def _draw_totals_block(c, W, y_cur, totals, cfg, co):
     """Render the fiscal totals box (HT / Fodec / TVA / Timbre / TTC)."""
     bx = W - 85*mm
     fodec_rate = float(cfg.get("fodec_rate", 1))
-    tva_rate   = float(cfg.get("tva_rate", 19))
+    tva_rate   = float(totals.get("taux_tva", cfg.get("tva_rate", 19)))
     rows = [
         ("Total HT",              f"{totals['montant_ht']:.3f} TND",    co["LIGHT"], co["DARK"]),
         (f"Fodec ({fodec_rate:g}%)", f"{totals['montant_fodec']:.3f} TND", co["LIGHT"], co["GRAY"]),
@@ -1200,17 +1214,19 @@ def _draw_notes(c, y_cur, notes, co):
     return y_cur
 
 
-def _draw_signature(c, W, y_cur, co):
+def _draw_signature(c, W, y_cur, co, label="Signature & Cachet"):
     y_sig = y_cur - 14*mm
     c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.5)
     c.roundRect(W - 75*mm, y_sig - 22*mm, 60*mm, 22*mm, 3, fill=0, stroke=1)
     c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-    c.drawCentredString(W - 45*mm, y_sig - 6*mm, "Signature & Cachet")
+    c.drawCentredString(W - 45*mm, y_sig - 6*mm, label[:40])
     c.line(W - 70*mm, y_sig - 18*mm, W - 20*mm, y_sig - 18*mm)
 
 
 def _load_cfg(db):
+    from pdf_branding import load_logo
     cfg = get_all_settings(db)
+    cfg["_logo"] = load_logo(db)
     return cfg, {
         "nom":    cfg.get("societe_nom",       "SOFEM"),
         "tag":    cfg.get("societe_tagline",   "Partenaire des Briqueteries"),
@@ -1241,7 +1257,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     lignes = serialize(q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,))) or []
 
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
@@ -1267,7 +1283,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
         c.drawRightString(W - 15*mm, H - 8*mm, f"Page {page_num[0]}")
         return H - 18*mm
 
-    draw_header(c, W, H, colors, "DEVIS", numero, now)
+    draw_header(c, W, H, colors, "DEVIS", numero, now, cfg=cfg)
 
     # Client band
     y = H - 63*mm
@@ -1308,6 +1324,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     totals = {
         "montant_ht":    float(d.get("montant_ht") or 0),
         "montant_fodec": float(d.get("montant_fodec") or 0),
+        "taux_tva":      float(d["taux_tva"]) if d.get("taux_tva") is not None else float(cfg.get("tva_rate", 19)),
         "montant_tva":   float(d.get("montant_tva") or 0),
         "timbre":        float(d.get("timbre") or 0),
         "montant_ttc":   float(d.get("montant_ttc") or 0),
@@ -1352,7 +1369,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
     lignes = serialize(q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,))) or []
 
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
@@ -1378,7 +1395,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
         c.drawRightString(W - 15*mm, H - 8*mm, f"Page {page_num[0]}")
         return H - 18*mm
 
-    draw_header(c, W, H, colors, "COMMANDE", numero, now)
+    draw_header(c, W, H, colors, "COMMANDE", numero, now, cfg=cfg)
 
     # Client band
     y = H - 63*mm
@@ -1429,6 +1446,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
     totals = {
         "montant_ht":    float(cc.get("montant_ht") or 0),
         "montant_fodec": float(cc.get("montant_fodec") or 0),
+        "taux_tva":      float(cc["taux_tva"]) if cc.get("taux_tva") is not None else float(cfg.get("tva_rate", 19)),
         "montant_tva":   float(cc.get("montant_tva") or 0),
         "timbre":        float(cc.get("timbre") or 0),
         "montant_ttc":   float(cc.get("montant_ttc") or 0),
@@ -1475,3 +1493,52 @@ def preview_commande_pdf(data: dict, request: Request, user=Depends(get_current_
         exe(db, "UPDATE commandes_client SET numero=%s WHERE id=%s", (PREVIEW_NUMERO, head["id"]))
         return get_commande_pdf(head["id"], user=user, db=db)
     return preview_rollback(db, run)
+
+
+# ════════════════════════════════════════════════════════════════
+#  PDF — FACTURE PROFORMA (from a quote or a customer order)
+# ════════════════════════════════════════════════════════════════
+
+def _proforma_response(db, doc, lignes, ref, date_doc):
+    from pdf_branding import apply_template
+    from pdf_facture import proforma_from, render
+    if not lignes:
+        raise HTTPException(400, "Document sans lignes")
+    cfg, s = _load_cfg(db)
+    cfg = apply_template(db, cfg, client_id=doc.get("client_id"))
+    f = proforma_from(doc, lignes, ref, date_doc)
+    buf = render(f, cfg, s)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{f["numero"]}.pdf"'})
+
+
+_LINES_WITH_CODE = """SELECT l.*, p.code AS produit_code FROM {table} l
+                      LEFT JOIN produits p ON p.id = l.produit_id WHERE l.{col}=%s ORDER BY l.id"""
+
+
+@router.get("/{devis_id}/proforma/pdf")
+def get_devis_proforma_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
+    """The quote printed as a pro-forma invoice (nothing is recorded)."""
+    d = q(db, """SELECT d.*, COALESCE(c.nom, d.client_nom) AS client_name,
+                        c.adresse, c.ville, c.telephone, c.matricule_fiscal
+                 FROM devis d LEFT JOIN clients c ON c.id = d.client_id WHERE d.id = %s""",
+          (devis_id,), fetch_one=True)
+    if not d:
+        raise HTTPException(404, "Devis introuvable")
+    d = serialize(d)
+    lignes = serialize(q(db, _LINES_WITH_CODE.format(table="devis_lignes", col="devis_id"), (devis_id,))) or []
+    return _proforma_response(db, d, lignes, f"Devis : {d['numero']}", d.get("date_devis"))
+
+
+@router_cmd.get("/{cmd_id}/proforma/pdf")
+def get_commande_proforma_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
+    """The customer order printed as a pro-forma invoice (nothing is recorded)."""
+    cc = q(db, """SELECT cc.*, COALESCE(c.nom, cc.client_nom) AS client_name,
+                         c.adresse, c.ville, c.telephone, c.matricule_fiscal
+                  FROM commandes_client cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.id = %s""",
+           (cmd_id,), fetch_one=True)
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    cc = serialize(cc)
+    lignes = serialize(q(db, _LINES_WITH_CODE.format(table="commande_client_lignes", col="commande_id"), (cmd_id,))) or []
+    return _proforma_response(db, cc, lignes, f"Commande : {cc['numero']}", cc.get("date_commande"))

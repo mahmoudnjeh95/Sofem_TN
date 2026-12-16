@@ -60,7 +60,7 @@ export function FactureDetailPage() {
   return (
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }}
-        title={`${t('doc.invoice')} ${f.numero}`}
+        title={`${f.source === 'ACOMPTE' ? t('doc.downPayment') : t('doc.invoice')} ${f.numero}`}
         subtitle={f.client_name}
         actions={
           <>

@@ -109,24 +109,29 @@ def get_of_data(of_id, db):
     
     return serialize(of)
 
-def draw_header(c, W, H, colors, title, numero, now):
-    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); WHITE=colors.white; LIGHT=colors.HexColor("#F9FAFB")
+def draw_header(c, W, H, colors, title, numero, now, cfg=None):
+    """Document header: logo, company block (Paramètres › Société), title, number, date.
+    cfg: the settings (with ``_logo`` from pdf_branding.load_logo) — colours and logo follow
+    Paramètres › Personnalisation des documents."""
+    from pdf_branding import branding, logo_reader
+    b = branding(cfg)
+    RED=colors.HexColor(b["accent"]); DARK=colors.HexColor("#111"); WHITE=colors.white; LIGHT=colors.HexColor("#F9FAFB")
     c.setFillColor(LIGHT); c.rect(0,H-38*2.835,W,38*2.835,fill=1,stroke=0)
     c.setFillColor(RED);  c.rect(0,H-40*2.835,W,2*2.835,fill=1,stroke=0)
-    # Logo
-    import os as _os
-    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "frontend", "images", "sofem-logo.png")
-    if _os.path.exists(_logo_path):
-        from reportlab.lib.utils import ImageReader as _IR
-        c.drawImage(_IR(_logo_path), 10*2.835, H-34*2.835, 28*2.835, 28*2.835, preserveAspectRatio=True, mask='auto')
-    else:
+    logo = logo_reader(cfg) if cfg is not None else logo_reader({})
+    x_txt = 42*2.835
+    if logo is not None:
+        c.drawImage(logo, 10*2.835, H-34*2.835, 28*2.835, 28*2.835, preserveAspectRatio=True, mask='auto')
+    elif b["logo"]:
         c.setFillColor(RED);  c.roundRect(12*2.835,H-34*2.835,28*2.835,28*2.835,4,fill=1,stroke=0)
-        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",22); c.drawCentredString(26*2.835,H-20*2.835,"S")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",20); c.drawString(42*2.835,H-22*2.835,"SOFEM")
-    c.setFillColor(RED); c.setFont("Helvetica",7); c.drawString(42*2.835,H-27*2.835,"PARTENAIRE DES BRIQUETERIES")
+        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",22); c.drawCentredString(26*2.835,H-20*2.835,(b["nom"][:1] or "S").upper())
+    else:
+        x_txt = 15*2.835
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",20); c.drawString(x_txt,H-22*2.835,b["nom"][:28])
+    c.setFillColor(RED); c.setFont("Helvetica",7); c.drawString(x_txt,H-27*2.835,b["tag"].upper()[:60])
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",7)
-    c.drawString(42*2.835,H-32*2.835,"Route Sidi Salem 2.5KM · Sfax · +216 74 469 181")
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",26); c.drawRightString(W-15*2.835,H-20*2.835,title)
+    c.drawString(x_txt,H-32*2.835,b["addr"][:80])
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",26 if len(title) <= 14 else 18); c.drawRightString(W-15*2.835,H-20*2.835,title)
     c.setFillColor(RED); c.setFont("Helvetica-Bold",13); c.drawRightString(W-15*2.835,H-27*2.835,numero)
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",8)
     c.drawRightString(W-15*2.835,H-33*2.835,f"Date: {now}")
@@ -135,8 +140,9 @@ def draw_footer(c, W, colors, numero, now,
                 S_NOM="SOFEM", S_TAG="Partenaire des Briqueteries",
                 S_ADDR="Route Sidi Salem 2.5KM", S_VILLE="Sfax",
                 S_WEB="sofem-tn.com", S_MF="000000000/A/M/000",
-                PDF_PIED="SOFEM MES v6.0 · SMARTMOVE"):
-    RED=colors.HexColor("#D42B2B"); GRAY=colors.HexColor("#6B7280"); LIGHT=colors.HexColor("#F9FAFB")
+                PDF_PIED="SOFEM MES v6.0 · SMARTMOVE", cfg=None):
+    from pdf_branding import branding
+    RED=colors.HexColor(branding(cfg)["accent"]); GRAY=colors.HexColor("#6B7280"); LIGHT=colors.HexColor("#F9FAFB")
     c.setFillColor(LIGHT); c.rect(0,0,W,14*2.835,fill=1,stroke=0)
     c.setFillColor(RED);   c.rect(0,14*2.835,W,0.8*2.835,fill=1,stroke=0)
     c.setFillColor(GRAY);  c.setFont("Helvetica-Bold",7); c.drawString(15*2.835,9*2.835,f"{S_NOM} · {S_TAG}")
@@ -173,6 +179,55 @@ def montant_en_toutes_lettres_fr(amount: float) -> str:
         return sign + " et ".join(parts)
     return sign + f"{num2words(0, lang='fr')} dinars"
 
+
+# ── Customer invoice of one or several OFs, printed like every other invoice ──
+def of_invoice_pdf(db, ofs: list, numero: str, cfg: dict) -> io.BytesIO:
+    """The customer invoice of completed OFs (preview before it is saved, or grouped), drawn by
+    pdf_facture with the customer's template. One line per OF; VAT, FODEC and stamp follow the
+    customer's regime (routes.factures._compute_of_totals)."""
+    from datetime import date as _date
+    from fiscal import client_regime
+    from pdf_branding import apply_template
+    from pdf_facture import render
+    from routes.factures import _compute_of_totals
+    first = ofs[0]
+    client_id = first.get("client_id")
+    regime = client_regime(db, client_id, _date.today(), strict=False) if client_id else {}
+    lignes, recap = [], {}
+    tot = {"montant_ht": 0.0, "montant_fodec": 0.0, "montant_tva": 0.0}
+    timbre = 0.0
+    for of in ofs:
+        t = _compute_of_totals(of, cfg, regime)
+        timbre = t["timbre"]
+        lignes.append({"designation": f"{of.get('produit_nom') or 'Produit'} — {of.get('numero')}",
+                       "produit_code": of.get("produit_code"), "quantite": float(of.get("quantite") or 1),
+                       "unite": "u", "prix_unitaire_ht": float(of.get("prix_vente_ht") or 0), "remise_pct": 0,
+                       "taux_tva": t["taux_tva"], "montant_ht": t["montant_ht"], "montant_fodec": t["montant_fodec"],
+                       "montant_tva": t["montant_tva"]})
+        r = recap.setdefault(t["taux_tva"], {"taux_tva": t["taux_tva"], "base": 0.0, "montant_tva": 0.0})
+        r["base"] += t["montant_ht"] + t["montant_fodec"]
+        r["montant_tva"] += t["montant_tva"]
+        for k in tot:
+            tot[k] += t[k]
+    bls = [b for of in ofs for b in (of.get("bls") or [])]
+    f = {
+        "numero": numero, "statut": "BROUILLON" if numero.startswith("APER") else "VALIDEE",
+        "client_id": client_id, "client_name": first.get("client_nom") or "—",
+        "client_adresse": first.get("client_adresse"), "client_ville": first.get("client_ville"),
+        "client_tel": first.get("client_tel"), "matricule_fiscal": first.get("client_mf"),
+        "date_facture": _date.today().isoformat(), "date_echeance": None, "bls": bls, "lignes": lignes,
+        "tva_recap": sorted(({**r, "base": round(r["base"], 3), "montant_tva": round(r["montant_tva"], 3)}
+                             for r in recap.values()), key=lambda r: r["taux_tva"]),
+        **{k: round(v, 3) for k, v in tot.items()}, "timbre": timbre,
+        "montant_ttc": round(sum(tot.values()) + timbre, 3),
+        "notes": None, "mention_fiscale": regime.get("mention"), "retenue": None,
+        "_ref": "OF : " + ", ".join(str(of.get("numero")) for of in ofs),
+    }
+    s = {"nom": cfg.get("societe_nom", "SOFEM"), "tag": cfg.get("societe_tagline", ""),
+         "addr": cfg.get("societe_adresse", ""), "ville": cfg.get("societe_ville", ""),
+         "web": cfg.get("societe_website", ""), "mf": company_ids(cfg), "pied": cfg.get("pdf_pied_custom", "")}
+    return render(f, apply_template(db, cfg, client_id=client_id), s)
+
 # ── SINGLE OF FACTURE ─────────────────────────────────────
 @router.get("/{of_id}")
 def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", db=Depends(get_db)):
@@ -185,6 +240,8 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     of = get_of_data(of_id, db)
     # Load settings
     cfg = get_all_settings(db)
+    from pdf_branding import load_logo
+    cfg["_logo"] = load_logo(db)
     S_NOM  = cfg.get("societe_nom",       "SOFEM")
     S_TAG  = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
     S_ADDR = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
@@ -192,7 +249,8 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     S_TEL  = cfg.get("societe_telephone", "+216 74 469 181")
     S_MF   = company_ids(cfg)
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
-    TVA_RATE = float(cfg.get("tva_rate",  19)) / 100
+    from fiscal import client_tva
+    TVA_RATE = float(client_tva(db, of.get("client_id"), cfg.get("tva_rate", 19))) / 100
     FODEC_RATE = float(cfg.get("fodec_rate", 1)) / 100
     TIMBRE_MONTANT = float(cfg.get("timbre_montant", 1.0))
     PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
@@ -209,6 +267,10 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
                 f"Impossible de générer la facture client : le produit «{of.get('produit_nom','—')}» "
                 f"n'a pas de prix défini. Veuillez définir le prix dans la fiche produit avant de générer la facture."
             )
+        # The customer invoice is printed like every other invoice (template, columns, language…)
+        buf = of_invoice_pdf(db, [of], f"FAC-{of['numero'].replace('OF-', '')}-CLIENT", cfg)
+        return StreamingResponse(buf, media_type="application/pdf",
+                                 headers={"Content-Disposition": f'inline; filename="FAC-{of["numero"]}-CLIENT.pdf"'})
     # Fetch actual BOM for this OF (of_bom table), fallback to product BOM
     materiaux = serialize(q(db, """
         SELECT m.nom, m.code, m.unite,
@@ -246,7 +308,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     LIGHT=colors.HexColor("#F9FAFB"); WHITE=colors.white; BORDER=colors.HexColor("#E5E7EB")
     GREEN=colors.HexColor("#16a34a")
 
-    draw_header(c, W, H, colors, "FACTURE", fac_num+suffix, now)
+    draw_header(c, W, H, colors, "FACTURE", fac_num+suffix, now, cfg=cfg)
 
     FOOTER_H = 14*2.835   # footer height in points
     SAFE_Y   = FOOTER_H + 30*mm  # trigger new page below this
@@ -254,7 +316,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     page_num = [1]
 
     def fac_draw_footer():
-        draw_footer(c,W,colors,fac_num+suffix,now,S_NOM,S_TAG,S_ADDR,S_VILLE,S_WEB,S_MF,PDF_PIED)
+        draw_footer(c,W,colors,fac_num+suffix,now,S_NOM,S_TAG,S_ADDR,S_VILLE,S_WEB,S_MF,PDF_PIED, cfg=cfg)
 
     def fac_new_page():
         fac_draw_footer()
@@ -418,7 +480,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     y_cur -= (item_h - 8*mm)
 
     y_cur-=12*mm; bx=W-85*mm
-    tva_label = f"TVA ({round(TVA_RATE*100)}%)"
+    tva_label = f"TVA ({round(TVA_RATE*100, 3):g}%)"
     for lbl,val,bg,fg in [("Total HT",f"{ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{fodec:.3f} TND",LIGHT,GRAY),(tva_label,f"{tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{ttc:.3f} TND",WHITE,DARK)]:
         rh=9*mm if lbl!="TOTAL TTC" else 11*mm
         is_ttc = lbl == "TOTAL TTC"
@@ -482,122 +544,12 @@ def get_facture_groupee(data: MultiOFRequest, user=Depends(get_pdf_user), db=Dep
 
     # Load company settings for footer
     cfg = get_all_settings(db)
-    S_NOM   = cfg.get("societe_nom",       "SOFEM")
-    S_TAG   = cfg.get("societe_tagline",   "Partenaire des Briqueteries")
-    S_ADDR  = cfg.get("societe_adresse",   "Route Sidi Salem 2.5KM")
-    S_VILLE = cfg.get("societe_ville",     "Sfax")
-    S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
-    S_MF    = company_ids(cfg)
-    PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
-    TVA_RATE  = float(cfg.get("tva_rate", 19)) / 100
-    FODEC_RATE = float(cfg.get("fodec_rate", 1)) / 100
-    TIMBRE_MONTANT = float(cfg.get("timbre_montant", 1.0))
-
-
-    W, H = A4
-    buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    from pdf_branding import load_logo
+    cfg["_logo"] = load_logo(db)
+    clients = {of.get("client_id") for of in ofs}
+    if len(clients) > 1:
+        raise HTTPException(400, "Les OF d'une facture groupée doivent être du même client")
     fac_num = f"FAC-GROUP-{datetime.now().strftime('%Y%m%d%H%M')}"
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    c.setTitle(f"Facture groupée {fac_num}")
-    c.setAuthor(S_NOM)
-    c.setSubject("Facture groupée de vente — SOFEM MES")
-    RED=colors.HexColor("#D42B2B"); DARK=colors.HexColor("#111"); GRAY=colors.HexColor("#6B7280")
-    LIGHT=colors.HexColor("#F9FAFB"); WHITE=colors.white; BORDER=colors.HexColor("#E5E7EB")
-    GREEN=colors.HexColor("#16a34a")
-    total_ht  = sum(float(of.get('prix_vente_ht') or 0) * float(of.get("quantite") or 1) for of in ofs)
-    total_fodec = round(total_ht * FODEC_RATE, 3)
-    # Apply TVA on (Total HT + Total FODEC)
-    total_tva = round((total_ht + total_fodec) * TVA_RATE, 3)
-    total_ttc = round(total_ht + total_fodec + total_tva + TIMBRE_MONTANT, 3)
-
-    draw_header(c,W,H,colors,"facture",fac_num,now)
-
-    y=H-63*mm
-    c.setFillColor(LIGHT); c.rect(0,y,W,16*mm,fill=1,stroke=0)
-    c.setStrokeColor(BORDER); c.setLineWidth(0.5)
-    c.line(0,y,W,y); c.line(0,y+16*mm,W,y+16*mm)
-    c.setFillColor(GRAY);  c.setFont("Helvetica-Bold",7); c.drawString(15*mm,y+12*mm,"CLIENT")
-    c.setFillColor(DARK);  c.setFont("Helvetica-Bold",11); c.drawString(15*mm,y+7*mm,"SOFEM")
-    c.setFillColor(GRAY);  c.setFont("Helvetica",8); c.drawString(15*mm,y+3*mm,"Route Sidi Salem 2.5KM · Sfax · +216 74 469 181")
-    c.setFillColor(GRAY);  c.setFont("Helvetica-Bold",7); c.drawRightString(W-15*mm,y+12*mm,f"{len(ofs)} ORDRES FACTURÉS")
-    c.setFillColor(DARK);  c.setFont("Helvetica-Bold",11); c.drawRightString(W-15*mm,y+7*mm,f"TOTAL TTC: {total_ttc:.3f} TND")
-
-    y_cur=y-14*mm
-    c.setFillColor(RED); c.rect(15*mm,y_cur-0.5*mm,3*mm,5*mm,fill=1,stroke=0)
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",9); c.drawString(20*mm,y_cur,"DÉTAIL DES ORDRES DE FABRICATION")
-    y_cur-=10*mm
-
-    cols=[15*mm,65*mm,115*mm,140*mm,165*mm]
-    hdrs=["N° OF","PRODUIT","QTÉ","PRIX UNIT. HT","TOTAL HT"]
-    c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
-    for i,h in enumerate(hdrs):
-        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7.5); c.drawString(cols[i]+2*mm,y_cur-3*mm,h)
-    y_cur-=6*mm
-
-    for idx,of in enumerate(ofs):
-        qty = float(of.get("quantite") or 1)
-        ht=float(of.get('prix_vente_ht') or 0)*qty; rh=8*mm; y_cur-=rh
-        if idx%2==0: c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
-        c.setFillColor(RED);  c.setFont("Helvetica-Bold",8); c.drawString(cols[0]+2*mm,y_cur+2.5*mm,str(of.get("numero","—")))
-        c.setFillColor(DARK); c.setFont("Helvetica",8)
-        c.drawString(cols[1]+2*mm,y_cur+2.5*mm,str(of.get("produit_nom","—"))[:25])
-        c.drawString(cols[2]+2*mm,y_cur+2.5*mm,str(float(of.get('quantite') or 0)))
-        c.drawString(cols[3]+2*mm,y_cur+2.5*mm,f"{float(of.get('prix_vente_ht') or 0):.3f}")
-        c.setFont("Helvetica-Bold",8); c.drawString(cols[4]+2*mm,y_cur+2.5*mm,f"{ht:.3f} TND")
-        c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
-
-    # BL references section for grouped invoices
-    y_cur -= 6*mm
-    c.setFillColor(RED); c.rect(15*mm,y_cur-0.5*mm,3*mm,5*mm,fill=1,stroke=0)
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",9); c.drawString(20*mm,y_cur,"BONS DE LIVRAISON LIÉS")
-    y_cur -= 8*mm
-    c.setFillColor(DARK); c.rect(15*mm,y_cur-6*mm,W-30*mm,8*mm,fill=1,stroke=0)
-    for i,h in enumerate(["N° OF","N° BL"]):
-        c.setFillColor(WHITE); c.setFont("Helvetica-Bold",7.5); c.drawString([15*mm,130*mm][i]+2*mm,y_cur-3*mm,h)
-    y_cur -= 6*mm
-    for idx,of in enumerate(ofs):
-        bls = of.get("bls") or []
-        bl_label = ", ".join([b.get("numero", "—") for b in bls]) if bls else "—"
-        rh = 8*mm
-        y_cur -= rh
-        if idx % 2 == 0:
-            c.setFillColor(LIGHT); c.rect(15*mm,y_cur,W-30*mm,rh,fill=1,stroke=0)
-        c.setFillColor(RED); c.setFont("Helvetica-Bold",8); c.drawString(17*mm,y_cur+2.5*mm,str(of.get("numero","—")))
-        c.setFillColor(DARK); c.setFont("Helvetica",8); c.drawString(132*mm,y_cur+2.5*mm,bl_label[:30])
-        c.setStrokeColor(BORDER); c.setLineWidth(0.3); c.line(15*mm,y_cur,W-15*mm,y_cur)
-
-    # Totals
-    y_cur-=14*mm; bx=W-85*mm
-    for lbl,val,bg,fg in [("Total HT",f"{total_ht:.3f} TND",LIGHT,DARK),(f"Fodec ({round(FODEC_RATE*100, 2)}%)",f"{total_fodec:.3f} TND",LIGHT,GRAY),(f"TVA ({round(float(cfg.get('tva_rate', 19)))}%)",f"{total_tva:.3f} TND",LIGHT,GRAY),("Timbre",f"{TIMBRE_MONTANT:.3f} TND",LIGHT,GRAY),("TOTAL TTC",f"{total_ttc:.3f} TND",WHITE,DARK)]:
-        rh=9*mm if lbl!="TOTAL TTC" else 12*mm
-        is_ttc = lbl == "TOTAL TTC"
-        c.setFillColor(bg); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=1,stroke=0)
-        if is_ttc:
-            c.setStrokeColor(DARK); c.setLineWidth(1.2); c.rect(bx,y_cur-rh,W-15*mm-bx,rh,fill=0,stroke=1)
-        else:
-            c.setStrokeColor(BORDER); c.setLineWidth(0.4); c.line(bx,y_cur-rh,W-15*mm,y_cur-rh)
-        c.setFillColor(fg); c.setFont("Helvetica-Bold",9 if not is_ttc else 12)
-        c.drawString(bx+3*mm,y_cur-rh+3*mm,lbl); c.drawRightString(W-17*mm,y_cur-rh+3*mm,val)
-        y_cur-=rh
-
-    # Montant en toutes lettres (FR, dinar(s)/millime(s)) for grouped invoice
-    try:
-        montant_lettres = montant_en_toutes_lettres_fr(total_ttc)
-        c.setFillColor(GRAY); c.setFont("Helvetica",8)
-        c.drawString(15*mm, y_cur-8*mm, f"Arrêtée la facture présente à la somme de: {montant_lettres}")
-        y_cur -= 12*mm
-    except Exception:
-        pass
-
-    # Signature
-    y_sig=y_cur-16*mm
-    c.setStrokeColor(BORDER); c.setLineWidth(0.5)
-    c.roundRect(W-75*mm,y_sig-22*mm,60*mm,22*mm,3,fill=0,stroke=1)
-    c.setFillColor(GRAY); c.setFont("Helvetica",8); c.drawCentredString(W-45*mm,y_sig-6*mm,"Signature & Cachet")
-    c.line(W-70*mm,y_sig-18*mm,W-20*mm,y_sig-18*mm)
-
-    draw_footer(c,W,colors,fac_num,now,S_NOM,S_TAG,S_ADDR,S_VILLE,S_WEB,S_MF,PDF_PIED)
-    c.save(); buf.seek(0)
-    return StreamingResponse(io.BytesIO(buf.read()),media_type="application/pdf",
-        headers={"Content-Disposition":f'inline; filename="{fac_num}.pdf"'})
+    buf = of_invoice_pdf(db, ofs, fac_num, cfg)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{fac_num}.pdf"'})

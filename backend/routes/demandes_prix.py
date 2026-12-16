@@ -268,12 +268,12 @@ def dp_pdf(did: int, fournisseur_id: Optional[int] = None, user=Depends(require_
     d = dp_detail(db, did)
     f = next((x for x in d["fournisseurs"] if x["fournisseur_id"] == fournisseur_id), None) if fournisseur_id else None
     cfg, s = _load_cfg(db)
-    co = _pdf_colors()
+    co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d / %m / %Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    draw_header(c, W, H, colors, "DEMANDE DE PRIX", d["numero"], now)
+    draw_header(c, W, H, colors, "DEMANDE DE PRIX", d["numero"], now, cfg=cfg)
     y = H - 63 * mm
     _draw_client_block(c, W, y, {"nom": (f or {}).get("nom") or "Fournisseur", "telephone": (f or {}).get("telephone")}, co)
     y_cur = y - 8 * mm
@@ -285,7 +285,7 @@ def dp_pdf(did: int, fournisseur_id: Optional[int] = None, user=Depends(require_
     y_cur -= 10 * mm
     cols = [15 * mm, 110 * mm, 130 * mm, 150 * mm, 172 * mm]
     hdrs = ["DÉSIGNATION", "QTÉ", "UNITÉ", "P.U. HT", "DÉLAI"]
-    c.setFillColor(co["DARK"]); c.rect(15 * mm, y_cur - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
+    c.setFillColor(co["HEAD"]); c.rect(15 * mm, y_cur - 6 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
     c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
     for i, h in enumerate(hdrs):
         c.drawString(cols[i] + 1.5 * mm, y_cur - 3 * mm, h)
@@ -301,7 +301,7 @@ def dp_pdf(did: int, fournisseur_id: Optional[int] = None, user=Depends(require_
         c.line(cols[4] + 1 * mm, y_cur + 1.5 * mm, W - 17 * mm, y_cur + 1.5 * mm)
     y_cur = _draw_notes(c, y_cur - 4 * mm, d.get("notes"), co)
     _draw_signature(c, W, y_cur, co)
-    draw_footer(c, W, colors, d["numero"], now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"])
+    draw_footer(c, W, colors, d["numero"], now, s["nom"], s["tag"], s["addr"], s["ville"], s["web"], s["mf"], s["pied"], cfg=cfg)
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{d["numero"]}.pdf"'})

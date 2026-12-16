@@ -99,3 +99,20 @@ def test_awkward_text_and_full_discount_stay_valid():
     assert doc.find("InvoiceBody/LinSection/Lin[2]/LinAlc/Pcd/Percentage").text == "100"
     errors = [e for e in validate(xml) if "Somme" not in e and "Total" not in e]   # amounts of the sample unchanged
     assert errors == [], errors
+
+
+def test_final_invoice_refers_to_the_down_payments_it_deducts():
+    deduction = {"designation": "Déduction acompte FAC-2026-009", "code": None, "unite": "forfait", "quantite": 1,
+                 "prix_unitaire_ht": -100, "remise_pct": 0, "montant_ht": -100, "taux_tva": 19,
+                 "montant_fodec": 0, "montant_tva": -19}
+    fac = dict(FAC, montant_ht=350, montant_tva=67.355, montant_ttc=422.855,
+               references=[{"numero": "FAC-2026-009", "date": "2026-11-20"}])
+    xml = build_teif(fac, LIGNES + [deduction], SELLER, BUYER)
+    assert validate(xml) == []
+    doc = etree.fromstring(xml)
+    assert doc.find("InvoiceBody/Bgm/DocumentType").get("code") == "I-11"
+    refs = list(doc.iterfind("InvoiceBody/Bgm/DocumentReferences/DocumentReference"))
+    assert [r.findtext("Reference") for r in refs] == ["FAC-2026-009"]
+    assert refs[0].findtext("ReferenceDate/DateText") == "201126"
+    # an ordinary invoice carries no reference block
+    assert etree.fromstring(build_teif(FAC, LIGNES, SELLER, BUYER)).find("InvoiceBody/Bgm/DocumentReferences") is None

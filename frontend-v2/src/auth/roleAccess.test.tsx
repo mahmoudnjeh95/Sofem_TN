@@ -21,7 +21,7 @@ const pathOf = (id: string) => allItems().find((i) => i.id === id)!.path
 
 // ── 1. Frozen menu per role ────────────────────────────────────────────────────────────────────
 const EVERYTHING = allItems().map((i) => i.id)
-const ADMIN_PAGES = ['users', 'settings', 'operationTypes', 'activity']
+const ADMIN_PAGES = ['users', 'settings', 'invoiceTemplates', 'operationTypes', 'activity']
 const MENU: Record<(typeof ROLES)[number], string[]> = {
   ADMIN: EVERYTHING,
   MANAGER: EVERYTHING.filter((id) => !ADMIN_PAGES.includes(id)),
@@ -34,7 +34,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
   FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
-    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
+    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
   OPERATOR: [],
 }
 

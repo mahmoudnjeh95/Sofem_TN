@@ -466,6 +466,65 @@ def export_csv(periode: str, db=Depends(get_db)):
                              headers={"Content-Disposition": f'attachment; filename="declaration-{periode}.csv"'})
 
 
+def _periode(periode: str):
+    try:
+        year, month = (int(x) for x in periode.split("-"))
+        assert 1 <= month <= 12
+        return year, month
+    except Exception:
+        raise HTTPException(400, "Période au format AAAA-MM")
+
+
+def tej_rows(db, year: int, month: int):
+    """Withholding SOFEM made on supplier payments in the month, with what TEJ needs."""
+    return serialize(q(db, """
+        SELECT l.id, l.numero_certificat, l.montant, l.taux, l.base, p.date_paiement,
+               COALESCE(l.nature_retenue, f.nature_retenue, 'ACHATS') AS nature,
+               fa.montant_ht, fa.montant_tva, fa.date_facture,
+               (SELECT fl.taux_tva FROM fa_lignes fl WHERE fl.fa_id = fa.id AND fl.taux_tva IS NOT NULL
+                ORDER BY fl.montant DESC NULLS LAST LIMIT 1) AS taux_tva_fa,
+               f.nom AS fournisseur_nom, f.matricule_fiscal, NULL::text AS pays, f.adresse, f.ville, f.email, f.telephone
+        FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+        LEFT JOIN factures_achat fa ON fa.id = l.fa_id LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+        WHERE l.methode = 'RETENUE' AND p.statut = 'VALIDE'
+          AND EXTRACT(YEAR FROM p.date_paiement) = %s AND EXTRACT(MONTH FROM p.date_paiement) = %s
+        ORDER BY p.date_paiement, l.id""", (year, month))) or []
+
+
+@router.get("/declaration/{periode}/tej", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def tej_status(periode: str, db=Depends(get_db)):
+    """Can the TEJ file of the month be built? {nb, total_rs, problemes}."""
+    from efacture.tej import check
+    from routes.settings import get_all_settings
+    year, month = _periode(periode)
+    rows = tej_rows(db, year, month)
+    return {"nb": len(rows), "total_rs": round(sum(float(r["montant"] or 0) for r in rows), 3),
+            "problemes": check(rows, get_all_settings(db))}
+
+
+@router.get("/declaration/{periode}/tej.xml", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def tej_xml(periode: str, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """The month's withholding certificates as the XML file imported on the TEJ platform."""
+    from efacture.tej import build, check
+    from routes.settings import get_all_settings
+    year, month = _periode(periode)
+    cfg = get_all_settings(db)
+    rows = tej_rows(db, year, month)
+    if not rows:
+        raise HTTPException(404, "Aucune retenue à la source sur les paiements fournisseurs de ce mois")
+    problems = check(rows, cfg)
+    if problems:
+        raise HTTPException(400, "Fichier TEJ impossible : " + " ; ".join(problems[:8])
+                            + (f" (et {len(problems) - 8} autre(s))" if len(problems) > 8 else ""))
+    data, name = build(year, month, rows, cfg)
+    log_activity(db, action="EXPORT", entity_type="DECLARATION", entity_numero=f"TEJ {periode}",
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(),
+                 ip_address=request.client.host if request.client else None,
+                 changes_summary=f"Fichier TEJ {periode} : {len(rows)} certificat(s)")
+    return StreamingResponse(io.BytesIO(data), media_type="application/xml",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 # ════════════════════════════════════════════════════════════════
 #  Fiscal calendar (dashboard)
 # ════════════════════════════════════════════════════════════════

@@ -52,6 +52,8 @@ from routes.cloture import router as cloture_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
+from routes.modeles_document import router as modeles_document_router
+from routes.effets       import router as effets_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
 from routes.achats_list  import router as achats_list_router
@@ -458,6 +460,8 @@ app.include_router(atp_router, dependencies=POLICY_GUARD)
 app.include_router(mrp_router, dependencies=POLICY_GUARD)
 app.include_router(pricing_router, dependencies=POLICY_GUARD)
 app.include_router(variants_router, dependencies=POLICY_GUARD)
+app.include_router(modeles_document_router, dependencies=POLICY_GUARD)
+app.include_router(effets_router, dependencies=POLICY_GUARD)
 
 # ── Health ───────────────────────────────────────────────
 # Git commit this process runs (Render sets RENDER_GIT_COMMIT). The CI deploy job polls it
