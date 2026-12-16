@@ -160,7 +160,10 @@ def b_client(ctx, x, y, w, h=None, framed=True, **_):
     c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10)
     c.drawString(x + pad, y - 9.5 * mm, fit(f.get("client_name") or "—", "Helvetica-Bold", 10, w - 2 * pad))
     c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7.5)
-    addr = " · ".join(p for p in (f.get("client_adresse"), f.get("client_ville")) if p) or "—"
+    pays = (f.get("client_pays") or "").strip()
+    if pays.lower() in ("tunisie", "tunisia", "tn"):
+        pays = ""   # domestic customers: the country is implied
+    addr = " · ".join(p for p in (f.get("client_adresse"), f.get("client_ville"), pays) if p) or "—"
     c.drawString(x + pad, y - 14 * mm, fit(addr, "Helvetica", 7.5, w - 2 * pad))
     ids = " · ".join(p for p in (f"MF: {f['matricule_fiscal']}" if f.get("matricule_fiscal") else None,
                                  f"Tél: {f['client_tel']}" if f.get("client_tel") else None) if p)
@@ -294,7 +297,11 @@ def b_totaux(ctx, x, y, w, h=None, **_):
     ret = f.get("retenue")
     if ret:
         c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-        c.drawString(x + 3 * mm, yy - 5 * mm, f"Retenue à la source ({float(ret['taux']):g} %)")
+        tva_r = float(ret.get("taux_tva_retenue") or 0)
+        lbl = f"Retenue à la source ({float(ret['taux']):g} %"
+        if tva_r and float(ret.get("montant_tva_retenue") or 0):
+            lbl += f" + {tva_r:g} % de la TVA"   # public bodies also withhold part of the VAT
+        c.drawString(x + 3 * mm, yy - 5 * mm, lbl + ")")
         c.drawRightString(x + w - 2 * mm, yy - 5 * mm, f"- {float(ret['montant']):.3f} TND")
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
         c.drawString(x + 3 * mm, yy - 11 * mm, ctx.lbl("net"))

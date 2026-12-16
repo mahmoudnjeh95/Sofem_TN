@@ -800,7 +800,8 @@ def run():
         check("F21b no withholding on purchases under the 1 000 DT threshold (400)", r.status_code == 400 and "seuil" in r.text, r.text[:200])
         r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
             {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5, "nature": "HONORAIRES"},
-            {"methode": "CHEQUE", "montant": round(rest - round(TS * 0.015, 3), 3), "reference": "SOF-001",
+            # the withholding base is TTC without the stamp duty
+            {"methode": "CHEQUE", "montant": round(rest - round((TS - f3(db_one("select coalesce(timbre,0) from factures_achat where id=%s", (fa_s,)))) * 0.015, 3), 3), "reference": "SOF-001",
              "date_echeance": (TODAY + timedelta(days=15)).isoformat()}]})
         check("F22 rest paid by cheque + 1.5 % withholding", r.status_code == 201, r.text[:250])
         check("F23 supplier invoice settled", abs(fpaye(fa_s) - TS) < 0.01 or

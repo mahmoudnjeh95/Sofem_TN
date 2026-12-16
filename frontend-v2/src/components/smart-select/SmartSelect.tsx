@@ -190,7 +190,18 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
       ref={wrap}
       className={`relative ${className ?? ''}`}
       onBlur={(e) => {
-        if (!wrap.current?.contains(e.relatedTarget as Node)) close()
+        if (wrap.current?.contains(e.relatedTarget as Node)) return
+        // Leaving with text typed but not picked (Tab, click elsewhere) used to drop it silently:
+        // keep it — the exact match, else the new value (onCreate), else the only match left.
+        const q = query.trim()
+        if (open && q) {
+          const exact = options.find((o) => norm(o.label) === norm(q))
+          const left = selectable.filter(([r]) => r.kind === 'opt')
+          if (exact) return choose({ kind: 'opt', opt: exact })
+          if (onCreate) return choose({ kind: 'create', query: q })
+          if (left.length === 1) return choose(left[0][0])
+        }
+        close()
       }}
     >
       <div className={cell ? `group flex h-full items-center ${disabled ? 'opacity-70' : ''}` : `flex items-center rounded-md border bg-surface ${auto ? 'border-accent' : 'border-line'} focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30 ${disabled ? 'opacity-70' : ''}`}>

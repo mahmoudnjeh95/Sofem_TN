@@ -95,6 +95,37 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
     return fa
 
 
+def _add_retenue_suggestions(db, fas):
+    """Withholding (RS) the payment form proposes per open invoice: nature and rate of the
+    supplier, base = TTC without the stamp duty, threshold for purchases; nothing once done."""
+    from fiscal import D, r3, NATURES_RETENUE
+    from routes.achats_finance import nature_retenue, retenue_fournisseur_taux, retenue_seuil_applicable
+    if not fas:
+        return
+    cfg = get_all_settings(db)
+    ids = sorted({f["fournisseur_id"] for f in fas if f.get("fournisseur_id")})
+    sups = {r["id"]: r for r in (q(db, "SELECT * FROM fournisseurs WHERE id = ANY(%s)", (ids,)) or [])} if ids else {}
+    done = {r["fa_id"] for r in (q(db, """SELECT l.fa_id FROM paiement_fournisseur_lignes l
+                                        JOIN paiements_fournisseurs p ON p.id = l.paiement_id
+                                        WHERE l.methode='RETENUE' AND p.statut='VALIDE'""") or [])}
+    for fa in fas:
+        fa["retenue_faite"] = fa["id"] in done
+        fa["retenue_suggeree"] = None
+        sup = sups.get(fa.get("fournisseur_id"))
+        if not sup or fa["retenue_faite"]:
+            continue
+        nature = nature_retenue(sup)
+        if nature == "AUCUNE" or not retenue_seuil_applicable(cfg, nature, fa.get("montant_ttc") or 0):
+            continue
+        taux = retenue_fournisseur_taux(cfg, sup, nature)
+        base = D(fa.get("montant_ttc") or 0) - D(fa.get("timbre") or 0)
+        if taux > 0 and base > 0:
+            # pre-ticked when the supplier record says we withhold on it
+            fa["retenue_suggeree"] = {"nature": nature, "libelle": NATURES_RETENUE[nature][0],
+                                      "coche": bool(sup.get("soumis_retenue")),
+                                      "taux": float(taux), "base": float(r3(base)), "montant": float(r3(base * taux / 100))}
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def list_fa(db=Depends(get_db)):
     try:
@@ -165,7 +196,7 @@ def list_fa(db=Depends(get_db)):
                 fa["montant_ht"] = 0
                 fa["tva"] = 0
                 fa["montant_ttc"] = 0
-        
+        _add_retenue_suggestions(db, fas)
         return fas
     except Exception as e:
         logger.error(f"Error in list_fa: {e}")
@@ -442,7 +473,7 @@ def print_fa(fa_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db
     LIGHT = colors.HexColor("#F9FAFB")
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
     # date_facture is a str after serialize() — handle both str and date objects
     _df = fa.get("date_facture")
     if hasattr(_df, "strftime"):

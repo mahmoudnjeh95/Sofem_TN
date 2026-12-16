@@ -46,18 +46,26 @@ export function applyFacets<T>(rows: T[], facets: Facet<T>[], selected: Record<s
 // eslint-disable-next-line no-control-regex -- control characters are exactly what this guards against
 const FORMULA = /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r]/
 
+const quote = (s: string) => (/[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+
 const cell = (v: unknown): string => {
   if (isNil(v)) return ''
+  // Numbers with a decimal comma, so French Excel reads them as numbers (not text or dates)
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v).replace('.', ',') : ''
   let s = String(v)
   const defused = typeof v === 'string' && FORMULA.test(s)
   if (defused) s = "'" + s // the apostrophe makes Excel/Sheets treat the cell as text
-  return defused || /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return defused ? `"${s.replace(/"/g, '""')}"` : quote(s)
 }
 
-/** Excel-FR friendly CSV: semicolon separated, UTF-8 BOM. */
-export function toCsv<T>(rows: T[], cols: Col<T>[]): string {
-  const head = cols.map((c) => cell(c.header)).join(';')
-  const body = rows.map((r) => cols.map((c) => cell(c.accessor(r))).join(';'))
+/** Excel-FR friendly CSV: semicolon separated, decimal comma, UTF-8 BOM. Headers are our own
+ *  labels (never defused); ``formats`` turns a column's codes into their labels (status). */
+export function toCsv<T>(rows: T[], cols: Col<T>[], formats: Record<string, (v: string | number) => string> = {}): string {
+  const head = cols.map((c) => quote(c.header)).join(';')
+  const body = rows.map((r) => cols.map((c) => {
+    const v = c.accessor(r)
+    return cell(c.id in formats && !isNil(v) ? formats[c.id](v as string | number) : v)
+  }).join(';'))
   return '\uFEFF' + [head, ...body].join('\r\n')
 }
 

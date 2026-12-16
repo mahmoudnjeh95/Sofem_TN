@@ -502,7 +502,7 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
     draw_header(c, W, H, colors, f"FICHE DE PAIE {s['periode']}", s["numero"], now, cfg=cfg)
     y = H - 62 * mm

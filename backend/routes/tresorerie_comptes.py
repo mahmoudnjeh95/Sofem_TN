@@ -77,7 +77,23 @@ def check_periode(db, d, quoi: str = "Cette opération"):
     if isinstance(d, datetime):
         d = d.date()
     if d <= lock:
-        raise HTTPException(409, f"{quoi} est datée du {d}: la période est clôturée jusqu'au {lock}")
+        # Neutral wording (« L'avoir », « La facture »…) and French dates
+        raise HTTPException(409, f"{quoi} : date du {d.strftime('%d/%m/%Y')}, dans la période clôturée "
+                                 f"jusqu'au {lock.strftime('%d/%m/%Y')}")
+
+
+def check_not_future(d, quoi: str = "Cette opération"):
+    """Refuse a document dated after today: an invoice dated ahead would block every
+    earlier-dated invoice of its series, a payment dated ahead would sit in the bank today."""
+    if d is None:
+        return
+    if isinstance(d, str):
+        d = date.fromisoformat(d[:10])
+    if isinstance(d, datetime):
+        d = d.date()
+    if d > date.today():
+        raise HTTPException(400, f"{quoi} : date du {d.strftime('%d/%m/%Y')} dans le futur — "
+                                 "saisissez-la le jour venu")
 
 
 class PeriodeIn(BaseModel):
@@ -300,6 +316,11 @@ class CompteIn(BaseModel):
     actif: bool = True
 
 
+# A movement counts from the account's opening on; a reversal follows the movement it
+# reverses (a reversal of a movement older than the opening balance is in that balance too).
+_EFF_DATE = "COALESCE((SELECT o.date_mvt FROM mouvements_tresorerie o WHERE o.id = m.contrepasse_de), m.date_mvt)"
+
+
 def soldes(cur_or_db, au: Optional[date] = None):
     au = au or date.today()
     sql = """
@@ -307,9 +328,9 @@ def soldes(cur_or_db, au: Optional[date] = None):
                c.solde_initial
                + COALESCE((SELECT SUM(CASE WHEN m.sens='ENTREE' THEN m.montant ELSE -m.montant END)
                            FROM mouvements_tresorerie m WHERE m.compte_id = c.id
-                             AND m.date_mvt >= c.date_ouverture AND m.date_mvt <= %(au)s), 0) AS solde,
+                             AND COALESCE((SELECT o.date_mvt FROM mouvements_tresorerie o WHERE o.id = m.contrepasse_de), m.date_mvt) >= c.date_ouverture AND m.date_mvt <= %(au)s), 0) AS solde,
                (SELECT COUNT(*) FROM mouvements_tresorerie m WHERE m.compte_id = c.id AND NOT m.rapproche
-                  AND m.date_mvt >= c.date_ouverture) AS non_rapproches,
+                  AND COALESCE((SELECT o.date_mvt FROM mouvements_tresorerie o WHERE o.id = m.contrepasse_de), m.date_mvt) >= c.date_ouverture) AS non_rapproches,
                (SELECT MAX(date_arrete) FROM arretes_caisse a WHERE a.compte_id = c.id) AS dernier_arrete
         FROM comptes_tresorerie c LEFT JOIN banques b ON b.id = c.banque_id
         ORDER BY c.actif DESC, c.type, c.par_defaut DESC, c.nom"""
@@ -383,13 +404,14 @@ def _releve(db, cid, du: Optional[date], au: Optional[date]):
         raise HTTPException(404, "Compte introuvable")
     au = au or date.today()
     du = max(du or c["date_ouverture"], c["date_ouverture"])
-    prev = q(db, """SELECT COALESCE(SUM(CASE WHEN sens='ENTREE' THEN montant ELSE -montant END),0) AS s
-                    FROM mouvements_tresorerie WHERE compte_id=%s AND date_mvt >= %s AND date_mvt < %s""",
+    prev = q(db, f"""SELECT COALESCE(SUM(CASE WHEN sens='ENTREE' THEN montant ELSE -montant END),0) AS s
+                    FROM mouvements_tresorerie m WHERE compte_id=%s AND {_EFF_DATE} >= %s AND date_mvt < %s""",
              (cid, c["date_ouverture"], du), fetch_one=True)
     ouverture = D(c["solde_initial"]) + D(prev["s"])
-    mv = serialize(_rows(q(db, """SELECT m.*, (SELECT COUNT(*) FROM releve_bancaire_lignes r WHERE r.mouvement_id = m.id) AS lien_releve
+    mv = serialize(_rows(q(db, f"""SELECT m.*, (SELECT COUNT(*) FROM releve_bancaire_lignes r WHERE r.mouvement_id = m.id) AS lien_releve
                                   FROM mouvements_tresorerie m WHERE compte_id=%s AND date_mvt BETWEEN %s AND %s
-                                  ORDER BY date_mvt, id""", (cid, du, au))))
+                                    AND {_EFF_DATE} >= %s
+                                  ORDER BY date_mvt, id""", (cid, du, au, c["date_ouverture"]))))
     s = ouverture
     entrees = sorties = Decimal(0)
     for m in mv:
@@ -783,8 +805,8 @@ def rapprochement_etat(cid: int, db=Depends(get_db)):
     if not c:
         raise HTTPException(404, "Compte introuvable")
     lignes = serialize(_rows(q(db, "SELECT * FROM releve_bancaire_lignes WHERE compte_id=%s AND mouvement_id IS NULL ORDER BY date_operation", (cid,))))
-    mvts = serialize(_rows(q(db, """SELECT * FROM mouvements_tresorerie WHERE compte_id=%s AND NOT rapproche
-                                    AND date_mvt >= %s ORDER BY date_mvt, id""", (cid, c["date_ouverture"]))))
+    mvts = serialize(_rows(q(db, f"""SELECT * FROM mouvements_tresorerie m WHERE compte_id=%s AND NOT rapproche
+                                    AND {_EFF_DATE} >= %s ORDER BY date_mvt, id""", (cid, c["date_ouverture"]))))
     last = q(db, "SELECT MAX(date_operation) AS d FROM releve_bancaire_lignes WHERE compte_id=%s", (cid,), fetch_one=True)
     return {"lignes_non_rapprochees": lignes, "mouvements_non_rapproches": mvts,
             "dernier_releve": str(last["d"]) if last and last["d"] else None}

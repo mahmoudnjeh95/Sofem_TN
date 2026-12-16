@@ -27,6 +27,8 @@ export function FAFormPage() {
   const [dueOverride, setDueOverride] = useState<string | null>(null)
   const [tvaOverride, setTvaOverride] = useState<string | null>(null)
   const [paper, setPaper] = useState('')
+  const [paperHt, setPaperHt] = useState('')
+  const [paperTva, setPaperTva] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -48,7 +50,13 @@ export function FAFormPage() {
   const tva = parseNumber(tvaText) ?? defaultTva
   const timbre = Number.isFinite(Number(settings?.timbre_montant)) ? Number(settings?.timbre_montant) : 1
   const ht = brs.filter((b) => selected.includes(b.id)).reduce((s, b) => s + Number(b.montant_ht), 0)
-  const est = computeTotals(ht, { tva, fodec: 0, timbre })
+  const calc = computeTotals(ht, { tva, fodec: 0, timbre })
+  // The supplier's printed HT / VAT, when entered, replace ours (rounding differences).
+  const paperHtNum = parseNumber(paperHt)
+  const paperTvaNum = parseNumber(paperTva)
+  const estHt = paperHtNum ?? calc.ht
+  const estTva = paperTvaNum ?? calc.tva
+  const est = { ...calc, ht: estHt, tva: estTva, ttc: Math.round((estHt + estTva + calc.timbre) * 1000) / 1000 }
   const paperNum = parseNumber(paper)
   const gap = paperNum === undefined ? null : Math.round((paperNum - est.ttc) * 1000) / 1000
   const fmt = (n: number) => money(n, 'TND', i18n.language)
@@ -62,7 +70,7 @@ export function FAFormPage() {
     if (selected.length === 0) return setError(t('pinv.needBr'))
     if (due < date) return setError(t('pinv.dueBeforeDate'))
     try {
-      const r = await create.mutateAsync({ br_ids: [...selected].sort((a, b) => a - b), ...(numeroF.trim() ? { numero_fournisseur: numeroF.trim() } : {}), date_facture: date, date_echeance: due, ...(paperNum !== undefined ? { montant_papier: paperNum } : {}), taux_tva: tva, notes: notes.trim() || null })
+      const r = await create.mutateAsync({ br_ids: [...selected].sort((a, b) => a - b), ...(numeroF.trim() ? { numero_fournisseur: numeroF.trim() } : {}), date_facture: date, date_echeance: due, ...(paperNum !== undefined ? { montant_papier: paperNum } : {}), ...(paperHtNum !== undefined ? { ht_papier: paperHtNum } : {}), ...(paperTvaNum !== undefined ? { tva_papier: paperTvaNum } : {}), taux_tva: tva, notes: notes.trim() || null })
       if (r.ecart_papier) setInfo(t('pinv.createdGap', { amount: r.ecart_papier }))
       navigate(`/purchasing/invoices/${r.id}`)
     } catch (e) { setError((e as Error).message) }
@@ -80,6 +88,8 @@ export function FAFormPage() {
             <Field label={t('pinv.due')} htmlFor="fa-due"><AutoInput id="fa-due" type="date" value={due} auto={dueOverride === null && supplierId !== null} onChange={(e) => setDueOverride(e.target.value)} /></Field>
             <Field label={t('pinv.vatDefault')} htmlFor="fa-tva"><AutoInput id="fa-tva" inputMode="decimal" value={tvaText} auto={tvaOverride === null && supplier?.tva_defaut != null} onChange={(e) => setTvaOverride(e.target.value)} className="num" /></Field>
             <Field label={t('pinv.paperAmount')} htmlFor="fa-paper"><input id="fa-paper" inputMode="decimal" value={paper} onChange={(e) => setPaper(e.target.value)} className={`${inputCls} num`} /></Field>
+            <Field label={t('pinv.paperHt')} htmlFor="fa-paper-ht"><input id="fa-paper-ht" inputMode="decimal" value={paperHt} onChange={(e) => setPaperHt(e.target.value)} placeholder={calc.ht.toFixed(3)} className={`${inputCls} num`} /></Field>
+            <Field label={t('pinv.paperTva')} htmlFor="fa-paper-tva"><input id="fa-paper-tva" inputMode="decimal" value={paperTva} onChange={(e) => setPaperTva(e.target.value)} placeholder={calc.tva.toFixed(3)} className={`${inputCls} num`} /><p className="mt-1 text-xs text-muted">{t('pinv.paperHint')}</p></Field>
           </div>
         </section>
         {supplierId !== null && (

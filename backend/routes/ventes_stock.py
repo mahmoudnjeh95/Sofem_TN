@@ -849,7 +849,8 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     W, H = A4
     buf = io.BytesIO()
     numero = bl["numero"]
-    now = datetime.now().strftime("%d / %m / %Y")
+    from routes.devis import _fr_date
+    now = _fr_date(bl.get("date_livraison")) if bl.get("date_livraison") else datetime.now().strftime("%d/%m/%Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"BL {numero}")
     SAFE_Y = 44 * mm
@@ -871,7 +872,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
                                  "telephone": bl.get("client_tel"), "matricule_fiscal": bl.get("client_mf")}, co)
     y_cur = y - 8 * mm
     c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-    infos = [f"Date: {str(bl.get('date_livraison') or '')[:10]}"]
+    infos = [f"Date: {_fr_date(bl.get('date_livraison'))}"]
     if bl.get("commande_numero"):
         infos.append(f"Commande: {bl['commande_numero']}")
     if bl["statut"] == "DRAFT":

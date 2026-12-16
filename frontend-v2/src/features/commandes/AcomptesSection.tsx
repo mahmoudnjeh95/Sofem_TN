@@ -31,6 +31,7 @@ export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeI
   const [mode, setMode] = useState<'pct' | 'ht'>('pct')
   const [value, setValue] = useState('30')
   const [dateF, setDateF] = useState('')
+  const [dateE, setDateE] = useState('')
   const [notes, setNotes] = useState('')
   const [err, setErr] = useState('')
   const create = useMutation({
@@ -50,7 +51,7 @@ export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeI
     try {
       const r = await create.mutateAsync({
         commande_id: commandeId, ...(mode === 'pct' ? { pourcentage: n } : { montant_ht: n }),
-        date_facture: dateF || undefined, notes: notes.trim() || undefined,
+        date_facture: dateF || undefined, date_echeance: dateE || undefined, notes: notes.trim() || undefined,
       })
       setOpen(false)
       navigate(`/sales/invoices/${r.id}`)
@@ -100,6 +101,10 @@ export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeI
           </Field>
           <Field label={t('acompte.date')} htmlFor="acompte-date">
             <DateInput id="acompte-date" value={dateF} onChange={(e) => setDateF(e.target.value)} className={inputCls} />
+          </Field>
+          <Field label={t('acompte.dueDate')} htmlFor="acompte-due">
+            <DateInput id="acompte-due" value={dateE} onChange={(e) => setDateE(e.target.value)} className={inputCls} />
+            <p className="mt-1 text-xs text-muted">{t('acompte.dueHint')}</p>
           </Field>
           <Field label={t('quotes.notes')} htmlFor="acompte-notes">
             <textarea id="acompte-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} />

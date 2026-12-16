@@ -471,6 +471,149 @@ def sales_section(X):
 EXTRA_SECTIONS.append(sales_section)
 
 
+def _find(obj, key):
+    """First value of `key` anywhere in a JSON tree."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        for v in obj:
+            r = _find(v, key)
+            if r is not None:
+                return r
+    return None
+
+
+def finance_section(X):
+    """F = finance report: payments, credit notes, withholding, closing, settings."""
+    section("F. Finance (payments, credit notes, RS, closing, settings)")
+    A, cl = X["A"], X["cl"]
+    today, tomorrow = TODAY.isoformat(), (TODAY + timedelta(days=1)).isoformat()
+
+    def invoice(ttc, statut="ENVOYEE", day=TODAY, client_id=cl, **kw):
+        n = db_one("select count(*) from factures") + 1
+        cols = dict(numero=f"FAC-UT-{n:04d}", client_id=client_id, date_facture=day, montant_ht=round(ttc / 1.19, 3),
+                    taux_tva=19, montant_tva=round(ttc - ttc / 1.19, 3), montant_ttc=ttc, statut=statut, **kw)
+        db_exec(f"insert into factures ({','.join(cols)}) values ({','.join(['%s'] * len(cols))})", tuple(cols.values()))
+        return db_one("select id from factures where numero=%s", (cols["numero"],))
+
+    # F1 a cheque payment marked cashed: its cheque in the register is cashed too
+    f1 = invoice(1190.0)
+    r = A.post("/api/encaissements", {"methode": "CHEQUE", "montant": 500, "client_id": cl, "date_paiement": today,
+                                      "reference": "CHQ-UT-1", "banque": "BIAT", "affectations": [{"facture_id": f1, "montant_affecte": 500}]})
+    enc = js(r).get("id")
+    check("F1 cheque payment recorded", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    r = A.put(f"/api/encaissements/{enc}/statut", {"statut": "ENCAISSE"})
+    chq = db_one("select statut from cheques where encaissement_id=%s", (enc,))
+    check("F1 cashing the payment cashes its cheque in Trésorerie", r.status_code == 200 and chq == "ENCAISSE",
+          f"{r.status_code} cheque={chq}")
+
+    # F22 no future-dated payment
+    r = A.post("/api/encaissements", {"methode": "VIREMENT", "montant": 10, "client_id": cl, "date_paiement": tomorrow})
+    check("F22 a payment dated tomorrow is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+
+    # F5 credit note: not before its invoice, not in the future
+    f5 = invoice(238.0, day=TODAY - timedelta(days=3))
+    body = {"facture_id": f5, "motif": "Remise commerciale", "montant_ht": 50, "taux_tva": 19}
+    r = A.post("/api/avoirs", dict(body, date_avoir=(TODAY - timedelta(days=10)).isoformat()))
+    check("F5 a credit note dated before its invoice is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.post("/api/avoirs", dict(body, date_avoir=tomorrow))
+    check("F5 a future-dated credit note is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.post("/api/avoirs", dict(body, date_avoir=today))
+    av = js(r).get("id")
+    check("F5 a credit note dated today goes through", r.status_code == 201, f"{r.status_code} {r.text[:150]}")
+    if av:
+        r = A.get(f"/api/avoirs/{av}/pdf")
+        check("F24 the credit note prints", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+
+    # F14 cancelling a draft invoice cancels its expected withholding
+    f14 = invoice(2380.0, statut="BROUILLON")
+    db_exec("""insert into retenues_clients (facture_id, client_id, taux, base, montant, statut)
+               values (%s,%s,1,2380,23.8,'ATTENDU')""", (f14, cl))
+    r = A.put(f"/api/factures/{f14}/statut", {"statut": "ANNULEE", "motif": "Erreur de saisie"})
+    check("F14 the draft's withholding is cancelled with it",
+          r.status_code == 200 and db_one("select statut from retenues_clients where facture_id=%s", (f14,)) == "ANNULE",
+          f"{r.status_code} {r.text[:150]}")
+
+    # F25 a down-payment invoice shows its order in the document chain
+    cmd = db_one("select max(id) from commandes_client")
+    f25 = invoice(119.0, commande_id=cmd)
+    ch = js(A.get(f"/api/document-chain/facture/{f25}"))
+    check("F25 the down-payment invoice's chain names its order", (ch.get("commande") or {}).get("id") == cmd, ch.get("commande"))
+
+    # F2/F6 RS proposed on a supplier invoice, base = TTC without the stamp
+    db_exec("""insert into fournisseurs (code, nom, soumis_retenue, matricule_fiscal)
+               values ('FRS-UT-RS','Acier UT',TRUE,'7654321B/A/M/000')""")
+    frs = db_one("select id from fournisseurs where code='FRS-UT-RS'")
+    db_exec("""insert into factures_achat (numero, source, fournisseur_id, fournisseur, date_facture, montant_ht, tva, montant_tva,
+                                         timbre, montant_ttc, statut)
+               values ('FA-UT-RS','BR',%s,'Acier UT',%s,1680.672,19,319.328,1,2001,'NEW')""", (frs, TODAY))
+    fa = next((x for x in (js(A.get("/api/achats/fa")) or []) if x.get("numero") == "FA-UT-RS"), {})
+    sug = fa.get("retenue_suggeree") or {}
+    check("F2 the open supplier invoice proposes its withholding, pre-ticked",
+          sug.get("coche") is True and sug.get("nature") == "ACHATS", sug)
+    check("F6 the withholding base is TTC without the stamp (2 000), 1 % = 20",
+          f3(sug.get("base")) == 2000.0 and f3(sug.get("montant")) == 20.0, sug)
+
+    # F9 the supplier's printed HT / VAT replace ours when they only differ by rounding
+    db_exec("""insert into bons_commande (numero, fournisseur_id, fournisseur, statut, montant_total)
+               values ('BC-UT-P',%s,'Acier UT','RECU',1234.57)""", (frs,))
+    bc = db_one("select id from bons_commande where numero='BC-UT-P'")
+    db_exec("""insert into bons_reception (numero, bc_id, statut, date_reception, posted_to_stock) values ('BR-UT-P',%s,'COMPLET',%s,TRUE)""", (bc, TODAY))
+    br = db_one("select id from bons_reception where numero='BR-UT-P'")
+    db_exec("""insert into br_lignes (br_id, quantite_commandee, quantite_recue, prix_unitaire) values (%s,10,10,123.457)""", (br,))
+    r = A.post("/api/achats/fa/from-brs", {"br_ids": [br], "date_facture": today, "taux_tva": 19,
+                                           "ht_papier": 1234.57, "tva_papier": 234.568, "montant_papier": 1470.138})
+    fp = js(r)
+    check("F9 the paper HT / VAT are kept (deductible VAT = the supplier's)",
+          r.status_code == 201 and f3(fp.get("montant_ht")) == 1234.57 and f3(fp.get("montant_tva")) == 234.568
+          and not fp.get("ecart_papier"), f"{r.status_code} {r.text[:200]}")
+    if fp.get("id"):
+        check("F9 the invoice lines add up to the paper HT",
+              f3(db_one("select sum(montant) from fa_lignes where fa_id=%s", (fp["id"],))) == 1234.57)
+    db_exec("update bons_reception set fa_id=NULL where id=%s", (br,))
+    db_exec("update factures_achat set statut='ANNULEE' where id=%s", (fp.get("id"),))
+    r = A.post("/api/achats/fa/from-brs", {"br_ids": [br], "date_facture": today, "taux_tva": 19, "ht_papier": 1500})
+    check("F9 a paper HT far from the reception is refused (fix the prices instead)", r.status_code == 400,
+          f"{r.status_code} {r.text[:150]}")
+
+    # F19 analytics counts a receipt priced at confirmation (no snapshot)
+    r = A.get("/api/analytics/business")
+    check("F19 the year's material purchases include the receipt priced at confirmation",
+          (_find(js(r), "depenses_ytd") or 0) >= 1234.57, f"{r.status_code} {_find(js(r), 'depenses_ytd')}")
+
+    # F20 closing: receivables as at the month end, not today's
+    prev = (TODAY.replace(day=1) - timedelta(days=1))
+    r = A.get(f"/api/cloture/{prev:%Y-%m}")
+    cr = _find(js(r), "creances_clients")
+    if cr is None:
+        cr = _find(js(r), "creances")
+    # every payment of this run is dated this month: as at last month's end, nothing was settled yet
+    due_then = db_one("""select coalesce(sum(montant_ttc),0) from factures
+                         where statut not in ('ANNULEE','BROUILLON') and date_facture <= %s""", (prev,))
+    now_all = db_one("""select coalesce(sum(montant_ttc - montant_paye),0) from factures
+                        where statut not in ('ANNULEE','BROUILLON')""")
+    check("F20 last month's closing shows receivables as at its last day, not today's",
+          r.status_code == 200 and cr is not None and abs(float(cr) - float(due_then)) < 0.001
+          and abs(float(now_all) - float(due_then)) > 0.001, f"{r.status_code} creances={cr} then={due_then} now={now_all}")
+
+    # F21 fiscal settings are validated
+    r = A.put("/api/settings/societe_mf", {"valeur": "ABC garbage"})
+    check("F21 an invalid company tax id is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.put("/api/settings/fodec_rate", {"valeur": "abc"})
+    check("F21 a non-numeric FODEC rate is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.put("/api/settings/bulk", {"settings": {"tva_rate": "190"}})
+    check("F21 a VAT rate above 100 % is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.put("/api/settings/societe_mf", {"valeur": "1234567a / a / m / 000"})
+    check("F21 a valid tax id is stored normalised",
+          r.status_code == 200 and db_one("select valeur from settings where cle='societe_mf'") == "1234567A/A/M/000",
+          f"{r.status_code} {r.text[:150]}")
+
+
+EXTRA_SECTIONS.append(finance_section)
+
+
 def main_():
     try:
         run()

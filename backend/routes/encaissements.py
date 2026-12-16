@@ -294,6 +294,8 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
     date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_paiement, "L'encaissement")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_paiement, "L'encaissement")
     # Virement/Espèces are immediate cash → counted right away. Chèque/Traite are
     # deferred instruments → pending until confirmed (Reçu/Encaissé) or rapproché.
     statut = (data.get("statut") or ("EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU")).upper()
@@ -346,6 +348,8 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
     date_paiement = data.get("date_paiement") or datetime.now().date().isoformat()
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_paiement, "Le règlement")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_paiement, "Le règlement")
     lignes = [l for l in (data.get("lignes") or []) if l]
     if not lignes:
         raise HTTPException(400, "Au moins une ligne de règlement est requise")
@@ -438,6 +442,16 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
         raise HTTPException(409, f"Passage {current} → {statut} impossible"
                                  + (" : saisissez un nouveau règlement" if current in ("REFUSE", "ANNULE") else ""))
     exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, enc_id))
+    # The cheque / traite behind this payment follows: the bank and the ledger read the
+    # instrument (Trésorerie), so "encaissé" here must be "encaissé" there too.
+    mirror = {"ENCAISSE": "ENCAISSE", "REFUSE": "REFUSE", "ANNULE": "ANNULE"}.get(statut)
+    if mirror:
+        for table in ("cheques", "lettres_change"):
+            exe(db, f"""UPDATE {table} SET statut=%s,
+                             date_encaisse=CASE WHEN %s='ENCAISSE' THEN COALESCE(date_encaisse, CURRENT_DATE)
+                                                ELSE date_encaisse END,
+                             updated_at=CURRENT_TIMESTAMP
+                          WHERE encaissement_id=%s AND statut<>%s""", (mirror, mirror, enc_id, mirror))
     # Recompute every invoice this payment touches (a REFUSE/ANNULE drops its allocations)
     for r in _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,))):
         _recompute_facture_paid(db, r["facture_id"])

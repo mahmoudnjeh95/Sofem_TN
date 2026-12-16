@@ -308,6 +308,18 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
         if f["statut"] in ("BROUILLON", "ANNULEE"):
             raise HTTPException(409, "Avoir impossible sur une facture brouillon ou annulée "
                                      "(modifiez ou supprimez le brouillon)")
+        if f.get("date_facture") and day < f["date_facture"]:
+            raise HTTPException(400, f"L'avoir ne peut pas être daté avant sa facture {f['numero']} "
+                                     f"({f['date_facture'].strftime('%d/%m/%Y')})")
+        if day > date.today():
+            raise HTTPException(400, "Un avoir ne peut pas être daté dans le futur")
+        # The AV series stays chronological: never dated before the last credit note of its year
+        cur.execute("""SELECT numero, date_avoir FROM avoirs WHERE numero ~ %s
+                       ORDER BY date_avoir DESC, id DESC LIMIT 1""", (f"^AV-{day.year}-[0-9]+$",))
+        last = cur.fetchone()
+        if last and last["date_avoir"] and day < last["date_avoir"]:
+            raise HTTPException(400, f"L'avoir {last['numero']} est daté du {last['date_avoir'].strftime('%d/%m/%Y')} : "
+                                     "un nouvel avoir ne peut pas être daté avant (numérotation chronologique)")
         cur.execute("SELECT * FROM facture_lignes WHERE facture_id=%s", (data.facture_id,))
         flines = {l["id"]: l for l in cur.fetchall()}
         lignes = []
@@ -548,7 +560,8 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    from routes.devis import _fr_date
+    now = _fr_date(a.get("date_avoir")) if a.get("date_avoir") else datetime.now().strftime("%d/%m/%Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"Avoir {a['numero']}")
     draw_header(c, W, H, colors, "AVOIR" if a["statut"] == "VALIDE" else "AVOIR (ANNULÉ)", a["numero"], now, cfg=cfg)
@@ -557,7 +570,7 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
                                  "ville": a.get("client_ville"), "matricule_fiscal": a.get("matricule_fiscal")}, co)
     y_cur = y - 8 * mm
     c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-    c.drawString(15 * mm, y_cur, f"Date: {str(a['date_avoir'])[:10]}   ·   Facture d'origine: {a['facture_numero']}")
+    c.drawString(15 * mm, y_cur, f"Date: {_fr_date(a['date_avoir'])}   ·   Facture d'origine: {a['facture_numero']}")
     y_cur -= 5 * mm
     c.drawString(15 * mm, y_cur, ("Motif: " + a["motif"])[:120])
     y_cur -= 9 * mm

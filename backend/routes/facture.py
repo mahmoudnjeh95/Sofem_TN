@@ -127,11 +127,23 @@ def draw_header(c, W, H, colors, title, numero, now, cfg=None):
         c.setFillColor(WHITE); c.setFont("Helvetica-Bold",22); c.drawCentredString(26*2.835,H-20*2.835,(b["nom"][:1] or "S").upper())
     else:
         x_txt = 15*2.835
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",20); c.drawString(x_txt,H-22*2.835,b["nom"][:28])
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    nom = b["nom"][:28]
+    # The title is right-aligned on the same line as the company name: shrink it (then the
+    # name) so a long title ("CERTIFICAT DE RETENUE") never runs over the name.
+    t_size = 26 if len(title) <= 14 else 18
+    nom_size = 20
+    def _room():
+        return (W - 15*2.835) - (x_txt + stringWidth(nom, "Helvetica-Bold", nom_size)) - 6*2.835
+    while t_size > 11 and stringWidth(title, "Helvetica-Bold", t_size) > _room():
+        t_size -= 1
+    while nom_size > 12 and stringWidth(title, "Helvetica-Bold", t_size) > _room():
+        nom_size -= 1
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",nom_size); c.drawString(x_txt,H-22*2.835,nom)
     c.setFillColor(RED); c.setFont("Helvetica",7); c.drawString(x_txt,H-27*2.835,b["tag"].upper()[:60])
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",7)
     c.drawString(x_txt,H-32*2.835,b["addr"][:80])
-    c.setFillColor(DARK); c.setFont("Helvetica-Bold",26 if len(title) <= 14 else 18); c.drawRightString(W-15*2.835,H-20*2.835,title)
+    c.setFillColor(DARK); c.setFont("Helvetica-Bold",t_size); c.drawRightString(W-15*2.835,H-20*2.835,title)
     c.setFillColor(RED); c.setFont("Helvetica-Bold",13); c.drawRightString(W-15*2.835,H-27*2.835,numero)
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica",8)
     c.drawRightString(W-15*2.835,H-33*2.835,f"Date: {now}")
@@ -301,7 +313,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
     W, H = A4
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
     fac_num = f"FAC-{of['numero'].replace('OF-','')}"
     suffix = "-INTERNE" if type == "interne" else "-CLIENT"
     c.setTitle(f"Facture {fac_num}{suffix}")

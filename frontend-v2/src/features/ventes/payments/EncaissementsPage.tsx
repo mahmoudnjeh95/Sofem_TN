@@ -213,7 +213,10 @@ function AdvancePanel({ enc, onDone }: { enc: Encaissement; onDone: () => void }
   const inv = useOpenInvoices(enc.client_id ?? null)
   const [amounts, setAmounts] = useState<Amounts>({})
   const [msg, setMsg] = useState('')
-  const invoices = inv.data?.factures ?? []
+  // An invoice already covered by a payment waiting to be cashed (cheque, traite) is not offered again
+  const invoices = (inv.data?.factures ?? [])
+    .map((f) => ({ ...f, reste: r3(Number(f.reste) - Number(f.en_attente ?? 0)) }))
+    .filter((f) => f.reste > 0.0005)
   const run = useMutation({ mutationFn: () => api(`/api/encaissements/${enc.id}/affecter`, { method: 'POST', body: { affectations: allocBody(invoices, amounts) } }) })
   async function go() {
     setMsg('')

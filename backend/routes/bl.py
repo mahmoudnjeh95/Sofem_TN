@@ -260,7 +260,7 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     LIGHT = colors.HexColor("#F9FAFB")
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
 
     # Header
     c.setFillColor(LIGHT); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)

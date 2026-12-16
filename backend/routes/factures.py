@@ -247,7 +247,7 @@ def eligible_ofs(db=Depends(get_db)):
 def get_facture(facture_id: int, db=Depends(get_db)):
     row = q(db, """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
-               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
+               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
                (f.montant_ttc - f.montant_paye) AS reste_a_payer,
                """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros,
                o.numero AS of_numero, cc.numero AS commande_numero
@@ -367,6 +367,8 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
 
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_facture, "La facture")
     numero = provisional_placeholder()
     client_id = of.get("client_id")
     client_nom = of.get("client_nom")
@@ -456,6 +458,9 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
             numero = _issue(db, facture_id, fac, data.get("date_facture"))
         exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (statut, facture_id))
+        if statut == "ANNULEE":
+            # No certificate is expected on a cancelled invoice
+            exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
         if statut == "ENVOYEE":
             # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
             from routes.tresorerie import _recompute_facture_paid
@@ -491,6 +496,8 @@ def _issue(db, facture_id, fac, new_date=None):
         d = nd
         exe(db, "UPDATE factures SET date_facture=%s, date_echeance=%s WHERE id=%s", (d, new_ech, facture_id))
     check_periode(db, d, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(d, "La facture")
     numero = fac["numero"]
     if not str(numero).startswith("FAC-"):
         numero = invoice_numero(db, d)

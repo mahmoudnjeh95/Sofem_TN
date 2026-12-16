@@ -370,7 +370,11 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
                  WHEN 'AVS' THEN (SELECT employe_id FROM avances_salaire WHERE id = m.source_id)
                  WHEN 'SAL' THEN (SELECT employe_id FROM salaires WHERE id = m.source_id)
                END AS employe_id
-        FROM mouvements_tresorerie m WHERE {_between('m.date_mvt', du, au)}""", p)
+        FROM mouvements_tresorerie m
+        JOIN comptes_tresorerie ct ON ct.id = m.compte_id
+        WHERE {_between('m.date_mvt', du, au)}
+          -- like the treasury balance: what predates the account's opening is in its opening balance
+          AND (ct.date_ouverture IS NULL OR COALESCE((SELECT o.date_mvt FROM mouvements_tresorerie o WHERE o.id = m.contrepasse_de), m.date_mvt) >= ct.date_ouverture)""", p)
     for m in mvts:
         t = tres.get(m["compte_id"])
         if not t:
