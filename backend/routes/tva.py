@@ -466,7 +466,7 @@ def export_csv(periode: str, db=Depends(get_db)):
                              headers={"Content-Disposition": f'attachment; filename="declaration-{periode}.csv"'})
 
 
-def _periode(periode: str):
+def _parse_periode(periode: str):
     try:
         year, month = (int(x) for x in periode.split("-"))
         assert 1 <= month <= 12
@@ -496,7 +496,7 @@ def tej_status(periode: str, db=Depends(get_db)):
     """Can the TEJ file of the month be built? {nb, total_rs, problemes}."""
     from efacture.tej import check
     from routes.settings import get_all_settings
-    year, month = _periode(periode)
+    year, month = _parse_periode(periode)
     rows = tej_rows(db, year, month)
     return {"nb": len(rows), "total_rs": round(sum(float(r["montant"] or 0) for r in rows), 3),
             "problemes": check(rows, get_all_settings(db))}
@@ -507,7 +507,7 @@ def tej_xml(periode: str, request: Request, user=Depends(get_current_user), db=D
     """The month's withholding certificates as the XML file imported on the TEJ platform."""
     from efacture.tej import build, check
     from routes.settings import get_all_settings
-    year, month = _periode(periode)
+    year, month = _parse_periode(periode)
     cfg = get_all_settings(db)
     rows = tej_rows(db, year, month)
     if not rows:
