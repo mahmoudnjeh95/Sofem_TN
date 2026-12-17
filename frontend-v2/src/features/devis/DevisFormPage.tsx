@@ -343,7 +343,12 @@ function SalesDocForm({ mode }: { mode: Mode }) {
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.fodec')}</dt><dd data-testid="total-fodec" className="num">{fmt(totals.fodec)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.vat')}{totals.recap.length > 1 ? ` (${totals.recap.map((g) => `${g.taux} %`).join(' · ')})` : ''}</dt><dd data-testid="total-tva" className="num">{fmt(totals.tva)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.stamp')}</dt><dd data-testid="total-timbre" className="num">{fmt(totals.timbre)}</dd></div>
-          <div className="flex gap-2 text-base font-semibold sm:text-lg"><dt className="sr-only sm:not-sr-only">{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
+          <div className="flex gap-2 text-base font-semibold sm:text-lg"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(totals.ttc)}</dd></div>
+          {/* Phones: the breakdown on one short line under the total, so the customer sees what the VAT adds. */}
+          <div data-testid="total-breakdown-mobile" className="w-full text-xs text-muted sm:hidden">
+            {[`${t('quotes.subtotal')} ${fmt(totals.ht)}`, totals.fodec ? `${t('quotes.fodec')} ${fmt(totals.fodec)}` : '',
+              `${t('quotes.vat')} ${fmt(totals.tva)}`, totals.timbre ? `${t('quotes.stamp')} ${fmt(totals.timbre)}` : ''].filter(Boolean).join(' · ')}
+          </div>
         </dl>
         <div className="flex shrink-0 gap-2 sm:gap-3">
           {/* Phones: the back link at the top already cancels; keep the bar to one row. */}
