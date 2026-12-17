@@ -36,9 +36,12 @@ def _validate_setting(db, cle: str, valeur) -> str:
     if cle == "societe_mf":
         from fiscal import clean_matricule
         return clean_matricule(v, None, what="de la société") or ""
-    row = q(db, "SELECT type, label FROM settings WHERE cle=%s", (cle,), fetch_one=True)
+    row = q(db, "SELECT type, label, description FROM settings WHERE cle=%s", (cle,), fetch_one=True)
+    if not row:
+        _seed_defaults(db)   # a known setting never saved yet: its type and label come from the defaults
+        row = q(db, "SELECT type, label, description FROM settings WHERE cle=%s", (cle,), fetch_one=True)
     numeric = (row or {}).get("type") == "number" or bool(_PCT_KEYS_RE.search(cle))
-    name = (row or {}).get("label") or cle       # the label the user sees, not the raw key
+    name = (row or {}).get("label") or (row or {}).get("description") or cle   # what the user sees, not the raw key
     if numeric and v.strip() != "":
         try:
             n = float(v.strip().replace(",", "."))

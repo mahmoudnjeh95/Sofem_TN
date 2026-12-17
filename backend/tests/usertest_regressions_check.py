@@ -380,6 +380,9 @@ def sales_section(X):
     q13, pu13 = (db_one("select quantite from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)),
                  db_one("select produit_prix_snapshot from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)))
     check("S1 12.5 ordered → 13 made, at the order's unit price", q13 == 13 and f3(pu13) == 176.463, (q13, pu13))
+    blq = db_one("select bl.quantite from bons_livraison bl join ordres_fabrication o on o.id = bl.of_id "
+                 "where o.commande_id=%s and o.produit_id=%s", (cmd, p19))
+    check("S1 its delivery note delivers the 12,5 ordered", blq is None or f3(blq) == 12.5, blq)
 
     # S9 the OF invoice is due on the customer's own term
     db_exec("update clients set delai_paiement_jours=60 where id=%s", (cl,))
@@ -853,6 +856,76 @@ def sales_finance_retest_section(X):
 
 
 EXTRA_SECTIONS.append(sales_finance_retest_section)
+
+
+def leftovers_section(X):
+    """The last leftovers of the retest: RS-only invoices, cancelled invoices, settings, RS on expenses."""
+    section("LO. Leftovers")
+    A, cl = X["A"], X["cl"]
+
+    def invoice(ttc, statut="ENVOYEE", **kw):
+        n = db_one("select count(*) from factures") + 1
+        cols = dict(numero=f"FAC-LO-{n:04d}", client_id=cl, date_facture=TODAY, montant_ht=round(ttc / 1.19, 3),
+                    taux_tva=19, montant_tva=round(ttc - ttc / 1.19, 3), montant_ttc=ttc, statut=statut, **kw)
+        db_exec(f"insert into factures ({','.join(cols)}) values ({','.join(['%s'] * len(cols))})", tuple(cols.values()))
+        return db_one("select id from factures where numero=%s", (cols["numero"],))
+
+    # an issued invoice whose only settlement is the customer's expected withholding is not "partly paid"
+    f = invoice(2380.0)
+    db_exec("""insert into retenues_clients (facture_id, client_id, taux, base, montant, statut)
+               values (%s,%s,1,2379,23.79,'ATTENDU')""", (f, cl))
+    r = A.post("/api/encaissements", {"methode": "VIREMENT", "montant": 100, "client_id": cl,
+                                      "affectations": [{"facture_id": f, "montant_affecte": 100}]})
+    st1 = db_one("select statut from factures where id=%s", (f,))
+    enc = js(r).get("id")
+    A.delete(f"/api/encaissements/{enc}", params={"reason": "Erreur de saisie"})
+    st2 = db_one("select statut from factures where id=%s", (f,))
+    check("LO1 money received → partly paid; only the expected RS left → issued, not partly paid",
+          r.status_code == 201 and st1 == "PARTIELLE" and st2 == "ENVOYEE", (r.status_code, st1, st2))
+
+    # a cancelled invoice owes nothing
+    fx = invoice(500.0, statut="ANNULEE")
+    row = next((x for x in js(A.get("/api/factures")) if x.get("id") == fx), {})
+    check("LO2 a cancelled invoice shows nothing left to pay", f3(row.get("reste_a_payer")) == 0.0, row.get("reste_a_payer"))
+
+    # settings errors name the setting, not its key; old English labels are French
+    r = A.put("/api/settings/retenue_tva_taux", {"valeur": "150"})
+    check("LO3 a settings error names the setting as the user sees it",
+          r.status_code == 400 and "retenue_tva_taux" not in r.text and "TVA" in r.text, r.text[:150])
+    check("LO3 the old English setting labels are French",
+          db_one("select label from settings where cle='date_format'") in (None, "Format de date"),
+          db_one("select label from settings where cle='date_format'"))
+
+    # RS on an expense: the supplier gets TTC − RS, certificate numbered, declared with the others
+    cat = (js(A.get("/api/charges/categories")) or [{}])[0].get("id")
+    r = A.post("/api/charges", {"categorie_id": cat, "libelle": "Honoraires avocat UT", "fournisseur_nom": "Cabinet UT",
+                                "montant_ht": 2000, "taux_tva": 19, "soumettre": True})
+    ch = js(r)
+    r = A.post(f"/api/charges/{ch.get('id')}/payer", {"mode": "VIREMENT", "retenue_nature": "HONORAIRES"})
+    p = js(r)
+    check("LO4 a paid expense withholds 10 % of fees: 238 on 2 380, 2 142 paid",
+          r.status_code == 200 and f3(p.get("retenue_montant")) == 238.0 and f3(p.get("net_a_payer")) == 2142.0,
+          f"{r.status_code} {r.text[:200]}")
+    check("LO4 its RS certificate is numbered in the RS sequence", str(p.get("retenue_certificat") or "").startswith("RS-"),
+          p.get("retenue_certificat"))
+    r = A.get(f"/api/charges/{ch.get('id')}/certificat-retenue")
+    check("LO4 the certificate prints", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
+    from routes.tva import tej_rows
+    import psycopg2.extras
+    cn = psycopg2.connect(uri, cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        rows = tej_rows(cn, TODAY.year, TODAY.month)
+    finally:
+        cn.close()
+    check("LO4 the expense's RS is in the month's TEJ withholdings",
+          any(x.get("numero_certificat") == p.get("retenue_certificat") and f3(x.get("montant")) == 238.0 for x in rows),
+          [x.get("numero_certificat") for x in rows])
+    r = A.post("/api/charges", {"categorie_id": cat, "libelle": "Petite fourniture UT", "montant_ht": 100, "taux_tva": 19})
+    r = A.post(f"/api/charges/{js(r).get('id')}/payer", {"mode": "VIREMENT", "retenue_nature": "ACHATS"})
+    check("LO4 purchases under the 1 000 TND threshold are not withheld", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+
+
+EXTRA_SECTIONS.append(leftovers_section)
 
 
 def main_():

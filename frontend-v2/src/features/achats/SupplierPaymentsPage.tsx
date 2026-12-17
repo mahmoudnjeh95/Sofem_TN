@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { isoToday } from '../../lib/dates'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtNum } from '../../lib/format'
 import { allocate } from '../creances/receivablesLogic'
 import { useCreatePaiement, useFAList, usePaiement, usePaiements, type FA, type Paiement } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
@@ -59,16 +59,21 @@ export function SupplierPaymentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [total, invoices, locked, rs])
 
-  const statusLabel = (v: string | number) => String(v)
+  const statusLabel = (v: string | number) => t(`status.pay.${v}`, { defaultValue: String(v) })
+  // "VIREMENT 1455.449 + RETENUE 14.691" → "Virement 1 455,449 + Retenue à la source 14,691" (screen and CSV)
+  const meansLabel = (m: string | null | undefined) => (m ?? '').split(' + ').filter(Boolean).map((part) => {
+    const [code, amount] = part.split(' ')
+    return `${methodLabel(code)} ${amount != null && Number.isFinite(Number(amount)) ? fmtNum(amount) : amount ?? ''}`.trim()
+  }).join(' + ')
   const columns: Col<Paiement>[] = [
     { id: 'numero', header: t('spay.number'), accessor: (p) => p.numero, cell: (p) => <span className="num font-medium">{p.numero}</span> },
     { id: 'fournisseur', header: t('spay.supplier'), accessor: (p) => p.fournisseur_nom },
     { id: 'date', header: t('spay.date'), accessor: (p) => p.date_paiement },
     { id: 'total', header: t('spay.total'), numeric: true, accessor: (p) => Number(p.montant_total), cell: (p) => fmt(p.montant_total) },
-    { id: 'moyens', header: t('spay.means'), accessor: (p) => p.moyens },
+    { id: 'moyens', header: t('spay.means'), accessor: (p) => meansLabel(p.moyens) },
     { id: 'factures', header: t('spay.invoices'), accessor: (p) => p.factures },
     { id: 'dispo', header: t('spay.available'), numeric: true, accessor: (p) => Number(p.disponible ?? 0), cell: (p) => (Number(p.disponible) > 0.001 ? fmt(p.disponible) : '—') },
-    { id: 'statut', header: t('spay.status'), accessor: (p) => p.statut },
+    { id: 'statut', header: t('spay.status'), accessor: (p) => statusLabel(p.statut) },
   ]
   const lineCols: GridCol<Line>[] = [
     { id: 'methode', header: t('spay.method'), kind: 'select', width: 'w-40', ariaLabel: t('spay.method'), options: METHODS.map((m) => ({ value: m, label: methodLabel(m) })), value: (l) => l.methode },

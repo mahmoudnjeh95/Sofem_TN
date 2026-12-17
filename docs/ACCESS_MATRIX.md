@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-514 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+515 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 514 | 249 | 265 |
-| Responsable (`MANAGER`) | 474 | 239 | 235 |
+| Administrateur (`ADMIN`) | 515 | 250 | 265 |
+| Responsable (`MANAGER`) | 475 | 240 | 235 |
 | Superviseur (`SUPERVISOR`) | 109 | 67 | 42 |
 | Chef d'atelier (`CHEF_ATELIER`) | 129 | 75 | 54 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 122 | 72 | 50 |
 | Chef qualité (`QUALITY_MANAGER`) | 60 | 49 | 11 |
-| Finance (`FINANCE`) | 298 | 188 | 110 |
+| Finance (`FINANCE`) | 299 | 189 | 110 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -30,7 +30,7 @@
 - **bc** : `GET /api/bc`
 - **bl** : `GET /api/bl`, `POST /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}`, `POST /api/bl/{bl_id}/annuler-stock`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `POST /api/bl/{bl_id}/email`, `PUT /api/bl/{bl_id}/lignes`, `POST /api/bl/{bl_id}/livrer`, `PUT /api/bl/{bl_id}/livrer`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **br** : `GET /api/br`
-- **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `POST /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `DELETE /api/charges/recurrentes/{rid}`, `PUT /api/charges/recurrentes/{rid}`, `GET /api/charges/{cid}`, `POST /api/charges/{cid}/annuler`, `POST /api/charges/{cid}/decision`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
+- **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `POST /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `DELETE /api/charges/recurrentes/{rid}`, `PUT /api/charges/recurrentes/{rid}`, `GET /api/charges/{cid}`, `POST /api/charges/{cid}/annuler`, `GET /api/charges/{cid}/certificat-retenue`, `POST /api/charges/{cid}/decision`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/choix`, `GET /api/clients/next-code`, `DELETE /api/clients/{cid}`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `DELETE /api/clients/{cid}/files/{fid}`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `POST /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
@@ -182,7 +182,7 @@
 - **bc** : `GET /api/bc`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `POST /api/bl/{bl_id}/annuler-stock`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `POST /api/bl/{bl_id}/email`, `PUT /api/bl/{bl_id}/lignes`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **br** : `GET /api/br`
-- **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
+- **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/certificat-retenue`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/choix`, `GET /api/clients/next-code`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
@@ -375,6 +375,7 @@
 | `PUT /api/charges/recurrentes/{rid}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/charges/{cid}` | ● | ● | ● | ● | ● | · | ● | · |
 | `POST /api/charges/{cid}/annuler` | ● | ● | · | · | · | · | · | · |
+| `GET /api/charges/{cid}/certificat-retenue` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/charges/{cid}/decision` | ● | ● | · | · | · | · | · | · |
 | `GET /api/charges/{cid}/justificatif` | ● | ● | ● | ● | ● | · | ● | · |
 | `POST /api/charges/{cid}/payer` | ● | ● | · | · | · | · | ● | · |

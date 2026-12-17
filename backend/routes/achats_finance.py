@@ -419,6 +419,21 @@ def retenue_fournisseur_taux(cfg, f, nature=None):
     return D(cfg.get(key, default), default) if key else Decimal(0)
 
 
+def next_rs_certificat(cur, day) -> str:
+    """RS-YYYY-NNN: one sequence for every withholding certificate SOFEM issues
+    (supplier payments and paid expenses), gap-free per year."""
+    year = day.year
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"paiement_fournisseur_lignes:RS:{year}",))
+    pat = f"^RS-{year}-[0-9]+$"
+    cur.execute("""SELECT COALESCE(MAX(n), 0) + 1 AS n FROM (
+                       SELECT CAST(SPLIT_PART(numero_certificat, '-', 3) AS INTEGER) AS n
+                       FROM paiement_fournisseur_lignes WHERE numero_certificat ~ %s
+                       UNION ALL
+                       SELECT CAST(SPLIT_PART(retenue_certificat, '-', 3) AS INTEGER)
+                       FROM charges WHERE retenue_certificat ~ %s) x""", (pat, pat))
+    return f"RS-{year}-{int(cur.fetchone()['n']):03d}"
+
+
 def retenue_seuil_applicable(cfg, nature, ttc) -> bool:
     """Purchases of goods and services are withheld only from the threshold (1 000 DT TTC);
     fees, rents and non-residents from the first dinar."""
@@ -530,8 +545,7 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
                     (numero, f["id"], day, total, data.notes, user.get("id")))
         pid = cur.fetchone()["id"]
         for rec in lignes:
-            cert = (next_numero(cur, "paiement_fournisseur_lignes", "RS", day, column="numero_certificat")
-                    if rec["methode"] == "RETENUE" else None)
+            cert = next_rs_certificat(cur, day) if rec["methode"] == "RETENUE" else None
             cur.execute("""INSERT INTO paiement_fournisseur_lignes (paiement_id, methode, montant, reference, banque,
                                date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat, compte_id, nature_retenue)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
@@ -739,8 +753,6 @@ def list_retenues_fournisseurs(year: Optional[int] = None, month: Optional[int] 
 
 @router.get("/api/achats/retenues/{lid}/certificat")
 def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db=Depends(get_db)):
-    from routes.devis import _load_cfg, _pdf_colors
-    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     r = q(db, """SELECT l.*, p.date_paiement, fa.numero AS fa_numero, fa.numero_fournisseur, fa.date_facture,
                         f.nom AS fournisseur_nom, f.matricule_fiscal, f.adresse, f.ville
                  FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
@@ -748,13 +760,23 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
                  WHERE l.id=%s AND l.methode='RETENUE'""", (lid,), fetch_one=True)
     if not r:
         raise HTTPException(404, "Retenue introuvable")
+    r = dict(r)
+    r["piece"] = f"{r.get('numero_fournisseur') or r.get('fa_numero')} du {_dmy(r.get('date_facture'))}"
+    return certificat_pdf(db, r, r["numero_certificat"] or f"RS-{lid}")
+
+
+def certificat_pdf(db, r, num):
+    """The withholding certificate given to the supplier (supplier payment or paid expense).
+    ``r``: fournisseur_nom, matricule_fiscal, adresse, ville, piece, date_paiement, base,
+    nature_retenue, taux, montant."""
+    from routes.devis import _load_cfg, _pdf_colors
+    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     cfg, s = _load_cfg(db)
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
     now = datetime.now().strftime("%d/%m/%Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    num = r["numero_certificat"] or f"RS-{lid}"
     draw_header(c, W, H, colors, "CERTIFICAT DE RETENUE", num, now, cfg=cfg)
     y = H - 70 * mm
     rows = [
@@ -763,7 +785,7 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
         ("Bénéficiaire", r["fournisseur_nom"] or "—"),
         ("Matricule fiscal du bénéficiaire", r.get("matricule_fiscal") or "—"),
         ("Adresse du bénéficiaire", ", ".join(x for x in [r.get("adresse"), r.get("ville")] if x) or "—"),
-        ("Facture", f"{r.get('numero_fournisseur') or r.get('fa_numero')} du {_dmy(r.get('date_facture'))}"),
+        ("Facture", r.get("piece") or "—"),
         ("Date du paiement", _dmy(r["date_paiement"])),
         ("Montant brut (base)", f"{float(r['base'] or 0):.3f} TND"),
         ("Nature de l'opération", __import__("fiscal").NATURES_RETENUE.get(r.get("nature_retenue") or "ACHATS", ("—",))[0]),

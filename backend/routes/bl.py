@@ -99,7 +99,8 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     if not data.of_id or data.of_id <= 0:
         raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
     
-    of = q(db, "SELECT id, numero, quantite FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
+    of = q(db, "SELECT id, numero, COALESCE(quantite_facturee, quantite) AS quantite FROM ordres_fabrication WHERE id=%s",
+           (data.of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, f"OF with ID {data.of_id} not found")
 

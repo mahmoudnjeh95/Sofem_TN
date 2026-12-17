@@ -468,9 +468,10 @@ def _derive_statuses(stored_statut, row):
         fact = "NON_FACTURE"
 
     # Payment dimension — money-based, measured against what has been invoiced
+    # (a paid down payment on an order not fully invoiced yet is a partial payment, not "Soldée")
     if invoiced_ttc <= eps:
         paie = "NON_PAYE"
-    elif paid_amount >= invoiced_ttc - eps:
+    elif paid_amount >= invoiced_ttc - eps and fact == "FACTURE":
         paie = "PAYE"
     elif paid_amount > eps:
         paie = "PARTIELLEMENT_PAYE"
@@ -1088,6 +1089,9 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         res = create_of_record(of_in, user, db, request, prix_unitaire_vente=pu)
         if abs(qte - qte_raw) > 1e-9 and isinstance(res, dict) and res.get("id"):
             exe(db, "UPDATE ordres_fabrication SET quantite_facturee=%s WHERE id=%s", (l.get("quantite"), res["id"]))
+            # its delivery note (created with the OF) delivers what was ordered
+            exe(db, "UPDATE bons_livraison SET quantite=%s WHERE of_id=%s AND quantite_livree IS NULL",
+                (l.get("quantite"), res["id"]))
         created.append(res.get("numero") if isinstance(res, dict) else None)
     if not created:
         raise HTTPException(400, "Rien à fabriquer : les lignes de cette commande sont livrées depuis le stock "

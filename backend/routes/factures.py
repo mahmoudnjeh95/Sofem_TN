@@ -158,7 +158,7 @@ def list_factures(
     """List sales invoices with optional filters. open=true → only invoices with a remaining balance."""
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
-               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                o.numero AS of_numero, cc.numero AS commande_numero,
                (SELECT string_agg(bl.numero, ', ' ORDER BY bl.id) FROM bons_livraison bl
                  WHERE bl.facture_id = f.id) AS bl_numeros
@@ -248,7 +248,7 @@ def get_facture(facture_id: int, db=Depends(get_db)):
     row = q(db, """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
-               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros,
                o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f

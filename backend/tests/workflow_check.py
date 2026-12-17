@@ -624,7 +624,8 @@ def run():
         check("E35 withholding tax 1.5 % recorded", r.status_code == 201, r.text[:200])
         ret_m = f3(db_one("select coalesce(sum(montant),0) from retenues_clients where facture_id=%s and statut<>'ANNULE'", (fg,)))
         check("E36 withholding = 1.5 % of the TTC excluding the timbre", abs(ret_m - round((Tg - 1) * 0.015, 3)) < 0.01, f"{ret_m} vs {round((Tg - 1) * 0.015, 3)}")
-        check("E37 withholding reduces what the customer owes", paye(fg) == ret_m and st(fg) == "PARTIELLE", f"{paye(fg)} {st(fg)}")
+        # the expected withholding counts as settled, but alone (no money yet) the invoice stays issued, not "partly paid"
+        check("E37 withholding reduces what the customer owes", paye(fg) == ret_m and st(fg) == "ENVOYEE", f"{paye(fg)} {st(fg)}")
         flg = db_one("select id from facture_lignes where facture_id=%s order by id limit 1", (fg,))
         s_tole = stock(m_tole)
         r = post("/api/avoirs", {"facture_id": fg, "motif": "retour client",

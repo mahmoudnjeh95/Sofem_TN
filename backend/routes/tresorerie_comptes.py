@@ -199,7 +199,8 @@ _SOURCES = {
     # General expenses paid (Charges)
     "DEP": """
         SELECT c.id AS source_id, (c.statut = 'PAYEE' OR (c.statut = 'ANNULEE' AND c.date_paiement IS NOT NULL)) AS moved,
-               c.statut = 'ANNULEE' AS cancelled, c.date_paiement AS date_mvt, 'SORTIE' AS sens, c.montant_ttc AS montant,
+               c.statut = 'ANNULEE' AS cancelled, c.date_paiement AS date_mvt, 'SORTIE' AS sens,
+               c.montant_ttc - COALESCE(c.retenue_montant, 0) AS montant,
                c.compte_id, CASE WHEN c.mode_paiement = 'ESPECES' THEN 'CAISSE' ELSE 'BANQUE' END AS kind,
                'Charge: ' || c.libelle AS libelle, c.fournisseur_nom AS tiers, c.numero AS reference, 'CHARGES' AS categorie
         FROM charges c""",

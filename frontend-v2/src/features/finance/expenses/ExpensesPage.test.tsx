@@ -140,6 +140,20 @@ test('an approved expense is paid from its drawer with mode, account and date', 
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ mode: 'ESPECES', compte_id: 2, date_paiement: isoToday() })
 })
 
+test('paying fees with a withholding sends its nature and rate', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/charges/3/payer': { ...CHARGES[2], statut: 'PAYEE' } })
+  page('FINANCE')
+  await u.click(await screen.findByText('Livraison acier'))
+  await u.click(await dlg().findByRole('button', { name: 'Payer' }))
+  await u.click(dlg().getByLabelText('Retenue à la source'))
+  await u.click(await screen.findByRole('option', { name: 'Honoraires, commissions' }))
+  await u.type(dlg().getByLabelText('Taux de retenue (%)'), '10')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer le paiement' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ mode: 'VIREMENT', date_paiement: isoToday(), retenue_nature: 'HONORAIRES', retenue_taux: 10 })
+})
+
 test('a manager refuses a pending expense only with a reason', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/charges/2/decision': { id: 2, statut: 'REJETEE' } })

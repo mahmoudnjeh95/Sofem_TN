@@ -33,7 +33,7 @@ test('lists payments with means, invoices settled and translated amounts', async
   mockApi(base)
   renderWithProviders(<SupplierPaymentsPage />)
   expect(await screen.findByText('PF-2026-001')).toBeInTheDocument()
-  expect(screen.getByText('VIREMENT 300')).toBeInTheDocument()
+  expect(screen.getByText('Virement 300')).toBeInTheDocument()
   expect(screen.getByText('FA-0052')).toBeInTheDocument()
 })
 test('only suppliers with open invoices are offered and only their open invoices are listed, oldest due first', async () => {

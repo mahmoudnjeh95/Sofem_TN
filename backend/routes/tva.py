@@ -220,7 +220,17 @@ def compute(db, year: int, month: int, credit_anterieur: Optional[float] = None)
                         FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
                         LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
                         WHERE l.methode='RETENUE' AND p.statut='VALIDE' AND p.date_paiement BETWEEN %(start)s AND %(end)s
-                        GROUP BY 1 ORDER BY 1""", p)
+                        GROUP BY 1
+                        UNION ALL
+                        SELECT c.retenue_nature, COUNT(*), COALESCE(SUM(c.retenue_base),0), COALESCE(SUM(c.retenue_montant),0)
+                        FROM charges c
+                        WHERE c.statut='PAYEE' AND c.retenue_montant > 0 AND c.date_paiement BETWEEN %(start)s AND %(end)s
+                        GROUP BY 1""", p)
+    merged = {}
+    for r in ras_f:   # supplier payments and paid expenses, one row per nature
+        m = merged.setdefault(r["nature"], {"nature": r["nature"], "nb": 0, "base": Decimal(0), "montant": Decimal(0)})
+        m["nb"] += int(r["nb"] or 0); m["base"] += D(r["base"]); m["montant"] += D(r["montant"])
+    ras_f = [merged[k] for k in sorted(merged)]
     ras_fournisseurs = [{"nature": r["nature"], "libelle": NATURES_RETENUE.get(r["nature"], (r["nature"],))[0],
                          "nb": int(r["nb"] or 0), "base": _f(r["base"]), "montant": _f(r["montant"])} for r in ras_f]
     paie = _one(db, """SELECT COUNT(*) AS nb, COALESCE(SUM(brut),0) AS brut, COALESCE(SUM(irpp),0) AS irpp,
@@ -488,7 +498,15 @@ def tej_rows(db, year: int, month: int):
         LEFT JOIN factures_achat fa ON fa.id = l.fa_id LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
         WHERE l.methode = 'RETENUE' AND p.statut = 'VALIDE'
           AND EXTRACT(YEAR FROM p.date_paiement) = %s AND EXTRACT(MONTH FROM p.date_paiement) = %s
-        ORDER BY p.date_paiement, l.id""", (year, month))) or []
+        UNION ALL
+        -- withholding made when paying an expense (fees, rents, services)
+        SELECT -c.id, c.retenue_certificat, c.retenue_montant, c.retenue_taux, c.retenue_base, c.date_paiement,
+               c.retenue_nature, c.montant_ht, c.montant_tva, c.date_charge, c.taux_tva,
+               COALESCE(f.nom, c.fournisseur_nom), f.matricule_fiscal, NULL::text, f.adresse, f.ville, f.email, f.telephone
+        FROM charges c LEFT JOIN fournisseurs f ON f.id = c.fournisseur_id
+        WHERE c.statut = 'PAYEE' AND c.retenue_montant > 0
+          AND EXTRACT(YEAR FROM c.date_paiement) = %s AND EXTRACT(MONTH FROM c.date_paiement) = %s
+        ORDER BY 6, 1""", (year, month, year, month))) or []
 
 
 @router.get("/declaration/{periode}/tej", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])

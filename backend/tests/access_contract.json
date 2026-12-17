@@ -613,6 +613,11 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/charges/{cid}/certificat-retenue": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/charges/{cid}/justificatif": [
   "ADMIN",
   "CHEF_ATELIER",

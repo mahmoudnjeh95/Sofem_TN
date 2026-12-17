@@ -73,6 +73,10 @@ def create_auto_bl(db, of_id, quantite, destinataire=None, adresse=None,
         raise ValueError(f"Invalid OF ID: {of_id}")
     if q(db, "SELECT 1 FROM bons_livraison WHERE of_id=%s LIMIT 1", (of_id,), fetch_one=True):
         return None
+    # An OF made for a decimal order quantity (13 made for 12,5 m) delivers what was ordered
+    qf = q(db, "SELECT quantite_facturee FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+    if qf and qf.get("quantite_facturee") is not None:
+        quantite = qf["quantite_facturee"]
     if not destinataire:
         cl = q(db, """SELECT c.nom, c.adresse, c.ville, cc.numero commande_numero
                       FROM ordres_fabrication o

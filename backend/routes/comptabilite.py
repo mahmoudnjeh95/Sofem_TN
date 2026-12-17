@@ -311,6 +311,15 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
         e = B.entry("RS", r["date_paiement"], r["numero"], f"Retenue à la source opérée {nom or ''}".strip(), "RETENUE_FOURNISSEUR", r["id"])
         L(e, cf, debit=r["montant"], aux=aux, tiers=nom)
         L(e, P["rs_operees"], credit=r["montant"])
+    for r in _all(db, f"""SELECT id, numero, retenue_certificat, retenue_montant, date_paiement, fournisseur_id, fournisseur_nom
+                          FROM charges WHERE statut='PAYEE' AND retenue_montant > 0
+                            AND {_between('date_paiement', du, au)}""", p):
+        cf, aux, nom = fourn(r["fournisseur_id"], r["fournisseur_nom"])
+        nom = nom or r["fournisseur_nom"]
+        e = B.entry("RS", r["date_paiement"], r["retenue_certificat"] or r["numero"],
+                    f"Retenue à la source opérée {nom or ''}".strip(), "RETENUE_CHARGE", r["id"])
+        L(e, cf, debit=r["retenue_montant"], aux=aux, tiers=nom)
+        L(e, P["rs_operees"], credit=r["retenue_montant"])
 
     # ── PA: payroll (dated the last day of the month) ───────────────
     for s in _all(db, """SELECT id, numero, employe_id, periode, brut, cnss_salarie, irpp, css, autres_retenues, avances, net_a_payer,

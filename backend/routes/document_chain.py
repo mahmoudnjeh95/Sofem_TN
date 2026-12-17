@@ -91,12 +91,19 @@ def get_document_chain(kind: str, doc_id: int, db=Depends(get_db)):
         b.pop("facture_id", None)
 
     live = [f for f in factures if f.get("statut") != "ANNULEE"]
+    paye = bool(live) and all(f.get("statut") == "PAYEE" for f in live)
+    if paye and commande:
+        # an order is settled only once it is fully invoiced (a paid down payment is not enough)
+        r = _one(db, """SELECT cc.montant_ttc,
+                               (SELECT COALESCE(SUM(montant_ttc), 0) FROM factures WHERE id = ANY(%s)) AS facture
+                        FROM commandes_client cc WHERE cc.id=%s""", ([f["id"] for f in live], commande["id"]))
+        paye = bool(r) and float(r["facture"] or 0) >= float(r["montant_ttc"] or 0) - 0.001
     return {
         "devis": devis,
         "commande": commande,
         "bls": bls,
         "factures": factures,
-        "paye": bool(live) and all(f.get("statut") == "PAYEE" for f in live),
+        "paye": paye,
     }
 
 

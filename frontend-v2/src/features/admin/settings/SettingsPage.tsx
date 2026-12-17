@@ -66,8 +66,8 @@ export function SettingsPage() {
       for (const r of list ?? []) {
         if (!r || FIELD_BY_KEY.has(r.cle) || HIDDEN_KEYS.includes(r.cle)) continue
         const kind = serverKind(r.type)
-        const sec = extra.get(group) ?? { id: `x:${group}`, title: group, items: [] }
-        sec.items.push({ cle: r.cle, kind, label: r.label || r.cle, description: r.description || undefined, step: 'any', base: baseValue(kind, r) })
+        const sec = extra.get(group) ?? { id: `x:${group}`, title: t(`set.group.${group}`, { defaultValue: group.charAt(0).toUpperCase() + group.slice(1) }), items: [] }
+        sec.items.push({ cle: r.cle, kind, label: r.label || r.description || r.cle.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), description: (r.label && r.description) || undefined, step: 'any', base: baseValue(kind, r) })
         extra.set(group, sec)
       }
     }
