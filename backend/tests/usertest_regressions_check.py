@@ -990,6 +990,49 @@ def services_section(X):
 EXTRA_SECTIONS.append(services_section)
 
 
+def maintenance_templates_section(X):
+    """Maintenance technician = an operator; ready-made invoice templates."""
+    section("MT. Maintenance technician and invoice templates")
+    A, mach = X["A"], X["mach"]
+    # an operator whose id no user has (the case that failed on the old users FK)
+    tech = None
+    for i in range(30):
+        o = js(A.post("/api/operateurs", {"nom": f"Mallek{i}", "prenom": "Mohamed", "specialite": "Mécanicien",
+                                          "taux_horaire": 8, "type_taux": "HORAIRE"})).get("id")
+        if o and not db_one("select count(*) from users where id=%s", (o,)):
+            tech = o
+            break
+    r = A.post("/api/maintenance", {"machine_id": mach, "titre": "Fuite vérin UT", "type_maintenance": "CORRECTIVE",
+                                    "priorite": "URGENT", "technicien_id": tech,
+                                    "date_planifiee": (TODAY + timedelta(days=5)).isoformat(),
+                                    "duree_estimee": 60, "cout_estime": 1000})
+    om = js(r).get("id")
+    check("MT1 a maintenance order is assigned to an operator as technician", tech and r.status_code == 201,
+          f"{tech} {r.status_code} {r.text[:200]}")
+    row = next((x for x in js(A.get("/api/maintenance")) if x.get("id") == om), {})
+    check("MT1 the list shows the technician's name", str(row.get("technicien_nom") or "").startswith("Mallek"), row)
+    r = A.post("/api/maintenance", {"machine_id": mach, "titre": "Test UT", "technicien_id": 999999})
+    check("MT2 an unknown technician gets a plain message, not a database error",
+          r.status_code == 400 and "constraint" not in r.text and "Technicien" in r.text, f"{r.status_code} {r.text[:150]}")
+    r = A.put(f"/api/maintenance/{om}", {"technicien_id": 999999})
+    check("MT2 ... also when editing", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+
+    names = {m.get("nom") for m in js(A.get("/api/modeles-document"))}
+    want = {"Classique bleu", "Sobre noir et blanc", "Détaillé (HT et TTC par ligne)", "Bilingue français / arabe",
+            "Export (sans TVA)", "Prestations de service"}
+    check("MT3 six ready-made invoice templates are offered", want <= names, names)
+    defaults = [m for m in js(A.get("/api/modeles-document")) if m.get("par_defaut")]
+    check("MT3 none of them replaces the company's look by default", not defaults, defaults)
+    for m in js(A.get("/api/modeles-document")):
+        if m.get("nom") in want:
+            r = A.post("/api/modeles-document/apercu", {"parametres": m.get("parametres"), "nb_lignes": 3})
+            check(f"MT3 the template « {m['nom']} » prints", r.status_code == 200 and r.content[:4] == b"%PDF",
+                  f"{r.status_code} {r.text[:150]}")
+
+
+EXTRA_SECTIONS.append(maintenance_templates_section)
+
+
 def main_():
     try:
         run()

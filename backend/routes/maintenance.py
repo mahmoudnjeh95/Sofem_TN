@@ -154,10 +154,22 @@ def _next_om_numero(conn) -> str:
     return f"OM-{year}-{_next_in_series(cur, 'OM', year, floor):04d}"
 
 
+def _check_technicien(conn, technicien_id):
+    """The technician is an active operator (Production › Opérateurs)."""
+    if technicien_id is None:
+        return
+    row = q(conn, "SELECT actif FROM operateurs WHERE id=%s", (technicien_id,), fetch_one=True)
+    if not row:
+        raise HTTPException(400, "Technicien introuvable : choisissez un opérateur de la liste")
+    if row.get("actif") is False:
+        raise HTTPException(400, "Ce technicien est désactivé : choisissez un opérateur actif")
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_maintenance_write)])
 @log_database_operation(action="CREATE", entity_type="MAINTENANCE")
 @atomic
 def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
+    _check_technicien(conn, data.technicien_id)
     try:
         om_num = _next_om_numero(conn)
         oid = exe_id(conn, """
@@ -224,6 +236,8 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
             result["warning"] = f"⚠ {len(of_conflicts)} OF actif(s) sur cette machine à cette date"
             result["of_conflicts"] = of_conflicts
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         logger.warning(f"❌ Create maintenance error: {e}")
         import traceback
@@ -239,7 +253,9 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
     old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
     if not old_om:
         raise HTTPException(404, "OM non trouvée")
-    
+    if data.technicien_id is not None:
+        _check_technicien(conn, data.technicien_id)
+
     fields, vals = [], []
     for f, v in data.dict(exclude_none=True).items():
         fields.append(f"{f}=%s")
