@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -11,7 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
-import { ApiError, api, openDocument } from '../../lib/api'
+import { ApiError, api, getSession, openDocument } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
@@ -33,7 +33,7 @@ function Elapsed({ start, label }: { start: string; label: string }) {
   return <span role="timer" aria-label={label} className="font-mono font-semibold text-accent">{hms(elapsedSecs(start, now))}</span>
 }
 type BomLine = { id?: number; materiau_id: number; materiau_nom?: string; unite?: string; stock_actuel?: number; quantite_requise: number }
-type OF = { id: number; numero: string; produit_id: number; produit_nom: string; produit_code?: string; quantite: number; priorite?: string; statut: string; client_nom?: string | null; commande_numero?: string | null; date_echeance?: string | null; atelier?: string | null; chef_projet_nom?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_cout?: number; produit_prix_snapshot?: number; cout_matieres?: number; cout_main_oeuvre?: number; cout_sous_traitance?: number; cout_revient?: number; operations: Op[]; bom: BomLine[] }
+type OF = { id: number; numero: string; produit_id: number; produit_nom: string; produit_code?: string; quantite: number; priorite?: string; statut: string; client_nom?: string | null; commande_numero?: string | null; bl_id?: number | null; bl_numero?: string | null; date_echeance?: string | null; atelier?: string | null; chef_projet_nom?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_cout?: number; produit_prix_snapshot?: number; cout_matieres?: number; cout_main_oeuvre?: number; cout_sous_traitance?: number; cout_revient?: number; operations: Op[]; bom: BomLine[] }
 type Doc = { id: number; filename: string; content_type: string; file_size: number; uploaded_by?: string | null; uploaded_at?: string }
 type Short = { materiau: string; unite?: string; stock: number; requis: number; manque: number }
 const card = 'rounded-xl border border-line bg-surface p-5'
@@ -55,6 +55,8 @@ export function OFDetailPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const { data: of, isLoading, error, refetch } = useQuery({ queryKey: ['of', id], queryFn: () => api<OF>(`/api/of/${id}`) })
+  // Same writers as the server (routes/of/access.py OF_WRITE_ROLES): others only read the OF
+  const canWrite = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'].includes((getSession()?.role ?? '').toUpperCase())
   const refresh = () => { qc.invalidateQueries({ queryKey: ['of'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }) }  // stock column follows OF stock moves
   const [err, setErr] = useState('')
   const [short, setShort] = useState<{ items: Short[]; das: number } | null>(null)
@@ -84,7 +86,7 @@ export function OFDetailPage() {
   if (isLoading || !of) return <p className="text-muted">{t('common.loading')}</p>
 
   const open = of.statut === 'DRAFT' || of.statut === 'APPROVED' || of.statut === 'IN_PROGRESS'
-  const editable = of.statut === 'DRAFT' || of.statut === 'APPROVED'
+  const editable = canWrite && (of.statut === 'DRAFT' || of.statut === 'APPROVED')
   const fmt = (v: number | null | undefined) => money(Number(v ?? 0), 'TND', i18n.language)
   const next: { to: string; label: string } | null = of.statut === 'DRAFT' ? { to: 'APPROVED', label: t('wo.act.approve') } : of.statut === 'APPROVED' ? { to: 'IN_PROGRESS', label: t('wo.act.start') } : of.statut === 'IN_PROGRESS' ? { to: 'COMPLETED', label: t('wo.act.complete') } : null
   const row = (k: string, v: React.ReactNode) => <div><dt className="text-sm text-muted">{k}</dt><dd className="font-medium">{v || '—'}</dd></div>
@@ -93,11 +95,11 @@ export function OFDetailPage() {
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
         actions={<div className="flex flex-wrap items-center gap-3">
           <StatusBadge kind="of" value={of.statut} />
-          {next && <button type="button" onClick={() => move(next.to)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
+          {next && canWrite && <button type="button" onClick={() => move(next.to)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
-          <button type="button" onClick={() => setDup(true)} className={btn}>{t('wo.act.duplicate')}</button>
-          <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>
-          {open && <button type="button" onClick={() => { setCancelling(true); setErr('') }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('wo.act.cancel')}</button>}
+          {canWrite && <button type="button" onClick={() => setDup(true)} className={btn}>{t('wo.act.duplicate')}</button>}
+          {of.statut === 'COMPLETED' && <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>}
+          {open && canWrite && <button type="button" onClick={() => { setCancelling(true); setErr('') }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('wo.act.cancel')}</button>}
         </div>} />
       {short && (
         <div role="alert" className="rounded-xl border border-warning bg-warning-bg p-4 text-warning">
@@ -116,7 +118,7 @@ export function OFDetailPage() {
       )}
       <section className={card}>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {row(t('wo.product'), of.produit_nom)}{row(t('wo.qty'), of.quantite)}{row(t('wo.client'), of.client_nom)}{row(t('wo.order'), of.commande_numero)}
+          {row(t('wo.product'), of.produit_nom)}{row(t('wo.qty'), of.quantite)}{row(t('wo.client'), of.client_nom)}{row(t('wo.order'), of.commande_numero)}{row(t('wo.bl'), of.bl_id ? <Link to={`/sales/delivery/${of.bl_id}`} className="text-accent hover:underline">{of.bl_numero}</Link> : null)}
           {row(t('wo.priority'), <StatusBadge kind="priorite" value={of.priorite} />)}
           {row(t('wo.due'), <span className={isLate(of) ? 'text-danger' : ''}>{fmtDate(of.date_echeance)}{isLate(of) ? ` — ${t('wo.late')}` : ''}</span>)}
           {row(t('wo.workshop'), of.atelier)}{row(t('wo.manager'), of.chef_projet_nom)}
@@ -124,8 +126,8 @@ export function OFDetailPage() {
         </dl>
         {of.notes && <p className="mt-4 text-muted">{of.notes}</p>}
       </section>
-      <Operations of={of} editable={open} onChanged={refresh} />
-      <Materials of={of} editable={editable || of.statut === 'IN_PROGRESS'} onChanged={refresh} />
+      <Operations of={of} editable={open && canWrite} onChanged={refresh} />
+      <Materials of={of} editable={editable || (canWrite && of.statut === 'IN_PROGRESS')} onChanged={refresh} />
       <section aria-label={t('wo.costs')} className={card}>
         <h2 className="mb-3 text-base font-semibold">{t('wo.costs')}</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -210,7 +212,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
     try { await add.mutateAsync(); setNf({ name: '', machine: null, ids: [] }) } catch (x) { setNfErr((x as Error).message) }
   }
   // Operations are started from here once the OF is approved: the first one puts the OF in production
-  const canRun = of.statut === 'APPROVED' || of.statut === 'IN_PROGRESS'
+  const canRun = editable && (of.statut === 'APPROVED' || of.statut === 'IN_PROGRESS')
   // The actual time of an operation stays correctable in every status (costs follow)
   const [time, setTime] = useState<{ id: number; val: string } | null>(null)
   // Finishing: the measured minutes are proposed and can be corrected before confirming
@@ -250,7 +252,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
                 {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
                 {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
-                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => run(() => del.mutateAsync(o.id))} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
+                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => { if (window.confirm(t('wo.op.deleteConfirm', { nom: o.operation_nom }))) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
               </td>
             </tr>
             {(finish?.id === o.id || time?.id === o.id) && (
@@ -312,6 +314,8 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const options = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
+  // Once production has started the materials are already out of stock: no shortage to flag
+  const started = of.statut === 'IN_PROGRESS' || of.statut === 'COMPLETED' || of.statut === 'CANCELLED'
   const stockOf = (id: number | null) => Number(mats.find((m) => m.id === id)?.stock_actuel ?? of.bom.find((b) => b.materiau_id === id)?.stock_actuel ?? 0)
   const save = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${of.id}/bom`, { method: 'PUT', body }), onSuccess: onChanged })
   // "Create «…»" opens the article popup; the row gets the article once it is created
@@ -337,7 +341,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
         columns={[
           { id: 'materiau_id', header: t('wo.bom.material'), kind: editable ? 'select' : 'readonly', options, loading: isLoading, ariaLabel: t('wo.bom.material'), onCreate: editable ? createArticle : undefined, value: (r) => r.materiau_id, render: (r) => mats.find((m) => m.id === r.materiau_id)?.nom ?? of.bom.find((b) => b.materiau_id === r.materiau_id)?.materiau_nom ?? '' },
           { id: 'qty', header: t('wo.bom.qty'), kind: editable ? 'number' : 'readonly', width: 'w-36', align: 'right', ariaLabel: t('wo.bom.qty'), value: (r) => r.qty },
-          { id: 'stock', header: t('wo.bom.stock'), kind: 'readonly', width: 'w-48', align: 'right', value: (r) => stockOf(r.materiau_id), render: (r) => { const need = parseNumber(r.qty) ?? 0; const st = stockOf(r.materiau_id); return <span className={st < need ? 'font-semibold text-danger' : 'text-muted'}>{st}{st < need ? ` · ${t('wo.bom.short')}` : ''}</span> } },
+          { id: 'stock', header: t('wo.bom.stock'), kind: 'readonly', width: 'w-48', align: 'right', value: (r) => stockOf(r.materiau_id), render: (r) => { const need = parseNumber(r.qty) ?? 0; const st = stockOf(r.materiau_id); const short = !started && st < need; return <span className={short ? 'font-semibold text-danger' : 'text-muted'}>{st}{short ? ` · ${t('wo.bom.short')}` : ''}</span> } },
         ]}
         onAdd={() => setRows((s) => [...s, { materiau_id: null, qty: '' }])} onRemove={(i) => setRows((s) => s.filter((_, j) => j !== i))}
         onCell={(i, c, v) => setRows((s) => s.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v) } : { ...r, qty: String(v ?? '') })))} />
@@ -357,6 +361,8 @@ function Documents({ id }: { id: number }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['of', id, 'docs'] })
   const upload = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${id}/documents`, { method: 'POST', body }), onSuccess: refresh })
   const del = useMutation({ mutationFn: (d: number) => api(`/api/of/${id}/documents/${d}`, { method: 'DELETE' }), onSuccess: refresh })
+  // the server lets only an administrator or a manager delete a document
+  const canDelete = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     setErr('')
     const file = e.target.files?.[0]; e.target.value = ''
@@ -375,7 +381,7 @@ function Documents({ id }: { id: number }) {
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
             <span className="whitespace-nowrap">
               <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
-              <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => del.mutate(d.id, { onError: (x) => setErr((x as Error).message) })} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>
+              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
             </span>
           </li>))}
         </ul>

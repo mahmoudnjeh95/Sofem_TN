@@ -25,6 +25,36 @@ _MAX_VALUE_LEN = 5000
 _SECRET_RE = re.compile(r"pass|secret|token|key|pwd", re.I)
 
 
+_PCT_KEYS_RE = re.compile(r"(^taux_|_taux$|_rate$|_pourcentage$|_pct$)")
+
+
+def _validate_setting(db, cle: str, valeur) -> str:
+    """Normalise and check one value before it is stored: the company tax id must have the
+    official shape (it is printed on every document and sent in TEIF), and numeric settings
+    must be numbers (a rate is between 0 and 100). Raises 400 with a readable message."""
+    v = str(valeur).lower() if isinstance(valeur, bool) else str(valeur if valeur is not None else "")
+    if cle == "societe_mf":
+        from fiscal import clean_matricule
+        return clean_matricule(v, None, what="de la société") or ""
+    row = q(db, "SELECT type, label, description FROM settings WHERE cle=%s", (cle,), fetch_one=True)
+    if not row:
+        _seed_defaults(db)   # a known setting never saved yet: its type and label come from the defaults
+        row = q(db, "SELECT type, label, description FROM settings WHERE cle=%s", (cle,), fetch_one=True)
+    numeric = (row or {}).get("type") == "number" or bool(_PCT_KEYS_RE.search(cle))
+    name = (row or {}).get("label") or (row or {}).get("description") or cle   # what the user sees, not the raw key
+    if numeric and v.strip() != "":
+        try:
+            n = float(v.strip().replace(",", "."))
+        except ValueError:
+            raise HTTPException(400, f"« {name} » : un nombre est attendu (reçu « {v[:30]} »)")
+        if n != n or n in (float("inf"), float("-inf")) or n < 0:
+            raise HTTPException(400, f"« {name} » : un nombre positif est attendu")
+        if re.search(r"(^taux_|_taux$|_rate$|_pourcentage$)", cle) and n > 100:
+            raise HTTPException(400, f"« {name} » : un pourcentage entre 0 et 100 est attendu")
+        return v.strip().replace(",", ".")
+    return v
+
+
 def _mask(key, value):
     """Never write secrets (SMTP password, API keys...) into the audit trail."""
     return "***" if value not in (None, "") and _SECRET_RE.search(key) else value
@@ -192,7 +222,7 @@ def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db), user=Depe
                                                (list(data.settings.keys()),)) or [])}
     new = {}
     for cle, valeur in data.settings.items():
-        str_val = str(valeur).lower() if isinstance(valeur, bool) else str(valeur)
+        str_val = _validate_setting(db, cle, valeur)
         new[cle] = str_val
         exe(db, """
             INSERT INTO settings (cle, valeur)
@@ -316,9 +346,12 @@ def apercu_facture(data: ApercuFacture, db=Depends(get_db)):
 
 @router.put("/{cle}", dependencies=[Depends(require_admin)])
 def update_setting(cle: str, data: SettingUpdate, db=Depends(get_db)):
+    if not _KEY_RE.match(cle):
+        raise HTTPException(400, "Clé de paramètre invalide")
+    valeur = _validate_setting(db, cle, data.valeur)
     exe(db, """
         INSERT INTO settings (cle, valeur)
         VALUES (%s, %s)
         ON CONFLICT (cle) DO UPDATE SET valeur = %s, updated_at = CURRENT_TIMESTAMP
-    """, (cle, data.valeur, data.valeur))
+    """, (cle, valeur, valeur))
     return {"message": "Paramètre mis à jour"}

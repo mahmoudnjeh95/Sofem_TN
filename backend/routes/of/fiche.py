@@ -15,6 +15,38 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_fiche_data_from_snapshot
+from reportlab.pdfbase.pdfmetrics import stringWidth
+
+
+def _fit_draw(c, x, y, text, width, font="Helvetica", size=8, min_size=5.5):
+    """Draw text inside `width` points: shrink the font first, cut with "…" only as a last
+    resort (names were cut at a fixed number of characters, e.g. "Armoire électrique 800x600 R")."""
+    text = str(text if text not in (None, "") else "—")
+    while size > min_size and stringWidth(text, font, size) > width:
+        size -= 0.5
+    if stringWidth(text, font, size) > width:
+        while text and stringWidth(text + "…", font, size) > width:
+            text = text[:-1]
+        text += "…"
+    c.setFont(font, size)
+    c.drawString(x, y, text)
+
+
+def _fr_date(v):
+    if not v:
+        return "—"
+    s = str(v)[:10]
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").strftime("%d/%m/%Y")
+    except ValueError:
+        return s
+
+
+def _qty(v):
+    try:
+        return f"{float(v):g}".replace(".", ",")
+    except (TypeError, ValueError):
+        return "—"
 
 logger = logging.getLogger("sofem-fiche")
 router = APIRouter(prefix="/api/of", tags=["fiche"])
@@ -163,7 +195,7 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(DARK); c.setFont("Helvetica-Bold", 18)
     c.drawString(36*mm, H-20*mm, S_NOM)
     c.setFillColor(RED); c.setFont("Helvetica", 7)
-    c.drawString(36*mm, H-25*mm, S_TAG.upper()[:55])
+    _fit_draw(c, 36*mm, H-25*mm, S_TAG.upper(), 95*mm, "Helvetica", 7)
     c.setFillColor(colors.HexColor("#6B7280")); c.setFont("Helvetica", 6.5)
     c.drawString(36*mm, H-29*mm, f"{S_ADDR} · {S_VILLE} · {S_TEL}")
     # Title right
@@ -196,8 +228,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         y_val = y - row * ROW_H - 10*mm
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 6)
         c.drawString(x, y_lbl, label.upper())
-        c.setFillColor(DARK); c.setFont("Helvetica-Bold", 9)
-        c.drawString(x, y_val, str(value or "—")[:28])
+        c.setFillColor(DARK)
+        nxt = [cx for cx in col_x if cx > x]
+        width = (nxt[0] if nxt else BX + BW) - x - 2*mm
+        _fit_draw(c, x, y_val, value or "—", width, "Helvetica-Bold", 9)
 
     # Row 0 — top
     info_cell("OF N°",       of["numero"],                         col_x[0], 0)
@@ -205,10 +239,10 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     info_cell("Client",      of.get("client_nom") or "—",         col_x[2], 0)
     info_cell("Plan N°",     of.get("plan_numero") or "—",        col_x[3], 0)
     # Row 1 — bottom
-    info_cell("Quantité",    str(float(of.get("quantite") or 0)),                  col_x[0], 1)
+    info_cell("Quantité",    _qty(of.get("quantite")),                             col_x[0], 1)
     info_cell("Chef Atelier",of.get("chef_projet_nom") or "—",    col_x[1], 1)
     info_cell("MF Client",   of.get("client_mf") or "—",          col_x[2], 1)
-    info_cell("Date Éch.",   str(of.get("date_echeance") or now)[:10], col_x[3], 1)
+    info_cell("Date Éch.",   _fr_date(of.get("date_echeance")) if of.get("date_echeance") else now, col_x[3], 1)
 
     # Vertical dividers
     c.setLineWidth(0.3)
@@ -272,15 +306,16 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         vals = [
-            str(op.get("operation_nom", "—"))[:24],
-            (op.get("operateurs_noms") or "—")[:26],
-            (op.get("machine_nom") or "—")[:18],
+            op.get("operation_nom") or "—",
+            op.get("operateurs_noms") or "—",
+            op.get("machine_nom") or "—",
             _ST_FR.get(op.get("statut"), op.get("statut") or "—"),
-            base_str[:24],
+            base_str,
             f"{cost:.2f}"
         ]
+        edges = cols_x[1:] + [(W / mm) - 12]
         for i, v in enumerate(vals):
-            c.drawString(cols_x[i]*mm+1*mm, y_cur-1*mm, str(v))
+            _fit_draw(c, cols_x[i]*mm+1*mm, y_cur-1*mm, v, (edges[i] - cols_x[i] - 2)*mm, "Helvetica", 8)
         y_cur -= 7*mm
 
         if y_cur < 60*mm:
@@ -314,10 +349,11 @@ def generate_fiche(of_id: int, user=Depends(get_pdf_user), db=Depends(get_db)):
         c.setStrokeColor(BORDER); c.rect(12*mm, y_cur-4*mm, W-24*mm, 6*mm, fill=0, stroke=1)
         c.setFillColor(DARK); c.setFont("Helvetica", 8)
         vals = [b.get("materiau_nom", "—"), b.get("materiau_code", "—"),
-                str(qr), b.get("unite", "pcs"),
+                _qty(qr), b.get("unite", "pcs"),
                 f"{pu:.3f}", f"{mat_cost:.3f}"]
+        m_edges = mat_x[1:] + [(W / mm) - 12]
         for i, v in enumerate(vals):
-            c.drawString(mat_x[i]*mm+1*mm, y_cur-1*mm, str(v))
+            _fit_draw(c, mat_x[i]*mm+1*mm, y_cur-1*mm, v, (m_edges[i] - mat_x[i] - 2)*mm, "Helvetica", 8)
         y_cur -= 7*mm
 
     # ── SOUS-TRAITANCE ───────────────────────────────────

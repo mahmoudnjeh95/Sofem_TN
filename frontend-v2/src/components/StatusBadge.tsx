@@ -11,7 +11,7 @@ const TONES: Record<Tone, string> = {
 
 const MAP: Record<string, Record<string, Tone>> = {
   devis: { BROUILLON: 'neutral', ENVOYE: 'info', ACCEPTE: 'success', REFUSE: 'danger', EXPIRE: 'warning', CONVERTI: 'success' },
-  commande: { CONFIRMEE: 'info', EN_PRODUCTION: 'warning', LIVREE: 'success', FACTUREE: 'success', PAYEE: 'success', ANNULEE: 'danger' },
+  commande: { CONFIRMEE: 'info', EN_PRODUCTION: 'warning', PARTIELLEMENT_LIVREE: 'info', LIVREE: 'success', FACTUREE: 'success', PAYEE: 'success', ANNULEE: 'danger' },
   production: { NON_PRODUIT: 'neutral', EN_PRODUCTION: 'warning', PARTIELLEMENT_LIVRE: 'info', LIVRE: 'success', ANNULEE: 'danger' },
   facturation: { NON_FACTURE: 'neutral', PARTIELLEMENT_FACTURE: 'info', FACTURE: 'success' },
   paiement: { NON_PAYE: 'neutral', PARTIELLEMENT_PAYE: 'warning', PAYE: 'success', ANNULEE: 'danger' },
@@ -26,7 +26,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   nc: { OUVERTE: 'danger', EN_COURS: 'warning', CLOTUREE: 'success' },
   gravite: { MINEURE: 'info', MAJEURE: 'warning', CRITIQUE: 'danger' },
   of: { DRAFT: 'neutral', APPROVED: 'info', IN_PROGRESS: 'warning', COMPLETED: 'success', CANCELLED: 'danger' },
-  ofop: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success' },
+  ofop: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success', CANCELLED: 'danger' },
   rfq: { OUVERTE: 'info', COMMANDEE: 'success', ANNULEE: 'danger' },
   da: { DRAFT: 'neutral', REJECTED: 'danger', PENDING: 'warning', APPROVED: 'info', ORDERED: 'info', RECEIVED: 'success', ANNULE: 'danger', CANCELLED: 'danger' },
   fa: { NEW: 'info', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },

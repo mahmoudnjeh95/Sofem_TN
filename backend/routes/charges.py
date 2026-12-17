@@ -4,6 +4,8 @@ SOFEM — Charges (general expenses of the workshop)
     saisie (BROUILLON) ──soumettre──► APPROUVEE (≤ seuil, or entered by a manager)
                                   └─► A_APPROUVER ──manager──► APPROUVEE | REJETEE
     APPROUVEE ──payer (espèces / virement / chèque, compte)──► PAYEE  → treasury movement
+              (with a withholding on fees, rents, services: the supplier gets TTC − RS,
+               an RS certificate is numbered and the RS is declared with the others)
     any state ──annuler (managers, motif)──► ANNULEE  (a paid one is reversed in the treasury)
 
 An expense can be charged to a production order (OF: sub-contracting, transport of
@@ -97,6 +99,8 @@ class ChargeIn(BaseModel):
     payer_mode: Optional[str] = None
     compte_id: Optional[int] = None
     reference_paiement: Optional[str] = None
+    retenue_nature: Optional[str] = None   # ACHATS / HONORAIRES / LOYERS / NON_RESIDENT (None = no RS)
+    retenue_taux: Optional[float] = None   # default: the supplier's rate, else the nature's rate
     justificatif_base64: Optional[str] = None
     justificatif_nom: Optional[str] = None
     justificatif_type: Optional[str] = None
@@ -112,10 +116,40 @@ def _amounts(ht, taux, timbre):
     return ht, tva, r3(D(timbre)), ht + tva + r3(D(timbre))
 
 
-def _pay(cur, ch, mode, compte_id, d, ref):
+def _retenue(cur, ch, nature, taux, d):
+    """The withholding SOFEM makes when paying this expense: (nature, rate, base, amount, certificate)."""
+    nature = (nature or "").upper() or None
+    if not nature or nature == "AUCUNE":
+        return None
+    from fiscal import NATURES_RETENUE
+    from routes.achats_finance import next_rs_certificat, retenue_fournisseur_taux, retenue_seuil_applicable
+    if nature not in NATURES_RETENUE:
+        raise HTTPException(400, "Nature de retenue invalide : " + ", ".join(k for k in NATURES_RETENUE if k != "AUCUNE"))
+    cfg = get_all_settings(cur.connection)
+    ttc = D(ch["montant_ttc"])
+    if not retenue_seuil_applicable(cfg, nature, ttc):
+        raise HTTPException(400, f"{ch['numero']} ({r3(ttc)} TND TTC) est sous le seuil de "
+                                 f"{D(cfg.get('retenue_fournisseur_seuil', 1000), '1000')} TND : pas de retenue à la source")
+    f = {}
+    if ch.get("fournisseur_id"):
+        cur.execute("SELECT taux_retenue, nature_retenue FROM fournisseurs WHERE id=%s", (ch["fournisseur_id"],))
+        f = cur.fetchone() or {}
+    rate = D(taux) if taux is not None else retenue_fournisseur_taux(cfg, {"taux_retenue": f.get("taux_retenue")}, nature)
+    if rate <= 0 or rate >= 100:
+        raise HTTPException(400, "Taux de retenue invalide")
+    base = ttc - D(ch.get("timbre") or 0)       # TTC without the stamp, as on supplier payments
+    montant = r3(base * rate / 100)
+    return nature, rate, base, montant, next_rs_certificat(cur, d)
+
+
+def _pay(cur, ch, mode, compte_id, d, ref, ret_nature=None, ret_taux=None):
     mode = (mode or "").upper()
     if mode not in MODES:
         raise HTTPException(400, f"Mode de paiement: {', '.join(sorted(MODES))}")
+    rs = _retenue(cur, ch, ret_nature, ret_taux, d)
+    if rs:
+        cur.execute("""UPDATE charges SET retenue_nature=%s, retenue_taux=%s, retenue_base=%s, retenue_montant=%s,
+                              retenue_certificat=%s WHERE id=%s""", (*rs, ch["id"]))
     if compte_id:
         cur.execute("SELECT type FROM comptes_tresorerie WHERE id=%s AND actif", (compte_id,))
         c = cur.fetchone()
@@ -180,7 +214,8 @@ def create_charge(data: ChargeIn, request: Request, user=Depends(get_current_use
             if statut != "APPROUVEE":
                 raise HTTPException(409, f"Charge de {ttc} TND au-dessus du seuil d'approbation ({_seuil(db)}) : "
                                          "elle sera payée après approbation")
-            _pay(cur, ch, data.payer_mode, data.compte_id, d, data.reference_paiement)
+            _pay(cur, ch, data.payer_mode, data.compte_id, d, data.reference_paiement,
+                 data.retenue_nature, data.retenue_taux)
     _audit(db, user, request, "CHARGE_CREATE", ch["id"], numero, f"{numero} {data.libelle} — {ttc} TTC — {statut}"
            + (" — payée" if data.payer_mode else ""))
     return get_charge(ch["id"], db)
@@ -192,7 +227,8 @@ def _list_sql():
                      c.timbre, c.montant_ttc, c.of_id, o.numero AS of_numero, c.machine_id, m.nom AS machine_nom, c.statut,
                      c.date_echeance, c.mode_paiement, c.compte_id, t.nom AS compte_nom, c.date_paiement, c.reference_paiement,
                      c.motif_rejet, c.periode, c.recurrente_id, c.justificatif_nom, (c.justificatif IS NOT NULL) AS a_justificatif,
-                     c.created_by, c.created_at
+                     c.created_by, c.created_at, c.retenue_nature, c.retenue_taux, c.retenue_montant, c.retenue_certificat,
+                     c.montant_ttc - COALESCE(c.retenue_montant, 0) AS net_a_payer
               FROM charges c JOIN categories_charges k ON k.id = c.categorie_id
               LEFT JOIN ordres_fabrication o ON o.id = c.of_id LEFT JOIN machines m ON m.id = c.machine_id
               LEFT JOIN comptes_tresorerie t ON t.id = c.compte_id"""
@@ -234,6 +270,21 @@ def get_charge(cid: int, db=Depends(get_db)):
     if not r:
         raise HTTPException(404, "Charge introuvable")
     return serialize(r)
+
+
+@router.get("/{cid}/certificat-retenue")
+def certificat_retenue_charge(cid: int, user=Depends(require_pdf_roles(PAY_ROLES)), db=Depends(get_db)):
+    """The withholding certificate of a paid expense, for the supplier."""
+    from routes.achats_finance import certificat_pdf, _dmy
+    r = q(db, """SELECT c.*, COALESCE(f.nom, c.fournisseur_nom) AS fournisseur_nom, f.matricule_fiscal, f.adresse, f.ville
+                 FROM charges c LEFT JOIN fournisseurs f ON f.id = c.fournisseur_id
+                 WHERE c.id=%s AND c.statut='PAYEE' AND c.retenue_montant > 0""", (cid,), fetch_one=True)
+    if not r:
+        raise HTTPException(404, "Aucune retenue sur cette charge")
+    r = dict(r)
+    r.update(piece=f"{r.get('numero_piece') or r['numero']} du {_dmy(r.get('date_charge'))}", base=r["retenue_base"],
+             nature_retenue=r["retenue_nature"], taux=r["retenue_taux"], montant=r["retenue_montant"])
+    return certificat_pdf(db, r, r["retenue_certificat"] or f"RS-DEP-{cid}")
 
 
 @router.get("/{cid}/justificatif")
@@ -289,6 +340,8 @@ class Paiement(BaseModel):
     compte_id: Optional[int] = None
     date_paiement: Optional[date] = None
     reference: Optional[str] = None
+    retenue_nature: Optional[str] = None
+    retenue_taux: Optional[float] = None
 
 
 @router.post("/{cid}/payer", dependencies=[Depends(require_roles_decorator(PAY_ROLES))])
@@ -299,8 +352,9 @@ def payer(cid: int, data: Paiement, request: Request, user=Depends(get_current_u
         ch = _get_for_update(cur, cid)
         if ch["statut"] != "APPROUVEE":
             raise HTTPException(409, f"Charge {ch['statut'].lower()} : seule une charge approuvée se paie")
-        _pay(cur, ch, data.mode, data.compte_id, d, data.reference)
-    _audit(db, user, request, "CHARGE_PAYEE", cid, ch["numero"], f"Payée {data.mode} {ch['montant_ttc']}")
+        _pay(cur, ch, data.mode, data.compte_id, d, data.reference, data.retenue_nature, data.retenue_taux)
+    _audit(db, user, request, "CHARGE_PAYEE", cid, ch["numero"], f"Payée {data.mode} {ch['montant_ttc']}"
+           + (f" — retenue {data.retenue_nature}" if data.retenue_nature else ""))
     return get_charge(cid, db)
 
 

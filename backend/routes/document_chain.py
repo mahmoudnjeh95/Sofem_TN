@@ -53,10 +53,12 @@ def get_document_chain(kind: str, doc_id: int, db=Depends(get_db)):
         if not commande_id:
             bls = _rows(db, "SELECT id, numero, statut, facture_id FROM bons_livraison WHERE id=%s", (doc_id,))
     else:
-        fac = _one(db, "SELECT id, of_id FROM factures WHERE id=%s", (doc_id,))
+        fac = _one(db, "SELECT id, of_id, commande_id FROM factures WHERE id=%s", (doc_id,))
         if not fac:
             raise HTTPException(404, "Facture introuvable")
-        r = _one(db, "SELECT commande_id FROM bons_livraison WHERE facture_id=%s AND commande_id IS NOT NULL LIMIT 1", (doc_id,))
+        # A down-payment invoice carries its order directly.
+        r = {"commande_id": fac["commande_id"]} if fac.get("commande_id") else None
+        r = r or _one(db, "SELECT commande_id FROM bons_livraison WHERE facture_id=%s AND commande_id IS NOT NULL LIMIT 1", (doc_id,))
         if not r and fac.get("of_id"):
             r = _one(db, "SELECT commande_id FROM ordres_fabrication WHERE id=%s", (fac["of_id"],))
         commande_id = r.get("commande_id") if r else None
@@ -78,7 +80,8 @@ def get_document_chain(kind: str, doc_id: int, db=Depends(get_db)):
             SELECT DISTINCT f.id, f.numero, f.statut FROM factures f
             WHERE f.id IN (SELECT facture_id FROM bons_livraison WHERE commande_id=%s AND facture_id IS NOT NULL)
                OR f.of_id IN (SELECT id FROM ordres_fabrication WHERE commande_id=%s)
-            ORDER BY f.id""", (commande["id"], commande["id"]))
+               OR f.commande_id = %s
+            ORDER BY f.id""", (commande["id"], commande["id"], commande["id"]))
         commande.pop("devis_id", None)
     elif not factures and bls:
         ids = sorted({b["facture_id"] for b in bls if b.get("facture_id")})
@@ -88,12 +91,19 @@ def get_document_chain(kind: str, doc_id: int, db=Depends(get_db)):
         b.pop("facture_id", None)
 
     live = [f for f in factures if f.get("statut") != "ANNULEE"]
+    paye = bool(live) and all(f.get("statut") == "PAYEE" for f in live)
+    if paye and commande:
+        # an order is settled only once it is fully invoiced (a paid down payment is not enough)
+        r = _one(db, """SELECT cc.montant_ttc,
+                               (SELECT COALESCE(SUM(montant_ttc), 0) FROM factures WHERE id = ANY(%s)) AS facture
+                        FROM commandes_client cc WHERE cc.id=%s""", ([f["id"] for f in live], commande["id"]))
+        paye = bool(r) and float(r["facture"] or 0) >= float(r["montant_ttc"] or 0) - 0.001
     return {
         "devis": devis,
         "commande": commande,
         "bls": bls,
         "factures": factures,
-        "paye": bool(live) and all(f.get("statut") == "PAYEE" for f in live),
+        "paye": paye,
     }
 
 

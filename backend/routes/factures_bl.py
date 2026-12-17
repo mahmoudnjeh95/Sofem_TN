@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import exe, get_db, invoice_numero, log_activity, preview_rollback, q, serialize, temp_numero
 from routes.settings import get_all_settings
-from routes.ventes_stock import D, company_rates, line_amounts, tx, _rows, _user_nom
+from routes.ventes_stock import D, company_rates, line_amounts, r3, tx, _rows, _user_nom
 
 logger = logging.getLogger("sofem-factures-bl")
 router = APIRouter(prefix="/api/factures", tags=["factures-bl"])
@@ -165,9 +165,30 @@ def _build_lines(cur, bls, cfg, regime=None, acomptes=None):
         r["montant_tva"] += a["montant_tva"]
     if acomptes and tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] <= 0:
         raise HTTPException(400, "Les acomptes déduits dépassent le montant des BL")
+    _balance_vat(lignes, tot, recap)
     tot["timbre"] = timbre
     tot["montant_ttc"] = tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] + timbre
     return lignes, tot, sorted(recap.values(), key=lambda r: r["taux_tva"])
+
+
+def _balance_vat(lignes, tot, recap):
+    """The VAT of a rate is base x rate rounded once (what the summary, the TEIF and TTN's
+    check use), not the sum of VAT rounded line by line, which can drift by a millime or two.
+    The difference is carried by the line with the largest VAT of that rate, so the lines
+    still add up to the summary."""
+    for key, r in recap.items():
+        target = r3(r["base"] * r["taux_tva"] / 100)
+        diff = target - r["montant_tva"]
+        if not diff:
+            continue
+        same = [l for l in lignes if D(l["taux_tva"]).normalize() == key]
+        if not same:
+            continue
+        big = max(same, key=lambda l: abs(l["montant_tva"]))
+        big["montant_tva"] += diff
+        big["montant_ttc"] += diff
+        r["montant_tva"] = target
+        tot["montant_tva"] += diff
 
 
 def _dmy(v) -> str:
@@ -245,9 +266,17 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
         raise HTTPException(400, "L'échéance est avant la date de facture")
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_facture, "La facture")
     from fiscal import client_regime
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids, lock=True)
+        last = max((b.get("date_livraison") for b in bls if b.get("date_livraison")), default=None)
+        if hasattr(last, "date"):
+            last = last.date()
+        if last and date_facture < last:
+            raise HTTPException(400, f"La facture ne peut pas être datée avant la livraison qu'elle facture "
+                                     f"({last.strftime('%d/%m/%Y')})")
         client_id = bls[0]["client_id"]
         regime = client_regime(cur, client_id, date_facture)
         chosen, _libres = _pick_acomptes(cur, bls, data.acompte_ids)
@@ -332,7 +361,7 @@ def facture_lignes_and_recap(db, facture_id: int):
 def facture_detail(db, facture_id: int):
     f = q(db, """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
-               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
+               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
                c.telephone AS client_tel, (f.montant_ttc - f.montant_paye) AS reste_a_payer,
                cc.numero AS commande_numero
         FROM factures f LEFT JOIN clients c ON c.id = f.client_id
@@ -441,6 +470,8 @@ def create_acompte(data: AcompteCreate, request: Request, user=Depends(get_curre
         raise HTTPException(400, "L'échéance est avant la date de facture")
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_facture, "La facture")
     from fiscal import client_regime
     from routes.factures import provisional_placeholder, draft_numero
     with tx(db) as cur:

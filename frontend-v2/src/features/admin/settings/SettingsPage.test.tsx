@@ -159,7 +159,7 @@ test('a stored key outside the known list is shown under its own group', async (
     'GET /api/settings': { ...GROUPED, general: [{ id: 9, cle: 'app_name', valeur: 'SOFEM MES', valeur_parsed: 'SOFEM MES', type: 'string', groupe: 'general', label: 'Application Name' }] },
   })
   renderPage()
-  expect(await screen.findByRole('heading', { name: 'general' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Général' })).toBeInTheDocument()
   expect(screen.getByLabelText('Application Name')).toHaveValue('SOFEM MES')
 })
 

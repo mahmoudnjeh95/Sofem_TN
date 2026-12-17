@@ -81,7 +81,16 @@ export function ExpenseDetail({ charge: c, canEnter, canPay, canChief }: Props) 
         <div className="flex justify-between py-0.5"><span>{t('exp.detail.vat', { rate: c.taux_tva })}</span><span className="num">{money(c.montant_tva)}</span></div>
         {c.timbre > 0 && <div className="flex justify-between py-0.5"><span>{t('exp.detail.stamp')}</span><span className="num">{money(c.timbre)}</span></div>}
         <div className="flex justify-between border-t border-line pt-2 text-base font-semibold"><span>{t('exp.detail.ttc')}</span><span className="num">{money(c.montant_ttc)}</span></div>
+        {Number(c.retenue_montant) > 0 && (<>
+          <div className="flex justify-between py-0.5 text-muted"><span>{t('exp.detail.withholding', { rate: c.retenue_taux, nature: t(`exp.ret.${c.retenue_nature}`) })}</span><span className="num">− {money(Number(c.retenue_montant))}</span></div>
+          <div className="flex justify-between py-0.5 font-medium"><span>{t('exp.detail.netPaid')}</span><span className="num">{money(Number(c.net_a_payer))}</span></div>
+        </>)}
       </div>
+      {c.statut === 'PAYEE' && Number(c.retenue_montant) > 0 && (
+        <div>
+          <button type="button" className={btn} onClick={() => openDocument(`/api/charges/${c.id}/certificat-retenue`).catch((x: Error) => setDocErr(x.message))}>{t('exp.act.certificate', { numero: c.retenue_certificat ?? '' })}</button>
+        </div>
+      )}
       {(c.statut === 'REJETEE' || c.statut === 'ANNULEE') && c.motif_rejet && (
         <p className="rounded-md bg-surface-2 px-3 py-2 text-sm"><span className="font-medium">{t('exp.detail.reason')} :</span> {c.motif_rejet}</p>
       )}
@@ -130,6 +139,8 @@ export function ExpenseDetail({ charge: c, canEnter, canPay, canChief }: Props) 
   )
 }
 
+const RS_NATURES = ['HONORAIRES', 'LOYERS', 'ACHATS', 'NON_RESIDENT'] as const
+
 /** Payment form: mode, account (CAISSE for cash, BANQUE otherwise), date and reference, as POST /payer expects. */
 function PayForm({ onSubmit, disabled }: { disabled: boolean; onSubmit: (body: Record<string, unknown>) => void }) {
   const { t } = useT()
@@ -138,6 +149,8 @@ function PayForm({ onSubmit, disabled }: { disabled: boolean; onSubmit: (body: R
   const [compte, setCompte] = useState<number | null>(null)
   const [date, setDate] = useState(isoToday())
   const [ref, setRef] = useState('')
+  const [rsNature, setRsNature] = useState<string | null>(null)
+  const [rsRate, setRsRate] = useState('')
   const opts = (comptes.data ?? []).filter((x) => x.actif && (x.type === 'CAISSE') === (mode === 'ESPECES')).map((x) => ({ value: x.id, label: x.nom }))
   return (
     <div className="space-y-3">
@@ -154,12 +167,25 @@ function PayForm({ onSubmit, disabled }: { disabled: boolean; onSubmit: (body: R
         <Field label={t('exp.pay.reference')} htmlFor="exp-pay-ref">
           <input id="exp-pay-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={inputCls} />
         </Field>
+        <Field label={t('exp.pay.withholding')} htmlFor="exp-pay-rs">
+          <SmartSelect id="exp-pay-rs" options={RS_NATURES.map((n) => ({ value: n, label: t(`exp.ret.${n}`) }))} value={rsNature} clearable placeholder={t('exp.pay.withholdingNone')} onChange={(v) => setRsNature(v === null ? null : String(v))} />
+        </Field>
+        {rsNature && (
+          <Field label={t('exp.pay.withholdingRate')} htmlFor="exp-pay-rs-rate">
+            <input id="exp-pay-rs-rate" inputMode="decimal" value={rsRate} onChange={(e) => setRsRate(e.target.value)} placeholder={t('exp.pay.withholdingRateHint')} className={`${inputCls} num`} />
+          </Field>
+        )}
       </div>
       <button type="button" disabled={disabled} className={primary} onClick={() => {
         const body: Record<string, unknown> = { mode }
         if (compte !== null) body.compte_id = compte
         if (date) body.date_paiement = date
         if (ref.trim()) body.reference = ref.trim()
+        if (rsNature) {
+          body.retenue_nature = rsNature
+          const r = Number(rsRate.replace(',', '.'))
+          if (rsRate.trim() && Number.isFinite(r)) body.retenue_taux = r
+        }
         onSubmit(body)
       }}>{t('exp.pay.submit')}</button>
     </div>

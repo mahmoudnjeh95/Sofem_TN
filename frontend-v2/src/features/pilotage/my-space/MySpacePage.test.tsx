@@ -34,7 +34,15 @@ test('shows the profile without any secret', async () => {
   renderWithProviders(<MySpacePage />)
   expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
   expect(screen.getAllByText('Superviseur').length).toBeGreaterThan(0)
-  expect(screen.queryByText(/mot de passe/i)).toBeNull()
+  // the sign-in method is named, never a secret value
+  expect(screen.getByText('Mot de passe', { selector: 'dd' })).toBeInTheDocument()
+  expect(document.body.textContent).not.toMatch(/pin_hash|password_hash|\$2[aby]\$/)
+})
+test('a PIN sign-in says PIN, and roles use the Users page names', async () => {
+  mockApi({ ...base, 'GET /api/auth/me': { ...(base['GET /api/auth/me'] as object), auth_method: 'pin', role: 'WAREHOUSE_MANAGER' } })
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByText('Code PIN', { selector: 'dd' })).toBeInTheDocument()
+  expect(screen.getAllByText('Chef magasin').length).toBeGreaterThan(0)
 })
 test('lists my tasks with links to the work order and the operator KPIs', async () => {
   mockApi(base)

@@ -55,6 +55,14 @@ def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """))
 
 
+@router.get("/choix", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "SUPERVISOR", "CHEF_ATELIER"]))])
+def list_client_choices(db=Depends(get_db)):
+    """Active customers for a picker (work order form): id, code, name and the payment alert
+    the form shows; no balances or contact details."""
+    return serialize(q(db, """SELECT id, code, nom, alerte_paiement, alerte_paiement_motif
+                              FROM clients WHERE COALESCE(actif, TRUE) ORDER BY nom"""))
+
+
 @router.get("/next-code", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
 def get_next_code(db=Depends(get_db)):
     _migrate(db)
@@ -100,6 +108,30 @@ def _check_fiscal(d: dict, old: dict = None):
         raise HTTPException(400, "Un client non assujetti n'effectue pas de retenue à la source")
 
 
+def _norm_name(v) -> str:
+    """'Société  Méditerranéenne, SMC' -> 'societe mediterraneenne smc' (duplicate check)."""
+    import re
+    import unicodedata
+    # drop accents and Arabic diacritics (combining marks), keep every letter: Arabic names stay distinct
+    t = "".join(ch for ch in unicodedata.normalize("NFKD", str(v or "")) if not unicodedata.combining(ch))
+    t = t.replace("\u0640", "").casefold()    # tatweel is only a stretch of the letter
+    return " ".join(re.sub(r"[\W_]+", " ", t).split())
+
+
+def _check_duplicate(db, nom, mf, exclude_id=None):
+    """One customer per tax id and per name: refuse a second record (409) naming the first."""
+    if mf:
+        same = q(db, "SELECT code, nom FROM clients WHERE UPPER(matricule_fiscal)=UPPER(%s) AND id<>%s LIMIT 1",
+                 (mf, exclude_id or 0), fetch_one=True)
+        if same:
+            raise HTTPException(409, f"Client existant {same['code']} — {same['nom']} avec le matricule fiscal {mf}")
+    key = _norm_name(nom)
+    if key:
+        for c in q(db, "SELECT id, code, nom FROM clients WHERE id<>%s", (exclude_id or 0,)) or []:
+            if _norm_name(c["nom"]) == key:
+                raise HTTPException(409, f"Client existant {c['code']} — {c['nom']} (même nom)")
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(CLIENT_WRITE_ROLES))])
 def create_client(data: ClientCreate, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
@@ -107,6 +139,7 @@ def create_client(data: ClientCreate, request: Request,
     code = next_code(db)
     params_json = json.dumps(data.parametres_custom or {})
     data.matricule_fiscal = clean_matricule(data.matricule_fiscal, data.pays)
+    _check_duplicate(db, data.nom, data.matricule_fiscal)
     if data.plafond_credit is not None and data.plafond_credit < 0:
         raise HTTPException(400, "Plafond de crédit invalide")
     fisc = {k: getattr(data, k) for k in ("regime_tva", "attestation_numero", "soumis_retenue", "retenue_tva")}
@@ -158,6 +191,9 @@ def update_client(cid: int, data: ClientUpdate, request: Request,
         if k in data.__fields_set__:
             update_dict[k] = getattr(data, k)
     _check_fiscal(update_dict, old)
+    if "nom" in update_dict or "matricule_fiscal" in update_dict:
+        _check_duplicate(db, update_dict.get("nom", old.get("nom")),
+                         update_dict.get("matricule_fiscal", old.get("matricule_fiscal")), cid)
     if (update_dict.get("plafond_credit") or 0) < 0:
         raise HTTPException(400, "Plafond de crédit invalide")
     if not update_dict: raise HTTPException(400, "Aucune donnée")

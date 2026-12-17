@@ -286,7 +286,7 @@ def _build_bc_pdf(bc: dict, cfg: dict) -> bytes:
     S_TEL   = cfg.get("societe_telephone", "+216 74 469 181")
     S_WEB   = cfg.get("societe_website",   "sofem-tn.com")
     S_MF    = company_ids(cfg)
-    PDF_PIED = cfg.get("pdf_pied_custom",  "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom",  "")
 
 
 
@@ -299,7 +299,7 @@ def _build_bc_pdf(bc: dict, cfg: dict) -> bytes:
     LIGHT = colors.HexColor("#F9FAFB")
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
 
     # Header
     c.setFillColor(LIGHT); c.rect(0, H-50*2.835, W, 50*2.835, fill=1, stroke=0)

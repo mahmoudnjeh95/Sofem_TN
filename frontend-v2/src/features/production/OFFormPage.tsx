@@ -12,7 +12,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { optionsFrom } from '../../lib/options'
-import { useClients, useMateriaux } from '../../lib/queries'
+import { useClientChoices, useMateriaux } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
 import { NewProductDialog } from '../../components/NewProductDialog'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
@@ -25,7 +25,6 @@ type BomRow = { materiau_id: number | null; qty: string; per: number | null; man
 type Initial = { produit: number | null; qty: string; prio: string; client: number | null; chef: number | null; plan: string; atelier: string; due: string; notes: string; subName: string; subOp: string; subCost: string; ops: OpRow[]; bom: BomRow[] }
 type OFFull = { id: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
 const PRIORITIES = ['BASSE', 'NORMAL', 'HAUTE', 'URGENT']
-const WORKSHOPS = ['Atelier A', 'Atelier B', 'Atelier C']
 const card = 'rounded-xl border border-line bg-surface p-5'
 const round = (n: number) => String(Math.round(n * 1e6) / 1e6)
 
@@ -35,7 +34,7 @@ export function OFFormPage() {
   const nav = useNavigate()
   const edit = !!id
   const of = useQuery({ queryKey: ['of', id], queryFn: () => api<OFFull>(`/api/of/${id}`), enabled: edit })
-  const ops = useQuery({ queryKey: ['of', id, 'operations'], queryFn: () => api<{ operation_nom: string; machine_id?: number | null; ordre?: number; operateurs?: { id: number }[] }[]>(`/api/of/${id}/operations`), enabled: edit, retry: false })
+  const ops = useQuery({ queryKey: ['of', id, 'operations'], queryFn: () => api<{ operation_nom?: string; nom?: string; machine_id?: number | null; ordre?: number; operateurs?: { id: number }[] }[]>(`/api/of/${id}/operations`), enabled: edit, retry: false })
   const prods = useQuery({ queryKey: ['produits', 'full'], queryFn: () => api<Prod[]>('/api/produits') })
   if (prods.error) return <QueryError error={prods.error} onRetry={() => prods.refetch()} />
   if (of.error) return <QueryError error={of.error} onRetry={() => of.refetch()} />
@@ -43,11 +42,11 @@ export function OFFormPage() {
   if (edit && of.data && (of.data.statut === 'COMPLETED' || of.data.statut === 'CANCELLED')) return <p role="alert" className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.locked')}</p>
   const o = of.data
   const initial: Initial = o ? {
-    produit: o.produit_id, qty: String(o.quantite), prio: o.priorite ?? 'NORMAL', client: o.client_id ?? null, chef: o.chef_projet_id ?? null, plan: o.plan_numero ?? '', atelier: o.atelier ?? 'Atelier A', due: (o.date_echeance ?? '').slice(0, 10), notes: o.notes ?? '',
+    produit: o.produit_id, qty: String(o.quantite), prio: o.priorite ?? 'NORMAL', client: o.client_id ?? null, chef: o.chef_projet_id ?? null, plan: o.plan_numero ?? '', atelier: o.atelier ?? '', due: (o.date_echeance ?? '').slice(0, 10), notes: o.notes ?? '',
     subName: o.sous_traitant ?? '', subOp: o.sous_traitant_op ?? '', subCost: o.sous_traitant_cout ? String(o.sous_traitant_cout) : '',
-    ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom, machine: x.machine_id ?? null, op: x.operateurs?.[0]?.id ?? null, ordre: x.ordre })),
+    ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, op: x.operateurs?.[0]?.id ?? null, ordre: x.ordre })),
     bom: o.bom.map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_requise), per: o.quantite > 0 ? Number(b.quantite_requise) / o.quantite : null, manual: false })),
-  } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: 'Atelier A', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, op: null }], bom: [] }
+  } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: '', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, op: null }], bom: [] }
   return <Form key={id ?? 'new'} id={id ? Number(id) : null} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} onBack={() => nav(id ? `/production/work-orders/${id}` : '/production/work-orders')} />
 }
 
@@ -73,42 +72,45 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
     else setMatMsg(da?.numero ? t('mat.createdWithDa', { nom, numero: da.numero }) : t('mat.createdInline', { nom }))
   }
   const set = <K extends keyof Initial>(k: K, v: Initial[K]) => setF((s) => ({ ...s, [k]: v }))
-  const { data: clients = [], isLoading: clientsLoading } = useClients()
+  const { data: clients = [], isLoading: clientsLoading } = useClientChoices()
   const { data: mats = [], isLoading: matsLoading } = useMateriaux()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string; atelier?: string | null }[]>('/api/machines') })
   const { data: operators = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string }[]>('/api/operateurs') })
   const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types') })
-  const users = useQuery({ queryKey: ['auth-users'], queryFn: () => api<{ id: number; nom: string; prenom: string; role: string; actif?: boolean }[]>('/api/auth/users'), retry: false })
+  const users = useQuery({ queryKey: ['of-chefs'], queryFn: () => api<{ id: number; nom: string; prenom: string }[]>('/api/of/chefs'), retry: false })
   const prod = prods.find((p) => p.id === f.produit)
   const config = useQuery({ queryKey: ['variants', 'config', f.produit], queryFn: () => api<{ characteristics: Char[] }>(`/api/variants/product/${f.produit}/config`), enabled: !edit && !!prod?.is_configurable, retry: false })
   const chars = !edit && prod?.is_configurable ? (config.data?.characteristics ?? []) : []
 
   const prodOptions = useMemo(() => prods.map((p) => ({ value: p.id, label: p.nom, hint: p.code, group: p.famille ?? undefined, keywords: [p.code ?? ''] })), [prods])
   const clientOptions = useMemo(() => clients.map((c) => ({ value: c.id, label: c.nom, hint: c.code, keywords: [c.code ?? ''] })), [clients])
-  const chefOptions = useMemo(() => (users.data ?? []).filter((u) => u.role === 'CHEF_ATELIER' && u.actif !== false).map((u) => ({ value: u.id, label: `${u.prenom} ${u.nom}` })), [users.data])
+  const chefOptions = useMemo(() => (users.data ?? []).map((u) => ({ value: u.id, label: `${u.prenom} ${u.nom}` })), [users.data])
   const matOptions = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const machineOptions = useMemo(() => machines.map((m) => ({ value: m.id, label: m.nom, hint: m.code, keywords: [m.code] })), [machines])
   const opOptions = useMemo(() => operators.map((o) => ({ value: o.id, label: `${o.prenom} ${o.nom}` })), [operators])
   const typeOptions = useMemo(() => optionsFrom([...types.map((x) => x.nom), ...f.ops.map((o) => o.name)], []), [types, f.ops])
-  const workshopOptions = useMemo(() => optionsFrom([...WORKSHOPS, ...machines.map((m) => m.atelier)], f.atelier ? [f.atelier] : []), [machines, f.atelier])
+  const workshopOptions = useMemo(() => optionsFrom([...machines.map((m) => m.atelier)], f.atelier ? [f.atelier] : []), [machines, f.atelier])
   const prioOptions = PRIORITIES.map((v) => ({ value: v, label: t(`status.priorite.${v}`) }))
   const client = clients.find((c) => c.id === f.client)
 
-  const qtyN = () => Math.max(0, Math.round(parseNumber(f.qty) ?? 0))
+  // Whole pieces only: 2,5 or 1e3 are refused with a message, never rounded in silence
+  const qtyN = () => { const n = parseNumber(f.qty); return n !== undefined && Number.isInteger(n) && /^\s*\d+\s*$/.test(f.qty) ? n : NaN }
+  const pastDue = !!f.due && f.due < isoToday()
   function pickProduct(pid: number | null) {
     const p = prods.find((x) => x.id === pid)
     setSel({})
-    setF((s) => ({ ...s, produit: pid, bom: (p?.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, per: Number(b.quantite_par_unite), qty: round(Number(b.quantite_par_unite) * (Math.round(parseNumber(s.qty) ?? 0) || 0)), manual: false })) }))
+    setF((s) => ({ ...s, produit: pid, bom: (p?.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, per: Number(b.quantite_par_unite), qty: round(Number(b.quantite_par_unite) * Math.max(0, parseNumber(s.qty) ?? 0)), manual: false })) }))
   }
   function setQty(v: string) {
-    const n = Math.round(parseNumber(v) ?? 0)
+    const n = Math.max(0, parseNumber(v) ?? 0)
     setF((s) => ({ ...s, qty: v, bom: s.bom.map((b) => (b.manual || b.per === null ? b : { ...b, qty: round(b.per * n) })) }))
   }
 
   const save = useMutation({
     mutationFn: () => {
       const q = qtyN()
-      const body: Record<string, unknown> = { produit_id: f.produit, quantite: q, priorite: f.prio, atelier: f.atelier || 'Atelier A', date_echeance: f.due }
+      const body: Record<string, unknown> = { produit_id: f.produit, quantite: q, priorite: f.prio, date_echeance: f.due }
+      if (f.atelier.trim()) body.atelier = f.atelier.trim()
       if (f.client !== null) body.client_id = f.client
       if (f.chef !== null) body.chef_projet_id = f.chef
       if (f.plan.trim()) body.plan_numero = f.plan.trim()
@@ -128,6 +130,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
     setErr('')
     const e: Record<string, string> = {}
     if (f.produit === null) e.produit = t('wf.needProduct')
+    else if (Number.isNaN(qtyN())) e.qty = t('wf.qtyInteger')
     else if (qtyN() < 1) e.qty = t('wf.needQty')
     else if (!f.due) e.due = t('wf.needDate')
     else {
@@ -152,7 +155,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
         <Field label={t('wo.priority')} htmlFor="of-prio"><SmartSelect id="of-prio" options={prioOptions} value={f.prio} onChange={(v) => set('prio', v === null ? 'NORMAL' : String(v))} /></Field>
         <Field label={t('wo.manager')} htmlFor="of-chef"><SmartSelect id="of-chef" options={chefOptions} value={f.chef} clearable loading={users.isLoading} onChange={(v) => set('chef', v === null ? null : Number(v))} />{users.isError && <p className="mt-1 text-sm text-muted">{t('wf.noChef')}</p>}</Field>
         <Field label={t('wo.workshop')} htmlFor="of-atelier"><SmartSelect id="of-atelier" options={workshopOptions} value={f.atelier || null} onChange={(v) => set('atelier', v === null ? '' : String(v))} onCreate={(x) => set('atelier', x)} /></Field>
-        <Field label={t('wo.due')} htmlFor="of-due"><DateInput id="of-due" value={f.due} onChange={(e) => set('due', e.target.value)} className={inputCls} />{err1('due')}</Field>
+        <Field label={t('wo.due')} htmlFor="of-due"><DateInput id="of-due" value={f.due} onChange={(e) => set('due', e.target.value)} className={inputCls} />{err1('due')}{pastDue && !errs.due && <p role="alert" className="mt-1 text-sm text-warning">{t('wf.pastDue')}</p>}</Field>
         <Field label={t('wf.plan')} htmlFor="of-plan"><input id="of-plan" value={f.plan} onChange={(e) => set('plan', e.target.value)} className={inputCls} /></Field>
         {client?.alerte_paiement && <p role="alert" className="rounded-md bg-warning-bg px-3 py-2 text-warning sm:col-span-2 lg:col-span-3">{t('wf.clientAlert', { motif: client.alerte_paiement_motif ?? '' })}</p>}
         <Field label={t('wo.notes')} htmlFor="of-notes" className="sm:col-span-2 lg:col-span-3"><textarea id="of-notes" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} className={inputCls} /></Field>

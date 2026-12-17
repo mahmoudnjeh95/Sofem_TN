@@ -88,6 +88,7 @@
  ],
  "DELETE /api/of/{of_id}/bom/{mat_id}": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -97,6 +98,7 @@
  ],
  "DELETE /api/of/{of_id}/operations/{op_id}": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -611,6 +613,11 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/charges/{cid}/certificat-retenue": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/charges/{cid}/justificatif": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -623,6 +630,13 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "GET /api/clients/choix": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
  ],
  "GET /api/clients/next-code": [
   "ADMIN",
@@ -1157,6 +1171,13 @@
   "QUALITY_MANAGER",
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/of/chefs": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
  ],
  "GET /api/of/late-count": [
   "ADMIN",
@@ -2124,11 +2145,13 @@
  ],
  "POST /api/of": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
  "POST /api/of/{of_id}/bom": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -2140,11 +2163,13 @@
  ],
  "POST /api/of/{of_id}/duplicate": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
  "POST /api/of/{of_id}/operations": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -2598,6 +2623,7 @@
  ],
  "PUT /api/of/{of_id}/bom": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -2609,6 +2635,7 @@
  ],
  "PUT /api/of/{of_id}/full": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],
@@ -2621,6 +2648,7 @@
  ],
  "PUT /api/of/{of_id}/operations/{op_id}/operateurs": [
   "ADMIN",
+  "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
  ],

@@ -16,7 +16,7 @@ export type ClientCreances = {
   retenues?: Retenue[]
 }
 export type PaymentBody = {
-  methode: string; montant: number; devise: string; client_id: number; date_paiement: string; banque: string | null; reference: string | null; notes: string | null
+  methode: string; montant: number; devise: string; client_id: number; date_paiement: string; banque: string | null; reference: string | null; notes: string | null; confirmer_doublon?: boolean
   affectations: { facture_id: number; montant_affecte: number }[]
 }
 export type ReminderBody = { client_id: number; niveau: number; canal: string; montant_du: number; notes: string | null }

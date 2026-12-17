@@ -105,10 +105,11 @@ export function PricingPage() {
         {simErr && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{simErr}</p>}
         {simResult && (
           <div className="mt-4">
+            {simResult.warning && <p role="status" className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{simResult.warning}</p>}
             <p className="flex gap-6"><span><span className="text-muted">{t('pricing.unitPrice')} </span><strong data-testid="sim-unit" className="num">{fmt(simResult.unit_price)}</strong></span><span><span className="text-muted">{t('pricing.total')} </span><strong data-testid="sim-total" className="num">{fmt(simResult.total)}</strong></span></p>
             <h3 className="mt-3 text-sm font-medium text-muted">{t('pricing.steps')}</h3>
             <ul className="mt-1 divide-y divide-line text-sm">
-              {simResult.steps.map((s, i) => (<li key={i} className="flex justify-between py-1.5"><span>{typeLabel(s.type)}{s.value != null && <span className="num text-muted"> {s.value}{s.value_type === 'PERCENT' ? ' %' : ''}</span>}</span><span className="num">{fmt(s.unit)}</span></li>))}
+              {simResult.steps.map((s, i) => (<li key={i} className="flex justify-between py-1.5"><span>{typeLabel(s.type)}{s.value != null && <span className="num text-muted"> {s.value_type === 'PERCENT' ? `${s.value} %` : fmt(s.value)}</span>}</span><span className="num">{fmt(s.unit)}</span></li>))}
             </ul>
           </div>
         )}

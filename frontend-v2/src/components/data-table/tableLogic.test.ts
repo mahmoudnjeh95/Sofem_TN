@@ -62,3 +62,15 @@ describe('toCsv', () => {
     expect(toCsv([{ ...rows[0], amount: -5 }], cols)).toContain(';-5;')
   })
 })
+
+describe('toCsv for French Excel', () => {
+  const c2: Col<R>[] = [{ id: 'amount', header: '+90 j', accessor: (r) => r.amount }, { id: 'city', header: 'Statut', accessor: (r) => r.city }]
+  test('numbers use a decimal comma and our headers are not defused', () => {
+    const csv = toCsv([{ ...rows[0], amount: 2968.652 }], c2)
+    expect(csv).toContain('+90 j;Statut')
+    expect(csv).toContain('2968,652;Tunis')
+  })
+  test('a column with a format exports the label, not the code', () => {
+    expect(toCsv([rows[1]], c2, { city: (v) => `Ville ${v}` })).toContain(';Ville Sfax')
+  })
+})

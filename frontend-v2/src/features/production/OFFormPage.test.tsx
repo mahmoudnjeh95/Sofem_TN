@@ -11,9 +11,9 @@ const PRODUITS = [
   { id: 2, code: 'SOFEM-002', nom: 'Bague configurable', unite: 'pièce', prix_vente_ht: 40, famille: 'Bagues', is_configurable: true, bom: [] },
 ]
 const base = {
-  'GET /api/produits': PRODUITS, 'GET /api/clients': [{ id: 2, code: 'C-2', nom: 'Sotrapil' }, { id: 3, code: 'C-3', nom: 'Medis', alerte_paiement: true, alerte_paiement_motif: 'Impayés' }],
+  'GET /api/produits': PRODUITS, 'GET /api/clients/choix': [{ id: 2, code: 'C-2', nom: 'Sotrapil' }, { id: 3, code: 'C-3', nom: 'Medis', alerte_paiement: true, alerte_paiement_motif: 'Impayés' }],
   'GET /api/materiaux': MATERIAUX, 'GET /api/machines': [{ id: 1, code: 'M1', nom: 'Tour CNC', atelier: 'Atelier A' }], 'GET /api/operateurs': [{ id: 1, nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATEUR' }],
-  'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }], 'GET /api/auth/users': [{ id: 5, nom: 'Chef', prenom: 'Karim', role: 'CHEF_ATELIER', actif: true }, { id: 6, nom: 'Boss', prenom: 'Ali', role: 'ADMIN', actif: true }],
+  'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }], 'GET /api/of/chefs': [{ id: 5, nom: 'Chef', prenom: 'Karim' }],
   'GET /api/variants/product/1/config': { produit_id: 1, characteristics: [] },
   'GET /api/variants/product/2/config': { produit_id: 2, characteristics: [{ id: 10, code: 'COULEUR', label: 'Couleur', required: true, values: [{ id: 100, value: 'ROUGE', label: 'Rouge' }, { id: 101, value: 'BLEU', label: 'Bleu' }] }] },
 }
@@ -71,7 +71,7 @@ test('creating posts the exact body (total material quantities) and opens the ne
   await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
-    produit_id: 1, quantite: 10, priorite: 'URGENT', client_id: 2, chef_projet_id: 5, atelier: 'Atelier A', date_echeance: '2026-12-12',
+    produit_id: 1, quantite: 10, priorite: 'URGENT', client_id: 2, chef_projet_id: 5, date_echeance: '2026-12-12',
     operations: [{ operation_nom: 'Tournage', machine_id: 1, operateur_ids: [1] }],
     bom_overrides: [{ materiau_id: 2, quantite_requise: 20 }, { materiau_id: 3, quantite_requise: 5 }],
   })
@@ -143,6 +143,12 @@ test('a product and a quantity of at least 1 are required', async () => {
   await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), '0')
   await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
   expect(await screen.findByText('La quantité doit être au moins 1.')).toBeInTheDocument()
+  // a decimal or exponent quantity is refused with a message, never rounded in silence (2,5 → 3, 1e3 → 1)
+  for (const v of ['2,5', '1e3']) {
+    await u.clear(screen.getByLabelText('Quantité')); await u.type(screen.getByLabelText('Quantité'), v)
+    await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+    expect(await screen.findByText('La quantité doit être un nombre entier de pièces (ex. 3).')).toBeInTheDocument()
+  }
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 test('a customer with a payment alert shows the reason', async () => {

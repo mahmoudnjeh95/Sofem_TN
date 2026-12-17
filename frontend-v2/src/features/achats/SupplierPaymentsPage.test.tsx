@@ -33,7 +33,7 @@ test('lists payments with means, invoices settled and translated amounts', async
   mockApi(base)
   renderWithProviders(<SupplierPaymentsPage />)
   expect(await screen.findByText('PF-2026-001')).toBeInTheDocument()
-  expect(screen.getByText('VIREMENT 300')).toBeInTheDocument()
+  expect(screen.getByText('Virement 300')).toBeInTheDocument()
   expect(screen.getByText('FA-0052')).toBeInTheDocument()
 })
 test('only suppliers with open invoices are offered and only their open invoices are listed, oldest due first', async () => {
@@ -146,4 +146,16 @@ test('403 explains the missing access', async () => {
   mockApi({ ...base, 'GET /api/achats/paiements': () => fail(403, 'Accès refusé') })
   renderWithProviders(<SupplierPaymentsPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+test('with a withholding, the invoice is settled by the money plus the withholding (nothing left open)', async () => {
+  const rsFas = FAS.map((f) => (f.id === 50 ? { ...f, retenue_suggeree: { montant: 22.858, coche: true } } : f))
+  const calls = mockApi({ ...base, 'GET /api/achats/fa': rsFas, 'POST /api/achats/paiements': { id: 9, numero: 'PF-2026-002' } })
+  const u = await openForm()
+  // 400 on FA-0052, then the rest of FA-0050 less its withholding: 2285,8 - 22,858
+  await u.type(within(lineRow()).getByLabelText('Montant'), '2662.942')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Règlement enregistré')
+  const body = calls.find((c) => c.method === 'POST')!.body as { lignes: unknown[]; affectations: unknown[] }
+  expect(body.lignes).toContainEqual({ methode: 'RETENUE', fa_id: 50, montant: 22.858 })
+  expect(body.affectations).toEqual([{ fa_id: 52, montant: 400 }, { fa_id: 50, montant: 2285.8 }])
 })

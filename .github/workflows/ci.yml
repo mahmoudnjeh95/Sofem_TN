@@ -53,6 +53,8 @@ jobs:
         run: python backend/tests/integration_check.py
       - name: Business workflow checks (quote → order → production → BL → invoice → payments, purchasing)
         run: python backend/tests/workflow_check.py
+      - name: User-test regressions (bugs found by the production, finance, sales and HR walkthroughs)
+        run: python backend/tests/usertest_regressions_check.py
       - name: Role access — every endpoint vs the golden contract (docs/ACCESS_MATRIX.md)
         run: python scripts/access_matrix.py
       - name: Role access on real data (operators, chiefs, notifications, live demotion)

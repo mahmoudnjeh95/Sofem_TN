@@ -15,7 +15,7 @@ export type AvoirDetail = Avoir & {
   affectations: { id: number; facture_id: number; facture_numero?: string; montant: number }[]
   remboursements: { id: number; montant: number; statut?: string; methode?: string }[]
 }
-export type OpenInvoice = { id: number; numero: string; date_facture?: string; date_echeance?: string | null; montant_ttc: number; montant_paye: number; reste: number }
+export type OpenInvoice = { id: number; numero: string; date_facture?: string; date_echeance?: string | null; montant_ttc: number; montant_paye: number; reste: number; en_attente?: number | null; en_attente_numeros?: string | null }
 export type Encaissement = {
   id: number; numero: string; methode: string; montant: number; devise?: string; client_id?: number | null; client_nom?: string | null
   date_paiement: string; date_echeance?: string | null; banque?: string | null; reference?: string | null; statut: string

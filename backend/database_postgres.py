@@ -493,6 +493,26 @@ def serialize(row_list: List[Dict]) -> List[Dict]:
 
     return _normalize(row_list)
 
+def _next_in_series(cursor, prefix: str, year: int, floor: int) -> int:
+    """Never hand out a number twice, even after the last document was deleted:
+    max(floor, last given + 1), recorded in doc_sequences. Caller holds the series lock."""
+    cursor.execute("SAVEPOINT doc_seq")
+    try:
+        cursor.execute("""
+            INSERT INTO doc_sequences (prefix, annee, dernier) VALUES (%s, %s, %s)
+            ON CONFLICT (prefix, annee) DO UPDATE
+              SET dernier = GREATEST(doc_sequences.dernier + 1, EXCLUDED.dernier)
+            RETURNING dernier
+        """, (prefix, year, int(floor)))
+        seq = cursor.fetchone()[0]
+        cursor.execute("RELEASE SAVEPOINT doc_seq")
+        return int(seq)
+    except Exception as e:   # table not migrated yet: keep the previous behaviour
+        cursor.execute("ROLLBACK TO SAVEPOINT doc_seq")
+        logger.warning(f"doc_sequences unavailable ({e}); using MAX+1")
+        return int(floor)
+
+
 def temp_numero(prefix: str, db) -> str:
     """
     Generate atomic temporary document number.
@@ -527,6 +547,7 @@ def temp_numero(prefix: str, db) -> str:
         cursor.execute(query, (pattern,) * 9)
         result = cursor.fetchone()
         seq = result[0] if result else 1
+        seq = _next_in_series(cursor, prefix, year, seq)
         return f"{prefix}-{year}-{seq:03d}"
     except Exception as e:
         logger.error(f"Error generating temp_numero for {prefix}: {e}")

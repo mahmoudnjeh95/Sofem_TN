@@ -13,6 +13,7 @@ export function RequireAuth() {
   if (!session) return <Navigate to={pathname === '/' && !sessionStorage.getItem('sofem-signed-out') ? '/welcome' : '/login'} replace />
   if (pathname === '/operator') return <Outlet />
   if (!isOfficeRole(session.role)) return <Navigate to="/operator" replace />
-  if (!canOpen(pathname, session.role)) return <Navigate to="/" replace />
+  // Say why instead of a silent jump to the dashboard (the user would think the link is broken)
+  if (!canOpen(pathname, session.role)) return <Navigate to="/" replace state={{ denied: pathname }} />
   return <Outlet />
 }

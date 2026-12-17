@@ -37,11 +37,13 @@ export function useCancelBR(id: number) {
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/br/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
 }
 
-export type FA = { id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null }
+export type FA = { id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null
+  /** Withholding the payment form proposes (supplier's nature and rate, base TTC without stamp). */
+  retenue_suggeree?: { nature: string; libelle: string; taux: number; base: number; montant: number; coche: boolean } | null; retenue_faite?: boolean }
 export type FALigne = { id?: number; description: string; quantite: number; unite?: string | null; prix_unitaire_snapshot?: number | null; montant?: number | null; taux_tva?: number | null; montant_tva?: number | null }
 export type FADetail = FA & { lignes?: FALigne[] }
 export type BRAFacturer = { id: number; numero: string; date_reception?: string; bc_numero?: string; fournisseur_id: number | null; fournisseur_nom?: string; montant_ht: number }
-export type FAFromBRsBody = { br_ids: number[]; numero_fournisseur?: string; date_facture: string; date_echeance: string; montant_papier?: number; taux_tva: number; notes: string | null }
+export type FAFromBRsBody = { br_ids: number[]; numero_fournisseur?: string; date_facture: string; date_echeance: string; montant_papier?: number; ht_papier?: number; tva_papier?: number; taux_tva: number; notes: string | null }
 export const useFAList = () => useQuery({ queryKey: ['fa'], queryFn: () => api<FA[]>('/api/achats/fa') })
 export const useFA = (id: number) => useQuery({ queryKey: ['fa', id], queryFn: () => api<FADetail>(`/api/achats/fa/${id}`), enabled: Number.isFinite(id) })
 /** Supplier invoice timeline (GET /api/achats/fa/{id}/historique): only buying/finance roles may read it. */
@@ -60,7 +62,7 @@ export type Paiement = { id: number; numero: string; fournisseur_nom?: string; d
 export type PaiementDetail = Paiement & { lignes: { id: number; methode: string; montant: number; reference?: string | null; banque?: string | null; statut?: string; date_echeance?: string | null }[]; affectations: { id: number; fa_id: number; fa_numero?: string; montant: number }[] }
 export type PaiementBody = {
   fournisseur_id: number; date_paiement: string; notes: string | null; auto: false; confirmer_especes?: boolean
-  lignes: { methode: string; montant: number; reference?: string; banque?: string; date_echeance?: string }[]
+  lignes: { methode: string; montant: number; reference?: string; banque?: string; date_echeance?: string; fa_id?: number }[]
   affectations: { fa_id: number; montant: number }[]
 }
 export const usePaiements = () => useQuery({ queryKey: ['paiements'], queryFn: () => api<Paiement[]>('/api/achats/paiements') })
@@ -123,7 +125,7 @@ export function useAnnulerDP(id: number) {
   return useMutation({ mutationFn: () => api(`${DPBASE}/${id}/annuler`, { method: 'POST' }), onSuccess: () => refreshDP(qc) })
 }
 
-export type MRPRow = { id: number; code?: string; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; reorder_point: number; reorder_qty: number; net: number; suggested_qty: number; action: string | null }
+export type MRPRow = { id: number; code?: string; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; requested?: number; reorder_point: number; reorder_qty: number; net: number; suggested_qty: number; action: string | null }
 export type MRPResult = { rows: MRPRow[]; nb_suggestions: number; total_materials: number }
 export const useMRP = (includeOk: boolean) => useQuery({ queryKey: ['mrp', includeOk], queryFn: () => api<MRPResult>('/api/mrp/run', { params: { include_ok: includeOk ? 'true' : undefined } }) })
 export function useCreateDABulk() {

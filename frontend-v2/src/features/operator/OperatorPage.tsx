@@ -12,9 +12,9 @@ import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 
-type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string }
+type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
-type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string }
+type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; pause: Pause }
 type Alert = { type: string; severity: string; message: string; task_numero?: string }
 type Material = { name: string; unit: string; needed: string; available: string; status: string }
 type Pause = { since: number | null; total: number }
@@ -39,6 +39,8 @@ function normalize(ofs: Of[]): Op[] {
         ordre: o.ordre, nom: o.nom ?? o.operation_nom ?? '', statut: o.statut, debut: o.debut, machine: o.machine_nom,
         ids: (o.operateur_ids ?? '').split(',').filter(Boolean).map(Number), names: o.operateurs_noms ?? '',
         blockedBy: o.statut === 'PENDING' && !prevOk ? (prev!.nom ?? prev!.operation_nom) : undefined,
+        // Pauses are kept on the server: they survive a reload and are left out of the duration
+        pause: { since: o.pause_debut ? businessTimeMs(o.pause_debut) : null, total: Number(o.pause_secondes ?? 0) * 1000 },
       })
     })
   }
@@ -224,7 +226,6 @@ export function OperatorPage() {
   const role = session?.role ?? ''
   const restricted = !MANAGERS.includes(role)
   const operatorId = session?.operateur_id ? Number(session.operateur_id) || null : null
-  const [pauses, setPauses] = useState<Record<number, Pause>>({})
   const [reporting, setReporting] = useState(false)
   const [endAsk, setEndAsk] = useState(false)
   const [notice, setNotice] = useState('')
@@ -253,21 +254,21 @@ export function OperatorPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['opd'] })
   const update = useMutation({
     mutationFn: ({ op, body }: { op: Op; body: Record<string, unknown> }) => api(`/api/of/${op.ofId}/operations/${op.id}`, { method: 'PUT', body }),
-    onSuccess: (_d, v) => { setErr(''); flash(t(v.body.statut === 'COMPLETED' ? 'opd.finished' : 'opd.started')); setPauses(({ [v.op.id]: _x, ...rest }) => rest); void refresh() },
+    onSuccess: (_d, v) => { setErr(''); if (v.body.statut) flash(t(v.body.statut === 'COMPLETED' ? 'opd.finished' : 'opd.started')); void refresh() },
     onError: (e) => setErr((e as Error).message),
   })
   const endShift = useMutation({
     mutationFn: () => api('/api/shifts/end', { method: 'POST' }),
     onSettled: () => signOut(),
   })
-  const pause = (id: number) => setPauses((p) => ({ ...p, [id]: { since: Date.now(), total: p[id]?.total ?? 0 } }))
-  const resume = (id: number) => setPauses((p) => ({ ...p, [id]: { since: null, total: (p[id]?.total ?? 0) + (p[id]?.since ? Date.now() - p[id].since! : 0) } }))
+  const pause = (op: Op) => update.mutate({ op, body: { pause: true } })
+  const resume = (op: Op) => update.mutate({ op, body: { pause: false } })
 
   const card = (op: Op) => (
-    <OpCard key={op.id} op={op} canAct={mine(op)} pause={pauses[op.id]} busy={update.isPending}
+    <OpCard key={op.id} op={op} canAct={mine(op)} pause={op.pause} busy={update.isPending}
       onStart={() => update.mutate({ op, body: { statut: 'IN_PROGRESS' } })}
       onFinish={(body) => update.mutate({ op, body })}
-      onPause={() => pause(op.id)} onResume={() => resume(op.id)} />
+      onPause={() => pause(op)} onResume={() => resume(op)} />
   )
   const section = (key: string, list: Op[]) => list.length > 0 && (
     <section className="space-y-3">

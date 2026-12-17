@@ -12,7 +12,7 @@ export type ConditionPayload = {
   condition_type: string; client_id: number | null; produit_id: number | null; min_qty: number; value_type: string; value: number
   valid_from: string | null; valid_to: string | null; notes: string | null
 }
-export type QuoteResult = { unit_price: number; total: number; quantity: number; steps: { type: string; unit: number; delta?: number; value?: number; value_type?: string }[] }
+export type QuoteResult = { unit_price: number; total: number; quantity: number; warning?: string; steps: { type: string; unit: number; delta?: number; value?: number; value_type?: string }[] }
 
 export const useConditions = () => useQuery({ queryKey: ['pricing-conditions'], queryFn: () => api<Condition[]>('/api/pricing/conditions') })
 export function useCreateCondition() {

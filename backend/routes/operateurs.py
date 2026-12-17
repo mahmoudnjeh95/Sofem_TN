@@ -1,6 +1,7 @@
 """SOFEM MES v6.0 — Opérateurs"""
 
 import logging
+import re
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
@@ -50,9 +51,10 @@ def get_operateur(op_id: int, db=Depends(get_db)):
             JOIN of_operations ops ON ops.id = oo.of_operation_id
             JOIN ordres_fabrication of2 ON of2.id = ops.of_id
             WHERE oo.operateur_id = %s
-            ORDER BY ops.created_at DESC LIMIT 10
+            ORDER BY COALESCE(ops.debut, of2.created_at) DESC NULLS LAST, ops.id DESC LIMIT 10
         """, (op_id,))
-    except Exception:
+    except Exception as e:
+        logger.warning(f"recent operations of operator {op_id}: {e}")
         op["operations_recentes"] = []
     return serialize(op)
 
@@ -187,6 +189,26 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
     return {"message": "Opérateur mis à jour"}
 
 
+# Arabic letters -> Latin, the usual Tunisian spelling (enough for a login name anyone can type).
+_AR = {"ا": "a", "أ": "a", "إ": "i", "آ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "j", "ح": "h", "خ": "kh",
+       "د": "d", "ذ": "dh", "ر": "r", "ز": "z", "س": "s", "ش": "ch", "ص": "s", "ض": "dh", "ط": "t", "ظ": "dh",
+       "ع": "a", "غ": "gh", "ف": "f", "ق": "k", "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "ة": "a",
+       "و": "ou", "ي": "i", "ى": "a", "ئ": "i", "ؤ": "ou", "ء": ""}
+
+
+def _latin(text) -> str:
+    import unicodedata
+    t = "".join(_AR.get(ch, ch) for ch in str(text or ""))
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", t.lower())
+
+
+def latin_username(prenom, nom) -> str:
+    """'هشام', 'بن عمار' -> 'hbenamar' ; 'Éric', 'Ben Salah' -> 'ebensalah'."""
+    p, n = _latin(prenom), _latin(nom)
+    return ((p[:1] + n) or p)[:30]
+
+
 @router.post("/{op_id}/create-user", dependencies=[Depends(require_roles_decorator(OPERATOR_ADMIN_ROLES))])
 def create_user_for_operateur(
     op_id: int, data: OperateurUserCreate,
@@ -207,10 +229,18 @@ def create_user_for_operateur(
     # "PIN already used" answer would reveal another user's PIN: the server picks it.
     pin = data.pin if actor_role == "ADMIN" and data.pin else generate_unique_pin(db, q)
     pin_hash, pin_lk = new_pin_columns(db, q, pin)
-    base_username = f"{op['prenom'][0].lower()}{op['nom'].lower()}".replace(" ", "")
-    username = base_username
+    if data.username and data.username.strip():
+        username = data.username.strip().lower()
+        if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
+            raise HTTPException(400, "Identifiant : 3 à 40 caractères parmi a-z, 0-9, point, tiret, tiret bas")
+        if q(db, "SELECT id FROM users WHERE lower(username)=%s", (username,), fetch_one=True):
+            raise HTTPException(409, f"L'identifiant {username} est déjà pris")
+        base_username = None
+    else:
+        base_username = latin_username(op.get("prenom"), op.get("nom")) or f"op{op_id}"
+        username = base_username
     i = 1
-    while q(db, "SELECT id FROM users WHERE username=%s", (username,), fetch_one=True):
+    while base_username and q(db, "SELECT id FROM users WHERE lower(username)=%s", (username,), fetch_one=True):
         username = f"{base_username}{i}"; i += 1
 
     uid = q(db, """

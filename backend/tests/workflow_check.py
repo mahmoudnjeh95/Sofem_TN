@@ -191,8 +191,10 @@ def run():
         check("A1 quote created (10 sheets + transport)", r.status_code in (200, 201) and d1, r.text[:200])
         dv = js(get(f"/api/devis/{d1}"))
         check("A2 quote HT = 10×50 + 60 = 560", f3(dv.get("montant_ht")) == 560.0, dv.get("montant_ht"))
-        check("A3 quote TTC follows FODEC 1 %, TVA 19 %, timbre 1", abs(f3(dv.get("montant_ttc")) - ttc_of(560)) < 0.01,
-              f"{dv.get('montant_ttc')} vs {ttc_of(560)}")
+        # FODEC 1 % on the sheets only (the transport is a service), TVA 19 % on HT+FODEC, timbre 1
+        a3 = round(560 + 5 + round((560 + 5) * 0.19, 3) + 1, 3)
+        check("A3 quote TTC follows FODEC 1 % (goods only), TVA 19 %, timbre 1", abs(f3(dv.get("montant_ttc")) - a3) < 0.01,
+              f"{dv.get('montant_ttc')} vs {a3}")
         check("A4 quote number DEV-YYYY-NNN", str(dv.get("numero", "")).startswith(f"DEV-{TODAY.year}-"), dv.get("numero"))
         r = post(f"/api/devis/{d1}/convert")
         check("A5 a draft quote cannot be converted (409)", r.status_code == 409, r.status_code)
@@ -622,7 +624,8 @@ def run():
         check("E35 withholding tax 1.5 % recorded", r.status_code == 201, r.text[:200])
         ret_m = f3(db_one("select coalesce(sum(montant),0) from retenues_clients where facture_id=%s and statut<>'ANNULE'", (fg,)))
         check("E36 withholding = 1.5 % of the TTC excluding the timbre", abs(ret_m - round((Tg - 1) * 0.015, 3)) < 0.01, f"{ret_m} vs {round((Tg - 1) * 0.015, 3)}")
-        check("E37 withholding reduces what the customer owes", paye(fg) == ret_m and st(fg) == "PARTIELLE", f"{paye(fg)} {st(fg)}")
+        # the expected withholding counts as settled, but alone (no money yet) the invoice stays issued, not "partly paid"
+        check("E37 withholding reduces what the customer owes", paye(fg) == ret_m and st(fg) == "ENVOYEE", f"{paye(fg)} {st(fg)}")
         flg = db_one("select id from facture_lignes where facture_id=%s order by id limit 1", (fg,))
         s_tole = stock(m_tole)
         r = post("/api/avoirs", {"facture_id": fg, "motif": "retour client",
@@ -798,7 +801,8 @@ def run():
         check("F21b no withholding on purchases under the 1 000 DT threshold (400)", r.status_code == 400 and "seuil" in r.text, r.text[:200])
         r = post("/api/achats/paiements", {"fournisseur_id": f1, "lignes": [
             {"methode": "RETENUE", "fa_id": fa_s, "taux": 1.5, "nature": "HONORAIRES"},
-            {"methode": "CHEQUE", "montant": round(rest - round(TS * 0.015, 3), 3), "reference": "SOF-001",
+            # the withholding base is TTC without the stamp duty
+            {"methode": "CHEQUE", "montant": round(rest - round((TS - f3(db_one("select coalesce(timbre,0) from factures_achat where id=%s", (fa_s,)))) * 0.015, 3), 3), "reference": "SOF-001",
              "date_echeance": (TODAY + timedelta(days=15)).isoformat()}]})
         check("F22 rest paid by cheque + 1.5 % withholding", r.status_code == 201, r.text[:250])
         check("F23 supplier invoice settled", abs(fpaye(fa_s) - TS) < 0.01 or

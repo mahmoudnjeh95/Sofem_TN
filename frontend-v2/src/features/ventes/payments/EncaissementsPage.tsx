@@ -85,8 +85,9 @@ function EncForm({ onDone }: { onDone: () => void }) {
   const total = r3(Number(montant.replace(',', '.')) || 0)
   const alloc = allocTotal(amounts)
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (confirmDup: boolean = false) => {
       const body: Record<string, unknown> = { methode, montant: total, date_paiement: date, affectations: allocBody(invoices, amounts) }
+      if (confirmDup) body.confirmer_doublon = true
       if (clientId) body.client_id = clientId
       if (reference.trim()) body.reference = reference.trim()
       if (banque.trim()) body.banque = banque.trim()
@@ -99,7 +100,14 @@ function EncForm({ onDone }: { onDone: () => void }) {
     e.preventDefault(); setMsg('')
     if (total <= 0) return setMsg(t('venc.enc.needAmount'))
     if (alloc - total > 0.0005) return setMsg(t('venc.enc.overAllocated'))
-    try { await save.mutateAsync(); onDone() } catch (x) { setMsg(err(x)) }
+    try { await save.mutateAsync(false); onDone() } catch (x) {
+      // same cheque / bill number already recorded: ask before recording it a second time
+      if (/doublon/i.test(err(x)) && window.confirm(t('venc.enc.dupConfirm', { msg: err(x) }))) {
+        try { await save.mutateAsync(true); onDone() } catch (y) { setMsg(err(y)) }
+        return
+      }
+      setMsg(err(x))
+    }
   }
   return (
     <form id={FORM} onSubmit={submit} noValidate className="space-y-5">
@@ -213,7 +221,10 @@ function AdvancePanel({ enc, onDone }: { enc: Encaissement; onDone: () => void }
   const inv = useOpenInvoices(enc.client_id ?? null)
   const [amounts, setAmounts] = useState<Amounts>({})
   const [msg, setMsg] = useState('')
-  const invoices = inv.data?.factures ?? []
+  // An invoice already covered by a payment waiting to be cashed (cheque, traite) is not offered again
+  const invoices = (inv.data?.factures ?? [])
+    .map((f) => ({ ...f, reste: r3(Number(f.reste) - Number(f.en_attente ?? 0)) }))
+    .filter((f) => f.reste > 0.0005)
   const run = useMutation({ mutationFn: () => api(`/api/encaissements/${enc.id}/affecter`, { method: 'POST', body: { affectations: allocBody(invoices, amounts) } }) })
   async function go() {
     setMsg('')

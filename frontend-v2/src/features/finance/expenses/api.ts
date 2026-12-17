@@ -21,6 +21,8 @@ export type Charge = {
   statut: Statut; date_echeance?: string | null; mode_paiement?: Mode | null; compte_id?: number | null; compte_nom?: string | null
   date_paiement?: string | null; reference_paiement?: string | null; motif_rejet?: string | null; periode?: string | null
   a_justificatif?: boolean; justificatif_nom?: string | null; created_at?: string | null
+  /** Withholding made when paying (fees, rents, services): the supplier got TTC − RS. */
+  retenue_nature?: string | null; retenue_taux?: number | null; retenue_montant?: number | null; retenue_certificat?: string | null; net_a_payer?: number | null
 }
 export type ChargesResponse = { charges: Charge[]; total_engage: number; total_paye: number; a_approuver: number; seuil_approbation: number }
 export type Categorie = { id: number; code: string; nom: string; compte_comptable?: string | null; tva_deductible: boolean; actif: boolean }

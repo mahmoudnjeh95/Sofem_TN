@@ -54,13 +54,16 @@ def load_settings(db) -> dict:
 
 # ── Delivery note (BL) ─────────────────────────────────────────────────────
 
-_SOFEM_ADDR = "Route Sidi Salem 2.5KM, Sfax"
+def _join_addr(*parts):
+    return ", ".join(p.strip() for p in parts if p and str(p).strip()) or None
 
 
 def create_auto_bl(db, of_id, quantite, destinataire=None, adresse=None,
                    notes=None, date_livraison=None, settings=None):
     """Create the OF's draft delivery note when bl_auto_creation is on.
 
+    Addressed to the OF's customer (address and city); without a customer, to the
+    company itself (its configured address). Never an address written in the code.
     Never creates a second BL for the same OF. Returns the BL number, or None.
     """
     settings = load_settings(db) if settings is None else settings
@@ -70,12 +73,25 @@ def create_auto_bl(db, of_id, quantite, destinataire=None, adresse=None,
         raise ValueError(f"Invalid OF ID: {of_id}")
     if q(db, "SELECT 1 FROM bons_livraison WHERE of_id=%s LIMIT 1", (of_id,), fetch_one=True):
         return None
-    if not destinataire:   # addressed to the OF's customer, else to SOFEM (stock production)
-        cl = q(db, """SELECT c.nom, c.adresse FROM ordres_fabrication o JOIN clients c ON c.id = o.client_id
-                      WHERE o.id=%s""", (of_id,), fetch_one=True)
-        destinataire = (cl or {}).get("nom") or "SOFEM"
-        adresse = adresse or (cl or {}).get("adresse")
-    adresse = adresse or _SOFEM_ADDR
+    # An OF made for a decimal order quantity (13 made for 12,5 m) delivers what was ordered
+    qf = q(db, "SELECT quantite_facturee FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+    if qf and qf.get("quantite_facturee") is not None:
+        quantite = qf["quantite_facturee"]
+    if not destinataire:
+        cl = q(db, """SELECT c.nom, c.adresse, c.ville, cc.numero commande_numero
+                      FROM ordres_fabrication o
+                      LEFT JOIN clients c ON c.id = o.client_id
+                      LEFT JOIN commandes_client cc ON cc.id = o.commande_id
+                      WHERE o.id=%s""", (of_id,), fetch_one=True) or {}
+        if cl.get("nom"):
+            destinataire = cl["nom"]
+            adresse = adresse or _join_addr(cl.get("adresse"), cl.get("ville"))
+        else:
+            destinataire = settings.get("societe_nom") or "SOFEM"
+            adresse = adresse or _join_addr(settings.get("societe_adresse"), settings.get("societe_ville"))
+        if cl.get("commande_numero"):
+            ref = f"Commande client {cl['commande_numero']}"
+            notes = f"{ref} — {notes}" if notes else ref
     row = q(db, """
         INSERT INTO bons_livraison (numero, of_id, quantite, date_livraison, destinataire, adresse, notes, statut)
         VALUES (%s,%s,%s,%s,%s,%s,%s,'DRAFT')

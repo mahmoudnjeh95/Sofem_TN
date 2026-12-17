@@ -178,8 +178,8 @@ def list_da(db=Depends(get_db)):
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN ordres_fabrication o ON da.of_id = o.id
-        LEFT JOIN operateurs d ON da.demandeur_id = d.id
-        LEFT JOIN operateurs v ON da.valideur_id = v.id
+        LEFT JOIN users d ON da.demandeur_id = d.id
+        LEFT JOIN users v ON da.valideur_id = v.id
         LEFT JOIN LATERAL (
             SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom
             FROM materiau_fournisseurs mf
@@ -241,7 +241,7 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
     """, (tmp, data.of_id, data.materiau_id, data.description, data.objet,
-          data.quantite, data.unite, data.urgence, data.notes, data.demandeur_id), fetch_one=True)
+          data.quantite, data.unite, data.urgence, data.notes, data.demandeur_id or user.get("id")), fetch_one=True)  # users.id
     da_id = da_row["id"] if da_row else None
     if not da_id:
         raise ValueError("Failed to create DA record")

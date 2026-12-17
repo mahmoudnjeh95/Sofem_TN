@@ -106,7 +106,7 @@ export const NAV: NavGroup[] = [
  */
 export const ROLE_PAGES: Record<string, string[]> = {
   chef_atelier: ['calendar', 'monitor', 'workOrders', 'planning', 'machines', 'maintenance', 'operators', 'delivery', 'inventory',
-    'warehouses', 'availability', 'mrp', 'materials', 'expenses'],
+    'warehouses', 'availability', 'mrp', 'materials', 'purchaseRequests', 'expenses'],
   warehouse_manager: ['inventory', 'warehouses', 'availability', 'mrp', 'materials', 'products', 'variants', 'purchaseRequests', 'rfq',
     'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses'],
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],

@@ -25,6 +25,10 @@ export const useClients = (opts: { showInactive?: boolean } = {}) =>
     queryFn: () => api<Client[]>('/api/clients', { params: { show_inactive: opts.showInactive ? true : undefined } }),
   })
 
+/** Customers for a picker (id, code, name, payment alert): readable by production roles too. */
+export type ClientChoice = { id: number; code?: string; nom: string; alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null }
+export const useClientChoices = () => useQuery({ queryKey: ['clients', 'choix'], queryFn: () => api<ClientChoice[]>('/api/clients/choix') })
+
 export const useProduits = () => useQuery({ queryKey: ['produits'], queryFn: () => api<Produit[]>('/api/produits') })
 
 export type ModeleDocument = { id: number; nom: string; par_defaut: boolean; parametres: Record<string, string>; mise_en_page: unknown; nb_clients?: number }
@@ -46,7 +50,7 @@ export type Fournisseur = {
   tva_defaut?: number | null; soumis_retenue?: boolean | null; taux_retenue?: number | null; notes?: string | null
   nature_retenue?: string | null; compte_comptable?: string | null
 }
-export const useFournisseurs = () => useQuery({ queryKey: ['fournisseurs'], queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
+export const useFournisseurs = (enabled = true) => useQuery({ queryKey: ['fournisseurs'], enabled, queryFn: () => api<Fournisseur[]>('/api/fournisseurs') })
 
 export type Materiau = {
   id: number; code?: string; nom: string; unite?: string | null; stock_actuel?: number | null; stock_minimum?: number | null

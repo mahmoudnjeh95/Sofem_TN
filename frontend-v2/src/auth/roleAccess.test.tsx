@@ -28,7 +28,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   SUPERVISOR: ['dashboard', 'mySpace', 'approvals', 'calendar', 'monitor', 'delivery', 'workOrders', 'quality', 'nonConformities',
     'inventory', 'materials', 'expenses'],
   CHEF_ATELIER: ['dashboard', 'mySpace', 'calendar', 'monitor', 'delivery', 'workOrders', 'planning', 'machines', 'maintenance', 'mrp',
-    'inventory', 'availability', 'materials', 'warehouses', 'expenses', 'operators'],
+    'purchaseRequests', 'inventory', 'availability', 'materials', 'warehouses', 'expenses', 'operators'],
   WAREHOUSE_MANAGER: ['dashboard', 'mySpace', 'delivery', 'mrp', 'purchaseRequests', 'rfq', 'purchaseOrders', 'receipts',
     'purchaseInvoices', 'suppliers', 'inventory', 'availability', 'products', 'variants', 'materials', 'warehouses', 'expenses'],
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],

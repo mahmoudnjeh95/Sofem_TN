@@ -24,6 +24,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, preview_rollback
 from validation import num
+from fiscal import D, r3
 from auth import require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
 from routes.settings import get_all_settings, company_ids
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
@@ -43,8 +44,19 @@ DEVIS_TRANSITIONS = {
     "EXPIRE":    {"BROUILLON"},
     "CONVERTI":  set(),
 }
-DEVIS_DELETABLE = {"BROUILLON", "ENVOYE", "REFUSE", "EXPIRE"}
+# Only a draft can be deleted: once sent, its number is known to the customer and a
+# refused or expired quote is the record of a lost deal.
+DEVIS_DELETABLE = {"BROUILLON"}
 CMD_STATUTS = {"CONFIRMEE", "EN_PRODUCTION", "LIVREE", "FACTUREE", "ANNULEE"}
+# Manual order status changes. FACTUREE comes from an invoice, never from a click on a
+# cancelled order; a cancelled or invoiced order is final.
+CMD_TRANSITIONS = {
+    "CONFIRMEE":     {"EN_PRODUCTION", "LIVREE", "ANNULEE"},
+    "EN_PRODUCTION": {"CONFIRMEE", "LIVREE", "ANNULEE"},
+    "LIVREE":        {"FACTUREE"},
+    "FACTUREE":      set(),
+    "ANNULEE":       set(),
+}
 
 
 def _serialize_list(rows):
@@ -68,20 +80,34 @@ def _rates(cfg):
     return tva, fodec, timbre
 
 
-def _compute_totals(ht, cfg, tva=None):
-    """Same math as the invoice generator: TVA on (HT + FODEC), plus timbre.
-    tva: the customer's VAT % (fiscal.client_tva); None = company rate."""
+def _doc_totals(db, cfg, client_id, lignes, day=None):
+    """Totals of a quote / order through the shared engine (fiscal.totaux_document): each
+    line's VAT rate and FODEC flag come from its product (a line without product is a
+    service: no FODEC, unless it is a new product to be created), the customer's regime
+    removes VAT / FODEC / stamp where it applies. Lines are completed in place."""
+    from fiscal import client_regime, totaux_document
     tva_rate, fodec_rate, timbre = _rates(cfg)
-    if tva is not None:
-        tva_rate = float(tva)
-    ht = round(float(ht or 0), 3)
-    fodec = round(ht * (fodec_rate / 100), 3)
-    tva = round((ht + fodec) * (tva_rate / 100), 3)
-    ttc = round(ht + fodec + tva + timbre, 3)
-    return {
-        "montant_ht": ht, "montant_fodec": fodec, "taux_tva": tva_rate,
-        "montant_tva": tva, "timbre": timbre, "montant_ttc": ttc,
-    }
+    ids = sorted({int(l["produit_id"]) for l in lignes if l.get("produit_id")})
+    prods = {}
+    if ids:
+        for p in q(db, "SELECT id, taux_tva, soumis_fodec FROM produits WHERE id = ANY(%s)", (ids,)) or []:
+            prods[p["id"]] = p
+    for l in lignes:
+        p = prods.get(l.get("produit_id"))
+        if p is not None:
+            l["taux_tva"] = p.get("taux_tva")
+            l["soumis_fodec"] = p.get("soumis_fodec") is not False
+        else:
+            l["taux_tva"] = None
+            l["soumis_fodec"] = bool(l.get("nouveau_produit"))
+    regime = client_regime(db, client_id, day, strict=False) if client_id else {}
+    t = totaux_document(lignes, tva_rate, fodec_rate, timbre, regime)
+    for l in lignes:
+        for k in ("taux_tva", "montant_ht", "montant_fodec", "montant_tva"):
+            l[k] = float(l[k])
+    t = {k: (float(v) if k != "tva_recap" else v) for k, v in t.items()}
+    t["mention"] = regime.get("mention") if regime else None
+    return t
 
 
 def _clean_lignes(raw):
@@ -109,7 +135,7 @@ def _clean_lignes(raw):
                 produit_id = int(produit_id)
             except (TypeError, ValueError):
                 raise HTTPException(400, f"Ligne {i} : produit invalide")
-        montant = round(qte * pu, 3)
+        montant = float(r3(D(qte) * D(pu)))   # half-up to the millime, like invoices
         total_ht += montant
         out.append({
             "produit_id": produit_id,
@@ -136,12 +162,6 @@ def _iso_date(value, field, default=None):
         return date.fromisoformat(str(value)[:10]).isoformat()
     except ValueError:
         raise HTTPException(400, f"{field} : date invalide « {str(value)[:20]} » (format AAAA-MM-JJ)")
-
-
-def _tva_for(db, client_id, cfg):
-    """VAT % for a document of this customer (own rate, regime, else company rate)."""
-    from fiscal import client_tva
-    return float(client_tva(db, client_id, _rates(cfg)[0]))
 
 
 def _resolve_client(db, data):
@@ -193,9 +213,11 @@ def _insert_line(db, table, parent_col, parent_id, l):
     if _LINE_TABLES.get(table) != parent_col:
         raise ValueError(table)
     exe(db, f"""INSERT INTO {table} ({parent_col}, produit_id, designation, quantite, prix_unitaire_ht, montant_ht,
+                   taux_tva, soumis_fodec, montant_fodec, montant_tva,
                    variant_key, variant_selections, variant_price_delta, nouveau_produit)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (parent_id, l.get("produit_id"), l["designation"], l["quantite"], l["prix_unitaire_ht"], l["montant_ht"],
+         l.get("taux_tva"), l.get("soumis_fodec"), l.get("montant_fodec"), l.get("montant_tva"),
          l.get("variant_key"),
          json.dumps(l["variant_selections"]) if l.get("variant_selections") else None,
          l.get("variant_price_delta") or 0,
@@ -342,7 +364,7 @@ _OF_AGG_SQL = """
         SELECT
             COUNT(*)                                                                       AS of_count,
             COALESCE(SUM(o.quantite) FILTER (
-                WHERE o.statut IN ('APPROVED','IN_PROGRESS','COMPLETED')), 0)              AS qty_started,
+                WHERE o.statut IN ('IN_PROGRESS','COMPLETED')), 0)                         AS qty_started,
             COALESCE(SUM(COALESCE((
                 SELECT COALESCE(SUM(CASE
                          WHEN bl.statut = 'LIVRE'         THEN COALESCE(bl.quantite_livree, bl.quantite, o.quantite)
@@ -446,9 +468,10 @@ def _derive_statuses(stored_statut, row):
         fact = "NON_FACTURE"
 
     # Payment dimension — money-based, measured against what has been invoiced
+    # (a paid down payment on an order not fully invoiced yet is a partial payment, not "Soldée")
     if invoiced_ttc <= eps:
         paie = "NON_PAYE"
-    elif paid_amount >= invoiced_ttc - eps:
+    elif paid_amount >= invoiced_ttc - eps and fact == "FACTURE":
         paie = "PAYE"
     elif paid_amount > eps:
         paie = "PARTIELLEMENT_PAYE"
@@ -462,7 +485,9 @@ def _derive_statuses(stored_statut, row):
         glob = "FACTUREE"
     elif prod == "LIVRE":
         glob = "LIVREE"
-    elif prod in ("EN_PRODUCTION", "PARTIELLEMENT_LIVRE"):
+    elif prod == "PARTIELLEMENT_LIVRE":
+        glob = "PARTIELLEMENT_LIVREE"
+    elif prod == "EN_PRODUCTION":
         glob = "EN_PRODUCTION"
     else:
         glob = "CONFIRMEE"
@@ -503,9 +528,10 @@ def create_commande_from_of(db, of_id, user=None):
 
     qte = float(of.get("quantite") or 0)
     pu = float(of.get("produit_prix_snapshot") or of.get("prix_vente_ht") or 0)
-    total_ht = round(qte * pu, 3)
+    total_ht = float(r3(D(qte) * D(pu)))
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg, _tva_for(db, of.get("client_id"), cfg))
+    auto_line = {"produit_id": of.get("produit_id"), "montant_ht": total_ht}
+    t = _doc_totals(db, cfg, of.get("client_id"), [auto_line])
 
     client_id = of.get("client_id") or None
     client_nom = None
@@ -527,9 +553,8 @@ def create_commande_from_of(db, of_id, user=None):
           f"Commande générée automatiquement depuis l'OF {of.get('numero')}", created_by),
         fetch_one=True)
     cmd_id = head["id"]
-    exe(db, """INSERT INTO commande_client_lignes (commande_id, produit_id, designation,
-                quantite, prix_unitaire_ht, montant_ht) VALUES (%s,%s,%s,%s,%s,%s)""",
-        (cmd_id, of.get("produit_id"), designation, qte, pu, total_ht))
+    _insert_line(db, "commande_client_lignes", "commande_id", cmd_id,
+                 dict(auto_line, designation=designation, quantite=qte, prix_unitaire_ht=pu))
     exe(db, "UPDATE ordres_fabrication SET commande_id=%s WHERE id=%s", (cmd_id, of_id))
 
     uid = unom = urole = None
@@ -555,16 +580,17 @@ def resync_commande_amount(db, commande_id):
     cc = q(db, "SELECT id, auto_from_of, client_id FROM commandes_client WHERE id=%s", (commande_id,), fetch_one=True)
     if not cc or not cc.get("auto_from_of"):
         return False
-    row = q(db, """
-        SELECT COALESCE(SUM(o.quantite * COALESCE(o.produit_prix_snapshot, 0)), 0) AS ht
+    ofs = q(db, """
+        SELECT o.produit_id, o.quantite * COALESCE(o.produit_prix_snapshot, 0) AS ht
         FROM ordres_fabrication o
         WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'
-    """, (commande_id,), fetch_one=True)
-    total_ht = round(float((row or {}).get("ht") or 0), 3)
+    """, (commande_id,)) or []
+    of_lines = [{"produit_id": o["produit_id"], "montant_ht": float(o["ht"] or 0)} for o in ofs]
+    total_ht = round(sum(l["montant_ht"] for l in of_lines), 3)
     if total_ht <= 0:
         return False
     cfg = get_all_settings(db)
-    t = _compute_totals(total_ht, cfg, _tva_for(db, cc.get("client_id"), cfg))
+    t = _doc_totals(db, cfg, cc.get("client_id"), of_lines)
     exe(db, """UPDATE commandes_client SET montant_ht=%s, montant_fodec=%s, taux_tva=%s,
                montant_tva=%s, timbre=%s, montant_ttc=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
         (t["montant_ht"], t["montant_fodec"], t["taux_tva"], t["montant_tva"], t["timbre"],
@@ -578,8 +604,11 @@ def resync_commande_amount(db, commande_id):
                (commande_id,), fetch_one=True)
         if of:
             qte = float(of.get("quantite") or 0); pu = float(of.get("pu") or 0)
-            exe(db, "UPDATE commande_client_lignes SET prix_unitaire_ht=%s, montant_ht=%s WHERE id=%s",
-                (pu, round(qte * pu, 3), lignes[0]["id"]))
+            one = of_lines[0] if len(of_lines) == 1 else {}
+            exe(db, """UPDATE commande_client_lignes SET prix_unitaire_ht=%s, montant_ht=%s,
+                          taux_tva=%s, soumis_fodec=%s, montant_fodec=%s, montant_tva=%s WHERE id=%s""",
+                (pu, float(r3(D(qte) * D(pu))), one.get("taux_tva"), one.get("soumis_fodec"),
+                 one.get("montant_fodec"), one.get("montant_tva"), lignes[0]["id"]))
     return True
 
 
@@ -641,8 +670,8 @@ def create_devis(data: dict, request: Request, user=Depends(get_current_user), d
         raise HTTPException(400, "Au moins une ligne est requise")
     cfg = get_all_settings(db)
     client_id, client_nom = _resolve_client(db, data)
-    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     date_devis, date_validite = _devis_dates(data)
+    t = _doc_totals(db, cfg, client_id, lignes, date_devis)
 
     numero = temp_numero("DEV", db)
     head = q(db, """
@@ -691,8 +720,8 @@ def update_devis(devis_id: int, data: dict, request: Request, user=Depends(get_c
         raise HTTPException(400, "Au moins une ligne est requise")
     cfg = get_all_settings(db)
     client_id, client_nom = _resolve_client(db, data)
-    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     date_devis, date_validite = _devis_dates(data)
+    t = _doc_totals(db, cfg, client_id, lignes, date_devis)
     exe(db, """UPDATE devis SET client_id=%s, client_nom=%s, date_devis=%s, date_validite=%s,
                    montant_ht=%s, montant_fodec=%s, taux_tva=%s, montant_tva=%s, timbre=%s, montant_ttc=%s,
                    notes=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
@@ -722,6 +751,12 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
         if statut == "CONVERTI":
             raise HTTPException(409, "Utilisez « Convertir en commande » pour convertir un devis")
         raise HTTPException(409, f"Changement de statut impossible : {d['statut']} → {statut}")
+    if statut in ("ENVOYE", "ACCEPTE") and statut != d["statut"]:
+        zero = q(db, """SELECT designation FROM devis_lignes WHERE devis_id=%s AND COALESCE(prix_unitaire_ht,0) <= 0
+                        ORDER BY id""", (devis_id,)) or []
+        if zero:
+            raise HTTPException(409, "Prix manquant sur : " + ", ".join(z["designation"] for z in zero)
+                                     + " — complétez le devis avant de l'envoyer")
     exe(db, "UPDATE devis SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, devis_id))
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_STATUT", entity_type="DEVIS", entity_id=devis_id,
@@ -738,8 +773,8 @@ def delete_devis(devis_id: int, request: Request, user=Depends(get_current_user)
     if not d:
         raise HTTPException(404, "Devis introuvable")
     if d["statut"] not in DEVIS_DELETABLE:
-        raise HTTPException(409, "Un devis accepté ou converti ne peut pas être supprimé "
-                                 "(c'est la trace de l'accord client). Passez-le en « Refusé » si besoin.")
+        raise HTTPException(409, "Seul un devis en brouillon peut être supprimé : une fois envoyé, son numéro "
+                                 "est connu du client et il reste la trace de l'affaire (passez-le en « Refusé »).")
     exe(db, "DELETE FROM devis WHERE id=%s", (devis_id,))  # lignes cascade
     uid, unom, urole = _user_fields(user)
     log_activity(db, action="DEVIS_DELETE", entity_type="DEVIS", entity_id=devis_id,
@@ -777,6 +812,10 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
         exe(db, "UPDATE devis SET client_id=%s WHERE id=%s", (client_id, devis_id))
         d["client_id"] = client_id
 
+    # Same HT as the quote; taxes through the shared engine (products created on the way
+    # bring their own VAT rate / FODEC flag), so the order is what the invoice will be.
+    lignes = [dict(l) for l in lignes]
+    t = _doc_totals(db, get_all_settings(db), d.get("client_id"), lignes)
     numero = temp_numero("CMD", db)
     head = q(db, """
         INSERT INTO commandes_client (numero, devis_id, client_id, client_nom, date_commande,
@@ -784,8 +823,8 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
             montant_ttc, statut, notes, created_by)
         VALUES (%s,%s,%s,%s,CURRENT_DATE,%s,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s) RETURNING *
     """, (numero, devis_id, d.get("client_id"), d.get("client_nom"),
-          data.get("date_livraison_prevue"), d["montant_ht"], d["montant_fodec"],
-          d["taux_tva"], d["montant_tva"], d["timbre"], d["montant_ttc"],
+          data.get("date_livraison_prevue"), t["montant_ht"], t["montant_fodec"],
+          t["taux_tva"], t["montant_tva"], t["timbre"], t["montant_ttc"],
           data.get("notes", d.get("notes", "")), user.get("id")), fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
@@ -905,12 +944,17 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
     lignes, total_ht = _clean_lignes(data.get("lignes"))
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
+    # An order is confirmed at once: every line needs its agreed price (like sending a quote)
+    zero = [l["designation"] for l in lignes if float(l.get("prix_unitaire_ht") or 0) <= 0]
+    if zero:
+        raise HTTPException(400, "Prix manquant sur : " + ", ".join(zero)
+                                 + " — une commande confirmée ne peut pas avoir de ligne à 0")
     cfg = get_all_settings(db)
     client_id, client_nom = _resolve_client(db, data)
-    t = _compute_totals(total_ht, cfg, _tva_for(db, client_id, cfg))
     if not client_id:
         raise HTTPException(400, "Choisissez un client enregistré pour la commande")
     date_commande = _iso_date(data.get("date_commande"), "Date de commande", date.today().isoformat())
+    t = _doc_totals(db, cfg, client_id, lignes, date_commande)
     date_livraison = _iso_date(data.get("date_livraison_prevue"), "Date de livraison prévue")
 
     numero = temp_numero("CMD", db)
@@ -994,6 +1038,11 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
     lignes = q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)) or []
     if not lignes:
         raise HTTPException(400, "Cette commande n'a aucune ligne")
+    zero = [l.get("designation") or "?" for l in lignes
+            if l.get("produit_id") and float(l.get("prix_unitaire_ht") or 0) <= 0]
+    if zero:
+        raise HTTPException(409, "Prix manquant sur : " + ", ".join(zero)
+                                 + " — l'OF serait facturé 0. Corrigez le prix de la commande.")
 
     # Échéance des OF : date de livraison prévue de la commande, sinon +30 jours
     date_ech = cc.get("date_livraison_prevue")
@@ -1003,7 +1052,7 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         date_ech = (date.today() + timedelta(days=30)).isoformat()
 
     from models import OFCreate
-    from routes.of.of import create_of
+    from routes.of.of import create_of_record
 
     created, skipped = [], []
     for l in lignes:
@@ -1032,7 +1081,17 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         )
         # All or nothing: an error here rolls back every OF of this order (@atomic),
         # so the user can fix the cause and launch again.
-        res = create_of(data=of_in, user=user, db=db, request=request)
+        # The OF bills the price agreed on the order line, never the catalogue price.
+        # When the ordered quantity is not whole (12.5 m → 13 made), the unit price is
+        # spread so the OF's total stays the order line's total.
+        # A decimal quantity (12,5 m → 13 made) is invoiced as ordered: 12,5 × the order's price.
+        pu = float(l.get("prix_unitaire_ht") or 0)
+        res = create_of_record(of_in, user, db, request, prix_unitaire_vente=pu)
+        if abs(qte - qte_raw) > 1e-9 and isinstance(res, dict) and res.get("id"):
+            exe(db, "UPDATE ordres_fabrication SET quantite_facturee=%s WHERE id=%s", (l.get("quantite"), res["id"]))
+            # its delivery note (created with the OF) delivers what was ordered
+            exe(db, "UPDATE bons_livraison SET quantite=%s WHERE of_id=%s AND quantite_livree IS NULL",
+                (l.get("quantite"), res["id"]))
         created.append(res.get("numero") if isinstance(res, dict) else None)
     if not created:
         raise HTTPException(400, "Rien à fabriquer : les lignes de cette commande sont livrées depuis le stock "
@@ -1058,20 +1117,67 @@ def resync_commande_amount_endpoint(cmd_id: int, db=Depends(get_db)):
 
 
 @router_cmd.put("/{cmd_id}/statut", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
 def update_commande_statut(cmd_id: int, data: dict, request: Request,
                            user=Depends(get_current_user), db=Depends(get_db)):
+    """Manual order status. Cancelling (reason required) cancels the OFs not started yet and
+    the draft delivery notes; it is refused while an OF is running or done, or an invoice exists."""
     statut = (data.get("statut") or "").upper()
     if statut not in CMD_STATUTS:
         raise HTTPException(400, f"Statut invalide: {', '.join(sorted(CMD_STATUTS))}")
-    cc = q(db, "SELECT numero, statut FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    cc = q(db, "SELECT numero, statut FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
-    exe(db, "UPDATE commandes_client SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, cmd_id))
+    current = (cc["statut"] or "CONFIRMEE").upper()
+    if statut != current and statut not in CMD_TRANSITIONS.get(current, set()):
+        raise HTTPException(409, f"Passage de la commande de {current} à {statut} impossible")
     uid, unom, urole = _user_fields(user)
+    summary = f"Statut: {cc['statut']} → {statut}"
+    if statut == "ANNULEE" and current != "ANNULEE":
+        reason = (data.get("reason") or data.get("motif") or "").strip()
+        if len(reason) < 5:
+            raise HTTPException(400, "Motif d'annulation obligatoire (5 caractères minimum)")
+        running = q(db, """SELECT numero, statut FROM ordres_fabrication
+                           WHERE commande_id=%s AND statut IN ('IN_PROGRESS','COMPLETED') ORDER BY id""",
+                    (cmd_id,)) or []
+        if running:
+            raise HTTPException(409, "Production engagée : " + ", ".join(
+                f"{o['numero']} ({'en cours' if o['statut'] == 'IN_PROGRESS' else 'terminé'})" for o in running)
+                + " — arrêtez ou annulez ces OF d'abord")
+        billed = q(db, "SELECT numero FROM factures WHERE commande_id=%s AND statut<>'ANNULEE' ORDER BY id",
+                   (cmd_id,)) or []
+        if billed:
+            raise HTTPException(409, "Commande facturée (" + ", ".join(f["numero"] for f in billed)
+                                     + ") : faites un avoir au lieu d'annuler")
+        delivered = q(db, """SELECT numero FROM bons_livraison WHERE commande_id=%s
+                             AND statut IN ('LIVRE','LIVRE_PARTIEL') ORDER BY id""", (cmd_id,)) or []
+        if delivered:
+            raise HTTPException(409, "Marchandise déjà livrée (" + ", ".join(b["numero"] for b in delivered)
+                                     + ") : annulez d'abord le bon de livraison")
+        from routes.of.of import _cancel_of_cascade
+        ofs = q(db, "SELECT id, numero FROM ordres_fabrication WHERE commande_id=%s AND statut IN ('DRAFT','APPROVED')",
+                (cmd_id,)) or []
+        from database import cancel_document
+        for o in ofs:
+            why = f"Commande {cc['numero']} annulée — {reason}"
+            cancel_document(db, table="ordres_fabrication", doc_id=o["id"], reason=why)
+            _cancel_of_cascade(db, o["id"], o["numero"], uid, unom, why)
+        bls = q(db, """UPDATE bons_livraison SET statut='ANNULE',
+                         notes=COALESCE(notes,'') || %s
+                       WHERE commande_id=%s AND statut NOT IN ('LIVRE','LIVRE_PARTIEL','ANNULE')
+                       RETURNING numero""", (f" [Commande {cc['numero']} annulée — {reason}]", cmd_id)) or []
+        if isinstance(bls, dict):
+            bls = [bls]
+        summary += f" — motif : {reason}"
+        if ofs:
+            summary += f" — OF annulés : {', '.join(o['numero'] for o in ofs)}"
+        if bls:
+            summary += f" — BL annulés : {', '.join(b['numero'] for b in bls)}"
+    exe(db, "UPDATE commandes_client SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, cmd_id))
     log_activity(db, action="COMMANDE_STATUT", entity_type="COMMANDE_CLIENT", entity_id=cmd_id,
                  entity_numero=cc["numero"], user_id=uid, user_nom=unom, user_role=urole,
                  ip_address=request.client.host if request.client else None,
-                 changes_summary=f"Statut: {cc['statut']} → {statut}")
+                 changes_summary=summary)
     return {"ok": True, "statut": statut}
 
 
@@ -1121,6 +1227,52 @@ def _pdf_colors(cfg=None):
     }
 
 
+def _draw_lettres(c, W, y_cur, text, co):
+    """The amount in words, wrapped inside the page margins (long amounts take 2-3 lines)."""
+    from reportlab.lib.utils import simpleSplit
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
+    lines = simpleSplit(text, "Helvetica-Bold", 9, W - 30 * mm)
+    for i, ln in enumerate(lines):
+        c.drawString(15 * mm, y_cur - 8 * mm - i * 4.2 * mm, ln)
+    return y_cur - 12 * mm - (len(lines) - 1) * 4.2 * mm
+
+
+def _fr_num(v, dec=3):
+    """13969.287 -> '13 969,287' (French grouping, as on the screen)."""
+    try:
+        txt = f"{float(v or 0):,.{dec}f}"
+    except (TypeError, ValueError):
+        return str(v or "")
+    return txt.replace(",", " ").replace(".", ",")
+
+
+def _fr_date(v):
+    """'2026-11-02' -> '02/11/2026' (anything else unchanged)."""
+    t = str(v or "")[:10]
+    return f"{t[8:10]}/{t[5:7]}/{t[0:4]}" if len(t) == 10 and t[4] == "-" else (t or "—")
+
+
+def _draw_fit(c, x, y, text, font, size, width, min_size=6):
+    """Draw text whole: shrink the font to fit, cut with an ellipsis only below min_size."""
+    from pdf_arabic import string_width
+    from pdf_facture import fit
+    while size > min_size and string_width(text, font, size) > width:
+        size -= 0.5
+    c.setFont(font, size)
+    c.drawString(x, y, fit(text, font, size, width))
+
+
+def _doc_recap(doc, lignes, cfg):
+    """VAT recap of a stored quote / order (one row per rate) from its lines' own taxes;
+    None for an older document whose lines carry no rate (one rate for the whole document)."""
+    if not lignes or any(l.get("taux_tva") is None for l in lignes):
+        return None
+    from fiscal import totaux_document
+    _, fodec_rate, _ = _rates(cfg)
+    t = totaux_document([dict(l) for l in lignes], doc.get("taux_tva") or 19, fodec_rate, 0)
+    return [{"taux_tva": float(g["taux_tva"]), "montant_tva": float(g["montant_tva"])} for g in t["tva_recap"]]
+
+
 def _draw_client_block(c, W, y, cl, co):
     """Left panel = client info, right panel = document totals band."""
     c.setFillColor(co["LIGHT"]); c.rect(0, y, W, 22*mm, fill=1, stroke=0)
@@ -1128,11 +1280,11 @@ def _draw_client_block(c, W, y, cl, co):
     c.line(0, y, W, y); c.line(0, y + 22*mm, W, y + 22*mm)
     c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Bold", 7)
     c.drawString(15*mm, y + 18*mm, "CLIENT")
-    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10)
-    c.drawString(15*mm, y + 13*mm, str(cl.get("nom") or "—")[:40])
-    c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7.5)
-    addr_parts = [p for p in [cl.get("adresse"), cl.get("ville")] if p]
-    c.drawString(15*mm, y + 8*mm, " · ".join(addr_parts)[:55] if addr_parts else "—")
+    c.setFillColor(co["DARK"])
+    _draw_fit(c, 15*mm, y + 13*mm, str(cl.get("nom") or "—"), "Helvetica-Bold", 10, W - 30*mm)
+    c.setFillColor(co["GRAY"])
+    addr_parts = [p for p in [cl.get("adresse"), cl.get("ville"), cl.get("pays")] if p]
+    _draw_fit(c, 15*mm, y + 8*mm, " · ".join(addr_parts) if addr_parts else "—", "Helvetica", 7.5, W - 30*mm)
     mf = cl.get("matricule_fiscal") or cl.get("client_mf")
     tel = cl.get("telephone") or cl.get("client_tel")
     right_parts = [p for p in [f"MF: {mf}" if mf else None, f"Tél: {tel}" if tel else None] if p]
@@ -1156,18 +1308,22 @@ def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
                 c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
                 c.drawString(cols[i] + 2*mm, y_cur - 3*mm, h)
             y_cur -= 6*mm
-        rh = 8*mm; y_cur -= rh
+        from pdf_facture import wrap
+        text = wrap(str(l.get("designation") or "—"), "Helvetica", 8, cols[1] - cols[0] - 4*mm)
+        rh = max(8*mm, (len(text) * 3.6 + 4.4) * mm); y_cur -= rh
         if idx % 2 == 0:
             c.setFillColor(co["LIGHT"]); c.rect(15*mm, y_cur, W - 30*mm, rh, fill=1, stroke=0)
         qte  = float(l.get("quantite") or 0)
         pu   = float(l.get("prix_unitaire_ht") or 0)
-        tot  = round(qte * pu, 3)
+        tot  = float(l.get("montant_ht") if l.get("montant_ht") is not None else r3(D(qte) * D(pu)))
+        top = y_cur + rh - 5.5*mm
         c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-        c.drawString(cols[0] + 2*mm, y_cur + 2.5*mm, str(l.get("designation") or "—")[:50])
-        c.drawString(cols[1] + 2*mm, y_cur + 2.5*mm, f"{qte:g}")
-        c.drawString(cols[2] + 2*mm, y_cur + 2.5*mm, f"{pu:.3f} TND")
+        for k, t in enumerate(text):
+            c.drawString(cols[0] + 2*mm, top - k * 3.6*mm, t)
+        c.drawString(cols[1] + 2*mm, top, _fr_num(qte, 3).rstrip("0").rstrip(","))
+        c.drawString(cols[2] + 2*mm, top, f"{_fr_num(pu)} TND")
         c.setFont("Helvetica-Bold", 8)
-        c.drawString(cols[3] + 2*mm, y_cur + 2.5*mm, f"{tot:.3f} TND")
+        c.drawString(cols[3] + 2*mm, top, f"{_fr_num(tot)} TND")
         c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.3)
         c.line(15*mm, y_cur, W - 15*mm, y_cur)
     return y_cur
@@ -1178,13 +1334,15 @@ def _draw_totals_block(c, W, y_cur, totals, cfg, co):
     bx = W - 85*mm
     fodec_rate = float(cfg.get("fodec_rate", 1))
     tva_rate   = float(totals.get("taux_tva", cfg.get("tva_rate", 19)))
-    rows = [
-        ("Total HT",              f"{totals['montant_ht']:.3f} TND",    co["LIGHT"], co["DARK"]),
-        (f"Fodec ({fodec_rate:g}%)", f"{totals['montant_fodec']:.3f} TND", co["LIGHT"], co["GRAY"]),
-        (f"TVA ({tva_rate:g}%)",     f"{totals['montant_tva']:.3f} TND",  co["LIGHT"], co["GRAY"]),
-        ("Timbre",                f"{totals['timbre']:.3f} TND",         co["LIGHT"], co["GRAY"]),
-        ("TOTAL TTC",             f"{totals['montant_ttc']:.3f} TND",    co["WHITE"], co["DARK"]),
-    ]
+    recap = totals.get("tva_recap") or [{"taux_tva": tva_rate, "montant_tva": totals["montant_tva"]}]
+    rows = [("Total HT", f"{_fr_num(totals['montant_ht'])} TND", co["LIGHT"], co["DARK"])]
+    if float(totals["montant_fodec"] or 0):
+        rows.append((f"Fodec ({fodec_rate:g}%)", f"{_fr_num(totals['montant_fodec'])} TND", co["LIGHT"], co["GRAY"]))
+    for g in recap:
+        rows.append((f"TVA ({float(g['taux_tva']):g}%)", f"{_fr_num(g['montant_tva'])} TND", co["LIGHT"], co["GRAY"]))
+    if float(totals["timbre"] or 0):
+        rows.append(("Timbre", f"{_fr_num(totals['timbre'])} TND", co["LIGHT"], co["GRAY"]))
+    rows.append(("TOTAL TTC", f"{_fr_num(totals['montant_ttc'])} TND", co["WHITE"], co["DARK"]))
     for lbl, val, bg, fg in rows:
         is_ttc = lbl == "TOTAL TTC"
         rh = 11*mm if is_ttc else 9*mm
@@ -1199,6 +1357,23 @@ def _draw_totals_block(c, W, y_cur, totals, cfg, co):
         c.drawString(bx + 3*mm, y_cur - rh + 3*mm, lbl)
         c.drawRightString(W - 17*mm, y_cur - rh + 3*mm, val)
         y_cur -= rh
+    return y_cur
+
+
+def _draw_mention(c, W, y_cur, db, doc, co):
+    """The customer's VAT regime mention (export, exempt, suspension) under the totals."""
+    if not doc.get("client_id"):
+        return y_cur
+    from fiscal import client_regime
+    from pdf_facture import wrap
+    mention = client_regime(db, doc["client_id"], doc.get("date_devis") or doc.get("date_commande"),
+                            strict=False).get("mention")
+    if not mention:
+        return y_cur
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Oblique", 8)
+    for t in wrap(mention, "Helvetica-Oblique", 8, W - 30*mm):
+        y_cur -= 4.5*mm
+        c.drawString(15*mm, y_cur, t)
     return y_cur
 
 
@@ -1235,7 +1410,7 @@ def _load_cfg(db):
         "tel":    cfg.get("societe_telephone", "+216 74 469 181"),
         "mf":     company_ids(cfg),
         "web":    cfg.get("societe_website",   "sofem-tn.com"),
-        "pied":   cfg.get("pdf_pied_custom",   "SOFEM MES v6.0 · SMARTMOVE"),
+        "pied":   cfg.get("pdf_pied_custom",   ""),
     }
 
 
@@ -1260,7 +1435,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = _fr_date(d.get("date_devis")) if d.get("date_devis") else datetime.now().strftime("%d/%m/%Y")
     numero = d["numero"]
 
     c = rl_canvas.Canvas(buf, pagesize=A4)
@@ -1297,8 +1472,8 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     # KPI band: dates only
     y_kpi = y - 18*mm
     kpis = [
-        ("DATE",     str(d.get("date_devis") or now)[:10],    co["DARK"]),
-        ("VALIDITÉ", str(d.get("date_validite") or "—")[:10], co["DARK"]),
+        ("DATE",     now,                                co["DARK"]),
+        ("VALIDITÉ", _fr_date(d.get("date_validite")),  co["DARK"]),
     ]
     bw = (W - 30*mm) / 2
     for i, (lbl, val, col) in enumerate(kpis):
@@ -1328,15 +1503,15 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
         "montant_tva":   float(d.get("montant_tva") or 0),
         "timbre":        float(d.get("timbre") or 0),
         "montant_ttc":   float(d.get("montant_ttc") or 0),
+        "tva_recap":     _doc_recap(d, lignes, cfg),
     }
     y_cur = _draw_totals_block(c, W, y_cur, totals, cfg, co)
+    y_cur = _draw_mention(c, W, y_cur, db, d, co)
 
     # Amount in words
     try:
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente offre à la somme de: {lettres}")
-        y_cur -= 12*mm
+        y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente offre à la somme de : {lettres}", co)
     except Exception:
         pass
 
@@ -1372,7 +1547,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = _fr_date(cc.get("date_commande")) if cc.get("date_commande") else datetime.now().strftime("%d/%m/%Y")
     numero = cc["numero"]
 
     c = rl_canvas.Canvas(buf, pagesize=A4)
@@ -1411,9 +1586,9 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
     cmd_statut_labels = {"CONFIRMEE": "Confirmée", "EN_PRODUCTION": "En production",
                          "LIVREE": "Livrée", "FACTUREE": "Facturée", "ANNULEE": "Annulée"}
     devis_ref = cc.get("devis_numero") or "—"
-    livraison = str(cc.get("date_livraison_prevue") or "—")[:10]
+    livraison = _fr_date(cc.get("date_livraison_prevue"))
     kpis = [
-        ("DATE COMMANDE", str(cc.get("date_commande") or now)[:10],                       co["DARK"]),
+        ("DATE COMMANDE", now,                                                             co["DARK"]),
         ("LIVRAISON PRÉVUE", livraison,                                                    co["DARK"]),
         ("DEVIS REF.",    devis_ref,                                                       co["GRAY"]),
     ]
@@ -1450,14 +1625,14 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
         "montant_tva":   float(cc.get("montant_tva") or 0),
         "timbre":        float(cc.get("timbre") or 0),
         "montant_ttc":   float(cc.get("montant_ttc") or 0),
+        "tva_recap":     _doc_recap(cc, lignes, cfg),
     }
     y_cur = _draw_totals_block(c, W, y_cur, totals, cfg, co)
+    y_cur = _draw_mention(c, W, y_cur, db, cc, co)
 
     try:
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente commande à la somme de: {lettres}")
-        y_cur -= 12*mm
+        y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente commande à la somme de : {lettres}", co)
     except Exception:
         pass
 
@@ -1506,13 +1681,17 @@ def _proforma_response(db, doc, lignes, ref, date_doc):
         raise HTTPException(400, "Document sans lignes")
     cfg, s = _load_cfg(db)
     cfg = apply_template(db, cfg, client_id=doc.get("client_id"))
-    f = proforma_from(doc, lignes, ref, date_doc)
+    mention = None
+    if doc.get("client_id"):
+        from fiscal import client_regime
+        mention = client_regime(db, doc["client_id"], date_doc, strict=False).get("mention")
+    f = proforma_from(doc, lignes, ref, date_doc, _rates(cfg)[1], mention)
     buf = render(f, cfg, s)
     return StreamingResponse(buf, media_type="application/pdf",
                              headers={"Content-Disposition": f'inline; filename="{f["numero"]}.pdf"'})
 
 
-_LINES_WITH_CODE = """SELECT l.*, p.code AS produit_code FROM {table} l
+_LINES_WITH_CODE = """SELECT l.*, p.code AS produit_code, p.unite FROM {table} l
                       LEFT JOIN produits p ON p.id = l.produit_id WHERE l.{col}=%s ORDER BY l.id"""
 
 
@@ -1520,7 +1699,7 @@ _LINES_WITH_CODE = """SELECT l.*, p.code AS produit_code FROM {table} l
 def get_devis_proforma_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
     """The quote printed as a pro-forma invoice (nothing is recorded)."""
     d = q(db, """SELECT d.*, COALESCE(c.nom, d.client_nom) AS client_name,
-                        c.adresse, c.ville, c.telephone, c.matricule_fiscal
+                        c.adresse, c.ville, c.pays, c.telephone, c.matricule_fiscal
                  FROM devis d LEFT JOIN clients c ON c.id = d.client_id WHERE d.id = %s""",
           (devis_id,), fetch_one=True)
     if not d:

@@ -5,7 +5,8 @@ from typing import List
 from datetime import datetime, date
 import logging
 from database import get_db, q, exe, serialize, log_change, atomic
-from auth import require_any_role, require_manager_or_admin
+from auth import require_any_role, get_current_user
+from routes.of.access import load_of_for, user_role
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
 from routes.of import workflow_rules as rules
@@ -25,6 +26,7 @@ def _get_op(db, of_id, op_id):
 
 @router.get("")
 def list_operations(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
+    load_of_for(db, of_id, user)
     ops = q(db, """
         SELECT op.*, m.nom machine_nom,
                COALESCE(op.mode_calcul_mo, 'AUTO') AS mode_calcul_mo,
@@ -45,9 +47,27 @@ def list_operations(of_id: int, user=Depends(require_any_role), db=Depends(get_d
     return serialize(ops)
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
+def check_machine_usable(db, machine_id):
+    """A machine that is broken down, stopped or in maintenance takes no new work."""
+    if not machine_id:
+        return
+    m = q(db, "SELECT nom, code, statut FROM machines WHERE id=%s", (machine_id,), fetch_one=True)
+    if not m:
+        raise HTTPException(400, "Machine introuvable")
+    st = (m.get("statut") or "").upper()
+    if st in ("EN_PANNE", "EN_MAINTENANCE", "ARRETEE"):
+        label = {"EN_PANNE": "en panne", "EN_MAINTENANCE": "en maintenance", "ARRETEE": "arrêtée"}[st]
+        raise HTTPException(409, f"Machine {m.get('code') or m.get('nom')} {label} : remettez-la en service ou choisissez une autre machine")
+
+
+@router.post("", status_code=201)
 @atomic
-def add_operation(of_id: int, data: OperationCreate, db=Depends(get_db)):
+def add_operation(of_id: int, data: OperationCreate, user=Depends(get_current_user), db=Depends(get_db)):
+    of = load_of_for(db, of_id, user, write=True)
+    if of["statut"] in ("COMPLETED", "CANCELLED"):
+        raise HTTPException(400, "OF terminé ou annulé : aucune opération ne peut être ajoutée")
+    if not (data.operation_nom or "").strip():
+        raise HTTPException(400, "Le nom de l'opération est obligatoire")
     # Auto-order: last + 1
     last = q(db, "SELECT MAX(ordre) mo FROM of_operations WHERE of_id=%s", (of_id,), fetch_one=True)
     ordre = (last["mo"] or 0) + 1 if data.ordre is None else data.ordre
@@ -79,6 +99,12 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
             raise HTTPException(400, "OF annulé : ses opérations ne peuvent plus être démarrées ni terminées")
 
     role = user.get("role") if user else None
+    if role != "OPERATOR":
+        # Office roles: same scope as the OF itself (a chief only on the OFs he may open)
+        load_of_for(db, of_id, user, write=data.statut is not None or data.operation_nom is not None
+                    or data.machine_id is not None)
+    if data.statut == "IN_PROGRESS" and op.get("statut") != "IN_PROGRESS":
+        check_machine_usable(db, data.machine_id or op.get("machine_id"))
 
     if role == "OPERATOR":
         operateur_id = user.get("operateur_id")
@@ -117,6 +143,16 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
 
     fields, params = [], []
 
+    if data.pause is not None:
+        if op.get("statut") != "IN_PROGRESS":
+            raise HTTPException(400, "Seule une opération en cours peut être mise en pause")
+        if data.pause and not op.get("pause_debut"):
+            fields.append("pause_debut=%s"); params.append(datetime.now())
+        elif not data.pause and op.get("pause_debut"):
+            secs = max(0, int((datetime.now() - op["pause_debut"]).total_seconds()))
+            fields.append("pause_debut=NULL")
+            fields.append("pause_secondes=%s"); params.append(int(op.get("pause_secondes") or 0) + secs)
+
     if data.operation_nom is not None and role != "OPERATOR":
         fields.append("nom=%s"); params.append(data.operation_nom)
     if data.machine_id    is not None and role != "OPERATOR":
@@ -131,9 +167,13 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
         elif data.statut == "COMPLETED":
             fields.append("fin=%s"); params.append(datetime.now())
             # Auto-calc duration if not overridden
+            fields.append("pause_debut=NULL")
             if data.duree_reelle is None and op.get("debut"):
                 try:
-                    dur = int((datetime.now() - op["debut"]).total_seconds() / 60)
+                    paused = int(op.get("pause_secondes") or 0)
+                    if op.get("pause_debut"):
+                        paused += int((datetime.now() - op["pause_debut"]).total_seconds())
+                    dur = max(0, int(((datetime.now() - op["debut"]).total_seconds() - paused) / 60))
                     fields.append("duree_reelle=%s"); params.append(dur)
                 except (TypeError, AttributeError) as e:
                     logger.warning(f"Error calculating operation duration: {e}")
@@ -354,9 +394,12 @@ def _sync_of_after_op_change(db, of_id: int, status_changed: bool = True):
             logger.warning(f"Failed to auto-create quality ticket for OF {of_id}: {e}")
 
 
-@router.delete("/{op_id}", dependencies=[Depends(require_manager_or_admin)])
-def delete_operation(of_id: int, op_id: int, db=Depends(get_db)):
-    _get_op(db, of_id, op_id)
+@router.delete("/{op_id}")
+def delete_operation(of_id: int, op_id: int, user=Depends(get_current_user), db=Depends(get_db)):
+    load_of_for(db, of_id, user, write=True)
+    op = _get_op(db, of_id, op_id)
+    if op.get("statut") in ("IN_PROGRESS", "COMPLETED"):
+        raise HTTPException(409, "Une opération démarrée ou terminée porte des temps réels : elle ne peut pas être supprimée")
     exe(db, "DELETE FROM of_operations WHERE id=%s", (op_id,))
     return {"message": "Opération supprimée"}
 
@@ -364,7 +407,8 @@ def delete_operation(of_id: int, op_id: int, db=Depends(get_db)):
 @router.put("/{op_id}/operateurs")
 @atomic
 def set_operateurs(of_id: int, op_id: int, operateur_ids: List[int],
-                   user=Depends(require_manager_or_admin), db=Depends(get_db)):
+                   user=Depends(get_current_user), db=Depends(get_db)):
+    load_of_for(db, of_id, user, write=True)
     _get_op(db, of_id, op_id)
     exe(db, "DELETE FROM op_operateurs WHERE of_operation_id=%s", (op_id,))
     for oid in operateur_ids:

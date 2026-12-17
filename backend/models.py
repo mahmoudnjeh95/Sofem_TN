@@ -207,6 +207,7 @@ class OperateurUpdate(BaseModel):
 class OperateurUserCreate(BaseModel):
     pin: Optional[str] = None      # ADMIN only; for anyone else the server generates it
     role: str = "OPERATOR"
+    username: Optional[str] = None  # default: initial + last name, in Latin letters
 
 # ── OF ────────────────────────────────────────────────────
 class OperationIn(BaseModel):
@@ -229,7 +230,7 @@ class OFCreate(BaseModel):
     # When None, a sales order is auto-created so every OF is traceable to one (ISO 9001).
     commande_id: Optional[int] = None
     plan_numero: Optional[str] = None
-    atelier: str = "Atelier A"
+    atelier: Optional[str] = None   # the workshops of the machines (no built-in list)
     date_echeance: str
     notes: Optional[str] = None
     sous_traitant: Optional[str] = None
@@ -261,6 +262,7 @@ class OperationCreate(BaseModel):
     ordre: Optional[int] = None
 
 class OperationUpdate(BaseModel):
+    pause: Optional[bool] = None            # True: pause the running operation, False: resume
     operation_nom: Optional[str] = None
     machine_id: Optional[int] = None
     statut: Optional[str] = None
@@ -439,8 +441,8 @@ class FACreate(BaseModel):
 class BLCreate(BaseModel):
     of_id: int
     date_livraison: Optional[date] = None
-    destinataire: str = "SOFEM"
-    adresse: str = "Route Sidi Salem 2.5KM, Sfax"
+    destinataire: Optional[str] = None   # default: the OF's customer, else the company
+    adresse: Optional[str] = None
     notes: Optional[str] = None
 
 class BLUpdate(BaseModel):

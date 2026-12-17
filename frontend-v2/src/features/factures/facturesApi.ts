@@ -39,7 +39,8 @@ export const useEstimate = (ids: number[], acompteIds: number[] | null = null) =
   })
 
 const refresh = (qc: ReturnType<typeof useQueryClient>) => {
-  for (const k of ['factures', 'factures-stats', 'bl-a-facturer', 'bl', 'commandes']) qc.invalidateQueries({ queryKey: [k] })
+  // document-chain: the Devis → Commande → BL → Facture band shows the final number once issued
+  for (const k of ['factures', 'factures-stats', 'bl-a-facturer', 'bl', 'commandes', 'document-chain']) qc.invalidateQueries({ queryKey: [k] })
 }
 export function useFactureStatut(id: number) {
   const qc = useQueryClient()

@@ -551,12 +551,11 @@ def analytics_business(db=Depends(get_db)):
 
         # YTD material purchases
         achats_ytd = q(db, """
-            SELECT ROUND(COALESCE(SUM(brl.quantite_recue * brl.prix_unitaire_snapshot), 0), 3) AS depenses_ytd
+            SELECT ROUND(COALESCE(SUM(brl.quantite_recue * COALESCE(NULLIF(brl.prix_unitaire_snapshot, 0), brl.prix_unitaire, 0)), 0), 3) AS depenses_ytd
             FROM bons_reception br
             JOIN br_lignes brl ON brl.br_id = br.id
             WHERE br.statut IN ('COMPLET','PARTIEL')
               AND EXTRACT(YEAR FROM br.date_reception) = EXTRACT(YEAR FROM NOW())
-              AND brl.prix_unitaire_snapshot > 0
         """, fetch_one=True)
 
         # Pipeline backlog (OFs in progress/approved)

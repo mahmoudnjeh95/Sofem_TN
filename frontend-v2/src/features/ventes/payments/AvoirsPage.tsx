@@ -12,7 +12,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
-import { money, fmtDate } from '../../../lib/format'
+import { money, fmtDate, fmtNum } from '../../../lib/format'
 import { r3, roleOf, useOpenInvoices, type Avoir, type AvoirDetail } from './paymentsApi'
 
 const CHIEF = ['ADMIN', 'MANAGER']
@@ -77,7 +77,7 @@ function AvoirPanel({ avoir, onClosed }: { avoir: Avoir; onClosed: () => void })
             <h3 className="mb-2 font-semibold">{t('venc.av.lines')}</h3>
             <table className="stack-phone w-full text-sm">
               <thead><tr className="text-left text-muted"><th className="pb-1 font-medium">{t('venc.designation')}</th><th className="pb-1 text-right font-medium">{t('venc.qty')}</th><th className="pb-1 text-right font-medium">{t('venc.av.ttc')}</th></tr></thead>
-              <tbody>{detail.data.lignes.map((l) => <tr key={l.id} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-right">{l.quantite}</td><td className="num py-1.5 text-right">{fmt(l.montant_ttc)}</td></tr>)}</tbody>
+              <tbody>{detail.data.lignes.map((l) => <tr key={l.id} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-right">{fmtNum(l.quantite)}</td><td className="num py-1.5 text-right">{fmt(l.montant_ttc)}</td></tr>)}</tbody>
             </table>
           </section>
           <section>

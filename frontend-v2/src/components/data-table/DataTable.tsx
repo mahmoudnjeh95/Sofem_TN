@@ -73,7 +73,8 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
   }
   const reset = () => { setQuery(''); setSelected({}) }
   const exportCsv = () => {
-    const url = URL.createObjectURL(new Blob([toCsv(filtered, visible)], { type: 'text/csv;charset=utf-8' }))
+    const formats = Object.fromEntries((facets ?? []).flatMap((f) => ('format' in f && f.format ? [[f.id, f.format as (v: string | number) => string]] : [])))
+    const url = URL.createObjectURL(new Blob([toCsv(filtered, visible, formats)], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `${exportName ?? id}.csv`

@@ -93,10 +93,12 @@ def _recompute_facture_paid(db, facture_id):
         elif statut != 'ANNULEE':
             if ttc > 0 and paid >= ttc - 0.001:
                 statut = 'PAYEE'
-            elif paid > 0.001:
+            elif cash + avoir + abandon > 0.001:
                 statut = 'PARTIELLE'
             elif statut in ('PAYEE', 'PARTIELLE'):
-                statut = 'ENVOYEE'  # payment removed → revert from a paid state
+                # payment removed, or only the customer's withholding (a promise of a
+                # certificate, no money): the invoice is issued, not partly paid
+                statut = 'ENVOYEE'
         exe(db, """UPDATE factures SET montant_paye=%s, statut=%s, montant_avoir=%s, montant_retenue=%s,
                           montant_abandon=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
             (paid, statut, avoir, retenue, abandon, facture_id))

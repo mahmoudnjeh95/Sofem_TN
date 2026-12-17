@@ -287,9 +287,20 @@ def password_change(data: PasswordChange, db=Depends(get_db), user: dict = Depen
     return {"message": "Mot de passe modifié"}
 
 
+def _audit_mfa(db, actor, target, uid, what):
+    """MFA turned on or off for an account: a security event, always in the activity log."""
+    try:
+        who = f"{(target or {}).get('prenom') or ''} {(target or {}).get('nom') or ''}".strip()
+        log_activity(db, "UPDATE", "USER", uid, (target or {}).get("username"), actor.get("id"),
+                     f"{actor.get('prenom') or ''} {actor.get('nom') or ''}".strip(),
+                     changes_summary=f"MFA {what} pour {(target or {}).get('username') or who or uid}")
+    except Exception:
+        pass
+
+
 @router.post("/users/{uid}/mfa/setup", dependencies=[Depends(require_admin)])
 def setup_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
-    target = q(db, "SELECT id, nom, prenom, email, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
+    target = q(db, "SELECT id, username, nom, prenom, email, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
     if not target:
         raise HTTPException(404, "Utilisateur non trouvé")
     secret = generate_mfa_secret()
@@ -297,14 +308,17 @@ def setup_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
     label = target.get("email") or f"{target.get('prenom', '')} {target.get('nom', '')}".strip() or f"user-{uid}"
     uri = build_mfa_provisioning_uri(secret, label)
     exe(db, "UPDATE users SET mfa_secret=%s, mfa_enabled=TRUE, mfa_backup_codes=%s WHERE id=%s", (secret, json.dumps(backup_codes), uid))
+    _audit_mfa(db, user, target, uid, "activée (nouvelle clé)" if target.get("mfa_enabled") else "activée")
     return {"mfa_secret": secret, "otpauth_uri": uri, "backup_codes": backup_codes, "mfa_enabled": True}
 
 
 @router.post("/users/{uid}/mfa/disable", dependencies=[Depends(require_admin)])
 def disable_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
-    if not q(db, "SELECT id FROM users WHERE id=%s", (uid,), fetch_one=True):
+    target = q(db, "SELECT id, username, nom, prenom FROM users WHERE id=%s", (uid,), fetch_one=True)
+    if not target:
         raise HTTPException(404, "Utilisateur non trouvé")
     exe(db, "UPDATE users SET mfa_enabled=FALSE, mfa_secret=NULL, mfa_backup_codes=NULL WHERE id=%s", (uid,))
+    _audit_mfa(db, user, target, uid, "désactivée")
     return {"message": "MFA désactivée"}
 
 

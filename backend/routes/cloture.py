@@ -94,8 +94,39 @@ def calcul(db, periode: str) -> dict:
     from routes.tresorerie_comptes import soldes, sync_ledger
     sync_ledger(db)
     tres = [{"compte": r["nom"], "type": r["type"], "solde": _f(r["solde"])} for r in soldes(db, au) if r["actif"]]
-    creances = one("""SELECT COALESCE(SUM(montant_ttc - montant_paye),0) AS m FROM factures WHERE statut NOT IN ('ANNULEE','BROUILLON')""")
-    dettes = one("""SELECT COALESCE(SUM(montant_ttc - montant_paye),0) AS m FROM factures_achat WHERE COALESCE(statut,'') NOT IN ('ANNULEE','ANNULE','PAYEE')""")
+    # Outstanding as at the month end: invoices dated up to `au`, less what had been settled by `au`.
+    creances = one("""
+        SELECT COALESCE(SUM(GREATEST(f.montant_ttc - (
+              COALESCE((SELECT SUM(montant) FROM cheques WHERE facture_id=f.id
+                        AND statut IN ('RECU','SOUMIS','ENCAISSE') AND date_recu <= %(au)s), 0)
+            + COALESCE((SELECT SUM(montant) FROM lettres_change WHERE facture_id=f.id
+                        AND statut IN ('RECU','SOUMIS','ENCAISSE') AND date_recu <= %(au)s), 0)
+            + COALESCE((SELECT SUM(montant) FROM encaissements_especes WHERE facture_id=f.id AND date_recu <= %(au)s), 0)
+            + COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
+                        JOIN encaissements e ON e.id = a.encaissement_id
+                        WHERE a.facture_id=f.id AND e.statut NOT IN ('REFUSE','ANNULE')
+                          AND (e.statut <> 'EN_ATTENTE' OR e.rapproche) AND e.date_paiement <= %(au)s), 0)
+            + COALESCE((SELECT SUM(aa.montant) FROM avoir_affectations aa JOIN avoirs av ON av.id = aa.avoir_id
+                        WHERE aa.facture_id=f.id AND av.statut='VALIDE' AND av.date_avoir <= %(au)s), 0)
+            + COALESCE((SELECT SUM(montant) FROM retenues_clients WHERE facture_id=f.id AND statut <> 'ANNULE'), 0)
+            + COALESCE((SELECT SUM(montant) FROM abandons_creances WHERE facture_id=f.id AND statut='VALIDE'
+                        AND created_at::date <= %(au)s), 0)
+            ), 0)), 0) AS m
+        FROM factures f WHERE f.statut NOT IN ('ANNULEE','BROUILLON') AND f.date_facture <= %(au)s""")
+    dettes = one("""
+        SELECT COALESCE(SUM(GREATEST(fa.montant_ttc - CASE
+            WHEN NOT EXISTS (SELECT 1 FROM paiement_fournisseur_affectations WHERE fa_id=fa.id)
+             AND NOT EXISTS (SELECT 1 FROM avoir_fournisseur_affectations WHERE fa_id=fa.id)
+            THEN (CASE WHEN COALESCE(fa.date_paiement, fa.date_facture) <= %(au)s THEN COALESCE(fa.montant_paye, 0) ELSE 0 END)
+            ELSE (
+              COALESCE((SELECT SUM(a.montant) FROM paiement_fournisseur_affectations a
+                        JOIN paiements_fournisseurs p ON p.id = a.paiement_id
+                        WHERE a.fa_id=fa.id AND p.statut='VALIDE' AND p.date_paiement <= %(au)s), 0)
+            + COALESCE((SELECT SUM(a.montant) FROM avoir_fournisseur_affectations a
+                        JOIN avoirs_fournisseurs av ON av.id = a.avoir_id
+                        WHERE a.fa_id=fa.id AND av.statut='VALIDE' AND av.date_avoir <= %(au)s), 0)
+            ) END, 0)), 0) AS m
+        FROM factures_achat fa WHERE COALESCE(fa.statut,'') NOT IN ('ANNULEE','ANNULE') AND fa.date_facture <= %(au)s""")
 
     # Checks
     bloquants, alertes = [], []

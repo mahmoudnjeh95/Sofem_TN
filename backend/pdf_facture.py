@@ -55,11 +55,22 @@ def fit(text, font, size, width) -> str:
     return text + "…"
 
 
-def _n(v, fmt="{:.3f}"):
+def _n(v, dec=3):
+    """2300 -> '2 300,000' (French grouping, as on the screen)."""
     try:
-        return fmt.format(float(v or 0))
+        return f"{float(v or 0):,.{dec}f}".replace(",", " ").replace(".", ",")
     except Exception:
         return str(v or "")
+
+
+def _q(v):
+    """12.5 -> '12,5'; 1500 -> '1 500' (a quantity or a rate)."""
+    try:
+        x = float(v or 0)
+    except Exception:
+        return str(v or "")
+    txt = f"{x:,.3f}".rstrip("0").rstrip(".")
+    return txt.replace(",", " ").replace(".", ",")
 
 
 class Ctx:
@@ -71,7 +82,8 @@ class Ctx:
         self.b = branding(cfg)
         self.co = _pdf_colors(cfg)
         self.W, self.H = A4
-        self.now = datetime.now().strftime("%d / %m / %Y")
+        # The document's own date (an old invoice reprinted keeps its date), else today
+        self.now = _d(f.get("date_facture")) or datetime.now().strftime("%d/%m/%Y")
         self.numero = str(f.get("numero") or "")
         self.titre = title_of(f, self.b)
 
@@ -159,7 +171,10 @@ def b_client(ctx, x, y, w, h=None, framed=True, **_):
     c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10)
     c.drawString(x + pad, y - 9.5 * mm, fit(f.get("client_name") or "—", "Helvetica-Bold", 10, w - 2 * pad))
     c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 7.5)
-    addr = " · ".join(p for p in (f.get("client_adresse"), f.get("client_ville")) if p) or "—"
+    pays = (f.get("client_pays") or "").strip()
+    if pays.lower() in ("tunisie", "tunisia", "tn"):
+        pays = ""   # domestic customers: the country is implied
+    addr = " · ".join(p for p in (f.get("client_adresse"), f.get("client_ville"), pays) if p) or "—"
     c.drawString(x + pad, y - 14 * mm, fit(addr, "Helvetica", 7.5, w - 2 * pad))
     ids = " · ".join(p for p in (f"MF: {f['matricule_fiscal']}" if f.get("matricule_fiscal") else None,
                                  f"Tél: {f['client_tel']}" if f.get("client_tel") else None) if p)
@@ -204,15 +219,15 @@ def _cell(l, key):
     if key == "ref":
         return str(l.get("produit_code") or "")
     if key == "qte":
-        return f"{float(l.get('quantite') or 0):g}"
+        return _q(l.get("quantite"))
     if key == "unite":
         return str(l.get("unite") or "")
     if key == "pu":
         return _n(l.get("prix_unitaire_ht"))
     if key == "remise":
-        return f"{float(l.get('remise_pct') or 0):g}"
+        return _q(l.get("remise_pct"))
     if key == "tva":
-        return "Exo." if float(l.get("taux_tva") or 0) == 0 else f"{float(l['taux_tva']):g}"
+        return "Exo." if float(l.get("taux_tva") or 0) == 0 else _q(l["taux_tva"])
     if key == "total_ht":
         return _n(l.get("montant_ht"))
     if key == "total_ttc":
@@ -239,16 +254,41 @@ def table_head(ctx, x, y, w):
     return y - rh
 
 
+def _des_lines(ctx, x, w, l):
+    """A long designation wraps (up to 4 lines) instead of being cut."""
+    des = next(((x0, x1) for key, _h, x0, x1, _r in _cols(ctx, x, w) if key == "designation"), None)
+    if not des:
+        return [""]
+    from reportlab.lib.utils import simpleSplit
+    width = des[1] - des[0] - 3 * mm
+    out = simpleSplit(_cell(l, "designation"), "Helvetica", 8, width) or [""]
+    if len(out) > 4:
+        out = out[:3] + [fit(" ".join(out[3:]), "Helvetica", 8, width)]
+    return out
+
+
+def row_height(ctx, x, w, l):
+    return 7.5 * mm + (len(_des_lines(ctx, x, w, l)) - 1) * 3.4 * mm
+
+
 def table_row(ctx, x, y, w, l, idx):
     c, co = ctx.c, ctx.co
     rh = 7.5 * mm
+    cols = _cols(ctx, x, w)
+    des_lines = _des_lines(ctx, x, w, l)
+    rh = max(rh, (len(des_lines) - 1) * 3.4 * mm + 7.5 * mm)
     if idx % 2 == 0:
         c.setFillColor(co["LIGHT"]); c.rect(x, y - rh, w, rh, fill=1, stroke=0)
     neg = float(l.get("montant_ht") or 0) < 0
     c.setFillColor(co["RED"] if neg else co["DARK"]); c.setFont("Helvetica", 8)
-    for key, _h, x0, x1, right in _cols(ctx, x, w):
+    top = y - 7.5 * mm + 2.5 * mm      # baseline of the first text line
+    for key, _h, x0, x1, right in cols:
+        if key == "designation":
+            for i, ln in enumerate(des_lines):
+                c.drawString(x0 + 1.5 * mm, top - i * 3.4 * mm, ln)
+            continue
         t = fit(_cell(l, key), "Helvetica", 8, x1 - x0 - 3 * mm)
-        (c.drawRightString(x1 - 1.5 * mm, y - rh + 2.5 * mm, t) if right else c.drawString(x0 + 1.5 * mm, y - rh + 2.5 * mm, t))
+        (c.drawRightString(x1 - 1.5 * mm, top, t) if right else c.drawString(x0 + 1.5 * mm, top, t))
     return y - rh
 
 
@@ -284,7 +324,7 @@ def b_totaux(ctx, x, y, w, h=None, **_):
         if is_ttc:
             c.setStrokeColor(co["RED"]); c.setLineWidth(1.2); c.rect(x, yy - rh, w, rh, fill=0, stroke=1)
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10 if is_ttc else 8)
-        val_txt = f"{float(val or 0):.3f} TND"
+        val_txt = f"{_n(val)} TND"
         lbl = fit(ctx.lbl(key), "Helvetica-Bold", 10 if is_ttc else 8,
                   w - 6 * mm - string_width(val_txt, "Helvetica-Bold", 10 if is_ttc else 8) - 3 * mm)
         c.drawString(x + 3 * mm, yy - rh + 2.5 * mm, lbl)
@@ -293,11 +333,23 @@ def b_totaux(ctx, x, y, w, h=None, **_):
     ret = f.get("retenue")
     if ret:
         c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-        c.drawString(x + 3 * mm, yy - 5 * mm, f"Retenue à la source ({float(ret['taux']):g} %)")
-        c.drawRightString(x + w - 2 * mm, yy - 5 * mm, f"- {float(ret['montant']):.3f} TND")
+        tva_r = float(ret.get("taux_tva_retenue") or 0)
+        lbl = f"Retenue à la source ({float(ret['taux']):g} %"
+        if tva_r and float(ret.get("montant_tva_retenue") or 0):
+            lbl += f" + {tva_r:g} % de la TVA"   # public bodies also withhold part of the VAT
+        amt = f"- {_n(ret['montant'])} TND"
+        lbl += ")"
+        if string_width(lbl, "Helvetica", 8) + string_width(amt, "Helvetica", 8) + 8 * mm > w:
+            # a long label (public body: rate + share of the VAT) takes its own line
+            c.drawString(x + 3 * mm, yy - 5 * mm, fit(lbl, "Helvetica", 8, w - 5 * mm))
+            yy -= 4 * mm
+            c.drawRightString(x + w - 2 * mm, yy - 5 * mm, amt)
+        else:
+            c.drawString(x + 3 * mm, yy - 5 * mm, lbl)
+            c.drawRightString(x + w - 2 * mm, yy - 5 * mm, amt)
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
         c.drawString(x + 3 * mm, yy - 11 * mm, ctx.lbl("net"))
-        c.drawRightString(x + w - 2 * mm, yy - 11 * mm, f"{float(f.get('montant_ttc') or 0) - float(ret['montant']):.3f} TND")
+        c.drawRightString(x + w - 2 * mm, yy - 11 * mm, f"{_n(float(f.get('montant_ttc') or 0) - float(ret['montant']))} TND")
         yy -= 13 * mm
     return yy
 
@@ -467,7 +519,7 @@ def render_classic(f: dict, cfg: dict, s: dict) -> io.BytesIO:
     y = b_infos(ctx, x, y, w) - 3 * mm
     y = table_head(ctx, x, y, w)
     for idx, l in enumerate(f.get("lignes") or []):
-        if y - ROW_H < SAFE_Y:
+        if y - row_height(ctx, x, w, l) < SAFE_Y:
             y = table_head(ctx, x, new_page(), w)
         y = table_row(ctx, x, y, w, l, idx)
 
@@ -613,7 +665,7 @@ def render_layout(f: dict, cfg: dict, s: dict, layout: dict) -> io.BytesIO:
     y = table_head(ctx, x, top(table), w)
     lignes = list(f.get("lignes") or [])
     for idx, l in enumerate(lignes):
-        if y - ROW_H < page_bottom:
+        if y - row_height(ctx, x, w, l) < page_bottom:
             c.showPage()
             page_blocks("next")
             y = table_head(ctx, x, H - _pt(layout.get("suite_y", 18)), w)
@@ -689,23 +741,37 @@ def d(v):
     return float(v) if isinstance(v, Decimal) else v
 
 
-def proforma_from(doc: dict, lignes: list, ref: str, date_doc) -> dict:
+def proforma_from(doc: dict, lignes: list, ref: str, date_doc, fodec_rate=1, mention=None) -> dict:
     """A quote or a customer order as a pro-forma invoice (same layout as the invoice, no number
-    in the invoice series, nothing recorded). Quote / order lines carry no per-line VAT: the
-    document's rate applies to all of them, FODEC is spread in proportion to HT."""
+    in the invoice series, nothing recorded). Lines carry their own VAT rate and FODEC (shared
+    engine); an older document without them keeps one rate, FODEC spread in proportion to HT."""
     ht = float(doc.get("montant_ht") or 0)
     fodec = float(doc.get("montant_fodec") or 0)
     taux = float(doc.get("taux_tva") or 0)
     tva = float(doc.get("montant_tva") or 0)
     out_lines = []
-    for l in lignes or []:
+    per_line = bool(lignes) and all(l.get("taux_tva") is not None for l in lignes)
+    recap = None
+    if per_line:
+        from fiscal import totaux_document
+        calc = [dict(l) for l in lignes]
+        t = totaux_document(calc, taux or 19, fodec_rate, 0)
+        recap = [{"taux_tva": float(g["taux_tva"]), "base": float(g["base"]), "montant_tva": float(g["montant_tva"])}
+                 for g in t["tva_recap"]]
+    for k, l in enumerate(lignes or []):
         lht = float(l.get("montant_ht") or 0)
-        lf = round(fodec * lht / ht, 3) if ht else 0.0
+        if per_line:
+            lt, lf, lv = float(calc[k]["taux_tva"]), float(calc[k]["montant_fodec"]), float(calc[k]["montant_tva"])
+        else:
+            lt = taux
+            lf = round(fodec * lht / ht, 3) if ht else 0.0
+            lv = round((lht + lf) * taux / 100, 3)
         out_lines.append({"designation": l.get("designation"), "produit_code": l.get("produit_code"),
                           "quantite": float(l.get("quantite") or 0), "unite": l.get("unite") or "",
                           "prix_unitaire_ht": float(l.get("prix_unitaire_ht") or 0), "remise_pct": 0,
-                          "taux_tva": taux, "montant_ht": lht, "montant_fodec": lf,
-                          "montant_tva": round((lht + lf) * taux / 100, 3)})
+                          "taux_tva": lt, "montant_ht": lht, "montant_fodec": lf, "montant_tva": lv})
+    if recap is None:
+        recap = [{"taux_tva": taux, "base": ht + fodec, "montant_tva": tva}] if out_lines else []
     return {
         "numero": f"PRO-{doc.get('numero')}", "statut": "PROFORMA", "_titre": "FACTURE PROFORMA",
         "_ref": ref, "_mention_doc": "Facture proforma : document sans valeur comptable ni fiscale, "
@@ -716,8 +782,8 @@ def proforma_from(doc: dict, lignes: list, ref: str, date_doc) -> dict:
         "client_tel": doc.get("telephone"), "matricule_fiscal": doc.get("matricule_fiscal"),
         "date_facture": str(date_doc or date.today())[:10], "date_echeance": None, "bls": [],
         "lignes": out_lines,
-        "tva_recap": [{"taux_tva": taux, "base": ht + fodec, "montant_tva": tva}] if out_lines else [],
+        "tva_recap": recap,
         "montant_ht": ht, "montant_fodec": fodec, "montant_tva": tva,
         "timbre": float(doc.get("timbre") or 0), "montant_ttc": float(doc.get("montant_ttc") or 0),
-        "notes": doc.get("notes"), "mention_fiscale": None, "retenue": None,
+        "notes": doc.get("notes"), "mention_fiscale": mention, "retenue": None,
     }

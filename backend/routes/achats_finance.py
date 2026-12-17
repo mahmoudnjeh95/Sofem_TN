@@ -57,6 +57,12 @@ def _f(v):
     return float(v) if isinstance(v, Decimal) else v
 
 
+def _dmy(v) -> str:
+    """ISO date (or datetime) -> dd/mm/yyyy for printed documents."""
+    v = str(v or "")[:10]
+    return f"{v[8:10]}/{v[5:7]}/{v[0:4]}" if len(v) == 10 and v[4] == "-" else v
+
+
 def _ser(rows):
     return serialize(_rows(rows))
 
@@ -210,6 +216,8 @@ class FAFromBRs(BaseModel):
     date_facture: Optional[date] = None
     date_echeance: Optional[date] = None
     montant_papier: Optional[float] = None        # TTC printed on the supplier's invoice
+    ht_papier: Optional[float] = None             # HT printed on it: replaces the computed HT (rounding gap)
+    tva_papier: Optional[float] = None            # VAT printed on it: the deductible VAT is the supplier's
     taux_tva: Optional[float] = None              # default: supplier's default, else company rate
     taux_par_ligne: Optional[Dict[int, float]] = None  # {br_ligne_id: rate}
     timbre: Optional[float] = None                # default: company timbre
@@ -264,6 +272,30 @@ def fa_from_brs(data: FAFromBRs, request: Request, user=Depends(get_current_user
             l["tva"] = r3(l["ht"] * l["taux"] / 100)
             ht += l["ht"]
             tva += l["tva"]
+        # The supplier's own figures win over ours when they only differ by rounding: the
+        # deductible VAT and the debt are what the paper invoice says. The difference is
+        # carried by the largest line. A larger gap means a wrong price or quantity: refused.
+        def _align(field, key, paper, computed, label):
+            nonlocal ht, tva
+            if paper is None:
+                return
+            paper = r3(D(paper))
+            diff = paper - computed
+            if not diff:
+                return
+            tol = max(Decimal("1"), abs(computed) * Decimal("0.005"))
+            if abs(diff) > tol:
+                fr = lambda v: f"{float(v):,.3f}".replace(",", " ").replace(".", ",")
+                raise HTTPException(400, f"{label} de la facture papier ({fr(paper)}) est trop loin du calcul ({fr(computed)}) : "
+                                         "corrigez les prix ou quantités du BR plutôt que le total")
+            big = max(lignes, key=lambda x: abs(x[key]))
+            big[key] += diff
+            if field == "ht":
+                ht = paper
+            else:
+                tva = paper
+        _align("ht", "ht", data.ht_papier, ht, "Le total HT")
+        _align("tva", "tva", data.tva_papier, tva, "La TVA")
         timbre = r3(D(data.timbre)) if data.timbre is not None else timbre_co
         ttc = ht + tva + timbre
         delai = f.get("delai_paiement_jours")
@@ -387,6 +419,21 @@ def retenue_fournisseur_taux(cfg, f, nature=None):
     return D(cfg.get(key, default), default) if key else Decimal(0)
 
 
+def next_rs_certificat(cur, day) -> str:
+    """RS-YYYY-NNN: one sequence for every withholding certificate SOFEM issues
+    (supplier payments and paid expenses), gap-free per year."""
+    year = day.year
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"paiement_fournisseur_lignes:RS:{year}",))
+    pat = f"^RS-{year}-[0-9]+$"
+    cur.execute("""SELECT COALESCE(MAX(n), 0) + 1 AS n FROM (
+                       SELECT CAST(SPLIT_PART(numero_certificat, '-', 3) AS INTEGER) AS n
+                       FROM paiement_fournisseur_lignes WHERE numero_certificat ~ %s
+                       UNION ALL
+                       SELECT CAST(SPLIT_PART(retenue_certificat, '-', 3) AS INTEGER)
+                       FROM charges WHERE retenue_certificat ~ %s) x""", (pat, pat))
+    return f"RS-{year}-{int(cur.fetchone()['n']):03d}"
+
+
 def retenue_seuil_applicable(cfg, nature, ttc) -> bool:
     """Purchases of goods and services are withheld only from the threshold (1 000 DT TTC);
     fees, rents and non-residents from the first dinar."""
@@ -443,7 +490,8 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
                                              f"de {D(cfg.get('retenue_fournisseur_seuil', 1000), '1000')} TND : pas de retenue à la source")
                 taux = D(l.taux) if l.taux is not None else retenue_fournisseur_taux(cfg, f, nature)
                 rec["nature"] = nature
-                base = D(fa["montant_ttc"])
+                # Base: TTC without the stamp duty, the same figure the TEJ return declares
+                base = D(fa["montant_ttc"]) - D(fa.get("timbre") or 0)
                 montant = r3(D(l.montant)) if l.montant is not None else r3(base * taux / 100)
                 rec.update(fa_id=fa["id"], taux=taux, base=base, statut="RETENU", montant=montant)
                 alloc[fa["id"]] = alloc.get(fa["id"], Decimal(0)) + montant
@@ -497,8 +545,7 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
                     (numero, f["id"], day, total, data.notes, user.get("id")))
         pid = cur.fetchone()["id"]
         for rec in lignes:
-            cert = (next_numero(cur, "paiement_fournisseur_lignes", "RS", day, column="numero_certificat")
-                    if rec["methode"] == "RETENUE" else None)
+            cert = next_rs_certificat(cur, day) if rec["methode"] == "RETENUE" else None
             cur.execute("""INSERT INTO paiement_fournisseur_lignes (paiement_id, methode, montant, reference, banque,
                                date_echeance, statut, date_debit, fa_id, taux, base, numero_certificat, compte_id, nature_retenue)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
@@ -706,8 +753,6 @@ def list_retenues_fournisseurs(year: Optional[int] = None, month: Optional[int] 
 
 @router.get("/api/achats/retenues/{lid}/certificat")
 def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db=Depends(get_db)):
-    from routes.devis import _load_cfg, _pdf_colors
-    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     r = q(db, """SELECT l.*, p.date_paiement, fa.numero AS fa_numero, fa.numero_fournisseur, fa.date_facture,
                         f.nom AS fournisseur_nom, f.matricule_fiscal, f.adresse, f.ville
                  FROM paiement_fournisseur_lignes l JOIN paiements_fournisseurs p ON p.id = l.paiement_id
@@ -715,13 +760,23 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
                  WHERE l.id=%s AND l.methode='RETENUE'""", (lid,), fetch_one=True)
     if not r:
         raise HTTPException(404, "Retenue introuvable")
+    r = dict(r)
+    r["piece"] = f"{r.get('numero_fournisseur') or r.get('fa_numero')} du {_dmy(r.get('date_facture'))}"
+    return certificat_pdf(db, r, r["numero_certificat"] or f"RS-{lid}")
+
+
+def certificat_pdf(db, r, num):
+    """The withholding certificate given to the supplier (supplier payment or paid expense).
+    ``r``: fournisseur_nom, matricule_fiscal, adresse, ville, piece, date_paiement, base,
+    nature_retenue, taux, montant."""
+    from routes.devis import _load_cfg, _pdf_colors
+    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     cfg, s = _load_cfg(db)
     co = _pdf_colors(cfg)
     W, H = A4
     buf = io.BytesIO()
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
     c = rl_canvas.Canvas(buf, pagesize=A4)
-    num = r["numero_certificat"] or f"RS-{lid}"
     draw_header(c, W, H, colors, "CERTIFICAT DE RETENUE", num, now, cfg=cfg)
     y = H - 70 * mm
     rows = [
@@ -730,8 +785,8 @@ def certificat_retenue(lid: int, user=Depends(require_pdf_roles(READ_ROLES)), db
         ("Bénéficiaire", r["fournisseur_nom"] or "—"),
         ("Matricule fiscal du bénéficiaire", r.get("matricule_fiscal") or "—"),
         ("Adresse du bénéficiaire", ", ".join(x for x in [r.get("adresse"), r.get("ville")] if x) or "—"),
-        ("Facture", f"{r.get('numero_fournisseur') or r.get('fa_numero')} du {str(r.get('date_facture') or '')[:10]}"),
-        ("Date du paiement", str(r["date_paiement"])[:10]),
+        ("Facture", r.get("piece") or "—"),
+        ("Date du paiement", _dmy(r["date_paiement"])),
         ("Montant brut (base)", f"{float(r['base'] or 0):.3f} TND"),
         ("Nature de l'opération", __import__("fiscal").NATURES_RETENUE.get(r.get("nature_retenue") or "ACHATS", ("—",))[0]),
         ("Taux de la retenue", f"{float(r['taux'] or 0):g} %"),

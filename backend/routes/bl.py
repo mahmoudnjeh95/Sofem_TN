@@ -21,6 +21,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
+from pdf_facture import fit as _fit_pdf
 from utils.email_utils import send_document_email
 from pydantic import BaseModel
 from typing import Optional
@@ -98,13 +99,26 @@ def create_bl(data: BLCreate, db=Depends(get_db), request: Request = None):
     if not data.of_id or data.of_id <= 0:
         raise HTTPException(400, f"Invalid or missing OF ID: {data.of_id}")
     
-    of = q(db, "SELECT id, numero, quantite FROM ordres_fabrication WHERE id=%s", (data.of_id,), fetch_one=True)
+    of = q(db, "SELECT id, numero, COALESCE(quantite_facturee, quantite) AS quantite FROM ordres_fabrication WHERE id=%s",
+           (data.of_id,), fetch_one=True)
     if not of:
         raise HTTPException(404, f"OF with ID {data.of_id} not found")
 
     existing = q(db, "SELECT id FROM bons_livraison WHERE of_id=%s", (data.of_id,), fetch_one=True)
     if existing:
         raise HTTPException(400, f"BL already exists for OF {of['numero']}")
+
+    if not data.destinataire or not data.adresse:
+        from routes.of.workflow_rules import _join_addr, load_settings
+        cl = q(db, """SELECT c.nom, c.adresse, c.ville FROM ordres_fabrication o
+                      LEFT JOIN clients c ON c.id = o.client_id WHERE o.id=%s""", (data.of_id,), fetch_one=True) or {}
+        cfg = load_settings(db)
+        if cl.get("nom"):
+            data.destinataire = data.destinataire or cl["nom"]
+            data.adresse = data.adresse or _join_addr(cl.get("adresse"), cl.get("ville"))
+        else:
+            data.destinataire = data.destinataire or cfg.get("societe_nom") or "SOFEM"
+            data.adresse = data.adresse or _join_addr(cfg.get("societe_adresse"), cfg.get("societe_ville"))
 
     year = datetime.now().year
     tmp = temp_numero("BL", db)
@@ -223,7 +237,7 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     S_TEL  = cfg.get("societe_telephone", "+216 74 469 181")
     S_MF   = company_ids(cfg)
     S_WEB  = cfg.get("societe_website",   "sofem-tn.com")
-    PDF_PIED = cfg.get("pdf_pied_custom", "SOFEM MES v6.0 · SMARTMOVE")
+    PDF_PIED = cfg.get("pdf_pied_custom", "")
 
     # Determine quantity: for partial deliveries use quantite_livree
     is_partiel = bl.get("statut") == "LIVRE_PARTIEL"
@@ -248,7 +262,7 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     LIGHT = colors.HexColor("#F9FAFB")
     WHITE = colors.white
     BORDER = colors.HexColor("#E5E7EB")
-    now = datetime.now().strftime("%d / %m / %Y")
+    now = datetime.now().strftime("%d/%m/%Y")
 
     # Header
     c.setFillColor(LIGHT); c.rect(0, H-38*2.835, W, 38*2.835, fill=1, stroke=0)
@@ -279,13 +293,19 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
 
     def icol(lbl, val, sub, x):
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawString(x, y+18*mm, lbl.upper())
-        c.setFillColor(DARK); c.setFont("Helvetica-Bold", 10); c.drawString(x, y+13*mm, str(val or "—")[:30])
+        c.setFillColor(DARK); c.setFont("Helvetica-Bold", 10)
+        c.drawString(x, y+13*mm, _fit_pdf(str(val or "—"), "Helvetica-Bold", 10, (W - 17*mm - x) if x > 100*mm else 58*mm))
         c.setFillColor(GRAY); c.setFont("Helvetica", 7.5)
         for i, line in enumerate(str(sub or "").split("\n")):
-            c.drawString(x, y+8*mm-i*4*mm, line[:40])
+            c.drawString(x, y+8*mm-i*4*mm, _fit_pdf(line, "Helvetica", 7.5, (W - 17*mm - x) if x > 100*mm else 58*mm))
 
-    qte_label = f"Qté: {qty_display:g}" + (" (partielle)" if is_partiel else "")
-    icol("OF", bl.get("of_numero", "—"), f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
+    qte_label = "Qté: " + f"{float(qty_display):,.3f}".rstrip("0").rstrip(".").replace(",", " ").replace(".", ",") + (" (partielle)" if is_partiel else "")
+    from routes.devis import _fr_date
+    of_sub = [f"Commande: {bl['commande_numero']}"] if bl.get("commande_numero") else []
+    if bl.get("atelier"):
+        of_sub.append(f"Atelier: {bl['atelier']}")
+    of_sub.append(f"Échéance: {_fr_date(bl.get('date_echeance'))}")
+    icol("OF", bl.get("of_numero", "—"), "\n".join(of_sub[:3]), 15*mm)
     icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\n{qte_label}", 75*mm)
     icol("Destinataire", bl.get("destinataire","—"), bl.get("adresse","—"), 145*mm)
 
@@ -387,9 +407,11 @@ def _get_bl_for_pdf(bl_id: int, db):
                COALESCE(o.tva_pourcentage, 19) tva_pourcentage,
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.email client_email,
-               c.adresse client_adresse, c.ville client_ville
+               c.adresse client_adresse, c.ville client_ville,
+               cc.numero commande_numero
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON o.chef_projet_id = cp.id

@@ -53,18 +53,58 @@ def list_planning(conn=Depends(get_db)):
     return data
 
 
+def _dt(v):
+    from datetime import datetime, date
+    if v is None or isinstance(v, datetime):
+        return v
+    if isinstance(v, date):
+        return datetime(v.year, v.month, v.day)
+    try:
+        return datetime.fromisoformat(str(v).strip().replace("Z", "").replace(" ", "T")[:19])
+    except ValueError:
+        raise HTTPException(400, f"Date de créneau invalide : {v}")
+
+
+def _check_slot(conn, slot: dict, exclude_id=None):
+    """Same checks at creation and at every edit: dates in order, machine usable,
+    no overlap on the machine (production/maintenance) nor for the operator."""
+    deb, fin = _dt(slot.get("date_debut")), _dt(slot.get("date_fin"))
+    if deb and fin and fin <= deb:
+        raise HTTPException(400, "La fin du créneau doit être après son début")
+    if (slot.get("statut") or "PLANIFIE") in ("TERMINE", "ANNULE"):
+        return
+    excl_sql, excl = ("AND id <> %s", [exclude_id]) if exclude_id else ("", [])
+    mid, typ = slot.get("machine_id"), slot.get("type") or "PRODUCTION"
+    if mid and typ == "PRODUCTION":
+        m = q(conn, "SELECT code, nom, statut FROM machines WHERE id=%s", (mid,), fetch_one=True)
+        st = ((m or {}).get("statut") or "").upper()
+        if st in ("EN_PANNE", "EN_MAINTENANCE", "ARRETEE"):
+            label = {"EN_PANNE": "en panne", "EN_MAINTENANCE": "en maintenance", "ARRETEE": "arrêtée"}[st]
+            raise HTTPException(409, f"Machine {m.get('code') or m.get('nom')} {label} : elle ne peut pas recevoir de production")
+    if mid and typ in ("PRODUCTION", "MAINTENANCE") and deb and fin:
+        conflict = q(conn, f"""
+            SELECT id FROM planning_production
+            WHERE machine_id=%s AND type IN ('PRODUCTION','MAINTENANCE') AND statut NOT IN ('TERMINE','ANNULE')
+              AND date_debut < %s AND date_fin > %s {excl_sql}
+        """, [mid, fin, deb] + excl, fetch_one=True)
+        if conflict:
+            raise HTTPException(409, "Conflit: machine déjà occupée sur ce créneau")
+    oid = slot.get("operateur_id")
+    if oid and deb and fin:
+        conflict = q(conn, f"""
+            SELECT pp.id, m.code FROM planning_production pp LEFT JOIN machines m ON m.id = pp.machine_id
+            WHERE pp.operateur_id=%s AND pp.statut NOT IN ('TERMINE','ANNULE')
+              AND pp.date_debut < %s AND pp.date_fin > %s {excl_sql.replace('id', 'pp.id')}
+        """, [oid, fin, deb] + excl, fetch_one=True)
+        if conflict:
+            ou = f" (machine {conflict['code']})" if conflict.get("code") else ""
+            raise HTTPException(409, f"Conflit: l'opérateur est déjà planifié sur ce créneau{ou}")
+
+
 @router.post("", status_code=201, dependencies=_DEPS)
 def create_planning(data: PlanningCreate, conn=Depends(get_db)):
     _run_migrations(conn)
-    # Conflict check only for production/maintenance on same machine
-    if data.machine_id and data.type in ("PRODUCTION", "MAINTENANCE"):
-        conflict = q(conn, """
-            SELECT id FROM planning_production
-            WHERE machine_id=%s AND statut NOT IN ('TERMINE','ANNULE')
-              AND date_debut < %s AND date_fin > %s
-        """, (data.machine_id, data.date_fin, data.date_debut), fetch_one=True)
-        if conflict:
-            raise HTTPException(409, "Conflit: machine déjà occupée sur ce créneau")
+    _check_slot(conn, data.dict())
 
     pid = exe_id(conn, """
         INSERT INTO planning_production
@@ -83,13 +123,16 @@ def create_planning(data: PlanningCreate, conn=Depends(get_db)):
 
 @router.put("/{pid}", dependencies=_DEPS)
 def update_planning(pid: int, data: PlanningUpdate, conn=Depends(get_db)):
-    fields, vals = [], []
-    for f, v in data.dict(exclude_none=True).items():
-        fields.append(f"{f}=%s")
-        vals.append(v)
-    if not fields:
+    cur = q(conn, "SELECT * FROM planning_production WHERE id=%s", (pid,), fetch_one=True)
+    if not cur:
+        raise HTTPException(404, "Créneau introuvable")
+    changes = data.dict(exclude_none=True)
+    if not changes:
         raise HTTPException(400, "Aucune donnée")
-    vals.append(pid)
+    merged = {**cur, **changes}
+    _check_slot(conn, merged, exclude_id=pid)
+    fields = [f"{f}=%s" for f in changes]
+    vals = list(changes.values()) + [pid]
     exe(conn, f"UPDATE planning_production SET {','.join(fields)} WHERE id=%s", vals)
     return {"message": "Créneau mis à jour"}
 

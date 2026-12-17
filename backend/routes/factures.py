@@ -120,33 +120,18 @@ def _rates(cfg: dict):
     return tva, fodec, timbre, delai
 
 
-def _compute_of_totals(of: dict, cfg: dict, regime: dict = None) -> dict:
-    """Replicate the financial math used by the facture PDF generator; the customer's
-    VAT regime (fiscal.regime_of) removes VAT / FODEC / stamp where it applies."""
+def _compute_of_totals(of: dict, cfg: dict, regime: dict = None, produit: dict = None) -> dict:
+    """Totals of an OF invoice through the shared engine (fiscal.totaux_document): the
+    product's VAT rate and FODEC flag, the customer's regime (VAT / FODEC / stamp)."""
+    from fiscal import totaux_document, r3, D
     tva_rate, fodec_rate, timbre, _ = _rates(cfg)
-    regime = regime or {}
-    if regime.get("sans_tva"):
-        tva_rate = 0.0
-    elif regime.get("taux_tva") is not None:
-        tva_rate = float(regime["taux_tva"])   # the customer's own VAT rate
-    if regime.get("sans_fodec"):
-        fodec_rate = 0.0
-    if regime.get("sans_timbre"):
-        timbre = 0.0
-    qty = float(of.get("quantite") or 1)
-    pu_ht = float(of.get("prix_vente_ht") or 0)
-    ht = round(pu_ht * qty, 3)
-    fodec = round(ht * (fodec_rate / 100), 3)
-    tva = round((ht + fodec) * (tva_rate / 100), 3)
-    ttc = round(ht + fodec + tva + timbre, 3)
-    return {
-        "montant_ht": ht,
-        "montant_fodec": fodec,
-        "taux_tva": tva_rate,
-        "montant_tva": tva,
-        "timbre": timbre,
-        "montant_ttc": ttc,
-    }
+    p = produit or {}
+    qty = D(of.get("quantite_facturee") or of.get("quantite") or 1)   # the ordered quantity (12,5 m), not the 13 made
+    pu_ht = D(of.get("prix_vente_ht") or 0)
+    line = {"montant_ht": r3(pu_ht * qty), "taux_tva": p.get("taux_tva"),
+            "soumis_fodec": p.get("soumis_fodec") is not False}
+    t = totaux_document([line], tva_rate, fodec_rate, timbre, regime or {})
+    return {k: float(t[k]) for k in ("montant_ht", "montant_fodec", "taux_tva", "montant_tva", "timbre", "montant_ttc")}
 
 
 def _serialize_list(rows):
@@ -173,7 +158,7 @@ def list_factures(
     """List sales invoices with optional filters. open=true → only invoices with a remaining balance."""
     query = """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
-               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                o.numero AS of_numero, cc.numero AS commande_numero,
                (SELECT string_agg(bl.numero, ', ' ORDER BY bl.id) FROM bons_livraison bl
                  WHERE bl.facture_id = f.id) AS bl_numeros
@@ -262,8 +247,8 @@ def eligible_ofs(db=Depends(get_db)):
 def get_facture(facture_id: int, db=Depends(get_db)):
     row = q(db, """
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
-               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville,
-               (f.montant_ttc - f.montant_paye) AS reste_a_payer,
+               c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
+               CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros,
                o.numero AS of_numero, cc.numero AS commande_numero
         FROM factures f
@@ -360,11 +345,17 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
 
     cfg = get_all_settings(db)
     _, _, _, delai = _rates(cfg)
+    if of.get("client_id"):
+        # The customer's own payment term comes first, like invoices from a BL
+        c_delai = q(db, "SELECT delai_paiement_jours FROM clients WHERE id=%s", (of["client_id"],), fetch_one=True)
+        if c_delai and c_delai.get("delai_paiement_jours") is not None:
+            delai = int(c_delai["delai_paiement_jours"])
 
     date_facture = data.get("date_facture") or date.today().isoformat()
     from fiscal import client_regime
     regime = client_regime(db, of.get("client_id"), date_facture) if of.get("client_id") else {"regime": "ASSUJETTI", "mention": None}
-    totals = _compute_of_totals(of, cfg, regime)
+    produit = q(db, "SELECT taux_tva, soumis_fodec FROM produits WHERE id=%s", (of.get("produit_id"),), fetch_one=True)
+    totals = _compute_of_totals(of, cfg, regime, produit)
     if data.get("date_echeance"):
         date_echeance = data["date_echeance"]
     else:
@@ -376,6 +367,8 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
 
     from routes.tresorerie_comptes import check_periode
     check_periode(db, date_facture, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(date_facture, "La facture")
     numero = provisional_placeholder()
     client_id = of.get("client_id")
     client_nom = of.get("client_nom")
@@ -396,7 +389,7 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
     numero = draft_numero(db, row["id"])
     exe(db, "UPDATE factures SET numero=%s WHERE id=%s", (numero, row["id"]))
     # One invoice line, so the invoice prints like the others (lines, VAT recap, mention)
-    qty = float(of.get("quantite") or 1)
+    qty = float(of.get("quantite_facturee") or of.get("quantite") or 1)
     exe(db, """INSERT INTO facture_lignes (facture_id, produit_id, designation, unite, quantite, prix_unitaire_ht,
                                           remise_pct, montant_ht, soumis_fodec, montant_fodec, taux_tva, montant_tva, montant_ttc)
                VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s,%s)""",
@@ -465,6 +458,9 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
             numero = _issue(db, facture_id, fac, data.get("date_facture"))
         exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (statut, facture_id))
+        if statut == "ANNULEE":
+            # No certificate is expected on a cancelled invoice
+            exe(db, "UPDATE retenues_clients SET statut='ANNULE' WHERE facture_id=%s AND statut<>'ANNULE'", (facture_id,))
         if statut == "ENVOYEE":
             # Issued: withholding / credit notes already recorded now count (→ PARTIELLE / PAYEE)
             from routes.tresorerie import _recompute_facture_paid
@@ -500,6 +496,8 @@ def _issue(db, facture_id, fac, new_date=None):
         d = nd
         exe(db, "UPDATE factures SET date_facture=%s, date_echeance=%s WHERE id=%s", (d, new_ech, facture_id))
     check_periode(db, d, "La facture")
+    from routes.tresorerie_comptes import check_not_future
+    check_not_future(d, "La facture")
     numero = fac["numero"]
     if not str(numero).startswith("FAC-"):
         numero = invoice_numero(db, d)

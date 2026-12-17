@@ -9,7 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { isoToday } from '../../lib/dates'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtNum } from '../../lib/format'
 import { allocate } from '../creances/receivablesLogic'
 import { useCreatePaiement, useFAList, usePaiement, usePaiements, type FA, type Paiement } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
@@ -33,6 +33,7 @@ export function SupplierPaymentsPage() {
   const [date, setDate] = useState(isoToday())
   const [lines, setLines] = useState<Line[]>([newLine()])
   const [locked, setLocked] = useState<Record<number, number>>({})
+  const [rs, setRs] = useState<Record<number, boolean>>({})
   const [notes, setNotes] = useState('')
   const [cashAsk, setCashAsk] = useState(false)
   const [cashOk, setCashOk] = useState(false)
@@ -48,19 +49,31 @@ export function SupplierPaymentsPage() {
     return [...m.entries()].map(([id, v]) => ({ value: id, label: v.name, hint: `${v.n}` }))
   }, [open])
   const invoices = useMemo(() => open.filter((f) => f.fournisseur_id === supplier).sort((a, b) => (a.date_echeance ?? '9999').localeCompare(b.date_echeance ?? '9999') || a.id - b.id), [open, supplier])
+  // Withholding (RS) on an invoice: what the supplier is paid on it is its balance less the RS.
+  const rsOn = (f: FA) => !!f.retenue_suggeree && (rs[f.id] ?? f.retenue_suggeree.coche)
+  const rsAmount = (f: FA) => (rsOn(f) ? Number(f.retenue_suggeree?.montant ?? 0) : 0)
+  const due = (f: FA) => Math.round((reste(f) - rsAmount(f)) * 1000) / 1000
+  const rsInvoices = invoices.filter((f) => f.retenue_suggeree)
   const total = Math.round(lines.reduce((s, l) => s + (l.montant ?? 0), 0) * 1000) / 1000
-  const alloc = useMemo(() => allocate(total, invoices.map((f) => ({ id: f.id, reste: reste(f) })), locked), [total, invoices, locked])
+  const alloc = useMemo(() => allocate(total, invoices.map((f) => ({ id: f.id, reste: due(f) })), locked),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [total, invoices, locked, rs])
 
-  const statusLabel = (v: string | number) => String(v)
+  const statusLabel = (v: string | number) => t(`status.pay.${v}`, { defaultValue: String(v) })
+  // "VIREMENT 1455.449 + RETENUE 14.691" → "Virement 1 455,449 + Retenue à la source 14,691" (screen and CSV)
+  const meansLabel = (m: string | null | undefined) => (m ?? '').split(' + ').filter(Boolean).map((part) => {
+    const [code, amount] = part.split(' ')
+    return `${methodLabel(code)} ${amount != null && Number.isFinite(Number(amount)) ? fmtNum(amount) : amount ?? ''}`.trim()
+  }).join(' + ')
   const columns: Col<Paiement>[] = [
     { id: 'numero', header: t('spay.number'), accessor: (p) => p.numero, cell: (p) => <span className="num font-medium">{p.numero}</span> },
     { id: 'fournisseur', header: t('spay.supplier'), accessor: (p) => p.fournisseur_nom },
     { id: 'date', header: t('spay.date'), accessor: (p) => p.date_paiement },
     { id: 'total', header: t('spay.total'), numeric: true, accessor: (p) => Number(p.montant_total), cell: (p) => fmt(p.montant_total) },
-    { id: 'moyens', header: t('spay.means'), accessor: (p) => p.moyens },
+    { id: 'moyens', header: t('spay.means'), accessor: (p) => meansLabel(p.moyens) },
     { id: 'factures', header: t('spay.invoices'), accessor: (p) => p.factures },
     { id: 'dispo', header: t('spay.available'), numeric: true, accessor: (p) => Number(p.disponible ?? 0), cell: (p) => (Number(p.disponible) > 0.001 ? fmt(p.disponible) : '—') },
-    { id: 'statut', header: t('spay.status'), accessor: (p) => p.statut },
+    { id: 'statut', header: t('spay.status'), accessor: (p) => statusLabel(p.statut) },
   ]
   const lineCols: GridCol<Line>[] = [
     { id: 'methode', header: t('spay.method'), kind: 'select', width: 'w-40', ariaLabel: t('spay.method'), options: METHODS.map((m) => ({ value: m, label: methodLabel(m) })), value: (l) => l.methode },
@@ -72,11 +85,11 @@ export function SupplierPaymentsPage() {
   const allocCols: GridCol<FA>[] = [
     { id: 'numero', header: t('spay.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.fa_numero ?? f.numero}</span> },
     { id: 'due', header: t('spay.invoiceDue'), kind: 'readonly', width: 'w-32', value: (f) => f.date_echeance, render: (f) => <span className="num text-fg">{fmtDate(f.date_echeance) || '—'}</span> },
-    { id: 'reste', header: t('spay.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => reste(f), render: (f) => fmt(reste(f)) },
+    { id: 'reste', header: t('spay.balance'), kind: 'readonly', align: 'right', width: 'w-36', value: (f) => due(f), render: (f) => fmt(due(f)) },
     { id: 'aff', header: t('spay.allocated'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('spay.allocated'), value: (f) => alloc.amounts[f.id] ?? 0 },
   ]
 
-  const reset = () => { setSupplier(null); setDate(isoToday()); setLines([newLine()]); setLocked({}); setNotes(''); setCashAsk(false); setCashOk(false); setError2('') }
+  const reset = () => { setSupplier(null); setDate(isoToday()); setLines([newLine()]); setLocked({}); setRs({}); setNotes(''); setCashAsk(false); setCashOk(false); setError2('') }
   const openNew = () => { reset(); setMsg(''); setMode('new') }
   const setLine = (i: number, k: keyof Line, v: unknown) => { setLocked({}); setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l))) }
 
@@ -84,17 +97,22 @@ export function SupplierPaymentsPage() {
     e.preventDefault(); setError2('')
     if (supplier == null) return setError2(t('spay.needSupplier'))
     const valid = lines.filter((l) => (l.montant ?? 0) > 0)
-    if (valid.length === 0) return setError2(t('spay.needAmount'))
+    const withheld = invoices.filter(rsOn)
+    if (valid.length === 0 && withheld.length === 0) return setError2(t('spay.needAmount'))
     const noRef = valid.find((l) => EFFETS.includes(l.methode) && !l.reference.trim())
     if (noRef) return setError2(t('spay.needRef', { method: methodLabel(noRef.methode).toLowerCase() }))
-    const bad = invoices.find((f) => (alloc.amounts[f.id] ?? 0) > reste(f) + 0.001)
+    const bad = invoices.find((f) => (alloc.amounts[f.id] ?? 0) > due(f) + 0.001)
     if (bad) return setError2(t('spay.overBalance', { numero: bad.fa_numero ?? bad.numero }))
     if (alloc.over > 0.001) return setError2(t('spay.overAllocated', { amount: fmt(alloc.over) }))
     try {
       await create.mutateAsync({
         fournisseur_id: supplier, date_paiement: date || isoToday(), notes: notes.trim() || null, auto: false, ...(cashOk ? { confirmer_especes: true } : {}),
-        lignes: valid.map((l) => ({ methode: l.methode, montant: l.montant as number, ...(l.reference.trim() ? { reference: l.reference.trim() } : {}), ...(l.banque.trim() ? { banque: l.banque.trim() } : {}), ...(l.echeance.trim() ? { date_echeance: l.echeance.trim() } : {}) })),
-        affectations: invoices.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ fa_id: f.id, montant: alloc.amounts[f.id] })),
+        lignes: [
+          ...valid.map((l) => ({ methode: l.methode, montant: l.montant as number, ...(l.reference.trim() ? { reference: l.reference.trim() } : {}), ...(l.banque.trim() ? { banque: l.banque.trim() } : {}), ...(l.echeance.trim() ? { date_echeance: l.echeance.trim() } : {}) })),
+          ...withheld.map((f) => ({ methode: 'RETENUE', fa_id: f.id, montant: rsAmount(f) })),
+        ],
+        // what this payment settles on each invoice: the money allocated plus its withholding
+        affectations: invoices.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ fa_id: f.id, montant: Math.round((alloc.amounts[f.id] + rsAmount(f)) * 1000) / 1000 })),
       })
       setMode(null); setMsg(t('spay.recorded'))
     } catch (x) {
@@ -125,6 +143,26 @@ export function SupplierPaymentsPage() {
               <LineGrid rows={lines} columns={lineCols} minWidth="min-w-[640px]" addLabel={t('spay.addLine')} removeLabel={t('spay.removeLine')} onAdd={() => setLines((ls) => [...ls, newLine()])} onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
                 onCell={(i, c, v) => setLine(i, c as keyof Line, c === 'montant' ? (v === '' || v == null ? undefined : Number(v)) : (v ?? ''))} />
             </section>
+            {supplier !== null && rsInvoices.length > 0 && (
+              <section>
+                <h3 className="mb-2 font-semibold">{t('spay.withholding')}</h3>
+                <ul className="space-y-1.5 text-sm">
+                  {rsInvoices.map((f) => {
+                    const r = f.retenue_suggeree!
+                    return (
+                      <li key={f.id}>
+                        <label className="flex flex-wrap items-center gap-2">
+                          <input type="checkbox" checked={rsOn(f)} onChange={(e) => { setLocked({}); setRs((m) => ({ ...m, [f.id]: e.target.checked })) }} />
+                          <span>{t('spay.withholdingLine', { numero: f.fa_numero ?? f.numero, libelle: r.libelle, taux: r.taux, base: fmt(r.base) })}</span>
+                          <span className="num font-medium">{fmt(r.montant)}</span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className="mt-1 text-xs text-muted">{t('spay.withholdingHint')}</p>
+              </section>
+            )}
             {supplier !== null && (
               <section>
                 <h3 className="mb-2 font-semibold">{t('spay.allocation')}</h3>
