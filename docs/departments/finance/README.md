@@ -1,5 +1,7 @@
 # Finance department: user guide
 
+[← All departments](../README.md)
+
 How the Finance department uses SOFEM, case by case, with screenshots and step-by-step instructions.
 
 > **About the screenshots.** They come from a demo database (fictitious customers, suppliers and amounts), signed in as the role that normally does the job (Finance, or a Manager when the action is manager-only). The interface is French by default; the **FR / EN** switch on the welcome page changes the language. Menu names below are the French ones, with the English meaning in brackets the first time.
