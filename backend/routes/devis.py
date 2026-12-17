@@ -373,15 +373,24 @@ _OF_AGG_SQL = """
                 FROM bons_livraison bl WHERE bl.of_id = o.id), 0)), 0)                     AS qty_delivered,
             COALESCE(SUM(o.quantite) FILTER (
                 WHERE EXISTS (SELECT 1 FROM factures f
-                              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)         AS qty_invoiced,
+                              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')
+                   OR EXISTS (SELECT 1 FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                              WHERE fl.of_id = o.id AND f.statut <> 'ANNULEE')), 0)        AS qty_invoiced,
             COALESCE(SUM((SELECT COALESCE(SUM(f.montant_ttc), 0) FROM factures f
-                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)             AS invoiced_ttc,
+                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')
+                       + (SELECT COALESCE(SUM(fl.montant_ttc), 0) FROM facture_lignes fl
+                          JOIN factures f ON f.id = fl.facture_id
+                          WHERE fl.of_id = o.id AND f.statut <> 'ANNULEE')), 0)            AS invoiced_ttc,
             COALESCE(SUM((SELECT COALESCE(SUM(f.montant_paye), 0) FROM factures f
-                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')), 0)             AS paid_amount,
+                          WHERE f.of_id = o.id AND f.statut <> 'ANNULEE')
+                       + (SELECT COALESCE(SUM(fl.montant_ttc / NULLIF(f.montant_ttc, 0) * f.montant_paye), 0)
+                          FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                          WHERE fl.of_id = o.id AND f.statut <> 'ANNULEE')), 0)            AS paid_amount,
             MAX((SELECT MAX(bl.date_livraison) FROM bons_livraison bl
                  WHERE bl.of_id = o.id AND bl.statut IN ('LIVRE','LIVRE_PARTIEL')))        AS date_livraison_reelle,
             MAX((SELECT MAX(f.date_facture) FROM factures f
-                 WHERE f.of_id = o.id AND f.statut <> 'ANNULEE'))                          AS date_facturation
+                 WHERE f.statut <> 'ANNULEE' AND (f.of_id = o.id OR f.id IN (
+                       SELECT fl.facture_id FROM facture_lignes fl WHERE fl.of_id = o.id)))) AS date_facturation
         FROM ordres_fabrication o
         WHERE o.commande_id = cc.id AND o.statut <> 'CANCELLED'
     ) agg ON TRUE
@@ -389,6 +398,18 @@ _OF_AGG_SQL = """
         SELECT COALESCE(SUM(cl.quantite), 0) AS qty_ordered
         FROM commande_client_lignes cl WHERE cl.commande_id = cc.id
     ) ord ON TRUE
+    LEFT JOIN LATERAL (
+        -- Service lines (never manufactured nor delivered) invoiced with the order:
+        -- done once invoiced.
+        SELECT COALESCE(SUM(fl.quantite), 0)                                                AS qty_invoiced,
+               COALESCE(SUM(fl.montant_ttc), 0)                                             AS invoiced_ttc,
+               COALESCE(SUM(fl.montant_ttc / NULLIF(f.montant_ttc, 0) * f.montant_paye), 0) AS paid_amount,
+               MAX(f.date_facture)                                                          AS date_facturation
+        FROM facture_lignes fl
+        JOIN commande_client_lignes cl ON cl.id = fl.commande_ligne_id
+        JOIN factures f ON f.id = fl.facture_id
+        WHERE cl.commande_id = cc.id AND f.statut <> 'ANNULEE'
+    ) svc ON TRUE
     LEFT JOIN LATERAL (
         -- Sales from stock: BL lines delivered, and the invoice lines made from them.
         -- invoiced_ttc excludes the timbre (once per invoice, which may span orders);
@@ -420,13 +441,13 @@ _OF_AGG_SQL = """
 # from the linked OFs. An order is LIVRE/FACTURE only when the *ordered* quantity
 # is fully delivered/invoiced — so launching only some lines never looks complete.
 _OF_AGG_COLS = ("agg.of_count, stk.bl_count, ord.qty_ordered, "
-                "(agg.qty_started + stk.qty_delivered) AS qty_started, "
-                "(agg.qty_delivered + stk.qty_delivered) AS qty_delivered, "
-                "(agg.qty_invoiced + stk.qty_invoiced) AS qty_invoiced, "
-                "(agg.invoiced_ttc + stk.invoiced_ttc) AS invoiced_ttc, "
-                "(agg.paid_amount + stk.paid_amount) AS paid_amount, "
+                "(agg.qty_started + stk.qty_delivered + svc.qty_invoiced) AS qty_started, "
+                "(agg.qty_delivered + stk.qty_delivered + svc.qty_invoiced) AS qty_delivered, "
+                "(agg.qty_invoiced + stk.qty_invoiced + svc.qty_invoiced) AS qty_invoiced, "
+                "(agg.invoiced_ttc + stk.invoiced_ttc + svc.invoiced_ttc) AS invoiced_ttc, "
+                "(agg.paid_amount + stk.paid_amount + svc.paid_amount) AS paid_amount, "
                 "GREATEST(agg.date_livraison_reelle, stk.date_livraison_reelle) AS date_livraison_reelle, "
-                "GREATEST(agg.date_facturation, stk.date_facturation) AS date_facturation")
+                "GREATEST(agg.date_facturation, stk.date_facturation, svc.date_facturation) AS date_facturation")
 
 
 def _derive_statuses(stored_statut, row):
@@ -899,10 +920,12 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
                (SELECT bl.statut FROM bons_livraison bl WHERE bl.of_id = o.id ORDER BY bl.id DESC LIMIT 1) AS bl_statut,
                (SELECT COALESCE(SUM(COALESCE(bl.quantite_livree, 0)), 0) FROM bons_livraison bl
                   WHERE bl.of_id = o.id AND bl.statut IN ('LIVRE','LIVRE_PARTIEL')) AS quantite_livree,
-               (SELECT f.numero FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_numero,
-               (SELECT f.statut FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE' ORDER BY f.id DESC LIMIT 1) AS facture_statut,
-               EXISTS (SELECT 1 FROM factures f WHERE f.of_id = o.id AND f.statut <> 'ANNULEE') AS facture_emise
+               fo.numero AS facture_numero, fo.statut AS facture_statut, (fo.id IS NOT NULL) AS facture_emise
         FROM ordres_fabrication o
+        LEFT JOIN LATERAL (SELECT f.id, f.numero, f.statut FROM factures f
+                           WHERE f.statut <> 'ANNULEE' AND (f.of_id = o.id OR f.id IN (
+                                 SELECT fl.facture_id FROM facture_lignes fl WHERE fl.of_id = o.id))
+                           ORDER BY f.id DESC LIMIT 1) fo ON TRUE
         WHERE o.commande_id = %s AND o.statut <> 'CANCELLED'
         ORDER BY o.id
     """, (cmd_id,)))
@@ -915,9 +938,10 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
         JOIN factures f ON f.id = a.facture_id
         WHERE e.statut NOT IN ('REFUSE','ANNULE')
           AND (f.of_id IN (SELECT o.id FROM ordres_fabrication o WHERE o.commande_id = %s)
-               OR f.id IN (SELECT bl.facture_id FROM bons_livraison bl WHERE bl.commande_id = %s))
+               OR f.id IN (SELECT bl.facture_id FROM bons_livraison bl WHERE bl.commande_id = %s)
+               OR f.commande_id = %s)
         ORDER BY e.date_paiement DESC, e.id DESC
-    """, (cmd_id, cmd_id)))
+    """, (cmd_id, cmd_id, cmd_id)))
     # Sales from stock: the order's BLs (with their invoice) and what is left to deliver
     cc["bons_livraison"] = _serialize_list(q(db, """
         SELECT bl.id, bl.numero, bl.statut, bl.date_livraison, bl.montant_ht, bl.montant_ttc,
@@ -1060,7 +1084,11 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         if not pid:
             skipped.append(l.get("designation") or "ligne sans produit")
             continue
-        prod = q(db, "SELECT materiau_id FROM produits WHERE id=%s", (pid,), fetch_one=True) or {}
+        prod = q(db, "SELECT materiau_id, est_service FROM produits WHERE id=%s", (pid,), fetch_one=True) or {}
+        if prod.get("est_service"):
+            # A service (installation, transport…) is invoiced with the order, never manufactured
+            skipped.append(l.get("designation") or f"produit #{pid}")
+            continue
         if prod.get("materiau_id"):
             # Sold from stock: delivered by a stock BL, never manufactured
             skipped.append(l.get("designation") or f"produit #{pid}")

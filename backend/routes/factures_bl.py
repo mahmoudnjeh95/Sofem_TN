@@ -121,33 +121,41 @@ def _load_bls(cur, bl_ids, lock=False):
 def _build_lines(cur, bls, cfg, regime=None, acomptes=None):
     """Invoice lines + totals from the BLs' delivered lines. ``regime`` (fiscal.regime_of):
     exempt / suspended / export customers get no VAT; export also no FODEC and no stamp."""
+    cur.execute("""SELECT * FROM bl_lignes WHERE bl_id = ANY(%s) AND COALESCE(quantite_livree, 0) > 0
+                   ORDER BY bl_id, id""", ([b["id"] for b in bls],))
+    rows = [{**{k: l[k] for k in ("bl_id", "produit_id", "designation", "unite", "prix_unitaire_ht",
+                                  "remise_pct", "taux_tva", "soumis_fodec")},
+             "bl_ligne_id": l["id"], "quantite": D(l["quantite_livree"])} for l in cur.fetchall()]
+    if not rows:
+        raise HTTPException(400, "Les BL choisis n'ont aucune quantité livrée")
+    return _lines_from(rows, cfg, regime, acomptes)
+
+
+def _lines_from(rows, cfg, regime=None, acomptes=None, what="des BL"):
+    """Invoice lines + totals + VAT recap from ready lines (quantite, prix_unitaire_ht, remise_pct,
+    taux_tva, soumis_fodec, designation…), with the down payments deducted."""
     _, fodec_rate, timbre = company_rates(cfg)
     regime = regime or {}
     if regime.get("sans_timbre"):
         timbre = Decimal("0.000")
-    cur.execute("""SELECT * FROM bl_lignes WHERE bl_id = ANY(%s) AND COALESCE(quantite_livree, 0) > 0
-                   ORDER BY bl_id, id""", ([b["id"] for b in bls],))
     lignes, tot = [], {"montant_ht": Decimal(0), "montant_fodec": Decimal(0), "montant_tva": Decimal(0)}
     recap = OrderedDict()
-    for l in cur.fetchall():
+    for l in rows:
         l = dict(l)
         if regime.get("sans_tva"):
             l["taux_tva"] = Decimal(0)
         if regime.get("sans_fodec"):
             l["soumis_fodec"] = False
-        a = line_amounts(l["quantite_livree"], l["prix_unitaire_ht"], l["remise_pct"], l["taux_tva"],
+        a = line_amounts(l["quantite"], l["prix_unitaire_ht"], l.get("remise_pct") or 0, l["taux_tva"],
                          l["soumis_fodec"], fodec_rate)
-        lignes.append({**{k: l[k] for k in ("bl_id", "produit_id", "designation", "unite", "prix_unitaire_ht",
-                                            "remise_pct", "taux_tva", "soumis_fodec")},
-                       "bl_ligne_id": l["id"], "quantite": D(l["quantite_livree"]), **a})
+        lignes.append({"bl_id": None, "bl_ligne_id": None, "of_id": None, "commande_ligne_id": None,
+                       "remise_pct": Decimal(0), **l, "quantite": D(l["quantite"]), **a})
         for k in tot:
             tot[k] += a[k]
         key = D(l["taux_tva"]).normalize()
         r = recap.setdefault(key, {"taux_tva": D(l["taux_tva"]), "base": Decimal(0), "montant_tva": Decimal(0)})
         r["base"] += a["montant_ht"] + a["montant_fodec"]
         r["montant_tva"] += a["montant_tva"]
-    if not lignes:
-        raise HTTPException(400, "Les BL choisis n'ont aucune quantité livrée")
     for a_ in acomptes or []:
         # Deduction of a down-payment invoice: minus its HT at the VAT rate it was invoiced with
         # (no FODEC: the down-payment carried none, the delivered lines carry all of it).
@@ -164,7 +172,7 @@ def _build_lines(cur, bls, cfg, regime=None, acomptes=None):
         r["base"] += a["montant_ht"]
         r["montant_tva"] += a["montant_tva"]
     if acomptes and tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] <= 0:
-        raise HTTPException(400, "Les acomptes déduits dépassent le montant des BL")
+        raise HTTPException(400, f"Les acomptes déduits dépassent le montant {what}")
     _balance_vat(lignes, tot, recap)
     tot["timbre"] = timbre
     tot["montant_ttc"] = tot["montant_ht"] + tot["montant_fodec"] + tot["montant_tva"] + timbre
@@ -326,6 +334,172 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
                      user_id=user.get("id"), user_nom=_user_nom(user), user_role=user.get("role"),
                      ip_address=request.client.host if request.client else None,
                      changes_summary=f"Facture {numero} créée depuis {bl_nums} — {float(tot['montant_ttc']):.3f} TND TTC")
+    except Exception as e:
+        logger.warning(f"log_activity failed for facture {numero}: {e}")
+    from routes.creances_ext import auto_retenue
+    auto_retenue(db, fid, user)
+    return facture_detail(db, fid)
+
+
+# ════════════════════════════════════════════════════════════════
+#  One invoice for an order: its finished OFs and its service lines
+# ════════════════════════════════════════════════════════════════
+
+# An OF / an order line already on a live invoice (its own OF invoice, or a line of an order invoice)
+OF_FACTURE_SQL = """(SELECT f.id FROM factures f WHERE f.statut <> 'ANNULEE' AND (f.of_id = {o}.id
+                       OR f.id IN (SELECT fl.facture_id FROM facture_lignes fl WHERE fl.of_id = {o}.id))
+                     ORDER BY f.id DESC LIMIT 1)"""
+
+
+class FactureFromCommande(BaseModel):
+    date_facture: Optional[date] = None
+    date_echeance: Optional[date] = None
+    notes: Optional[str] = None
+    acompte_ids: Optional[List[int]] = None   # None: the order's down payments; []: none
+
+
+def _commande_a_facturer(cur, cmd_id, cfg, lock=False):
+    """(order, rows, waiting): the lines one invoice of the order would carry now — each finished OF
+    not invoiced yet (the ordered quantity, at the order's price) and each service line not invoiced
+    yet — and the OFs still in production."""
+    cur.execute(f"SELECT * FROM commandes_client WHERE id=%s {'FOR UPDATE' if lock else ''}", (cmd_id,))
+    cc = cur.fetchone()
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    if (cc.get("statut") or "").upper() == "ANNULEE":
+        raise HTTPException(409, "Commande annulée")
+    tva_def, _, _ = company_rates(cfg)
+    cur.execute(f"""
+        SELECT o.id, o.numero, o.statut, o.produit_id, COALESCE(o.quantite_facturee, o.quantite) AS quantite,
+               COALESCE(o.produit_prix_snapshot, 0) AS pu, p.nom AS produit_nom, p.unite,
+               COALESCE(cl.taux_tva, p.taux_tva) AS taux_tva, COALESCE(cl.soumis_fodec, p.soumis_fodec, TRUE) AS soumis_fodec,
+               {OF_FACTURE_SQL.format(o="o")} AS facture_id
+        FROM ordres_fabrication o
+        LEFT JOIN produits p ON p.id = o.produit_id
+        LEFT JOIN LATERAL (SELECT taux_tva, soumis_fodec FROM commande_client_lignes
+                           WHERE commande_id = o.commande_id AND produit_id = o.produit_id ORDER BY id LIMIT 1) cl ON TRUE
+        WHERE o.commande_id = %s AND o.statut <> 'CANCELLED' ORDER BY o.id""", (cmd_id,))
+    ofs = [dict(r) for r in cur.fetchall()]
+    cur.execute("""
+        SELECT cl.*, p.nom AS produit_nom, p.unite, p.taux_tva AS p_tva, p.soumis_fodec AS p_fodec
+        FROM commande_client_lignes cl LEFT JOIN produits p ON p.id = cl.produit_id
+        WHERE cl.commande_id = %s AND ((cl.produit_id IS NULL AND NOT COALESCE(cl.nouveau_produit, FALSE)) OR COALESCE(p.est_service, FALSE))
+          AND NOT EXISTS (SELECT 1 FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                          WHERE fl.commande_ligne_id = cl.id AND f.statut <> 'ANNULEE')
+          -- on a delivery note: invoiced with that BL, not here
+          AND NOT EXISTS (SELECT 1 FROM bl_lignes bll JOIN bons_livraison bl ON bl.id = bll.bl_id
+                          WHERE bll.commande_ligne_id = cl.id AND bl.statut <> 'ANNULE')
+        ORDER BY cl.id""", (cmd_id,))
+    services = [dict(r) for r in cur.fetchall()]
+    rows, waiting = [], []
+    for o in ofs:
+        if o["facture_id"]:
+            continue
+        if o["statut"] != "COMPLETED":
+            waiting.append(o["numero"])
+            continue
+        if D(o["pu"]) <= 0:
+            raise HTTPException(409, f"{o['numero']} n'a pas de prix de vente : fixez-le sur l'OF avant de facturer")
+        rows.append({"of_id": o["id"], "produit_id": o["produit_id"],
+                     "designation": f"{o['produit_nom'] or 'Produit'} — {o['numero']}", "unite": o["unite"] or "u",
+                     "quantite": D(o["quantite"]), "prix_unitaire_ht": D(o["pu"]),
+                     "taux_tva": D(o["taux_tva"]) if o["taux_tva"] is not None else tva_def,
+                     "soumis_fodec": bool(o["soumis_fodec"])})
+    for l in services:
+        if D(l.get("prix_unitaire_ht")) <= 0 or D(l.get("quantite")) <= 0:
+            continue
+        taux = l["taux_tva"] if l.get("taux_tva") is not None else l.get("p_tva")
+        fodec = l["soumis_fodec"] if l.get("soumis_fodec") is not None else bool(l.get("p_fodec")) if l.get("produit_id") else False
+        rows.append({"commande_ligne_id": l["id"], "produit_id": l.get("produit_id"), "designation": l["designation"],
+                     "unite": l.get("unite") or "u", "quantite": D(l["quantite"]), "prix_unitaire_ht": D(l["prix_unitaire_ht"]),
+                     "taux_tva": D(taux) if taux is not None else tva_def, "soumis_fodec": bool(fodec)})
+    return cc, rows, waiting
+
+
+def _acomptes_commande(cur, cc, acompte_ids):
+    return _pick_acomptes(cur, [{"client_id": cc["client_id"], "commande_id": cc["id"]}], acompte_ids)
+
+
+@router.get("/commande/{cmd_id}/a-facturer", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def commande_a_facturer(cmd_id: int, db=Depends(get_db)):
+    """What "Facturer la commande" would invoice now (nothing saved)."""
+    cfg = get_all_settings(db)
+    from fiscal import client_regime
+    with tx(db) as cur:
+        cc, rows, waiting = _commande_a_facturer(cur, cmd_id, cfg)
+        if not rows:
+            return {"lignes": [], "en_production": waiting, "totaux": None, "acomptes": []}
+        regime = client_regime(cur, cc["client_id"], date.today(), strict=False)
+        chosen, libres = _acomptes_commande(cur, cc, None)
+        lignes, tot, recap = _lines_from(rows, cfg, regime, chosen, what="de la commande")
+    chosen_ids = {a["id"] for a in chosen}
+    return serialize({"lignes": [_f(l) for l in lignes], "totaux": _f(tot), "tva_recap": [_f(r) for r in recap],
+                      "en_production": waiting, "acomptes": [{**_f(a), "deduit": a["id"] in chosen_ids} for a in libres]})
+
+
+@router.post("/from-commande/{cmd_id}", status_code=201, dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def create_facture_from_commande(cmd_id: int, request: Request, data: FactureFromCommande = None,
+                                 user=Depends(get_current_user), db=Depends(get_db)):
+    """One invoice (one stamp) for the order's finished OFs and its service lines not invoiced yet."""
+    data = data or FactureFromCommande()
+    cfg = get_all_settings(db)
+    date_facture = data.date_facture or date.today()
+    from routes.tresorerie_comptes import check_periode, check_not_future
+    check_periode(db, date_facture, "La facture")
+    check_not_future(date_facture, "La facture")
+    from fiscal import client_regime
+    with tx(db) as cur:
+        cc, rows, waiting = _commande_a_facturer(cur, cmd_id, cfg, lock=True)
+        if not rows:
+            raise HTTPException(400, "Rien à facturer sur cette commande pour l'instant"
+                                     + (f" : {', '.join(waiting)} en production" if waiting else ""))
+        client_id = cc["client_id"]
+        regime = client_regime(cur, client_id, date_facture)
+        chosen, _ = _acomptes_commande(cur, cc, data.acompte_ids)
+        if chosen:
+            ids = sorted(a["id"] for a in chosen)
+            cur.execute("SELECT id FROM factures WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids,))
+        lignes, tot, recap = _lines_from(rows, cfg, regime, chosen, what="de la commande")
+        cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
+        client = cur.fetchone() or {}
+        delai = client.get("delai_paiement_jours")
+        if delai is None:
+            try:
+                delai = int(float(cfg.get("delai_paiement_jours", 30)))
+            except Exception:
+                delai = 30
+        date_echeance = data.date_echeance or (date_facture + timedelta(days=int(delai)))
+        if date_echeance < date_facture:
+            raise HTTPException(400, "L'échéance est avant la date de facture")
+        from routes.factures import provisional_placeholder, draft_numero
+        numero = provisional_placeholder()
+        taux_header = max(r["taux_tva"] for r in recap)
+        notes = (data.notes or "").strip() or f"Commande {cc['numero']}"
+        cur.execute("""
+            INSERT INTO factures (numero, source, client_id, client_nom, commande_id, date_facture, date_echeance,
+                                  montant_ht, montant_fodec, taux_tva, montant_tva, timbre, montant_ttc,
+                                  montant_paye, statut, notes, created_by, regime_tva, mention_fiscale)
+            VALUES (%s,'COMMANDE',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'BROUILLON',%s,%s,%s,%s) RETURNING id
+        """, (numero, client_id, client.get("nom") or cc.get("client_nom"), cc["id"], date_facture, date_echeance,
+              tot["montant_ht"], tot["montant_fodec"], taux_header, tot["montant_tva"], tot["timbre"],
+              tot["montant_ttc"], notes, user.get("id"), regime["regime"], regime["mention"]))
+        fid = cur.fetchone()["id"]
+        numero = draft_numero(cur, fid)
+        cur.execute("UPDATE factures SET numero=%s WHERE id=%s", (numero, fid))
+        for l in lignes:
+            cur.execute("""
+                INSERT INTO facture_lignes (facture_id, of_id, commande_ligne_id, produit_id, designation, unite,
+                                            quantite, prix_unitaire_ht, remise_pct, montant_ht, soumis_fodec,
+                                            montant_fodec, taux_tva, montant_tva, montant_ttc, acompte_facture_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, (fid, l.get("of_id"), l.get("commande_ligne_id"), l.get("produit_id"), l["designation"][:500], l.get("unite"),
+                  l["quantite"], l["prix_unitaire_ht"], l["remise_pct"], l["montant_ht"], l["soumis_fodec"],
+                  l["montant_fodec"], l["taux_tva"], l["montant_tva"], l["montant_ttc"], l.get("acompte_facture_id")))
+    try:
+        log_activity(db, action="FACTURE_CREATE", entity_type="FACTURE", entity_id=fid, entity_numero=numero,
+                     user_id=user.get("id"), user_nom=_user_nom(user), user_role=user.get("role"),
+                     ip_address=request.client.host if request.client else None,
+                     changes_summary=f"Facture {numero} de la commande {cc['numero']} — {float(tot['montant_ttc']):.3f} TND TTC")
     except Exception as e:
         logger.warning(f"log_activity failed for facture {numero}: {e}")
     from routes.creances_ext import auto_retenue

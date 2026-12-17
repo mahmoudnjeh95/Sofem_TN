@@ -147,3 +147,40 @@ test('products to complete are linked from the order; Finance only sees what wai
   expect(screen.queryByRole('button', { name: 'Créer les produits' })).toBeNull()
   expect(screen.queryByTestId('products-to-complete')).toBeNull()
 })
+
+const PREVIEW = {
+  lignes: [
+    { designation: 'Axe — OF-0001', quantite: 2, prix_unitaire_ht: 100, montant_ht: 200, montant_ttc: 238, of_id: 1 },
+    { designation: 'Usinage sur plan', quantite: 1, prix_unitaire_ht: 50, montant_ht: 50, montant_ttc: 59.5, commande_ligne_id: 3 },
+  ],
+  totaux: { montant_ht: 250, montant_fodec: 0, montant_tva: 47.5, timbre: 1, montant_ttc: 298.5 },
+  en_production: ['OF-0002'], acomptes: [],
+}
+test('finance invoices the order in one invoice: preview, then create and open it', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'FINANCE')
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'GET /api/factures/commande/40/a-facturer': PREVIEW, 'POST /api/factures/from-commande/40': { id: 91 } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Facturer la commande' }))
+  const panel = await screen.findByRole('region', { name: 'Facturer la commande' })
+  expect(await within(panel).findByText('Usinage sur plan')).toBeInTheDocument()
+  expect(within(panel).getByText('Axe — OF-0001')).toBeInTheDocument()
+  expect(within(panel).getByText(/OF-0002/)).toBeInTheDocument()
+  await u.click(within(panel).getByRole('button', { name: 'Créer la facture' }))
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices/91'))
+  expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/factures/from-commande/40')).toHaveLength(1)
+})
+test('nothing to invoice yet: no create button; sales users do not see the action', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'T'); localStorage.setItem('role', 'ADMIN')
+  mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'GET /api/factures/commande/40/a-facturer': { lignes: [], en_production: ['OF-0002'], totaux: null, acomptes: [] } })
+  const { unmount } = mount()
+  await u.click(await screen.findByRole('button', { name: 'Facturer la commande' }))
+  expect(await screen.findByText("Rien à facturer pour l'instant.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Créer la facture' })).toBeNull()
+  unmount()
+  localStorage.setItem('role', 'COMMERCIAL')
+  mount()
+  await screen.findByRole('heading', { name: /CMD-0040/ })
+  expect(screen.queryByRole('button', { name: 'Facturer la commande' })).toBeNull()
+})

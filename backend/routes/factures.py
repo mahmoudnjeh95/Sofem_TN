@@ -234,7 +234,8 @@ def eligible_ofs(db=Depends(get_db)):
         WHERE o.statut = 'COMPLETED'
           AND NOT EXISTS (
               SELECT 1 FROM factures f
-              WHERE f.of_id = o.id AND f.statut <> 'ANNULEE'
+              WHERE f.statut <> 'ANNULEE' AND (f.of_id = o.id OR f.id IN (
+                    SELECT fl.facture_id FROM facture_lignes fl WHERE fl.of_id = o.id))
           )
         ORDER BY o.id DESC
     """)
@@ -320,8 +321,9 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
         raise HTTPException(400, "Facture disponible uniquement pour les OFs terminés")
 
     # Prevent a duplicate active invoice for the same OF
-    existing = q(db, "SELECT id, numero FROM factures WHERE of_id=%s AND statut<>'ANNULEE'",
-                 (of_id,), fetch_one=True)
+    existing = q(db, """SELECT id, numero FROM factures WHERE statut<>'ANNULEE' AND (of_id=%s OR id IN (
+                            SELECT facture_id FROM facture_lignes WHERE of_id=%s)) LIMIT 1""",
+                 (of_id, of_id), fetch_one=True)
     if existing:
         raise HTTPException(400, f"Une facture existe déjà pour cet OF: {existing['numero']}")
 

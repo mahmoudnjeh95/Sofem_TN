@@ -928,6 +928,68 @@ def leftovers_section(X):
 EXTRA_SECTIONS.append(leftovers_section)
 
 
+def services_section(X):
+    """Service products get no OF; one invoice (one stamp) for the whole order, never twice."""
+    section("SV. Services and the order invoice")
+    A, cl, mat = X["A"], X["cl"], X["mat"]
+    r = A.post("/api/produits", {"nom": "Usinage sur plan UT", "prix_vente_ht": 300, "est_service": True, "materiau_id": mat})
+    check("SV1 a service cannot be linked to a stock article", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.post("/api/produits", {"nom": "Usinage sur plan UT", "prix_vente_ht": 300, "est_service": True})
+    svc = js(r).get("id")
+    check("SV1 a service product is created without FODEC",
+          r.status_code == 201 and db_one("select soumis_fodec from produits where id=%s", (svc,)) is False,
+          f"{r.status_code} {r.text[:150]}")
+    good = js(A.post("/api/produits", {"nom": "Châssis UT", "prix_vente_ht": 500})).get("id")
+    r = A.post("/api/commandes-client", {"client_id": cl, "lignes": [
+        {"produit_id": good, "designation": "Châssis UT", "quantite": 2, "prix_unitaire_ht": 500},
+        {"produit_id": svc, "designation": "Usinage sur plan UT", "quantite": 1, "prix_unitaire_ht": 300},
+        {"produit_id": None, "designation": "Transport UT", "quantite": 1, "prix_unitaire_ht": 50}]})
+    cmd = js(r).get("id")
+    r = A.post(f"/api/commandes-client/{cmd}/create-ofs")
+    check("SV2 launching production makes an OF for the product only, none for the service",
+          r.status_code == 201 and db_one("select count(*) from ordres_fabrication where commande_id=%s", (cmd,)) == 1,
+          f"{r.status_code} {r.text[:200]}")
+    of_ = db_one("select id from ordres_fabrication where commande_id=%s", (cmd,))
+    pv = js(A.get(f"/api/factures/commande/{cmd}/a-facturer"))
+    check("SV3 while the OF is in production only the services are ready, the OF is listed as waiting",
+          len(pv.get("lignes") or []) == 2 and pv.get("en_production"), pv)
+    db_exec("update ordres_fabrication set statut='COMPLETED' where id=%s", (of_,))
+    pv = js(A.get(f"/api/factures/commande/{cmd}/a-facturer"))
+    check("SV3 once finished, the preview carries the OF and both services", len(pv.get("lignes") or []) == 3, pv.get("lignes"))
+    r = A.post(f"/api/factures/from-commande/{cmd}", {"date_facture": TODAY.isoformat()})
+    f = js(r)
+    check("SV4 one invoice for the order: 1 350 HT and a single 1 TND stamp",
+          r.status_code == 201 and f3(f.get("montant_ht")) == 1350.0 and f3(f.get("timbre")) == 1.0,
+          f"{r.status_code} {r.text[:200]}")
+    check("SV4 FODEC only on the manufactured product (1 % of 1 000)", f3(f.get("montant_fodec")) == 10.0, f.get("montant_fodec"))
+    r = A.post(f"/api/factures/from-of/{of_}", {"date_facture": TODAY.isoformat()})
+    check("SV5 the OF cannot be invoiced again on its own", r.status_code in (400, 409), f"{r.status_code} {r.text[:150]}")
+    r = A.post(f"/api/factures/from-commande/{cmd}", {})
+    check("SV5 invoicing the order again finds nothing left", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    r = A.post(f"/api/bl/from-commande/{cmd}", {})
+    check("SV5 no delivery note can re-invoice the services already on the invoice", r.status_code == 400,
+          f"{r.status_code} {r.text[:150]}")
+    d = js(A.get(f"/api/commandes-client/{cmd}"))
+    check("SV6 the order reads as invoiced", d.get("statut_facturation") == "FACTURE", d.get("statut_facturation"))
+    fo = next((o for o in d.get("ordres_fabrication") or [] if o.get("id") == of_), {})
+    check("SV6 its OF shows the order invoice", fo.get("facture_numero") == f.get("numero"), (fo.get("facture_numero"), f.get("numero")))
+
+    # an OF invoiced on its own is not put on the order invoice again
+    cmd2 = js(A.post("/api/commandes-client", {"client_id": cl, "lignes": [
+        {"produit_id": good, "designation": "Châssis UT", "quantite": 1, "prix_unitaire_ht": 500},
+        {"produit_id": svc, "designation": "Usinage sur plan UT", "quantite": 1, "prix_unitaire_ht": 300}]})).get("id")
+    A.post(f"/api/commandes-client/{cmd2}/create-ofs")
+    of2 = db_one("select id from ordres_fabrication where commande_id=%s", (cmd2,))
+    db_exec("update ordres_fabrication set statut='COMPLETED' where id=%s", (of2,))
+    A.post(f"/api/factures/from-of/{of2}", {"date_facture": TODAY.isoformat()})
+    r = A.post(f"/api/factures/from-commande/{cmd2}", {"date_facture": TODAY.isoformat()})
+    check("SV7 an OF already invoiced alone is left out: the order invoice carries only the service (300 HT)",
+          r.status_code == 201 and f3(js(r).get("montant_ht")) == 300.0, f"{r.status_code} {r.text[:200]}")
+
+
+EXTRA_SECTIONS.append(services_section)
+
+
 def main_():
     try:
         run()
