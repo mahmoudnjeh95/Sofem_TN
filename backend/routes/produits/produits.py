@@ -89,20 +89,24 @@ def insert_produit(db, data: ProduitCreate, *, a_completer: bool = False):
             raise HTTPException(400, f"Code {code} déjà utilisé")
     else:
         code = next_code(db)
-    _check_sale_fields(db, data.materiau_id, data.taux_tva)
+    _check_sale_fields(db, data.materiau_id, data.taux_tva, bool(data.est_service))
+    service = bool(data.est_service)
+    fodec = (not service) if data.soumis_fodec is None else data.soumis_fodec   # FODEC is on goods
     row = q(db,
-        """INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite,materiau_id,taux_tva,soumis_fodec,a_completer)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        """INSERT INTO produits (code,nom,description,prix_vente_ht,famille,unite,materiau_id,taux_tva,soumis_fodec,
+                                 a_completer,est_service)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (code, data.nom, data.description, data.prix_vente_ht, data.famille, data.unite or 'pcs',
-         data.materiau_id, data.taux_tva, True if data.soumis_fodec is None else data.soumis_fodec,
-         bool(a_completer)),
+         data.materiau_id, data.taux_tva, fodec, bool(a_completer), service),
         fetch_one=True)
     if not in_transaction(db):      # also called from inside a quote conversion (one transaction)
         db.commit()
     return {"id": row["id"] if row else None, "code": code, "message": f"Produit créé — {code}"}
 
 
-def _check_sale_fields(db, materiau_id, taux_tva):
+def _check_sale_fields(db, materiau_id, taux_tva, est_service=False):
+    if est_service and materiau_id is not None:
+        raise HTTPException(400, "Une prestation ne sort pas du stock : retirez l'article de stock")
     if materiau_id is not None and not q(db, "SELECT 1 FROM materiaux WHERE id=%s", (materiau_id,), fetch_one=True):
         raise HTTPException(400, "Article de stock introuvable")
     if taux_tva is not None and not (0 <= float(taux_tva) <= 100):
@@ -123,7 +127,9 @@ def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
     for k in ("materiau_id", "taux_tva"):
         if k in data.__fields_set__:
             changes[k] = getattr(data, k)
-    _check_sale_fields(db, changes.get("materiau_id"), changes.get("taux_tva"))
+    service = changes.get("est_service", before.get("est_service"))
+    _check_sale_fields(db, changes.get("materiau_id", before.get("materiau_id") if service else None),
+                       changes.get("taux_tva"), bool(service))
     fields, vals = [], []
     for f, v in changes.items():
         fields.append(f"{f}=%s"); vals.append(v)

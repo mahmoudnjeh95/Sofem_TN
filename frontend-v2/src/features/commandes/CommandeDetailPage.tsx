@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FileDown, FileText, Factory, Trash2 } from 'lucide-react'
+import { FileDown, FileText, Factory, Receipt, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
@@ -14,6 +14,7 @@ import { useCommande, useCommandeStatut, useCreateCommandeProducts, useDeleteCom
 import { NewProductsCreated } from '../devis/NewProductsCreated'
 import { vatRatesLabel, type ProduitCree } from '../devis/devisApi'
 import { AcomptesSection } from './AcomptesSection'
+import { InvoiceOrderPanel } from './InvoiceOrderPanel'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -39,6 +40,8 @@ export function CommandeDetailPage() {
   const makeBL = useBLFromCommande()
   const makeProducts = useCreateCommandeProducts(id)
   const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
+  const canInvoice = ['ADMIN', 'MANAGER', 'FINANCE'].includes((getSession()?.role ?? '').toUpperCase())
+  const [invoicing, setInvoicing] = useState(false)
   // Just created (form) or products just made here: the products to complete, pinned at the top.
   const nav = useLocation().state as { flash?: string; produitsCrees?: ProduitCree[]; enAttente?: number } | null
   const [created, setCreated] = useState<ProduitCree[]>(nav?.produitsCrees ?? [])
@@ -81,6 +84,7 @@ export function CommandeDetailPage() {
         actions={
           <>
             {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
+            {!cancelled && canInvoice && c.lignes.length > 0 && <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => setInvoicing(true)}><Receipt size={16} aria-hidden />{t('orders.invoice.open')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('doc.order')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>
             {c.lignes.length > 0 && <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/proforma/pdf`, { title: `${t('doc.proforma')} ${c.numero}` }))}><FileText size={16} aria-hidden />{t('doc.proforma')}</button>}
@@ -88,6 +92,7 @@ export function CommandeDetailPage() {
         }
       />
       <DocFlow kind="commande" id={id} />
+      {invoicing && <InvoiceOrderPanel commandeId={id} onClose={() => setInvoicing(false)} />}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="commande" value={c.statut_global} />
         <span>{t('orders.production')} <StatusBadge kind="production" value={c.statut_production} /></span>

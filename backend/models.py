@@ -285,6 +285,7 @@ class ProduitCreate(BaseModel):
     materiau_id: Optional[int] = None
     taux_tva: Optional[float] = None
     soumis_fodec: Optional[bool] = None
+    est_service: Optional[bool] = None   # a service (installation, transport…): never manufactured, no FODEC
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None
@@ -295,6 +296,7 @@ class ProduitUpdate(BaseModel):
     materiau_id: Optional[int] = None   # send null to unlink
     taux_tva: Optional[float] = None    # send null for the company default
     soumis_fodec: Optional[bool] = None
+    est_service: Optional[bool] = None
 
 class BOMLine(BaseModel):
     materiau_id: int

@@ -18,13 +18,13 @@ import { useMateriaux, useSettingsFlat } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
 
 type BomLine = { materiau_id: number; materiau_nom?: string; quantite_par_unite: number }
-type Prod = { id: number; code: string; nom: string; a_completer?: boolean | null; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
+type Prod = { id: number; code: string; nom: string; a_completer?: boolean | null; unite?: string | null; prix_vente_ht?: number | null; famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null; est_service?: boolean | null; materiau_id?: number | null; description?: string | null; bom?: BomLine[] }
 type Hist = { id: number; price_ancien: number; price_nouveau: number; date_changement: string; reason_change?: string | null; changed_by_nom?: string | null }
-type F = { code: string; nom: string; famille: string; unite: string; prix: string; description: string; materiau: number | null; tva: string; fodec: boolean }
+type F = { code: string; nom: string; famille: string; unite: string; prix: string; description: string; materiau: number | null; tva: string; fodec: boolean; service: boolean }
 const UNITS = ['pièce', 'pcs', 'kg', 'm', 'm²', 'm³', 'L', 'lot']
 const FORM = 'prd-form'
-const empty = (): F => ({ code: '', nom: '', famille: '', unite: '', prix: '', description: '', materiau: null, tva: '', fodec: true })
-const fromProd = (p: Prod): F => ({ code: p.code, nom: p.nom, famille: p.famille ?? '', unite: p.unite ?? '', prix: p.prix_vente_ht == null ? '' : String(p.prix_vente_ht), description: p.description ?? '', materiau: p.materiau_id ?? null, tva: p.taux_tva == null ? '' : String(p.taux_tva), fodec: p.soumis_fodec !== false })
+const empty = (): F => ({ code: '', nom: '', famille: '', unite: '', prix: '', description: '', materiau: null, tva: '', fodec: true, service: false })
+const fromProd = (p: Prod): F => ({ code: p.code, nom: p.nom, famille: p.famille ?? '', unite: p.unite ?? '', prix: p.prix_vente_ht == null ? '' : String(p.prix_vente_ht), description: p.description ?? '', materiau: p.materiau_id ?? null, tva: p.taux_tva == null ? '' : String(p.taux_tva), fodec: p.soumis_fodec !== false, service: !!p.est_service })
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 
 export function ProduitsPage() {
@@ -61,15 +61,15 @@ export function ProduitsPage() {
     mutationFn: async () => {
       const tva = parseNumber(f.tva)
       if (!cur) {
-        const body: Record<string, unknown> = { nom: f.nom.trim(), unite: f.unite || undefined, prix_vente_ht: price ?? 0, soumis_fodec: f.fodec }
+        const body: Record<string, unknown> = { nom: f.nom.trim(), unite: f.unite || undefined, prix_vente_ht: price ?? 0, soumis_fodec: f.fodec, est_service: f.service }
         if (f.famille) body.famille = f.famille
         if (f.description.trim()) body.description = f.description.trim()
-        if (f.materiau !== null) body.materiau_id = f.materiau
+        if (f.materiau !== null && !f.service) body.materiau_id = f.materiau
         if (tva !== undefined) body.taux_tva = tva
         if (manual) body.code_manuel = f.code.trim()
         return api('/api/produits', { method: 'POST', body })
       }
-      await api(`/api/produits/${cur.id}`, { method: 'PUT', body: { nom: f.nom.trim(), description: f.description, unite: f.unite || null, famille: f.famille || null, materiau_id: f.materiau, taux_tva: tva ?? null, soumis_fodec: f.fodec } })
+      await api(`/api/produits/${cur.id}`, { method: 'PUT', body: { nom: f.nom.trim(), description: f.description, unite: f.unite || null, famille: f.famille || null, materiau_id: f.service ? null : f.materiau, taux_tva: tva ?? null, soumis_fodec: f.fodec, est_service: f.service } })
       if (priceChanged) await api(`/api/produits/${cur.id}/prix?new_price=${price}&reason=${encodeURIComponent(reason.trim())}`, { method: 'PUT' })
     },
     onSuccess: refresh,
@@ -112,9 +112,10 @@ export function ProduitsPage() {
               <Field label={t('prd.family')} htmlFor="p-fam"><SmartSelect id="p-fam" options={families} value={f.famille || null} clearable onChange={(v) => set('famille', v === null ? '' : String(v))} onCreate={(x) => set('famille', x)} /></Field>
               <Field label={t('prd.unit')} htmlFor="p-unit"><SmartSelect id="p-unit" options={units} value={f.unite || null} onChange={(v) => set('unite', v === null ? '' : String(v))} onCreate={(x) => set('unite', x)} /></Field>
               <Field label={t('prd.price')} htmlFor="p-prix"><input id="p-prix" inputMode="decimal" value={f.prix} onChange={(e) => set('prix', e.target.value)} className={`${inputCls} num`} /></Field>
-              <Field label={t('prd.stockItem')} htmlFor="p-mat"><SmartSelect id="p-mat" options={matOptions} value={f.materiau} clearable loading={matsLoading} onChange={(v) => set('materiau', v === null ? null : Number(v))} /></Field>
+              <Field label={t('prd.stockItem')} htmlFor="p-mat"><SmartSelect id="p-mat" options={matOptions} value={f.materiau} clearable disabled={f.service} loading={matsLoading} onChange={(v) => set('materiau', v === null ? null : Number(v))} /></Field>
               <Field label={t('prd.vat')} htmlFor="p-tva"><input id="p-tva" inputMode="decimal" value={f.tva} onChange={(e) => set('tva', e.target.value)} className={`${inputCls} num`} placeholder={t('prd.vatHint')} /></Field>
               <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.fodec} onChange={(e) => set('fodec', e.target.checked)} />{t('prd.fodec')}</label>
+              <label className="flex items-center gap-2 self-end pb-2 sm:col-span-2"><input type="checkbox" checked={f.service} onChange={(e) => setF((s) => ({ ...s, service: e.target.checked, ...(e.target.checked ? { materiau: null, fodec: false } : {}) }))} /><span>{t('prd.service')}<span className="block text-xs text-muted">{t('prd.serviceHint')}</span></span></label>
               {priceChanged && <Field label={t('prd.priceReason')} htmlFor="p-reason" className="sm:col-span-2"><input id="p-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>}
               <Field label={t('prd.description')} htmlFor="p-desc" className="sm:col-span-2"><textarea id="p-desc" rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} className={inputCls} /></Field>
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}

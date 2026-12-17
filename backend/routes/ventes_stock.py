@@ -553,10 +553,14 @@ def create_bl_from_commande(commande_id: int, request: Request, data: dict = Non
         for r in commande_restes(cur, commande_id):
             if r["reste"] <= EPS:
                 continue
+            cur.execute("""SELECT 1 FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                           WHERE fl.commande_ligne_id = %s AND f.statut <> 'ANNULEE' LIMIT 1""", (r["id"],))
+            if cur.fetchone():
+                continue  # a service line already invoiced with the order: no BL to invoice it again
             if r["produit_id"]:
-                cur.execute("SELECT materiau_id FROM produits WHERE id=%s", (r["produit_id"],))
+                cur.execute("SELECT materiau_id, est_service FROM produits WHERE id=%s", (r["produit_id"],))
                 pr = cur.fetchone()
-                if pr and not pr.get("materiau_id"):
+                if pr and not pr.get("materiau_id") and not pr.get("est_service"):
                     # a catalogue product with no stock article is made to order: it leaves
                     # through its work order's BL, never as a stock (or service) line here
                     via_of.append(r["designation"])
