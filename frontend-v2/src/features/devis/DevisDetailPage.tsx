@@ -9,7 +9,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, fmtNum } from '../../lib/format'
-import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, type DevisStatut } from './devisApi'
+import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, vatRatesLabel, type DevisStatut } from './devisApi'
 import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
 import { draftsError, draftsFor, draftsPayload, type NewProductDraft } from './newProducts'
@@ -153,7 +153,7 @@ export function DevisDetailPage() {
         <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(d.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.fodec')}</dt><dd className="num">{fmt(d.montant_fodec)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted">{t('quotes.vat')} ({d.taux_tva} %)</dt><dd className="num">{fmt(d.montant_tva)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">{t('quotes.vat')} ({vatRatesLabel(d.lignes, d.taux_tva)})</dt><dd className="num">{fmt(d.montant_tva)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.stamp')}</dt><dd className="num">{fmt(d.timbre)}</dd></div>
           <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(d.montant_ttc)}</dd></div>
         </dl>

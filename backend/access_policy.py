@@ -203,6 +203,7 @@ RULES: list[tuple[str, str, object]] = [
     ("DELETE", "/api/clients/{cid}/files/{fid}", {M}),
     (R,   "/api/clients/{cid}/files/{fid}/download", SALES),
     ("DELETE", "/api/clients/{cid}", {M}),
+    (R,   "/api/clients/choix", SALES | PRODUCTION),   # names only, for the work order form
     (ANY, "/api/clients*", SALES),
     (R,   "/api/bl/stock/disponible", DELIVERY),
     (WR,  "/api/bl/{bl_id}/annuler-stock", SALES),

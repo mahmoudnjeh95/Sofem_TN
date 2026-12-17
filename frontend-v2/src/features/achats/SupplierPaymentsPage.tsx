@@ -106,7 +106,8 @@ export function SupplierPaymentsPage() {
           ...valid.map((l) => ({ methode: l.methode, montant: l.montant as number, ...(l.reference.trim() ? { reference: l.reference.trim() } : {}), ...(l.banque.trim() ? { banque: l.banque.trim() } : {}), ...(l.echeance.trim() ? { date_echeance: l.echeance.trim() } : {}) })),
           ...withheld.map((f) => ({ methode: 'RETENUE', fa_id: f.id, montant: rsAmount(f) })),
         ],
-        affectations: invoices.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ fa_id: f.id, montant: alloc.amounts[f.id] })),
+        // what this payment settles on each invoice: the money allocated plus its withholding
+        affectations: invoices.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ fa_id: f.id, montant: Math.round((alloc.amounts[f.id] + rsAmount(f)) * 1000) / 1000 })),
       })
       setMode(null); setMsg(t('spay.recorded'))
     } catch (x) {

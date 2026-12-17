@@ -147,7 +147,8 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
           </div>
           {ok && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{ok}</p>}
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={create.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.accountCreate')}</button>
+          {/* once created, the message (with the PIN shown once) stays; the button goes */}
+          {!ok && <button type="button" onClick={run} disabled={create.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.accountCreate')}</button>}
         </div>
       )}
     </section>

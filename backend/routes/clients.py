@@ -55,6 +55,14 @@ def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     """))
 
 
+@router.get("/choix", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "SUPERVISOR", "CHEF_ATELIER"]))])
+def list_client_choices(db=Depends(get_db)):
+    """Active customers for a picker (work order form): id, code, name and the payment alert
+    the form shows; no balances or contact details."""
+    return serialize(q(db, """SELECT id, code, nom, alerte_paiement, alerte_paiement_motif
+                              FROM clients WHERE COALESCE(actif, TRUE) ORDER BY nom"""))
+
+
 @router.get("/next-code", dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE"]))])
 def get_next_code(db=Depends(get_db)):
     _migrate(db)
@@ -104,8 +112,10 @@ def _norm_name(v) -> str:
     """'Société  Méditerranéenne, SMC' -> 'societe mediterraneenne smc' (duplicate check)."""
     import re
     import unicodedata
-    t = unicodedata.normalize("NFKD", str(v or "")).encode("ascii", "ignore").decode().lower()
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
+    # drop accents and Arabic diacritics (combining marks), keep every letter: Arabic names stay distinct
+    t = "".join(ch for ch in unicodedata.normalize("NFKD", str(v or "")) if not unicodedata.combining(ch))
+    t = t.replace("\u0640", "").casefold()    # tatweel is only a stretch of the letter
+    return " ".join(re.sub(r"[\W_]+", " ", t).split())
 
 
 def _check_duplicate(db, nom, mf, exclude_id=None):

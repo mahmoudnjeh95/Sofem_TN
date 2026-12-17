@@ -271,6 +271,12 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
     from fiscal import client_regime
     with tx(db) as cur:
         bls = _load_bls(cur, data.bl_ids, lock=True)
+        last = max((b.get("date_livraison") for b in bls if b.get("date_livraison")), default=None)
+        if hasattr(last, "date"):
+            last = last.date()
+        if last and date_facture < last:
+            raise HTTPException(400, f"La facture ne peut pas être datée avant la livraison qu'elle facture "
+                                     f"({last.strftime('%d/%m/%Y')})")
         client_id = bls[0]["client_id"]
         regime = client_regime(cur, client_id, date_facture)
         chosen, _libres = _pick_acomptes(cur, bls, data.acompte_ids)

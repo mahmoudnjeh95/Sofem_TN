@@ -51,9 +51,10 @@ def get_operateur(op_id: int, db=Depends(get_db)):
             JOIN of_operations ops ON ops.id = oo.of_operation_id
             JOIN ordres_fabrication of2 ON of2.id = ops.of_id
             WHERE oo.operateur_id = %s
-            ORDER BY ops.created_at DESC LIMIT 10
+            ORDER BY COALESCE(ops.debut, of2.created_at) DESC NULLS LAST, ops.id DESC LIMIT 10
         """, (op_id,))
-    except Exception:
+    except Exception as e:
+        logger.warning(f"recent operations of operator {op_id}: {e}")
         op["operations_recentes"] = []
     return serialize(op)
 

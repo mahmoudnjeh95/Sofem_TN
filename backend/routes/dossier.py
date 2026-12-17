@@ -61,7 +61,7 @@ def get_of_dossier(of_id: int, db=Depends(get_db)):
                (d.prenom||' '||d.nom) demandeur_nom
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
-        LEFT JOIN operateurs d ON da.demandeur_id = d.id
+        LEFT JOIN users d ON da.demandeur_id = d.id
         WHERE da.of_id = %s
         ORDER BY da.created_at DESC
     """, (of_id,)))

@@ -174,6 +174,8 @@ def _save_employe(cur, data: EmployeIn, eid=None):
     cnss = _digits(data.cnss) or None
     if cnss and not re.fullmatch(r"\d{8,10}", cnss):
         raise HTTPException(400, "N° CNSS invalide : 8 à 10 chiffres attendus (ex. 12345678-90)")
+    if cnss and len(cnss) == 10:
+        cnss = f"{cnss[:8]}-{cnss[8:]}"   # number and key, as printed on the CNSS card
     rib = _digits(data.rib) or None
     if rib and not re.fullmatch(r"\d{20}", rib):
         raise HTTPException(400, "RIB invalide : 20 chiffres attendus (banque, agence, compte, clé)")
@@ -193,12 +195,12 @@ def _save_employe(cur, data: EmployeIn, eid=None):
         dup = cur.fetchone()
         if dup:
             raise HTTPException(409, f"Cet opérateur est déjà relié à l'employé {dup['matricule']} ({dup['nom']})")
-    mat = (data.matricule or "").strip()
+    mat = (data.matricule or "").strip().upper()
     if not mat:
         # an update without a matricule keeps the current one; a new employee gets the next free one
         mat = old["matricule"] if old else _next_matricule(cur)
     else:
-        cur.execute("SELECT 1 FROM employes WHERE matricule=%s AND id <> %s", (mat, eid or 0))
+        cur.execute("SELECT 1 FROM employes WHERE upper(matricule)=%s AND id <> %s", (mat, eid or 0))
         if cur.fetchone():
             raise HTTPException(409, f"Matricule {mat} déjà utilisé")
     vals = (mat, nom, data.prenom, data.poste, data.operateur_id, cin, cnss, data.date_embauche,
@@ -218,7 +220,8 @@ def _save_employe(cur, data: EmployeIn, eid=None):
     warnings = []
     smig = D(_cfg_value(cur, "smig_mensuel"), "528.320")
     if data.actif and D(data.salaire_base) > 0 and D(data.salaire_base) < smig:
-        warnings.append(f"Salaire de base inférieur au SMIG ({smig} TND par mois) : vérifiez s'il s'agit d'un temps partiel")
+        smig_fr = f"{smig:,.3f}".replace(",", " ").replace(".", ",")
+        warnings.append(f"Salaire de base inférieur au SMIG ({smig_fr} TND par mois) : vérifiez s'il s'agit d'un temps partiel")
     return r["id"], old, dict(zip(_EMP_FIELDS, vals)), warnings
 
 
@@ -535,7 +538,11 @@ def valider(data: Valider, request: Request, user=Depends(get_current_user), db=
                 reste -= take
             if reste > EPS:
                 raise HTTPException(409, f"Fiche {s['numero']}: avance déduite supérieure aux avances en cours")
-            cur.execute("UPDATE salaires SET statut='VALIDE' WHERE id=%s", (sid,))
+            # freeze the employee's identity on the slip (the PDF reads these from now on)
+            cur.execute("""UPDATE salaires s SET statut='VALIDE',
+                               emp_nom = trim(e.nom || ' ' || COALESCE(e.prenom, '')), emp_matricule = e.matricule,
+                               emp_poste = e.poste, emp_cin = e.cin, emp_cnss = e.cnss, emp_date_embauche = e.date_embauche
+                           FROM employes e WHERE e.id = s.employe_id AND s.id=%s""", (sid,))
             n += 1
     _audit(db, user, request, "PAIE_VALIDEE", None, None, f"{n} fiche(s) validée(s)")
     return {"validees": n}
@@ -602,8 +609,11 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
     # Amounts, base salary and payment mode come from the slip only: the employee record may
     # have changed since (a validated or paid slip never changes after the fact).
-    s = q(db, """SELECT s.*, s.id AS sid, s.notes AS s_notes, e.matricule, e.nom, e.prenom, e.poste, e.cin, e.cnss,
-                        e.date_embauche
+    s = q(db, """SELECT s.*, s.id AS sid, s.notes AS s_notes,
+                        COALESCE(s.emp_matricule, e.matricule) AS matricule,
+                        COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom, NULL AS prenom,
+                        COALESCE(s.emp_poste, e.poste) AS poste, COALESCE(s.emp_cin, e.cin) AS cin,
+                        COALESCE(s.emp_cnss, e.cnss) AS cnss, COALESCE(s.emp_date_embauche, e.date_embauche) AS date_embauche
                  FROM salaires s JOIN employes e ON e.id = s.employe_id
                  WHERE s.id=%s""", (sid,), fetch_one=True)
     if not s:

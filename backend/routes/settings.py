@@ -36,17 +36,18 @@ def _validate_setting(db, cle: str, valeur) -> str:
     if cle == "societe_mf":
         from fiscal import clean_matricule
         return clean_matricule(v, None, what="de la société") or ""
-    row = q(db, "SELECT type FROM settings WHERE cle=%s", (cle,), fetch_one=True)
+    row = q(db, "SELECT type, label FROM settings WHERE cle=%s", (cle,), fetch_one=True)
     numeric = (row or {}).get("type") == "number" or bool(_PCT_KEYS_RE.search(cle))
+    name = (row or {}).get("label") or cle       # the label the user sees, not the raw key
     if numeric and v.strip() != "":
         try:
             n = float(v.strip().replace(",", "."))
         except ValueError:
-            raise HTTPException(400, f"« {cle} » : un nombre est attendu (reçu « {v[:30]} »)")
+            raise HTTPException(400, f"« {name} » : un nombre est attendu (reçu « {v[:30]} »)")
         if n != n or n in (float("inf"), float("-inf")) or n < 0:
-            raise HTTPException(400, f"« {cle} » : un nombre positif est attendu")
+            raise HTTPException(400, f"« {name} » : un nombre positif est attendu")
         if re.search(r"(^taux_|_taux$|_rate$|_pourcentage$)", cle) and n > 100:
-            raise HTTPException(400, f"« {cle} » : un pourcentage entre 0 et 100 est attendu")
+            raise HTTPException(400, f"« {name} » : un pourcentage entre 0 et 100 est attendu")
         return v.strip().replace(",", ".")
     return v
 

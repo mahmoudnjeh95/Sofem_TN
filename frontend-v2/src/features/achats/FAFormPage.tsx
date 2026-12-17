@@ -60,6 +60,9 @@ export function FAFormPage() {
   const paperNum = parseNumber(paper)
   const gap = paperNum === undefined ? null : Math.round((paperNum - est.ttc) * 1000) / 1000
   const fmt = (n: number) => money(n, 'TND', i18n.language)
+  // Same tolerance as the server: the paper figures may only absorb rounding (1 TND or 0,5 %).
+  const tooFar = (paperV: number | undefined, ours: number) => paperV !== undefined && Math.abs(paperV - ours) > Math.max(1, Math.abs(ours) * 0.005) + 0.0005
+  const farField = tooFar(paperHtNum, calc.ht) ? 'ht' : tooFar(paperTvaNum, calc.tva) ? 'tva' : null
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const orphans = all.filter((b) => b.fournisseur_id == null).length
   const litiges = (open.data?.litiges ?? []).filter((l) => l.fournisseur_id === supplierId)
@@ -112,7 +115,8 @@ export function FAFormPage() {
               <div className="flex justify-between"><dt className="text-muted">{t('pinv.stamp')}</dt><dd className="num">{fmt(est.timbre)}</dd></div>
               <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('pinv.ttc')}</dt><dd data-testid="estimate-ttc" className="num">{fmt(est.ttc)}</dd></div>
             </dl>
-            {gap !== null && (Math.abs(gap) > 0.0005 ? <p className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{t('pinv.gap', { amount: fmt(gap) })}</p> : <p className="mt-3 text-success">{t('pinv.gapNone')}</p>)}
+            {farField && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{t('pinv.tooFar', { field: t(farField === 'ht' ? 'pinv.paperHt' : 'pinv.paperTva'), amount: fmt(farField === 'ht' ? calc.ht : calc.tva) })}</p>}
+            {!farField && gap !== null && (Math.abs(gap) > 0.0005 ? <p className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{t('pinv.gap', { amount: fmt(gap) })}</p> : <p className="mt-3 text-success">{t('pinv.gapNone')}</p>)}
           </section>
         )}
         <section className="rounded-xl border border-line bg-surface p-5"><Field label={t('pinv.notes')} htmlFor="fa-notes"><textarea id="fa-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field></section>

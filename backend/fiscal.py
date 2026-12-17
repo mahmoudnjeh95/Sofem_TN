@@ -196,7 +196,8 @@ def clean_matricule(mf, pays=None, what="client"):
     if (pays or "Tunisie").strip().lower() not in ("tunisie", "tunisia", "tn"):
         return v
     if not MF_RE.match(v):
-        raise HTTPException(400, f"Matricule fiscal du {what} invalide : format attendu 1234567A/A/M/000 (7 chiffres, "
+        whose = what if what.startswith(("de ", "du ", "des ", "d'")) else f"du {what}"
+        raise HTTPException(400, f"Matricule fiscal {whose} invalide : format attendu 1234567A/A/M/000 (7 chiffres, "
                                  "une lettre, puis code TVA / catégorie / n° d'établissement)")
     parts = v.split("/")
     if len(parts) == 4:

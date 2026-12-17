@@ -27,7 +27,11 @@ _BC_OPEN = ("DRAFT", "ENVOYE")
 _BASE = f"""
     SELECT m.id, m.code, m.nom, m.unite, m.stock_minimum,
            COALESCE(m.stock_actuel, 0) AS on_hand,
-           COALESCE((SELECT SUM(ob.quantite_planifiee) FROM of_bom ob
+           -- material already taken out of stock for a started OF is not reserved again
+           COALESCE((SELECT SUM(GREATEST(ob.quantite_planifiee - COALESCE((
+                         SELECT SUM(ms.quantite) FROM mouvements_stock ms
+                         WHERE ms.of_id = o.id AND ms.materiau_id = ob.materiau_id AND ms.type = 'SORTIE'), 0), 0))
+                     FROM of_bom ob
                      JOIN ordres_fabrication o ON o.id = ob.of_id
                      WHERE ob.materiau_id = m.id
                        AND o.statut NOT IN {_OF_DONE}), 0) AS reserved,

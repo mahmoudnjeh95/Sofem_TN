@@ -21,6 +21,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
+from pdf_facture import fit as _fit_pdf
 from utils.email_utils import send_document_email
 from pydantic import BaseModel
 from typing import Optional
@@ -291,13 +292,19 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
 
     def icol(lbl, val, sub, x):
         c.setFillColor(GRAY); c.setFont("Helvetica-Bold", 7);  c.drawString(x, y+18*mm, lbl.upper())
-        c.setFillColor(DARK); c.setFont("Helvetica-Bold", 10); c.drawString(x, y+13*mm, str(val or "—")[:30])
+        c.setFillColor(DARK); c.setFont("Helvetica-Bold", 10)
+        c.drawString(x, y+13*mm, _fit_pdf(str(val or "—"), "Helvetica-Bold", 10, (W - 17*mm - x) if x > 100*mm else 58*mm))
         c.setFillColor(GRAY); c.setFont("Helvetica", 7.5)
         for i, line in enumerate(str(sub or "").split("\n")):
-            c.drawString(x, y+8*mm-i*4*mm, line[:40])
+            c.drawString(x, y+8*mm-i*4*mm, _fit_pdf(line, "Helvetica", 7.5, (W - 17*mm - x) if x > 100*mm else 58*mm))
 
-    qte_label = f"Qté: {qty_display:g}" + (" (partielle)" if is_partiel else "")
-    icol("OF", bl.get("of_numero", "—"), f"Atelier: {bl.get('atelier','—')}\nÉchéance: {str(bl.get('date_echeance','—'))[:10]}", 15*mm)
+    qte_label = "Qté: " + f"{float(qty_display):,.3f}".rstrip("0").rstrip(".").replace(",", " ").replace(".", ",") + (" (partielle)" if is_partiel else "")
+    from routes.devis import _fr_date
+    of_sub = [f"Commande: {bl['commande_numero']}"] if bl.get("commande_numero") else []
+    if bl.get("atelier"):
+        of_sub.append(f"Atelier: {bl['atelier']}")
+    of_sub.append(f"Échéance: {_fr_date(bl.get('date_echeance'))}")
+    icol("OF", bl.get("of_numero", "—"), "\n".join(of_sub[:3]), 15*mm)
     icol("Produit", bl.get("produit_nom", "—"), f"Code: {bl.get('produit_code','—')}\n{qte_label}", 75*mm)
     icol("Destinataire", bl.get("destinataire","—"), bl.get("adresse","—"), 145*mm)
 
@@ -399,9 +406,11 @@ def _get_bl_for_pdf(bl_id: int, db):
                COALESCE(o.tva_pourcentage, 19) tva_pourcentage,
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.email client_email,
-               c.adresse client_adresse, c.ville client_ville
+               c.adresse client_adresse, c.ville client_ville,
+               cc.numero commande_numero
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id
         LEFT JOIN produits p ON o.produit_id = p.id
         LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON o.chef_projet_id = cp.id

@@ -68,7 +68,7 @@ def inventory_procurement(db=Depends(get_db)):
                br.id br_id, br.numero br_numero, br.statut br_statut
         FROM demandes_achat da
         LEFT JOIN materiaux m ON m.id = da.materiau_id
-        LEFT JOIN operateurs d ON d.id = da.demandeur_id
+        LEFT JOIN users d ON d.id = da.demandeur_id
         LEFT JOIN bons_commande bc ON bc.da_id = da.id
         LEFT JOIN bons_reception br ON br.bc_id = bc.id
         ORDER BY da.created_at DESC
@@ -129,7 +129,7 @@ def create_inventory_requisition(
         data.unite,
         data.urgence,
         data.notes,
-        data.demandeur_id or user.get("operateur_id"),
+        data.demandeur_id or user.get("id"),   # demandeur_id references users(id)
     ), fetch_one=True)
     da_id = da_row["id"] if da_row else None
     if not da_id:

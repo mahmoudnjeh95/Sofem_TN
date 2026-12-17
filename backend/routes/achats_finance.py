@@ -285,7 +285,8 @@ def fa_from_brs(data: FAFromBRs, request: Request, user=Depends(get_current_user
                 return
             tol = max(Decimal("1"), abs(computed) * Decimal("0.005"))
             if abs(diff) > tol:
-                raise HTTPException(400, f"{label} de la facture papier ({paper}) trop éloigné(e) du calcul ({computed}) : "
+                fr = lambda v: f"{float(v):,.3f}".replace(",", " ").replace(".", ",")
+                raise HTTPException(400, f"{label} de la facture papier ({fr(paper)}) est trop loin du calcul ({fr(computed)}) : "
                                          "corrigez les prix ou quantités du BR plutôt que le total")
             big = max(lignes, key=lambda x: abs(x[key]))
             big[key] += diff

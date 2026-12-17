@@ -4,7 +4,7 @@ import type { ProduitCree } from '../devis/devisApi'
 
 export type CommandeLigne = {
   id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number
-  nouveau_produit?: boolean; produit_code?: string | null; produit_a_completer?: boolean
+  nouveau_produit?: boolean; produit_code?: string | null; produit_a_completer?: boolean; taux_tva?: number | null
 }
 export type Commande = {
   id: number; numero: string; devis_id?: number | null; devis_numero?: string | null; client_id: number | null; client_name?: string

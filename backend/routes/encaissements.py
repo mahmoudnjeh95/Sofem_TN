@@ -114,6 +114,25 @@ STATUT_TRANSITIONS = {
 }
 
 
+def _check_duplicate_instrument(db, client_id, methode, reference, banque, confirmed=False):
+    """A cheque or bill number already recorded for this customer (and bank) is most likely
+    a double entry: refuse (409) unless the user confirms it is a different instrument."""
+    ref = (reference or "").strip()
+    if confirmed or methode not in ("CHEQUE", "TRAITE") or not ref:
+        return
+    dup = q(db, """SELECT numero FROM encaissements
+                   WHERE methode=%s AND upper(regexp_replace(COALESCE(reference,''), '\\s', '', 'g'))
+                                        = upper(regexp_replace(%s, '\\s', '', 'g'))
+                     AND COALESCE(client_id,0)=COALESCE(%s,0)
+                     AND upper(COALESCE(banque,'')) = upper(COALESCE(%s,''))
+                     AND statut NOT IN ('ANNULE','REJETE','IMPAYE')
+                   ORDER BY id LIMIT 1""", (methode, ref, client_id, banque or ""), fetch_one=True)
+    if dup:
+        kind = "Chèque" if methode == "CHEQUE" else "Traite"
+        raise HTTPException(409, f"{kind} n° {ref}{' (' + banque + ')' if banque else ''} déjà enregistré "
+                                 f"({dup['numero']}) — doublon ?")
+
+
 def _create_one_payment(db, user, client_id, date_paiement, ligne):
     """Insert one payment instrument (no allocations) and mirror it. Returns the
     encaissement row + whether it counts immediately (virement/espèces)."""
@@ -127,6 +146,8 @@ def _create_one_payment(db, user, client_id, date_paiement, ligne):
     if montant <= 0:
         raise HTTPException(400, "Montant de ligne invalide")
     statut = "EN_ATTENTE" if methode in ("CHEQUE", "TRAITE") else "RECU"
+    _check_duplicate_instrument(db, client_id, methode, ligne.get("reference"), ligne.get("banque"),
+                                bool(ligne.get("confirmer_doublon")))
     numero = _next_enc_numero(db, date_paiement)
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
@@ -302,6 +323,8 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
 
     if statut not in ("EN_ATTENTE", "RECU", "ENCAISSE"):
         raise HTTPException(400, "Statut initial invalide")
+    _check_duplicate_instrument(db, client_id, methode, data.get("reference"), data.get("banque"),
+                                bool(data.get("confirmer_doublon")))
     numero = _next_enc_numero(db, date_paiement)
 
     enc = q(db, """
@@ -364,7 +387,8 @@ def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db))
     # Create each instrument; keep confirmed (cash/virement) first for allocation
     created = []  # {enc, remaining, confirmed}
     for l in lignes:
-        enc, confirmed = _create_one_payment(db, user, client_id, date_paiement, l)
+        enc, confirmed = _create_one_payment(db, user, client_id, date_paiement,
+                                             dict(l, confirmer_doublon=l.get("confirmer_doublon") or data.get("confirmer_doublon")))
         created.append({"enc": enc, "remaining": float(enc["montant"]), "confirmed": confirmed})
     created.sort(key=lambda x: 0 if x["confirmed"] else 1)
 

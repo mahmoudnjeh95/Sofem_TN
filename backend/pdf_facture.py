@@ -55,11 +55,22 @@ def fit(text, font, size, width) -> str:
     return text + "…"
 
 
-def _n(v, fmt="{:.3f}"):
+def _n(v, dec=3):
+    """2300 -> '2 300,000' (French grouping, as on the screen)."""
     try:
-        return fmt.format(float(v or 0))
+        return f"{float(v or 0):,.{dec}f}".replace(",", " ").replace(".", ",")
     except Exception:
         return str(v or "")
+
+
+def _q(v):
+    """12.5 -> '12,5'; 1500 -> '1 500' (a quantity or a rate)."""
+    try:
+        x = float(v or 0)
+    except Exception:
+        return str(v or "")
+    txt = f"{x:,.3f}".rstrip("0").rstrip(".")
+    return txt.replace(",", " ").replace(".", ",")
 
 
 class Ctx:
@@ -208,15 +219,15 @@ def _cell(l, key):
     if key == "ref":
         return str(l.get("produit_code") or "")
     if key == "qte":
-        return f"{float(l.get('quantite') or 0):g}"
+        return _q(l.get("quantite"))
     if key == "unite":
         return str(l.get("unite") or "")
     if key == "pu":
         return _n(l.get("prix_unitaire_ht"))
     if key == "remise":
-        return f"{float(l.get('remise_pct') or 0):g}"
+        return _q(l.get("remise_pct"))
     if key == "tva":
-        return "Exo." if float(l.get("taux_tva") or 0) == 0 else f"{float(l['taux_tva']):g}"
+        return "Exo." if float(l.get("taux_tva") or 0) == 0 else _q(l["taux_tva"])
     if key == "total_ht":
         return _n(l.get("montant_ht"))
     if key == "total_ttc":
@@ -243,16 +254,41 @@ def table_head(ctx, x, y, w):
     return y - rh
 
 
+def _des_lines(ctx, x, w, l):
+    """A long designation wraps (up to 4 lines) instead of being cut."""
+    des = next(((x0, x1) for key, _h, x0, x1, _r in _cols(ctx, x, w) if key == "designation"), None)
+    if not des:
+        return [""]
+    from reportlab.lib.utils import simpleSplit
+    width = des[1] - des[0] - 3 * mm
+    out = simpleSplit(_cell(l, "designation"), "Helvetica", 8, width) or [""]
+    if len(out) > 4:
+        out = out[:3] + [fit(" ".join(out[3:]), "Helvetica", 8, width)]
+    return out
+
+
+def row_height(ctx, x, w, l):
+    return 7.5 * mm + (len(_des_lines(ctx, x, w, l)) - 1) * 3.4 * mm
+
+
 def table_row(ctx, x, y, w, l, idx):
     c, co = ctx.c, ctx.co
     rh = 7.5 * mm
+    cols = _cols(ctx, x, w)
+    des_lines = _des_lines(ctx, x, w, l)
+    rh = max(rh, (len(des_lines) - 1) * 3.4 * mm + 7.5 * mm)
     if idx % 2 == 0:
         c.setFillColor(co["LIGHT"]); c.rect(x, y - rh, w, rh, fill=1, stroke=0)
     neg = float(l.get("montant_ht") or 0) < 0
     c.setFillColor(co["RED"] if neg else co["DARK"]); c.setFont("Helvetica", 8)
-    for key, _h, x0, x1, right in _cols(ctx, x, w):
+    top = y - 7.5 * mm + 2.5 * mm      # baseline of the first text line
+    for key, _h, x0, x1, right in cols:
+        if key == "designation":
+            for i, ln in enumerate(des_lines):
+                c.drawString(x0 + 1.5 * mm, top - i * 3.4 * mm, ln)
+            continue
         t = fit(_cell(l, key), "Helvetica", 8, x1 - x0 - 3 * mm)
-        (c.drawRightString(x1 - 1.5 * mm, y - rh + 2.5 * mm, t) if right else c.drawString(x0 + 1.5 * mm, y - rh + 2.5 * mm, t))
+        (c.drawRightString(x1 - 1.5 * mm, top, t) if right else c.drawString(x0 + 1.5 * mm, top, t))
     return y - rh
 
 
@@ -288,7 +324,7 @@ def b_totaux(ctx, x, y, w, h=None, **_):
         if is_ttc:
             c.setStrokeColor(co["RED"]); c.setLineWidth(1.2); c.rect(x, yy - rh, w, rh, fill=0, stroke=1)
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10 if is_ttc else 8)
-        val_txt = f"{float(val or 0):.3f} TND"
+        val_txt = f"{_n(val)} TND"
         lbl = fit(ctx.lbl(key), "Helvetica-Bold", 10 if is_ttc else 8,
                   w - 6 * mm - string_width(val_txt, "Helvetica-Bold", 10 if is_ttc else 8) - 3 * mm)
         c.drawString(x + 3 * mm, yy - rh + 2.5 * mm, lbl)
@@ -301,11 +337,19 @@ def b_totaux(ctx, x, y, w, h=None, **_):
         lbl = f"Retenue à la source ({float(ret['taux']):g} %"
         if tva_r and float(ret.get("montant_tva_retenue") or 0):
             lbl += f" + {tva_r:g} % de la TVA"   # public bodies also withhold part of the VAT
-        c.drawString(x + 3 * mm, yy - 5 * mm, lbl + ")")
-        c.drawRightString(x + w - 2 * mm, yy - 5 * mm, f"- {float(ret['montant']):.3f} TND")
+        amt = f"- {_n(ret['montant'])} TND"
+        lbl += ")"
+        if string_width(lbl, "Helvetica", 8) + string_width(amt, "Helvetica", 8) + 8 * mm > w:
+            # a long label (public body: rate + share of the VAT) takes its own line
+            c.drawString(x + 3 * mm, yy - 5 * mm, fit(lbl, "Helvetica", 8, w - 5 * mm))
+            yy -= 4 * mm
+            c.drawRightString(x + w - 2 * mm, yy - 5 * mm, amt)
+        else:
+            c.drawString(x + 3 * mm, yy - 5 * mm, lbl)
+            c.drawRightString(x + w - 2 * mm, yy - 5 * mm, amt)
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
         c.drawString(x + 3 * mm, yy - 11 * mm, ctx.lbl("net"))
-        c.drawRightString(x + w - 2 * mm, yy - 11 * mm, f"{float(f.get('montant_ttc') or 0) - float(ret['montant']):.3f} TND")
+        c.drawRightString(x + w - 2 * mm, yy - 11 * mm, f"{_n(float(f.get('montant_ttc') or 0) - float(ret['montant']))} TND")
         yy -= 13 * mm
     return yy
 
@@ -475,7 +519,7 @@ def render_classic(f: dict, cfg: dict, s: dict) -> io.BytesIO:
     y = b_infos(ctx, x, y, w) - 3 * mm
     y = table_head(ctx, x, y, w)
     for idx, l in enumerate(f.get("lignes") or []):
-        if y - ROW_H < SAFE_Y:
+        if y - row_height(ctx, x, w, l) < SAFE_Y:
             y = table_head(ctx, x, new_page(), w)
         y = table_row(ctx, x, y, w, l, idx)
 
@@ -621,7 +665,7 @@ def render_layout(f: dict, cfg: dict, s: dict, layout: dict) -> io.BytesIO:
     y = table_head(ctx, x, top(table), w)
     lignes = list(f.get("lignes") or [])
     for idx, l in enumerate(lignes):
-        if y - ROW_H < page_bottom:
+        if y - row_height(ctx, x, w, l) < page_bottom:
             c.showPage()
             page_blocks("next")
             y = table_head(ctx, x, H - _pt(layout.get("suite_y", 18)), w)

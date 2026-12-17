@@ -143,14 +143,23 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
     const bad = factures.find((f) => (alloc.amounts[f.id] ?? 0) > available(f) + 0.001)
     if (bad) return setError(t('receivables.overBalance', { numero: bad.numero }))
     if (alloc.over > 0.001) return setError(t('receivables.overAllocated', { amount: fmt(alloc.over) }))
+    const body = {
+      methode, montant: total, devise: 'TND', client_id: clientId, date_paiement: date || isoToday(), banque: banque.trim() || null,
+      reference: reference.trim() || null, notes: notes.trim() || null,
+      affectations: factures.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ facture_id: f.id, montant_affecte: alloc.amounts[f.id] })),
+    }
     try {
-      await record.mutateAsync({
-        methode, montant: total, devise: 'TND', client_id: clientId, date_paiement: date || isoToday(), banque: banque.trim() || null,
-        reference: reference.trim() || null, notes: notes.trim() || null,
-        affectations: factures.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ facture_id: f.id, montant_affecte: alloc.amounts[f.id] })),
-      })
+      await record.mutateAsync(body)
       onDone(t('receivables.paid'))
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) {
+      const m = (e as Error).message
+      // same cheque / bill number already recorded: ask before recording it a second time
+      if (/doublon/i.test(m) && window.confirm(t('venc.enc.dupConfirm', { msg: m }))) {
+        try { await record.mutateAsync({ ...body, confirmer_doublon: true }); onDone(t('receivables.paid')) } catch (y) { setError((y as Error).message) }
+        return
+      }
+      setError(m)
+    }
   }
 
   return (

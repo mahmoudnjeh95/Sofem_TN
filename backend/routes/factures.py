@@ -126,7 +126,7 @@ def _compute_of_totals(of: dict, cfg: dict, regime: dict = None, produit: dict =
     from fiscal import totaux_document, r3, D
     tva_rate, fodec_rate, timbre, _ = _rates(cfg)
     p = produit or {}
-    qty = D(of.get("quantite") or 1)
+    qty = D(of.get("quantite_facturee") or of.get("quantite") or 1)   # the ordered quantity (12,5 m), not the 13 made
     pu_ht = D(of.get("prix_vente_ht") or 0)
     line = {"montant_ht": r3(pu_ht * qty), "taux_tva": p.get("taux_tva"),
             "soumis_fodec": p.get("soumis_fodec") is not False}
@@ -389,7 +389,7 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
     numero = draft_numero(db, row["id"])
     exe(db, "UPDATE factures SET numero=%s WHERE id=%s", (numero, row["id"]))
     # One invoice line, so the invoice prints like the others (lines, VAT recap, mention)
-    qty = float(of.get("quantite") or 1)
+    qty = float(of.get("quantite_facturee") or of.get("quantite") or 1)
     exe(db, """INSERT INTO facture_lignes (facture_id, produit_id, designation, unite, quantite, prix_unitaire_ht,
                                           remise_pct, montant_ht, soumis_fodec, montant_fodec, taux_tva, montant_tva, montant_ttc)
                VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s,%s)""",

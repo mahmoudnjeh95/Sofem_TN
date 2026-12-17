@@ -147,6 +147,12 @@ def create_condition(data: dict, user=Depends(get_current_user), db=Depends(get_
     vf, vt = data.get("valid_from") or None, data.get("valid_to") or None
     if vf and vt and str(vt)[:10] < str(vf)[:10]:
         raise HTTPException(400, "La date de fin de validité est antérieure à la date de début")
+    if vtype == "AMOUNT" and ctype.startswith("REMISE") and data.get("produit_id"):
+        # a fixed discount at or above the product's price would sell it for nothing
+        p = q(db, "SELECT nom, prix_vente_ht FROM produits WHERE id=%s", (data.get("produit_id"),), fetch_one=True)
+        if p and float(p.get("prix_vente_ht") or 0) > 0 and value >= float(p["prix_vente_ht"]):
+            raise HTTPException(400, f"Remise de {value:.3f} TND ≥ prix de « {p['nom']} » "
+                                     f"({float(p['prix_vente_ht']):.3f} TND) : le prix tomberait à 0")
     rec = q(db, """INSERT INTO price_conditions
                    (condition_type, client_id, produit_id, materiau_id, variant_key,
                     min_qty, value_type, value, valid_from, valid_to, notes)

@@ -228,8 +228,18 @@ test('documents are listed and can be deleted; uploads send base64 with the file
   await u.upload(docs.getByLabelText('Ajouter un document'), file)
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ filename: 'schema.png', content_type: 'image/png', file_data: 'aGVsbG8=' })
+  vi.stubGlobal('confirm', vi.fn(() => true))
   await u.click(docs.getByRole('button', { name: 'Supprimer le document plan.pdf' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+  vi.unstubAllGlobals()
+})
+test('a chef d’atelier does not get a delete button on documents (only admin or manager may delete)', async () => {
+  localStorage.setItem('role', 'CHEF_ATELIER')
+  mockApi(base())
+  page()
+  const docs = within(await screen.findByRole('region', { name: 'Documents' }))
+  expect(await docs.findByText('plan.pdf')).toBeInTheDocument()
+  expect(docs.queryByRole('button', { name: /Supprimer le document/ })).toBeNull()
 })
 test('an unsupported file type is refused before upload', async () => {
   const u = userEvent.setup({ applyAccept: false })

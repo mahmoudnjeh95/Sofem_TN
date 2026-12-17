@@ -943,6 +943,11 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
     lignes, total_ht = _clean_lignes(data.get("lignes"))
     if not lignes:
         raise HTTPException(400, "Au moins une ligne est requise")
+    # An order is confirmed at once: every line needs its agreed price (like sending a quote)
+    zero = [l["designation"] for l in lignes if float(l.get("prix_unitaire_ht") or 0) <= 0]
+    if zero:
+        raise HTTPException(400, "Prix manquant sur : " + ", ".join(zero)
+                                 + " — une commande confirmée ne peut pas avoir de ligne à 0")
     cfg = get_all_settings(db)
     client_id, client_nom = _resolve_client(db, data)
     if not client_id:
@@ -1032,6 +1037,11 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
     lignes = q(db, "SELECT * FROM commande_client_lignes WHERE commande_id=%s ORDER BY id", (cmd_id,)) or []
     if not lignes:
         raise HTTPException(400, "Cette commande n'a aucune ligne")
+    zero = [l.get("designation") or "?" for l in lignes
+            if l.get("produit_id") and float(l.get("prix_unitaire_ht") or 0) <= 0]
+    if zero:
+        raise HTTPException(409, "Prix manquant sur : " + ", ".join(zero)
+                                 + " — l'OF serait facturé 0. Corrigez le prix de la commande.")
 
     # Échéance des OF : date de livraison prévue de la commande, sinon +30 jours
     date_ech = cc.get("date_livraison_prevue")
@@ -1073,10 +1083,11 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         # The OF bills the price agreed on the order line, never the catalogue price.
         # When the ordered quantity is not whole (12.5 m → 13 made), the unit price is
         # spread so the OF's total stays the order line's total.
+        # A decimal quantity (12,5 m → 13 made) is invoiced as ordered: 12,5 × the order's price.
         pu = float(l.get("prix_unitaire_ht") or 0)
-        if abs(qte - qte_raw) > 1e-9:
-            pu = round(float(l.get("montant_ht") or qte_raw * pu) / qte, 3)
         res = create_of_record(of_in, user, db, request, prix_unitaire_vente=pu)
+        if abs(qte - qte_raw) > 1e-9 and isinstance(res, dict) and res.get("id"):
+            exe(db, "UPDATE ordres_fabrication SET quantite_facturee=%s WHERE id=%s", (l.get("quantite"), res["id"]))
         created.append(res.get("numero") if isinstance(res, dict) else None)
     if not created:
         raise HTTPException(400, "Rien à fabriquer : les lignes de cette commande sont livrées depuis le stock "
@@ -1210,6 +1221,16 @@ def _pdf_colors(cfg=None):
         "BORDER": colors.HexColor("#E5E7EB"),
         "GREEN":  colors.HexColor("#16a34a"),
     }
+
+
+def _draw_lettres(c, W, y_cur, text, co):
+    """The amount in words, wrapped inside the page margins (long amounts take 2-3 lines)."""
+    from reportlab.lib.utils import simpleSplit
+    c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
+    lines = simpleSplit(text, "Helvetica-Bold", 9, W - 30 * mm)
+    for i, ln in enumerate(lines):
+        c.drawString(15 * mm, y_cur - 8 * mm - i * 4.2 * mm, ln)
+    return y_cur - 12 * mm - (len(lines) - 1) * 4.2 * mm
 
 
 def _fr_num(v, dec=3):
@@ -1486,9 +1507,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     # Amount in words
     try:
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente offre à la somme de: {lettres}")
-        y_cur -= 12*mm
+        y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente offre à la somme de : {lettres}", co)
     except Exception:
         pass
 
@@ -1609,9 +1628,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
 
     try:
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9)
-        c.drawString(15*mm, y_cur - 8*mm, f"Arrêtée la présente commande à la somme de: {lettres}")
-        y_cur -= 12*mm
+        y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente commande à la somme de : {lettres}", co)
     except Exception:
         pass
 

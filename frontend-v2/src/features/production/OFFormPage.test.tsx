@@ -11,7 +11,7 @@ const PRODUITS = [
   { id: 2, code: 'SOFEM-002', nom: 'Bague configurable', unite: 'pièce', prix_vente_ht: 40, famille: 'Bagues', is_configurable: true, bom: [] },
 ]
 const base = {
-  'GET /api/produits': PRODUITS, 'GET /api/clients': [{ id: 2, code: 'C-2', nom: 'Sotrapil' }, { id: 3, code: 'C-3', nom: 'Medis', alerte_paiement: true, alerte_paiement_motif: 'Impayés' }],
+  'GET /api/produits': PRODUITS, 'GET /api/clients/choix': [{ id: 2, code: 'C-2', nom: 'Sotrapil' }, { id: 3, code: 'C-3', nom: 'Medis', alerte_paiement: true, alerte_paiement_motif: 'Impayés' }],
   'GET /api/materiaux': MATERIAUX, 'GET /api/machines': [{ id: 1, code: 'M1', nom: 'Tour CNC', atelier: 'Atelier A' }], 'GET /api/operateurs': [{ id: 1, nom: 'Trabelsi', prenom: 'Sami', role: 'OPERATEUR' }],
   'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }], 'GET /api/of/chefs': [{ id: 5, nom: 'Chef', prenom: 'Karim' }],
   'GET /api/variants/product/1/config': { produit_id: 1, characteristics: [] },

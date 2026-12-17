@@ -31,6 +31,7 @@ export function EmployesTab() {
   const [err, setErr] = useState('')
   const [fe, setFe] = useState<{ nom?: string; base?: string }>({})
   const [note, setNote] = useState('')
+  const [warn, setWarn] = useState('')
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const refresh = () => qc.invalidateQueries({ queryKey: ['paie'] })
   const $ = (n: number) => money(n, 'TND', i18n.language)
@@ -56,8 +57,8 @@ export function EmployesTab() {
     if (!(Number(f.base) >= 0) || f.base.trim() === '') errs.base = t('pay.emp.baseInvalid')
     setFe(errs)
     if (Object.keys(errs).length) return
-    setNote('')
-    try { const r = await save.mutateAsync(); setOpen(false); if (r?.warnings?.length) setNote(r.warnings.join(' · ')) } catch (x) { setErr((x as Error).message) }
+    setNote(''); setWarn('')
+    try { const r = await save.mutateAsync(); setOpen(false); if (r?.warnings?.length) setWarn(r.warnings.join(' · ')) } catch (x) { setErr((x as Error).message) }
   }
   async function onImport() {
     setErr(''); setNote('')
@@ -87,6 +88,7 @@ export function EmployesTab() {
   return (
     <div>
       {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      {warn && <p role="status" className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{warn}</p>}
       {err && !open && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
       <DataTable id="pay-employes" empty={{ text: t('empty.employees'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.employees')}</button> }} rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={actions}
         facets={[{ id: 'actif', label: t('pay.emp.filterActive'), accessor: (e) => (e.actif ? t('pay.emp.active') : t('pay.emp.inactive')) }, { id: 'mode', label: t('pay.emp.filterMode'), accessor: (e) => e.mode_paiement, format: (v) => t(`pay.mode.${v}`, { defaultValue: String(v) }) }]} />

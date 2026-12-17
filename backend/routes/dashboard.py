@@ -138,7 +138,8 @@ def dashboard_finance(db=Depends(get_db)):
     """, fetch_one=True) or {}
     tresorerie = None
     try:
-        from routes.tresorerie_comptes import soldes
+        from routes.tresorerie_comptes import soldes, sync_ledger
+        sync_ledger(db)   # the same balance as the treasury page, payments recorded a minute ago included
         comptes = [r for r in (soldes(db) or []) if r.get("actif")]
         tresorerie = round(sum(float(r["solde"] or 0) for r in comptes), 3) if comptes else None
     except Exception as e:  # treasury accounts not set up: show the other figures anyway

@@ -956,6 +956,12 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                      changes_summary=f"Créneau planning annulé — OF {numero} annulé")
         summary["planning_cancelled"].append(pl["id"])
 
+    # 2b. Operations not finished stop with the OF (an "en cours" operation would stay open forever
+    #     on the shop-floor screen and in the operators' hours)
+    exe(db, """UPDATE of_operations SET statut='CANCELLED', pause_debut=NULL,
+                      fin = CASE WHEN statut='IN_PROGRESS' THEN COALESCE(fin, NOW()) ELSE fin END
+               WHERE of_id=%s AND statut NOT IN ('COMPLETED','CANCELLED')""", (of_id,))
+
     # 3. Handle DAs linked to this OF and their BCs
     das = q(db, """
         SELECT id, numero AS da_numero, statut FROM demandes_achat
@@ -1337,8 +1343,9 @@ def _migrate_of_docs(db):
 
 @router.get("/{of_id}/documents",
             dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
-def list_of_documents(of_id: int, db=Depends(get_db)):
+def list_of_documents(of_id: int, db=Depends(get_db), user=Depends(get_current_user)):
     _migrate_of_docs(db)
+    load_of_for(db, of_id, user)   # a chief sees only the documents of his own OFs
     return serialize(q(db, """
         SELECT id, filename, content_type, file_size, uploaded_by, uploaded_at
         FROM of_documents WHERE of_id=%s ORDER BY uploaded_at DESC
@@ -1349,8 +1356,7 @@ def list_of_documents(of_id: int, db=Depends(get_db)):
 def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
                        user=Depends(get_current_user)):
     _migrate_of_docs(db)
-    if not q(db, "SELECT id FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True):
-        raise HTTPException(404, "OF introuvable")
+    load_of_for(db, of_id, user)
     raw_size = len(data.file_data) * 3 // 4
     if raw_size > _OF_DOC_MAX:
         raise HTTPException(400, "Fichier trop volumineux (max 5 Mo)")
@@ -1368,8 +1374,9 @@ def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
 
 @router.get("/{of_id}/documents/{doc_id}/download",
             dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","FINANCE","CHEF_ATELIER","QUALITY_MANAGER"]))])
-def download_of_document(of_id: int, doc_id: int, db=Depends(get_db)):
+def download_of_document(of_id: int, doc_id: int, db=Depends(get_db), user=Depends(get_current_user)):
     _migrate_of_docs(db)
+    load_of_for(db, of_id, user)
     row = q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True)
     if not row: raise HTTPException(404, "Document introuvable")
     try:

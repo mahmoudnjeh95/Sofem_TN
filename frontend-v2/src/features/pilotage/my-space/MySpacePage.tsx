@@ -7,7 +7,7 @@ import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { mayCall } from '../../../auth/roles'
-import { money } from '../../../lib/format'
+import { fmtDate, money } from '../../../lib/format'
 
 type Me = { id?: number; sub?: string; role: string; nom: string; prenom: string; operateur_id?: number | string | null; mfa_verified?: boolean; auth_method?: string }
 type Notif = { type: string; level: string; doc_id?: number; title: string; detail?: string }
@@ -53,7 +53,8 @@ const linkCls = 'font-medium text-accent hover:underline'
 
 export function MySpacePage() {
   const { t, i18n } = useT()
-  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : '')
+  // business time (Tunis), whatever the zone of the device or of the server's clock
+  const fmt = (iso?: string) => fmtDate(iso, true)
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/api/auth/me') })
   const opId = me.data?.operateur_id ? Number(me.data.operateur_id) : null
   const opOk = !!opId && !!me.data && mayCall('operatorScreens', me.data.role)

@@ -25,6 +25,10 @@ export const useClients = (opts: { showInactive?: boolean } = {}) =>
     queryFn: () => api<Client[]>('/api/clients', { params: { show_inactive: opts.showInactive ? true : undefined } }),
   })
 
+/** Customers for a picker (id, code, name, payment alert): readable by production roles too. */
+export type ClientChoice = { id: number; code?: string; nom: string; alerte_paiement?: boolean | null; alerte_paiement_motif?: string | null }
+export const useClientChoices = () => useQuery({ queryKey: ['clients', 'choix'], queryFn: () => api<ClientChoice[]>('/api/clients/choix') })
+
 export const useProduits = () => useQuery({ queryKey: ['produits'], queryFn: () => api<Produit[]>('/api/produits') })
 
 export type ModeleDocument = { id: number; nom: string; par_defaut: boolean; parametres: Record<string, string>; mise_en_page: unknown; nb_clients?: number }

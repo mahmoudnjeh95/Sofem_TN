@@ -26,7 +26,7 @@ const MAP: Record<string, Record<string, Tone>> = {
   nc: { OUVERTE: 'danger', EN_COURS: 'warning', CLOTUREE: 'success' },
   gravite: { MINEURE: 'info', MAJEURE: 'warning', CRITIQUE: 'danger' },
   of: { DRAFT: 'neutral', APPROVED: 'info', IN_PROGRESS: 'warning', COMPLETED: 'success', CANCELLED: 'danger' },
-  ofop: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success' },
+  ofop: { PENDING: 'neutral', IN_PROGRESS: 'warning', COMPLETED: 'success', CANCELLED: 'danger' },
   rfq: { OUVERTE: 'info', COMMANDEE: 'success', ANNULEE: 'danger' },
   da: { DRAFT: 'neutral', REJECTED: 'danger', PENDING: 'warning', APPROVED: 'info', ORDERED: 'info', RECEIVED: 'success', ANNULE: 'danger', CANCELLED: 'danger' },
   fa: { NEW: 'info', PARTIELLE: 'warning', PAYEE: 'success', ANNULEE: 'danger' },

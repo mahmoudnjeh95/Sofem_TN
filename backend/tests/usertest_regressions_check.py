@@ -379,8 +379,7 @@ def sales_section(X):
     check("S1 the OF keeps the negotiated price (2 300, not 2 450.5)", f3(snap) == 2300.0, snap)
     q13, pu13 = (db_one("select quantite from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)),
                  db_one("select produit_prix_snapshot from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19)))
-    check("S1 12.5 ordered → 13 made, billed for the order line's total (2 205.788)",
-          q13 == 13 and abs(float(q13) * float(pu13) - 2205.788) < 0.007, (q13, pu13))
+    check("S1 12.5 ordered → 13 made, at the order's unit price", q13 == 13 and f3(pu13) == 176.463, (q13, pu13))
 
     # S9 the OF invoice is due on the customer's own term
     db_exec("update clients set delai_paiement_jours=60 where id=%s", (cl,))
@@ -392,6 +391,14 @@ def sales_section(X):
     check("S9 the OF invoice is due at the customer's 60 days, not the company's 30",
           str(f.get("date_echeance"))[:10] == (TODAY + timedelta(days=60)).isoformat(), f.get("date_echeance"))
     db_exec("update clients set delai_paiement_jours=NULL where id=%s", (cl,))
+    # retest B1: the 13 made are invoiced as ordered, 12,5 × 176,463 = 2 205,788 (not 13 × 169,676)
+    of_g = db_one("select id from ordres_fabrication where commande_id=%s and produit_id=%s", (cmd, p19))
+    db_exec("update ordres_fabrication set statut='COMPLETED' where id=%s", (of_g,))
+    r = A.post(f"/api/factures/from-of/{of_g}", {"date_facture": TODAY.isoformat()})
+    fg = js(r)
+    ln = db_one("select quantite::text || ' x ' || prix_unitaire_ht::text from facture_lignes where facture_id=%s", (fg.get("id"),))
+    check("S1 a 12,5 m order line is invoiced 12,5 × 176,463 = 2 205,788",
+          f3(fg.get("montant_ht")) == 2205.788 and ln and ln.startswith("12.5") and "176.463" in ln, (r.status_code, fg.get("montant_ht"), ln))
 
     # S2 order status machine and cancellation cascade
     db_exec("update ordres_fabrication set statut='IN_PROGRESS' where commande_id=%s and produit_id=%s", (cmd, p19))
@@ -718,6 +725,20 @@ def hr_section(X):
     check("B1 the payslip shows the slip's base 1 200, not the employee's new 1 400",
           "1200.000" in txt and "1400.000" not in txt, r.status_code)
     check("B1 the payslip names the slip's payment mode", "esp" in txt and "virement" not in txt.lower(), r.status_code)
+    # N2 the paid slip keeps the employee's name and CIN as they were
+    A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri-Renamed", "salaire_base": 1400, "mode_paiement": "VIREMENT",
+                                          "cin": "07654321", "date_embauche": "2020-01-01"})
+    txt = _pdf_text(A.get(f"/api/paie/salaires/{sid}/fiche").content)
+    check("N2 a paid payslip keeps the name and CIN of the day it was validated",
+          "01234567" in txt and "07654321" not in txt and "Renamed" not in txt)
+    # N4 the CNSS key stays separated; N1 matricules are case-insensitive
+    r, ec = emp(nom="Cnss key", cnss="12345678 90", date_embauche="2020-01-01")
+    check("N4 a CNSS number keeps its key: 12345678-90",
+          db_one("select cnss from employes where id=%s", (ec,)) == "12345678-90", js(r))
+    r, e1 = emp(nom="Casse1", matricule="emp-777", date_embauche="2020-01-01")
+    r2, _ = emp(nom="Casse2", matricule="EMP-777", date_embauche="2020-01-01")
+    check("N1 matricules differing only by case are refused", r.status_code == 201 and r2.status_code == 409,
+          f"{r.status_code} {r2.status_code}")
 
     # B6 MFA on/off is logged
     _, uid = user("ut_mfa", "SUPERVISOR")
@@ -735,6 +756,103 @@ def hr_section(X):
 
 
 EXTRA_SECTIONS.append(hr_section)
+
+
+def production_retest_section(X):
+    """Findings of the production manager's browser retest (N = new, after the first fixes)."""
+    section("PR. Production retest findings")
+    A, chef, user, cl, prod, op1, due = X["A"], X["chef"], X["user"], X["cl"], X["prod"], X["op1"], X["due"]
+    _chef3, chef3_id = user("ut_chef3", "CHEF_ATELIER", "Troisième", "Chef")
+
+    # Bug 1: the chief's OF form can list the customers (names only)
+    r = chef.get("/api/clients/choix")
+    check("PR1 the workshop chief can pick a customer on his OF", r.status_code == 200 and any(c["id"] == cl for c in js(r)),
+          f"{r.status_code} {r.text[:120]}")
+    check("PR1 the picker carries no money or contact data", r.status_code == 200 and
+          all(set(c) <= {"id", "code", "nom", "alerte_paiement", "alerte_paiement_motif"} for c in js(r)))
+
+    # N4: another chief's OF documents are off limits
+    other = js(A.post("/api/of", {"produit_id": prod, "quantite": 1, "date_echeance": due, "chef_projet_id": chef3_id})).get("id")
+    doc = js(A.post(f"/api/of/{other}/documents", {"filename": "plan.pdf", "content_type": "application/pdf",
+                                                    "file_data": "JVBERi0xLjQKJSVFT0YK"})).get("id")
+    check("N4 another chief's OF documents: list refused", chef.get(f"/api/of/{other}/documents").status_code == 403)
+    check("N4 another chief's OF documents: download refused",
+          chef.get(f"/api/of/{other}/documents/{doc}/download").status_code == 403)
+    check("N4 another chief's OF documents: upload refused",
+          chef.post(f"/api/of/{other}/documents", {"filename": "x.pdf", "content_type": "application/pdf",
+                                                   "file_data": "JVBERi0xLjQKJSVFT0YK"}).status_code == 403)
+
+    # N1: material taken out of stock at start is not reserved a second time
+    m = js(A.post("/api/materiaux", {"nom": "Tôle MRP UT", "unite": "kg", "stock_actuel": 1000, "prix_unitaire": 3})).get("id")
+    p2 = js(A.post("/api/produits", {"nom": "Caisson MRP UT", "prix_vente_ht": 500})).get("id")
+    A.put(f"/api/produits/{p2}/bom", [{"materiau_id": m, "quantite_par_unite": 540}])
+    o = js(A.post("/api/of", {"produit_id": p2, "quantite": 1, "date_echeance": due,
+                              "operations": [{"operation_nom": "Pliage", "operateur_ids": [op1]}]})).get("id")
+    r = A.put(f"/api/of/{o}", {"statut": "IN_PROGRESS"})
+    row = next((x for x in js(A.get("/api/mrp/run", params={"include_ok": True}))["rows"] if x["id"] == m), {})
+    check("N1 a started OF's material (already out of stock) is not reserved again",
+          r.status_code == 200 and f3(row.get("on_hand")) == 460.0 and f3(row.get("reserved")) == 0.0, (r.status_code, row))
+
+    # N3: the purchase request shows who really asked for it
+    da = js(A.post("/api/mrp/create-da", {"materiau_id": m, "quantite": 10})).get("id")
+    lst = js(A.get("/api/achats/da"))
+    lst = lst if isinstance(lst, list) else lst.get("items", [])
+    d = next((x for x in lst if x.get("id") == da), {})
+    me = db_one("select id from users where username='ut_admin'")
+    check("N3 the purchase request's requester is the signed-in user",
+          db_one("select demandeur_id from demandes_achat where id=%s", (da,)) == me and (d.get("demandeur_nom") or "").strip() != "",
+          (d.get("demandeur_nom"), me))
+
+    # N6: cancelling the OF stops its running operation
+    db_exec("update of_operations set statut='IN_PROGRESS', debut=now() where of_id=%s", (o,))
+    r = A.put(f"/api/of/{o}/cancel", {"reason": "Commande annulée"})
+    check("N6 a cancelled OF leaves no operation 'en cours'", r.status_code == 200 and
+          db_one("select count(*) from of_operations where of_id=%s and statut not in ('COMPLETED','CANCELLED')", (o,)) == 0,
+          f"{r.status_code} {r.text[:120]}")
+
+    # N7: the operator card lists his recent operations
+    ops = js(A.get(f"/api/operateurs/{op1}")).get("operations_recentes") or []
+    check("N7 the operator card shows his recent operations", len(ops) >= 1, ops)
+
+
+EXTRA_SECTIONS.append(production_retest_section)
+
+
+def sales_finance_retest_section(X):
+    """Findings of the sales and finance managers' retest."""
+    section("SR. Sales and finance retest findings")
+    A, cl, prod = X["A"], X["cl"], X["prod"]
+
+    # N3 sales: Arabic customer names
+    r1 = A.post("/api/clients", {"nom": "شركة النور للبناء"})
+    r2 = A.post("/api/clients", {"nom": "شركة الأمل للتجارة"})
+    check("SR3 two different Arabic companies are both accepted", r1.status_code == 201 and r2.status_code == 201,
+          f"{r1.status_code} {r2.status_code} {r2.text[:150]}")
+    r3 = A.post("/api/clients", {"nom": "شركة الأمل للتجارة"})
+    check("SR3 the same Arabic name twice is refused as a duplicate", r3.status_code == 409, f"{r3.status_code} {r3.text[:150]}")
+
+    # N2 sales: a direct order with a 0-price line
+    r = A.post("/api/commandes-client", {"client_id": cl, "lignes": [
+        {"produit_id": prod, "designation": "Armoire UT", "quantite": 1, "prix_unitaire_ht": 0}]})
+    check("SR2 a direct order with a 0-price line is refused", r.status_code == 400 and "Prix manquant" in r.text,
+          f"{r.status_code} {r.text[:150]}")
+
+    # N8 sales: a fixed discount above the product's price
+    r = A.post("/api/pricing/conditions", {"condition_type": "REMISE_CLIENT", "client_id": cl, "produit_id": prod,
+                                           "value_type": "AMOUNT", "value": 5000})
+    check("SR8 a fixed discount above the price is refused", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+
+    # N10 finance: the same cheque twice
+    body = {"client_id": cl, "methode": "CHEQUE", "montant": 50, "reference": "CHQ 4455667", "banque": "BIAT"}
+    r1 = A.post("/api/encaissements", body)
+    r2 = A.post("/api/encaissements", dict(body, reference="chq4455667"))
+    r3 = A.post("/api/encaissements", dict(body, confirmer_doublon=True))
+    check("SR10 the same cheque number and bank is flagged as a double entry", r1.status_code == 201 and r2.status_code == 409,
+          f"{r1.status_code} {r2.status_code} {r2.text[:150]}")
+    check("SR10 ... and recorded when the user confirms it is another cheque", r3.status_code == 201, r3.status_code)
+
+
+EXTRA_SECTIONS.append(sales_finance_retest_section)
 
 
 def main_():

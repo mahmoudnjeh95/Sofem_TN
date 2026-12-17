@@ -12,7 +12,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { optionsFrom } from '../../lib/options'
-import { useClients, useMateriaux } from '../../lib/queries'
+import { useClientChoices, useMateriaux } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
 import { NewProductDialog } from '../../components/NewProductDialog'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
@@ -72,7 +72,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
     else setMatMsg(da?.numero ? t('mat.createdWithDa', { nom, numero: da.numero }) : t('mat.createdInline', { nom }))
   }
   const set = <K extends keyof Initial>(k: K, v: Initial[K]) => setF((s) => ({ ...s, [k]: v }))
-  const { data: clients = [], isLoading: clientsLoading } = useClients()
+  const { data: clients = [], isLoading: clientsLoading } = useClientChoices()
   const { data: mats = [], isLoading: matsLoading } = useMateriaux()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string; atelier?: string | null }[]>('/api/machines') })
   const { data: operators = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string }[]>('/api/operateurs') })

@@ -626,6 +626,13 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/clients/choix": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
  "GET /api/clients/next-code": [
   "ADMIN",
   "FINANCE",

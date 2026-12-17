@@ -597,7 +597,21 @@ def _check_order_rest(cur, bl, lignes):
     cur.execute("""SELECT commande_ligne_id, SUM(quantite) AS q FROM bl_lignes
                    WHERE bl_id=%s AND commande_ligne_id IS NOT NULL GROUP BY commande_ligne_id""", (bl["id"],))
     here = {r["commande_ligne_id"]: D(r["q"]) for r in cur.fetchall()}
-    restes = {r["id"]: r for r in commande_restes(cur, bl["commande_id"])}
+    rows = commande_restes(cur, bl["commande_id"])
+    restes = {r["id"]: r for r in rows}
+    # a line added in the editor for an article of the order counts against that order line
+    cur.execute("SELECT id, materiau_id FROM produits WHERE id = ANY(%s)",
+                ([r["produit_id"] for r in rows if r.get("produit_id")],))
+    prod_mat = {r["id"]: r["materiau_id"] for r in cur.fetchall()}
+    for l in lignes:
+        if l.get("commande_ligne_id"):
+            continue
+        for r in rows:
+            pid = r.get("produit_id")
+            if pid and (l.get("produit_id") == pid or
+                        (l.get("materiau_id") and l.get("materiau_id") == prod_mat.get(pid))):
+                l["commande_ligne_id"] = r["id"]
+                break
     asked = {}
     for l in lignes:
         cl = l.get("commande_ligne_id")
@@ -880,6 +894,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     c.drawString(15 * mm, y_cur, "   ·   ".join(infos))
     y_cur -= 10 * mm
 
+    from pdf_facture import _n as _fr_num, _q as _fr_q
     delivered = bl["statut"] in DELIVERED
     cols = [15 * mm, 95 * mm, 118 * mm, 141 * mm] + ([158 * mm, 178 * mm] if avec_prix else [])
     hdrs = ["DÉSIGNATION / LOTS", "UNITÉ", "COMMANDÉ", "LIVRÉ"] + (["P.U. HT", "TOTAL HT"] if avec_prix else [])
@@ -896,24 +911,27 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
         lots_txt = ", ".join(f"{x.get('lot_numero') or 'sans lot'} ({float(x['quantite']):g}"
                              + (f", DLC {str(x['date_expiration'])[:10]}" if x.get('date_expiration') else "") + ")"
                              for x in l.get("lots", []))
-        rh = 11 * mm if lots_txt else 8 * mm
+        from reportlab.lib.utils import simpleSplit
+        des_lines = simpleSplit(str(l["designation"] or ""), "Helvetica", 8, cols[1] - cols[0] - 3 * mm)[:4] or [""]
+        rh = (11 * mm if lots_txt else 8 * mm) + (len(des_lines) - 1) * 3.4 * mm
         if y_cur - rh < SAFE_Y:
             y_cur = head(new_page())
         y_cur -= rh
         c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.3); c.line(15 * mm, y_cur, W - 15 * mm, y_cur)
         c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
-        c.drawString(cols[0] + 1.5 * mm, y_cur + rh - 5 * mm, str(l["designation"])[:48])
+        for i, ln in enumerate(des_lines):
+            c.drawString(cols[0] + 1.5 * mm, y_cur + rh - 5 * mm - i * 3.4 * mm, ln)
         if lots_txt:
             c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 6.5)
             c.drawString(cols[0] + 1.5 * mm, y_cur + 2 * mm, ("Lots: " + lots_txt)[:95])
             c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
         c.drawString(cols[1] + 1.5 * mm, y_cur + rh - 5 * mm, str(l.get("unite") or ""))
-        c.drawString(cols[2] + 1.5 * mm, y_cur + rh - 5 * mm, f"{float(l['quantite']):g}")
+        c.drawString(cols[2] + 1.5 * mm, y_cur + rh - 5 * mm, _fr_q(l["quantite"]))
         c.drawString(cols[3] + 1.5 * mm, y_cur + rh - 5 * mm,
-                     f"{float(l['quantite_livree']):g}" if delivered and l.get("quantite_livree") is not None else "")
+                     _fr_q(l["quantite_livree"]) if delivered and l.get("quantite_livree") is not None else "")
         if avec_prix:
-            c.drawString(cols[4] + 1.5 * mm, y_cur + rh - 5 * mm, f"{float(l['prix_unitaire_ht']):.3f}")
-            c.drawString(cols[5] + 1.5 * mm, y_cur + rh - 5 * mm, f"{float(l['montant_ht']):.3f}")
+            c.drawString(cols[4] + 1.5 * mm, y_cur + rh - 5 * mm, _fr_num(l["prix_unitaire_ht"]))
+            c.drawString(cols[5] + 1.5 * mm, y_cur + rh - 5 * mm, _fr_num(l["montant_ht"]))
 
     if avec_prix:
         if y_cur < SAFE_Y + 30 * mm:
@@ -922,7 +940,7 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
         c.setFont("Helvetica-Bold", 9); c.setFillColor(co["DARK"])
         for lbl, key in [("Total HT", "montant_ht"), ("TVA", "montant_tva"), ("Total TTC (hors timbre)", "montant_ttc")]:
             c.drawString(W - 85 * mm, y_cur, lbl)
-            c.drawRightString(W - 17 * mm, y_cur, f"{float(bl.get(key) or 0):.3f} TND")
+            c.drawRightString(W - 17 * mm, y_cur, f"{_fr_num(bl.get(key))} TND")
             y_cur -= 6 * mm
     y_cur = _draw_notes(c, y_cur, bl.get("notes"), co)
     _draw_signature(c, W, y_cur, co)

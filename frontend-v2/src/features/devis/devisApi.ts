@@ -5,6 +5,14 @@ export type DevisLigne = {
   id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht?: number
   /** Typed as a new product: created in the catalogue once the customer orders. */
   nouveau_produit?: boolean; produit_code?: string | null; produit_a_completer?: boolean
+  /** The line's own VAT rate (saved with the document). */
+  taux_tva?: number | null
+}
+
+/** "7 % · 13 % · 19 %" when the lines mix VAT rates, else the single rate. */
+export function vatRatesLabel(lignes: { taux_tva?: number | null }[] | undefined, header: number): string {
+  const rates = [...new Set((lignes ?? []).map((l) => l.taux_tva).filter((r): r is number => r != null).map(Number))].sort((a, b) => a - b)
+  return (rates.length ? rates : [Number(header)]).map((r) => `${String(r).replace('.', ',')} %`).join(' · ')
 }
 /** A catalogue product created (or found) from a sales line when the order was confirmed. */
 export type ProduitCree = { id: number; code?: string | null; nom: string; ligne_id: number; a_completer: boolean; existant?: boolean }
@@ -52,7 +60,7 @@ export function useConvertDevis(id: number) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { nouveaux_produits?: unknown[] } | void) => api<{ id: number; numero: string; produits_crees?: ProduitCree[]; produits_en_attente?: number }>(`/api/devis/${id}/convert`, { method: 'POST', body: body ?? {} }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['devis'] }); qc.invalidateQueries({ queryKey: ['commandes'] }); qc.invalidateQueries({ queryKey: ['produits'] }) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['devis'] }); qc.invalidateQueries({ queryKey: ['commandes'] }); qc.invalidateQueries({ queryKey: ['produits'] }); qc.invalidateQueries({ queryKey: ['document-chain'] }) },
   })
 }
 export function useDeleteDevis(id: number) {

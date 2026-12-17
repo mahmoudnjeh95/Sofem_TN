@@ -361,6 +361,8 @@ function Documents({ id }: { id: number }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['of', id, 'docs'] })
   const upload = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${id}/documents`, { method: 'POST', body }), onSuccess: refresh })
   const del = useMutation({ mutationFn: (d: number) => api(`/api/of/${id}/documents/${d}`, { method: 'DELETE' }), onSuccess: refresh })
+  // the server lets only an administrator or a manager delete a document
+  const canDelete = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     setErr('')
     const file = e.target.files?.[0]; e.target.value = ''
@@ -379,7 +381,7 @@ function Documents({ id }: { id: number }) {
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
             <span className="whitespace-nowrap">
               <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
-              <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => del.mutate(d.id, { onError: (x) => setErr((x as Error).message) })} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>
+              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
             </span>
           </li>))}
         </ul>
