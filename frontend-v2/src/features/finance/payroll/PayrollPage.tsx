@@ -6,6 +6,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { TABS } from './api'
 import { AvancesTab } from './AvancesTab'
 import { SalairesTab } from './SalairesTab'
+import { CnssTab } from './CnssTab'
 
 export function PayrollPage() {
   const { t } = useT()
@@ -23,6 +24,7 @@ export function PayrollPage() {
       </div>
       {tab === 'salaires' && <SalairesTab />}
       {tab === 'avances' && <AvancesTab />}
+      {tab === 'cnss' && <CnssTab />}
     </div>
   )
 }

@@ -1039,6 +1039,172 @@ def maintenance_templates_section(X):
 EXTRA_SECTIONS.append(maintenance_templates_section)
 
 
+def import_section(X):
+    """Paramètres › Import: customers, suppliers, stock articles and products from Excel or CSV."""
+    section("IM. Data import (Excel / CSV)")
+    import io as _io
+    import openpyxl
+    A, user = X["A"], X["user"]
+
+    def up(path, name, data):
+        return A.c.post(path, headers=A.h, files={"fichier": (name, data)})
+
+    def xlsx(rows):
+        wb = openpyxl.Workbook()
+        for r in rows:
+            wb.active.append(r)
+        b = _io.BytesIO()
+        wb.save(b)
+        return b.getvalue()
+
+    r = A.get("/api/import/clients/modele")
+    wb = openpyxl.load_workbook(_io.BytesIO(r.content))
+    check("IM1 the customer template is an Excel file with the headers and a notice",
+          r.status_code == 200 and wb.worksheets[0]["A1"].value == "Nom *" and "Notice" in wb.sheetnames, r.status_code)
+
+    existing = db_one("select nom from clients order by id limit 1")
+    data = xlsx([["Raison sociale", "MF", "Tél", "Ville", "Délai de paiement (jours)", "Régime TVA", "Colonne inconnue"],
+                 ["Import Alpha SARL", "1234567b/a/m/000", 71234567, "Tunis", 45, "assujetti", "x"],
+                 ["Import Beta", None, None, "Sousse", "trente", None, None],
+                 [existing, None, None, None, None, None, None],
+                 ["import alpha sarl", None, None, None, None, None, None],
+                 [None, None, None, None, None, None, None],
+                 ["Import Gamma Export", None, None, "Lyon", None, "EXPORT", None]])
+    r = up("/api/import/clients/analyser", "clients.xlsx", data)
+    a = js(r)
+    st = {l["ligne"]: l["statut"] for l in a.get("lignes", [])}
+    check("IM2 the preview checks every row: new, already there, error (bad number, duplicate in the file)",
+          r.status_code == 200 and st == {2: "CREER", 3: "ERREUR", 4: "EXISTE", 5: "ERREUR", 7: "CREER"},
+          f"{r.status_code} {st} {r.text[:300]}")
+    check("IM2 headers are recognised by their usual names; unknown columns are listed",
+          a.get("colonnes_ignorees") == ["Colonne inconnue"], a.get("colonnes_ignorees"))
+    check("IM2 the preview saves nothing", not db_one("select count(*) from clients where nom like 'Import %%'"), "")
+    r = up("/api/import/clients/importer", "clients.xlsx", data)
+    res = js(r).get("resume", {})
+    check("IM3 importing creates the 2 valid new customers and reports the others",
+          r.status_code == 200 and res == {"crees": 2, "ignores": 1, "erreurs": 2}, f"{r.status_code} {r.text[:300]}")
+    row = db_one("select matricule_fiscal || ' ' || telephone || ' ' || delai_paiement_jours from clients where nom='Import Alpha SARL'")
+    check("IM3 imported values are cleaned like a form (tax id, phone, payment term)",
+          row == "1234567B/A/M/000 71234567 45", row)
+    check("IM3 each imported customer gets its automatic code",
+          bool(db_one("select code from clients where nom='Import Gamma Export'")), "")
+    r = up("/api/import/clients/importer", "clients.xlsx", data)
+    check("IM3 importing the same file again creates nothing", js(r).get("resume", {}).get("crees") == 0, r.text[:200])
+
+    csv_data = ("Désignation;Unité;Stock initial;Prix unitaire HT;Stock minimum\n"
+                "Tôle import 3 mm;kg;1 250,5;4,850;100\n"
+                "Profilé import;m;abc;;\n").encode("cp1252")
+    r = up("/api/import/materiaux/importer", "stock.csv", csv_data)
+    res = js(r).get("resume", {})
+    st = db_one("select stock_actuel::text || ' ' || prix_unitaire::text from materiaux where nom='Tôle import 3 mm'")
+    check("IM4 stock articles come from a CSV (Excel French: ; and decimal comma) with their opening stock",
+          res == {"crees": 1, "ignores": 0, "erreurs": 1} and st and st.startswith("1250.5") and "4.85" in st,
+          f"{r.status_code} {r.text[:300]} {st}")
+
+    data = xlsx([["Désignation", "Prix de vente HT", "TVA %", "Prestation (service)", "Article de stock"],
+                 ["Produit import A", 1450, 19, "non", None],
+                 ["Pose import", 200, 19, "oui", None],
+                 ["Tôle revendue import", 9.5, 19, "non", "Tôle import 3 mm"],
+                 ["Produit import B", 100, 19, "non", "Article qui n'existe pas"]])
+    r = up("/api/import/produits/importer", "produits.xlsx", data)
+    res = js(r).get("resume", {})
+    check("IM5 products: goods, services and resale of a stock article; an unknown article is an error",
+          res == {"crees": 3, "ignores": 0, "erreurs": 1}, f"{r.status_code} {r.text[:300]}")
+    check("IM5 an imported service has no FODEC; resale is linked to its stock article",
+          db_one("select soumis_fodec from produits where nom='Pose import'") is False
+          and db_one("select m.nom from produits p join materiaux m on m.id=p.materiau_id where p.nom='Tôle revendue import'") == "Tôle import 3 mm",
+          "")
+
+    r = up("/api/import/fournisseurs/importer", "f.xlsx", xlsx([["Nom", "Nature de la retenue"], ["Fournisseur import", "honoraires"]]))
+    check("IM6 suppliers are imported with their withholding nature",
+          js(r).get("resume", {}).get("crees") == 1
+          and db_one("select nature_retenue from fournisseurs where nom='Fournisseur import'") == "HONORAIRES", r.text[:200])
+
+    r = up("/api/import/clients/analyser", "x.xlsx", xlsx([["Ville"], ["Sfax"]]))
+    check("IM7 a file without the required column is refused with the column's name",
+          r.status_code == 400 and "Nom" in r.text, f"{r.status_code} {r.text[:150]}")
+    r = up("/api/import/clients/analyser", "old.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest")
+    check("IM7 an old .xls file gets a plain message", r.status_code == 400 and ".xlsx" in r.text, r.text[:150])
+    for login, role in (("ut_imp_chef", "CHEF_ATELIER"), ("ut_imp_wh", "WAREHOUSE_MANAGER")):
+        u, _ = user(login, role)
+        r = u.c.post("/api/import/clients/analyser", headers=u.h, files={"fichier": ("c.xlsx", data)})
+        check(f"IM8 {role}: customers cannot be imported", r.status_code == 403, r.status_code)
+    r = u.c.post("/api/import/materiaux/analyser", headers=u.h, files={"fichier": ("s.csv", csv_data)})
+    check("IM8 the warehouse manager imports stock articles", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+
+
+EXTRA_SECTIONS.append(import_section)
+
+
+def cnss_section(X):
+    """The quarterly CNSS declaration from the validated pay slips."""
+    section("CN. CNSS quarterly declaration")
+    import io as _io
+    import openpyxl
+    A, user = X["A"], X["user"]
+    r = A.post("/api/paie/employes", {"nom": "Declare", "prenom": "Cnss", "cnss": "11111111-11", "cin": "09876543",
+                                       "salaire_base": 1000, "mode_paiement": "VIREMENT", "date_embauche": "2020-01-01"})
+    e1 = js(r).get("id")
+    check("CN0 employee with a CNSS number", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    e2 = js(A.post("/api/paie/employes", {"nom": "Sansnumero", "salaire_base": 900, "mode_paiement": "ESPECES",
+                                           "date_embauche": "2020-01-01"})).get("id")
+    mois = ["2025-04", "2025-05", "2025-06"]
+    for m in mois:
+        A.post("/api/paie/salaires/preparer", {"periode": m})
+    ids = [r[0] for r in _rows_db("select id from salaires where periode = any(%s) and statut='BROUILLON' order by id", (mois,))]
+    draft = db_one("select id from salaires where periode='2025-06' and employe_id=%s", (e2,))
+    r = A.post("/api/paie/salaires/valider", {"ids": [i for i in ids if i != draft]})
+    check("CN1 the quarter's slips are validated (one left as a draft)", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+
+    r = A.get("/api/paie/cnss", params={"annee": 2025, "trimestre": 2})
+    d = js(r)
+    l1 = next((l for l in d.get("lignes", []) if l.get("cnss") == "11111111-11"), {})
+    brut = [f3(db_one("select brut from salaires where employe_id=%s and periode=%s", (e1, m))) for m in mois]
+    check("CN2 each employee's gross pay per month and for the quarter",
+          r.status_code == 200 and [f3(x) for x in l1.get("brut_mois", [])] == brut and f3(l1.get("brut_trimestre")) == f3(sum(brut)),
+          (l1, brut))
+    tot = db_one("""select sum(cnss_salarie + cnss_patronal + accident_travail) from salaires
+                    where periode = any(%s) and statut in ('VALIDE','PAYE')""", (mois,))
+    check("CN2 contributions due = employee + employer + work accident of the validated slips only (no TFP / FOPROLOS)",
+          f3(d.get("totaux", {}).get("cotisations")) == f3(tot), (d.get("totaux"), tot))
+    al = " | ".join(d.get("alertes", []))
+    check("CN3 it warns about a missing CNSS number, a draft slip and the missing employer number",
+          "Sansnumero" in al and "brouillon" in al and "employeur" in al, al)
+    check("CN3 due by the 15th of the month after the quarter", d.get("echeance") == "2025-07-15", d.get("echeance"))
+    A.put("/api/settings/cnss_numero_employeur", {"valeur": "123456-78"})
+    d = js(A.get("/api/paie/cnss", params={"annee": 2025, "trimestre": 2}))
+    check("CN3 the employer number is printed once set", d.get("employeur", {}).get("numero_cnss") == "123456-78"
+          and not any("employeur" in a for a in d.get("alertes", [])), d.get("employeur"))
+
+    r = A.get("/api/paie/cnss/xlsx", params={"annee": 2025, "trimestre": 2})
+    ws = openpyxl.load_workbook(_io.BytesIO(r.content)).active
+    names = [ws.cell(row=i, column=2).value for i in range(1, ws.max_row + 1)]
+    check("CN4 the Excel export lists the employees and the total", r.status_code == 200 and "TOTAL" in names
+          and any("Declare" in str(n) for n in names), names[:8])
+    r = A.get("/api/paie/cnss/pdf", params={"annee": 2025, "trimestre": 2})
+    txt = _pdf_text(r.content) if r.status_code == 200 else ""
+    check("CN4 the printable declaration", r.content[:4] == b"%PDF" and "Total des cotisations" in txt and "11111111-11" in txt,
+          f"{r.status_code} {txt[:200]}")
+    r = A.get("/api/paie/cnss", params={"annee": 2025, "trimestre": 5})
+    check("CN5 a wrong quarter is refused", r.status_code == 400, r.status_code)
+    chef, _ = user("ut_cnss_chef", "CHEF_ATELIER")
+    check("CN5 payroll data stays with finance", chef.get("/api/paie/cnss", params={"annee": 2025, "trimestre": 2}).status_code == 403)
+
+
+def _rows_db(sql, params=None):
+    import psycopg2
+    cn = psycopg2.connect(uri)
+    try:
+        cur = cn.cursor()
+        cur.execute(sql, params)
+        return cur.fetchall()
+    finally:
+        cn.close()
+
+
+EXTRA_SECTIONS.append(cnss_section)
+
+
 def main_():
     try:
         run()

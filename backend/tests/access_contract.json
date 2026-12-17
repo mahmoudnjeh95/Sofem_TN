@@ -1032,6 +1032,18 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/import/entites": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/import/{entite}/modele": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/inventory/dashboard": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1268,6 +1280,21 @@
   "ADMIN"
  ],
  "GET /api/paie/avances": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/cnss": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/cnss/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/cnss/xlsx": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2091,6 +2118,18 @@
  "POST /api/immobilisations/{iid}/sortie": [
   "ADMIN",
   "MANAGER"
+ ],
+ "POST /api/import/{entite}/analyser": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/import/{entite}/importer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
  ],
  "POST /api/inventory/purchase-orders": [
   "ADMIN",

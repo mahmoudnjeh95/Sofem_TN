@@ -233,3 +233,25 @@ test('advances: create posts the exact body; cancel needs a reason', async () =>
   await waitFor(() => expect(calls.some((c) => c.path === '/api/paie/avances/1/annuler')).toBe(true))
   expect(calls.find((c) => c.path === '/api/paie/avances/1/annuler')!.body).toEqual({ motif: 'Doublon' })
 })
+
+test('CNSS declaration tab: the quarter per employee, missing numbers flagged, Excel and PDF', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({
+    ...base,
+    'GET /api/paie/cnss': {
+      annee: 2026, trimestre: 3, mois_libelles: ['juillet', 'août', 'septembre'],
+      employeur: { nom: 'SOFEM', matricule_fiscal: '', numero_cnss: '123456-78' },
+      lignes: [{ matricule: 'EMP-001', nom: 'Mansouri Ahmed', cnss: '12345678-90', cin: '01234567', brut_mois: [1200, 1200, 1350.5], brut_trimestre: 3750.5, cnss_salarie: 344.296, cnss_patronal: 621.458, accident_travail: 18.753, cotisations: 984.507 },
+        { matricule: 'EMP-002', nom: 'Ben Salah', cnss: null, cin: null, brut_mois: [900, 0, 0], brut_trimestre: 900, cnss_salarie: 82.62, cnss_patronal: 149.13, accident_travail: 4.5, cotisations: 236.25 }],
+      totaux: { brut_mois: [2100, 1200, 1350.5], brut_trimestre: 4650.5, cnss_salarie: 426.916, cnss_patronal: 770.588, accident_travail: 23.253, cotisations: 1220.757 },
+      alertes: ['N° CNSS manquant pour : Ben Salah (fiche employé)'], echeance: '2026-10-15',
+    },
+  })
+  renderWithProviders(<PayrollPage />)
+  await u.click(await screen.findByRole('tab', { name: 'Déclaration CNSS' }))
+  expect(await screen.findByText('Mansouri Ahmed')).toBeInTheDocument()
+  expect(screen.getByTestId('cnss-total').textContent).toMatch(/1\s?220[,.]757/)
+  expect(screen.getByText('N° CNSS manquant pour : Ben Salah (fiche employé)')).toBeInTheDocument()
+  expect(screen.getByText(/au plus tard le 15\/10\/2026/)).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/paie/cnss' && /annee=\d{4}&trimestre=[1-4]/.test(c.url))).toBe(true)
+})
