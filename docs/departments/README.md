@@ -1,5 +1,7 @@
 # SOFEM user guides by department
 
+🇫🇷 Version française : [fr/README.md](fr/README.md)
+
 Step-by-step guides with screenshots and how-tos, one folder per department. Each guide is a Markdown file (`README.md`) next to its `images/` folder, and is also available as a PDF in [`pdf/`](pdf/).
 
 | Department | Guide | PDF | What it covers |
