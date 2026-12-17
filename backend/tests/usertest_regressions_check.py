@@ -369,6 +369,12 @@ def sales_section(X):
     dx = js(r)
     check("F4/S4 an export quote is 1 000 HT = 1 000 TTC (no FODEC, no stamp)",
           f3(dx.get("montant_ttc")) == 1000.0 and f3(dx.get("montant_fodec")) == 0 and f3(dx.get("timbre")) == 0, dx)
+    # the printed quote shows each line's VAT rate next to its price, and the VAT and TTC totals
+    txt = _pdf_text(A.get(f"/api/devis/{d.get('id')}/pdf").content)
+    check("Q1 the quote PDF has a VAT column with the line rates, the VAT total and the TTC",
+          "TVA" in txt and "19 %" in txt and "TTC" in txt, txt[:300])
+    txt = _pdf_text(A.get(f"/api/devis/{dx.get('id')}/pdf").content)
+    check("Q1 an export quote prints its lines at 0 % VAT", "0 %" in txt and "19 %" not in txt, txt[:300])
 
     # S1 the OF bills the order's price, not the catalogue price; 12.5 ordered → 13 made, same total
     cmd = order_from([{"produit_id": portail, "designation": "Portail", "quantite": 2, "prix_unitaire_ht": 2300},

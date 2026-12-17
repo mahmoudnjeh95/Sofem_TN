@@ -51,6 +51,9 @@ test('picking an item auto-fills designation and price; totals follow the server
   expect(screen.getByTestId('total-fodec').textContent).toMatch(/2[,.]500/)
   expect(screen.getByTestId('total-tva').textContent).toMatch(/47[,.]975/)
   expect(screen.getByTestId('total-ttc').textContent).toMatch(/301[,.]475/)
+  // phones: the total is labelled and the VAT it carries is spelled out under it
+  expect(screen.getByText('Total TTC')).toBeInTheDocument()
+  expect(screen.getByTestId('total-breakdown-mobile').textContent).toMatch(/Total HT 250[,.]000.*FODEC 2[,.]500.*TVA 47[,.]975.*Timbre fiscal 1[,.]000/)
 })
 test('totals use the VAT rate from settings, not a hard-coded 19', async () => {
   const u = userEvent.setup()

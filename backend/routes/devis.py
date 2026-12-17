@@ -1319,10 +1319,10 @@ def _draw_client_block(c, W, y, cl, co):
     c.drawString(15*mm, y + 4*mm, " · ".join(right_parts) if right_parts else "")
 
 
-def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
-    """Render line-items table; returns updated y_cur."""
-    cols = [15*mm, 90*mm, 130*mm, 165*mm]
-    hdrs = ["DÉSIGNATION", "QTÉ", "PRIX UNIT. HT", "TOTAL HT"]
+def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn, taux_def=None, sans_tva=False):
+    """Render line-items table (with each line's VAT rate); returns updated y_cur."""
+    cols = [15*mm, 88*mm, 108*mm, 140*mm, 160*mm]
+    hdrs = ["DÉSIGNATION", "QTÉ", "PRIX UNIT. HT", "TVA", "TOTAL HT"]
     c.setFillColor(co["HEAD"]); c.rect(15*mm, y_cur - 6*mm, W - 30*mm, 8*mm, fill=1, stroke=0)
     for i, h in enumerate(hdrs):
         c.setFillColor(co["WHITE"]); c.setFont("Helvetica-Bold", 7)
@@ -1350,8 +1350,11 @@ def _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, new_page_fn):
             c.drawString(cols[0] + 2*mm, top - k * 3.6*mm, t)
         c.drawString(cols[1] + 2*mm, top, _fr_num(qte, 3).rstrip("0").rstrip(","))
         c.drawString(cols[2] + 2*mm, top, f"{_fr_num(pu)} TND")
+        # a customer exempt of VAT (export, suspension…): the document carries no VAT at all
+        taux = 0 if sans_tva else (l.get("taux_tva") if l.get("taux_tva") is not None else taux_def)
+        c.drawString(cols[3] + 2*mm, top, f"{float(taux):g} %" if taux is not None else "—")
         c.setFont("Helvetica-Bold", 8)
-        c.drawString(cols[3] + 2*mm, top, f"{_fr_num(tot)} TND")
+        c.drawString(cols[4] + 2*mm, top, f"{_fr_num(tot)} TND")
         c.setStrokeColor(co["BORDER"]); c.setLineWidth(0.3)
         c.line(15*mm, y_cur, W - 15*mm, y_cur)
     return y_cur
@@ -1519,7 +1522,9 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "LIGNES DE DEVIS")
     y_cur -= 10*mm
 
-    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page)
+    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page,
+                              d.get("taux_tva") if d.get("taux_tva") is not None else cfg.get("tva_rate", 19),
+                              sans_tva=float(d.get("montant_ht") or 0) > 0 and not float(d.get("montant_tva") or 0))
 
     # Totals
     if y_cur < 80*mm: y_cur = _new_page()
@@ -1641,7 +1646,9 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
     c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9); c.drawString(20*mm, y_cur, "LIGNES DE COMMANDE")
     y_cur -= 10*mm
 
-    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page)
+    y_cur = _draw_lines_table(c, W, y_cur, lignes, co, SAFE_Y, _new_page,
+                              cc.get("taux_tva") if cc.get("taux_tva") is not None else cfg.get("tva_rate", 19),
+                              sans_tva=float(cc.get("montant_ht") or 0) > 0 and not float(cc.get("montant_tva") or 0))
 
     # Totals
     if y_cur < 80*mm: y_cur = _new_page()
