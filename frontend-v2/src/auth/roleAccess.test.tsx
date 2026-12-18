@@ -30,11 +30,11 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   CHEF_ATELIER: ['dashboard', 'mySpace', 'calendar', 'monitor', 'delivery', 'workOrders', 'planning', 'machines', 'maintenance', 'mrp',
     'purchaseRequests', 'inventory', 'availability', 'materials', 'warehouses', 'expenses', 'operators'],
   WAREHOUSE_MANAGER: ['dashboard', 'mySpace', 'delivery', 'mrp', 'purchaseRequests', 'rfq', 'purchaseOrders', 'receipts',
-    'purchaseInvoices', 'suppliers', 'inventory', 'availability', 'products', 'variants', 'materials', 'warehouses', 'expenses'],
+    'purchaseInvoices', 'suppliers', 'inventory', 'availability', 'products', 'variants', 'materials', 'warehouses', 'expenses', 'dataImport'],
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
   FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
-    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
+    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees', 'dataImport'],
   OPERATOR: [],
 }
 

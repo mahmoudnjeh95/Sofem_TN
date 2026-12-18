@@ -81,7 +81,7 @@ export function LayoutDesigner({ value, onChange, standard }: { value: Layout; o
             </button>
           ))}
           {standard && (
-            <button type="button" onClick={() => { onChange(structuredClone(standard)); setSelected(null) }} className="ml-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 hover:border-accent">
+            <button type="button" onClick={() => { onChange(structuredClone(standard)); setSelected(null) }} className="ms-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 hover:border-accent">
               <RotateCcw size={12} aria-hidden />{t('tpl.resetLayout')}
             </button>
           )}
@@ -116,14 +116,14 @@ export function LayoutDesigner({ value, onChange, standard }: { value: Layout; o
                   {b.h * scale >= 10 && (
                     <span className="block truncate px-1">
                       {t(`tpl.block.${b.type}`)}{b.type === 'texte' && b.text ? ` · ${b.text}` : ''}
-                      <span className="ml-1 text-[9px] opacity-60">{t(`tpl.pageKind.${b.page}`)}</span>
+                      <span className="ms-1 text-[9px] opacity-60">{t(`tpl.pageKind.${b.page}`)}</span>
                     </span>
                   )}
                   {isSel && (
                     <span
                       role="presentation"
                       onPointerDown={(e) => start(e, b, 'resize')}
-                      className="absolute right-0 bottom-0 size-3 cursor-nwse-resize bg-accent"
+                      className="absolute end-0 bottom-0 size-3 cursor-nwse-resize bg-accent"
                     />
                   )}
                 </div>

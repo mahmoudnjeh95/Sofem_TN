@@ -100,7 +100,7 @@ export function FAFormPage() {
             <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold">{t('pinv.toInvoice')}</h2>{brs.length > 0 && <button type="button" className="text-sm text-accent hover:underline" onClick={() => setSelected(selected.length === brs.length ? [] : brs.map((b) => b.id))}>{t('pinv.selectAll')}</button>}</div>
             {brs.length === 0 ? <p className="text-muted">{t('pinv.noBr')}</p> : (
               <ul className="divide-y divide-line">{brs.map((b) => (
-                <li key={b.id}><label className="flex cursor-pointer flex-wrap items-center gap-4 py-2.5"><input type="checkbox" checked={selected.includes(b.id)} onChange={() => toggle(b.id)} /><span className="num font-medium">{b.numero}</span><span className="text-muted">{fmtDate(b.date_reception)}</span><span className="num text-muted">{b.bc_numero}</span><span className="num ml-auto">{fmt(Number(b.montant_ht))}</span></label></li>
+                <li key={b.id}><label className="flex cursor-pointer flex-wrap items-center gap-4 py-2.5"><input type="checkbox" checked={selected.includes(b.id)} onChange={() => toggle(b.id)} /><span className="num font-medium">{b.numero}</span><span className="text-muted">{fmtDate(b.date_reception)}</span><span className="num text-muted">{b.bc_numero}</span><span className="num ms-auto">{fmt(Number(b.montant_ht))}</span></label></li>
               ))}</ul>
             )}
             {litiges.length > 0 && <p className="mt-3 text-sm text-warning">{t('pinv.disputed', { list: litiges.map((l) => l.numero).join(', ') })}</p>}
@@ -109,7 +109,7 @@ export function FAFormPage() {
         {supplierId !== null && selected.length > 0 && (
           <section aria-label={t('pinv.estimate')} className="rounded-xl border border-line bg-surface p-5">
             <h2 className="mb-2 text-base font-semibold">{t('pinv.estimate')}</h2>
-            <dl className="ml-auto w-full max-w-xs space-y-1">
+            <dl className="ms-auto w-full max-w-xs space-y-1">
               <div className="flex justify-between"><dt className="text-muted">{t('pinv.ht')}</dt><dd className="num">{fmt(est.ht)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t('pinv.vat')}</dt><dd className="num">{fmt(est.tva)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t('pinv.stamp')}</dt><dd className="num">{fmt(est.timbre)}</dd></div>

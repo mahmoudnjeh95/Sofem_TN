@@ -669,3 +669,182 @@ def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.save()
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{s["numero"]}.pdf"'})
+
+
+
+# ════════════════════════════════════════════════════════════════
+#  Déclaration trimestrielle des salaires à la CNSS
+# ════════════════════════════════════════════════════════════════
+MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+           "novembre", "décembre"]
+
+
+def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
+    """The quarter's validated or paid slips per employee: gross pay of each month, total, and the
+    contributions due to the CNSS (employee + employer + work accident). TFP and FOPROLOS are paid
+    to the tax office, not to the CNSS: they are not in this declaration."""
+    if trimestre not in (1, 2, 3, 4) or not (2000 <= annee <= 2100):
+        raise HTTPException(400, "Trimestre invalide (1 à 4)")
+    mois = [f"{annee}-{m:02d}" for m in range(3 * trimestre - 2, 3 * trimestre + 1)]
+    rows = q(db, """
+        SELECT s.employe_id, s.periode, s.brut, s.cnss_salarie, s.cnss_patronal, s.accident_travail,
+               COALESCE(s.emp_matricule, e.matricule) AS matricule,
+               COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom,
+               COALESCE(NULLIF(s.emp_cnss, ''), e.cnss) AS cnss, COALESCE(NULLIF(s.emp_cin, ''), e.cin) AS cin
+        FROM salaires s JOIN employes e ON e.id = s.employe_id
+        WHERE s.periode = ANY(%s) AND s.statut IN ('VALIDE', 'PAYE')
+        ORDER BY 8, s.periode""", (mois,)) or []
+    par = {}
+    for r in rows:
+        x = par.setdefault(r["employe_id"], {"matricule": r["matricule"], "nom": r["nom"], "cnss": r["cnss"], "cin": r["cin"],
+                                             "brut_mois": [0.0, 0.0, 0.0], "cnss_salarie": D(0), "cnss_patronal": D(0),
+                                             "accident_travail": D(0)})
+        x["brut_mois"][mois.index(r["periode"])] = float(r["brut"] or 0)
+        for k in ("cnss_salarie", "cnss_patronal", "accident_travail"):
+            x[k] += D(r[k] or 0)
+        x["cnss"] = x["cnss"] or r["cnss"]
+    lignes = []
+    for x in par.values():
+        tot = sum(x["brut_mois"])
+        lignes.append({**x, "brut_trimestre": round(tot, 3), "cnss_salarie": float(x["cnss_salarie"]),
+                       "cnss_patronal": float(x["cnss_patronal"]), "accident_travail": float(x["accident_travail"]),
+                       "cotisations": float(x["cnss_salarie"] + x["cnss_patronal"] + x["accident_travail"])})
+    lignes.sort(key=lambda l: (l["nom"] or "").casefold())
+    keys = ("brut_trimestre", "cnss_salarie", "cnss_patronal", "accident_travail", "cotisations")
+    totaux = {k: round(sum(l[k] for l in lignes), 3) for k in keys}
+    totaux["brut_mois"] = [round(sum(l["brut_mois"][i] for l in lignes), 3) for i in range(3)]
+    alertes = []
+    sans = [l["nom"] for l in lignes if not (l.get("cnss") or "").strip()]
+    if sans:
+        alertes.append(f"N° CNSS manquant pour : {', '.join(sans)} (fiche employé)")
+    brouillons = int((q(db, "SELECT COUNT(*) AS n FROM salaires WHERE periode = ANY(%s) AND statut='BROUILLON'",
+                        (mois,), fetch_one=True) or {}).get("n") or 0)
+    if brouillons:
+        alertes.append(f"{brouillons} fiche(s) de paie du trimestre encore en brouillon : validez-les pour les déclarer")
+    cfg = get_all_settings(db)
+    if not str(cfg.get("cnss_numero_employeur") or "").strip():
+        alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres › Paie)")
+    fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, 15)
+    return {"annee": annee, "trimestre": trimestre, "mois": mois,
+            "mois_libelles": [MOIS_FR[int(m[5:]) - 1] for m in mois],
+            "employeur": {"nom": cfg.get("societe_nom") or "", "matricule_fiscal": cfg.get("societe_mf") or "",
+                          "numero_cnss": str(cfg.get("cnss_numero_employeur") or "").strip()},
+            "lignes": lignes, "totaux": totaux, "alertes": alertes, "echeance": fin.isoformat(),
+            "taux": {k: float(v) for k, v in zip(("cnss_salarie", "cnss_patronal"), _taux(db))}}
+
+
+@router.get("/cnss", dependencies=[Depends(require_roles_decorator(ROLES))])
+def cnss_declaration(annee: int, trimestre: int, db=Depends(get_db)):
+    return _cnss_declaration(db, annee, trimestre)
+
+
+@router.get("/cnss/xlsx", dependencies=[Depends(require_roles_decorator(ROLES))])
+def cnss_declaration_xlsx(annee: int, trimestre: int, db=Depends(get_db)):
+    """The declaration as an Excel sheet, to copy into the CNSS form or send to the accountant."""
+    import openpyxl
+    from openpyxl.styles import Font
+    d = _cnss_declaration(db, annee, trimestre)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = f"CNSS T{trimestre} {annee}"
+    emp = d["employeur"]
+    ws.append([f"Déclaration trimestrielle des salaires — T{trimestre} {annee}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append(["Employeur", emp["nom"], "N° employeur CNSS", emp["numero_cnss"] or "—", "Matricule fiscal", emp["matricule_fiscal"]])
+    ws.append([])
+    head = ["N° assuré CNSS", "Nom et prénom", "CIN", "Matricule"] + [f"Brut {m}" for m in d["mois_libelles"]] + \
+           ["Brut du trimestre", "CNSS salarié", "CNSS patronale", "Accident du travail", "Total cotisations"]
+    ws.append(head)
+    for c in ws[4]:
+        c.font = Font(bold=True)
+    for l in d["lignes"]:
+        ws.append([l["cnss"] or "", l["nom"], l["cin"] or "", l["matricule"]] + l["brut_mois"] +
+                  [l["brut_trimestre"], l["cnss_salarie"], l["cnss_patronal"], l["accident_travail"], l["cotisations"]])
+    t = d["totaux"]
+    ws.append(["", "TOTAL", "", ""] + t["brut_mois"] + [t["brut_trimestre"], t["cnss_salarie"], t["cnss_patronal"],
+                                                        t["accident_travail"], t["cotisations"]])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    for row in ws.iter_rows(min_row=5, min_col=5):
+        for c in row:
+            c.number_format = "#,##0.000"
+    for i, w in enumerate([16, 28, 12, 12, 14, 14, 14, 16, 14, 14, 16, 16], start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+    if d["alertes"]:
+        ws.append([])
+        for a in d["alertes"]:
+            ws.append(["⚠ " + a])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="cnss-T{trimestre}-{annee}.xlsx"'})
+
+
+@router.get("/cnss/pdf")
+def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    if (user or {}).get("role") not in ROLES:
+        raise HTTPException(403, "Accès réservé")
+    from reportlab.lib.pagesizes import landscape
+    from routes.devis import _fr_date
+    d = _cnss_declaration(db, annee, trimestre)
+    W, H = landscape(A4)
+    buf = io.BytesIO()
+    c = rl_canvas.Canvas(buf, pagesize=(W, H))
+    c.setTitle(f"Déclaration CNSS T{trimestre} {annee}")
+    emp = d["employeur"]
+
+    def head(y):
+        c.setFont("Helvetica-Bold", 14)
+        c.drawString(12 * mm, y, f"Déclaration trimestrielle des salaires — {trimestre}e trimestre {annee}")
+        c.setFont("Helvetica", 9)
+        c.drawString(12 * mm, y - 6 * mm, f"Employeur : {emp['nom']}   ·   N° employeur CNSS : {emp['numero_cnss'] or '—'}"
+                                          f"   ·   Matricule fiscal : {emp['matricule_fiscal'] or '—'}")
+        c.drawString(12 * mm, y - 11 * mm, f"À déposer et payer au plus tard le {_fr_date(d['echeance'])}")
+        return y - 20 * mm
+
+    cols = [12, 42, 98, 120, 145, 170, 195, 222, 244, 264]   # mm
+    labels = ["N° CNSS", "Nom et prénom", "CIN"] + [m.capitalize() for m in d["mois_libelles"]] + \
+             ["Brut trim.", "CNSS sal.", "CNSS patr.", "Acc. trav."]
+
+    def table_head(y):
+        c.setFillColor(colors.HexColor("#1F4E79")); c.rect(10 * mm, y - 2 * mm, W - 20 * mm, 7 * mm, fill=1, stroke=0)
+        c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 8)
+        for x, lb in zip(cols, labels):
+            c.drawString(x * mm, y, lb)
+        c.setFillColor(colors.black)
+        return y - 7 * mm
+
+    def num(v):
+        return f"{float(v):,.3f}".replace(",", " ").replace(".", ",")
+
+    y = table_head(head(H - 15 * mm))
+    c.setFont("Helvetica", 8)
+    for l in d["lignes"]:
+        if y < 25 * mm:
+            c.showPage(); y = table_head(head(H - 15 * mm)); c.setFont("Helvetica", 8)
+        vals = [l["cnss"] or "—", (l["nom"] or "")[:32], l["cin"] or ""] + [num(v) for v in l["brut_mois"]] + \
+               [num(l["brut_trimestre"]), num(l["cnss_salarie"]), num(l["cnss_patronal"]), num(l["accident_travail"])]
+        for x, v in zip(cols, vals):
+            c.drawString(x * mm, y, str(v))
+        c.setStrokeColor(colors.HexColor("#DDDDDD")); c.line(10 * mm, y - 2 * mm, W - 10 * mm, y - 2 * mm)
+        y -= 6 * mm
+    t = d["totaux"]
+    c.setFont("Helvetica-Bold", 8)
+    vals = ["", f"TOTAL ({len(d['lignes'])} salarié(s))", ""] + [num(v) for v in t["brut_mois"]] + \
+           [num(t["brut_trimestre"]), num(t["cnss_salarie"]), num(t["cnss_patronal"]), num(t["accident_travail"])]
+    for x, v in zip(cols, vals):
+        c.drawString(x * mm, y, str(v))
+    y -= 10 * mm
+    c.setFont("Helvetica-Bold", 11)
+    c.drawString(12 * mm, y, f"Total des cotisations dues à la CNSS : {num(t['cotisations'])} TND")
+    c.setFont("Helvetica", 8)
+    for a in d["alertes"]:
+        y -= 5 * mm
+        c.setFillColor(colors.HexColor("#B00020")); c.drawString(12 * mm, y, "! " + a)
+    c.setFillColor(colors.black)
+    c.drawString(W - 80 * mm, 15 * mm, "Cachet et signature de l'employeur")
+    c.save()
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="cnss-T{trimestre}-{annee}.pdf"'})

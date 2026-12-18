@@ -119,15 +119,15 @@ export function BLDetailPage() {
         <p className="mb-3 text-sm text-muted">{[b.destinataire, b.adresse].filter(Boolean).join(' — ')}</p>
         {stock ? (
           <>
-            <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
-              <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-right`}>{t('delivery.qty')}</th><th className={`${th} text-right`}>{t('delivery.unitPrice')}</th><th className={`${th} text-right`}>{t('delivery.lineTotal')}</th></tr></thead>
+            <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-start">
+              <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-end`}>{t('delivery.qty')}</th><th className={`${th} text-end`}>{t('delivery.unitPrice')}</th><th className={`${th} text-end`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (
-                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-right"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td></tr>
+                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-end"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
                 ))}
               </tbody>
             </table></div>
-            <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+            <dl className="mt-4 ms-auto w-full max-w-xs space-y-1">
               <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(b.montant_ht)}</dd></div>
               <div className="flex justify-between border-t border-line pt-1 text-lg font-semibold"><dt>{t('quotes.total')}</dt><dd data-testid="total-ttc" className="num">{fmt(b.montant_ttc)}</dd></div>
             </dl>
@@ -214,7 +214,7 @@ function LineLots({ l, qty, setQty, picks, setPicks, onData }: { l: BLLigne; qty
                 <span className="num w-28 font-medium">{name}</span>
                 <span className="text-muted">{t('delivery.lots.available', { qty: lot.quantite })}</span>
                 {lot.date_expiration && <span className="text-muted">{t('delivery.lots.expires', { date: lot.date_expiration })}</span>}
-                <input aria-label={t('delivery.lots.take', { lot: name })} inputMode="decimal" value={picks[key] ?? ''} onChange={(e) => setPicks({ ...picks, [key]: e.target.value })} className={`${inputCls} num ml-auto w-28`} />
+                <input aria-label={t('delivery.lots.take', { lot: name })} inputMode="decimal" value={picks[key] ?? ''} onChange={(e) => setPicks({ ...picks, [key]: e.target.value })} className={`${inputCls} num ms-auto w-28`} />
               </li>
             )
           })}

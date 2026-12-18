@@ -14,7 +14,7 @@ import { mayCall } from '../../../auth/roles'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { api } from '../../../lib/api'
-import { capFirst, money, fmtDate } from '../../../lib/format'
+import { capFirst, money, fmtDate, dateLocale } from '../../../lib/format'
 import { addDays, isoToday } from '../../../lib/dates'
 import type { CreanceSummary } from '../../creances/creancesApi'
 
@@ -61,7 +61,7 @@ function Greeting({ name, updatedAt, refreshing, onRefresh }: { name: string; up
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(id) }, [])
   const h = hourInTunis(now)
   const key = h < 12 ? 'greeting.morning' : h < 18 ? 'greeting.afternoon' : 'greeting.evening'
-  const locale = i18n.language === 'en' ? 'en-GB' : 'fr-FR'
+  const locale = dateLocale(i18n.language)
   const date = new Date(now).toLocaleDateString(locale, { timeZone: 'Africa/Tunis', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const mins = updatedAt ? Math.max(0, Math.floor((now - updatedAt) / 60_000)) : null
   return (

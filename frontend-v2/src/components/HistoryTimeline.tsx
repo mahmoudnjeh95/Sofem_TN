@@ -38,7 +38,7 @@ export function HistoryTimeline({ events, isLoading, fmt, label, status, detail 
       {isLoading ? (
         <div className="space-y-2">{[0, 1].map((i) => <div key={i} className="skeleton h-10" />)}</div>
       ) : (
-        <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:left-[15px] before:w-px before:bg-line">
+        <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:start-[15px] before:w-px before:bg-line">
           {events!.map((e, i) => {
             const Icon = ICON[e.type] ?? FilePlus2
             const voided = VOID.has(String(e.statut ?? ''))
@@ -50,7 +50,7 @@ export function HistoryTimeline({ events, isLoading, fmt, label, status, detail 
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <p className={`font-medium ${voided ? 'text-muted line-through' : ''}`}>
                       {label(e)}
-                      {e.numero && e.type !== 'CREATION' && <span className="num ml-2 text-sm text-muted">{e.numero}</span>}
+                      {e.numero && e.type !== 'CREATION' && <span className="num ms-2 text-sm text-muted">{e.numero}</span>}
                     </p>
                     {e.montant != null && !MARKERS.has(e.type) && (
                       <span className={`num font-semibold ${voided ? 'text-muted line-through' : ''}`}>− {fmt(e.montant)}</span>

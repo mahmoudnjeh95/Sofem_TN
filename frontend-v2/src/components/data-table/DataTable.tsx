@@ -90,20 +90,20 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
     <div className="rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
         <div className="relative min-w-56 flex-1">
-          <Search size={16} aria-hidden className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('table.search')} aria-label={t('table.search')} className="w-full rounded-md border border-line bg-surface py-2 pr-3 pl-9 text-fg placeholder:text-placeholder focus:border-accent" />
+          <Search size={16} aria-hidden className="absolute top-1/2 start-3 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('table.search')} aria-label={t('table.search')} className="w-full rounded-md border border-line bg-surface py-2 pe-3 ps-9 text-fg placeholder:text-placeholder focus:border-accent" />
         </div>
         {facets.map((f) => (
           <div key={f.id} className="w-full sm:w-44">
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [f.id]: v }))} clearable />
           </div>
         ))}
-        <div className="relative ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
           <button type="button" onClick={exportCsv} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} /></button>
           <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
           {chooser && (
-            <div className="absolute top-full right-0 z-30 mt-1 min-w-48 rounded-md border border-line bg-surface-2 p-2 shadow-xl">
+            <div className="absolute top-full end-0 z-30 mt-1 min-w-48 rounded-md border border-line bg-surface-2 p-2 shadow-xl">
               {columns.map((c) => (
                 <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-3">
                   <input type="checkbox" checked={!hidden.includes(c.id)} disabled={!hidden.includes(c.id) && visible.length === 1}
@@ -121,13 +121,13 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
           emptyState={<EmptyState filtering={filtering} onReset={reset} empty={empty} />} />
       ) : (
       <div className="overflow-x-auto">
-        <table className="w-full text-left" aria-busy={loading ? 'true' : undefined}>
+        <table className="w-full text-start" aria-busy={loading ? 'true' : undefined}>
           <thead>
             <tr className="border-b border-line text-sm text-muted">
               {visible.map((c) => {
                 const s = saved.sort?.col === c.id ? saved.sort.dir : null
                 return (
-                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-right' : ''}`}>
+                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''}`}>
                     {c.sortable === false ? c.header : (
                       <button type="button" onClick={() => toggleSort(c)} className="inline-flex items-center gap-1 hover:text-fg">
                         {c.header}
@@ -154,7 +154,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
                 <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
                   className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2' : ''}`}>
                   {visible.map((c) => (
-                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-right whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
+                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
                   ))}
                 </tr>
               ))
@@ -179,8 +179,12 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
 
 const orDash = (v: ReactNode) => (v === '' || v === null || v === undefined || v === false ? '—' : v)
 
+/** Plain values, and numbers or codes, sit in a <bdi>: in Arabic a phone number such as "74 000 000"
+ *  keeps its own left-to-right order while the cell stays aligned with its column. */
 function renderCell<T>(c: Col<T>, r: T): ReactNode {
-  return c.cell ? c.cell(r) : displayValue(c.accessor(r))
+  if (!c.cell) return <bdi>{displayValue(c.accessor(r))}</bdi>
+  const v = c.cell(r)
+  return c.numeric || isMono(c) ? <bdi>{v}</bdi> : v
 }
 
 /** No rows: either nothing matches the filters (offer to clear them) or the list is really empty (say so, offer to create). */

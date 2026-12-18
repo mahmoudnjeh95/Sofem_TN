@@ -4,7 +4,7 @@ import type { Option } from '../../../components/smart-select'
 
 export const MODES = ['VIREMENT', 'ESPECES', 'CHEQUE'] as const
 /** Employee records moved to Personnel › Employés (/people/employees). */
-export const TABS = ['salaires', 'avances'] as const
+export const TABS = ['salaires', 'avances', 'cnss'] as const
 
 export type Salaire = {
   id: number; numero: string; employe_id: number; periode: string; statut: string

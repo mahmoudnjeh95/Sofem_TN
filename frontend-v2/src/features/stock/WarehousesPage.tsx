@@ -47,7 +47,7 @@ export function WarehousesPage() {
   }
   const columns: Col<WH>[] = [
     { id: 'code', header: t('wh.code'), accessor: (w) => w.code },
-    { id: 'nom', header: t('wh.name'), accessor: (w) => w.nom, cell: (w) => <span className="font-medium">{w.nom}{w.is_default && <span className="ml-2 rounded-full bg-accent-bg px-2 py-0.5 text-xs font-semibold text-accent">{t('wh.default')}</span>}</span> },
+    { id: 'nom', header: t('wh.name'), accessor: (w) => w.nom, cell: (w) => <span className="font-medium">{w.nom}{w.is_default && <span className="ms-2 rounded-full bg-accent-bg px-2 py-0.5 text-xs font-semibold text-accent">{t('wh.default')}</span>}</span> },
     { id: 'adresse', header: t('wh.address'), accessor: (w) => w.adresse },
     { id: 'bins', header: t('wh.bins'), numeric: true, accessor: (w) => Number(w.nb_bins ?? 0) },
     { id: 'qte', header: t('wh.totalQty'), numeric: true, accessor: (w) => Number(w.qte_totale ?? 0) },
@@ -117,7 +117,7 @@ function WarehouseDetail({ wh, all, quants, onChanged }: { wh: WH; all: WH[]; qu
     <div className="space-y-8">
       <section>
         <h3 className="mb-2 font-semibold">{t('wh.bins')}</h3>
-        {bins.length === 0 ? <p className="text-muted">{t('wh.noBins')}</p> : <ul>{bins.map((x) => <li key={x.id} className="flex justify-between border-t border-line py-1.5"><span className="font-medium">{x.code}{x.zone ? <span className="ml-2 text-muted">{x.zone}</span> : null}</span><span className="num text-muted">{x.qte ?? 0}</span></li>)}</ul>}
+        {bins.length === 0 ? <p className="text-muted">{t('wh.noBins')}</p> : <ul>{bins.map((x) => <li key={x.id} className="flex justify-between border-t border-line py-1.5"><span className="font-medium">{x.code}{x.zone ? <span className="ms-2 text-muted">{x.zone}</span> : null}</span><span className="num text-muted">{x.qte ?? 0}</span></li>)}</ul>}
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <Field label={t('wh.binCode')} htmlFor="b-code"><input id="b-code" value={b.code} onChange={(e) => setB({ ...b, code: e.target.value })} className={inputCls} /></Field>
           <Field label={t('wh.zone')} htmlFor="b-zone"><input id="b-zone" value={b.zone} onChange={(e) => setB({ ...b, zone: e.target.value })} className={inputCls} /></Field>
@@ -129,8 +129,8 @@ function WarehouseDetail({ wh, all, quants, onChanged }: { wh: WH; all: WH[]; qu
         <h3 className="mb-2 font-semibold">{t('wh.stockHere')}</h3>
         {tOk && <p role="status" className="mb-3 rounded-md bg-success-bg px-3 py-2 text-success">{tOk}</p>}
         {quants.length === 0 ? <p className="text-muted">{t('wh.noStock')}</p> : (
-          <table className="stack-phone w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('atp.item')}</th><th className="py-1 font-medium">{t('wh.lot')}</th><th className="py-1 font-medium">{t('wh.bin')}</th><th className="py-1 text-right font-medium">{t('inv.qty')}</th><th /></tr></thead>
-            <tbody>{quants.map((q) => <tr key={q.id} className="border-t border-line"><td className="py-1.5">{q.materiau_nom}</td><td className="py-1.5">{q.lot_number ?? ''}</td><td className="py-1.5">{q.bin_code ?? ''}</td><td className="num py-1.5 text-right">{q.quantity} {q.unite}</td><td className="py-1.5 text-right"><button type="button" onClick={() => { setTq(q); setTf({ qty: '', wh: null, bin: null, lot: '' }); setTErr(''); setTOk('') }} className="rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wh.transfer')}</button></td></tr>)}</tbody></table>
+          <table className="stack-phone w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('atp.item')}</th><th className="py-1 font-medium">{t('wh.lot')}</th><th className="py-1 font-medium">{t('wh.bin')}</th><th className="py-1 text-end font-medium">{t('inv.qty')}</th><th /></tr></thead>
+            <tbody>{quants.map((q) => <tr key={q.id} className="border-t border-line"><td className="py-1.5">{q.materiau_nom}</td><td className="py-1.5">{q.lot_number ?? ''}</td><td className="py-1.5">{q.bin_code ?? ''}</td><td className="num py-1.5 text-end">{q.quantity} {q.unite}</td><td className="py-1.5 text-end"><button type="button" onClick={() => { setTq(q); setTf({ qty: '', wh: null, bin: null, lot: '' }); setTErr(''); setTOk('') }} className="rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wh.transfer')}</button></td></tr>)}</tbody></table>
         )}
       </section>
       {tq && (

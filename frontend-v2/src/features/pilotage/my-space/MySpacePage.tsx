@@ -125,7 +125,7 @@ export function MySpacePage() {
                         <Link to={notifLink(n)} onClick={() => markRead([k])} className={linkCls}>{n.title}</Link>
                         {n.detail && <p className="text-sm text-muted">{n.detail}</p>}
                       </div>
-                      {!isRead && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ml-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
+                      {!isRead && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ms-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
                     </li>
                   )
                 })}

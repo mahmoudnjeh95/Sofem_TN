@@ -120,6 +120,7 @@ def _seed_defaults(db):
         ("delai_paiement_fournisseur_jours", "30", "number", "Finance",       "Délai de paiement fournisseur par défaut (jours)"),
         ("seuil_approbation_charge", "500",       "number", "Finance",        "Charges: approbation d'un responsable au-dessus de (TND TTC)"),
         # Paie — taux à confirmer avec le comptable (l'IRPP est saisi sur chaque fiche)
+        ("cnss_numero_employeur",  "",            "text",   "Paie",           "Numéro d'affiliation employeur à la CNSS (déclaration trimestrielle)"),
         ("taux_cnss_salarie",      "9.18",        "number", "Paie",           "Cotisation CNSS salarié (% du brut)"),
         ("taux_cnss_patronal",     "16.57",       "number", "Paie",           "Cotisation CNSS patronale (% du brut)"),
         ("taux_accident_travail",  "0.5",         "number", "Paie",           "Accident du travail (% du brut, selon l'activité) — à la charge de l'employeur"),

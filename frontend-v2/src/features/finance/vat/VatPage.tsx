@@ -94,7 +94,7 @@ export function VatPage() {
   )
   const credit = (d?.credit_reportable ?? 0) > 0
   const tvaRow = (label: string, v: number | undefined, sign = '', strong = false, testid?: string) => (
-    <tr className={`border-t border-line ${strong ? 'font-semibold' : ''}`} data-testid={testid}><td className="py-1.5">{label}</td><td className="num py-1.5 text-right">{sign}{m(v)}</td></tr>
+    <tr className={`border-t border-line ${strong ? 'font-semibold' : ''}`} data-testid={testid}><td className="py-1.5">{label}</td><td className="num py-1.5 text-end">{sign}{m(v)}</td></tr>
   )
 
   return (
@@ -165,19 +165,19 @@ export function VatPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <section aria-label={t('vat.vatSection')} className="rounded-xl border border-line bg-surface p-5">
               <h2 className="mb-2 text-lg font-semibold">{t('vat.vatSection')}</h2>
-              <table className="stack-phone mb-4 w-full text-left text-sm">
-                <thead><tr className="text-muted"><th className={th}>{t('vat.category')}</th><th className={`${th} text-right`}>{t('vat.base')}</th><th className={`${th} text-right`}>{t('vat.vat')}</th></tr></thead>
+              <table className="stack-phone mb-4 w-full text-start text-sm">
+                <thead><tr className="text-muted"><th className={th}>{t('vat.category')}</th><th className={`${th} text-end`}>{t('vat.base')}</th><th className={`${th} text-end`}>{t('vat.vat')}</th></tr></thead>
                 <tbody>
                   {(d.ventes_par_taux ?? []).map((r) => (
                     <tr key={`${r.categorie}-${r.taux}`} className="border-t border-line">
                       <td className="py-1.5">{r.categorie === 'TAXABLE' ? t('vat.rateRow', { taux: r.taux }) : t(`vat.cat.${r.categorie}`)}</td>
-                      <td className="num py-1.5 text-right">{m(r.base)}</td><td className="num py-1.5 text-right">{m(r.tva)}</td>
+                      <td className="num py-1.5 text-end">{m(r.base)}</td><td className="num py-1.5 text-end">{m(r.tva)}</td>
                     </tr>
                   ))}
                   {(d.ventes_par_taux ?? []).length === 0 && <tr><td colSpan={3} className="py-2 text-muted">{t('vat.noSales')}</td></tr>}
                 </tbody>
               </table>
-              <table className="w-full text-left text-sm"><tbody>
+              <table className="w-full text-start text-sm"><tbody>
                 {tvaRow(t('vat.collected'), d.tva_collectee, '', true)}
                 {tvaRow(t('vat.deductibleGoods'), d.tva_deductible_biens_services ?? d.tva_deductible, '− ')}
                 {tvaRow(t('vat.deductibleAssets'), d.tva_deductible_immobilisations ?? 0, '− ')}
@@ -189,15 +189,15 @@ export function VatPage() {
 
             <section aria-label={t('vat.recap')} className="rounded-xl border border-line bg-surface p-5">
               <h2 className="mb-2 text-lg font-semibold">{t('vat.recap')}</h2>
-              <table className="w-full text-left text-sm" data-testid="vat-recap"><tbody>
-                {(d.lignes ?? []).map((l) => <tr key={l.code} className="border-t border-line"><td className="py-1.5">{t(`vat.tax.${l.code}`, { defaultValue: l.libelle })}</td><td className="num py-1.5 text-right">{m(l.montant)}</td></tr>)}
-                <tr className="border-t-2 border-line text-base font-semibold"><td className="py-2">{t('vat.totalDue')}</td><td className="num py-2 text-right">{m(d.total_a_payer)}</td></tr>
+              <table className="w-full text-start text-sm" data-testid="vat-recap"><tbody>
+                {(d.lignes ?? []).map((l) => <tr key={l.code} className="border-t border-line"><td className="py-1.5">{t(`vat.tax.${l.code}`, { defaultValue: l.libelle })}</td><td className="num py-1.5 text-end">{m(l.montant)}</td></tr>)}
+                <tr className="border-t-2 border-line text-base font-semibold"><td className="py-2">{t('vat.totalDue')}</td><td className="num py-2 text-end">{m(d.total_a_payer)}</td></tr>
               </tbody></table>
               {(d.retenues_fournisseurs ?? []).length > 0 && (
                 <>
                   <h3 className="mt-4 mb-1 text-sm font-semibold">{t('vat.withholdingByNature')}</h3>
-                  <table className="w-full text-left text-sm"><tbody>
-                    {d.retenues_fournisseurs!.map((r) => <tr key={r.nature} className="border-t border-line"><td className="py-1">{t(`suppliers.nature.${r.nature}`, { defaultValue: r.libelle })} ({r.nb})</td><td className="num py-1 text-right">{m(r.base)}</td><td className="num py-1 text-right">{m(r.montant)}</td></tr>)}
+                  <table className="w-full text-start text-sm"><tbody>
+                    {d.retenues_fournisseurs!.map((r) => <tr key={r.nature} className="border-t border-line"><td className="py-1">{t(`suppliers.nature.${r.nature}`, { defaultValue: r.libelle })} ({r.nb})</td><td className="num py-1 text-end">{m(r.base)}</td><td className="num py-1 text-end">{m(r.montant)}</td></tr>)}
                   </tbody></table>
                 </>
               )}

@@ -59,7 +59,7 @@ function MoreActions({ items }: { items: El[] }) {
         {/* A click on any action closes the menu (the action's own dialogs live in the page, not here). */}
         <Popover.Content align="end" sideOffset={6} onClick={() => setOpen(false)}
           className="anim-scale-in z-50 flex w-60 flex-col gap-1 rounded-xl border border-line bg-surface-2 p-2 text-fg shadow-2xl">
-          {items.map((el, i) => cloneElement(el, { key: el.key ?? i, className: `${el.props.className ?? ''} w-full justify-start text-left` }))}
+          {items.map((el, i) => cloneElement(el, { key: el.key ?? i, className: `${el.props.className ?? ''} w-full justify-start text-start` }))}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

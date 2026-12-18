@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Check, Eye, EyeOff, LockKeyhole, X } from 'lucide-react'
-import { setLang, useT } from '../i18n'
+import { setLang, LANGS, LANG_LABEL, useT } from '../i18n'
 import { inputCls } from '../components/Field'
 import { passwordChecks, passwordScore, type PasswordRule } from '../lib/password'
 
@@ -8,9 +8,9 @@ export function LangSwitch({ dark = false }: { dark?: boolean }) {
   const { t, i18n } = useT()
   return (
     <div role="group" aria-label={t('common.language')} className={`flex overflow-hidden rounded-md border ${dark ? 'border-white/20' : 'border-line'}`}>
-      {(['fr', 'en'] as const).map((l) => (
+      {LANGS.map((l) => (
         <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => setLang(l)}
-          className={`px-2.5 py-1.5 text-xs font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : dark ? 'text-white/70 hover:text-white' : 'text-muted hover:text-fg'}`}>{l.toUpperCase()}</button>
+          className={`px-2.5 py-1.5 text-xs font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : dark ? 'text-white/70 hover:text-white' : 'text-muted hover:text-fg'}`}><span lang={l}>{LANG_LABEL[l]}</span></button>
       ))}
     </div>
   )
@@ -30,13 +30,13 @@ export function PasswordInput({ id, label, value, onChange, autoComplete, inputR
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-medium text-muted">{label}</label>
       <div className="relative">
-        <LockKeyhole size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+        <LockKeyhole size={16} aria-hidden className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-muted" />
         <input id={id} ref={inputRef} type={show ? 'text' : 'password'} autoComplete={autoComplete} value={value} maxLength={128}
           onChange={(e) => onChange(e.target.value)} onKeyUp={onKey} onKeyDown={onKey} onBlur={() => setCaps(false)}
           aria-describedby={[caps ? capsId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined}
-          className={`${inputCls} pr-10 pl-9`} />
+          className={`${inputCls} pe-10 ps-9`} />
         <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? t('login.hidePassword') : t('login.showPassword')} aria-pressed={show}
-          className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded text-muted hover:text-fg">
+          className="absolute top-1/2 end-1.5 grid size-8 -translate-y-1/2 place-items-center rounded text-muted hover:text-fg">
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>

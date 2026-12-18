@@ -69,17 +69,17 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
           aria-label={badgeLabel(t(i.labelKey), badge, t)}
           title={collapsed ? t(i.labelKey) : undefined}
           className={`relative flex items-center gap-3 rounded-md px-3 py-2 ${collapsed ? 'justify-center' : ''} ${
-            active ? 'bg-accent-bg font-semibold text-accent before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent' : 'text-fg hover:bg-surface-3'
+            active ? 'bg-accent-bg font-semibold text-accent before:absolute before:inset-y-1.5 before:start-0 before:w-[3px] before:rounded-full before:bg-accent' : 'text-fg hover:bg-surface-3'
           }`}
         >
           <span className="relative shrink-0">
             <i.icon size={18} aria-hidden />
-            {collapsed && n > 0 && <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full bg-accent" />}
+            {collapsed && n > 0 && <span aria-hidden className="absolute -top-1 -end-1 size-2 rounded-full bg-accent" />}
           </span>
           {!collapsed && <span className="truncate">{t(i.labelKey)}</span>}
           {collapsed && <span className="sr-only">{t(i.labelKey)}</span>}
           {!collapsed && n > 0 && (
-            <span aria-hidden data-testid={`badge-${i.id}`} className={`ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-on-accent ${pinned ? 'mr-6' : 'group-hover:mr-6'}`}>
+            <span aria-hidden data-testid={`badge-${i.id}`} className={`ms-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-on-accent ${pinned ? 'me-6' : 'group-hover:me-6'}`}>
               {n > 99 ? '99+' : n}
             </span>
           )}
@@ -90,7 +90,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
             aria-label={pinned ? t('nav.unpin') : t('nav.pin')}
             aria-pressed={pinned}
             onClick={() => toggleFav(i.id)}
-            className={`absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted hover:text-accent focus:opacity-100 ${pinned ? 'opacity-100 text-accent' : 'opacity-0 group-hover:opacity-100'}`}
+            className={`absolute top-1/2 end-2 -translate-y-1/2 rounded p-1 text-muted hover:text-accent focus:opacity-100 ${pinned ? 'opacity-100 text-accent' : 'opacity-0 group-hover:opacity-100'}`}
           >
             <Star size={14} fill={pinned ? 'currentColor' : 'none'} />
           </button>
@@ -111,7 +111,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
     <nav
       aria-label="Menu"
       data-collapsed={collapsed}
-      className={`relative flex h-full shrink-0 flex-col overflow-y-auto border-r border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
+      className={`relative flex h-full shrink-0 flex-col overflow-y-auto border-e border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
     >
       {/* Brand line: the logo's red fading into the app's accent. */}
       <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand via-brand/70 to-accent" />
@@ -163,7 +163,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
                     {sum.n > 99 ? '99+' : sum.n}
                   </span>
                 )}
-                <ChevronDown size={14} aria-hidden className={`ml-auto ${isFolded ? '-rotate-90' : ''}`} />
+                <ChevronDown size={14} aria-hidden className={`ms-auto ${isFolded ? '-rotate-90' : ''}`} />
               </button>
             )}
             {!isFolded && <ul>{rows(g.items)}</ul>}

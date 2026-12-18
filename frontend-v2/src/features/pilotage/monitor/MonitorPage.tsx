@@ -164,9 +164,9 @@ export function MonitorPage() {
             {err && <div role="alert" className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</div>}
             {!shown.length ? <p className="text-sm text-muted">{t('mon.empty')}</p> : (
               <div className="overflow-x-auto">
-                <table className="stack-phone w-full text-left text-sm">
+                <table className="stack-phone w-full text-start text-sm">
                   <thead className="text-xs uppercase text-muted">
-                    <tr><th className="py-2 pr-3">{t('mon.col.of')}</th><th className="pr-3">{t('mon.col.product')}</th><th className="pr-3">{t('mon.col.progress')}</th><th className="pr-3">{t('mon.col.current')}</th><th>{t('mon.col.due')}</th></tr>
+                    <tr><th className="py-2 pe-3">{t('mon.col.of')}</th><th className="pe-3">{t('mon.col.product')}</th><th className="pe-3">{t('mon.col.progress')}</th><th className="pe-3">{t('mon.col.current')}</th><th>{t('mon.col.due')}</th></tr>
                   </thead>
                   <tbody>
                     {shown.map((o) => {
@@ -175,13 +175,13 @@ export function MonitorPage() {
                       const p = pct(o)
                       return (
                         <tr key={o.id} className="border-t border-line align-top">
-                          <td className="py-2 pr-3">
+                          <td className="py-2 pe-3">
                             <Link to={`/production/work-orders/${o.id}`} className="font-medium text-accent hover:underline">{o.numero}</Link>
                             {o.client_nom && <div className="text-xs text-muted">{o.client_nom}</div>}
                             <div className="mt-1 flex gap-1"><StatusBadge kind="of" value={o.statut} />{isLate(o) && <StatusBadge kind="mon" value="LATE" />}</div>
                           </td>
-                          <td className="pr-3"><div className="font-medium">{o.produit_nom}</div><div className="text-xs text-muted">{t('mon.qty', { n: o.quantite ?? 0 })}</div></td>
-                          <td className="pr-3">
+                          <td className="pe-3"><div className="font-medium">{o.produit_nom}</div><div className="text-xs text-muted">{t('mon.qty', { n: o.quantite ?? 0 })}</div></td>
+                          <td className="pe-3">
                             <div className="mb-1 flex items-center gap-2"><div className="h-1.5 w-32 overflow-hidden rounded bg-surface-3"><div className="h-full bg-success" style={{ width: `${p}%` }} /></div><span className="text-xs text-muted">{p}%</span></div>
                             {!ops.length ? <span className="text-xs text-muted">{t('mon.noOps')}</span> : (
                               <div className="flex flex-wrap gap-1">
@@ -202,7 +202,7 @@ export function MonitorPage() {
                               </div>
                             )}
                           </td>
-                          <td className="pr-3 text-xs">
+                          <td className="pe-3 text-xs">
                             {cur ? <><div className="font-medium">{cur.operation_nom}</div><div className="text-muted">{elapsed(cur.debut)}</div></>
                               : o.statut !== 'COMPLETED' && ops.length && ops.every((x) => x.statut === 'COMPLETED') ? <span className="text-success">{t('mon.allDone')}</span>
                               : o.statut !== 'COMPLETED' ? <span className="text-muted">{t('mon.waiting')}</span> : null}

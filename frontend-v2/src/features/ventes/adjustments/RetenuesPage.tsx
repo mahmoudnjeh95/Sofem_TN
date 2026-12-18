@@ -8,7 +8,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { parseNumber } from '../../../components/line-grid/gridLogic'
-import { money, fmtDate } from '../../../lib/format'
+import { money, fmtDate, dateLocale } from '../../../lib/format'
 import { amountOk, certYears, certificatsAttendus, certificatsParMois, r3 } from './adjustLogic'
 import { SmartSelect } from '../../../components/smart-select'
 import { useRetenues, useUpdateRetenue, type CertBody, type Retenue } from './adjustApi'
@@ -61,7 +61,7 @@ function CertSummary({ rows }: { rows: Retenue[] }) {
   const year = pick ?? years[0] ?? Number(isoToday().slice(0, 4))
   const sum = useMemo(() => certificatsParMois(rows, year), [rows, year])
   const wait = useMemo(() => certificatsAttendus(rows), [rows])
-  const monthName = (m: number) => new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'fr-FR', { month: 'long' }).format(new Date(year, m - 1, 1))
+  const monthName = (m: number) => new Intl.DateTimeFormat(dateLocale(i18n.language), { month: 'long' }).format(new Date(year, m - 1, 1))
   return (
     <section aria-labelledby="ret-cert-sum" className="mb-5 rounded-lg border border-line p-4">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -73,11 +73,11 @@ function CertSummary({ rows }: { rows: Retenue[] }) {
           <SmartSelect id="ret-year" options={(years.length ? years : [year]).map((y) => ({ value: y, label: String(y) }))} value={year} onChange={(v) => setPick(v === null ? null : Number(v))} /></div>
       </div>
       {sum.mois.length === 0 ? <p className="text-sm text-muted">{t('vadj.ret.sumEmpty', { year })}</p> : (
-        <table className="stack-phone w-full text-left text-sm">
-          <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('vadj.ret.month')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.nbCert')}</th><th className="pb-1 text-right font-medium">{t('vadj.ret.amount')}</th></tr></thead>
+        <table className="stack-phone w-full text-start text-sm">
+          <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('vadj.ret.month')}</th><th className="pb-1 text-end font-medium">{t('vadj.ret.nbCert')}</th><th className="pb-1 text-end font-medium">{t('vadj.ret.amount')}</th></tr></thead>
           <tbody>
-            {sum.mois.map((m) => <tr key={m.mois} className="border-t border-line"><td className="py-1.5 capitalize">{monthName(m.mois)}</td><td className="num py-1.5 text-right">{m.nb}</td><td className="num py-1.5 text-right">{fmt(m.montant)}</td></tr>)}
-            <tr className="border-t-2 border-line font-semibold"><td className="py-1.5">{t('vadj.ret.total', { year })}</td><td className="num py-1.5 text-right">{sum.nb}</td><td className="num py-1.5 text-right">{fmt(sum.montant)}</td></tr>
+            {sum.mois.map((m) => <tr key={m.mois} className="border-t border-line"><td className="py-1.5 capitalize">{monthName(m.mois)}</td><td className="num py-1.5 text-end">{m.nb}</td><td className="num py-1.5 text-end">{fmt(m.montant)}</td></tr>)}
+            <tr className="border-t-2 border-line font-semibold"><td className="py-1.5">{t('vadj.ret.total', { year })}</td><td className="num py-1.5 text-end">{sum.nb}</td><td className="num py-1.5 text-end">{fmt(sum.montant)}</td></tr>
           </tbody>
         </table>
       )}
