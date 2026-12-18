@@ -23,7 +23,8 @@ const ECH = { solde_actuel: 1000, semaines: [{ semaine: 'EN_RETARD', entrees: 30
 const CAP = { week_start: '2026-12-14', weeks: 4, hours_per_week: 40, overloaded_cells: 1,
   machines: [{ id: 1, nom: 'Tour CNC', atelier: 'A', load: [125, 50, 0, 0], hours: [50, 20, 0, 0] }],
   at_risk: [{ numero: 'OF-7', produit: 'Axe', client: 'Client A', date_echeance: '2026-12-18', value: 900, machine: 'Tour CNC', load: 125 }] }
-const api = { 'GET /api/analytics/studio/capacity': CAP, 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS, 'GET /api/tresorerie/echeancier': ECH }
+const SCRAP = { total_cost: 1200, scrap_rate_pct: 3.4, scrap_units: 12, by_product: [{ nom: 'Axe', units: 12, cost: 1200, rate_pct: 3.4 }], by_month: [{ mois: '2026-11', cost: 1200 }], by_defect: [{ defect: 'Rayure', n: 4 }] }
+const api = { 'GET /api/analytics/studio/scrap': SCRAP, 'GET /api/analytics/studio/capacity': CAP, 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS, 'GET /api/tresorerie/echeancier': ECH }
 beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 
 test('shows the money KPIs, the ranked actions and the lazy 3D scenes', async () => {
@@ -53,6 +54,14 @@ test('capacity heatmap shows load as text and lists work orders at risk', async 
   expect(screen.getByText('50%')).toBeInTheDocument()
   expect(screen.getByText(/OF-7/)).toBeInTheDocument()
   expect(screen.getByText(/Tour CNC chargée à 125 %/)).toBeInTheDocument()
+})
+
+test('scrap section shows the cost, the rate and the frequent defects', async () => {
+  mockApi(api)
+  renderWithProviders(<StudioPage />)
+  expect(await screen.findByTestId('kpi-scrapCost')).toHaveTextContent(/1[\s  ]200,000/)
+  expect(screen.getByTestId('kpi-scrapRate')).toHaveTextContent(/3,4/)
+  expect(screen.getByText('Rayure')).toBeInTheDocument()
 })
 
 test('the simulator moves margin and cash', async () => {

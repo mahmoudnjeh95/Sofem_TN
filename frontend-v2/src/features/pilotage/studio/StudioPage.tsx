@@ -10,7 +10,7 @@ import { axisTick, gridStroke, num, tipStyle, useAna, useFmt } from '../analytic
 import { ChartBox, Kpi, KpiGrid, Load, Section } from '../analytics/ui'
 import { exportImage } from './exportImage'
 import { drawReportCard, downloadCanvas } from './reportCard'
-import { cashForecast, moneyFlow, NEUTRAL, simulate, waterfall, weekLabel, weightedDelay, type Capacity, type Echeancier, loadTone, type LoadTone, type Operations, type Profit, type Scenario } from './studioLogic'
+import { cashForecast, moneyFlow, NEUTRAL, simulate, waterfall, weekLabel, weightedDelay, type Capacity, type Echeancier, type Scrap, loadTone, type LoadTone, type Operations, type Profit, type Scenario } from './studioLogic'
 
 const PortfolioCloud = lazy(() => import('./PortfolioCloud'))
 const WorkshopTwin = lazy(() => import('./WorkshopTwin'))
@@ -337,6 +337,61 @@ function PeriodSelectHours({ value, onChange }: { value: string; onChange: (v: s
   )
 }
 
+function ScrapSection() {
+  const { t, i18n } = useT()
+  const f = useFmt()
+  const ref = useRef<HTMLDivElement>(null)
+  const q = useAna<Scrap>('/studio/scrap')
+  return (
+    <Section title={t('studio.scrap.title')} actions={<ExportBtn target={ref} name="studio-cout-rebuts" />}>
+      <Load q={q}>
+        {(d) => (
+          <div className="space-y-4">
+            <p className="text-sm text-muted">{t('studio.scrap.hint')}</p>
+            <KpiGrid>
+              <Kpi id="scrapCost" label={t('studio.scrap.cost')} value={f.m(d.total_cost)} tone={num(d.total_cost) > 0 ? 'danger' : undefined} />
+              <Kpi id="scrapRate" label={t('studio.scrap.rate')} value={d.scrap_rate_pct == null ? '—' : f.pct(d.scrap_rate_pct)} />
+              <Kpi id="scrapUnits" label={t('studio.scrap.units')} value={f.n(d.scrap_units, 0)} />
+            </KpiGrid>
+            <div ref={ref} className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 font-semibold">{t('studio.scrap.byProduct')}</h3>
+                <ChartBox label={t('studio.scrap.byProduct')} empty={d.by_product.length === 0} height="h-64">
+                  <BarChart data={d.by_product.map((p) => ({ ...p, cost: num(p.cost) }))} layout="vertical" margin={{ left: 24 }}>
+                    <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_product.map((p) => num(p.cost)), i18n.language)} width={undefined} />
+                    <YAxis type="category" dataKey="nom" width={120} tick={axisTick} tickLine={false} axisLine={false} />
+                    <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
+                    <Bar dataKey="cost" name={t('studio.scrap.cost')} fill="var(--color-danger)" radius={[0, 4, 4, 0]} />
+                  </BarChart>
+                </ChartBox>
+              </div>
+              <div>
+                <h3 className="mb-2 font-semibold">{t('studio.scrap.byMonth')}</h3>
+                <ChartBox label={t('studio.scrap.byMonth')} empty={d.by_month.length === 0} height="h-64">
+                  <BarChart data={d.by_month.map((m) => ({ ...m, cost: num(m.cost) }))}>
+                    <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="mois" tick={axisTick} tickLine={false} axisLine={false} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_month.map((m) => num(m.cost)), i18n.language)} />
+                    <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
+                    <Bar dataKey="cost" name={t('studio.scrap.cost')} fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ChartBox>
+              </div>
+            </div>
+            {d.by_defect.length > 0 && (
+              <div>
+                <h3 className="mb-1 font-semibold">{t('studio.scrap.byDefect')}</h3>
+                <ul className="flex flex-wrap gap-2 text-sm">{d.by_defect.map((x) => <li key={x.defect} className="rounded-full border border-line px-3 py-1">{x.defect} <span className="num font-semibold">×{x.n}</span></li>)}</ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Load>
+    </Section>
+  )
+}
+
 function ReportButton({ profit, ops }: { profit?: Profit; ops?: Operations }) {
   const { t, i18n } = useT()
   const f = useFmt()
@@ -383,6 +438,7 @@ export function StudioPage() {
       </Load>
       <Load q={ops}>{(o) => <OperationsSections o={o} />}</Load>
       <CapacitySection />
+      <ScrapSection />
     </div>
   )
 }

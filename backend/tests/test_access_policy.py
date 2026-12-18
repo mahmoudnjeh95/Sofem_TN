@@ -455,7 +455,7 @@ def can_open(page, role):
 PAGE_PRIMARY = {
     "dashboard": ["GET /api/dashboard"], "mySpace": ["GET /api/auth/me", "GET /api/notifications"],
     "approvals": ["GET /api/approvals"], "calendar": ["GET /api/of"],
-    "monitor": ["GET /api/of", "GET /api/machines"], "analytics": ["GET /api/analytics/production"], "studio": ["GET /api/analytics/studio/profit", "GET /api/analytics/studio/operations", "GET /api/analytics/studio/capacity"],
+    "monitor": ["GET /api/of", "GET /api/machines"], "analytics": ["GET /api/analytics/production"], "studio": ["GET /api/analytics/studio/profit", "GET /api/analytics/studio/operations", "GET /api/analytics/studio/capacity", "GET /api/analytics/studio/scrap"],
     "reports": ["GET /api/rapports/production-mensuelle", "GET /api/rapports/stock-alertes"],
     "quotes": ["GET /api/devis"], "orders": ["GET /api/commandes-client"], "delivery": ["GET /api/bl"],
     "invoices": ["GET /api/factures"], "creditNotes": ["GET /api/avoirs"], "customers": ["GET /api/clients"],

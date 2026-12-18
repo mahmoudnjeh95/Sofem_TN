@@ -4529,5 +4529,13 @@
   "studio.cap.over": "Surcharge (> 100 %)",
   "studio.cap.risk": "OF menacés par une machine surchargée",
   "studio.cap.none": "Aucun OF menacé : les machines suivent la charge.",
-  "studio.cap.riskLine": "{{machine}} chargée à {{pct}} % · échéance {{date}}"
+  "studio.cap.riskLine": "{{machine}} chargée à {{pct}} % · échéance {{date}}",
+  "studio.scrap.title": "Coût des rebuts",
+  "studio.scrap.hint": "Pièces rebutées sur les 12 derniers mois, valorisées au coût unitaire estimé de leur OF.",
+  "studio.scrap.cost": "Coût des rebuts",
+  "studio.scrap.rate": "Taux de rebut",
+  "studio.scrap.units": "Pièces rebutées",
+  "studio.scrap.byProduct": "Par produit",
+  "studio.scrap.byMonth": "Par mois",
+  "studio.scrap.byDefect": "Défauts les plus fréquents (non-conformités)"
 }

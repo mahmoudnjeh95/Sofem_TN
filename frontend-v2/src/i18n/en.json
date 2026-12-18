@@ -4529,5 +4529,13 @@
   "studio.cap.over": "Overloaded (> 100%)",
   "studio.cap.risk": "Work orders threatened by an overloaded machine",
   "studio.cap.none": "No work order at risk: machines keep up with the load.",
-  "studio.cap.riskLine": "{{machine}} loaded at {{pct}}% · due {{date}}"
+  "studio.cap.riskLine": "{{machine}} loaded at {{pct}}% · due {{date}}",
+  "studio.scrap.title": "Cost of scrap",
+  "studio.scrap.hint": "Parts scrapped over the last 12 months, valued at the estimated unit cost of their work order.",
+  "studio.scrap.cost": "Scrap cost",
+  "studio.scrap.rate": "Scrap rate",
+  "studio.scrap.units": "Parts scrapped",
+  "studio.scrap.byProduct": "By product",
+  "studio.scrap.byMonth": "By month",
+  "studio.scrap.byDefect": "Most frequent defects (non-conformities)"
 }

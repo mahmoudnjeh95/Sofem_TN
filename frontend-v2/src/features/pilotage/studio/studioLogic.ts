@@ -131,3 +131,11 @@ export function weekLabel(start: string, i: number): string {
   d.setUTCDate(d.getUTCDate() + 7 * i)
   return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
+
+// ── Scrap ────────────────────────────────────────────────────────────────────────────────────────
+export type Scrap = {
+  total_cost: number; scrap_rate_pct: number | null; scrap_units: number
+  by_product: { nom: string; units: number; cost: number; rate_pct: number | null }[]
+  by_month: { mois: string; cost: number }[]
+  by_defect: { defect: string; n: number }[]
+}

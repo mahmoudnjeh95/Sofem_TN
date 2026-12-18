@@ -194,3 +194,46 @@ def studio_capacity(weeks: int = Query(8, ge=4, le=12), heures: float = Query(40
     except Exception:
         logger.error("analytics_studio capacity: SQL block failed, returning empty result", exc_info=True)
         return serialize(empty)
+
+
+_EMPTY_SCRAP = {"total_cost": 0, "scrap_rate_pct": None, "scrap_units": 0, "by_product": [], "by_month": [], "by_defect": []}
+
+
+@router.get("/scrap", dependencies=[_MONEY_DEPS])
+def studio_scrap(db=Depends(get_db)):
+    """What rejected parts cost over the last 12 months: by product, by month, and the defect types behind them.
+
+    Cost of a rejected part = the work order's estimated unit cost (estimated total cost / quantity ordered).
+    """
+    try:
+        base = """
+            FROM ordres_fabrication o
+            JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut IN ('COMPLETED', 'IN_PROGRESS') AND COALESCE(o.quantite_rebutee, 0) > 0
+              AND o.date_echeance >= NOW() - INTERVAL '12 months' AND COALESCE(ois.quantite_of, 0) > 0
+        """
+        cost = "o.quantite_rebutee * ois.cost_total_estime / ois.quantite_of"
+        by_product = q(db, f"""
+            SELECT ois.produit_nom AS nom, ROUND(SUM(o.quantite_rebutee), 2) AS units, ROUND(SUM({cost}), 3) AS cost,
+                   ROUND(100 * SUM(o.quantite_rebutee) / NULLIF(SUM(COALESCE(o.quantite_realisee, 0) + o.quantite_rebutee), 0), 1) AS rate_pct
+            {base} GROUP BY ois.produit_nom ORDER BY cost DESC LIMIT 8
+        """)
+        by_month = q(db, f"""
+            SELECT TO_CHAR(DATE_TRUNC('month', o.date_echeance), 'YYYY-MM') AS mois, ROUND(SUM({cost}), 3) AS cost
+            {base} GROUP BY 1 ORDER BY 1
+        """)
+        tot = q(db, f"""
+            SELECT ROUND(COALESCE(SUM({cost}), 0), 3) AS cost, COALESCE(SUM(o.quantite_rebutee), 0) AS units,
+                   ROUND(100 * SUM(o.quantite_rebutee) / NULLIF(SUM(COALESCE(o.quantite_realisee, 0) + o.quantite_rebutee), 0), 1) AS rate_pct
+            {base}
+        """, fetch_one=True) or {}
+        by_defect = q(db, """
+            SELECT COALESCE(NULLIF(type_defaut, ''), '—') AS defect, COUNT(*) AS n
+            FROM non_conformites WHERE date_detection >= NOW() - INTERVAL '12 months'
+            GROUP BY 1 ORDER BY n DESC LIMIT 8
+        """)
+        return serialize({"total_cost": tot.get("cost") or 0, "scrap_rate_pct": tot.get("rate_pct"), "scrap_units": tot.get("units") or 0,
+                          "by_product": by_product, "by_month": by_month, "by_defect": by_defect})
+    except Exception:
+        logger.error("analytics_studio scrap: SQL block failed, returning empty result", exc_info=True)
+        return serialize(_EMPTY_SCRAP)

@@ -4529,5 +4529,13 @@
   "studio.cap.over": "حمل زائد (> 100٪)",
   "studio.cap.risk": "أوامر مهددة بآلة محمّلة فوق طاقتها",
   "studio.cap.none": "لا أمر مهدد: الآلات تواكب الحمل.",
-  "studio.cap.riskLine": "{{machine}} محمّلة بنسبة {{pct}}٪ · الاستحقاق {{date}}"
+  "studio.cap.riskLine": "{{machine}} محمّلة بنسبة {{pct}}٪ · الاستحقاق {{date}}",
+  "studio.scrap.title": "كلفة المرفوضات",
+  "studio.scrap.hint": "القطع المرفوضة خلال آخر 12 شهرًا بقيمة الكلفة الوحدوية التقديرية لأمر التصنيع.",
+  "studio.scrap.cost": "كلفة المرفوضات",
+  "studio.scrap.rate": "نسبة المرفوضات",
+  "studio.scrap.units": "القطع المرفوضة",
+  "studio.scrap.byProduct": "حسب المنتج",
+  "studio.scrap.byMonth": "حسب الشهر",
+  "studio.scrap.byDefect": "أكثر العيوب تكرارًا (عدم المطابقة)"
 }

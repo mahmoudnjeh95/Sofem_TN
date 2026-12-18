@@ -407,6 +407,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/analytics/studio/scrap": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/analytics/traceabilite/{entity_type}/{entity_id}": [
   "ADMIN",
   "FINANCE",
