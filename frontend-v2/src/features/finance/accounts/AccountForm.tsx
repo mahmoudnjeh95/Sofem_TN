@@ -25,7 +25,11 @@ export function AccountForm({ compte, banques, canEdit, onDone }: { compte: Comp
   const [err, setErr] = useState('')
   const [bank, setBank] = useState(false)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }))
-  const bankOpts = banques.filter((b) => b.actif).map((b) => ({ value: b.id, label: b.nom }))
+  const bankOpts = banques.filter((b) => b.actif).map((b) => ({ value: b.id, label: b.code_rib ? `${b.code_rib} · ${b.nom}` : b.nom }))
+  // the first two digits of a Tunisian RIB are the bank's code: pick the bank, or warn when they disagree
+  const bankOf = (rib: string) => { const d = rib.replace(/\D/g, ''); return d.length >= 2 ? banques.find((b) => b.actif && b.code_rib === d.slice(0, 2)) ?? null : null }
+  const ribBank = bankOf(f.rib)
+  const onRib = (v: string) => setF((s) => { const b = bankOf(v); return { ...s, rib: v, banque: s.banque === null && b ? b.id : s.banque } })
   const typeOpts = (['BANQUE', 'CAISSE'] as const).map((v) => ({ value: v, label: t(`acct.type.${v}`) }))
 
   const save = useMutation({
@@ -79,7 +83,8 @@ export function AccountForm({ compte, banques, canEdit, onDone }: { compte: Comp
               <SmartSelect id="acct-banque" options={bankOpts} value={f.banque} clearable onChange={(v) => set('banque', v === null ? null : Number(v))} />
               <button type="button" onClick={() => setBank((b) => !b)} className="mt-1 text-sm text-accent hover:underline">{t('acct.form.newBank')}</button>
             </Field>
-            <Field label={t('acct.form.rib')} htmlFor="acct-rib"><input id="acct-rib" value={f.rib} onChange={(e) => set('rib', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('acct.form.rib')} htmlFor="acct-rib"><input id="acct-rib" value={f.rib} onChange={(e) => onRib(e.target.value)} className={inputCls} />
+              {ribBank && f.banque !== null && ribBank.id !== f.banque && <p role="status" className="mt-1 text-sm text-warning">{t('pay.bank.ribMismatch', { code: ribBank.code_rib ?? '', name: ribBank.nom })}</p>}</Field>
           </>
         )}
         <Field label={t('acct.form.opening')} htmlFor="acct-solde">

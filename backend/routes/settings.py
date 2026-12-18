@@ -36,6 +36,19 @@ def _validate_setting(db, cle: str, valeur) -> str:
     if cle == "societe_mf":
         from fiscal import clean_matricule
         return clean_matricule(v, None, what="de la société") or ""
+    if moved_key(cle):
+        cur = _moved_values(db).get(cle)
+        same = str(cur).strip().lower() == v.strip().lower()
+        try:
+            same = same or float(v.strip().replace(",", ".")) == float(cur)
+        except (TypeError, ValueError):
+            pass
+        if cur is not None and same:
+            return v   # unchanged (a full export re-imported): nothing to refuse
+        from payroll.catalogue import BY_KEY
+        label = BY_KEY[moved_key(cle)].libelle
+        raise HTTPException(400, f"« {label} » a été déplacé vers Finance › Paramètres financiers : saisissez-y la "
+                                 "nouvelle valeur avec sa date d'effet (l'historique est conservé)")
     row = q(db, "SELECT type, label, description FROM settings WHERE cle=%s", (cle,), fetch_one=True)
     if not row:
         _seed_defaults(db)   # a known setting never saved yet: its type and label come from the defaults
@@ -72,7 +85,44 @@ def get_all_settings(db) -> dict:
             try: v = float(v) if "." in str(v) else int(v)
             except: v = 0
         result[r["cle"]] = v
+    result.update(_moved_values(db))
     return result
+
+
+# ── Settings moved to Finance › Paramètres financiers (spec P0.8 rule 7, Appendix C.10) ──
+# The old keys stay readable (same name, same type) with the value in force today; they are no
+# longer written from the settings page (a new value is entered there with its effective date).
+def _moved_values(db) -> dict:
+    try:
+        from datetime import date as _date
+        from payroll.catalogue import ALIASES, BY_KEY, NUMERIC
+        from payroll.params import ParamStore
+        st = ParamStore.load(db)
+    except Exception:
+        return {}
+    today = _date.today()
+    out = {}
+    for old, cle in ALIASES.items():
+        raw = st.raw(cle, today)
+        if raw is None:
+            continue
+        t = BY_KEY[cle].type
+        if t in NUMERIC:
+            try:
+                f = float(str(raw).replace(",", "."))
+                out[old] = int(f) if f == int(f) and "." not in str(raw) else f
+            except ValueError:
+                out[old] = 0
+        elif t == "BOOLEEN":
+            out[old] = str(raw).strip().lower() in ("true", "1", "yes", "oui")
+        else:
+            out[old] = raw
+    return out
+
+
+def moved_key(cle: str):
+    from payroll.catalogue import ALIASES
+    return ALIASES.get(cle)
 
 
 def company_ids(cfg: dict) -> str:
@@ -181,6 +231,7 @@ def list_settings(db=Depends(get_db)):
     else:
         rows = []
     
+    moved = _moved_values(db)
     grouped = {}
     for r in rows:
         if not isinstance(r, dict):
@@ -194,6 +245,11 @@ def list_settings(db=Depends(get_db)):
             try: v = float(v) if "." in str(v) else int(v)
             except: v = 0
         r["valeur_parsed"] = v
+        if moved.get(r.get("cle")) is not None:
+            r["readonly"] = True
+            r["deplace"] = "parametres_financiers"
+            r["valeur"] = str(moved[r["cle"]]).lower() if isinstance(moved[r["cle"]], bool) else str(moved[r["cle"]])
+            r["valeur_parsed"] = moved[r["cle"]]
         grouped[g].append(r)
     return grouped
 

@@ -712,9 +712,10 @@ def hr_section(X):
                     and entity_id=%s order by id desc limit 1""", (sid,))
     check("B5 the slip change is logged with old and new values", log and "primes 0.000 → 1000.000" in log, log)
 
-    # B7 the bonus is not multiplied by 12 (expected 324.160 for this slip)
+    # B7 the bonus is not multiplied by 12 (expected 321.573 for this slip: CNSS 9.18 % + job-loss insurance
+    # 0.50 % deducted from the taxable income, spec P0.2; it was 324.160 with CNSS 9.18 % alone)
     irpp = db_one("select irpp from salaires where id=%s", (sid,))
-    check("B7 IRPP on a one-off bonus by annual regularisation (324.160)", f3(irpp) == 324.16, irpp)
+    check("B7 IRPP on a one-off bonus by annual regularisation (321.573)", f3(irpp) == 321.573, irpp)
 
     r = A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri", "salaire_base": 1400, "mode_paiement": "VIREMENT",
                                               "cin": "01234567", "date_embauche": "2020-01-01"})
@@ -722,7 +723,9 @@ def hr_section(X):
                     and entity_id=%s order by id desc limit 1""", (mans,))
     check("B5 an employee change is logged with the old and new salary", log and "1200.000 → 1400.000" in log, log)
 
-    # B1 the payslip keeps the slip's own base and payment mode
+    # B1 the payslip keeps the slip's own base and payment mode (a validated slip prints only once the
+    # employer's CNSS number is set — spec P1.2)
+    A.post("/api/parametres-financiers", {"cle": "employeur_cnss_numero", "valeur": "12345678-12", "source": "Test"})
     A.post("/api/paie/salaires/valider", {"ids": [sid]})
     caisse = db_one("select id from comptes_tresorerie where type='CAISSE' and actif limit 1")
     r = A.post("/api/paie/salaires/payer", {"ids": [sid], "mode": "ESPECES", "compte_id": caisse,
@@ -732,8 +735,8 @@ def hr_section(X):
     r = A.get(f"/api/paie/salaires/{sid}/fiche")
     txt = _pdf_text(r.content) if r.status_code == 200 else ""
     check("B1 the payslip shows the slip's base 1 200, not the employee's new 1 400",
-          "1200.000" in txt and "1400.000" not in txt, r.status_code)
-    check("B1 the payslip names the slip's payment mode", "esp" in txt and "virement" not in txt.lower(), r.status_code)
+          "1 200,000" in txt and "1 400,000" not in txt, r.status_code)
+    check("B1 the payslip names the slip's payment mode", "Esp" in txt and "virement" not in txt.lower(), r.status_code)
     # N2 the paid slip keeps the employee's name and CIN as they were
     A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri-Renamed", "salaire_base": 1400, "mode_paiement": "VIREMENT",
                                           "cin": "07654321", "date_embauche": "2020-01-01"})
@@ -1142,6 +1145,8 @@ def cnss_section(X):
     import io as _io
     import openpyxl
     A, user = X["A"], X["user"]
+    db_exec("UPDATE parametres_financiers SET annule=TRUE WHERE cle='employeur_cnss_numero' AND NOT annule")
+    A.put("/api/settings/cnss_numero_employeur", {"valeur": ""})
     r = A.post("/api/paie/employes", {"nom": "Declare", "prenom": "Cnss", "cnss": "11111111-11", "cin": "09876543",
                                        "salaire_base": 1000, "mode_paiement": "VIREMENT", "date_embauche": "2020-01-01"})
     e1 = js(r).get("id")

@@ -241,7 +241,10 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/tresorerie/extract-scan", {M}),
     (ANY, "/api/tresorerie/activity", {M}),
     (ANY, "/api/tresorerie*", FINANCE_DESK),
-    (ANY, "/api/paie/*", FINANCE_DESK),
+    (R,   "/api/parametres-financiers*", FINANCE_DESK),     # rates, scales, SMIG, due dates, payroll accounts
+    (WR,  "/api/parametres-financiers*", {F}),             # edit: ADMIN + FINANCE (open question 23); MANAGER reads
+    (WR,  "/api/paie/attestations/{aid}/annuler", {M}),   # cancelling an issued attestation: ADMIN + MANAGER
+    (ANY, "/api/paie/*", FINANCE_DESK),                    # payroll, payslips, livre de paie, transfer orders, attestations
     (ANY, "/api/cloture*", FINANCE_DESK),
     (ANY, "/api/tva/*", FINANCE_DESK),
     (WR,  "/api/efacture/certificat", ADMIN_ONLY),         # the signing certificate: administrators only

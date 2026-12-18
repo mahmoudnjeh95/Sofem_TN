@@ -1,6 +1,6 @@
 # 6. Roles, approvals, controls and troubleshooting
 
-[← Finance guide](README.md) · Previous: [Accounting, tax and closing](05-accounting-tax-closing.md)
+[← Finance guide](README.md) · Previous: [Accounting, tax and closing](05-accounting-tax-closing.md) · Next: [Financial parameters](07-financial-parameters.md)
 
 ## Who can do what in Finance
 
@@ -109,20 +109,20 @@ The tabs **Historique** and **Toutes** keep the trace of who approved or refused
 
 ## Settings Finance depends on
 
-Only an **Administrator** can change them: *Administration › Paramétrage › Paramètres* (sections *Informations société*, *Taxes et retenues*, *Finance*, *Paie*, …).
+Company information, approval ceilings and the session timeout are changed by an **Administrator** in *Administration › Paramétrage › Paramètres*. Every rate, tax, threshold and payroll value is a **dated financial parameter**, changed by Finance or an Administrator in **Comptabilité & fiscalité › Paramètres financiers** ([07](07-financial-parameters.md)); the old settings page shows them read-only.
 
 ![Settings: company information and taxes](images/a13-settings.png)
 
-| Setting | Default | Used for |
-|---|---|---|
-| Company tax id (matricule fiscal) | to fill in | Invoice header, e-invoices |
-| VAT, FODEC, stamp duty | 19 %, 1 %, 1.000 TND | Invoices, quotes |
-| Customer withholding rate / threshold | 1 % / 1 000 TND | Customers that withhold at source |
-| Supplier withholding rate / threshold | 1 % / 1 000 TND | Supplier payments |
-| Cash payment to a supplier, confirmation from | 5 000 TND | Supplier payment |
-| Expense approval threshold | 500 TND TTC | Expenses |
-| CNSS employee / employer | 9.18 % / 16.57 % | Payroll |
-| Approval ceilings per role and document type | none | Approvals |
-| Session inactivity timeout | company value | Automatic sign-out |
+| Setting | Default | Where | Used for |
+|---|---|---|---|
+| Company tax id (matricule fiscal) | to fill in | Settings | Invoice header, e-invoices |
+| VAT, FODEC, stamp duty | 19 %, 1 %, 1.000 TND | Financial parameters | Invoices, quotes |
+| Customer withholding rate / threshold | 1 % / 1 000 TND | Financial parameters | Customers that withhold at source |
+| Supplier withholding rate / threshold | 1 % / 1 000 TND | Financial parameters | Supplier payments |
+| Cash payment to a supplier, confirmation from | 5 000 TND | Financial parameters | Supplier payment |
+| Expense approval threshold | 500 TND TTC | Financial parameters | Expenses |
+| CNSS, IRPP scale, CSS, TFP, FOPROLOS, SMIG (40 h / 48 h), overtime | dated values, see the tabs | Financial parameters | Payroll |
+| Approval ceilings per role and document type | none | Settings | Approvals |
+| Session inactivity timeout | company value | Settings | Automatic sign-out |
 
-[← Finance guide](README.md) · Previous: [Accounting, tax and closing](05-accounting-tax-closing.md)
+[← Finance guide](README.md) · Previous: [Accounting, tax and closing](05-accounting-tax-closing.md) · Next: [Financial parameters](07-financial-parameters.md)

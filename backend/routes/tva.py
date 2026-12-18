@@ -1,7 +1,8 @@
 """
 SOFEM — Déclaration mensuelle des impôts (monthly tax return, Tunisia)
 
-For a month, everything the company files and pays by the 28th of the following month:
+For a month, everything the company files and pays by the due day of the following month
+(parameter declaration_mensuelle_jour):
 
   TVA
     collectée   by rate (19 / 13 / 7 %), with the exempt, suspended and export sales,
@@ -233,10 +234,16 @@ def compute(db, year: int, month: int, credit_anterieur: Optional[float] = None)
     ras_f = [merged[k] for k in sorted(merged)]
     ras_fournisseurs = [{"nature": r["nature"], "libelle": NATURES_RETENUE.get(r["nature"], (r["nature"],))[0],
                          "nb": int(r["nb"] or 0), "base": _f(r["base"]), "montant": _f(r["montant"])} for r in ras_f]
-    paie = _one(db, """SELECT COUNT(*) AS nb, COALESCE(SUM(brut),0) AS brut, COALESCE(SUM(irpp),0) AS irpp,
-                              COALESCE(SUM(css),0) AS css, COALESCE(SUM(tfp),0) AS tfp, COALESCE(SUM(foprolos),0) AS foprolos
-                       FROM salaires WHERE periode=%(per)s AND statut IN ('VALIDE','PAYE')""", p)
-    ras_salaires = _f(D(paie.get("irpp")) + D(paie.get("css")))
+    # Payroll withholdings and taxes are declared in the month the salaries are PAID (review R0.2, spec
+    # P4.2): IRPP and CSS are withheld, and TFP/FOPROLOS due, on salaries paid in the month.
+    paie = _one(db, """SELECT COUNT(*) AS nb, COALESCE(SUM(brut),0) AS brut, COALESCE(SUM(COALESCE(base_tfp, brut)),0) AS base_tfp,
+                              COALESCE(SUM(irpp),0) AS irpp, COALESCE(SUM(css),0) AS css, COALESCE(SUM(tfp),0) AS tfp,
+                              COALESCE(SUM(foprolos),0) AS foprolos
+                       FROM salaires WHERE statut = 'PAYE' AND date_paiement BETWEEN %(start)s AND %(end)s""", p)
+    non_payes = _one(db, """SELECT COUNT(*) AS nb, COALESCE(SUM(brut),0) AS brut, COALESCE(SUM(irpp),0) AS irpp,
+                                   COALESCE(SUM(css),0) AS css
+                            FROM salaires WHERE statut = 'VALIDE' AND periode <= %(per)s""", p)
+    irpp_sal, css_sal = _f(paie.get("irpp")), _f(paie.get("css"))
     tfp, foprolos = _f(paie.get("tfp")), _f(paie.get("foprolos"))
     tcl = _f(max(D(ca_local_ttc), Decimal(0)) * D(cfg.get("tcl_taux", "0.2"), "0.2") / 100)
     timbre = _f(v.get("timbre"))
@@ -247,7 +254,8 @@ def compute(db, year: int, month: int, credit_anterieur: Optional[float] = None)
         {"code": "TIMBRE", "libelle": f"Droit de timbre ({int(v.get('nb_timbre') or 0)} facture(s))", "montant": timbre},
         {"code": "RS_FOURNISSEURS", "libelle": "Retenues à la source sur fournisseurs",
          "montant": _f(sum(r["montant"] for r in ras_fournisseurs))},
-        {"code": "RS_SALAIRES", "libelle": "Retenues sur salaires (IRPP + CSS)", "montant": ras_salaires},
+        {"code": "RS_SALAIRES", "libelle": "Retenues sur salaires (IRPP) — salaires payés dans le mois", "montant": irpp_sal},
+        {"code": "CSS_SALAIRES", "libelle": "Contribution sociale de solidarité retenue sur salaires", "montant": css_sal},
         {"code": "TFP", "libelle": "Taxe de formation professionnelle", "montant": tfp},
         {"code": "FOPROLOS", "libelle": "FOPROLOS", "montant": foprolos},
         {"code": "TCL", "libelle": "TCL (taxe sur les établissements)", "montant": tcl},
@@ -318,8 +326,11 @@ def compute(db, year: int, month: int, credit_anterieur: Optional[float] = None)
         "fodec": fodec,
         "droit_timbre": {"nb": int(v.get("nb_timbre") or 0), "montant": timbre},
         "retenues_fournisseurs": ras_fournisseurs,
-        "salaires": {"nb": int(paie.get("nb") or 0), "brut": _f(paie.get("brut")), "irpp": _f(paie.get("irpp")),
-                     "css": _f(paie.get("css")), "tfp": tfp, "foprolos": foprolos},
+        "salaires": {"nb": int(paie.get("nb") or 0), "brut": _f(paie.get("brut")), "base_tfp": _f(paie.get("base_tfp")),
+                     "irpp": irpp_sal, "css": css_sal, "tfp": tfp, "foprolos": foprolos, "critere": "date_paiement"},
+        # informative: validated slips not paid yet (nothing withheld, nothing declared)
+        "salaires_valides_non_payes": {"nb": int(non_payes.get("nb") or 0), "brut": _f(non_payes.get("brut")),
+                                       "irpp": _f(non_payes.get("irpp")), "css": _f(non_payes.get("css"))},
         "tcl": {"base_ttc": ca_local_ttc, "taux": _f(cfg.get("tcl_taux", 0.2)), "montant": tcl},
         "lignes": lignes,
         "total_a_payer": total,
@@ -408,6 +419,11 @@ def deposer(periode: str, data: Depot, request: Request, user=Depends(get_curren
                                      f"{out['credit_reportable']:.3f}")
     except Exception:
         pass
+    try:  # R1.3: the livre de paie of the month is archived at the filing when the month has no open slip left
+        from routes.paie_documents import archive_livre_if_due
+        archive_livre_if_due(db, periode, "DECLARATION", user.get("id"))
+    except Exception as e:
+        logger.warning(f"archive du livre de paie {periode}: {e}")
     return tva_declaration(year=year, month=month, db=db)
 
 
@@ -426,6 +442,11 @@ def annuler_depot(periode: str, data: Annulation, request: Request, user=Depends
         raise HTTPException(409, "Un mois suivant est déjà déposé : annulez d'abord le plus récent")
     from database import exe
     exe(db, "DELETE FROM declarations_mensuelles WHERE periode=%s", (periode,))
+    try:
+        from routes.paie_documents import drop_livre_archive
+        drop_livre_archive(db, periode, "DECLARATION")
+    except Exception as e:
+        logger.warning(f"archive du livre de paie {periode}: {e}")
     try:
         log_activity(db, action="DECLARATION_DEPOT_ANNULE", entity_type="DECLARATION", entity_id=None, entity_numero=periode,
                      user_id=user.get("id"), user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
@@ -547,6 +568,39 @@ def tej_xml(periode: str, request: Request, user=Depends(get_current_user), db=D
 #  Fiscal calendar (dashboard)
 # ════════════════════════════════════════════════════════════════
 
+def echeances_config(store) -> dict:
+    """Due dates of the declarations (Finance › Paramètres financiers, spec C.8). Each deadline is read
+    on the day it applies to (review R0.5), so a dated change never moves a past deadline:
+    the monthly return of month M on the last day of M (20th for e-filers, the
+    ``declaration_mensuelle_jour_non_teledeclarant`` day otherwise), the CNSS of a quarter on the
+    quarter's last day, the employer and corporate-tax returns of year N−1 on 31/12/N−1, the
+    instalments of year N on 01/01/N."""
+    from payroll.params import jj_mm, month_bounds
+
+    def _int(k, jour):
+        v = store.get(k, jour)
+        return min(max(int(v), 1), 28)
+
+    def mensuelle(y, m):
+        fin = month_bounds(f"{y:04d}-{m:02d}")[1]
+        tele = store.get("teledeclaration_adherent", fin)
+        return _int("declaration_mensuelle_jour" if tele is None or bool(tele) else
+                    "declaration_mensuelle_jour_non_teledeclarant", fin)
+
+    def cnss(qy, qn):
+        m = qn * 3
+        return _int("cnss_echeance_jour", month_bounds(f"{qy:04d}-{m:02d}")[1])
+
+    def acomptes(yr):
+        jour = date(yr, 1, 1)
+        return [d for d in (jj_mm(a, yr) for a in (store.get("is_acomptes_dates", jour) or [])) if d]
+
+    return {"mensuelle": mensuelle, "cnss": cnss,
+            "employeur": lambda yr: jj_mm(store.raw("declaration_employeur_date", date(yr - 1, 12, 31)), yr),
+            "is": lambda yr: jj_mm(store.raw("is_declaration_date", date(yr - 1, 12, 31)), yr),
+            "acomptes": acomptes}
+
+
 def _next_month(year, month):
     return (year + 1, 1) if month == 12 else (year, month + 1)
 
@@ -554,11 +608,12 @@ def _next_month(year, month):
 @router.get("/calendrier", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(get_db)):
     """Tax deadlines of a company (personne morale) around today: the monthly return of each
-    month (28th of the next month: VAT, withholding, TFP/FOPROLOS, TCL, stamp), the quarterly
-    CNSS (15th of the month after the quarter), the corporate-tax instalments (28 June,
-    28 September, 28 December), the corporate-tax return (25 March) and the employer's annual
-    return (28 February). A monthly return not filed stays listed, late, until it is."""
+    month (VAT, withholding, TFP/FOPROLOS, TCL, stamp), the quarterly CNSS, the corporate-tax
+    instalments and return and the employer's annual return. Every due day is a financial parameter
+    (section "Échéances déclaratives"). A monthly return not filed stays listed, late, until it is."""
+    from payroll.params import ParamStore
     today = aujourdhui or date.today()
+    ech = echeances_config(ParamStore.load(db))
     horizon = date.fromordinal(today.toordinal() + max(1, min(jours, 366)))
     since = date.fromordinal(today.toordinal() - 31)
     items = []
@@ -578,7 +633,7 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
         y, m = _prev(y, m)
     for _ in range(9):
         ny, nm = _next_month(y, m)
-        due = date(ny, nm, 28)
+        due = date(ny, nm, ech["mensuelle"](y, m))
         per = _periode(y, m)
         f = filed.get(per)
         month_over = date(y, m, monthrange(y, m)[1]) < today
@@ -602,8 +657,8 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
     # Quarterly CNSS, corporate tax, employer return
     for yr in (today.year - 1, today.year, today.year + 1):
         for qn, (dm, months) in enumerate(((1, (10, 11, 12)), (4, (1, 2, 3)), (7, (4, 5, 6)), (10, (7, 8, 9)))):
-            due = date(yr, dm, 15)
             qy = yr - 1 if dm == 1 else yr
+            due = date(yr, dm, ech["cnss"](qy, months[-1] // 3))
             if not (since <= due <= horizon):
                 continue
             pers = [_periode(qy, mm) for mm in months]
@@ -611,11 +666,11 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
                             FROM salaires WHERE periode = ANY(%s) AND statut IN ('VALIDE','PAYE')""", (pers,))
             items.append({"date": str(due), "code": "CNSS", "libelle": f"CNSS — déclaration et paiement du trimestre {months[0]:02d}-{months[-1]:02d}/{qy}",
                           "montant": _f(c.get("m")), "statut": "A_VENIR" if due >= today else "PASSEE", "lien": "/finance/payroll"})
-        for due, code, lib in ((date(yr, 2, 28), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
-                               (date(yr, 3, 25), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}"),
-                               (date(yr, 6, 28), "ACOMPTE_IS", f"1er acompte provisionnel IS {yr}"),
-                               (date(yr, 9, 28), "ACOMPTE_IS", f"2e acompte provisionnel IS {yr}"),
-                               (date(yr, 12, 28), "ACOMPTE_IS", f"3e acompte provisionnel IS {yr}")):
+        ordinal = ("1er", "2e", "3e", "4e", "5e", "6e")
+        fixed = [(ech["employeur"](yr), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
+                 (ech["is"](yr), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}")]
+        fixed += [(d, "ACOMPTE_IS", f"{ordinal[min(i, 5)]} acompte provisionnel IS {yr}") for i, d in enumerate(ech["acomptes"](yr))]
+        for due, code, lib in [x for x in fixed if x[0]]:
             if since <= due <= horizon:
                 items.append({"date": str(due), "code": code, "libelle": lib, "statut": "A_VENIR" if due >= today else "PASSEE"})
     items.sort(key=lambda x: (x["date"], x["code"]))

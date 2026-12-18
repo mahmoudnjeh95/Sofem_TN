@@ -63,4 +63,7 @@ def test_settings_validation_rejects_garbage(monkeypatch):
         st._validate_setting(None, "fodec_rate", "abc")
     with pytest.raises(HTTPException):
         st._validate_setting(None, "tva_rate", "190")
-    assert st._validate_setting(None, "fodec_rate", "1,5") == "1.5"
+    # fodec_rate / tva_rate moved to Paramètres financiers (P0.8): refused here; other numbers still normalised
+    with pytest.raises(HTTPException):
+        st._validate_setting(None, "fodec_rate", "1,5")
+    assert st._validate_setting(None, "overhead_pct", "1,5") == "1.5"

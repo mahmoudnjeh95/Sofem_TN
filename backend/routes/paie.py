@@ -1,37 +1,36 @@
 """
-SOFEM — Paie simplifiée (employés, avances, salaires du mois, fiche de paie)
+SOFEM — Paie (employés, avances, salaires du mois, fiche de paie)
 
     Employés (optionally linked to an operator of the shop floor)
     Avance sur salaire (AVS-) ── paid at once (treasury) ── deducted on the next pay slip
-    Salaires du mois: "Préparer le mois" makes one draft line per active employee
+    Salaires du mois: "Préparer le mois" makes one draft slip per active employee
         brut  = base + heures sup + primes + indemnités − absences
-        CNSS salarié = brut × taux_cnss_salarie %          (Paramètres › Paie)
-        net   = brut − CNSS − IRPP (typed) − autres retenues − avances
-        CNSS patronale = brut × taux_cnss_patronal %       (cost, not paid to the employee)
+        CNSS salarié = brut × cnss_salarie % + brut × perte_emploi_salarie %   (two lines, each rounded)
+        IRPP + CSS = annual scale on 12 × (brut − CNSS) − 10 % professional expenses −
+                     family deductions (head of family only), divided by 12 (fiscal.calcul_irpp_mensuel);
+                     typed by hand when the slip says so (irpp_manuel) or when the setting
+                     irpp_calcul_auto is off
+        net   = brut − CNSS − IRPP − CSS − autres retenues − avances
+        employer: CNSS patronale + perte d'emploi, accident du travail, TFP, FOPROLOS
     BROUILLON (editable) → VALIDE → PAYE (espèces / virement / chèque, account) → treasury movement
 
-        IRPP + CSS = annual scale on 12 × (brut − CNSS) − 10 % professional expenses −
-                     family deductions, divided by 12 (fiscal.calcul_irpp_mensuel);
-                     typed by hand when the slip says so (irpp_manuel) or when the
-                     setting irpp_calcul_auto is off
-        employer: CNSS patronale, accident du travail, TFP, FOPROLOS (settings, % of brut)
-
-Rates and the scale are settings (Paramètres › Paie) to confirm each finance law.
+Rates, the IRPP scale and the SMIG are effective-dated parameters (table parametres_financiers,
+Finance › Paramètres financiers): social ones read on the last day of the period, tax ones on the payment date
+(planned payment date while the slip is not paid). Each slip keeps the rates it was computed
+with (taux_* columns and ``parametres``): a slip never changes after the fact, and a month whose
+return or CNSS quarter is filed is locked (corrections by regularisation slip).
+Specification: docs/payroll/ACCOUNTANT_SPEC.md.
 """
 import io
 import re
 import logging
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_roles_decorator
 from database import get_db, log_activity, q, serialize
@@ -70,26 +69,57 @@ def _periode(p: str):
         raise HTTPException(400, "Période au format AAAA-MM")
 
 
-def _taux(db):
-    cfg = get_all_settings(db)
-    return D(cfg.get("taux_cnss_salarie", 9.18), "9.18"), D(cfg.get("taux_cnss_patronal", 16.57), "16.57")
+def _bool(v, default=True):
+    if v is None or v == "":
+        return default
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1", "yes", "oui")
+    return bool(v)
 
 
-def _rates(db) -> dict:
-    """Every payroll rate, from the settings (with their defaults)."""
+def _ctx(db) -> dict:
+    """What every payroll computation of a request needs: the dated parameters (loaded once)
+    and the company settings."""
+    from payroll.params import ParamStore
     cfg = get_all_settings(db)
-    auto = cfg.get("irpp_calcul_auto", True)
-    if isinstance(auto, str):
-        auto = auto.lower() in ("true", "1", "yes")
-    return {
-        "cnss_salarie": D(cfg.get("taux_cnss_salarie", 9.18), "9.18"),
-        "cnss_patronal": D(cfg.get("taux_cnss_patronal", 16.57), "16.57"),
-        "accident_travail": D(cfg.get("taux_accident_travail", 0.5), "0.5"),
-        "tfp": D(cfg.get("tfp_taux", 1), "1"),
-        "foprolos": D(cfg.get("foprolos_taux", 1), "1"),
-        "irpp_auto": bool(auto),
-        "cfg": cfg,
-    }
+    st = ParamStore.load(db)
+    today = date.today()
+    return {"store": st, "cfg": cfg, "irpp_auto": bool(st.get("irpp_calcul_auto", today)),
+            "regime_defaut": str(st.get("paie_regime_horaire_defaut", today) or "").strip().upper(),
+            "jour_paiement": st.get("paie_jour_paiement", today) or 0}
+
+
+def _regime_defaut(ctx, periode) -> str:
+    """Company default working-time regime in force on the last day of the period (dated, review R0.7)."""
+    from payroll.params import month_bounds
+    return str(ctx["store"].get("paie_regime_horaire_defaut", month_bounds(periode)[1]) or "").strip().upper()
+
+
+def _date_prevue(ctx, periode, value=None) -> date:
+    from payroll.params import planned_payment_date
+    if value:
+        return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+    return planned_payment_date(periode, ctx["jour_paiement"])
+
+
+def _slip_params(ctx, periode, date_fiscale) -> dict:
+    from payroll.params import slip_params
+    return slip_params(ctx["store"], periode, date_fiscale)
+
+
+def _taux_public(ctx, periode=None) -> dict:
+    """Rates of a period (social at its last day, tax at its planned payment date) for the screens."""
+    from payroll.params import to_json
+    per = periode or date.today().strftime("%Y-%m")
+    p = _slip_params(ctx, per, _date_prevue(ctx, per))
+    out = {k: float(p[k]) for k in ("cnss_salarie", "perte_emploi_salarie", "cnss_patronal", "perte_emploi_patronal",
+                                    "accident_travail", "tfp", "foprolos", "css_taux", "irpp_frais_pro_taux",
+                                    "irpp_frais_pro_plafond", "irpp_deduction_chef_famille", "irpp_deduction_enfant")
+           if k in p}
+    out["irpp_auto"] = ctx["irpp_auto"]
+    out["parametres"] = to_json(p)
+    out["date_paiement_prevue"] = str(_date_prevue(ctx, per))
+    return out
 
 
 def _check_compte(cur, mode, compte_id):
@@ -106,13 +136,22 @@ def _check_compte(cur, mode, compte_id):
 
 # ── Employees ───────────────────────────────────────────────────────
 
+class EnfantIn(BaseModel):
+    prenom: str
+    date_naissance: Optional[date] = None
+    etudiant_non_boursier: bool = False
+    handicape: bool = False
+    a_charge: bool = True
+    date_fin_charge: Optional[date] = None
+
+
 class EmployeIn(BaseModel):
     matricule: Optional[str] = None
     nom: str
     prenom: Optional[str] = None
     poste: Optional[str] = None
     operateur_id: Optional[int] = None
-    cin: Optional[str] = None
+    cin: Optional[str] = None                # compatibility: a CIN number (type_piece CIN)
     cnss: Optional[str] = None
     date_embauche: Optional[date] = None
     salaire_base: float = 0
@@ -121,22 +160,69 @@ class EmployeIn(BaseModel):
     actif: bool = True
     chef_famille: bool = False
     nb_enfants: int = 0
+    regime_horaire: Optional[str] = None     # '48' | '40' | 'PARTIEL' (None = company default)
+    taux_temps_partiel: float = 100
+    # P1.1 master data (an update that does not send a field keeps it)
+    type_piece: Optional[str] = None         # CIN | PASSEPORT | CARTE_SEJOUR
+    numero_piece: Optional[str] = None
+    nationalite: Optional[str] = None
+    date_naissance: Optional[date] = None
+    lieu_naissance: Optional[str] = None
+    sexe: Optional[str] = None
+    adresse: Optional[str] = None
+    ville: Optional[str] = None
+    code_postal: Optional[str] = None
+    situation_familiale: Optional[str] = None
+    parents_a_charge: Optional[int] = None
+    categorie: Optional[str] = None
+    echelon: Optional[str] = None
+    qualification: Optional[str] = None
+    convention_collective: Optional[str] = None
+    centre_cout: Optional[str] = None
+    departement: Optional[str] = None
+    banque: Optional[str] = None
+    banque_id: Optional[int] = None          # the bank chosen in Paramètres financiers › Banques
+    date_sortie: Optional[date] = None
+    motif_sortie: Optional[str] = None
+    type_contrat: Optional[str] = None
+    date_fin_contrat: Optional[date] = None
+    enfants: Optional[List[EnfantIn]] = None  # None: children unchanged; a list replaces them
 
 
 @router.get("/employes", dependencies=[Depends(require_roles_decorator(ROLES))])
 def list_employes(db=Depends(get_db)):
     return serialize(_rows(q(db, """SELECT e.*, o.nom || ' ' || COALESCE(o.prenom,'') AS operateur_nom,
                                            COALESCE((SELECT SUM(a.montant - a.montant_deduit) FROM avances_salaire a
-                                                     WHERE a.employe_id = e.id AND a.statut='VALIDE'), 0) AS avances_en_cours
+                                                     WHERE a.employe_id = e.id AND a.statut='VALIDE'), 0) AS avances_en_cours,
+                                           COALESCE((SELECT json_agg(json_build_object('prenom', k.prenom,
+                                                        'date_naissance', k.date_naissance, 'etudiant_non_boursier',
+                                                        k.etudiant_non_boursier, 'handicape', k.handicape, 'a_charge', k.a_charge,
+                                                        'date_fin_charge', k.date_fin_charge) ORDER BY k.date_naissance NULLS LAST, k.id)
+                                                     FROM employe_enfants k WHERE k.employe_id = e.id), '[]'::json) AS enfants
                                     FROM employes e LEFT JOIN operateurs o ON o.id = e.operateur_id
                                     ORDER BY e.actif DESC, e.nom, e.prenom""")))
 
 
 _EMP_FIELDS = ("matricule", "nom", "prenom", "poste", "operateur_id", "cin", "cnss", "date_embauche", "salaire_base",
-               "mode_paiement", "rib", "actif", "chef_famille", "nb_enfants")
+               "mode_paiement", "rib", "actif", "chef_famille", "nb_enfants", "regime_horaire", "taux_temps_partiel")
+# P1.1 master data: kept as they are when an update does not send them
+_EMP_EXTRA = ("type_piece", "numero_piece", "nationalite", "date_naissance", "lieu_naissance", "sexe", "adresse", "ville",
+              "code_postal", "situation_familiale", "parents_a_charge", "categorie", "echelon", "qualification",
+              "convention_collective", "centre_cout", "departement", "banque", "banque_id", "date_sortie", "motif_sortie",
+              "type_contrat", "date_fin_contrat")
 _EMP_LABELS = {"salaire_base": "salaire de base", "mode_paiement": "mode de paiement", "rib": "RIB", "cin": "CIN",
                "cnss": "n° CNSS", "operateur_id": "opérateur", "date_embauche": "date d'embauche",
-               "chef_famille": "chef de famille", "nb_enfants": "enfants"}
+               "chef_famille": "chef de famille", "nb_enfants": "enfants", "regime_horaire": "régime horaire",
+               "taux_temps_partiel": "taux de temps partiel", "type_piece": "pièce d'identité",
+               "numero_piece": "n° de pièce", "situation_familiale": "situation familiale",
+               "parents_a_charge": "parents à charge", "date_sortie": "date de sortie", "motif_sortie": "motif de sortie",
+               "type_contrat": "type de contrat", "date_fin_contrat": "fin de contrat", "centre_cout": "centre de coût",
+               "banque_id": "banque (liste)"}
+TYPES_PIECE = ("CIN", "PASSEPORT", "CARTE_SEJOUR")
+SITUATIONS = ("CELIBATAIRE", "MARIE", "DIVORCE", "VEUF")
+TYPES_CONTRAT = ("CDI", "CDD", "CIVP", "KARAMA", "APPRENTISSAGE", "STAGIAIRE", "AUTRE")
+MOTIFS_SORTIE = ("DEMISSION", "LICENCIEMENT_ECO", "LICENCIEMENT_FAUTE_GRAVE", "LICENCIEMENT_AUTRE", "FIN_CDD", "FIN_ESSAI",
+                 "RETRAITE", "DECES", "RUPTURE_AMIABLE")
 
 
 def _digits(v):
@@ -156,8 +242,102 @@ def _next_matricule(cur):
         n += 1
 
 
+def _piece(type_piece, numero):
+    """(type, number) of the identity document, validated (P1.1): a CIN is 8 digits, a passport or a
+    residence card 5 to 20 letters and digits."""
+    t = (type_piece or "CIN").strip().upper()
+    if t not in TYPES_PIECE:
+        raise HTTPException(400, "Pièce d'identité : CIN, PASSEPORT ou CARTE_SEJOUR")
+    if t == "CIN":
+        n = _digits(numero) or None
+        if n and not re.fullmatch(r"\d{8}", n):
+            raise HTTPException(400, "CIN invalide : 8 chiffres attendus")
+    else:
+        n = re.sub(r"[\s\-]", "", str(numero or "")).upper() or None
+        if n and not re.fullmatch(r"[A-Z0-9]{5,20}", n):
+            raise HTTPException(400, "N° de passeport / carte de séjour invalide : 5 à 20 lettres ou chiffres")
+    return t, n
+
+
+def _txt(v, size):
+    v = (str(v).strip() if v is not None else "") or None
+    return v[:size] if v else None
+
+
+def _extra_fields(data: EmployeIn, old) -> dict:
+    """The P1.1 fields to store: the ones sent, validated; the others kept from ``old``."""
+    sent = data.model_fields_set
+    out = {k: (old or {}).get(k) for k in _EMP_EXTRA}
+    if not old:
+        out.update({"type_piece": "CIN", "nationalite": "Tunisienne", "parents_a_charge": 0})
+    # identity document: numero_piece/type_piece, or the legacy ``cin`` field
+    if "numero_piece" in sent or "type_piece" in sent:
+        t, n = _piece(data.type_piece if "type_piece" in sent else out.get("type_piece"),
+                      data.numero_piece if "numero_piece" in sent else out.get("numero_piece"))
+        out["type_piece"], out["numero_piece"] = t, n
+    elif "cin" in sent or not old:
+        _t, n = _piece("CIN", data.cin)
+        out["type_piece"], out["numero_piece"] = "CIN", n
+    for k, size in (("nationalite", 60), ("lieu_naissance", 120), ("adresse", 500), ("ville", 120), ("code_postal", 10),
+                    ("categorie", 60), ("echelon", 30), ("qualification", 120), ("convention_collective", 120),
+                    ("centre_cout", 60), ("departement", 80), ("banque", 120)):
+        if k in sent:
+            out[k] = _txt(getattr(data, k), size)
+    for k in ("date_naissance", "date_sortie", "date_fin_contrat"):
+        if k in sent:
+            out[k] = getattr(data, k)
+    for k, allowed, msg in (("sexe", ("M", "F"), "Sexe : M ou F"),
+                            ("situation_familiale", SITUATIONS, "Situation familiale : " + ", ".join(SITUATIONS)),
+                            ("type_contrat", TYPES_CONTRAT, "Type de contrat : " + ", ".join(TYPES_CONTRAT)),
+                            ("motif_sortie", MOTIFS_SORTIE, "Motif de sortie : " + ", ".join(MOTIFS_SORTIE))):
+        if k in sent:
+            v = (getattr(data, k) or "").strip().upper() or None
+            if v and v not in allowed:
+                raise HTTPException(400, msg)
+            out[k] = v
+    if "parents_a_charge" in sent:
+        n = int(data.parents_a_charge or 0)
+        if not 0 <= n <= 2:
+            raise HTTPException(400, "Parents à charge : 0, 1 ou 2")
+        out["parents_a_charge"] = n
+    if out.get("date_naissance") and out["date_naissance"] > date.today():
+        raise HTTPException(400, "Date de naissance dans le futur")
+    emb = data.date_embauche if ("date_embauche" in sent or not old) else (old or {}).get("date_embauche")
+    if out.get("date_sortie") and emb and out["date_sortie"] < emb:
+        raise HTTPException(400, "Date de sortie antérieure à la date d'embauche")
+    if "type_contrat" in sent and out.get("type_contrat") != "CDD" and "date_fin_contrat" not in sent:
+        out["date_fin_contrat"] = None
+    return out
+
+
+def _child_counts(a_charge, naissance, fin_charge, ref) -> bool:
+    """A child is counted for the IRPP on the reference date when in charge, born by then and not out
+    of charge before it (P1.1, T-P1.1-2)."""
+    if not a_charge:
+        return False
+    if naissance and naissance > ref:
+        return False
+    return not (fin_charge and fin_charge < ref)
+
+
+def _children(cur, eid, enfants) -> int:
+    """Replace the dependent children of an employee; returns the number in charge today."""
+    cur.execute("DELETE FROM employe_enfants WHERE employe_id=%s", (eid,))
+    for x in enfants:
+        prenom = (x.prenom or "").strip()
+        if not prenom:
+            raise HTTPException(400, "Prénom de l'enfant obligatoire")
+        if x.date_naissance and x.date_naissance > date.today():
+            raise HTTPException(400, f"Date de naissance de {prenom} dans le futur")
+        cur.execute("""INSERT INTO employe_enfants (employe_id, prenom, date_naissance, etudiant_non_boursier, handicape,
+                           a_charge, date_fin_charge) VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                    (eid, prenom[:120], x.date_naissance, x.etudiant_non_boursier, x.handicape, x.a_charge, x.date_fin_charge))
+    today = date.today()
+    return sum(1 for x in enfants if _child_counts(x.a_charge, x.date_naissance, x.date_fin_charge, today))
+
+
 def _save_employe(cur, data: EmployeIn, eid=None):
-    """Create or update an employee. Returns (id, old row or None, warnings)."""
+    """Create or update an employee. Returns (id, old row or None, stored values, warnings)."""
     mode = (data.mode_paiement or "VIREMENT").upper()
     if mode not in MODES:
         raise HTTPException(400, "Mode de paiement invalide")
@@ -168,9 +348,14 @@ def _save_employe(cur, data: EmployeIn, eid=None):
         raise HTTPException(400, "Nom obligatoire")
     if not 0 <= int(data.nb_enfants or 0) <= 20:
         raise HTTPException(400, "Nombre d'enfants invalide")
-    cin = _digits(data.cin) or None
-    if cin and not re.fullmatch(r"\d{8}", cin):
-        raise HTTPException(400, "CIN invalide : 8 chiffres attendus")
+    regime = (data.regime_horaire or "").strip().upper() or None
+    if regime and regime not in ("48", "40", "PARTIEL"):
+        raise HTTPException(400, "Régime horaire : 48, 40 ou PARTIEL")
+    tp = D(data.taux_temps_partiel if data.taux_temps_partiel not in (None, "") else 100)
+    if not (0 < tp <= 100):
+        raise HTTPException(400, "Taux de temps partiel entre 0 et 100 %")
+    if regime != "PARTIEL":
+        tp = Decimal(100)
     cnss = _digits(data.cnss) or None
     if cnss and not re.fullmatch(r"\d{8,10}", cnss):
         raise HTTPException(400, "N° CNSS invalide : 8 à 10 chiffres attendus (ex. 12345678-90)")
@@ -185,11 +370,34 @@ def _save_employe(cur, data: EmployeIn, eid=None):
         old = cur.fetchone()
         if not old:
             raise HTTPException(404, "Employé introuvable")
-    if cin:
-        cur.execute("SELECT matricule, nom FROM employes WHERE cin=%s AND id <> %s LIMIT 1", (cin, eid or 0))
+        # a screen that does not send the working-time fields keeps them
+        if "regime_horaire" not in data.model_fields_set:
+            regime = old.get("regime_horaire")
+            if "taux_temps_partiel" not in data.model_fields_set:
+                tp = D(old.get("taux_temps_partiel") or 100)
+    extra = _extra_fields(data, old)
+    banque_row = None
+    if "banque_id" in data.model_fields_set:
+        extra["banque_id"] = data.banque_id or None
+        if data.banque_id:
+            cur.execute("SELECT id, code, nom, code_rib FROM banques WHERE id=%s", (data.banque_id,))
+            banque_row = cur.fetchone()
+            if not banque_row:
+                raise HTTPException(400, "Banque inconnue : choisissez-la dans la liste")
+            extra["banque"] = banque_row["nom"]
+    elif extra.get("banque_id"):
+        cur.execute("SELECT id, code, nom, code_rib FROM banques WHERE id=%s", (extra["banque_id"],))
+        banque_row = cur.fetchone()
+    # the compatibility column ``cin`` mirrors a CIN number (NULL for a passport / residence card)
+    cin = extra["numero_piece"] if extra["type_piece"] == "CIN" else None
+    if extra["numero_piece"]:
+        cur.execute("""SELECT matricule, nom FROM employes WHERE COALESCE(type_piece, 'CIN')=%s
+                       AND COALESCE(numero_piece, cin)=%s AND id <> %s LIMIT 1""",
+                    (extra["type_piece"], extra["numero_piece"], eid or 0))
         dup = cur.fetchone()
         if dup:
-            raise HTTPException(409, f"CIN déjà utilisé par {dup['matricule']} ({dup['nom']})")
+            what = "CIN" if extra["type_piece"] == "CIN" else "N° de pièce"
+            raise HTTPException(409, f"{what} déjà utilisé par {dup['matricule']} ({dup['nom']})")
     if data.operateur_id:
         cur.execute("SELECT matricule, nom FROM employes WHERE operateur_id=%s AND id <> %s LIMIT 1", (data.operateur_id, eid or 0))
         dup = cur.fetchone()
@@ -203,32 +411,65 @@ def _save_employe(cur, data: EmployeIn, eid=None):
         cur.execute("SELECT 1 FROM employes WHERE upper(matricule)=%s AND id <> %s", (mat, eid or 0))
         if cur.fetchone():
             raise HTTPException(409, f"Matricule {mat} déjà utilisé")
+    nb_enf = int(data.nb_enfants or 0)
+    if old and data.enfants is None and "nb_enfants" not in data.model_fields_set:
+        nb_enf = int(old.get("nb_enfants") or 0)
     vals = (mat, nom, data.prenom, data.poste, data.operateur_id, cin, cnss, data.date_embauche,
-            r3(D(data.salaire_base)), mode, rib, data.actif, bool(data.chef_famille), int(data.nb_enfants or 0))
+            r3(D(data.salaire_base)), mode, rib, data.actif, bool(data.chef_famille), nb_enf, regime, tp)
+    ex_vals = tuple(extra[k] for k in _EMP_EXTRA)
+    cols = _EMP_FIELDS + _EMP_EXTRA
     if eid:
-        cur.execute("""UPDATE employes SET matricule=%s, nom=%s, prenom=%s, poste=%s, operateur_id=%s, cin=%s, cnss=%s,
-                           date_embauche=%s, salaire_base=%s, mode_paiement=%s, rib=%s, actif=%s, chef_famille=%s, nb_enfants=%s
-                       WHERE id=%s RETURNING id""",
-                    vals + (eid,))
+        cur.execute(f"UPDATE employes SET {', '.join(f'{k}=%s' for k in cols)} WHERE id=%s RETURNING id", vals + ex_vals + (eid,))
     else:
-        cur.execute("""INSERT INTO employes (matricule, nom, prenom, poste, operateur_id, cin, cnss, date_embauche, salaire_base,
-                           mode_paiement, rib, actif, chef_famille, nb_enfants)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", vals)
+        cur.execute(f"INSERT INTO employes ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) RETURNING id",
+                    vals + ex_vals)
     r = cur.fetchone()
     if not r:
         raise HTTPException(404, "Employé introuvable")
-    warnings = []
-    smig = D(_cfg_value(cur, "smig_mensuel"), "528.320")
-    if data.actif and D(data.salaire_base) > 0 and D(data.salaire_base) < smig:
-        smig_fr = f"{smig:,.3f}".replace(",", " ").replace(".", ",")
-        warnings.append(f"Salaire de base inférieur au SMIG ({smig_fr} TND par mois) : vérifiez s'il s'agit d'un temps partiel")
-    return r["id"], old, dict(zip(_EMP_FIELDS, vals)), warnings
+    if data.enfants is not None:
+        # nb_enfants is the computed count of the children in charge (kept for the screens)
+        nb_enf = _children(cur, r["id"], data.enfants)
+        cur.execute("UPDATE employes SET nb_enfants=%s WHERE id=%s", (nb_enf, r["id"]))
+        vals = vals[:13] + (nb_enf,) + vals[14:]
+    warnings = _employe_warnings(cur, data.actif, data.salaire_base, regime, tp, bool(data.chef_famille), nb_enf, date.today())
+    if rib:
+        from payroll.engine import rib_cle_ok
+        if rib_cle_ok(rib) is False:
+            warnings.append("Clé du RIB à vérifier (contrôle 97 − (N18 × 100 mod 97) non conforme)")
+        w = rib_bank_warning(cur, rib, banque_row)
+        if w:
+            warnings.append(w)
+    return r["id"], old, {**dict(zip(_EMP_FIELDS, vals)), **extra}, warnings
 
 
-def _cfg_value(cur, cle):
-    cur.execute("SELECT valeur FROM settings WHERE cle=%s", (cle,))
-    r = cur.fetchone()
-    return r["valeur"] if r else None
+def rib_bank_warning(cur, rib: str, banque) -> Optional[str]:
+    """User decision 2: the first two digits of a Tunisian RIB are the bank's code; say so when they do not
+    match the bank chosen in the list."""
+    if not rib or len(rib) < 2 or not banque:
+        return None
+    if banque.get("code_rib") and banque["code_rib"] != rib[:2]:
+        cur.execute("SELECT nom FROM banques WHERE code_rib=%s AND actif ORDER BY id LIMIT 1", (rib[:2],))
+        other = cur.fetchone()
+        return (f"Le RIB commence par {rib[:2]}" + (f" ({other['nom']})" if other else "")
+                + f" mais la banque choisie est {banque['nom']} (code {banque['code_rib']}) : vérifiez")
+    return None
+
+
+def _employe_warnings(cur, actif, base, regime, taux_tp, chef, nb_enfants, jour) -> list:
+    """SMIG check by working-time regime (P0.7) and the head-of-family rule (P0.3)."""
+    from payroll.engine import regime_of, smig_alertes
+    from payroll.params import ParamStore, params_at
+    out = []
+    if actif and D(base) > 0:
+        cur.execute("SELECT cle, date_effet, valeur FROM parametres_financiers WHERE NOT annule")
+        st = ParamStore(cur.fetchall())
+        p = params_at(st, jour)
+        defaut = st.get("paie_regime_horaire_defaut", jour)
+        r = regime_of(regime, defaut)
+        out += [a + " : vérifiez le contrat" for a in smig_alertes(base, r, taux_tp, p, defaut)]
+    if nb_enfants > 0 and not chef:
+        out.append("Les déductions pour enfants ne profitent qu'au chef de famille")
+    return out
 
 
 def _diff(old, new, labels=None, hide=()):
@@ -343,32 +584,112 @@ def annuler_avance(aid: int, data: Motif, request: Request, user=Depends(get_cur
 
 # ── Monthly pay ─────────────────────────────────────────────────────
 
-def _calc(s, rates: dict, emp: Optional[dict] = None):
-    """One pay slip. ``emp``: the employee (family situation for the IRPP)."""
-    from fiscal import calcul_irpp_mensuel
-    brut = r3(D(s["salaire_base"]) + D(s["heures_sup"]) + D(s["primes"]) + D(s["indemnites"]) - D(s["absences"]))
-    if brut < 0:
-        raise HTTPException(400, "Brut négatif")
-    cnss = r3(brut * rates["cnss_salarie"] / 100)
-    manuel = bool(s.get("irpp_manuel")) or not rates["irpp_auto"]
-    if manuel:
-        irpp, css = r3(D(s.get("irpp"))), r3(D(s.get("css")))
+# Columns written on a slip at each computation (amounts and the snapshot of what they were computed with)
+_CALC_COLS = ("heures_sup", "brut", "cnss_salarie", "perte_emploi_salarie", "irpp", "css", "net_a_payer", "cnss_patronal",
+              "perte_emploi_patronal", "accident_travail", "tfp", "foprolos", "base_cnss", "base_tfp", "salaire_imposable",
+              "revenu_annuel_imposable", "taux_cnss_salarie", "taux_perte_emploi_salarie", "taux_cnss_patronal",
+              "taux_perte_emploi_patronal", "taux_accident_travail", "taux_tfp", "taux_foprolos", "taux_css", "regime_horaire",
+              "heures_mensuelles", "date_reference_fiscale", "taux_horaire", "hs_majoration", "parametres")
+
+
+def _famille(cur, emp: dict, date_fiscale, store=None) -> tuple:
+    """(head of family, number of dependent children counted) for the IRPP of a slip. With children
+    recorded (employe_enfants), they are counted on the reference date of the tax year
+    (``irpp_date_situation_famille`` JJ-MM, default 01-01, of the payment year — P1.1, T-P1.1-2);
+    without, the typed count ``nb_enfants`` is used (records made before phase 1)."""
+    emp = emp or {}
+    chef = bool(emp.get("chef_famille"))
+    if not emp.get("id"):
+        return chef, int(emp.get("nb_enfants") or 0)
+    cur.execute("SELECT a_charge, date_naissance, date_fin_charge FROM employe_enfants WHERE employe_id=%s", (emp["id"],))
+    rows = cur.fetchall()
+    if not rows:
+        return chef, int(emp.get("nb_enfants") or 0)
+    from payroll.params import jj_mm, ParamStore
+    d = date_fiscale if isinstance(date_fiscale, date) else date.fromisoformat(str(date_fiscale)[:10])
+    if store is None:
+        cur.execute("SELECT cle, date_effet, valeur FROM parametres_financiers WHERE NOT annule AND cle='irpp_date_situation_famille'")
+        store = ParamStore(cur.fetchall())
+    ref = jj_mm(store.raw("irpp_date_situation_famille", d), d.year, "01-01") or date(d.year, 1, 1)
+    return chef, sum(1 for r in rows if _child_counts(r["a_charge"], r["date_naissance"], r["date_fin_charge"], ref))
+
+
+def _calc(cur, ctx, s: dict, emp: dict, periode: str, date_prevue, frozen: bool = False) -> dict:
+    """Compute one slip with the parameters of its dates; returns the columns to store.
+    ``frozen``: recompute a validated slip at another payment date — its regime, hourly rate, hours and
+    family situation are the ones it was validated with (only the tax parameters can differ)."""
+    import json
+    from payroll import engine
+    from payroll.params import to_json
+    p = _slip_params(ctx, periode, date_prevue)
+    defaut = _regime_defaut(ctx, periode)
+    snap = s.get("parametres") or {}
+    if frozen and s.get("regime_horaire") and s.get("taux_horaire") is not None:
+        regime = s["regime_horaire"]
+        tp = (emp or {}).get("taux_temps_partiel") or 100
+        th = D(s["taux_horaire"])
+        hm = D(s.get("heures_mensuelles"))
     else:
-        # bonuses (13th month, one-off premiums) are taxed by annual regularisation, not x 12
-        k = calcul_irpp_mensuel(brut, cnss, bool((emp or {}).get("chef_famille")), int((emp or {}).get("nb_enfants") or 0),
-                                rates["cfg"], exceptionnel_mois=D(s.get("primes") or 0))
-        irpp, css = k["irpp"], k["css"]
-    net = r3(brut - cnss - irpp - css - D(s["autres_retenues"]) - D(s["avances"]))
-    if net < -EPS:
+        regime = engine.regime_of((emp or {}).get("regime_horaire"), defaut)
+        tp = (emp or {}).get("taux_temps_partiel") or 100
+        th = engine.taux_horaire((emp or {}).get("salaire_base") or s.get("salaire_base"), p, regime, tp, defaut)
+        hm = engine.heures_mensuelles(p, regime, tp, defaut)
+    maj = s.get("hs_majoration")
+    maj = D(maj) if maj not in (None, "") else engine.majoration_hs(p, regime)
+    if frozen and "chef_famille" in snap:
+        chef, enfants = bool(snap.get("chef_famille")), int(snap.get("nb_enfants") or 0)
+    else:
+        chef, enfants = _famille(cur, emp, date_prevue, ctx["store"])
+    try:
+        c = engine.compute_slip({**s, "taux_horaire": th, "hs_majoration": maj}, p, chef, enfants, ctx["irpp_auto"])
+    except ValueError as e:
+        if e.args and e.args[0] == "negBrut":
+            raise HTTPException(400, "Brut négatif")
+        net = e.args[1] if len(e.args) > 1 else ""
         raise HTTPException(400, f"Net à payer négatif ({net}) : réduisez les retenues ou l'avance déduite")
-    pct = lambda k: r3(brut * rates[k] / 100)
-    return {"brut": brut, "cnss_salarie": cnss, "irpp": irpp, "css": css, "net_a_payer": net,
-            "cnss_patronal": pct("cnss_patronal"), "accident_travail": pct("accident_travail"),
-            "tfp": pct("tfp"), "foprolos": pct("foprolos")}
+    c.update({
+        "taux_cnss_salarie": p["cnss_salarie"], "taux_perte_emploi_salarie": p.get("perte_emploi_salarie", Decimal(0)),
+        "taux_cnss_patronal": p["cnss_patronal"], "taux_perte_emploi_patronal": p.get("perte_emploi_patronal", Decimal(0)),
+        "taux_accident_travail": p["accident_travail"], "taux_tfp": p["tfp"], "taux_foprolos": p["foprolos"],
+        "taux_css": p["css_taux"], "regime_horaire": regime,
+        "heures_mensuelles": D(hm).quantize(Decimal("0.001")),
+        "date_reference_fiscale": p["_date_fiscale"], "taux_horaire": th.quantize(Decimal("0.000001")),
+        "hs_majoration": maj, "parametres": json.dumps({**to_json(p), "chef_famille": chef, "nb_enfants": enfants}),
+    })
+    return c
+
+
+def _store_calc(cur, sid, c: dict):
+    sets = ", ".join(f"{k}=%s" + ("::jsonb" if k == "parametres" else "") for k in _CALC_COLS)
+    cur.execute(f"UPDATE salaires SET {sets} WHERE id=%s", tuple(c.get(k) for k in _CALC_COLS) + (sid,))
+
+
+def _lock_check(cur, periode: str, jours=(), paye_le=None):
+    """409 when the slip is locked by a filing (P0.6, review R1.2). The monthly return of month M declares
+    the salaries PAID in M (R0.2), so it locks a slip PAID in M (``paye_le``) and any payment date in M
+    (``jours``: the planned or new payment date) — an unpaid slip of period M is not in it and stays
+    recomputable and payable. The CNSS quarter locks the slips of its periods. A declared slip is
+    corrected by a regularisation slip, never changed."""
+    if paye_le:
+        cur.execute("SELECT 1 FROM declarations_mensuelles WHERE periode=%s", (str(paye_le)[:7],))
+        if cur.fetchone():
+            raise HTTPException(409, f"Fiche payée dans un mois déclaré ({str(paye_le)[:7]}) : passez une fiche de régularisation")
+    mois = sorted({str(j)[:7] for j in jours if j})
+    if mois:
+        cur.execute("SELECT periode FROM declarations_mensuelles WHERE periode = ANY(%s) ORDER BY periode", (mois,))
+        filed = [r["periode"] for r in cur.fetchall()]
+        if filed:
+            raise HTTPException(409, f"Mois déclaré ({', '.join(filed)}) : un paiement ne peut plus y être daté — "
+                                     "choisissez une date de paiement dans un mois non déclaré")
+    y, m = (int(x) for x in periode.split("-"))
+    cur.execute("SELECT 1 FROM declarations_cnss WHERE annee=%s AND trimestre=%s AND statut='DEPOSEE'", (y, (m - 1) // 3 + 1))
+    if cur.fetchone():
+        raise HTTPException(409, f"Trimestre CNSS {(m - 1) // 3 + 1}/{y} déclaré : passez une fiche de régularisation")
 
 
 class Preparer(BaseModel):
     periode: str
+    date_paiement_prevue: Optional[date] = None
 
 
 @router.post("/salaires/preparer", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -376,8 +697,10 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
     """One draft slip per active employee without one this month; outstanding advances deducted."""
     first, last = _periode(data.periode)
     _check(db, last, "La paie du mois")
-    rates = _rates(db)
+    ctx = _ctx(db)
+    prevue = _date_prevue(ctx, data.periode, data.date_paiement_prevue)
     n = 0
+    alertes = []
     with tx(db) as cur:
         # nobody hired after the month; an employee hired during the month is paid pro rata
         cur.execute("""SELECT e.* FROM employes e WHERE e.actif AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
@@ -391,60 +714,147 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
                 total = (last - first).days + 1
                 base = r3(base * days / total)
                 note = f"Embauche le {e['date_embauche']:%d/%m/%Y} : salaire de base au prorata ({days}/{total} jours)"
-            e = {**e, "salaire_base": base}
             cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit),0) AS m FROM avances_salaire WHERE employe_id=%s
                            AND statut='VALIDE' AND date_avance <= %s""", (e["id"], last))
             avances = D(cur.fetchone()["m"])
-            s = {"salaire_base": e["salaire_base"], "heures_sup": 0, "primes": 0, "indemnites": 0, "absences": 0, "irpp": 0,
+            s = {"salaire_base": base, "heures_sup": 0, "primes": 0, "indemnites": 0, "absences": 0, "irpp": 0,
                  "css": 0, "autres_retenues": 0, "avances": 0}
-            c0 = _calc(s, rates, e)
+            c0 = _calc(cur, ctx, s, e, data.periode, prevue)
             s["avances"] = min(avances, max(Decimal(0), c0["net_a_payer"]))
-            c = _calc(s, rates, e)
+            c = _calc(cur, ctx, s, e, data.periode, prevue)
             numero = f"SAL-{data.periode}-{e['matricule']}"
-            cur.execute("""INSERT INTO salaires (numero, employe_id, periode, salaire_base, avances, brut, cnss_salarie, irpp, css,
-                               net_a_payer, cnss_patronal, accident_travail, tfp, foprolos, mode_paiement, created_by, notes)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute("""INSERT INTO salaires (numero, employe_id, periode, salaire_base, avances, mode_paiement, created_by,
+                               notes, date_paiement_prevue)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (numero) DO NOTHING RETURNING id""",
-                        (numero, e["id"], data.periode, e["salaire_base"], s["avances"], c["brut"], c["cnss_salarie"],
-                         c["irpp"], c["css"], c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"],
-                         c["foprolos"], e["mode_paiement"], user.get("id"), note))
-            if cur.fetchone():
+                        (numero, e["id"], data.periode, base, s["avances"], e["mode_paiement"], user.get("id"), note, prevue))
+            row = cur.fetchone()
+            if row:
+                _store_calc(cur, row["id"], c)
                 n += 1
     _audit(db, user, request, "PAIE_PREPAREE", None, data.periode, f"{n} fiche(s) préparée(s)")
-    return {"preparees": n, **list_salaires(data.periode, db)}
+    out = list_salaires(data.periode, db)
+    alertes = [f"{r['employe_nom'].strip()} : {a}" for r in out["salaires"] if r["statut"] == "BROUILLON" for a in r.get("alertes", [])]
+    return {"preparees": n, "alertes": alertes, **out}
+
+
+def smig_manquants(db, jour: Optional[date] = None) -> list:
+    """Q-DEV-5 / user decision 1: for each working-time regime in use, a SMIG value (monthly, hourly) whose
+    latest value in force is dated in an earlier year than ``jour`` — the new decree's figure has not been
+    entered. Never invents a figure: only says it is missing."""
+    from payroll import clock
+    from payroll.engine import reference_regime, regime_of
+    from payroll.params import ParamStore
+    jour = jour or clock.today()
+    st = ParamStore.load(db)
+    defaut = st.get("paie_regime_horaire_defaut", jour)
+    used: dict = {}
+    for e in q(db, "SELECT regime_horaire FROM employes WHERE actif"):
+        r = regime_of(e.get("regime_horaire"), defaut)
+        r = reference_regime(r, defaut) if r == "PARTIEL" else r
+        used[r] = used.get(r, 0) + 1
+    out = []
+    hist = st.history()
+    for r, n in sorted(used.items()):
+        for cle, what in ((f"smig_mensuel_{r}", "mensuel"), (f"smig_horaire_{r}", "horaire")):
+            dates = [de for de, _v in hist.get(cle, ()) if de <= jour]
+            if dates and max(dates).year < jour.year:
+                out.append({"cle": cle, "regime": r, "employes": n, "depuis": str(max(dates)),
+                            "message": f"SMIG {r} h {jour.year} non saisi ({what} : la valeur en vigueur date du "
+                                       f"{max(dates):%d/%m/%Y}) — {n} employé(s) au régime {r} h. Saisissez-la dès la "
+                                       f"publication du décret."})
+    return out
+
+
+@router.get("/configuration", dependencies=[Depends(require_roles_decorator(ROLES))])
+def configuration(db=Depends(get_db)):
+    """User decision 3: "Configuration de la paie" — what is still missing before validated slips,
+    attestations and transfer orders can be printed, each item with the screen where it is filled."""
+    from payroll import catalogue as cat
+    from payroll import clock
+    from payroll.params import ParamStore
+    jour = clock.today()
+    st = ParamStore.load(db)
+    g = lambda k: str(st.get(k, jour) or "").strip()
+    pf = lambda cle: f"/finance/parameters?tab={cat.BY_KEY[cle].ss}&cle={cle}"
+    items = []
+
+    def item(code, ok, libelle, lien, detail=None, bloquant=True):
+        items.append({"code": code, "ok": bool(ok), "libelle": libelle, "lien": lien, "detail": detail, "bloquant": bloquant})
+
+    item("cnss_employeur", g("employeur_cnss_numero"), "N° d'affiliation CNSS employeur", pf("employeur_cnss_numero"))
+    item("code_exploitation", g("employeur_cnss_code_exploitation"), "Code d'exploitation CNSS", pf("employeur_cnss_code_exploitation"))
+    item("convention", g("paie_convention_collective"), "Convention collective applicable", pf("paie_convention_collective"))
+    item("signataire_attestations", g("paie_signataire_nom") and g("paie_signataire_qualite"),
+         "Signataire des attestations (nom et qualité)", pf("paie_signataire_nom"))
+    item("signataires_virement", g("paie_signataires_virement"), "Signataires des ordres de virement", pf("paie_signataires_virement"))
+    item("lieu_edition", g("paie_lieu_edition"), "Lieu d'édition des documents de paie", pf("paie_lieu_edition"),
+         detail="Vide : la ville de la société est imprimée", bloquant=False)
+    compte = g("paie_compte_virement_id")
+    ok_compte = False
+    if compte.isdigit():
+        ok_compte = bool(q(db, "SELECT 1 FROM comptes_tresorerie WHERE id=%s AND type='BANQUE' AND actif", (int(compte),), fetch_one=True))
+    item("compte_virement", ok_compte, "Compte bancaire de virement des salaires", pf("paie_compte_virement_id"))
+    # same rule as the parameter page: flagged in the catalogue, or the value in force is flagged
+    flags = {r["cle"] for r in q(db, "SELECT cle FROM parametres_financiers_catalogue WHERE a_confirmer")}
+    flags |= {r["cle"] for r in q(db, """SELECT DISTINCT ON (cle) cle, a_confirmer FROM parametres_financiers
+                                       WHERE NOT annule AND date_effet <= %s ORDER BY cle, date_effet DESC, id DESC""",
+                                  (jour,)) if r["a_confirmer"]}
+    pay = sorted(c for c in flags if c in cat.BY_KEY and cat.BY_KEY[c].ss in cat.PAYROLL_SECTIONS)
+    item("a_confirmer", not pay, f"Paramètres de paie « À CONFIRMER » ({len(pay)})",
+         f"/finance/parameters?tab={cat.BY_KEY[pay[0]].ss}&cle={pay[0]}" if pay else "/finance/parameters",
+         detail=", ".join(cat.BY_KEY[c].libelle for c in pay[:8]) + (" …" if len(pay) > 8 else "") if pay else None, bloquant=False)
+    sans = q(db, "SELECT count(*) AS n FROM employes WHERE actif AND regime_horaire IS NULL", fetch_one=True)["n"]
+    item("regime_employes", sans == 0, "Régime horaire de chaque employé",
+         "/people/employees",
+         detail=(f"{sans} employé(s) suivent le régime par défaut de la société ({g('paie_regime_horaire_defaut') or '48'} h)"
+                 if sans else None), bloquant=False)
+    banques = q(db, "SELECT count(*) AS n FROM employes WHERE actif AND COALESCE(mode_paiement,'VIREMENT')='VIREMENT' "
+                    "AND banque_id IS NULL", fetch_one=True)["n"]
+    item("banque_employes", banques == 0, "Banque de chaque employé payé par virement", "/people/employees",
+         detail=f"{banques} employé(s) sans banque choisie dans la liste" if banques else None, bloquant=False)
+    smig = smig_manquants(db, jour)
+    for w in smig:
+        items.append({"code": f"smig_{w['cle']}", "ok": False, "libelle": w["message"],
+                      "lien": f"/finance/parameters?tab=smig_smag&cle={w['cle']}", "detail": None, "bloquant": False})
+    manquants = [i for i in items if not i["ok"]]
+    return {"date": str(jour), "complet": not any(i["bloquant"] for i in manquants), "manquants": len(manquants),
+            "items": items, "smig_manquants": smig}
 
 
 @router.get("/salaires", dependencies=[Depends(require_roles_decorator(ROLES))])
 def list_salaires(periode: str, db=Depends(get_db)):
+    from payroll import engine
+    _first, last = _periode(periode)
+    ctx = _ctx(db)
     rows = serialize(_rows(q(db, """SELECT s.*, e.matricule, e.nom || ' ' || COALESCE(e.prenom,'') AS employe_nom, e.poste,
                                            e.rib, t.nom AS compte_nom, e.chef_famille, e.nb_enfants,
+                                           e.salaire_base AS base_contrat, e.regime_horaire AS emp_regime, e.taux_temps_partiel,
                                            COALESCE((SELECT SUM(a.montant - a.montant_deduit) FROM avances_salaire a
                                                      WHERE a.employe_id = e.id AND a.statut='VALIDE'), 0) AS avances_disponibles
                                     FROM salaires s JOIN employes e ON e.id = s.employe_id
                                     LEFT JOIN comptes_tresorerie t ON t.id = s.compte_id
                                     WHERE s.periode=%s ORDER BY s.statut = 'ANNULE', e.nom""", (periode,))))
+    from payroll.params import params_at
+    p_soc = params_at(ctx["store"], last)
+    reg_def = _regime_defaut(ctx, periode)
+    for r in rows:
+        r["alertes"] = []
+        if r["statut"] == "BROUILLON":
+            reg = engine.regime_of(r.get("emp_regime"), reg_def)
+            r["alertes"] = engine.smig_alertes(r.get("base_contrat"), reg, r.get("taux_temps_partiel") or 100, p_soc, reg_def)
     act = [r for r in rows if r["statut"] != "ANNULE"]
-    keys = ("brut", "cnss_salarie", "irpp", "css", "avances", "net_a_payer", "cnss_patronal", "accident_travail", "tfp", "foprolos")
-    tot = {k: round(sum(float(r.get(k) or 0) for r in act), 3) for k in keys}
-    tot["cout_total"] = round(tot["brut"] + tot["cnss_patronal"] + tot["accident_travail"] + tot["tfp"] + tot["foprolos"], 3)
-    _first, last = _periode(periode)
+    keys = ("brut", "cnss_salarie", "perte_emploi_salarie", "irpp", "css", "avances", "net_a_payer", "cnss_patronal",
+            "perte_emploi_patronal", "accident_travail", "tfp", "foprolos")
+    tot = {k: float(r3(sum(D(r.get(k)) for r in act))) for k in keys}
+    tot["cout_total"] = float(r3(D(tot["brut"]) + D(tot["cnss_patronal"]) + D(tot["accident_travail"]) + D(tot["tfp"])
+                                 + D(tot["foprolos"])))
     missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE actif
                             AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
                             (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%s AND s.statut <> 'ANNULE')""",
                       (last, last, periode)))
     return {"periode": periode, "salaires": rows, "totaux": tot, "employes_sans_fiche": serialize(missing),
-            "taux": _taux_public(db)}
-
-
-def _taux_public(db) -> dict:
-    r = _rates(db)
-    cfg = r["cfg"]
-    out = {k: float(r[k]) for k in ("cnss_salarie", "cnss_patronal", "accident_travail", "tfp", "foprolos")}
-    out["irpp_auto"] = r["irpp_auto"]
-    for k, d in (("irpp_frais_pro_taux", "10"), ("irpp_frais_pro_plafond", "2000"), ("irpp_deduction_chef_famille", "300"),
-                 ("irpp_deduction_enfant", "100"), ("css_taux", "0.5")):
-        out[k] = float(D(cfg.get(k), d))
-    return out
+            "taux": _taux_public(ctx, periode)}
 
 
 class SalaireEdit(BaseModel):
@@ -459,20 +869,32 @@ class SalaireEdit(BaseModel):
     avances: Optional[float] = None
     salaire_base: Optional[float] = None
     notes: Optional[str] = None
+    hs_heures: Optional[float] = None     # overtime in hours: amount = hours × hourly rate × (1 + majoration)
+    hs_majoration: Optional[float] = None
+    date_paiement_prevue: Optional[date] = None
 
 
 @router.put("/salaires/{sid}", dependencies=[Depends(require_roles_decorator(ROLES))])
 def edit_salaire(sid: int, data: SalaireEdit, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    rates = _rates(db)
+    ctx = _ctx(db)
     with tx(db) as cur:
         cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
         s = cur.fetchone()
         if not s or s["statut"] != "BROUILLON":
             raise HTTPException(409, "Seule une fiche brouillon se modifie")
+        prevue = data.date_paiement_prevue or s.get("date_paiement_prevue") or _date_prevue(ctx, s["periode"])
+        _lock_check(cur, s["periode"], [prevue])
         cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit),0) AS m FROM avances_salaire WHERE employe_id=%s
                        AND statut='VALIDE'""", (s["employe_id"],))
         dispo = D(cur.fetchone()["m"])
-        new = {**s, **{k: D(v) for k, v in data.dict(exclude={"notes", "avances", "salaire_base", "irpp", "css", "irpp_manuel"}).items()}}
+        new = {**s, **{k: D(v) for k, v in data.dict(exclude={"notes", "avances", "salaire_base", "irpp", "css", "irpp_manuel",
+                                                               "hs_heures", "hs_majoration", "date_paiement_prevue"}).items()}}
+        if data.hs_heures is not None:
+            new["hs_heures"] = D(data.hs_heures)
+        if data.hs_majoration is not None:
+            if not 0 <= data.hs_majoration <= 300:
+                raise HTTPException(400, "Majoration des heures supplémentaires entre 0 et 300 %")
+            new["hs_majoration"] = D(data.hs_majoration)
         if data.irpp_manuel is not None:
             new["irpp_manuel"] = data.irpp_manuel
         elif data.irpp is not None and abs(D(data.irpp) - D(s["irpp"])) > EPS:
@@ -481,7 +903,7 @@ def edit_salaire(sid: int, data: SalaireEdit, request: Request, user=Depends(get
             new["irpp"] = D(data.irpp)
         if data.css is not None:
             new["css"] = D(data.css)
-        cur.execute("SELECT chef_famille, nb_enfants FROM employes WHERE id=%s", (s["employe_id"],))
+        cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
         emp = cur.fetchone() or {}
         if data.salaire_base is not None and abs(D(data.salaire_base) - D(s["salaire_base"])) > EPS:
             # the base salary is the employee's contract: only a chief changes it on a slip
@@ -492,38 +914,75 @@ def edit_salaire(sid: int, data: SalaireEdit, request: Request, user=Depends(get
             if D(data.avances) < 0 or D(data.avances) > dispo + EPS:
                 raise HTTPException(409, f"Avance déduite ≤ avances en cours ({dispo})")
             new["avances"] = D(data.avances)
-        if any(D(new[k]) < 0 for k in ("heures_sup", "primes", "indemnites", "absences", "irpp", "css", "autres_retenues")):
+        if any(D(new.get(k)) < 0 for k in ("heures_sup", "primes", "indemnites", "absences", "irpp", "css", "autres_retenues",
+                                           "hs_heures")):
             raise HTTPException(400, "Montants négatifs interdits")
-        c = _calc(new, rates, emp)
-        cur.execute("""UPDATE salaires SET salaire_base=%s, heures_sup=%s, primes=%s, indemnites=%s, absences=%s, irpp=%s,
-                           css=%s, irpp_manuel=%s, autres_retenues=%s, avances=%s, brut=%s, cnss_salarie=%s, net_a_payer=%s,
-                           cnss_patronal=%s, accident_travail=%s, tfp=%s, foprolos=%s, notes=COALESCE(%s, notes) WHERE id=%s""",
-                    (new["salaire_base"], new["heures_sup"], new["primes"], new["indemnites"], new["absences"], c["irpp"],
-                     c["css"], bool(new.get("irpp_manuel")), new["autres_retenues"], new["avances"], c["brut"], c["cnss_salarie"],
-                     c["net_a_payer"], c["cnss_patronal"], c["accident_travail"], c["tfp"], c["foprolos"], data.notes, sid))
+        c = _calc(cur, ctx, new, emp, s["periode"], prevue)
+        cur.execute("""UPDATE salaires SET salaire_base=%s, primes=%s, indemnites=%s, absences=%s, irpp_manuel=%s,
+                           autres_retenues=%s, avances=%s, hs_heures=%s, date_paiement_prevue=%s, notes=COALESCE(%s, notes)
+                       WHERE id=%s""",
+                    (new["salaire_base"], new["primes"], new["indemnites"], new["absences"], bool(new.get("irpp_manuel")),
+                     new["autres_retenues"], new["avances"], D(new.get("hs_heures")), prevue, data.notes, sid))
+        _store_calc(cur, sid, c)
     keys = ("salaire_base", "heures_sup", "primes", "indemnites", "absences", "autres_retenues", "avances", "irpp", "css")
-    after = {**{k: r3(D(new[k])) for k in keys if k not in ("irpp", "css")}, "irpp": c["irpp"], "css": c["css"]}
+    after = {**{k: r3(D(new[k])) for k in keys if k not in ("irpp", "css", "heures_sup")}, "heures_sup": c["heures_sup"],
+             "irpp": c["irpp"], "css": c["css"]}
     changes = _diff({k: s[k] for k in keys}, after, {"salaire_base": "base", "heures_sup": "heures sup.",
                                                       "autres_retenues": "autres retenues"})
     if changes:
         _audit(db, user, request, "SALAIRE_UPDATE", sid, s["numero"], f"Fiche {s['numero']} : {changes} (net {c['net_a_payer']})")
-    return {"ok": True, "irpp_manuel": bool(new.get("irpp_manuel")), **{k: float(v) for k, v in c.items()}}
+    out = {k: float(v) for k, v in c.items() if isinstance(v, Decimal) and not k.startswith("taux_")}
+    return {"ok": True, "irpp_manuel": bool(new.get("irpp_manuel")), **out}
+
+
+def _freeze(cur, ctx, sid):
+    """Snapshot (identity, family, contract, bank, employer) and year-to-date totals of a slip being
+    validated (P1.3, D3): the payslip is printed from them from now on."""
+    import json
+    from payroll.documents import build_snapshot, compute_cumuls
+    cur.execute("SELECT * FROM salaires WHERE id=%s", (sid,))
+    s = cur.fetchone()
+    cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+    snap = build_snapshot(cur, s, cur.fetchone() or {}, ctx["store"], ctx["cfg"])
+    cum = compute_cumuls(cur, s["employe_id"], s["periode"])
+    cur.execute("UPDATE salaires SET snapshot=%s::jsonb, cumuls=%s::jsonb WHERE id=%s", (json.dumps(snap), json.dumps(cum), sid))
 
 
 class Valider(BaseModel):
     ids: List[int]
 
 
+def _fiscal_drift(stored: dict, actual: dict) -> list:
+    """Parameter keys whose value differs between a slip's snapshot and the dates now in force."""
+    from payroll.params import to_json
+    from payroll.params import NON_CALC_KEYS
+    a = to_json(actual)
+    return [k for k in a if not k.startswith("_") and k not in NON_CALC_KEYS and k in stored and stored.get(k) != a[k]]
+
+
 @router.post("/salaires/valider", dependencies=[Depends(require_roles_decorator(CHIEF))])
 def valider(data: Valider, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    """Validate slips: they can't be edited any more; their advances are marked deducted."""
+    """Validate slips: they can't be edited any more; their advances are marked deducted.
+    A draft whose parameters changed since it was computed is recomputed and left in draft
+    (listed in ``recalculees``) so the new figures are looked at before validation."""
+    ctx = _ctx(db)
     n = 0
+    recalc = []
     with tx(db) as cur:
         for sid in data.ids:
             cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
             s = cur.fetchone()
             if not s or s["statut"] != "BROUILLON":
                 continue
+            prevue = s.get("date_paiement_prevue") or _date_prevue(ctx, s["periode"])
+            _lock_check(cur, s["periode"], [prevue])
+            if s.get("parametres") is None or _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], prevue)):
+                cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+                c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], prevue)
+                _store_calc(cur, sid, c)
+                if abs(D(c["net_a_payer"]) - D(s["net_a_payer"])) > EPS or s.get("parametres") is not None:
+                    recalc.append(s["numero"])
+                    continue
             # Deduct from the oldest advances; a partly deducted advance keeps its rest for next month
             reste = D(s["avances"])
             cur.execute("""SELECT id, montant - montant_deduit AS dispo FROM avances_salaire WHERE employe_id=%s
@@ -539,13 +998,16 @@ def valider(data: Valider, request: Request, user=Depends(get_current_user), db=
             if reste > EPS:
                 raise HTTPException(409, f"Fiche {s['numero']}: avance déduite supérieure aux avances en cours")
             # freeze the employee's identity on the slip (the PDF reads these from now on)
-            cur.execute("""UPDATE salaires s SET statut='VALIDE',
+            cur.execute("""UPDATE salaires s SET statut='VALIDE', valide_le=CURRENT_DATE,
                                emp_nom = trim(e.nom || ' ' || COALESCE(e.prenom, '')), emp_matricule = e.matricule,
-                               emp_poste = e.poste, emp_cin = e.cin, emp_cnss = e.cnss, emp_date_embauche = e.date_embauche
+                               emp_poste = e.poste, emp_cin = COALESCE(e.numero_piece, e.cin), emp_cnss = e.cnss,
+                               emp_date_embauche = e.date_embauche
                            FROM employes e WHERE e.id = s.employe_id AND s.id=%s""", (sid,))
+            _freeze(cur, ctx, sid)
             n += 1
-    _audit(db, user, request, "PAIE_VALIDEE", None, None, f"{n} fiche(s) validée(s)")
-    return {"validees": n}
+    _audit(db, user, request, "PAIE_VALIDEE", None, None, f"{n} fiche(s) validée(s)"
+           + (f" ; recalculée(s) avec les taux en vigueur, à revoir : {', '.join(recalc)}" if recalc else ""))
+    return {"validees": n, "recalculees": recalc}
 
 
 class PayerSalaires(BaseModel):
@@ -556,123 +1018,255 @@ class PayerSalaires(BaseModel):
     reference: Optional[str] = None
 
 
+_FISCAL_AMOUNTS = ("irpp", "css", "tfp", "foprolos", "net_a_payer")
+
+
+def _at_payment_date(cur, ctx, s: dict, d: date):
+    """(calc, changed) — the slip recomputed in memory with the tax parameters of the payment date ``d``
+    (review R0.1). ``changed`` lists the amounts (IRPP, CSS, TFP, FOPROLOS, net) that differ."""
+    cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+    c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], d, frozen=True)
+    return c, [k for k in _FISCAL_AMOUNTS if abs(D(c[k]) - D(s[k])) > EPS]
+
+
+def drift_at(cur, ctx, s: dict, d: date):
+    """Amounts of slip ``s`` that would change if it were paid on ``d`` (R0.1 / R1.1): {} when it can be
+    paid as it is, else {amount: [stored, at d]}."""
+    if s.get("parametres") is None or not _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], d)):
+        return {}
+    c, changed = _at_payment_date(cur, ctx, s, d)
+    return {k: [float(D(s[k])), float(c[k])] for k in changed}
+
+
+def check_payment_date(d: date, quoi="Le paiement"):
+    """Recording a payment records a fact (review R1.5): never dated after today."""
+    from payroll.clock import today
+    if d > today():
+        raise HTTPException(400, f"{quoi} ne peut pas être daté après aujourd'hui ({today():%d/%m/%Y})")
+
+
+def _ordre_actif(cur, sid, sauf=None):
+    """Number of the non-cancelled transfer order the slip is in (P1.6), or None."""
+    cur.execute("""SELECT o.numero, o.statut FROM ordres_virement_lignes l JOIN ordres_virement o ON o.id = l.ordre_id
+                   WHERE l.salaire_id=%s AND o.statut <> 'ANNULE' AND o.id <> %s LIMIT 1""", (sid, sauf or 0))
+    r = cur.fetchone()
+    return r["numero"] if r else None
+
+
+def pay_slips(cur, ctx, ids, d: date, mode=None, compte_id=None, reference=None, ordre_id=None, alertes_out=None):
+    """Pay VALIDE slips on ``d`` (inside the caller's transaction). The tax withheld is the one in force on
+    the payment date (review R0.1): a slip whose tax parameters differ on that date is recomputed in
+    memory; if its IRPP, CSS, TFP, FOPROLOS and net are unchanged it is paid (its parameter snapshot then
+    records the payment date), otherwise nothing is paid and 409 RECALCUL_REQUIS lists the slips — there
+    is no override. Returns (count, total). ``ordre_id``: paid by that transfer order (P1.6)."""
+    n, total = 0, Decimal(0)
+    a_recalculer, alertes = [], []
+    check_payment_date(d)
+    for sid in ids:
+        cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
+        s = cur.fetchone()
+        if not s or s["statut"] != "VALIDE":
+            continue
+        ov = _ordre_actif(cur, sid, sauf=ordre_id)
+        if ov:
+            raise HTTPException(409, f"Fiche {s['numero']} reprise dans l'ordre de virement {ov} : exécutez ou annulez l'ordre")
+        _lock_check(cur, s["periode"], [d])
+        if s.get("parametres") is not None and _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], d)):
+            c, changed = _at_payment_date(cur, ctx, s, d)
+            if changed:
+                a_recalculer.append({"id": sid, "numero": s["numero"],
+                                     "ecarts": {k: [float(D(s[k])), float(c[k])] for k in changed}})
+                continue
+            _store_calc(cur, sid, c)     # same amounts; the snapshot now records the payment date's parameters
+        m = (mode or s["mode_paiement"] or "VIREMENT").upper()
+        compte = compte_id
+        if compte:
+            cur.execute("SELECT type FROM comptes_tresorerie WHERE id=%s", (compte,))
+            c = cur.fetchone()
+            if c and (c["type"] == "CAISSE") != (m == "ESPECES"):
+                compte = None   # account of the other kind: use the default of this mode
+        _check_compte(cur, m, compte)
+        cur.execute("""UPDATE salaires SET statut='PAYE', mode_paiement=%s, compte_id=%s, date_paiement=%s, reference=%s,
+                           ordre_virement_id=COALESCE(%s, ordre_virement_id) WHERE id=%s""",
+                    (m, compte, d, reference, ordre_id, sid))
+        if s.get("valide_le") and d < s["valide_le"]:
+            alertes.append(f"{s['numero']} : payée le {d:%d/%m/%Y}, avant sa validation du {s['valide_le']:%d/%m/%Y}")
+        n += 1
+        total += D(s["net_a_payer"])
+    if a_recalculer:
+        raise HTTPException(409, detail={
+            "code": "RECALCUL_REQUIS", "date_paiement": str(d), "fiches": a_recalculer,
+            "message": "Les paramètres fiscaux en vigueur le " + d.strftime("%d/%m/%Y") + " changent la retenue de : "
+                       + ", ".join(x["numero"] for x in a_recalculer)
+                       + ". Recalculez ces fiches à la date de paiement, validez-les puis payez-les."})
+    if isinstance(alertes_out, list):
+        alertes_out.extend(alertes)
+    return n, total
+
+
 @router.post("/salaires/payer", dependencies=[Depends(require_roles_decorator(ROLES))])
 def payer(data: PayerSalaires, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    d = data.date_paiement or date.today()
+    """Pay validated slips (see ``pay_slips``: tax of the payment date, no override; a slip in a
+    transfer order is paid by executing the order)."""
+    from payroll.clock import today
+    d = data.date_paiement or today()
     _check(db, d, "Le paiement des salaires")
-    n, total = 0, Decimal(0)
+    ctx = _ctx(db)
+    alertes: list = []
     with tx(db) as cur:
-        for sid in data.ids:
-            cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
-            s = cur.fetchone()
-            if not s or s["statut"] != "VALIDE":
-                continue
-            mode = (data.mode or s["mode_paiement"] or "VIREMENT").upper()
-            compte = data.compte_id
-            if compte:
-                cur.execute("SELECT type FROM comptes_tresorerie WHERE id=%s", (compte,))
-                c = cur.fetchone()
-                if c and (c["type"] == "CAISSE") != (mode == "ESPECES"):
-                    compte = None   # account of the other kind: use the default of this mode
-            _check_compte(cur, mode, compte)
-            cur.execute("""UPDATE salaires SET statut='PAYE', mode_paiement=%s, compte_id=%s, date_paiement=%s, reference=%s
-                           WHERE id=%s""", (mode, compte, d, data.reference, sid))
-            n += 1
-            total += D(s["net_a_payer"])
-    _audit(db, user, request, "PAIE_PAYEE", None, None, f"{n} salaire(s) payé(s), {r3(total)} TND")
-    return {"payes": n, "total": float(r3(total))}
+        n, total = pay_slips(cur, ctx, data.ids, d, data.mode, data.compte_id, data.reference, alertes_out=alertes)
+    _audit(db, user, request, "PAIE_PAYEE", None, None, f"{n} salaire(s) payé(s), {r3(total)} TND"
+           + (" ; " + " ; ".join(alertes) if alertes else ""))
+    return {"payes": n, "total": float(r3(total)), "alertes": alertes}
+
+
+def _audit_cumuls(db, user, request, s, refreshed):
+    """Q-DEV-8: each refresh of the year-to-date totals of a later (unpaid) slip is in the audit trail."""
+    if refreshed:
+        _audit(db, user, request, "CUMULS_RECALCULES", s["id"], s["numero"],
+               f"Cumuls annuels mis à jour après {s['numero']} : {', '.join(refreshed)} (fiches payées inchangées)")
+
+
+class Recalculer(BaseModel):
+    date_paiement: date
+
+
+@router.post("/salaires/{sid}/recalculer", dependencies=[Depends(require_roles_decorator(CHIEF))])
+def recalculer(sid: int, data: Recalculer, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """"Recalculer à la date de paiement" (review R0.1): a VALIDE slip not paid yet goes back to draft with
+    its planned payment date set to ``date_paiement`` and is recomputed with the parameters of that date;
+    its advances become due again until it is validated. Allowed because an unpaid, undeclared slip has
+    not withheld anything yet."""
+    ctx = _ctx(db)
+    with tx(db) as cur:
+        cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
+        s = cur.fetchone()
+        if not s or s["statut"] != "VALIDE":
+            raise HTTPException(409, "Seule une fiche validée et non payée se recalcule à la date de paiement")
+        _lock_check(cur, s["periode"], [data.date_paiement])
+        ov = _ordre_actif(cur, sid)
+        if ov:
+            raise HTTPException(409, f"Fiche reprise dans l'ordre de virement {ov} : annulez d'abord l'ordre")
+        cur.execute("SELECT avance_id, montant FROM avances_deductions WHERE salaire_id=%s", (sid,))
+        for x in cur.fetchall():
+            cur.execute("UPDATE avances_salaire SET montant_deduit = montant_deduit - %s WHERE id=%s", (x["montant"], x["avance_id"]))
+        cur.execute("DELETE FROM avances_deductions WHERE salaire_id=%s", (sid,))
+        cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+        c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], data.date_paiement, frozen=True)
+        cur.execute("UPDATE salaires SET statut='BROUILLON', date_paiement_prevue=%s, snapshot=NULL, cumuls=NULL WHERE id=%s",
+                    (data.date_paiement, sid))
+        _store_calc(cur, sid, c)
+        from payroll.documents import refresh_later_cumuls
+        refreshed = refresh_later_cumuls(cur, s["employe_id"], s["periode"])
+    _audit_cumuls(db, user, request, s, refreshed)
+    _audit(db, user, request, "SALAIRE_RECALCULE", sid, s["numero"],
+           f"Fiche {s['numero']} recalculée à la date de paiement {data.date_paiement:%d/%m/%Y} : "
+           + ", ".join(f"{k} {r3(D(s[k]))} → {c[k]}" for k in _FISCAL_AMOUNTS if abs(D(c[k]) - D(s[k])) > EPS)
+           + " — repassée en brouillon, à valider")
+    return {"ok": True, "statut": "BROUILLON", **{k: float(c[k]) for k in _FISCAL_AMOUNTS}}
+
+
+@router.get("/rattrapage-perte-emploi", dependencies=[Depends(require_roles_decorator(ROLES))])
+def rattrapage_perte_emploi(annee: Optional[int] = None, db=Depends(get_db)):
+    """État de rattrapage — assurance perte d'emploi (review R0.3), READ-ONLY: for each employee and
+    quarter, what the job-loss insurance would have been on the validated/paid slips that did not
+    apply it (slips computed before migration 0034), employee and employer parts at the rates in force
+    on the last day of each slip's period. Nothing is posted and no slip is created: SOFEM decides
+    whether the employee part is recovered or borne by the company."""
+    from payroll.params import ParamStore, month_bounds
+    st = ParamStore.load(db)
+    where = "s.statut IN ('VALIDE','PAYE')"
+    args: list = []
+    if annee:
+        where += " AND substr(s.periode, 1, 4) = %s"
+        args.append(f"{int(annee):04d}")
+    rows = _rows(q(db, f"""SELECT s.id, s.numero, s.periode, s.employe_id, COALESCE(s.base_cnss, s.brut) AS base_cnss,
+                                  s.perte_emploi_salarie, s.perte_emploi_patronal,
+                                  COALESCE(s.emp_matricule, e.matricule) AS matricule,
+                                  COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom
+                           FROM salaires s JOIN employes e ON e.id = s.employe_id
+                           WHERE {where} ORDER BY e.matricule, s.periode""", tuple(args)))
+    lignes: dict = {}
+    for r in rows:
+        fin = month_bounds(r["periode"])[1]
+        ts = D(st.get("perte_emploi_salarie", fin) or 0)
+        tp = D(st.get("perte_emploi_patronal", fin) or 0)
+        du_s = r3(D(r["base_cnss"]) * ts / 100) - D(r["perte_emploi_salarie"])
+        du_p = r3(D(r["base_cnss"]) * tp / 100) - D(r["perte_emploi_patronal"])
+        if du_s <= EPS and du_p <= EPS:
+            continue
+        y, m = (int(x) for x in r["periode"].split("-"))
+        k = (r["employe_id"], y, (m - 1) // 3 + 1)
+        x = lignes.setdefault(k, {"employe_id": r["employe_id"], "matricule": r["matricule"], "nom": r["nom"], "annee": y,
+                                  "trimestre": k[2], "nb_fiches": 0, "base_cnss": Decimal(0), "part_salariale": Decimal(0),
+                                  "part_patronale": Decimal(0), "fiches": []})
+        x["nb_fiches"] += 1
+        x["base_cnss"] += D(r["base_cnss"])
+        x["part_salariale"] += max(du_s, Decimal(0))
+        x["part_patronale"] += max(du_p, Decimal(0))
+        x["fiches"].append(r["numero"])
+    out = sorted(lignes.values(), key=lambda x: (x["matricule"] or "", x["annee"], x["trimestre"]))
+    for x in out:
+        for kk in ("base_cnss", "part_salariale", "part_patronale"):
+            x[kk] = float(r3(x[kk]))
+    par_emp: dict = {}
+    for x in out:
+        e = par_emp.setdefault(x["employe_id"], {"employe_id": x["employe_id"], "matricule": x["matricule"], "nom": x["nom"],
+                                                 "part_salariale": Decimal(0), "part_patronale": Decimal(0)})
+        e["part_salariale"] += D(x["part_salariale"])
+        e["part_patronale"] += D(x["part_patronale"])
+    employes = [{**e, "part_salariale": float(r3(e["part_salariale"])), "part_patronale": float(r3(e["part_patronale"]))}
+                for e in par_emp.values()]
+    return {"annee": annee, "lecture_seule": True, "lignes": out, "employes": employes,
+            "total": {"part_salariale": float(r3(sum(D(x["part_salariale"]) for x in out))),
+                      "part_patronale": float(r3(sum(D(x["part_patronale"]) for x in out)))},
+            "note": "État informatif : aucune écriture, aucune fiche de régularisation. Décision de SOFEM "
+                    "(récupération de la part salariale ou prise en charge par la société)."}
 
 
 @router.post("/salaires/{sid}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF))])
 def annuler_salaire(sid: int, data: Motif, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    """Cancel a slip (a paid one is reversed in the treasury); its advances become due again."""
+    """Cancel a slip (a paid one is reversed in the treasury); its advances become due again.
+    A validated or paid slip of a declared month cannot be cancelled (P0.6)."""
     s = q(db, "SELECT * FROM salaires WHERE id=%s", (sid,), fetch_one=True)
     if not s or s["statut"] == "ANNULE":
         raise HTTPException(409, "Fiche introuvable ou déjà annulée")
     _check(db, s["date_paiement"] or date.today(), "La fiche")
     with tx(db) as cur:
+        if s["statut"] in ("VALIDE", "PAYE"):
+            _lock_check(cur, s["periode"], paye_le=s.get("date_paiement") if s["statut"] == "PAYE" else None)
+        ov = _ordre_actif(cur, sid)
+        if ov:
+            raise HTTPException(409, f"Fiche reprise dans l'ordre de virement {ov} : annulez d'abord l'ordre "
+                                     "(un ordre exécuté ne s'annule pas : passez une régularisation)")
         cur.execute("SELECT avance_id, montant FROM avances_deductions WHERE salaire_id=%s", (sid,))
         for x in cur.fetchall():
             cur.execute("UPDATE avances_salaire SET montant_deduit = montant_deduit - %s WHERE id=%s", (x["montant"], x["avance_id"]))
         cur.execute("DELETE FROM avances_deductions WHERE salaire_id=%s", (sid,))
         cur.execute("UPDATE salaires SET statut='ANNULE', notes=COALESCE(notes,'') || %s, numero = numero || '-A' || id WHERE id=%s",
                     (f"\n[ANNULÉE] {data.motif}", sid))
+        refreshed = []
+        if s["statut"] in ("VALIDE", "PAYE"):
+            from payroll.documents import refresh_later_cumuls
+            refreshed = refresh_later_cumuls(cur, s["employe_id"], s["periode"])
     _audit(db, user, request, "SALAIRE_ANNULE", sid, s["numero"], data.motif)
+    _audit_cumuls(db, user, request, s, refreshed)
     return {"ok": True}
 
 
 @router.get("/salaires/{sid}/fiche")
-def fiche_paie(sid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+def fiche_paie(sid: int, lang: str = "FR", user=Depends(get_pdf_user), db=Depends(get_db)):
+    """Payslip v2 (P1.3), ``lang`` FR or FR_AR. A validated/paid slip is printed from its snapshot and
+    refused while the employer's CNSS number is not set (P1.2)."""
     if (user or {}).get("role") not in ROLES:
         raise HTTPException(403, "Accès réservé")
-    from routes.devis import _load_cfg, _pdf_colors, _fr_date
-    from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
-    # Amounts, base salary and payment mode come from the slip only: the employee record may
-    # have changed since (a validated or paid slip never changes after the fact).
-    s = q(db, """SELECT s.*, s.id AS sid, s.notes AS s_notes,
-                        COALESCE(s.emp_matricule, e.matricule) AS matricule,
-                        COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom, NULL AS prenom,
-                        COALESCE(s.emp_poste, e.poste) AS poste, COALESCE(s.emp_cin, e.cin) AS cin,
-                        COALESCE(s.emp_cnss, e.cnss) AS cnss, COALESCE(s.emp_date_embauche, e.date_embauche) AS date_embauche
-                 FROM salaires s JOIN employes e ON e.id = s.employe_id
-                 WHERE s.id=%s""", (sid,), fetch_one=True)
+    from routes.paie_documents import slips_pdf
+    s = q(db, "SELECT numero FROM salaires WHERE id=%s", (sid,), fetch_one=True)
     if not s:
         raise HTTPException(404, "Fiche introuvable")
-    cfg, so = _load_cfg(db)
-    ts, tp = _taux(db)
-    co = _pdf_colors(cfg)
-    W, H = A4
-    buf = io.BytesIO()
-    now = datetime.now().strftime("%d/%m/%Y")
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    draw_header(c, W, H, colors, f"FICHE DE PAIE {s['periode']}", s["numero"], now, cfg=cfg)
-    y = H - 62 * mm
-    info = [("Employé", f"{s['nom']} {s.get('prenom') or ''}"), ("Matricule", s["matricule"]), ("Poste", s.get("poste") or "—"),
-            ("CIN", s.get("cin") or "—"), ("N° CNSS", s.get("cnss") or "—"),
-            ("Date d'embauche", _fr_date(s.get("date_embauche")))]
-    for i, (k, v) in enumerate(info):
-        x = 15 * mm + (i % 2) * 95 * mm
-        yy = y - (i // 2) * 6 * mm
-        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8); c.drawString(x, yy, k)
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 9); c.drawString(x + 32 * mm, yy, str(v)[:40])
-    y -= 26 * mm
-    rows = [("Salaire de base", s["salaire_base"], ""), ("Heures supplémentaires", s["heures_sup"], "+"),
-            ("Primes", s["primes"], "+"), ("Indemnités", s["indemnites"], "+"), ("Absences", s["absences"], "−"),
-            ("SALAIRE BRUT", s["brut"], "="), (f"CNSS salarié ({float(ts):g} %)", s["cnss_salarie"], "−"),
-            ("IRPP", s["irpp"], "−"), ("CSS (contribution sociale de solidarité)", s.get("css") or 0, "−"),
-            ("Autres retenues", s["autres_retenues"], "−"), ("Avances sur salaire", s["avances"], "−"),
-            ("NET À PAYER", s["net_a_payer"], "=")]
-    for lbl, v, sign in rows:
-        big = sign == "="
-        c.setFillColor(co["LIGHT"] if big else co["WHITE"]); c.rect(15 * mm, y - 2.5 * mm, W - 30 * mm, 8 * mm, fill=1, stroke=0)
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold" if big else "Helvetica", 10 if big else 9)
-        c.drawString(18 * mm, y, lbl)
-        c.drawRightString(W - 18 * mm, y, f"{sign if sign not in ('', '=') else ''} {float(v or 0):.3f} TND")
-        y -= 8 * mm
-    y -= 4 * mm
-    c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 8)
-    patr = sum(float(s.get(k) or 0) for k in ("cnss_patronal", "accident_travail", "tfp", "foprolos"))
-    c.drawString(15 * mm, y, f"Charges patronales : CNSS ({float(tp):g} %) {float(s['cnss_patronal']):.3f} · accident du travail "
-                             f"{float(s.get('accident_travail') or 0):.3f} · TFP {float(s.get('tfp') or 0):.3f} · FOPROLOS "
-                             f"{float(s.get('foprolos') or 0):.3f} TND — coût employeur {float(s['brut']) + patr:.3f} TND")
-    y -= 6 * mm
-    c.drawString(15 * mm, y, "Net à payer en lettres : " + montant_en_toutes_lettres_fr(float(s["net_a_payer"] or 0)))
-    y -= 6 * mm
-    if s["statut"] == "PAYE":
-        mode = {"ESPECES": "espèces", "VIREMENT": "virement", "CHEQUE": "chèque"}.get(s.get("mode_paiement") or "",
-                                                                                   (s.get("mode_paiement") or "").lower())
-        c.drawString(15 * mm, y, f"Payé le {_fr_date(s['date_paiement'])} par {mode}"
-                                 + (f" (réf. {s['reference']})" if s.get("reference") else ""))
-    c.drawString(W - 80 * mm, y - 18 * mm, "Signature de l'employé")
-    c.drawString(15 * mm, y - 18 * mm, "Cachet de l'employeur")
-    draw_footer(c, W, colors, s["numero"], now, so["nom"], so["tag"], so["addr"], so["ville"], so["web"], so["mf"], so["pied"], cfg=cfg)
-    c.save()
-    buf.seek(0)
-    return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{s["numero"]}.pdf"'})
-
-
-
-# ════════════════════════════════════════════════════════════════
+    data = slips_pdf(db, [sid], lang)
+    return StreamingResponse(io.BytesIO(data), media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{s["numero"]}.pdf"'})
 #  Déclaration trimestrielle des salaires à la CNSS
 # ════════════════════════════════════════════════════════════════
 MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
@@ -686,6 +1280,7 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
     if trimestre not in (1, 2, 3, 4) or not (2000 <= annee <= 2100):
         raise HTTPException(400, "Trimestre invalide (1 à 4)")
     mois = [f"{annee}-{m:02d}" for m in range(3 * trimestre - 2, 3 * trimestre + 1)]
+    ctx = _ctx(db)
     rows = q(db, """
         SELECT s.employe_id, s.periode, s.brut, s.cnss_salarie, s.cnss_patronal, s.accident_travail,
                COALESCE(s.emp_matricule, e.matricule) AS matricule,
@@ -721,16 +1316,20 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
                         (mois,), fetch_one=True) or {}).get("n") or 0)
     if brouillons:
         alertes.append(f"{brouillons} fiche(s) de paie du trimestre encore en brouillon : validez-les pour les déclarer")
-    cfg = get_all_settings(db)
-    if not str(cfg.get("cnss_numero_employeur") or "").strip():
+    cfg = ctx["cfg"]
+    date_param = date(annee, 3 * trimestre, 1)
+    numero_cnss = str(ctx["store"].get("employeur_cnss_numero", date_param)
+                      or cfg.get("cnss_numero_employeur") or "").strip()
+    if not numero_cnss:
         alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres › Paie)")
     fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, 15)
+    taux = _taux_public(ctx, mois[-1])
     return {"annee": annee, "trimestre": trimestre, "mois": mois,
             "mois_libelles": [MOIS_FR[int(m[5:]) - 1] for m in mois],
             "employeur": {"nom": cfg.get("societe_nom") or "", "matricule_fiscal": cfg.get("societe_mf") or "",
-                          "numero_cnss": str(cfg.get("cnss_numero_employeur") or "").strip()},
+                          "numero_cnss": numero_cnss},
             "lignes": lignes, "totaux": totaux, "alertes": alertes, "echeance": fin.isoformat(),
-            "taux": {k: float(v) for k, v in zip(("cnss_salarie", "cnss_patronal"), _taux(db))}}
+            "taux": {k: taux[k] for k in ("cnss_salarie", "cnss_patronal")}}
 
 
 @router.get("/cnss", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -785,7 +1384,10 @@ def cnss_declaration_xlsx(annee: int, trimestre: int, db=Depends(get_db)):
 def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if (user or {}).get("role") not in ROLES:
         raise HTTPException(403, "Accès réservé")
-    from reportlab.lib.pagesizes import landscape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas as rl_canvas
     from routes.devis import _fr_date
     d = _cnss_declaration(db, annee, trimestre)
     W, H = landscape(A4)

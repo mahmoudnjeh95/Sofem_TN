@@ -1,6 +1,6 @@
 # 6. Rôles, approbations, contrôles et dépannage
 
-[← Guide Finance](README.md) · Précédent : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md)
+[← Guide Finance](README.md) · Précédent : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md) · Suivant : [Paramètres financiers](07-financial-parameters.md)
 
 ## Qui peut faire quoi en Finance
 
@@ -110,20 +110,20 @@ Les onglets **Historique** et **Toutes** conservent la trace de qui a approuvé 
 
 ## Paramètres dont dépend la Finance
 
-Seul un **Administrateur** peut les modifier : *Administration › Paramétrage › Paramètres* (sections *Informations société*, *Taxes et retenues*, *Finance*, *Paie*, …).
+Les informations de la société, les plafonds d'approbation et le délai d'inactivité sont modifiés par un **Administrateur** dans *Administration › Paramétrage › Paramètres*. Tous les taux, taxes, seuils et valeurs de paie sont des **paramètres financiers datés**, modifiés par la Finance ou un Administrateur dans **Comptabilité & fiscalité › Paramètres financiers** ([07](07-financial-parameters.md)) ; l'ancienne page des paramètres les affiche en lecture seule.
 
 ![Paramètres : informations société et taxes](../../finance/images/a13-settings.png)
 
-| Paramètre | Défaut | Utilisé pour |
-|---|---|---|
-| Matricule fiscal de la société | à renseigner | En-tête des factures, e-factures |
-| TVA, FODEC, droit de timbre | 19 %, 1 %, 1,000 TND | Factures, devis |
-| Taux / seuil de retenue client | 1 % / 1 000 TND | Clients qui retiennent à la source |
-| Taux / seuil de retenue fournisseur | 1 % / 1 000 TND | Règlements fournisseurs |
-| Espèces à un fournisseur, confirmation à partir de | 5 000 TND | Règlement fournisseur |
-| Seuil d'approbation des charges | 500 TND TTC | Charges |
-| CNSS salarié / patronale | 9,18 % / 16,57 % | Paie |
-| Plafonds d'approbation par rôle et type de document | aucun | Approbations |
-| Délai d'inactivité de la session | valeur de la société | Déconnexion automatique |
+| Paramètre | Défaut | Où | Utilisé pour |
+|---|---|---|---|
+| Matricule fiscal de la société | à renseigner | Paramètres | En-tête des factures, e-factures |
+| TVA, FODEC, droit de timbre | 19 %, 1 %, 1,000 TND | Paramètres financiers | Factures, devis |
+| Taux / seuil de retenue client | 1 % / 1 000 TND | Paramètres financiers | Clients qui retiennent à la source |
+| Taux / seuil de retenue fournisseur | 1 % / 1 000 TND | Paramètres financiers | Règlements fournisseurs |
+| Espèces à un fournisseur, confirmation à partir de | 5 000 TND | Paramètres financiers | Règlement fournisseur |
+| Seuil d'approbation des charges | 500 TND TTC | Paramètres financiers | Charges |
+| CNSS, barème IRPP, CSS, TFP, FOPROLOS, SMIG (40 h / 48 h), heures sup. | valeurs datées, voir les onglets | Paramètres financiers | Paie |
+| Plafonds d'approbation par rôle et type de document | aucun | Paramètres | Approbations |
+| Délai d'inactivité de la session | valeur de la société | Paramètres | Déconnexion automatique |
 
-[← Guide Finance](README.md) · Précédent : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md)
+[← Guide Finance](README.md) · Précédent : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md) · Suivant : [Paramètres financiers](07-financial-parameters.md)

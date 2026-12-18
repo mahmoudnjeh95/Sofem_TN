@@ -217,7 +217,17 @@ _SOURCES = {
                s.compte_id, CASE WHEN s.mode_paiement = 'ESPECES' THEN 'CAISSE' ELSE 'BANQUE' END AS kind,
                'Salaire ' || s.periode AS libelle, e.nom || ' ' || COALESCE(e.prenom,'') AS tiers, s.numero AS reference,
                'SALAIRES' AS categorie
-        FROM salaires s JOIN employes e ON e.id = s.employe_id""",
+        FROM salaires s JOIN employes e ON e.id = s.employe_id
+        -- a slip paid by a transfer order executed as ONE bank movement is in that movement (source OV)
+        WHERE NOT EXISTS (SELECT 1 FROM ordres_virement o WHERE o.id = s.ordre_virement_id AND o.mouvement_groupe
+                          AND o.statut = 'EXECUTE')""",
+    # Salary transfer order executed as one bank movement (setting virement_mouvement_groupe, P1.6)
+    "OV": """
+        SELECT o.id AS source_id, o.statut = 'EXECUTE' AS moved, FALSE AS cancelled, o.date_execution AS date_mvt,
+               'SORTIE' AS sens, o.total AS montant, o.compte_id, 'BANQUE' AS kind,
+               'Virement des salaires ' || o.periode AS libelle, NULL::text AS tiers, o.numero AS reference,
+               'SALAIRES' AS categorie
+        FROM ordres_virement o WHERE o.mouvement_groupe""",
     # Supplier invoices marked paid the old way (no payment record, no traite)
     "FAL": """
         SELECT fa.id AS source_id, TRUE AS moved, FALSE AS cancelled,

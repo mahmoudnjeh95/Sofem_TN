@@ -187,7 +187,7 @@ CSV export of the figures (the stored ones for a closed month).
 1. Issue or cancel every draft invoice; deliver and invoice what was delivered.
 2. Book the month's supplier invoices ([S2](02-supplier-payables.md#s2-book-a-supplier-invoice-from-receipts)).
 3. Approve, then pay, the expenses; generate the recurring ones ([E4](04-expenses-payroll.md#e4-recurring-expenses)).
-4. Run the payroll: prepare, edit, validate, pay ([P3](04-expenses-payroll.md#p3-run-the-months-payroll)).
+4. Run the payroll: prepare, edit, validate, pay ([P4](04-expenses-payroll.md#p4-prepare-the-month-and-edit-the-drafts)–[P6](04-expenses-payroll.md#p6-pay-the-slips)).
 5. Count the cash boxes ([T4](03-treasury-banking.md#t4-count-the-cash-box)); import and reconcile the bank statements ([T5](03-treasury-banking.md#t5-bank-reconciliation)).
 6. Review the accounting, post manual entries ([A2](#a2-manual-accounting-entry-od)), check the asset depreciation.
 7. Open the **monthly return** ([A4](#a4-monthly-tax-return)), check it, export the TEJ file, file it and click **Marquer déposée**.

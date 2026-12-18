@@ -15,8 +15,10 @@ How the Finance department uses SOFEM, case by case, with screenshots and step-b
 | **Achats** (Purchasing) | Factures d'achat | Book supplier invoices | [02](02-supplier-payables.md) |
 | **Finance › Règlements fournisseurs** | list + "Nouveau règlement" | Pay suppliers | [02](02-supplier-payables.md) |
 | **Finance › Banque & caisse** | Comptes et caisse, Trésorerie, Chèques et traites | Cash boxes, bank accounts, reconciliation, printing cheques | [03](03-treasury-banking.md) |
-| **Finance › Charges & paie** | Charges, Paie | Running expenses, employees, salaries | [04](04-expenses-payroll.md) |
+| **Finance › Charges & paie** | Charges, Paie (Salaires du mois, Avances, Livre & états, Virements, Attestations) | Running expenses, salaries, payslips, payroll register, transfer orders, attestations | [04](04-expenses-payroll.md) |
+| **Personnel › Employés** | Employés | The employee file (identity, contract, regime, bank, family) | [04](04-expenses-payroll.md#p2-the-employee-file) |
 | **Finance › Comptabilité & fiscalité** | Comptabilité générale, Immobilisations, Déclaration mensuelle, Clôture mensuelle | Ledger, fixed assets, monthly tax return, month-end close | [05](05-accounting-tax-closing.md) |
+| **Finance › Comptabilité & fiscalité** | Paramètres financiers (Financial parameters) | Every dated rate, scale, due date and payroll account; the bank list | [07](07-financial-parameters.md) |
 | **Finance › E-Facture** | one page | Electronic invoices for the El Fatoora (TTN) platform | [05](05-accounting-tax-closing.md) |
 | **Ma journée › Approbations** | one page | Documents waiting for a higher approval | [06](06-roles-controls-troubleshooting.md) |
 
@@ -62,10 +64,20 @@ Who may do what, the controls that protect the books, and a troubleshooting tabl
 | E2 | Approve or refuse an expense | [04](04-expenses-payroll.md#e2-approve-or-refuse-an-expense) |
 | E3 | Pay an expense | [04](04-expenses-payroll.md#e3-pay-an-expense) |
 | E4 | Recurring expenses (rent…) | [04](04-expenses-payroll.md#e4-recurring-expenses) |
-| P1 | Add an employee | [04](04-expenses-payroll.md#p1-add-an-employee) |
-| P2 | Salary advance | [04](04-expenses-payroll.md#p2-salary-advance) |
-| P3 | Run the month's payroll | [04](04-expenses-payroll.md#p3-run-the-months-payroll) |
-| P4 | Quarterly CNSS declaration | [04](04-expenses-payroll.md#p4-quarterly-cnss-declaration) |
+| P1 | Before your first payroll: the set-up checklist (40 h / 48 h, employer CNSS, signatories…) | [04](04-expenses-payroll.md#p1-before-your-first-payroll-the-set-up-checklist) |
+| P2 | The employee file (contract, children, regime, bank and RIB) | [04](04-expenses-payroll.md#p2-the-employee-file) |
+| P3 | Salary advance | [04](04-expenses-payroll.md#p3-salary-advance) |
+| P4 | Prepare the month and edit the drafts (overtime in hours, exceptional bonuses) | [04](04-expenses-payroll.md#p4-prepare-the-month-and-edit-the-drafts) |
+| P5 | Validate the slips 🔒 | [04](04-expenses-payroll.md#p5-validate-the-slips) |
+| P6 | Pay the slips (tax at the payment date, recompute) | [04](04-expenses-payroll.md#p6-pay-the-slips) |
+| P7 | Cancel a slip 🔒 | [04](04-expenses-payroll.md#p7-cancel-a-slip) |
+| P8 | Print payslips (French, French + Arabic, bulk PDF / ZIP) | [04](04-expenses-payroll.md#p8-print-payslips) |
+| P9 | Livre de paie (PDF / Excel / CSV) and état mensuel | [04](04-expenses-payroll.md#p9-livre-de-paie-and-état-mensuel) |
+| P10 | Transfer order to the bank | [04](04-expenses-payroll.md#p10-transfer-order-to-the-bank) |
+| P11 | Attestations (employment, salary, work certificate) | [04](04-expenses-payroll.md#p11-attestations) |
+| P12 | Job-loss insurance shortfall report | [04](04-expenses-payroll.md#p12-job-loss-insurance-shortfall-report) |
+| P13 | December 2026 salaries | [04](04-expenses-payroll.md#p13-december-2026-salaries) |
+| P14 | Locks: declared months and closed periods | [04](04-expenses-payroll.md#p14-locks-declared-months-and-closed-periods) |
 | **Accounting, tax, close** | | |
 | A1 | Read the accounting (journals, ledger, trial balance) | [05](05-accounting-tax-closing.md#a1-read-the-accounting) |
 | A2 | Manual accounting entry (OD) | [05](05-accounting-tax-closing.md#a2-manual-accounting-entry-od) |
@@ -73,6 +85,15 @@ Who may do what, the controls that protect the books, and a troubleshooting tabl
 | A4 | Monthly tax return (VAT, FODEC, stamp, withholding…) | [05](05-accounting-tax-closing.md#a4-monthly-tax-return) |
 | A5 | E-invoices for El Fatoora | [05](05-accounting-tax-closing.md#a5-e-invoices-for-el-fatoora) |
 | A6 | Close the month (and reopen it) | [05](05-accounting-tax-closing.md#a6-close-the-month) |
+| **Financial parameters** | | |
+| F1 | Read the values in force on a date | [07](07-financial-parameters.md#f1-read-the-values-in-force-on-a-date) |
+| F2 | The "À CONFIRMER" badge | [07](07-financial-parameters.md#f2-the-à-confirmer-badge) |
+| F3 | See the history of a value | [07](07-financial-parameters.md#f3-see-the-history-of-a-value) |
+| F4 | Add a new dated value | [07](07-financial-parameters.md#f4-add-a-new-dated-value) |
+| F5 | Locks | [07](07-financial-parameters.md#f5-locks) |
+| F6 | Settings that moved here | [07](07-financial-parameters.md#f6-settings-that-moved-here) |
+| F7 | Banks (Banques) | [07](07-financial-parameters.md#f7-banks-banques) |
+| F8 | The payroll set-up checklist | [07](07-financial-parameters.md#f8-the-payroll-set-up-checklist) |
 
 ## How the money flows
 
@@ -110,19 +131,20 @@ Three principles run through the whole module:
 | `AB-` | Write-off | `VI-` | Internal transfer |
 | `OUV-` | Opening balance | `AC-` | Cash count |
 | `FA-` | Supplier invoice | `OD-` | Manual accounting entry |
-| `IMM-` | Fixed asset | | |
+| `IMM-` | Fixed asset | `OV-` | Salary transfer order |
+| `ATT-` | Attestation (employment, salary, work certificate) | | |
 
 ### Default tax and rate settings
 
-These are company settings (**Paramètres › Finance / Paie**, administrators only). Confirm them with the accountant after each finance law.
+Rates, taxes and thresholds are **dated financial parameters** in **Comptabilité & fiscalité › Paramètres financiers**, changed by Finance or an Administrator with an effective date and a source ([07](07-financial-parameters.md)). Confirm them with the accountant after each finance law. Defaults delivered with the application:
 
-| Setting | Default |
-|---|---|
-| VAT rates | 19 % (also 13 % and 7 % per product/line) |
-| FODEC | 1 % on manufactured goods (not on services, not on exports) |
-| Stamp duty (timbre) | 1.000 TND per invoice (not on exports) |
-| Customer withholding at source | 1 % when the invoice (TTC, excluding stamp) is at least 1 000 TND |
-| Withholding we make on suppliers | 1 % on purchases ≥ 1 000 TND; 10 % fees and commissions; 10 % rents; 15 % non-residents |
-| Supplier payment in cash | confirmation requested from 5 000 TND |
-| Expense approval threshold | 500 TND TTC |
-| CNSS | 9.18 % employee, 16.57 % employer |
+| Setting | Default | Tab |
+|---|---|---|
+| VAT rates | 19 % (also 13 % and 7 % per product/line) | Fiscalité ventes / achats |
+| FODEC | 1 % on manufactured goods (not on services, not on exports) | Fiscalité ventes / achats |
+| Stamp duty (timbre) | 1.000 TND per invoice (not on exports) | Fiscalité ventes / achats |
+| Customer withholding at source | 1 % when the invoice (TTC, excluding stamp) is at least 1 000 TND | Fiscalité ventes / achats |
+| Withholding we make on suppliers | 1 % on purchases ≥ 1 000 TND; 10 % fees and commissions; 10 % rents; 15 % non-residents | Fiscalité ventes / achats |
+| Supplier payment in cash | confirmation requested from 5 000 TND | Fiscalité ventes / achats |
+| Expense approval threshold | 500 TND TTC | Fiscalité ventes / achats |
+| Payroll: CNSS, IRPP scale, CSS, TFP, FOPROLOS, SMIG (40 h and 48 h), overtime | dated values: read them on the screen, at the date you need | Paie & CNSS, IRPP & CSS, Taxes employeur, SMIG-SMAG, Heures sup & majorations |

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { useT } from '../../../i18n'
 import { useAuth } from '../../../auth/authContext'
 import { Field, inputCls } from '../../../components/Field'
@@ -14,10 +15,11 @@ import { DocumentLookCard } from './DocumentLookCard'
 import { ColumnsPicker } from './ColumnsPicker'
 
 // Row of GET /api/settings: rows grouped by `groupe`; `valeur_parsed` is the typed value.
-type Raw = { cle: string; valeur?: string | null; valeur_parsed?: unknown; type?: string; label?: string | null; description?: string | null }
+type Raw = { cle: string; valeur?: string | null; valeur_parsed?: unknown; type?: string; label?: string | null; description?: string | null; deplace?: string | null }
 type Grouped = Record<string, Raw[]>
 type Value = string | number | boolean
-type Item = { cle: string; kind: Kind; label: string; description?: string; options?: string[]; step?: string; base: Value }
+/** moved: the value now lives in Finance › Paramètres financiers (dated, with history): shown read-only here. */
+type Item = { cle: string; kind: Kind; label: string; description?: string; options?: string[]; step?: string; base: Value; moved?: boolean }
 type Section = { id: string; title: string; desc?: string; items: Item[] }
 
 const FORM = 'set-form'
@@ -57,7 +59,7 @@ export function SettingsPage() {
       items: s.fields.map((f) => ({
         cle: f.cle, kind: f.kind, label: t(`set.f.${f.cle}`), options: f.options, step: f.step,
         description: f.description ? t(`set.d.${f.cle}`) : undefined,
-        base: baseValue(f.kind, rows.get(f.cle), f.def),
+        base: baseValue(f.kind, rows.get(f.cle), f.def), moved: !!rows.get(f.cle)?.deplace,
       })),
     }))
     // Keys the server has but this page does not know: shown by their own group, typed from the server.
@@ -67,7 +69,7 @@ export function SettingsPage() {
         if (!r || FIELD_BY_KEY.has(r.cle) || HIDDEN_KEYS.includes(r.cle)) continue
         const kind = serverKind(r.type)
         const sec = extra.get(group) ?? { id: `x:${group}`, title: t(`set.group.${group}`, { defaultValue: group.charAt(0).toUpperCase() + group.slice(1) }), items: [] }
-        sec.items.push({ cle: r.cle, kind, label: r.label || r.description || r.cle.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), description: (r.label && r.description) || undefined, step: 'any', base: baseValue(kind, r) })
+        sec.items.push({ cle: r.cle, kind, label: r.label || r.description || r.cle.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), description: (r.label && r.description) || undefined, step: 'any', base: baseValue(kind, r), moved: !!r.deplace })
         extra.set(group, sec)
       }
     }
@@ -128,7 +130,15 @@ export function SettingsPage() {
   function renderField(i: Item) {
     const id = `set-${i.cle}`
     const v = current(i)
-    const disabled = readOnly || mut.isPending
+    const disabled = readOnly || mut.isPending || !!i.moved
+    if (i.moved) {
+      return (
+        <Field key={i.cle} label={i.label} htmlFor={id}>
+          <input id={id} value={i.kind === 'boolean' ? (v === true ? t('fp.yes') : t('fp.no')) : String(v)} disabled readOnly className={inputCls} />
+          <p className="mt-1 text-xs text-muted">{t('set.movedToParams')} <Link to="/finance/parameters" className="text-accent underline">{t('nav.i.financialParams')}</Link></p>
+        </Field>
+      )
+    }
     if (i.kind === 'boolean') {
       return (
         <label key={i.cle} htmlFor={id} className="flex items-center justify-between gap-4 rounded-md border border-line bg-surface-2 px-3 py-2 sm:col-span-2">

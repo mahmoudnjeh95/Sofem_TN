@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Ban, Check, FileText, Wallet } from 'lucide-react'
+import { Ban, Check, FileText, Printer, Wallet } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -8,16 +8,16 @@ import { LineGrid, type GridCol } from '../../../components/line-grid/LineGrid'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api } from '../../../lib/api'
+import { api, ApiError, downloadFile } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
-import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
+import { LANGS, MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
-import { calcSlip, toM, type IrppAuto, type SlipInput } from './payrollMath'
+import { computeSlip, toM, type SlipInput, type SlipParams } from './payrollMath'
 import { DateInput } from '../../../components/DateInput'
 
-const FIELDS = ['salaire_base', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
+const FIELDS = ['salaire_base', 'hs_heures', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
 type Key = (typeof FIELDS)[number]
 type Edit = Partial<Record<Key, number | undefined>>
 type Act = { kind: 'validate' | 'pay' | 'cancel'; ids: number[] }
@@ -33,18 +33,21 @@ export function SalairesTab() {
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // review R0.1: a payment refused because the payment date's tax parameters change the withholding
+  const [recalc, setRecalc] = useState<{ date: string; fiches: { id: number; numero: string }[] } | null>(null)
+  const [lang, setLang] = useState<string>('FR')
+  const [printing, setPrinting] = useState(false)
+  const [pick, setPick] = useState<Record<number, boolean>>({})
+  const [ordre, setOrdre] = useState('matricule')
   const [pay, setPay] = useState<{ mode: string | null; compte: number | null; date: string; ref: string }>({ mode: null, compte: null, date: isoToday(), ref: '' })
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'salaires', periode], queryFn: () => api<SalairesResp>('/api/paie/salaires', { params: { periode } }) })
   const comptes = useComptes()
   const $ = (n: number) => money(n, 'TND', i18n.language)
-  const taux = data?.taux ?? { cnss_salarie: 9.18, cnss_patronal: 16.57 }
+  // every rate comes from the slip's parameter set (Finance › Paramètres financiers), as the server computes it
+  const taux = data?.taux
   /** IRPP computed from the scale unless the slip's IRPP was typed (kept or being edited). */
-  const isManual = (s: Salaire) => !taux.irpp_auto || !!s.irpp_manuel || (edits[s.id]?.irpp !== undefined)
-  const auto = (s: Salaire): IrppAuto | undefined => (isManual(s) ? undefined : {
-    irpp_frais_pro_taux: taux.irpp_frais_pro_taux ?? 10, irpp_frais_pro_plafond: taux.irpp_frais_pro_plafond ?? 2000,
-    irpp_deduction_chef_famille: taux.irpp_deduction_chef_famille ?? 300, irpp_deduction_enfant: taux.irpp_deduction_enfant ?? 100,
-    css_taux: taux.css_taux ?? 0.5, chef_famille: !!s.chef_famille, nb_enfants: s.nb_enfants ?? 0,
-  })
+  const isManual = (s: Salaire) => !taux?.irpp_auto || !!s.irpp_manuel || (edits[s.id]?.irpp !== undefined)
+  const params = (s: Salaire): SlipParams => (s.parametres ?? taux?.parametres ?? {}) as SlipParams
   const rows = data?.salaires ?? []
   const drafts = rows.filter((s) => s.statut === 'BROUILLON')
   const others = rows.filter((s) => s.statut !== 'BROUILLON')
@@ -53,8 +56,11 @@ export function SalairesTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['paie'] })
 
   const val = (s: Salaire, k: Key) => (edits[s.id] && k in edits[s.id] ? edits[s.id][k] : s[k])
-  const input = (s: Salaire): SlipInput => ({ ...(Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as SlipInput), css: Number(s.css) || 0 })
-  const calc = (s: Salaire) => calcSlip(input(s), taux.cnss_salarie, taux.cnss_patronal, auto(s))
+  const input = (s: Salaire): SlipInput => ({
+    ...(Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as unknown as SlipInput), css: Number(s.css) || 0,
+    irpp_manuel: isManual(s), taux_horaire: Number(s.taux_horaire) || 0, hs_majoration: Number(s.hs_majoration) || 0,
+  })
+  const calc = (s: Salaire) => computeSlip(input(s), params(s), { chef_famille: !!s.chef_famille, nb_enfants: s.nb_enfants ?? 0 })
   const advanceTooHigh = (s: Salaire) => toM(input(s).avances) > toM(s.avances_disponibles)
   const blocked = drafts.some((s) => edits[s.id] && (!calc(s).ok || advanceTooHigh(s)))
 
@@ -71,31 +77,62 @@ export function SalairesTab() {
   const post = (url: string, body: unknown) => api<any>(url, { method: 'POST', body })
   const done = async (msg: string) => { setNote(msg); setAct(null); await refresh() }
 
-  const onPrepare = () => attempt(async () => { const r = await post('/api/paie/salaires/preparer', { periode }); setEdits({}); await done(t('pay.prepared', { n: r.preparees })) })
+  const onPrepare = () => attempt(async () => {
+    const r = await post('/api/paie/salaires/preparer', { periode }); setEdits({})
+    await done([t('pay.prepared', { n: r.preparees }), ...((r.alertes as string[] | undefined) ?? [])].join(' — '))
+  })
   const onSave = () => attempt(async () => {
     for (const s of drafts) {
       if (!edits[s.id]) continue
       const i = input(s)
-      const body: Record<string, unknown> = { salaire_base: i.salaire_base, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, autres_retenues: i.autres_retenues, avances: i.avances }
-      if (edits[s.id]?.irpp !== undefined || !taux.irpp_auto) { body.irpp = i.irpp; body.irpp_manuel = true }
+      const body: Record<string, unknown> = { salaire_base: i.salaire_base, hs_heures: i.hs_heures ?? 0, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, autres_retenues: i.autres_retenues, avances: i.avances }
+      if (edits[s.id]?.irpp !== undefined || !taux?.irpp_auto) { body.irpp = i.irpp; body.irpp_manuel = true }
       await api(`/api/paie/salaires/${s.id}`, { method: 'PUT', body })
       setEdits((e) => { const rest = { ...e }; delete rest[s.id]; return rest })
     }
     await done(t('pay.saved'))
   })
-  const onValidate = () => attempt(async () => { const r = await post('/api/paie/salaires/valider', { ids: act!.ids }); await done(t('pay.validated', { n: r.validees })) })
+  const onValidate = () => attempt(async () => {
+    const r = await post('/api/paie/salaires/valider', { ids: act!.ids })
+    const recalc = (r.recalculees as string[] | undefined) ?? []
+    await done(t('pay.validated', { n: r.validees }) + (recalc.length ? ` — ${t('pay.recalculated', { list: recalc.join(', ') })}` : ''))
+  })
   const onPay = () => attempt(async () => {
     const body: Record<string, unknown> = { ids: act!.ids }
     if (pay.mode) body.mode = pay.mode
     if (pay.compte) body.compte_id = pay.compte
     if (pay.date) body.date_paiement = pay.date
     if (pay.ref.trim()) body.reference = pay.ref.trim()
-    const r = await post('/api/paie/salaires/payer', body)
-    await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
+    setRecalc(null)
+    try {
+      const r = await post('/api/paie/salaires/payer', body)
+      const al = (r.alertes as string[] | undefined) ?? []
+      await done(t('pay.paid', { n: r.payes, total: $(r.total) }) + (al.length ? ` — ${al.join(' · ')}` : ''))
+    } catch (x) {
+      const d = (x as ApiError).body as { detail?: { code?: string; date_paiement?: string; fiches?: { id: number; numero: string }[] } } | undefined
+      if (x instanceof ApiError && d?.detail?.code === 'RECALCUL_REQUIS') setRecalc({ date: d.detail.date_paiement ?? pay.date, fiches: d.detail.fiches ?? [] })
+      throw x
+    }
+  })
+  const onRecalc = () => attempt(async () => {
+    for (const f of recalc!.fiches) await post(`/api/paie/salaires/${f.id}/recalculer`, { date_paiement: recalc!.date })
+    const n = recalc!.fiches.length
+    setRecalc(null)
+    await done(t('pay.recalcDone', { n, date: fmtDate(recalc!.date) }))
   })
   const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
-  const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche`, { title: t('pdf.payslip') }).catch((x) => setErr((x as Error).message))
-  const open = (a: Act) => { setErr(''); setNote(''); setAct(a) }
+  const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche?lang=${lang}`, { title: t('pdf.payslip'), filename: `${s.numero}.pdf`, draft: s.statut === 'BROUILLON' }).catch((x) => setErr((x as Error).message))
+  // bulk print (P1.4): the slips ticked, in the chosen order; drafts only when ticked (printed with the PROJET watermark)
+  const printable = rows.filter((s) => s.statut !== 'ANNULE')
+  const picked = printable.filter((s) => pick[s.id] ?? s.statut !== 'BROUILLON')
+  const bulkQuery = () => {
+    const q = new URLSearchParams({ periode, ordre, lang, ids: picked.map((s) => s.id).join(',') })
+    if (picked.some((s) => s.statut === 'BROUILLON')) q.set('brouillons', '1')
+    return q.toString()
+  }
+  const printPdf = () => previewPdf(`/api/paie/salaires/fiches.pdf?${bulkQuery()}`, { title: t('pay.print.title', { periode }), filename: `bulletins-${periode}.pdf` }).catch((x) => setErr((x as Error).message))
+  const printZip = () => downloadFile(`/api/paie/salaires/fiches.zip?${bulkQuery()}`).catch((x) => setErr((x as Error).message))
+  const open = (a: Act) => { setErr(''); setNote(''); setRecalc(null); setAct(a) }
 
   const actions = (s: Salaire) => (
     <span className="flex gap-1 whitespace-nowrap">
@@ -107,13 +144,17 @@ export function SalairesTab() {
   )
 
   const num = (id: Key, header: string): GridCol<Salaire> => ({ id, header, kind: 'number', width: 'w-28', align: 'right',
-    value: (s) => { if (id === 'irpp' && !isManual(s)) { const c = calc(s); return c.ok ? c.irpp : '' } return val(s, id) ?? '' } })
+    value: (s) => {
+      if (id === 'irpp' && !isManual(s)) { const c = calc(s); return c.ok ? c.irpp : '' }
+      if (id === 'heures_sup' && (Number(val(s, 'hs_heures')) || 0) > 0) { const c = calc(s); return c.ok ? c.heures_sup : '' }
+      return val(s, id) ?? ''
+    } })
   const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
   const cols: GridCol<Salaire>[] = [
     { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ms-1 text-xs text-muted">{s.matricule}</span></span> },
     { id: 'statut', header: t('pay.col.status'), kind: 'readonly', width: 'w-28', value: (s) => s.statut, render: (s) => <StatusBadge kind="pay" value={s.statut} /> },
     // the base salary is the contract: only a chief edits it here (the server refuses it for FINANCE)
-    chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
+    chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('hs_heures', t('pay.col.otHours')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
     ro('brut', t('pay.col.brut'), (s) => { const c = calc(s); return c.ok ? $(c.brut) : '—' }),
     ro('cnss', t('pay.col.cnss'), (s) => { const c = calc(s); return c.ok ? $(c.cnss_salarie) : '—' }),
     num('irpp', t('pay.col.irpp')),
@@ -143,7 +184,7 @@ export function SalairesTab() {
     { id: 'paid', header: t('pay.col.paid'), accessor: (s) => (s.date_paiement ? `${s.date_paiement.slice(0, 10)} ${s.mode_paiement ?? ''}` : ''), cell: (s) => (s.statut === 'PAYE' ? <span className="text-sm text-muted">{fmtDate(s.date_paiement)} · {s.mode_paiement ? t(`pay.mode.${s.mode_paiement}`) : ''}{s.reference ? ` · ${s.reference}` : ''}</span> : null) },
     { id: 'act', header: t('pay.col.actions'), accessor: () => '', sortable: false, cell: actions },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, i18n.language, chief, dirty])
+  ], [t, i18n.language, chief, dirty, lang])
 
   const payTotal = act?.kind === 'pay' ? act.ids.reduce((sum, id) => sum + toM(rows.find((r) => r.id === id)?.net_a_payer), 0) / 1000 : 0
   const modeOpts = MODES.map((x) => ({ value: x, label: t(`pay.mode.${x}`) }))
@@ -153,11 +194,13 @@ export function SalairesTab() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label={t('pay.period')} htmlFor="pay-periode"><input id="pay-periode" type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); setEdits({}); setAct(null); setNote(''); setErr('') }} className={`${inputCls} w-44`} /></Field>
+        <Field label={t('pay.period')} htmlFor="pay-periode"><input id="pay-periode" type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); setEdits({}); setAct(null); setPick({}); setNote(''); setErr('') }} className={`${inputCls} w-44`} /></Field>
         <button type="button" onClick={onPrepare} disabled={busy || !periode} className={btnPrimary}>{t('pay.prepare')}</button>
         {chief && drafts.length > 0 && <button type="button" onClick={() => open({ kind: 'validate', ids: drafts.map((s) => s.id) })} disabled={dirty} title={dirty ? t('pay.dirtyHint') : undefined} className={btn}>{t('pay.validateAll')}</button>}
         {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
-        {data && <p className="ms-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie, p: taux.cnss_patronal })}</p>}
+        <Field label={t('pay.lang')} htmlFor="pay-lang"><SmartSelect id="pay-lang" options={LANGS.map((l) => ({ value: l, label: t(`pay.lang.${l}`) }))} value={lang} onChange={(v) => setLang(v === null ? 'FR' : String(v))} /></Field>
+        {printable.length > 0 && <button type="button" onClick={() => { setPrinting((x) => !x); setAct(null) }} aria-expanded={printing} className={`${btn} inline-flex items-center gap-2`}><Printer size={16} aria-hidden />{t('pay.print.open')}</button>}
+        {taux && <p className="ms-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}
       </div>
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <>
@@ -181,7 +224,27 @@ export function SalairesTab() {
                 <Field label={t('pay.reference')} htmlFor="pay-ref"><input id="pay-ref" value={pay.ref} onChange={(e) => setPay((p) => ({ ...p, ref: e.target.value }))} className={inputCls} /></Field>
               </div>
               {err && <p role="alert" className={alertCls}>{err}</p>}
+              {recalc && (chief
+                ? <button type="button" onClick={onRecalc} disabled={busy} className={btn}>{t('pay.recalcAtPayment', { date: fmtDate(recalc.date) })}</button>
+                : <p className="text-sm text-muted">{t('pay.recalcChief')}</p>)}
               <div className="flex gap-2"><button type="button" onClick={onPay} disabled={busy} className={btnPrimary}>{t('pay.payConfirm')}</button><button type="button" onClick={() => setAct(null)} className={btn}>{t('pay.keep')}</button></div>
+            </Panel>
+          )}
+          {printing && (
+            <Panel title={t('pay.print.title', { periode })}>
+              <p className="text-sm text-muted">{t('pay.print.hint')}</p>
+              <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {printable.map((s) => (
+                  <li key={s.id}><label className="flex items-center gap-2"><input type="checkbox" checked={pick[s.id] ?? s.statut !== 'BROUILLON'} onChange={(e) => setPick((p) => ({ ...p, [s.id]: e.target.checked }))} />
+                    <span>{s.employe_nom} <span className="text-xs text-muted">{s.matricule}</span></span> <StatusBadge kind="pay" value={s.statut} /></label></li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label={t('pay.print.order')} htmlFor="pay-ordre"><SmartSelect id="pay-ordre" options={['matricule', 'nom', 'centre'].map((o) => ({ value: o, label: t(`pay.print.order.${o}`) }))} value={ordre} onChange={(v) => setOrdre(v === null ? 'matricule' : String(v))} /></Field>
+                <button type="button" onClick={printPdf} disabled={picked.length === 0} className={btnPrimary}>{t('pay.print.pdf', { n: picked.length })}</button>
+                <button type="button" onClick={printZip} disabled={picked.length === 0} className={btn}>{t('pay.print.zip')}</button>
+                <button type="button" onClick={() => setPrinting(false)} className={btn}>{t('pay.keep')}</button>
+              </div>
             </Panel>
           )}
           {act?.kind === 'cancel' && <CancelPanel title={t('pay.cancelTitle', { numero: target?.numero ?? '' })} hint={t('pay.cancelHint')} onConfirm={onCancel} onClose={() => setAct(null)} />}
@@ -195,7 +258,8 @@ export function SalairesTab() {
             <section className="mb-6">
               <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pay.drafts')}</h2>
                 <button type="button" onClick={onSave} disabled={busy || !dirty || blocked} className={btnPrimary}>{t('pay.save')}</button></div>
-              {taux.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
+              {taux?.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
+              <p className="mb-2 text-sm text-muted">{t('pay.bonusHint')}</p>
               <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1750px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
             </section>
           )}
@@ -205,8 +269,34 @@ export function SalairesTab() {
                 facets={[{ id: 'statut', label: t('pay.col.status'), accessor: (s) => s.statut, format: (v) => t(`status.pay.${v}`, { defaultValue: String(v) }) }]} />
             </section>
           )}
+          <ShortfallReport year={periode.slice(0, 4)} />
         </>
       )}
     </div>
+  )
+}
+
+type Shortfall = { lignes: { employe_id: number; matricule: string; nom: string; annee: number; trimestre: number; nb_fiches: number; base_cnss: number; part_salariale: number; part_patronale: number }[]; total: { part_salariale: number; part_patronale: number } }
+
+/** Review R0.3: read-only statement of the job-loss insurance not applied on old slips (no entry, no slip). */
+function ShortfallReport({ year }: { year: string }) {
+  const { t, i18n } = useT()
+  const [open, setOpen] = useState(false)
+  const q = useQuery({ queryKey: ['paie', 'rattrapage', year], enabled: open, queryFn: () => api<Shortfall>('/api/paie/rattrapage-perte-emploi', { params: { annee: year } }) })
+  const $ = (n: number) => money(n, 'TND', i18n.language)
+  return (
+    <details className="mt-6 rounded-xl border border-line p-3 text-sm" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer font-semibold">{t('pay.shortfall.title', { year })}</summary>
+      <p className="my-2 text-muted">{t('pay.shortfall.hint')}</p>
+      {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : q.data && (q.data.lignes.length === 0 ? <p className="text-muted">{t('pay.shortfall.none')}</p> : (
+        <table className="w-full">
+          <thead className="text-left text-muted"><tr><th className="py-1">{t('pay.col.employee')}</th><th>{t('pay.shortfall.quarter')}</th><th className="text-right">{t('pay.shortfall.base')}</th><th className="text-right">{t('pay.shortfall.employee')}</th><th className="text-right">{t('pay.shortfall.employer')}</th></tr></thead>
+          <tbody>
+            {q.data.lignes.map((l) => <tr key={`${l.employe_id}-${l.annee}-${l.trimestre}`} className="border-t border-line"><td className="py-1">{l.nom} <span className="text-xs text-muted">{l.matricule}</span></td><td>T{l.trimestre} {l.annee}</td><td className="num text-right">{$(l.base_cnss)}</td><td className="num text-right">{$(l.part_salariale)}</td><td className="num text-right">{$(l.part_patronale)}</td></tr>)}
+            <tr className="border-t border-line font-semibold"><td className="py-1" colSpan={3}>{t('pay.shortfall.total')}</td><td className="num text-right">{$(q.data.total.part_salariale)}</td><td className="num text-right">{$(q.data.total.part_patronale)}</td></tr>
+          </tbody>
+        </table>
+      ))}
+    </details>
   )
 }

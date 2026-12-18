@@ -13,7 +13,7 @@ const SAL = [
   { id: 2, numero: `SAL-${PERIODE}-EMP-002`, employe_id: 2, periode: PERIODE, statut: 'VALIDE', salaire_base: 1000, ...z, brut: 1000, cnss_salarie: 91.8, net_a_payer: 908.2, cnss_patronal: 165.7, mode_paiement: 'ESPECES', matricule: 'EMP-002', employe_nom: 'Gharbi Leila', avances_disponibles: 0 },
   { id: 3, numero: `SAL-${PERIODE}-EMP-003`, employe_id: 3, periode: PERIODE, statut: 'PAYE', salaire_base: 2000, ...z, brut: 2000, cnss_salarie: 183.6, net_a_payer: 1816.4, cnss_patronal: 331.4, mode_paiement: 'VIREMENT', date_paiement: '2026-11-05', reference: 'VIR-9', matricule: 'EMP-003', employe_nom: 'Jlassi Omar', avances_disponibles: 0 },
 ]
-const LIST = { periode: PERIODE, salaires: SAL, totaux: { brut: 4500, cnss_salarie: 413.1, irpp: 0, avances: 0, net_a_payer: 4086.9, cnss_patronal: 745.65, cout_total: 5245.65 }, employes_sans_fiche: [{ id: 4, nom: 'Ben Ali Hedi' }], taux: { cnss_salarie: 9.18, cnss_patronal: 16.57 } }
+const LIST = { periode: PERIODE, salaires: SAL, totaux: { brut: 4500, cnss_salarie: 413.1, irpp: 0, avances: 0, net_a_payer: 4086.9, cnss_patronal: 745.65, cout_total: 5245.65 }, employes_sans_fiche: [{ id: 4, nom: 'Ben Ali Hedi' }], taux: { cnss_salarie: 9.18, cnss_patronal: 16.57, parametres: { cnss_salarie: '9.18', perte_emploi_salarie: '0', cnss_patronal: '16.57' } } }
 const EMPS = [
   { id: 1, matricule: 'EMP-001', nom: 'Trabelsi', prenom: 'Sami', poste: 'Fraiseur', operateur_id: 1, operateur_nom: 'Trabelsi Sami', salaire_base: 1500, mode_paiement: 'VIREMENT', actif: true, avances_en_cours: 300 },
   { id: 2, matricule: 'EMP-002', nom: 'Gharbi', prenom: 'Leila', salaire_base: 0, mode_paiement: 'ESPECES', actif: true, avances_en_cours: 0 },
@@ -33,7 +33,7 @@ const dlg = () => within(screen.getByRole('dialog'))
 test('shows totals, drafts in a grid and the other slips with status badges', async () => {
   mockApi(base)
   renderWithProviders(<PayrollPage />)
-  expect(await screen.findByLabelText('Primes')).toBeInTheDocument()
+  expect(await screen.findByLabelText('Primes exceptionnelles uniquement')).toBeInTheDocument()
   expect(screen.getAllByText('Trabelsi Sami').length).toBeGreaterThan(0)
   expect(screen.getByText('Gharbi Leila')).toBeInTheDocument()
   expect(screen.getByText('Brouillon')).toBeInTheDocument()
@@ -47,7 +47,7 @@ test('editing a bonus previews the same net as the backend and saves the exact b
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'PUT /api/paie/salaires/1': { ok: true } })
   renderWithProviders(<PayrollPage />)
-  const primes = await screen.findByLabelText('Primes')
+  const primes = await screen.findByLabelText('Primes exceptionnelles uniquement')
   await u.clear(primes)
   await u.type(primes, '100')
   // brut 1600, cnss 9.18% = 146.88, net 1453.12
@@ -55,7 +55,7 @@ test('editing a bonus previews the same net as the backend and saves the exact b
   expect(screen.getByText(/146,880/)).toBeInTheDocument()
   await u.click(btn('Enregistrer les modifications'))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, irpp_manuel: true, autres_retenues: 0, avances: 0 })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, hs_heures: 0, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, irpp_manuel: true, autres_retenues: 0, avances: 0 })
 })
 
 test('a negative net is flagged and cannot be saved; advances above outstanding are flagged', async () => {
@@ -80,7 +80,7 @@ test('prepare the month posts the period', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/paie/salaires/preparer': { preparees: 1, ...LIST } })
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   await u.click(btn('Préparer le mois'))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ periode: PERIODE })
@@ -91,7 +91,7 @@ test('validating drafts needs an in-page confirmation', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/paie/salaires/valider': { validees: 1 } })
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   await u.click(btn('Valider les brouillons'))
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
   expect(screen.getByText(/Valider 1 fiche/)).toBeInTheDocument()
@@ -105,7 +105,7 @@ test('paying validated slips sends only what was chosen', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/paie/salaires/payer': { payes: 1, total: 908.2 } })
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   await u.click(btn('Payer les fiches validées'))
   expect(screen.getByText(/Payer 1 fiche pour/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-25' } })
@@ -120,7 +120,7 @@ test('cash payment offers only cash accounts and sends mode and account', async 
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'POST /api/paie/salaires/payer': { payes: 1, total: 908.2 } })
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   await u.click(btn('Payer les fiches validées'))
   await u.click(screen.getByLabelText('Mode de paiement'))
   await u.click(await screen.findByRole('option', { name: 'Espèces' }))
@@ -138,7 +138,7 @@ test('cancelling a slip needs a reason of 3 characters and shows the server refu
   let n = 0
   const calls = mockApi({ ...base, 'POST /api/paie/salaires/3/annuler': () => (n++ === 0 ? fail(409, 'Période clôturée') : { ok: true }) })
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   const row = screen.getByText('Jlassi Omar').closest('tr')!
   await u.click(within(row).getByRole('button', { name: 'Annuler la fiche' }))
   expect(screen.getByText(/contrepassé en trésorerie/)).toBeInTheDocument()
@@ -155,7 +155,7 @@ test('FINANCE cannot validate or cancel', async () => {
   asRole('FINANCE')
   mockApi(base)
   renderWithProviders(<PayrollPage />)
-  await screen.findByLabelText('Primes')
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
   expect(screen.queryByRole('button', { name: 'Valider les brouillons' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Annuler la fiche' })).not.toBeInTheDocument()
   expect(btn('Payer les fiches validées')).toBeInTheDocument()
@@ -232,6 +232,24 @@ test('advances: create posts the exact body; cancel needs a reason', async () =>
   await u.click(btn('Confirmer l’annulation'))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/paie/avances/1/annuler')).toBe(true))
   expect(calls.find((c) => c.path === '/api/paie/avances/1/annuler')!.body).toEqual({ motif: 'Doublon' })
+})
+
+test('a payment refused for a tax change offers to recompute the slip at the payment date (no override)', async () => {
+  const u = userEvent.setup()
+  const detail = { code: 'RECALCUL_REQUIS', date_paiement: '2027-01-05', fiches: [{ id: 2, numero: 'SAL-X' }], message: 'Les paramètres fiscaux changent la retenue de : SAL-X' }
+  const refused = () => new Response(JSON.stringify({ ok: false, error: detail, detail, code: 'HTTP_409' }), { status: 409, headers: { 'content-type': 'application/json' } })
+  const calls = mockApi({ ...base, 'POST /api/paie/salaires/payer': refused, 'POST /api/paie/salaires/2/recalculer': { ok: true, statut: 'BROUILLON' } })
+  renderWithProviders(<PayrollPage />)
+  await screen.findByLabelText('Primes exceptionnelles uniquement')
+  await u.click(btn('Payer les fiches validées'))
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-05' } })
+  await u.click(btn('Confirmer le paiement'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('changent la retenue')
+  await u.click(btn('Recalculer à la date de paiement (05/01/2027)'))
+  await waitFor(() => expect(calls.some((c) => c.url.includes('/recalculer'))).toBe(true))
+  expect(calls.find((c) => c.url.includes('/recalculer'))!.body).toEqual({ date_paiement: '2027-01-05' })
+  expect(calls.some((c) => (c.body as Record<string, unknown> | undefined)?.accepter_ecart_fiscal !== undefined)).toBe(false)
+  expect(await screen.findByText(/recalculée au 05\/01\/2027/)).toBeInTheDocument()
 })
 
 test('CNSS declaration tab: the quarter per employee, missing numbers flagged, Excel and PDF', async () => {

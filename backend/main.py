@@ -48,6 +48,8 @@ from routes.demandes_prix import router as demandes_prix_router
 from routes.tresorerie_comptes import router as tresorerie_comptes_router
 from routes.charges import router as charges_router
 from routes.paie import router as paie_router
+from routes.paie_documents import router as paie_documents_router
+from routes.parametres_financiers import router as parametres_financiers_router
 from routes.cloture import router as cloture_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
@@ -450,6 +452,8 @@ app.include_router(dossier_router, dependencies=POLICY_GUARD)
 app.include_router(tresorerie_comptes_router, dependencies=POLICY_GUARD)
 app.include_router(charges_router, dependencies=POLICY_GUARD)
 app.include_router(paie_router, dependencies=POLICY_GUARD)
+app.include_router(paie_documents_router, dependencies=POLICY_GUARD)
+app.include_router(parametres_financiers_router, dependencies=POLICY_GUARD)
 app.include_router(cloture_router, dependencies=POLICY_GUARD)
 app.include_router(tresorerie_router, dependencies=POLICY_GUARD)
 app.include_router(encaissements_router, dependencies=POLICY_GUARD)

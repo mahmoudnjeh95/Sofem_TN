@@ -1272,17 +1272,21 @@ def run():
         sal = {x["employe_id"]: x for x in js(get("/api/paie/salaires", params={"periode": per})).get("salaires", [])}
         sal_ids = [x["id"] for x in sal.values()]
         s1, s2 = sal.get(e1, {}), sal.get(e2, {})
-        check("P1 single employee, 1 500 gross: CNSS 137.700, IRPP 160.684, CSS 6.130 (annual scale)",
-              f3(s1.get("cnss_salarie")) == 137.7 and f3(s1.get("irpp")) == 160.684 and f3(s1.get("css")) == 6.13, s1)
+        # CNSS 9.18 % + job-loss insurance 0.50 % (spec P0.2); annual taxable 14 631.840; CSS at the rate in
+        # force on the planned payment date (0.5 % in 2025-2026, 1 % from 2027: dated parameter css_taux)
+        css1 = round(14631.84 * f3(s1.get("taux_css")) / 100 / 12 + 1e-9, 3)
+        check("P1 single employee, 1 500 gross: CNSS 137.700 + 7.500, IRPP 158.997, CSS by its dated rate (annual scale)",
+              f3(s1.get("cnss_salarie")) == 145.2 and f3(s1.get("perte_emploi_salarie")) == 7.5 and f3(s1.get("irpp")) == 158.997
+              and f3(s1.get("css")) == css1, s1)
         check("P2 head of family with 2 children pays less IRPP", 0 < f3(s2.get("irpp")) < f3(s1.get("irpp")), (s1.get("irpp"), s2.get("irpp")))
-        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 137.7 - 160.684 - 6.13)) < 0.0005, s1.get("net_a_payer"))
+        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 145.2 - 158.997 - css1)) < 0.0005, s1.get("net_a_payer"))
         check("P4 employer taxes on the slip (TFP 1 %, FOPROLOS 1 %)", f3(s1.get("tfp")) == 15.0 and f3(s1.get("foprolos")) == 15.0, s1)
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200})
-        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684 and not js(r).get("irpp_manuel"), r.text[:200])
+        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 158.997 and not js(r).get("irpp_manuel"), r.text[:200])
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp": 100})
         check("P6 a typed IRPP is kept by hand", r.status_code == 200 and js(r).get("irpp") == 100 and js(r).get("irpp_manuel"), r.text[:200])
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp_manuel": False})
-        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684, r.text[:200])
+        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 158.997, r.text[:200])
         r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
         check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
 
@@ -1327,6 +1331,12 @@ def run():
         for fid in (fx, fs, fp):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
+        # withholdings are declared in the month the salaries are PAID (accountant's review R0.2): pay them
+        # on their planned payment date — or today when that date is still to come, since a payment is
+        # never dated after today (review R1.5) — which falls in this month either way
+        for sid_ in sal_ids:
+            prevue = db_one("select date_paiement_prevue from salaires where id=%s", (sid_,))
+            post("/api/paie/salaires/payer", {"ids": [sid_], "date_paiement": str(min(prevue, TODAY))})
         r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
         dm = js(r)
         check("M1 the return answers with VAT by rate, taxes and total", r.status_code == 200 and "ventes_par_taux" in dm
@@ -1345,7 +1355,7 @@ def run():
               {"EXPORT", "SUSPENSION"} <= {x["categorie"] for x in dm.get("ventes_par_taux", [])}, dm.get("ventes_par_taux"))
         check("M5 goods received without invoice are not deducted (listed apart)",
               not any(x.get("source") == "RECEPTION" for x in dm.get("detail_achats", [])) and "receptions_non_facturees" in dm)
-        check("M6 payroll withholdings and TFP / FOPROLOS are in the total",
+        check("M6 withholdings (IRPP, CSS) and TFP / FOPROLOS of the salaries paid in the month are in the total",
               any(l["code"] == "RS_SALAIRES" and l["montant"] > 0 for l in dm.get("lignes", []))
               and any(l["code"] == "TFP" and l["montant"] > 0 for l in dm.get("lignes", [])), dm.get("lignes"))
         check("M7 total = sum of the lines", abs(dm.get("total_a_payer", 0) - sum(l["montant"] for l in dm.get("lignes", []))) < 0.002)
