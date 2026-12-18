@@ -311,7 +311,7 @@ never as payroll truth without validation. Fix: P3.2.
   identity element and YTD cumul it prints. A validated slip PDF is byte-for-byte reproducible.
 * **D4 — One engine, two mirrors.** `backend/payroll/engine.py` (pure functions, no DB) is the reference;
   `frontend-v2/.../payrollMath.ts` mirrors it for the live preview; shared JSON fixtures
-  (`backend/tests/fixtures/payroll_cases.json`) feed both pytest and vitest so they cannot diverge.
+  (`frontend-v2/src/features/finance/payroll/fixtures/payroll_cases.json`) feed both pytest and vitest so they cannot diverge.
 * **D5 — Nothing silently changes a declared month.** Corrections after declaration = regularisation slip.
 
 ### Seed of `paie_parametres` (Phase 0 migration)
