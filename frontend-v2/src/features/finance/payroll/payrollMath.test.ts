@@ -1,4 +1,4 @@
-import fixtures from '../../../../../backend/tests/fixtures/payroll_cases.json'
+import fixtures from './fixtures/payroll_cases.json'
 import { computeCase, computeSlip, irppMensuel, type FixtureCase, type SlipParams } from './payrollMath'
 
 // Shared with backend/tests/test_payroll_engine.py (spec D4): the preview and the server cannot diverge.

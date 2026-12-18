@@ -1,4 +1,4 @@
-"""Shared payroll fixtures (spec D4): backend/tests/fixtures/payroll_cases.json is read by pytest
+"""Shared payroll fixtures (spec D4): frontend-v2/src/features/finance/payroll/fixtures/payroll_cases.json is read by pytest
 (test_payroll_engine.py) and by vitest (payrollMath.test.ts) so both engines cannot diverge.
 
 Each case: the slip's parameter set (as stored on a slip, payroll.params.to_json), the slip input,
@@ -19,7 +19,8 @@ from payroll import catalogue as cat  # noqa: E402
 from payroll import engine  # noqa: E402
 from payroll.params import ParamStore, from_json, slip_params, to_json  # noqa: E402
 
-FIXTURE = os.path.join(HERE, "fixtures", "payroll_cases.json")
+# Lives in frontend-v2 so the frontend build (Docker copies only frontend-v2/) can read it too.
+FIXTURE = os.path.join(os.path.dirname(os.path.dirname(HERE)), *"frontend-v2/src/features/finance/payroll/fixtures/payroll_cases.json".split("/"))
 OUT_KEYS = ("heures_sup", "brut", "base_cnss", "cnss", "perte_emploi_salarie", "cnss_salarie", "salaire_imposable", "irpp", "css",
             "net_a_payer", "cnss_patronal_seul", "perte_emploi_patronal", "cnss_patronal", "accident_travail", "tfp", "foprolos",
             "cout_total")

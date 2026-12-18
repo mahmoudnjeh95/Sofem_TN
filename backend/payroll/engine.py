@@ -1,7 +1,7 @@
 """Payroll calculation engine: pure functions, no database (spec D4).
 
 ``compute_slip`` is the reference; ``frontend-v2/src/features/finance/payroll/payrollMath.ts``
-mirrors it for the live preview and both are run on ``backend/tests/fixtures/payroll_cases.json``.
+mirrors it for the live preview and both are run on ``frontend-v2/src/features/finance/payroll/fixtures/payroll_cases.json``.
 
 Rounding: each printed or stored amount is rounded half-up to the millime once, at the line
 (fiscal.r3); hourly rates, annualised income and annual tax stay unrounded.

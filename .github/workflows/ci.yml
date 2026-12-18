@@ -80,6 +80,13 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      # The Dockerfile copies only frontend-v2/ into its build stage: a file importing anything outside
+      # frontend-v2 builds here (whole checkout) but fails on Render. Build an isolated copy as Docker does.
+      - name: Build as the Dockerfile does (frontend-v2 alone)
+        run: |
+          iso="$RUNNER_TEMP/web" && mkdir -p "$iso"
+          tar --exclude=node_modules --exclude=dist -cf - . | tar -xf - -C "$iso"
+          cd "$iso" && npm ci --no-audit --no-fund && npm run build
 
   deploy:
     needs: [backend, frontend]

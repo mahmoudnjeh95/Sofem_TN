@@ -2,7 +2,7 @@
 // preview of a draft slip. Amounts in integer millimes, rounding half up like r3(). Every rate, amount
 // and the IRPP scale come from the slip's parameter set (Finance › Paramètres financiers, served by
 // the API exactly as stored on the slip) — never from a constant here. Both engines are run on the
-// shared fixtures backend/tests/fixtures/payroll_cases.json. The server result stays the reference.
+// shared fixtures frontend-v2/src/features/finance/payroll/fixtures/payroll_cases.json. The server result stays the reference.
 
 /** A slip's parameters as the API serves them (payroll.params.to_json): decimals as strings,
  *  booleans, the IRPP scale as [[bound | null, rate], …]. */
