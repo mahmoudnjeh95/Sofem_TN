@@ -1,6 +1,6 @@
 export const DASH = {
   period: 'month', scope_label: '12 derniers mois',
-  summary: { materials: 9, alerts: 2, low_stock: 1, value_total: 15250.5, mouvements: 14, materiaux_mouvements: 5, entree_qty: 120, sortie_qty: 45, net_qty: 75 },
+  summary: { materials: 9, alerts: 2, low_stock: 1, value_total: 15250.5, mouvements: 14, materiaux_mouvements: 5, entree_qty: 120, sortie_qty: 45, ajustement_qty: -3, net_qty: 75 },
   materials: [],
   alerts_list: [
     { id: 2, code: 'M-002', nom: 'Tôle acier S355', unite: 'm²', stock_actuel: 12, stock_minimum: 20, pct_stock: 60, valeur_stock: 1152 },

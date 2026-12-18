@@ -15,6 +15,7 @@ test('shows the headline figures and the scope of the period', async () => {
   expect(screen.getByText('12 derniers mois')).toBeInTheDocument()
   expect(screen.getByTestId('kpi-alerts')).toHaveTextContent('2')
   expect(screen.getByTestId('kpi-net')).toHaveTextContent('75')
+  expect(screen.getByTestId('kpi-adj')).toHaveTextContent('-3')
 })
 test('lists items below their threshold with their level, and the recent movements with translated types', async () => {
   mockApi({ 'GET /api/inventory/dashboard': DASH })

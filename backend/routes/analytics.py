@@ -378,7 +378,7 @@ def analytics_inventory(
             ROUND(SUM(CASE
                 WHEN type='ENTREE' THEN quantite
                 WHEN type='SORTIE' THEN -quantite
-                ELSE quantite
+                ELSE COALESCE(stock_apres - stock_avant, quantite)  -- AJUSTEMENT stores the counted stock, not the delta
             END), 2) AS net_qty
         FROM (
             SELECT
@@ -403,7 +403,7 @@ def analytics_inventory(
             ROUND(SUM(CASE
                 WHEN type='ENTREE' THEN quantite
                 WHEN type='SORTIE' THEN -quantite
-                ELSE quantite
+                ELSE COALESCE(stock_apres - stock_avant, quantite)  -- AJUSTEMENT stores the counted stock, not the delta
             END), 2) AS net_qty
         FROM mouvements_stock
         WHERE created_at >= %s

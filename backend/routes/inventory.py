@@ -137,6 +137,7 @@ def inventory_dashboard(
             COUNT(DISTINCT materiau_id) AS materiaux,
             ROUND(SUM(CASE WHEN type = 'ENTREE' THEN quantite ELSE 0 END), 2) AS entree_qty,
             ROUND(SUM(CASE WHEN type = 'SORTIE' THEN quantite ELSE 0 END), 2) AS sortie_qty,
+            ROUND(SUM(CASE WHEN type = 'AJUSTEMENT' THEN COALESCE(stock_apres - stock_avant, 0) ELSE 0 END), 2) AS ajustement_qty,
             ROUND(SUM(CASE
                 WHEN type = 'ENTREE' THEN quantite
                 WHEN type = 'SORTIE' THEN -quantite
@@ -218,6 +219,7 @@ def inventory_dashboard(
             "materiaux_mouvements": summary.get("materiaux") if summary else 0,
             "entree_qty": summary.get("entree_qty") if summary else 0,
             "sortie_qty": summary.get("sortie_qty") if summary else 0,
+            "ajustement_qty": summary.get("ajustement_qty") if summary else 0,
             "net_qty": summary.get("net_qty") if summary else 0,
         },
         "materials": materials,

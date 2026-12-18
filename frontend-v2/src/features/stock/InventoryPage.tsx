@@ -14,7 +14,7 @@ import { reorderSuggestions } from './reorderLogic'
 
 type Dash = {
   scope_label?: string
-  summary: { materials: number; alerts: number; low_stock: number; value_total: number; mouvements: number; entree_qty: number; sortie_qty: number; net_qty: number }
+  summary: { materials: number; alerts: number; low_stock: number; value_total: number; mouvements: number; entree_qty: number; sortie_qty: number; ajustement_qty?: number; net_qty: number }
   alerts_list: { id: number; code: string; nom: string; unite: string; stock_actuel: number; stock_minimum: number; pct_stock: number }[]
   movements: { id: number; type: string; quantite: number; stock_avant: number; stock_apres: number; motif?: string | null; created_at: string; materiau_nom: string; unite?: string; of_numero?: string | null }[]
   timeline: { period_label: string; entree_qty: number; sortie_qty: number }[]
@@ -44,6 +44,7 @@ export function InventoryPage() {
     ['moves', t('inv.kpi.moves'), num(data.summary.mouvements)],
     ['in', t('inv.kpi.in'), num(data.summary.entree_qty)],
     ['out', t('inv.kpi.out'), num(data.summary.sortie_qty)],
+    ['adj', t('inv.kpi.adj'), num(data.summary.ajustement_qty ?? 0)],
     ['net', t('inv.kpi.net'), num(data.summary.net_qty)],
   ] : []
   return (
@@ -54,7 +55,7 @@ export function InventoryPage() {
         </div>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading || !data ? <p className="text-muted">{t('common.loading')}</p> : (
         <div className="space-y-6">
-          <StatGrid>{kpis.map(([k, label, v]) => <Stat key={k} testId={`kpi-${k}`} label={label} value={v} />)}</StatGrid>
+          <StatGrid cols={3}>{kpis.map(([k, label, v]) => <Stat key={k} testId={`kpi-${k}`} label={label} value={v} />)}</StatGrid>
           <section className={card}>
             <h2 className="mb-3 font-semibold">{t('inv.chart')}</h2>
             {data.timeline.length > 0 && (
