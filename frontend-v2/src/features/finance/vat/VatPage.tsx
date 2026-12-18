@@ -25,6 +25,7 @@ export type Decl = {
   fodec?: number; droit_timbre?: { nb: number; montant: number }
   retenues_fournisseurs?: { nature: string; libelle: string; nb: number; base: number; montant: number }[]
   salaires?: { nb: number; brut: number; irpp: number; css: number; tfp: number; foprolos: number }
+  salaires_valides_non_payes?: { nb: number; brut: number; irpp: number; css: number }
   tcl?: { base_ttc: number; taux: number; montant: number }
   lignes?: { code: string; libelle: string; montant: number }[]
   total_a_payer?: number
@@ -202,6 +203,7 @@ export function VatPage() {
                 </>
               )}
               {d.salaires && d.salaires.nb > 0 && <p className="mt-3 text-sm text-muted">{t('vat.payrollNote', { nb: d.salaires.nb, brut: m(d.salaires.brut) })}</p>}
+              {d.salaires_valides_non_payes && d.salaires_valides_non_payes.nb > 0 && <p className="mt-1 text-sm text-muted">{t('vat.payrollUnpaid', { nb: d.salaires_valides_non_payes.nb, brut: m(d.salaires_valides_non_payes.brut) })}</p>}
             </section>
           </div>
 

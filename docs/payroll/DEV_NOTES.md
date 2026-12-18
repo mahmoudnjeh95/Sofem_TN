@@ -11,11 +11,12 @@ python backend/tests/integration_check.py                 # whole app + browser 
 python backend/tests/workflow_check.py                    # business flows (section P = payroll)
 python backend/tests/usertest_regressions_check.py        # regressions (B* = payroll)
 cd frontend-v2 && npm test && npm run lint && npm run build
-python scripts/gen_param_catalogue.py                     # after editing backend/payroll/catalogue.py (before release)
+python scripts/gen_param_catalogue.py                     # after editing backend/payroll/catalogue.py (newest migration with the markers)
 python backend/tests/payroll_fixture_tools.py             # after changing the engine or the fixture cases
 ```
 
-The database-backed payroll tests (`backend/tests/test_payroll_phase0.py`, `test_payroll_phase1.py`) start a
+The database-backed payroll tests (`backend/tests/test_payroll_phase0.py`, `test_payroll_review0.py`,
+`test_payroll_phase1.py`) start a
 throwaway embedded PostgreSQL through the `pg_app` fixture of `backend/tests/conftest.py` (fictitious
 employees only) and call the real API with one user per role.
 
@@ -98,7 +99,7 @@ and vitest (`payrollMath.test.ts`) both run all cases; `payrollMath.ts` now take
 2. **`paie_jour_paiement`**: 0 = last day of the period; N = day N of the following month.
 3. **Fiscal drift**: validating a draft whose parameters changed since it was computed recomputes it and leaves
    it in draft (`recalculees` in the answer, shown in the payroll screen); paying on a date whose tax parameters
-   differ from the slip's is refused (409) unless `accepter_ecart_fiscal` is sent (audited).
+   differ from the slip's: see R0.1 below (the `accepter_ecart_fiscal` override was removed).
 4. **Legacy slips** (before migration 0034) get their rates back-filled from the settings of the time, with no
    job-loss insurance, so a reprint never shows a later rate.
 5. **PARTIEL** regime: hours and SMIG are those of the company default regime × the part-time rate.
@@ -108,11 +109,39 @@ and vitest (`payrollMath.test.ts`) both run all cases; `payrollMath.ts` now take
 7. **C.10 values** (VAT, FODEC, stamp, withholding…) are dated, but the sales/purchase code still reads the
    value in force *today* through the settings overlay; reading them at the document date is left to the phase
    that reworks those documents.
-8. **Monthly return due day**: `declaration_mensuelle_jour` (default 20) is used as is;
-   `teledeclaration_adherent` is informative (no hidden 28 fallback, which would be a literal).
+8. **Monthly return due day**: `declaration_mensuelle_jour` (default 20) for e-filers,
+   `declaration_mensuelle_jour_non_teledeclarant` (default 28) when `teledeclaration_adherent` is false (Q-DEV-4).
 9. `workflow_check.py` P1/P3 and `usertest_regressions_check.py` B7 expected amounts were updated for the
    job-loss insurance (CNSS 9.68 % in total, deducted from taxable income); `test_finance_rounding.py` now uses a
    setting that did not move to check number normalisation.
+
+## Accountant's review of phase 0 (`REVIEW_PHASE0.md`) — fixes
+
+Commit "Payroll phase 0: review fixes". Tests: `backend/tests/test_payroll_review0.py` (14 tests).
+
+| # | Finding | Status | What was done |
+|---|---|---|---|
+| R0.1 | Override of the tax drift on payment | **Done** | `accepter_ecart_fiscal` removed. `payer` recomputes in memory (`_at_payment_date`, frozen regime / hourly rate / family of the validated slip) with the payment date's parameters: IRPP, CSS, TFP, FOPROLOS and net unchanged → paid, and the snapshot records the payment date's parameters; otherwise 409 `{"code": "RECALCUL_REQUIS", fiches, date_paiement}` and nothing is paid. New `POST /api/paie/salaires/{id}/recalculer {date_paiement}` (ADMIN/MANAGER): VALIDE unpaid slip → BROUILLON with the planned payment date = that date, recomputed, its advance deductions released, audited `SALAIRE_RECALCULE`. Payroll screen: button "Recalculer à la date de paiement (dd/mm/yyyy)" on the refusal. Tests: spec example (CSS 12.802, net 1 281.757, IRPP 174.227 then paid), same slip paid 31/12/2026 without recompute, drift on `irpp_parent_plafond` only → paid. |
+| R0.2 | Monthly return by payment month | **Done** (P4.2 part brought forward) | `tva.compute`: IRPP (`RS_SALAIRES`), CSS (own line `CSS_SALAIRES`), TFP, FOPROLOS = slips PAYE whose `date_paiement` is in the month; bases Σ brut / Σ base_tfp; informative `salaires_valides_non_payes` (shown on the VAT page, not in the total). `workflow_check.py` M6 now pays the month's slips before reading the return. Test: paid 05/01/2027 → January IRPP 174.227, CSS 12.802, TFP 16.262, FOPROLOS 16.262; December 0. |
+| R0.3 | 2025-2026 job-loss shortfall | **Done (read-only report)** | `GET /api/paie/rattrapage-perte-emploi?annee=` (ADMIN/MANAGER/FINANCE): per employee and quarter, rate in force × base CNSS − amount withheld, both sides; no entry, no slip. Collapsible panel at the bottom of the payroll screen. Test: 12 months at 1 626.202 → 97.572 each side, nothing written. The decision (recover or bear it) stays with SOFEM. |
+| R0.4 | 2027 SMIG seeds | **Done (48 h)** | `smig_horaire_48` 2027-01-01 = 2.800, À CONFIRMER. The 40-hour 2027 values are **not** seeded: no published monthly value to derive them from (inventing one would be a figure without a source); see Q-DEV-5. |
+| R0.5 | Due dates read at today | **Done** | `tva.echeances_config(store)` returns functions: monthly return read on the period's last day, CNSS on the quarter's last day, employer and IS returns on 31/12/N−1, instalments on 01/01/N. Tests in memory. |
+| R0.6 | Global lock | **Done** | `catalogue.lock_scope`: PAIE (C.1–C.7: closed period, monthly returns, CNSS quarters, slips), FISCAL (C.10/TEJ: closed period, monthly returns), COMPTES (closed period), AUCUN (due dates, alert delays; undated keys). Conservative choice: the closed period (`periode_cloturee_au`) also locks payroll and fiscal values. Test with a validated slip: payroll key 409, due day and account accepted, fiscal key 409 once the return is filed. |
+| R0.7 | Undated default regime | **Done** | `paie_regime_horaire_defaut` is dated (read on the period's last day via `paie._regime_defaut`); `irpp_calcul_auto` and `paie_jour_paiement` stay undated. Test: 40 h from 2027-02 → January slip 208 h, February 173.333 h. |
+| R0.8 | C.11 not visible | **Done** | Sub-section `systeme` with `precision_monetaire` (3), `arrondi` (HALF_UP), `facteur_annualisation` (12), `methode_css`: `systeme=true`, no stored value, never editable (403), shown read-only with a badge. |
+| R0.9 | `paie_compte_virement_id` | **Done** | Validated as the id of an active BANQUE account of `comptes_tresorerie` (400 otherwise; empty allowed). |
+| R0.10 | Literals outside payroll | **Deferred** (as allowed) | `fiscal.py` VAT fallback and `tva.py` `tcl_taux` fallbacks stay until the sales/purchase phase (deviation 7). |
+| R0.11 | `SECRET_KEY` for tests | **Done** | `conftest.py` sets a dummy test-only key at import. |
+| Q-DEV-1 | | **Applied** | `paie_lieu_edition`, `certificat_libre_engagement` kept. |
+| Q-DEV-2 | | **Applied** | `irpp_perte_emploi_deductible` stays *true*, À CONFIRMER. |
+| Q-DEV-3 | | **Done** | `tva_rate`, `fodec_rate`, `timbre_montant` and every withholding rate refuse a future `date_effet` (409 "valeur datée non encore gérée par les ventes/achats : saisissez-la le jour de son entrée en vigueur"). |
+| Q-DEV-4 | | **Done** | Dated `declaration_mensuelle_jour_non_teledeclarant` (28, "DGI — calendrier fiscal"). |
+| UI | "Primes" | **Done** | Column label "Primes exceptionnelles uniquement" (FR) / "One-off bonuses only" (EN) with a hint line until phase 2. |
+
+Catalogue migrations: 0034 is released and unchanged; the catalogue (now 144 keys) is re-emitted by
+`scripts/gen_param_catalogue.py` into the newest migration that carries the markers —
+`0035_parametres_financiers_revue.sql` (idempotent upsert; seed values only when missing, so values already
+entered are never touched).
 
 ## Questions for the accountant
 
@@ -125,3 +154,9 @@ and vitest (`payrollMath.test.ts`) both run all cases; `payrollMath.ts` now take
    value of the day they are computed until those modules are reviewed?
 4. **Q-DEV-4** — When `teledeclaration_adherent` is *no*, should the monthly due day switch to another
    parameter (e.g. `declaration_mensuelle_jour_papier` = 28)? Today the single parameter is used.
+   *Answered in the review: yes — done.* (Q-DEV-1 to Q-DEV-3 answered as well, see the review table.)
+5. **Q-DEV-5 (R0.4)** — 2027 SMIG for the 40-hour regime (`smig_mensuel_40`, `smig_horaire_40`): not seeded
+   until the decree is published (the 2026 values stay in force in the application). Please give the values
+   (or confirm SOFEM is on the 48-hour regime, open question 4).
+6. **Q-DEV-6 (R0.6)** — The closed period (`periode_cloturee_au`) also locks payroll and fiscal values dated
+   in it (more than the review asked): confirm, or limit it to the accounts.

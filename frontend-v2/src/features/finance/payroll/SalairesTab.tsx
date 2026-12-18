@@ -8,7 +8,7 @@ import { LineGrid, type GridCol } from '../../../components/line-grid/LineGrid'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api } from '../../../lib/api'
+import { api, ApiError } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
@@ -33,6 +33,8 @@ export function SalairesTab() {
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // review R0.1: a payment refused because the payment date's tax parameters change the withholding
+  const [recalc, setRecalc] = useState<{ date: string; fiches: { id: number; numero: string }[] } | null>(null)
   const [pay, setPay] = useState<{ mode: string | null; compte: number | null; date: string; ref: string }>({ mode: null, compte: null, date: isoToday(), ref: '' })
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'salaires', periode], queryFn: () => api<SalairesResp>('/api/paie/salaires', { params: { periode } }) })
   const comptes = useComptes()
@@ -97,12 +99,25 @@ export function SalairesTab() {
     if (pay.compte) body.compte_id = pay.compte
     if (pay.date) body.date_paiement = pay.date
     if (pay.ref.trim()) body.reference = pay.ref.trim()
-    const r = await post('/api/paie/salaires/payer', body)
-    await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
+    setRecalc(null)
+    try {
+      const r = await post('/api/paie/salaires/payer', body)
+      await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
+    } catch (x) {
+      const d = (x as ApiError).body as { detail?: { code?: string; date_paiement?: string; fiches?: { id: number; numero: string }[] } } | undefined
+      if (x instanceof ApiError && d?.detail?.code === 'RECALCUL_REQUIS') setRecalc({ date: d.detail.date_paiement ?? pay.date, fiches: d.detail.fiches ?? [] })
+      throw x
+    }
+  })
+  const onRecalc = () => attempt(async () => {
+    for (const f of recalc!.fiches) await post(`/api/paie/salaires/${f.id}/recalculer`, { date_paiement: recalc!.date })
+    const n = recalc!.fiches.length
+    setRecalc(null)
+    await done(t('pay.recalcDone', { n, date: fmtDate(recalc!.date) }))
   })
   const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
   const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche`, { title: t('pdf.payslip') }).catch((x) => setErr((x as Error).message))
-  const open = (a: Act) => { setErr(''); setNote(''); setAct(a) }
+  const open = (a: Act) => { setErr(''); setNote(''); setRecalc(null); setAct(a) }
 
   const actions = (s: Salaire) => (
     <span className="flex gap-1 whitespace-nowrap">
@@ -192,6 +207,9 @@ export function SalairesTab() {
                 <Field label={t('pay.reference')} htmlFor="pay-ref"><input id="pay-ref" value={pay.ref} onChange={(e) => setPay((p) => ({ ...p, ref: e.target.value }))} className={inputCls} /></Field>
               </div>
               {err && <p role="alert" className={alertCls}>{err}</p>}
+              {recalc && (chief
+                ? <button type="button" onClick={onRecalc} disabled={busy} className={btn}>{t('pay.recalcAtPayment', { date: fmtDate(recalc.date) })}</button>
+                : <p className="text-sm text-muted">{t('pay.recalcChief')}</p>)}
               <div className="flex gap-2"><button type="button" onClick={onPay} disabled={busy} className={btnPrimary}>{t('pay.payConfirm')}</button><button type="button" onClick={() => setAct(null)} className={btn}>{t('pay.keep')}</button></div>
             </Panel>
           )}
@@ -207,6 +225,7 @@ export function SalairesTab() {
               <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pay.drafts')}</h2>
                 <button type="button" onClick={onSave} disabled={busy || !dirty || blocked} className={btnPrimary}>{t('pay.save')}</button></div>
               {taux?.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
+              <p className="mb-2 text-sm text-muted">{t('pay.bonusHint')}</p>
               <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1750px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
             </section>
           )}
@@ -216,8 +235,34 @@ export function SalairesTab() {
                 facets={[{ id: 'statut', label: t('pay.col.status'), accessor: (s) => s.statut, format: (v) => t(`status.pay.${v}`, { defaultValue: String(v) }) }]} />
             </section>
           )}
+          <ShortfallReport year={periode.slice(0, 4)} />
         </>
       )}
     </div>
+  )
+}
+
+type Shortfall = { lignes: { employe_id: number; matricule: string; nom: string; annee: number; trimestre: number; nb_fiches: number; base_cnss: number; part_salariale: number; part_patronale: number }[]; total: { part_salariale: number; part_patronale: number } }
+
+/** Review R0.3: read-only statement of the job-loss insurance not applied on old slips (no entry, no slip). */
+function ShortfallReport({ year }: { year: string }) {
+  const { t, i18n } = useT()
+  const [open, setOpen] = useState(false)
+  const q = useQuery({ queryKey: ['paie', 'rattrapage', year], enabled: open, queryFn: () => api<Shortfall>('/api/paie/rattrapage-perte-emploi', { params: { annee: year } }) })
+  const $ = (n: number) => money(n, 'TND', i18n.language)
+  return (
+    <details className="mt-6 rounded-xl border border-line p-3 text-sm" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer font-semibold">{t('pay.shortfall.title', { year })}</summary>
+      <p className="my-2 text-muted">{t('pay.shortfall.hint')}</p>
+      {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : q.data && (q.data.lignes.length === 0 ? <p className="text-muted">{t('pay.shortfall.none')}</p> : (
+        <table className="w-full">
+          <thead className="text-left text-muted"><tr><th className="py-1">{t('pay.col.employee')}</th><th>{t('pay.shortfall.quarter')}</th><th className="text-right">{t('pay.shortfall.base')}</th><th className="text-right">{t('pay.shortfall.employee')}</th><th className="text-right">{t('pay.shortfall.employer')}</th></tr></thead>
+          <tbody>
+            {q.data.lignes.map((l) => <tr key={`${l.employe_id}-${l.annee}-${l.trimestre}`} className="border-t border-line"><td className="py-1">{l.nom} <span className="text-xs text-muted">{l.matricule}</span></td><td>T{l.trimestre} {l.annee}</td><td className="num text-right">{$(l.base_cnss)}</td><td className="num text-right">{$(l.part_salariale)}</td><td className="num text-right">{$(l.part_patronale)}</td></tr>)}
+            <tr className="border-t border-line font-semibold"><td className="py-1" colSpan={3}>{t('pay.shortfall.total')}</td><td className="num text-right">{$(q.data.total.part_salariale)}</td><td className="num text-right">{$(q.data.total.part_patronale)}</td></tr>
+          </tbody>
+        </table>
+      ))}
+    </details>
   )
 }

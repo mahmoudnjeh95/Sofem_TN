@@ -93,6 +93,12 @@ def _ctx(db) -> dict:
             "jour_paiement": st.get("paie_jour_paiement", today) or 0}
 
 
+def _regime_defaut(ctx, periode) -> str:
+    """Company default working-time regime in force on the last day of the period (dated, review R0.7)."""
+    from payroll.params import month_bounds
+    return str(ctx["store"].get("paie_regime_horaire_defaut", month_bounds(periode)[1]) or "").strip().upper()
+
+
 def _date_prevue(ctx, periode, value=None) -> date:
     from payroll.params import planned_payment_date
     if value:
@@ -409,18 +415,32 @@ def _famille(cur, emp: dict, date_fiscale) -> tuple:
     return bool((emp or {}).get("chef_famille")), int((emp or {}).get("nb_enfants") or 0)
 
 
-def _calc(cur, ctx, s: dict, emp: dict, periode: str, date_prevue) -> dict:
-    """Compute one slip with the parameters of its dates; returns the columns to store."""
+def _calc(cur, ctx, s: dict, emp: dict, periode: str, date_prevue, frozen: bool = False) -> dict:
+    """Compute one slip with the parameters of its dates; returns the columns to store.
+    ``frozen``: recompute a validated slip at another payment date — its regime, hourly rate, hours and
+    family situation are the ones it was validated with (only the tax parameters can differ)."""
     import json
     from payroll import engine
     from payroll.params import to_json
     p = _slip_params(ctx, periode, date_prevue)
-    regime = engine.regime_of((emp or {}).get("regime_horaire"), ctx["regime_defaut"])
-    tp = (emp or {}).get("taux_temps_partiel") or 100
-    th = engine.taux_horaire((emp or {}).get("salaire_base") or s.get("salaire_base"), p, regime, tp, ctx["regime_defaut"])
+    defaut = _regime_defaut(ctx, periode)
+    snap = s.get("parametres") or {}
+    if frozen and s.get("regime_horaire") and s.get("taux_horaire") is not None:
+        regime = s["regime_horaire"]
+        tp = (emp or {}).get("taux_temps_partiel") or 100
+        th = D(s["taux_horaire"])
+        hm = D(s.get("heures_mensuelles"))
+    else:
+        regime = engine.regime_of((emp or {}).get("regime_horaire"), defaut)
+        tp = (emp or {}).get("taux_temps_partiel") or 100
+        th = engine.taux_horaire((emp or {}).get("salaire_base") or s.get("salaire_base"), p, regime, tp, defaut)
+        hm = engine.heures_mensuelles(p, regime, tp, defaut)
     maj = s.get("hs_majoration")
     maj = D(maj) if maj not in (None, "") else engine.majoration_hs(p, regime)
-    chef, enfants = _famille(cur, emp, date_prevue)
+    if frozen and "chef_famille" in snap:
+        chef, enfants = bool(snap.get("chef_famille")), int(snap.get("nb_enfants") or 0)
+    else:
+        chef, enfants = _famille(cur, emp, date_prevue)
     try:
         c = engine.compute_slip({**s, "taux_horaire": th, "hs_majoration": maj}, p, chef, enfants, ctx["irpp_auto"])
     except ValueError as e:
@@ -433,7 +453,7 @@ def _calc(cur, ctx, s: dict, emp: dict, periode: str, date_prevue) -> dict:
         "taux_cnss_patronal": p["cnss_patronal"], "taux_perte_emploi_patronal": p.get("perte_emploi_patronal", Decimal(0)),
         "taux_accident_travail": p["accident_travail"], "taux_tfp": p["tfp"], "taux_foprolos": p["foprolos"],
         "taux_css": p["css_taux"], "regime_horaire": regime,
-        "heures_mensuelles": engine.heures_mensuelles(p, regime, tp, ctx["regime_defaut"]).quantize(Decimal("0.001")),
+        "heures_mensuelles": D(hm).quantize(Decimal("0.001")),
         "date_reference_fiscale": p["_date_fiscale"], "taux_horaire": th.quantize(Decimal("0.000001")),
         "hs_majoration": maj, "parametres": json.dumps({**to_json(p), "chef_famille": chef, "nb_enfants": enfants}),
     })
@@ -526,12 +546,12 @@ def list_salaires(periode: str, db=Depends(get_db)):
                                     WHERE s.periode=%s ORDER BY s.statut = 'ANNULE', e.nom""", (periode,))))
     from payroll.params import params_at
     p_soc = params_at(ctx["store"], last)
+    reg_def = _regime_defaut(ctx, periode)
     for r in rows:
         r["alertes"] = []
         if r["statut"] == "BROUILLON":
-            reg = engine.regime_of(r.get("emp_regime"), ctx["regime_defaut"])
-            r["alertes"] = engine.smig_alertes(r.get("base_contrat"), reg, r.get("taux_temps_partiel") or 100, p_soc,
-                                               ctx["regime_defaut"])
+            reg = engine.regime_of(r.get("emp_regime"), reg_def)
+            r["alertes"] = engine.smig_alertes(r.get("base_contrat"), reg, r.get("taux_temps_partiel") or 100, p_soc, reg_def)
     act = [r for r in rows if r["statut"] != "ANNULE"]
     keys = ("brut", "cnss_salarie", "perte_emploi_salarie", "irpp", "css", "avances", "net_a_payer", "cnss_patronal",
             "perte_emploi_patronal", "accident_travail", "tfp", "foprolos")
@@ -689,16 +709,31 @@ class PayerSalaires(BaseModel):
     compte_id: Optional[int] = None
     date_paiement: Optional[date] = None
     reference: Optional[str] = None
-    accepter_ecart_fiscal: bool = False  # pay although the tax parameters of the payment date differ
+
+
+_FISCAL_AMOUNTS = ("irpp", "css", "tfp", "foprolos", "net_a_payer")
+
+
+def _at_payment_date(cur, ctx, s: dict, d: date):
+    """(calc, changed) — the slip recomputed in memory with the tax parameters of the payment date ``d``
+    (review R0.1). ``changed`` lists the amounts (IRPP, CSS, TFP, FOPROLOS, net) that differ."""
+    cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+    c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], d, frozen=True)
+    return c, [k for k in _FISCAL_AMOUNTS if abs(D(c[k]) - D(s[k])) > EPS]
 
 
 @router.post("/salaires/payer", dependencies=[Depends(require_roles_decorator(ROLES))])
 def payer(data: PayerSalaires, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Pay validated slips. The tax withheld is the one in force on the payment date (review R0.1): a
+    slip whose tax parameters differ on that date is recomputed in memory; if its IRPP, CSS, TFP,
+    FOPROLOS and net are unchanged it is paid (its parameter snapshot then records the payment date),
+    otherwise the payment is refused (409 RECALCUL_REQUIS) — there is no override: use
+    "Recalculer à la date de paiement" (POST /salaires/{id}/recalculer) and validate it again."""
     d = data.date_paiement or date.today()
     _check(db, d, "Le paiement des salaires")
     n, total = 0, Decimal(0)
     ctx = _ctx(db)
-    drift = []
+    a_recalculer = []
     with tx(db) as cur:
         for sid in data.ids:
             cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
@@ -708,10 +743,13 @@ def payer(data: PayerSalaires, request: Request, user=Depends(get_current_user),
             cur.execute("SELECT 1 FROM declarations_mensuelles WHERE periode=%s", (str(d)[:7],))
             if cur.fetchone():
                 raise HTTPException(409, f"Mois déclaré ({str(d)[:7]}) : un paiement ne peut plus y être daté")
-            if s.get("parametres") is not None:
-                keys = _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], d))
-                if keys:
-                    drift.append(f"{s['numero']} ({', '.join(keys)})")
+            if s.get("parametres") is not None and _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], d)):
+                c, changed = _at_payment_date(cur, ctx, s, d)
+                if changed:
+                    a_recalculer.append({"id": sid, "numero": s["numero"],
+                                         "ecarts": {k: [float(D(s[k])), float(c[k])] for k in changed}})
+                    continue
+                _store_calc(cur, sid, c)     # same amounts; the snapshot now records the payment date's parameters
             mode = (data.mode or s["mode_paiement"] or "VIREMENT").upper()
             compte = data.compte_id
             if compte:
@@ -724,13 +762,104 @@ def payer(data: PayerSalaires, request: Request, user=Depends(get_current_user),
                            WHERE id=%s""", (mode, compte, d, data.reference, sid))
             n += 1
             total += D(s["net_a_payer"])
-        if drift and not data.accepter_ecart_fiscal:
-            raise HTTPException(409, "Les paramètres fiscaux à la date de paiement diffèrent de ceux de la fiche : "
-                                     + "; ".join(drift) + ". Annulez et recalculez la fiche avec cette date de paiement prévue, "
-                                     "ou confirmez le paiement malgré l'écart.")
-    _audit(db, user, request, "PAIE_PAYEE", None, None, f"{n} salaire(s) payé(s), {r3(total)} TND"
-           + (f" — écart de paramètres fiscaux accepté : {'; '.join(drift)}" if drift else ""))
+        if a_recalculer:
+            raise HTTPException(409, detail={
+                "code": "RECALCUL_REQUIS", "date_paiement": str(d), "fiches": a_recalculer,
+                "message": "Les paramètres fiscaux en vigueur le " + d.strftime("%d/%m/%Y") + " changent la retenue de : "
+                           + ", ".join(x["numero"] for x in a_recalculer)
+                           + ". Recalculez ces fiches à la date de paiement, validez-les puis payez-les."})
+    _audit(db, user, request, "PAIE_PAYEE", None, None, f"{n} salaire(s) payé(s), {r3(total)} TND")
     return {"payes": n, "total": float(r3(total))}
+
+
+class Recalculer(BaseModel):
+    date_paiement: date
+
+
+@router.post("/salaires/{sid}/recalculer", dependencies=[Depends(require_roles_decorator(CHIEF))])
+def recalculer(sid: int, data: Recalculer, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """"Recalculer à la date de paiement" (review R0.1): a VALIDE slip not paid yet goes back to draft with
+    its planned payment date set to ``date_paiement`` and is recomputed with the parameters of that date;
+    its advances become due again until it is validated. Allowed because an unpaid, undeclared slip has
+    not withheld anything yet."""
+    ctx = _ctx(db)
+    with tx(db) as cur:
+        cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
+        s = cur.fetchone()
+        if not s or s["statut"] != "VALIDE":
+            raise HTTPException(409, "Seule une fiche validée et non payée se recalcule à la date de paiement")
+        _lock_check(cur, s["periode"], [data.date_paiement])
+        cur.execute("SELECT avance_id, montant FROM avances_deductions WHERE salaire_id=%s", (sid,))
+        for x in cur.fetchall():
+            cur.execute("UPDATE avances_salaire SET montant_deduit = montant_deduit - %s WHERE id=%s", (x["montant"], x["avance_id"]))
+        cur.execute("DELETE FROM avances_deductions WHERE salaire_id=%s", (sid,))
+        cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
+        c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], data.date_paiement, frozen=True)
+        cur.execute("UPDATE salaires SET statut='BROUILLON', date_paiement_prevue=%s WHERE id=%s", (data.date_paiement, sid))
+        _store_calc(cur, sid, c)
+    _audit(db, user, request, "SALAIRE_RECALCULE", sid, s["numero"],
+           f"Fiche {s['numero']} recalculée à la date de paiement {data.date_paiement:%d/%m/%Y} : "
+           + ", ".join(f"{k} {r3(D(s[k]))} → {c[k]}" for k in _FISCAL_AMOUNTS if abs(D(c[k]) - D(s[k])) > EPS)
+           + " — repassée en brouillon, à valider")
+    return {"ok": True, "statut": "BROUILLON", **{k: float(c[k]) for k in _FISCAL_AMOUNTS}}
+
+
+@router.get("/rattrapage-perte-emploi", dependencies=[Depends(require_roles_decorator(ROLES))])
+def rattrapage_perte_emploi(annee: Optional[int] = None, db=Depends(get_db)):
+    """État de rattrapage — assurance perte d'emploi (review R0.3), READ-ONLY: for each employee and
+    quarter, what the job-loss insurance would have been on the validated/paid slips that did not
+    apply it (slips computed before migration 0034), employee and employer parts at the rates in force
+    on the last day of each slip's period. Nothing is posted and no slip is created: SOFEM decides
+    whether the employee part is recovered or borne by the company."""
+    from payroll.params import ParamStore, month_bounds
+    st = ParamStore.load(db)
+    where = "s.statut IN ('VALIDE','PAYE')"
+    args: list = []
+    if annee:
+        where += " AND substr(s.periode, 1, 4) = %s"
+        args.append(f"{int(annee):04d}")
+    rows = _rows(q(db, f"""SELECT s.id, s.numero, s.periode, s.employe_id, COALESCE(s.base_cnss, s.brut) AS base_cnss,
+                                  s.perte_emploi_salarie, s.perte_emploi_patronal,
+                                  COALESCE(s.emp_matricule, e.matricule) AS matricule,
+                                  COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom
+                           FROM salaires s JOIN employes e ON e.id = s.employe_id
+                           WHERE {where} ORDER BY e.matricule, s.periode""", tuple(args)))
+    lignes: dict = {}
+    for r in rows:
+        fin = month_bounds(r["periode"])[1]
+        ts = D(st.get("perte_emploi_salarie", fin) or 0)
+        tp = D(st.get("perte_emploi_patronal", fin) or 0)
+        du_s = r3(D(r["base_cnss"]) * ts / 100) - D(r["perte_emploi_salarie"])
+        du_p = r3(D(r["base_cnss"]) * tp / 100) - D(r["perte_emploi_patronal"])
+        if du_s <= EPS and du_p <= EPS:
+            continue
+        y, m = (int(x) for x in r["periode"].split("-"))
+        k = (r["employe_id"], y, (m - 1) // 3 + 1)
+        x = lignes.setdefault(k, {"employe_id": r["employe_id"], "matricule": r["matricule"], "nom": r["nom"], "annee": y,
+                                  "trimestre": k[2], "nb_fiches": 0, "base_cnss": Decimal(0), "part_salariale": Decimal(0),
+                                  "part_patronale": Decimal(0), "fiches": []})
+        x["nb_fiches"] += 1
+        x["base_cnss"] += D(r["base_cnss"])
+        x["part_salariale"] += max(du_s, Decimal(0))
+        x["part_patronale"] += max(du_p, Decimal(0))
+        x["fiches"].append(r["numero"])
+    out = sorted(lignes.values(), key=lambda x: (x["matricule"] or "", x["annee"], x["trimestre"]))
+    for x in out:
+        for kk in ("base_cnss", "part_salariale", "part_patronale"):
+            x[kk] = float(r3(x[kk]))
+    par_emp: dict = {}
+    for x in out:
+        e = par_emp.setdefault(x["employe_id"], {"employe_id": x["employe_id"], "matricule": x["matricule"], "nom": x["nom"],
+                                                 "part_salariale": Decimal(0), "part_patronale": Decimal(0)})
+        e["part_salariale"] += D(x["part_salariale"])
+        e["part_patronale"] += D(x["part_patronale"])
+    employes = [{**e, "part_salariale": float(r3(e["part_salariale"])), "part_patronale": float(r3(e["part_patronale"]))}
+                for e in par_emp.values()]
+    return {"annee": annee, "lecture_seule": True, "lignes": out, "employes": employes,
+            "total": {"part_salariale": float(r3(sum(D(x["part_salariale"]) for x in out))),
+                      "part_patronale": float(r3(sum(D(x["part_patronale"]) for x in out)))},
+            "note": "État informatif : aucune écriture, aucune fiche de régularisation. Décision de SOFEM "
+                    "(récupération de la part salariale ou prise en charge par la société)."}
 
 
 @router.post("/salaires/{sid}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF))])

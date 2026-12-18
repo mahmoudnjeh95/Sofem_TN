@@ -1277,6 +1277,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/paie/rattrapage-perte-emploi": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/salaires": [
   "ADMIN",
   "FINANCE",
@@ -2247,6 +2252,10 @@
   "MANAGER"
  ],
  "POST /api/paie/salaires/{sid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/salaires/{sid}/recalculer": [
   "ADMIN",
   "MANAGER"
  ],

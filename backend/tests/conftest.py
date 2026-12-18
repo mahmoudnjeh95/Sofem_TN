@@ -10,6 +10,9 @@ import tempfile
 
 import pytest
 
+# A dummy signing key for the tests only (review R0.11): importing ``auth`` refuses to start without one.
+os.environ.setdefault("SECRET_KEY", "pytest-only-not-a-real-secret")
+
 BACKEND = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)

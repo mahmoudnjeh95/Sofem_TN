@@ -107,6 +107,16 @@ def validate_value(cle: str, valeur, db=None) -> str:
     if p.type == "TEXTE":
         if len(v) > 500:
             raise HTTPException(400, f"« {lab} » : texte trop long")
+        if cle == "paie_compte_virement_id" and v:
+            # review R0.9: an active bank account of the treasury
+            if not re.fullmatch(r"\d{1,9}", v):
+                raise HTTPException(400, f"« {lab} » : identifiant d'un compte de trésorerie attendu")
+            if db is not None:
+                from database import q
+                if not q(db, "SELECT 1 FROM comptes_tresorerie WHERE id=%s AND type='BANQUE' AND actif", (int(v),),
+                         fetch_one=True):
+                    raise HTTPException(400, f"« {lab} » : le compte {v} n'est pas un compte bancaire actif de la trésorerie")
+            return v
         if cle == "employeur_cnss_numero" and v:
             d = re.sub(r"\D", "", v)
             if not re.fullmatch(r"\d{10}", d):
@@ -271,11 +281,19 @@ def from_json(j: dict) -> dict:
     return out
 
 
-def blocking_declaration(db, jour) -> Optional[str]:
-    """Why a value dated ``jour`` may not be added/changed/cancelled (P0.8 rule 4), or None:
-    a filed monthly return covering that month or later, a filed CNSS quarter covering that day or
-    later, or a VALIDE/PAYE slip of that period or later."""
+def blocking_declaration(db, jour, cle: Optional[str] = None) -> Optional[str]:
+    """Why a value of ``cle`` dated ``jour`` may not be added/cancelled (P0.8 rule 4), or None.
+    The lock depends on the key (review R0.6, ``catalogue.lock_scope``):
+      PAIE    — a closed period, a filed monthly return of that month or later, a filed CNSS quarter
+                covering that day or later, or a VALIDE/PAYE slip of that period or later;
+      FISCAL  — a closed period or a filed monthly return of that month or later;
+      COMPTES — a closed period;
+      AUCUN   — informative keys (due dates, alert delays…): never locked.
+    Without ``cle`` every lock applies (the most conservative)."""
     from database import q
+    scope = cat.lock_scope(cle) if cle else "PAIE"
+    if scope == "AUCUN":
+        return None
     d = _day(jour)
     per = f"{d.year:04d}-{d.month:02d}"
     try:
@@ -284,6 +302,8 @@ def blocking_declaration(db, jour) -> Optional[str]:
             return f"période clôturée jusqu'au {_day(r['valeur']):%d/%m/%Y}"
     except Exception:
         pass
+    if scope == "COMPTES":
+        return None
     try:
         r = q(db, "SELECT periode FROM declarations_mensuelles WHERE periode >= %s ORDER BY periode LIMIT 1",
               (per,), fetch_one=True)
@@ -291,6 +311,8 @@ def blocking_declaration(db, jour) -> Optional[str]:
             return f"déclaration mensuelle {r['periode']} déposée"
     except Exception:
         pass
+    if scope == "FISCAL":
+        return None
     try:
         r = q(db, """SELECT annee, trimestre FROM declarations_cnss WHERE statut='DEPOSEE'
                       AND (annee > %s OR (annee = %s AND trimestre >= %s)) ORDER BY annee, trimestre LIMIT 1""",

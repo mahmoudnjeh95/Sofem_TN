@@ -53,7 +53,7 @@ export function FinancialParamsPage() {
   const [note, setNote] = useState('')
   const list = useQuery({ queryKey: ['parametres-financiers', jour], queryFn: () => api<ListResp>('/api/parametres-financiers', { params: { date: jour } }) })
   const data = list.data
-  const rows = useMemo(() => (data?.parametres ?? []).filter((p) => p.sous_section === section && !p.systeme), [data, section])
+  const rows = useMemo(() => (data?.parametres ?? []).filter((p) => p.sous_section === section), [data, section])
   const toConfirm = (data?.parametres ?? []).filter((p) => p.a_confirmer)
   const refresh = () => qc.invalidateQueries({ queryKey: ['parametres-financiers'] })
 
@@ -92,14 +92,15 @@ export function FinancialParamsPage() {
                 {rows.map((p) => (
                   <tr key={p.cle} className="border-t border-line align-top">
                     <td className="px-3 py-2"><div className="font-medium">{p.libelle}</div>{p.aide && <div className="text-xs text-muted">{p.aide}</div>}
-                      {p.a_confirmer && <span className={badge}>{t('fp.toConfirm')}</span>}</td>
+                      {p.a_confirmer && <span className={badge}>{t('fp.toConfirm')}</span>}
+                      {p.systeme && <span className="mt-1 inline-block rounded bg-surface-3 px-1.5 py-0.5 text-xs text-muted">{t('fp.system')}</span>}</td>
                     <td className="num px-3 py-2">{showValue(p, p.valeur, t)}{p.par_defaut && p.valeur !== '' && <span className="ml-1 text-xs text-muted">({t('fp.default')})</span>}</td>
                     <td className="num px-3 py-2 text-muted">{p.date_effet_requise && p.date_effet ? fmtDate(p.date_effet) : '—'}</td>
                     <td className="num px-3 py-2">{p.prochaine ? `${showValue(p, p.prochaine.valeur, t)} — ${fmtDate(p.prochaine.date_effet)}` : ''}</td>
                     <td className="px-3 py-2 text-xs text-muted">{p.source_legale ?? ''}</td>
                     <td className="px-3 py-2">
                       <span className="flex justify-end gap-1 whitespace-nowrap">
-                        <button type="button" className="rounded p-1.5 text-muted hover:bg-surface-3 hover:text-fg" aria-label={t('fp.history')} title={t('fp.history')} onClick={() => setHist(p)}><History size={16} aria-hidden /></button>
+                        {!p.systeme && <button type="button" className="rounded p-1.5 text-muted hover:bg-surface-3 hover:text-fg" aria-label={t('fp.history')} title={t('fp.history')} onClick={() => setHist(p)}><History size={16} aria-hidden /></button>}
                         {p.editable && <button type="button" className="rounded p-1.5 text-muted hover:bg-surface-3 hover:text-fg" aria-label={t('fp.newValue')} title={t('fp.newValue')} onClick={() => setEdit(p)}><Plus size={16} aria-hidden /></button>}
                         {p.editable && p.a_confirmer && <button type="button" className="rounded px-2 py-1 text-xs text-accent hover:bg-surface-3" onClick={() => confirm(p)}>{t('fp.confirm')}</button>}
                       </span>

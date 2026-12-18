@@ -34,6 +34,7 @@ SOUS_SECTIONS = {
     "comptes": "Comptes comptables",
     "fiscalite": "Fiscalité ventes / achats",
     "tej": "TEJ",
+    "systeme": "Constantes de calcul (non modifiables)",
 }
 
 NUMERIC = {"POURCENT", "MONTANT_TND", "NOMBRE", "HEURES", "JOURS", "MOIS", "JOUR_DU_MOIS"}
@@ -81,7 +82,8 @@ CATALOGUE: list[P] = [
       source="Régime CNSS", ac=True, min="0"),
     P("irpp_perte_emploi_deductible", "La cotisation perte d'emploi salariale est déductible du revenu imposable", "paie_cnss", "bool",
       "BOOLEEN", "true", source="CIRPP art. 25 (cotisations sociales obligatoires)", ac=True, seeds=[("2025-01-01", "true", True)]),
-    P("paie_regime_horaire_defaut", "Régime horaire par défaut", "paie_cnss", "enum", "ENUM", "48", dated=False, source="CT art. 79 et s.",
+    # dated (review R0.7): it changes the hourly divisor and the SMIG used; read on the last day of the period
+    P("paie_regime_horaire_defaut", "Régime horaire par défaut", "paie_cnss", "enum", "ENUM", "48", source="CT art. 79 et s.",
       ac=True, edit="AF", enum=("48", "40", "PARTIEL")),
     P("heures_mensuelles_48", "Heures mensuelles — régime 48 h", "paie_cnss", "h", "HEURES", "208", source="Pratique (48×52/12) / convention",
       ac=True, edit="AF", min="1", max="400", seeds=[("2000-01-01", "208", True)]),
@@ -120,7 +122,7 @@ CATALOGUE: list[P] = [
     P("paie_convention_collective", "Convention collective applicable", "paie_cnss", "texte", "TEXTE", "", source="Convention sectorielle",
       ac=True),
     P("paie_compte_virement_id", "Compte bancaire de virement des salaires (trésorerie)", "paie_cnss", "compte trésorerie", "TEXTE", "",
-      dated=False, edit="AF"),
+      dated=False, edit="AF", aide="Identifiant d'un compte de trésorerie de type banque, actif (Finance › Comptes)"),
     P("paie_signataire_nom", "Signataire des attestations — nom", "paie_cnss", "texte", "TEXTE", "", dated=False),
     P("paie_signataire_qualite", "Signataire des attestations — qualité", "paie_cnss", "texte", "TEXTE", "", dated=False),
     P("paie_signataires_virement", "Signataires des ordres de virement (1 ou 2 noms séparés par ;)", "paie_cnss", "texte", "TEXTE", "",
@@ -188,7 +190,7 @@ CATALOGUE: list[P] = [
     P("smig_mensuel_40", "SMIG mensuel — régime 40 h", "smig_smag", "TND", "MONTANT_TND", "470.251", source="Décret 67-2026", min="0",
       seeds=[("2025-01-01", "448.238", False), ("2026-01-01", "470.251", False)]),
     P("smig_horaire_48", "SMIG horaire — régime 48 h", "smig_smag", "TND/h", "MONTANT_TND", "2.667", source="Décret 67-2026", ac=True,
-      min="0", seeds=[("2026-01-01", "2.667", True)]),
+      min="0", seeds=[("2026-01-01", "2.667", True), ("2027-01-01", "2.800", True)]),
     P("smig_horaire_40", "SMIG horaire — régime 40 h", "smig_smag", "TND/h", "MONTANT_TND", "2.713", source="Décret 67-2026", ac=True,
       min="0", seeds=[("2026-01-01", "2.713", True)]),
     P("smag_journalier", "SMAG journalier (salariés agricoles — non utilisé chez SOFEM)", "smig_smag", "TND/j", "MONTANT_TND", "",
@@ -238,8 +240,11 @@ CATALOGUE: list[P] = [
     # ── C.8 Échéances déclaratives ────────────────────────────────────
     P("teledeclaration_adherent", "SOFEM adhère à la télédéclaration / télépaiement", "echeances", "bool", "BOOLEEN", "true", source="DGI",
       ac=True),
-    P("declaration_mensuelle_jour", "Jour limite de la déclaration mensuelle (20 télédéclarants, 28 autres)", "echeances", "n°",
+    P("declaration_mensuelle_jour", "Jour limite de la déclaration mensuelle — télédéclarants", "echeances", "n°",
       "JOUR_DU_MOIS", "20", source="DGI calendrier fiscal", ac=True, min="1", max="28"),
+    # Q-DEV-4 (accountant's review): used when teledeclaration_adherent is false
+    P("declaration_mensuelle_jour_non_teledeclarant", "Jour limite de la déclaration mensuelle — non télédéclarants", "echeances",
+      "n°", "JOUR_DU_MOIS", "28", source="DGI — calendrier fiscal", min="1", max="28"),
     P("cnss_echeance_jour", "Jour limite de la déclaration / paiement CNSS après le trimestre", "echeances", "n°", "JOUR_DU_MOIS", "15",
       source="Régime CNSS", min="1", max="28"),
     P("declaration_employeur_date", "Date limite de la déclaration d'employeur (année N+1)", "echeances", "JJ-MM", "DATE_JJ_MM", "30-04",
@@ -315,6 +320,16 @@ CATALOGUE: list[P] = [
     P("tej_acte_depot", "TEJ : type de dépôt (ActeDepot)", "tej", "texte", "TEXTE", ("SETTING", "tej_acte_depot", "0"), dated=False, edit="AF"),
     P("tej_cnpc", "TEJ : CNPC", "tej", "texte", "TEXTE", ("SETTING", "tej_cnpc", "0"), dated=False, edit="AF"),
     P("tej_p_charge", "TEJ : P_Charge", "tej", "texte", "TEXTE", ("SETTING", "tej_p_charge", "0"), dated=False, edit="AF"),
+    # ── C.11 constants of the code (review R0.8): shown read-only, never editable, not stored ──
+    P("precision_monetaire", "Précision des montants (décimales : le millime)", "systeme", "décimales", "TEXTE", "3", dated=False,
+      systeme=True, seeds=[], aide="Règle de calcul fixée dans le code"),
+    P("arrondi", "Arrondi des montants", "systeme", "méthode", "TEXTE", "HALF_UP (au millime le plus proche, 0,5 vers le haut)",
+      dated=False, systeme=True, seeds=[], aide="Règle de calcul fixée dans le code"),
+    P("facteur_annualisation", "Annualisation du salaire mensuel pour l'IRPP", "systeme", "×", "TEXTE", "12", dated=False, systeme=True,
+      seeds=[], source="CIRPP", aide="Règle de calcul fixée dans le code"),
+    P("methode_css", "Méthode de la CSS", "systeme", "méthode", "TEXTE",
+      "taux × revenu imposable annuel total si > seuil d'exonération, divisé par 12", dated=False, systeme=True, seeds=[],
+      source="LF 2018 modifiée", aide="Règle de calcul fixée dans le code"),
 ]
 
 for _i, _p in enumerate(CATALOGUE):
@@ -334,6 +349,32 @@ FISCAL_KEYS = {"bareme_irpp", "irpp_frais_pro_taux", "irpp_frais_pro_plafond", "
                "irpp_enfants_max", "irpp_deduction_etudiant", "irpp_deduction_handicape", "irpp_enfants_speciaux_dans_max",
                "irpp_parent_taux", "irpp_parent_plafond", "css_taux", "css_seuil_exoneration", "irpp_perte_emploi_deductible",
                "tfp", "foprolos", "tfp_exoneree"}
+
+
+# Lock scope of a dated value (review R0.6): what may stop a value dated in the past from being added.
+PAYROLL_SECTIONS = ("paie_cnss", "irpp_css", "taxes_employeur", "smig_smag", "heures_sup", "conges", "rubriques")
+INFORMATIVE_KEYS = {p.cle for p in CATALOGUE if p.ss == "echeances" or p.cle.startswith("alerte_")}
+
+
+def lock_scope(cle: str) -> str:
+    """PAIE (payroll slips, CNSS quarters, monthly returns), FISCAL (monthly returns), COMPTES (closed
+    periods) or AUCUN (informative: due dates, alert delays, signatories, formats)."""
+    p = BY_KEY.get(cle)
+    if p is None or cle in INFORMATIVE_KEYS or not p.dated:
+        return "AUCUN"
+    if p.ss in PAYROLL_SECTIONS:
+        return "PAIE"
+    if p.ss in ("fiscalite", "tej"):
+        return "FISCAL"
+    if p.ss == "comptes":
+        return "COMPTES"
+    return "AUCUN"
+
+
+# Q-DEV-3 (accountant's review): sales and purchase documents still read the value of the day they are
+# issued, so these keys refuse a value dated in the future until those modules read dated values.
+NO_FUTURE_KEYS = {"tva_rate", "fodec_rate", "timbre_montant", "retenue_source_taux", "retenue_fournisseur_taux",
+                  "retenue_honoraires_taux", "retenue_loyers_taux", "retenue_non_resident_taux", "retenue_tva_taux"}
 
 
 def seed_rows(p: P) -> list:

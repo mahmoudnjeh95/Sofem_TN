@@ -1331,6 +1331,11 @@ def run():
         for fid in (fx, fs, fp):
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
+        # withholdings are declared in the month the salaries are PAID (accountant's review R0.2): pay them
+        # on their planned payment date, which falls in this month
+        for sid_ in sal_ids:
+            prevue = db_one("select date_paiement_prevue from salaires where id=%s", (sid_,))
+            post("/api/paie/salaires/payer", {"ids": [sid_], "date_paiement": str(prevue)})
         r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
         dm = js(r)
         check("M1 the return answers with VAT by rate, taxes and total", r.status_code == 200 and "ventes_par_taux" in dm
@@ -1349,7 +1354,7 @@ def run():
               {"EXPORT", "SUSPENSION"} <= {x["categorie"] for x in dm.get("ventes_par_taux", [])}, dm.get("ventes_par_taux"))
         check("M5 goods received without invoice are not deducted (listed apart)",
               not any(x.get("source") == "RECEPTION" for x in dm.get("detail_achats", [])) and "receptions_non_facturees" in dm)
-        check("M6 payroll withholdings and TFP / FOPROLOS are in the total",
+        check("M6 withholdings (IRPP, CSS) and TFP / FOPROLOS of the salaries paid in the month are in the total",
               any(l["code"] == "RS_SALAIRES" and l["montant"] > 0 for l in dm.get("lignes", []))
               and any(l["code"] == "TFP" and l["montant"] > 0 for l in dm.get("lignes", [])), dm.get("lignes"))
         check("M7 total = sum of the lines", abs(dm.get("total_a_payer", 0) - sum(l["montant"] for l in dm.get("lignes", []))) < 0.002)

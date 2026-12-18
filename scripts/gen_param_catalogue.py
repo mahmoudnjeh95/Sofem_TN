@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Generate the seed SQL of the financial-parameters catalogue (spec P0.8, Appendix C).
 
-The catalogue lives in ``backend/payroll/catalogue.py``. Migration 0034 holds a generated block between
-``-- BEGIN GENERATED CATALOGUE`` and ``-- END GENERATED CATALOGUE``; run this script to refresh it while
-the migration is not yet released, and ``backend/tests/test_payroll_params.py`` fails if they differ.
-After release, a catalogue change is a NEW migration (print the block with ``--print``).
+The catalogue lives in ``backend/payroll/catalogue.py``. The NEWEST migration that holds a block between
+``-- BEGIN GENERATED CATALOGUE`` and ``-- END GENERATED CATALOGUE`` carries the current catalogue (the block
+is idempotent: catalogue rows are upserted, seed values inserted only when missing), and
+``backend/tests/test_payroll_engine.py`` fails if it differs. Released migrations are never edited: a
+catalogue change after a release goes into a NEW migration — create it with the two marker lines, then
+run this script (0034 = phase 0, 0035 = the accountant's review of phase 0, …).
 
-    python scripts/gen_param_catalogue.py           # rewrite the block in migration 0034
+    python scripts/gen_param_catalogue.py           # rewrite the block in the newest migration that has one
     python scripts/gen_param_catalogue.py --print   # print the block
 """
 from __future__ import annotations
@@ -19,9 +21,16 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from payroll.catalogue import CATALOGUE, seed_rows  # noqa: E402
 
-MIGRATION = ROOT / "backend" / "migrations" / "0034_parametres_financiers_paie.sql"
 BEGIN = "-- BEGIN GENERATED CATALOGUE (scripts/gen_param_catalogue.py)"
 END = "-- END GENERATED CATALOGUE"
+
+
+def _latest() -> Path:
+    found = [f for f in sorted((ROOT / "backend" / "migrations").glob("*.sql")) if BEGIN in f.read_text(encoding="utf-8")]
+    return found[-1]
+
+
+MIGRATION = _latest()
 
 
 def lit(v) -> str:

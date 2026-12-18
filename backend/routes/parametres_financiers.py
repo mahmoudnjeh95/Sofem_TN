@@ -13,8 +13,11 @@ date; an undated parameter's edit cancels the previous row and inserts a new one
     POST /api/parametres-financiers/valeur/{id}/annuler    cancel a value not in force yet
     POST /api/parametres-financiers/{cle}/confirmer        clear the "À CONFIRMER" flag
 
-Locks (rule 4): a value dated in a declared month/quarter, or in (or before) a period used by a
-validated/paid slip, can neither be added nor cancelled — only superseded by a later-dated value (409).
+Locks (rule 4, scoped by sub-section — review R0.6): a payroll value dated in a declared month/quarter, or
+in (or before) a period used by a validated/paid slip, a fiscal value dated in a declared month, an
+account dated in a closed period can neither be added nor cancelled — only superseded by a later-dated
+value (409). Due dates and alert delays are informative and never locked. VAT, FODEC, stamp duty and
+withholding rates refuse a future date until sales/purchases read dated values (Q-DEV-3).
 """
 from datetime import date
 from typing import Optional
@@ -151,7 +154,10 @@ def ajouter(data: ValeurIn, request: Request, user=Depends(get_current_user), db
             raise HTTPException(400, "Date d'effet invalide")
         if p.source and not source:
             raise HTTPException(400, "Source obligatoire (texte légal, note de la CNSS…) pour ce paramètre")
-        bloc = blocking_declaration(db, data.date_effet)
+        if p.cle in cat.NO_FUTURE_KEYS and data.date_effet > date.today():
+            raise HTTPException(409, "Valeur datée non encore gérée par les ventes/achats : saisissez-la le jour de son "
+                                     "entrée en vigueur")
+        bloc = blocking_declaration(db, data.date_effet, p.cle)
         if bloc:
             raise HTTPException(409, f"Date d'effet refusée : {bloc}. Une valeur déjà utilisée n'est jamais modifiée : "
                                      "saisissez une date d'effet postérieure")
@@ -190,7 +196,7 @@ def annuler(vid: int, request: Request, user=Depends(get_current_user), db=Depen
     de = r["date_effet"] if isinstance(r["date_effet"], date) else date.fromisoformat(str(r["date_effet"])[:10])
     if not p.dated or de <= date.today():
         raise HTTPException(409, "Seule une valeur pas encore en vigueur s'annule : saisissez une nouvelle valeur datée")
-    bloc = blocking_declaration(db, de)
+    bloc = blocking_declaration(db, de, p.cle)
     if bloc:
         raise HTTPException(409, f"Annulation refusée : {bloc}")
     with tx(db) as cur:
