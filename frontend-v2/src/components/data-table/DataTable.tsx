@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Inbox, Search, SearchX } from 'lucide-react'
 import { useT } from '../../i18n'
 import { SmartSelect } from '../smart-select'
@@ -6,6 +6,7 @@ import { fmtDate } from '../../lib/format'
 import { applyFacets, isMono, searchRows, sortRows, toCsv, type Col, type Dir, type Facet } from './tableLogic'
 import { usePhone } from '../../lib/useMediaQuery'
 import { useOnChange } from '../../lib/useOnChange'
+import type { ServerPaging } from './serverTable'
 
 type Props<T> = {
   /** Stable id: remembers column visibility, sort and page size per table. */
@@ -13,7 +14,8 @@ type Props<T> = {
   rows: T[]
   columns: Col<T>[]
   getRowId: (row: T) => string | number
-  facets?: (Facet<T> & { label: string; format?: (v: string | number) => string })[]
+  /** `options`: fixed choices (required in server mode, where the rows are only one page). */
+  facets?: (Facet<T> & { label: string; format?: (v: string | number) => string; options?: (string | number)[] })[]
   onRowClick?: (row: T) => void
   loading?: boolean
   pageSize?: number
@@ -22,8 +24,11 @@ type Props<T> = {
   actions?: ReactNode
   /** What to say (and offer) when there are no rows at all: e.g. "No quotes yet" + a "New quote" button. */
   empty?: { text?: string; action?: ReactNode }
+  /** Server mode: `rows` is one page; paging, search, facets and sort are delegated to the API. Default: client mode. */
+  serverPaging?: ServerPaging
 }
 
+const NO_FACETS: Record<string, string | number | null> = {}
 type Saved = { hidden?: string[]; sort?: { col: string; dir: Dir } | null; pageSize?: number }
 const load = (id: string): Saved => {
   try {
@@ -33,12 +38,26 @@ const load = (id: string): Saved => {
   }
 }
 
-export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions, empty }: Props<T>) {
+export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions, empty, serverPaging: sp }: Props<T>) {
   const { t } = useT()
   const [saved, setSaved] = useState<Saved>(() => load(id))
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<Record<string, string | number | null>>({})
-  const [page, setPage] = useState(0)
+  const [clientQuery, setClientQuery] = useState('')
+  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>({})
+  const [clientPage, setPage] = useState(0)
+  // Server mode: the box is typed into freely and the API is asked once typing pauses.
+  const [text, setText] = useState(sp?.query ?? '')
+  const spRef = useRef(sp)
+  useEffect(() => { spRef.current = sp })
+  useEffect(() => {
+    if (!spRef.current || text === spRef.current.query) return
+    const h = setTimeout(() => spRef.current?.onQuery(text), 300)
+    return () => clearTimeout(h)
+  }, [text])
+  const serverMode = !!sp
+  const query = serverMode ? text : clientQuery
+  const setQuery = serverMode ? setText : setClientQuery
+  const selected = sp ? (sp.facets ?? NO_FACETS) : clientSelected
+  const sort = sp ? (sp.sort ?? null) : (saved.sort ?? null)
   const [chooser, setChooser] = useState(false)
   // Phones get one card per row instead of a table that scrolls sideways.
   const phone = usePhone()
@@ -50,39 +69,51 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
   }
   const hidden = saved.hidden ?? columns.filter((c) => c.hidden).map((c) => c.id)
   const visible = columns.filter((c) => !hidden.includes(c.id))
-  const size = saved.pageSize ?? defaultSize
+  const size = sp ? sp.pageSize : saved.pageSize ?? defaultSize
 
   const filtered = useMemo(() => {
+    if (serverMode) return rows // already filtered, sorted and cut to one page by the API
     let r = applyFacets(rows, facets, selected)
     r = searchRows(r, columns, query)
-    const sc = saved.sort && columns.find((c) => c.id === saved.sort!.col)
-    return sc ? sortRows(r, sc, saved.sort!.dir) : r
-  }, [rows, facets, selected, query, columns, saved.sort])
+    const sc = sort && columns.find((c) => c.id === sort.col)
+    return sc ? sortRows(r, sc, sort.dir) : r
+  }, [serverMode, rows, facets, selected, query, columns, sort])
 
-  const pages = Math.max(1, Math.ceil(filtered.length / size))
-  const cur = Math.min(page, pages - 1)
-  useOnChange([query, selected, saved.sort, size], () => setPage(0))
-  const slice = filtered.slice(cur * size, cur * size + size)
+  const total = sp ? sp.total : filtered.length
+  const pages = Math.max(1, Math.ceil(total / size))
+  const cur = Math.min(sp ? sp.page : clientPage, pages - 1)
+  useOnChange([clientQuery, clientSelected, saved.sort, size], () => setPage(0))
+  const slice = serverMode ? filtered : filtered.slice(cur * size, cur * size + size)
+  const goPage = (p: number) => (sp ? sp.onPage(p) : setPage(p))
+  // Rows were removed (or the filter narrowed) while on a late page: come back to the last one that exists.
+  const overshoot = !!sp && !sp.fetching && sp.page > pages - 1
+  useEffect(() => { if (overshoot) spRef.current?.onPage(pages - 1) }, [overshoot, pages])
   const filtering = query.trim() !== '' || Object.values(selected).some((v) => v !== null && v !== undefined)
 
   const toggleSort = (c: Col<T>) => {
-    const s = saved.sort
-    if (!s || s.col !== c.id) update({ sort: { col: c.id, dir: 'asc' } })
-    else if (s.dir === 'asc') update({ sort: { col: c.id, dir: 'desc' } })
-    else update({ sort: null })
+    const next = !sort || sort.col !== c.id ? { col: c.id, dir: 'asc' as Dir } : sort.dir === 'asc' ? { col: c.id, dir: 'desc' as Dir } : null
+    if (sp) sp.onSort?.(next)
+    else update({ sort: next })
   }
-  const reset = () => { setQuery(''); setSelected({}) }
-  const exportCsv = () => {
+  const sortable = (c: Col<T>) => c.sortable !== false && (!sp || !!sp.sortable?.includes(c.id))
+  const reset = () => {
+    setQuery('')
+    if (sp) { sp.onQuery(''); for (const f of facets) if (selected[f.id] != null) sp.onFacet?.(f.id, null) }
+    else setSelected({})
+  }
+  const exportCsv = async () => {
+    // Server mode: export every matching row, not only the visible page.
+    const all = sp?.onExportAll ? ((await sp.onExportAll()) as T[]) : filtered
     const formats = Object.fromEntries((facets ?? []).flatMap((f) => ('format' in f && f.format ? [[f.id, f.format as (v: string | number) => string]] : [])))
-    const url = URL.createObjectURL(new Blob([toCsv(filtered, visible, formats)], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([toCsv(all, visible, formats)], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `${exportName ?? id}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
-  const facetOptions = (f: Facet<T> & { format?: (v: string | number) => string }) =>
-    [...new Set(rows.map(f.accessor).filter((v): v is string | number => v !== null && v !== undefined && v !== ''))]
+  const facetOptions = (f: Facet<T> & { format?: (v: string | number) => string; options?: (string | number)[] }) =>
+    [...new Set(f.options ?? rows.map(f.accessor).filter((v): v is string | number => v !== null && v !== undefined && v !== ''))]
       .sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
       .map((v) => ({ value: v, label: f.format ? f.format(v) : String(v) }))
 
@@ -95,12 +126,12 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
         </div>
         {facets.map((f) => (
           <div key={f.id} className="w-full sm:w-44">
-            <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => setSelected((s) => ({ ...s, [f.id]: v }))} clearable />
+            <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => (sp ? sp.onFacet?.(f.id, v) : setSelected((s) => ({ ...s, [f.id]: v })))} clearable />
           </div>
         ))}
         <div className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
-          <button type="button" onClick={exportCsv} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>
+          <button type="button" onClick={() => void exportCsv()} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>
           <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} aria-haspopup="true" aria-controls="table-columns-menu" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
           {chooser && (
             <div id="table-columns-menu" role="group" aria-label={t('table.columns')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setChooser(false) } }} className="absolute top-full end-0 z-30 mt-1 min-w-48 rounded-md border border-line bg-surface-2 p-2 shadow-xl">
@@ -120,15 +151,15 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
         <CardList rows={slice} columns={visible} getRowId={getRowId} onRowClick={onRowClick} loading={loading}
           emptyState={<EmptyState filtering={filtering} onReset={reset} empty={empty} />} />
       ) : (
-      <div className="overflow-x-auto">
-        <table className="w-full text-start" aria-busy={loading ? 'true' : undefined}>
+      <div className={`overflow-x-auto transition-opacity ${sp?.fetching ? 'opacity-60' : ''}`}>
+        <table className="w-full text-start" aria-busy={loading || sp?.fetching ? 'true' : undefined}>
           <thead>
             <tr className="border-b border-line text-sm text-muted">
               {visible.map((c) => {
-                const s = saved.sort?.col === c.id ? saved.sort.dir : null
+                const s = sort?.col === c.id ? sort.dir : null
                 return (
                   <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''}`}>
-                    {c.sortable === false ? c.header : (
+                    {!sortable(c) ? c.header : (
                       <button type="button" onClick={() => toggleSort(c)} className="inline-flex items-center gap-1 hover:text-fg">
                         {c.header}
                         {s === 'asc' && <ArrowUp size={13} aria-hidden />}
@@ -165,12 +196,12 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
-        <span aria-live="polite">{loading ? t('common.loading') : t('table.count', { n: filtered.length })}</span>
+        <span aria-live="polite">{loading ? t('common.loading') : t('table.count', { n: total })}</span>
         <div className="flex items-center gap-2">
-          <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => update({ pageSize: Number(v) || defaultSize })} /></div>
-          <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => setPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} aria-hidden className="rtl:rotate-180" /></button>
+          <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => { const n = Number(v) || defaultSize; update({ pageSize: n }); sp?.onPageSize(n) }} /></div>
+          <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => goPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} aria-hidden className="rtl:rotate-180" /></button>
           <span>{t('table.page', { p: cur + 1, n: pages })}</span>
-          <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} aria-hidden className="rtl:rotate-180" /></button>
+          <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => goPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} aria-hidden className="rtl:rotate-180" /></button>
         </div>
       </div>
     </div>

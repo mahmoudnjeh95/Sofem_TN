@@ -15,6 +15,8 @@ import { NewProductsCreated } from '../devis/NewProductsCreated'
 import { vatRatesLabel, type ProduitCree } from '../devis/devisApi'
 import { AcomptesSection } from './AcomptesSection'
 import { InvoiceOrderPanel } from './InvoiceOrderPanel'
+import { DeliverAndInvoiceButton } from './DeliverAndInvoiceButton'
+import { canDeliverAndInvoice, isDeliverable } from './deliverInvoice'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -84,6 +86,7 @@ export function CommandeDetailPage() {
         actions={
           <>
             {!cancelled && c.lignes.length > 0 && <button type="button" className={btn} onClick={() => run(async () => { const r = await makeBL.mutateAsync(id); navigate(`/sales/delivery/${r.id}`) })}>{t('delivery.fromOrder')}</button>}
+            {canDeliverAndInvoice(getSession()?.role ?? '') && isDeliverable(c.statut_global) && c.client_id != null && c.lignes.length > 0 && <DeliverAndInvoiceButton commandeId={id} numero={c.numero} onError={(m) => setErr(m)} className={`${btn} inline-flex items-center gap-2`} />}
             {!cancelled && canInvoice && c.lignes.length > 0 && <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => setInvoicing(true)}><Receipt size={16} aria-hidden />{t('orders.invoice.open')}</button>}
             {canLaunch && <button type="button" className={primary} onClick={doLaunch}><Factory size={16} aria-hidden />{t('orders.launch')}</button>}
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/commandes-client/${id}/pdf`, { title: `${t('doc.order')} ${c.numero}` }))}><FileDown size={16} aria-hidden />{t('orders.pdf')}</button>

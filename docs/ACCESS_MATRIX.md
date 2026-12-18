@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-556 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+559 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 556 | 275 | 281 |
-| Responsable (`MANAGER`) | 510 | 264 | 246 |
-| Superviseur (`SUPERVISOR`) | 109 | 67 | 42 |
-| Chef d'atelier (`CHEF_ATELIER`) | 129 | 75 | 54 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 127 | 75 | 52 |
-| Chef qualité (`QUALITY_MANAGER`) | 60 | 49 | 11 |
-| Finance (`FINANCE`) | 337 | 213 | 124 |
+| Administrateur (`ADMIN`) | 559 | 276 | 283 |
+| Responsable (`MANAGER`) | 513 | 265 | 248 |
+| Superviseur (`SUPERVISOR`) | 111 | 68 | 43 |
+| Chef d'atelier (`CHEF_ATELIER`) | 132 | 76 | 56 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 129 | 76 | 53 |
+| Chef qualité (`QUALITY_MANAGER`) | 61 | 49 | 12 |
+| Finance (`FINANCE`) | 339 | 214 | 125 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -40,6 +40,7 @@
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`, `GET /api/document-chain/{kind}/{doc_id}`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **echeanciers** : `GET /api/echeanciers`, `POST /api/echeanciers`, `GET /api/echeanciers/open-invoices`, `POST /api/echeanciers/preview`, `DELETE /api/echeanciers/{plan_id}`, `GET /api/echeanciers/{plan_id}`, `PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}`, `POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser`
 - **efacture** : `GET /api/efacture`, `GET /api/efacture/avoirs/{avoir_id}/xml`, `GET /api/efacture/certificat`, `POST /api/efacture/export`, `PUT /api/efacture/statut`, `GET /api/efacture/ttn`, `POST /api/efacture/ttn/actualiser`, `POST /api/efacture/ttn/envoyer`, `GET /api/efacture/{facture_id}/xml`
 - **effets** : `GET /api/effets/a-imprimer`, `POST /api/effets/calibrage`, `GET /api/effets/gabarits`, `GET /api/effets/historique`, `POST /api/effets/imprimer`
@@ -51,7 +52,7 @@
 - **immobilisations** : `GET /api/immobilisations`, `POST /api/immobilisations`, `GET /api/immobilisations/categories`, `GET /api/immobilisations/tableau`, `GET /api/immobilisations/{iid}`, `PUT /api/immobilisations/{iid}`, `POST /api/immobilisations/{iid}/sortie`
 - **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/lots`, `GET /api/inventory/low-stock-count`, `GET /api/inventory/procurement`, `POST /api/inventory/purchase-orders`, `POST /api/inventory/receipts/{br_id}/post`, `GET /api/inventory/reorder-suggestions`, `POST /api/inventory/requisitions`
-- **machines** : `GET /api/machines`, `POST /api/machines`, `GET /api/machines/stats/overview`, `DELETE /api/machines/{mid}`, `GET /api/machines/{mid}`, `PUT /api/machines/{mid}`
+- **machines** : `GET /api/machines`, `POST /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/stats/overview`, `DELETE /api/machines/{mid}`, `GET /api/machines/{mid}`, `PUT /api/machines/{mid}`, `PUT /api/machines/{mid}/heures`
 - **maintenance** : `GET /api/maintenance`, `POST /api/maintenance`, `GET /api/maintenance/stats/overview`, `DELETE /api/maintenance/{oid}`, `GET /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}/cancel`
 - **materiaux** : `GET /api/materiaux`, `POST /api/materiaux`, `POST /api/materiaux/mouvement`, `GET /api/materiaux/mouvements`, `DELETE /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}/prix`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **modeles-document** : `GET /api/modeles-document`, `GET /api/modeles-document/disposition-standard`, `GET /api/modeles-document/{mid}`
@@ -85,9 +86,10 @@
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/low-stock-count`
-- **machines** : `GET /api/machines`, `GET /api/machines/{mid}`
+- **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **maintenance** : `GET /api/maintenance`, `GET /api/maintenance/{oid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
@@ -110,9 +112,10 @@
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/lots`, `GET /api/inventory/low-stock-count`, `GET /api/inventory/procurement`, `GET /api/inventory/reorder-suggestions`, `POST /api/inventory/requisitions`
-- **machines** : `GET /api/machines`, `POST /api/machines`, `GET /api/machines/stats/overview`, `GET /api/machines/{mid}`, `PUT /api/machines/{mid}`
+- **machines** : `GET /api/machines`, `POST /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/stats/overview`, `GET /api/machines/{mid}`, `PUT /api/machines/{mid}`, `PUT /api/machines/{mid}/heures`
 - **maintenance** : `GET /api/maintenance`, `POST /api/maintenance`, `GET /api/maintenance/stats/overview`, `DELETE /api/maintenance/{oid}`, `GET /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}/cancel`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
@@ -141,11 +144,12 @@
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **fournisseurs** : `GET /api/fournisseurs`, `POST /api/fournisseurs`, `DELETE /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}`, `PUT /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}/files`, `POST /api/fournisseurs/{fid}/files`, `DELETE /api/fournisseurs/{fid}/files/{file_id}`, `GET /api/fournisseurs/{fid}/files/{file_id}`
 - **health** : `GET /api/health`
 - **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/lots`, `GET /api/inventory/low-stock-count`, `GET /api/inventory/procurement`, `GET /api/inventory/reorder-suggestions`, `POST /api/inventory/requisitions`
-- **machines** : `GET /api/machines`, `GET /api/machines/{mid}`
+- **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `POST /api/materiaux`, `POST /api/materiaux/mouvement`, `GET /api/materiaux/mouvements`, `PUT /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}/prix`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
@@ -163,6 +167,7 @@
 - **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `GET /api/bl/{bl_id}/detail`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`
 - **dashboard** : `GET /api/dashboard`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
 - **materiaux** : `GET /api/materiaux`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
@@ -195,6 +200,7 @@
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`, `GET /api/document-chain/{kind}/{doc_id}`
+- **documents** : `POST /api/documents/pdf-bulk`
 - **echeanciers** : `GET /api/echeanciers`, `POST /api/echeanciers`, `GET /api/echeanciers/open-invoices`, `POST /api/echeanciers/preview`, `DELETE /api/echeanciers/{plan_id}`, `GET /api/echeanciers/{plan_id}`, `PUT /api/echeanciers/{plan_id}/lignes/{ligne_id}`, `POST /api/echeanciers/{plan_id}/lignes/{ligne_id}/encaisser`
 - **efacture** : `GET /api/efacture`, `GET /api/efacture/avoirs/{avoir_id}/xml`, `GET /api/efacture/certificat`, `POST /api/efacture/export`, `PUT /api/efacture/statut`, `GET /api/efacture/ttn`, `POST /api/efacture/ttn/actualiser`, `POST /api/efacture/ttn/envoyer`, `GET /api/efacture/{facture_id}/xml`
 - **effets** : `GET /api/effets/a-imprimer`, `POST /api/effets/calibrage`, `GET /api/effets/gabarits`, `GET /api/effets/historique`, `POST /api/effets/imprimer`
@@ -206,7 +212,7 @@
 - **immobilisations** : `GET /api/immobilisations`, `GET /api/immobilisations/categories`, `GET /api/immobilisations/tableau`, `GET /api/immobilisations/{iid}`
 - **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
 - **inventory** : `GET /api/inventory/procurement`
-- **machines** : `GET /api/machines`, `GET /api/machines/{mid}`
+- **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **modeles-document** : `GET /api/modeles-document`, `GET /api/modeles-document/disposition-standard`, `GET /api/modeles-document/{mid}`
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
@@ -455,6 +461,7 @@
 | `PUT /api/devis/{devis_id}/statut` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/document-chain/achat/{kind}/{doc_id}` | ● | ● | · | · | ● | · | ● | · |
 | `GET /api/document-chain/{kind}/{doc_id}` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/documents/pdf-bulk` | ● | ● | ● | ● | ● | ● | ● | · |
 | `GET /api/echeanciers` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/echeanciers` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/echeanciers/open-invoices` | ● | ● | · | · | · | · | ● | · |
@@ -549,10 +556,12 @@
 | `POST /api/inventory/requisitions` | ● | ● | · | ● | ● | · | · | · |
 | `GET /api/machines` | ● | ● | ● | ● | ● | · | ● | · |
 | `POST /api/machines` | ● | ● | · | ● | · | · | · | · |
+| `GET /api/machines/heures-echues` | ● | ● | ● | ● | ● | · | ● | · |
 | `GET /api/machines/stats/overview` | ● | ● | · | ● | · | · | · | · |
 | `DELETE /api/machines/{mid}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/machines/{mid}` | ● | ● | ● | ● | ● | · | ● | · |
 | `PUT /api/machines/{mid}` | ● | ● | · | ● | · | · | · | · |
+| `PUT /api/machines/{mid}/heures` | ● | ● | · | ● | · | · | · | · |
 | `GET /api/maintenance` | ● | ● | ● | ● | · | · | · | · |
 | `POST /api/maintenance` | ● | ● | · | ● | · | · | · | · |
 | `GET /api/maintenance/stats/overview` | ● | ● | · | ● | · | · | · | · |

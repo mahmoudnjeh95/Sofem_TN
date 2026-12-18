@@ -14,10 +14,10 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
 import { DateInput } from '../../components/DateInput'
 import { fmtDate } from '../../lib/format'
-import { isDue, preventiveDueIn } from './maintenanceDue'
+import { hoursLeft, isDue, isHoursDue, preventiveDueIn } from './maintenanceDue'
 
 type OM = { id: number; om_numero: string; titre: string; type_maintenance?: string; priorite?: string; statut: string; machine_id: number; machine_nom?: string | null; technicien_id?: number | null; technicien_nom?: string | null; technicien_prenom?: string | null; date_planifiee?: string | null; duree_estimee?: number; cout_estime?: number; cout_reel?: number | null; description?: string | null }
-type Machine = { id: number; code: string; nom: string; atelier?: string | null }
+type Machine = { id: number; code: string; nom: string; atelier?: string | null; compteur_heures?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null }
 type Op = { id: number; nom: string; prenom: string; role?: string | null }
 type Stats = { total: number; en_cours: number; planifies: number; urgences: number }
 type F = { titre: string; machine: number | null; type: string; priorite: string; statut: string; tech: number | null; date: string; duree: string; desc: string; cost: string; real: string }
@@ -95,12 +95,15 @@ export function MaintenancePage() {
   ]
   const dues = (data ?? []).map((o) => preventiveDueIn(o)).filter(isDue) as number[]
   const dueLate = dues.filter((d) => d < 0).length
+  const hourDues = machines.map((m) => hoursLeft(m)).filter(isHoursDue) as number[]
+  const hourLate = hourDues.filter((h) => h < 0).length
   const kpis: [string, string, number | undefined][] = [['total', t('mnt.kpi.total'), stats?.total], ['running', t('mnt.kpi.running'), stats?.en_cours], ['planned', t('mnt.kpi.planned'), stats?.planifies], ['urgent', t('mnt.kpi.urgent'), stats?.urgences]]
   return (
     <div className="space-y-6">
       <PageHeader title={t('nav.i.maintenance')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mnt.new')}</button>} />
       {stats && <StatGrid>{kpis.map(([k, l, v]) => <Stat key={k} testId={`kpi-${k}`} label={l} value={Number(v) || 0} tone={k === 'urgent' ? 'danger' : undefined} />)}</StatGrid>}
       {dues.length > 0 && <p role="status" className="rounded-md bg-warning-bg px-4 py-3 font-medium text-warning">{t('mnt.due.banner', { late: dueLate, soon: dues.length - dueLate })}</p>}
+      {hourDues.length > 0 && <p role="status" data-testid="hours-banner" className="rounded-md bg-warning-bg px-4 py-3 font-medium text-warning">{t('mnt.due.hoursBanner', { late: hourLate, soon: hourDues.length - hourLate })}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="maintenance" empty={{ text: t('empty.maintenance'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.maintenance')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="maintenance"
           facets={[{ id: 'statut', label: t('mnt.filterStatus'), accessor: (o) => o.statut, format: (v) => t(`status.maintenance.${v}`, { defaultValue: String(v) }) }, { id: 'type', label: t('mnt.filterType'), accessor: (o) => o.type_maintenance, format: (v) => t(`mnt.type.${v}`, { defaultValue: String(v) }) }, { id: 'prio', label: t('mnt.filterPriority'), accessor: (o) => o.priorite, format: (v) => t(`status.priorite.${v}`, { defaultValue: String(v) }) }]} />

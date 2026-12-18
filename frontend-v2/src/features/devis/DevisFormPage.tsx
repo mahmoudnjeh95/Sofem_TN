@@ -19,6 +19,8 @@ import { creditWarning, useClientSituation, useCreateDevis, useDevis, useUpdateD
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 const PROSPECT = 'prospect'
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1 }, touched: new Set(), auto: new Set() })
@@ -72,6 +74,9 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const [info, setInfo] = useState('')
   const [previewing, setPreviewing] = useState(false)
   const h = head.values
+  // Unsaved-work protection (new documents only): header + lines are autosaved locally and offered back after a reload.
+  const snapshot = { head: head.values, lines: lines.map((l) => l.values) }
+  const draft = useDraft(snapshot, { key: `${isOrder ? 'order' : 'quote'}:new`, enabled: !editId && !fromId, message: t('draft.leaveAsk') })
 
   // Edit mode: load the draft once into the form (header + lines, all treated as typed by the user).
   const loaded = useRef(false)
@@ -235,6 +240,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
       if (!body) return
       try {
         const res = await createOrder.mutateAsync(body)
+        draft.clear()
         navigate(`/sales/orders/${res.id}`, { state: { flash: t('orders.created', { numero: res.numero }), produitsCrees: res.produits_crees ?? [], enAttente: res.produits_en_attente ?? 0 } })
       } catch (e) {
         setError((e as Error).message)
@@ -249,6 +255,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         navigate(`/sales/quotes/${editId}`, { state: { flash: t('quotes.saved') } })
       } else {
         const res = await create.mutateAsync(body)
+        draft.clear()
         navigate(`/sales/quotes/${res.id}`, { state: { flash: t('quotes.created', { numero: res.numero }) } })
       }
     } catch (e) {
@@ -278,6 +285,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     <div>
       <PageHeader back={{ to: listPath, label: t(isOrder ? 'nav.i.orders' : 'nav.i.quotes') }} title={isOrder ? t('orders.new') : editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
@@ -320,7 +328,6 @@ function SalesDocForm({ mode }: { mode: Mode }) {
           <LineGrid
             rows={lines.map((l) => l.values)}
             columns={gridCols}
-            draft={editId ? undefined : { onRestore: (r) => setLines(r.map(asTyped)), saved: create.isSuccess || createOrder.isSuccess }}
             isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
             addLabel={t('quotes.addLine')}
             removeLabel={t('quotes.removeLine')}

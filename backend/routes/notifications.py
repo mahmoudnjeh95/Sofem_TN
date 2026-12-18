@@ -16,6 +16,7 @@ logger = logging.getLogger("sofem-notifications")
 
 class _Skip(Exception):
     pass
+from routes.pagination import escape_like
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
@@ -282,6 +283,7 @@ def get_activity(
     entity_id:   int = None,
     action:      str = None,
     user_id:     int = None,
+    search:      str = None,
     db=Depends(get_db)
 ):
     """
@@ -304,6 +306,10 @@ def get_activity(
         if user_id:
             where_clauses.append("user_id = %s")
             params.append(user_id)
+
+        if search and search.strip():
+            where_clauses.append("(entity_numero ILIKE %s OR user_nom ILIKE %s OR changes_summary ILIKE %s)")
+            params.extend([escape_like(search)] * 3)
 
         where = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
         response.headers["X-Total-Count"] = str(q(db, f"SELECT COUNT(*) AS n FROM audit_log {where}", params, fetch_one=True)["n"])

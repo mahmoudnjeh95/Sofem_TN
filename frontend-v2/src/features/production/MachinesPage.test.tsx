@@ -64,3 +64,13 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<MachinesPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+test('hour counter: shows the overdue badge and records a service at the current counter', async () => {
+  const u = userEvent.setup()
+  const due = { ...MACHINES[0], compteur_heures: 1250, intervalle_heures: 200, dernier_entretien_heures: 1000 }
+  const calls = mockApi({ ...base, 'GET /api/machines': [due, MACHINES[1]], 'GET /api/machines/1': due, 'PUT /api/machines/1/heures': { message: 'ok' } })
+  renderWithProviders(<MachinesPage />)
+  expect(await screen.findByText('En retard de 50 h')).toBeInTheDocument()
+  await u.click(screen.getByText('Tour CNC'))
+  await u.click(await dlg().findByRole('button', { name: 'Entretien effectué' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ compteur_heures: 1250, intervalle_heures: 200, entretien_fait: true }))
+})

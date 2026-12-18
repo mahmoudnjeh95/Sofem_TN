@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
@@ -22,12 +22,15 @@ test('lists orders with the headline status and quote reference', async () => {
 })
 test('status filter is a dropdown with translated labels', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/commandes-client': LIST })
+  // Server mode: the status filter is sent to the API, which does the filtering.
+  const byStatus = (field: string) => ({ url }: { url: string }) => { const s = new URL(url, 'http://x').searchParams.get('statut'); return s ? LIST.filter((r: any) => r[field] === s) : LIST }
+  const calls = mockApi({ 'GET /api/commandes-client': byStatus('statut_global') })
   mount()
   await screen.findByText('CMD-0040')
   await u.click(screen.getByLabelText('Filtrer par statut'))
   await u.click(screen.getByRole('option', { name: 'Livrée' }))
-  expect(bodyRows().length).toBe(1)
+  await waitFor(() => expect(bodyRows().length).toBe(1))
+  expect(calls.at(-1)!.url).toContain('statut=LIVREE')
 })
 test('row click opens the order', async () => {
   const u = userEvent.setup()

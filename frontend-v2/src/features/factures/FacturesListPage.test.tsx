@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
@@ -28,12 +28,15 @@ test('list still works when the stats call fails', async () => {
 })
 test('status filter is a translated dropdown', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/factures': LIST, 'GET /api/factures/stats': STATS })
+  // Server mode: the status filter is sent to the API, which does the filtering.
+  const byStatus = (field: string) => ({ url }: { url: string }) => { const s = new URL(url, 'http://x').searchParams.get('statut'); return s ? LIST.filter((r: any) => r[field] === s) : LIST }
+  const calls = mockApi({ 'GET /api/factures': byStatus('statut'), 'GET /api/factures/stats': STATS })
   mount()
   await screen.findByText('FAC-0021')
   await u.click(screen.getByLabelText('Filtrer par statut'))
   await u.click(screen.getByRole('option', { name: 'Payée' }))
-  expect(bodyRows()).toHaveLength(1)
+  await waitFor(() => expect(bodyRows()).toHaveLength(1))
+  expect(calls.filter((c) => c.path === '/api/factures').at(-1)!.url).toContain('statut=PAYEE')
 })
 test('row click opens the invoice and New is a link to the form', async () => {
   const u = userEvent.setup()

@@ -6,10 +6,12 @@ import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
 import { type Option } from '../../components/smart-select'
 import { norm } from '../../components/smart-select/filterOptions'
-import { reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
+import { asTyped, reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 import { useCreateDP, type DPCreateBody } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 type Line = { materiau_id: number | null; description: string; quantite?: number; unite?: string }
 const rules: AutoRule<Line>[] = [{
@@ -38,6 +40,7 @@ export function RFQFormPage() {
     ? [{ values: { materiau_id: fromDA.materiau_id, description: fromDA.description, quantite: fromDA.quantite, unite: fromDA.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }]
     : [newLine()])
   const [error, setError] = useState('')
+  const draft = useDraft({ objet, limite, notes, picked, lines: lines.map((l) => l.values) }, { key: 'rfq:new', enabled: !fromDA, message: t('draft.leaveAsk') })
 
   const shown = useMemo(() => fournisseurs.filter((f) => !filter || norm(`${f.nom} ${f.ville ?? ''} ${f.code ?? ''}`).includes(norm(filter))), [fournisseurs, filter])
   const itemOptions = useMemo<Option[]>(() => materiaux.map((m) => ({ value: m.id, label: m.nom, hint: m.code ?? undefined, keywords: [m.code ?? ''] })), [materiaux])
@@ -69,13 +72,14 @@ export function RFQFormPage() {
       fournisseur_ids: [...picked].sort((a, b) => a - b),
       lignes: valid.map((l) => ({ materiau_id: l.materiau_id, description: l.description.trim(), quantite: l.quantite as number, unite: l.unite || 'pcs' })),
     }
-    try { const r = await create.mutateAsync(body); navigate(`/purchasing/rfq/${r.id}`) } catch (e) { setError((e as Error).message) }
+    try { const r = await create.mutateAsync(body); draft.clear(); navigate(`/purchasing/rfq/${r.id}`) } catch (e) { setError((e as Error).message) }
   }
 
   return (
     <div>
       <PageHeader back={{ to: '/purchasing/rfq', label: t('nav.i.rfq') }} title={t('rfq.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setObjet(s.objet); setLimite(s.limite); setNotes(s.notes); setPicked(s.picked); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('rfq.object')} htmlFor="rfq-obj"><input id="rfq-obj" value={objet} onChange={(e) => setObjet(e.target.value)} className={inputCls} /></Field>

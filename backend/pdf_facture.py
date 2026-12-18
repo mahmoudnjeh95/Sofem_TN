@@ -95,6 +95,9 @@ def title_of(f, b) -> str:
     t = f.get("_titre") or b["titre"]
     if f.get("statut") == "BROUILLON" and not f.get("_titre"):
         t = f"{t} (BROUILLON)"
+    if f.get("_duplicata"):
+        # A reprint of an issued invoice: same number and date, marked as a copy. Nothing is billed again.
+        t = f"{t} - DUPLICATA"
     return t
 
 

@@ -36,6 +36,10 @@ load_dotenv()
 
 connection_pool = None
 
+# Maximum connections per process (DB_POOL_MAX, default 20). With WEB_CONCURRENCY workers the
+# total is workers x POOL_MAX plus one short-lived connection per worker for migrations/locks.
+POOL_MAX = max(2, int(os.environ.get("DB_POOL_MAX", "20")))
+
 def init_postgres():
     """Initialize PostgreSQL connection pool from Neon with timeout handling"""
     global connection_pool
@@ -69,7 +73,7 @@ def init_postgres():
         # the same connection, interleaving their transactions).
         connection_pool = psycopg2.pool.ThreadedConnectionPool(
             1,  # Minimum connections
-            20,  # Maximum connections (Render free tier limit)
+            POOL_MAX,  # per process: workers x POOL_MAX must stay under the database limit
             database_url_with_options,
         )
         logger.info("✅ PostgreSQL connection pool initialized with timeout handling")

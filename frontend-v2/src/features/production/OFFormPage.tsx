@@ -16,6 +16,8 @@ import { useClientChoices, useMateriaux } from '../../lib/queries'
 import { DateInput } from '../../components/DateInput'
 import { NewProductDialog } from '../../components/NewProductDialog'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
@@ -60,6 +62,8 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
   const [sel, setSel] = useState<Record<string, string>>({})
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
+  // New work orders only: the whole form (header, operations, materials, options) is autosaved locally.
+  const draft = useDraft({ f, sel }, { key: 'work-order:new', enabled: !edit, message: t('draft.leaveAsk') })
   const [askProd, setAskProd] = useState<string | null>(null)
   // "Create «…»" in a material cell opens the article popup; the row gets the article once created
   const [askMat, setAskMat] = useState<{ row: number; nom: string } | null>(null)
@@ -139,12 +143,13 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
     }
     setErrs(e)
     if (Object.keys(e).length) return
-    try { const r = await save.mutateAsync(); onDone(edit ? id! : (r as { id: number }).id) } catch (x) { setErr((x as Error).message) }
+    try { const r = await save.mutateAsync(); draft.clear(); onDone(edit ? id! : (r as { id: number }).id) } catch (x) { setErr((x as Error).message) }
   }
   const upd = (i: number, k: keyof OpRow, v: unknown) => setF((s) => ({ ...s, ops: s.ops.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }))
   const err1 = (k: string) => (errs[k] ? <p className="mt-1 text-sm text-danger">{errs[k]}</p> : null)
   return (
     <div className="space-y-6">
+      <DraftBanner draft={draft} onRestore={(s) => { setF(s.f); setSel(s.sel) }} />
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
       {edit && <p className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.editWarn')}</p>}

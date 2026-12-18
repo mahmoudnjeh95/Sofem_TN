@@ -1094,6 +1094,14 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/machines/heures-echues": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/machines/stats/overview": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2088,6 +2096,15 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/documents/pdf-bulk": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/echeanciers": [
   "ADMIN",
   "FINANCE",
@@ -2785,6 +2802,11 @@
   "MANAGER"
  ],
  "PUT /api/machines/{mid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/machines/{mid}/heures": [
   "ADMIN",
   "CHEF_ATELIER",
   "MANAGER"

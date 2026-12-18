@@ -29,3 +29,5 @@ arabic-reshaper==3.1.0
 python-bidi==0.6.12
 # Excel import (Paramètres › Import) and exports
 openpyxl==3.1.5
+# Bulk print: merge several document PDFs into one
+pypdf==6.17.0

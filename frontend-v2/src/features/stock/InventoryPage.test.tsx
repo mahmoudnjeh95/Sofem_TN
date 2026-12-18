@@ -64,3 +64,16 @@ test('suggests reorders for items under their threshold, using the reorder quant
   expect(within(sec).queryByText('Bronze CuSn8')).toBeNull()
   expect(within(sec).getByRole('button', { name: 'Exporter en CSV' })).toBeInTheDocument()
 })
+
+test('reorder suggestions also include MRP shortages, labelled by source', async () => {
+  mockApi({
+    'GET /api/inventory/dashboard': DASH,
+    'GET /api/materiaux': [{ id: 2, code: 'M-002', nom: 'Tôle acier S355', unite: 'm²', stock_actuel: 12, stock_minimum: 20, reorder_qty: 50 }],
+    'GET /api/mrp/run': { rows: [{ id: 9, code: 'M-009', nom: 'Inox 304', unite: 'kg', on_hand: 40, reserved: 100, incoming: 0, reorder_point: 10, net: -60, suggested_qty: 70 }], nb_suggestions: 1, total_materials: 2 },
+  })
+  renderWithProviders(<InventoryPage />)
+  const sec = await screen.findByRole('region', { name: 'Réapprovisionnement suggéré' })
+  expect(await within(sec).findByText('Inox 304')).toBeInTheDocument()
+  expect(within(sec).getByText('MRP (besoins OF)')).toBeInTheDocument()
+  expect(within(sec).getByText('Seuil de stock')).toBeInTheDocument()
+})

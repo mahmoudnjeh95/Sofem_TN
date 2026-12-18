@@ -15,6 +15,8 @@ import { useCommandes } from '../commandes/commandesApi'
 import { useBL, useCreateBLStock, useUpdateBLLignes, type BLStockPayload } from './blApi'
 import { headRules, lineRules, type Head, type Line } from './blRules'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
 const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 - (l.remise_pct ?? 0) / 100)
@@ -37,6 +39,7 @@ export function BLFormPage() {
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const h = head.values
+  const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', enabled: !editId, message: t('draft.leaveAsk') })
 
   useEffect(() => {
     const d = detail.data
@@ -118,6 +121,7 @@ export function BLFormPage() {
     }
     try {
       const res = await create.mutateAsync(body)
+      draft.clear()
       navigate(`/sales/delivery/${res.id}`)
     } catch (e) {
       setError((e as Error).message)
@@ -137,6 +141,7 @@ export function BLFormPage() {
     <div>
       <PageHeader back={{ to: '/sales/delivery', label: t('nav.i.delivery') }} title={editId ? t('delivery.edit') : t('delivery.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('delivery.customer')} htmlFor="bl-client">
@@ -158,7 +163,6 @@ export function BLFormPage() {
           <LineGrid
             rows={lines.map((l) => l.values)}
             columns={gridCols}
-            draft={editId ? undefined : { onRestore: (r) => setLines(r.map(asTyped)), saved: create.isSuccess }}
             isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
             addLabel={t('delivery.addLine')}
             removeLabel={t('delivery.removeLine')}
