@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds the PDF versions of the user guides (docs/departments) and of the commercial documents
-// (docs/commercial). PDFs are not committed (see .gitignore): run this before sending them to a client.
+// (docs/commercial, PDF and Word in docs/commercial/export). None of them is committed (see .gitignore):
+// run this before sending them to a client.
 //
 //   node scripts/build_guide_pdfs.cjs            # FR + EN guides and the commercial documents
 //   node scripts/build_guide_pdfs.cjs fr         # one language only
@@ -41,6 +42,7 @@ h3 { font-size: 11.5pt; color: #1e4f86; break-after: avoid; }
 table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9pt; break-inside: auto; }
 th, td { border: 1px solid #cbd5e1; padding: 4px 6px; vertical-align: top; text-align: start; }
 th { background: #eef2f7; }
+td:nth-child(2):last-child:empty { width: 55%; }
 tr { break-inside: avoid; }
 img { max-width: 100%; max-height: 120mm; display: block; margin: 8px auto; border: 1px solid #e2e8f0; break-inside: avoid; }
 pre { background: #f6f8fa; border: 1px solid #e2e8f0; padding: 8px; font-size: 8.5pt; white-space: pre-wrap; break-inside: avoid; }
@@ -118,7 +120,11 @@ async function commercial(browser) {
   for (const f of fs.readdirSync(dir).filter((f) => /^\d\d-.*\.md$/.test(f)).sort()) {
     const body = fragment(path.join(dir, f))
     const title = (fs.readFileSync(path.join(dir, f), 'utf8').match(/^# (.+)$/m) || [, f])[1]
-    await render(browser, page(title, [body], 'fr'), path.join(dir, 'pdf', f.replace(/\.md$/, '.pdf')), `SOFEM · ${title}`)
+    const out = path.join(dir, 'export', f.replace(/\.md$/, '.pdf'))
+    await render(browser, page(title, [body], 'fr'), out, `SOFEM · ${title}`)
+    // A Word copy, to fill in the [brackets] or send to a lawyer.
+    execFileSync('pandoc', ['-f', 'gfm', '-t', 'docx', '-o', out.replace(/\.pdf$/, '.docx'), path.join(dir, f)])
+    console.log('  ', path.relative(ROOT, out.replace(/\.pdf$/, '.docx')))
   }
 }
 
