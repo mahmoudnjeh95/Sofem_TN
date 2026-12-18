@@ -2,7 +2,7 @@
 
 🇫🇷 Version française : [fr/README.md](fr/README.md)
 
-Step-by-step guides with screenshots and how-tos, one folder per department. Each guide is a Markdown file (`README.md`) next to its `images/` folder, and is also available as a PDF in [`pdf/`](pdf/).
+Step-by-step guides with screenshots and how-tos, one folder per department. Each guide is a Markdown file (`README.md`) next to its `images/` folder, and is also available as a PDF in [`pdf/`](pdf/). The PDFs are not kept in git: build them with `node scripts/build_guide_pdfs.cjs` (needs pandoc and Playwright).
 
 | Department | Guide | PDF | What it covers |
 |---|---|---|---|
@@ -30,4 +30,4 @@ People: employees and operators ──► payroll (Finance) and work assignment 
 Administration: users, roles, settings, audit for all of the above
 ```
 
-The screenshots come from a demo database with fictitious data. The interface is French by default; the **FR / EN** switch on the welcome page changes the language. Some Finance cases (supplier credit notes, issued cheques, opening balances, cash-flow forecast) exist only in the legacy `/admin` interface; the guides say so where it applies.
+The screenshots come from a demo database with fictitious data. The interface is French by default; the **FR / EN / عربي** switch on the welcome page (or your name's menu) changes the language. In Arabic the interface runs right to left; amounts, document numbers and phone numbers stay in Latin digits. Some Finance cases (supplier credit notes, issued cheques, opening balances, cash-flow forecast) exist only in the legacy `/admin` interface; the guides say so where it applies.

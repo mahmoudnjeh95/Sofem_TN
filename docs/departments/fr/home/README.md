@@ -11,7 +11,7 @@ Le haut du menu est commun à tous les rôles de bureau : **Tableau de bord**, *
 - **Groupes du menu** à gauche : *Ventes*, *Production*, *Achats*, *Stock*, *Finance*, *Personnel*, *Administration*. Cliquez un groupe pour le replier ou l'ouvrir. Une ligne avec plusieurs **onglets** (par exemple *Comptes clients*) ouvre son premier onglet ; les onglets sont en haut de la page.
 - **Badges** sur les lignes du menu : ils comptent ce qui vous attend (ordres en retard, non-conformités ouvertes, produits à compléter, articles sous le stock minimum, factures en retard, approbations).
 - **Aller à une page ou une action… (Ctrl K)** : le champ de recherche en haut est une **palette de commandes**. Appuyez sur **Ctrl + K**, tapez un nom de page et validez avec Entrée.
-- **Votre nom** (en haut à droite) ouvre votre menu : langue, changement de mot de passe, déconnexion. Après une période d'**inactivité** (paramètre de la société), vous êtes déconnecté automatiquement.
+- **Votre nom** (en haut à droite) ouvre votre menu : langue (français, anglais ou arabe ; le choix est mémorisé sur ce navigateur), changement de mot de passe, déconnexion. Après une période d'**inactivité** (paramètre de la société), vous êtes déconnecté automatiquement.
 
 ---
 
