@@ -115,3 +115,19 @@ export function moneyFlow(t: Totals, labels: Record<'revenue' | 'materials' | 'l
     links: targets.map((p, i) => ({ source: 0, target: i + 1, value: Math.round(p.v) })),
   }
 }
+
+// ── Capacity ─────────────────────────────────────────────────────────────────────────────────────
+export type Capacity = {
+  week_start: string; weeks: number; hours_per_week: number
+  machines: { id: number; nom: string; atelier: string; load: number[]; hours: number[] }[]
+  at_risk: { numero: string; produit: string; client: string; date_echeance: string; value: number; machine: string; load: number }[]
+  overloaded_cells: number
+}
+export type LoadTone = 'none' | 'ok' | 'busy' | 'over'
+export const loadTone = (pct: number): LoadTone => (pct <= 0 ? 'none' : pct <= 70 ? 'ok' : pct <= 100 ? 'busy' : 'over')
+/** Monday of week `i` after `start` (ISO date), as dd/mm for a column header. */
+export function weekLabel(start: string, i: number): string {
+  const d = new Date(`${start}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 7 * i)
+  return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}

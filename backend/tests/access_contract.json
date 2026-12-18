@@ -392,6 +392,11 @@
   "MANAGER",
   "QUALITY_MANAGER"
  ],
+ "GET /api/analytics/studio/capacity": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/analytics/studio/operations": [
   "ADMIN",
   "FINANCE",

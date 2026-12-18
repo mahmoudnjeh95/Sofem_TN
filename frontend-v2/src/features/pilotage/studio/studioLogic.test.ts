@@ -58,3 +58,11 @@ test('money flow splits revenue into costs and margin, and is null without reven
   expect(mf.links.map((l) => l.value)).toEqual([400, 200, 50, 150, 200])
   expect(moneyFlow({ ...T, revenue: 0 }, L)).toBeNull()
 })
+
+import { loadTone, weekLabel } from './studioLogic'
+
+test('load tones and week labels', () => {
+  expect([0, 50, 70, 71, 100, 101].map(loadTone)).toEqual(['none', 'ok', 'ok', 'busy', 'busy', 'over'])
+  expect(weekLabel('2026-12-14', 0)).toBe('14/12')
+  expect(weekLabel('2026-12-14', 3)).toBe('04/01')
+})

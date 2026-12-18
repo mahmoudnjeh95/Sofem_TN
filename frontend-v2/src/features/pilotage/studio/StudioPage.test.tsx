@@ -20,7 +20,10 @@ const OPS = {
   machines: [{ id: 1, code: 'M1', nom: 'Tour CNC', atelier: 'A', etat: 'OPERATIONNEL', ops_30d: 12, ops_running: 1, breakdowns_90d: 0 }],
 }
 const ECH = { solde_actuel: 1000, semaines: [{ semaine: 'EN_RETARD', entrees: 300, sorties: 0, solde_projete: 1300 }, { semaine: '2099-01-05', entrees: 0, sorties: 5000, solde_projete: -3700 }] }
-const api = { 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS, 'GET /api/tresorerie/echeancier': ECH }
+const CAP = { week_start: '2026-12-14', weeks: 4, hours_per_week: 40, overloaded_cells: 1,
+  machines: [{ id: 1, nom: 'Tour CNC', atelier: 'A', load: [125, 50, 0, 0], hours: [50, 20, 0, 0] }],
+  at_risk: [{ numero: 'OF-7', produit: 'Axe', client: 'Client A', date_echeance: '2026-12-18', value: 900, machine: 'Tour CNC', load: 125 }] }
+const api = { 'GET /api/analytics/studio/capacity': CAP, 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS, 'GET /api/tresorerie/echeancier': ECH }
 beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 
 test('shows the money KPIs, the ranked actions and the lazy 3D scenes', async () => {
@@ -41,6 +44,15 @@ test('cash forecast shows the balance and the money-flow chart', async () => {
   expect(screen.getByTestId('kpi-cashAlert')).toHaveTextContent('Aucun')   // the 5 000 due is far beyond 13 weeks
   expect(screen.getByRole('button', { name: 'Fiche mensuelle (image)' })).toBeInTheDocument()
   expect(screen.getByRole('img', { name: 'Flux de l’argent' })).toBeInTheDocument()
+})
+
+test('capacity heatmap shows load as text and lists work orders at risk', async () => {
+  mockApi(api)
+  renderWithProviders(<StudioPage />)
+  expect(await screen.findByText('125% ▲')).toBeInTheDocument()
+  expect(screen.getByText('50%')).toBeInTheDocument()
+  expect(screen.getByText(/OF-7/)).toBeInTheDocument()
+  expect(screen.getByText(/Tour CNC chargée à 125 %/)).toBeInTheDocument()
 })
 
 test('the simulator moves margin and cash', async () => {

@@ -6,10 +6,11 @@ Money figures: limited to the roles that already read revenue and cash (ADMIN, M
 
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from database import get_db, q, serialize
 from auth import require_roles_decorator
-from utils.studio_insights import build_actions, pareto
+from datetime import date
+from utils.studio_insights import build_actions, build_capacity, pareto
 
 logger = logging.getLogger("sofem-analytics")
 router = APIRouter(prefix="/api/analytics/studio", tags=["analytics"])
@@ -164,3 +165,32 @@ def studio_operations(db=Depends(get_db)):
     except Exception:
         logger.error("analytics_studio operations: SQL block failed, returning empty result", exc_info=True)
         return serialize(_EMPTY_OPS)
+
+
+@router.get("/capacity", dependencies=[_MONEY_DEPS])
+def studio_capacity(weeks: int = Query(8, ge=4, le=12), heures: float = Query(40, ge=1, le=168), db=Depends(get_db)):
+    """Machine load by week for the open work orders, and the work orders an overloaded machine puts at risk."""
+    empty = build_capacity([], [], [], date.today(), weeks, heures)
+    try:
+        machines = q(db, "SELECT id, nom, atelier FROM machines WHERE actif = TRUE OR actif IS NULL ORDER BY atelier, nom LIMIT 60")
+        ops = q(db, """
+            SELECT oo.machine_id, o.numero, COALESCE(p.nom, '') AS produit, COALESCE(c.nom, '') AS client, o.date_echeance,
+                   GREATEST(COALESCE(oo.duree_estimee_heures, 0) - COALESCE(oo.duree_reelle_heures, oo.duree_reelle, 0), 0) AS remaining,
+                   COALESCE(ois.montant_vente_ht, o.montant_vente_ht, 0) AS value
+            FROM of_operations oo
+            JOIN ordres_fabrication o ON o.id = oo.of_id
+            LEFT JOIN produits p ON p.id = o.produit_id
+            LEFT JOIN clients c ON c.id = o.client_id
+            LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
+            WHERE o.statut IN ('DRAFT', 'APPROVED', 'IN_PROGRESS') AND oo.machine_id IS NOT NULL
+              AND COALESCE(oo.statut, 'PENDING') NOT IN ('COMPLETED', 'CANCELLED')
+        """)
+        maintenance = q(db, """
+            SELECT machine_id, date_planifiee, COALESCE(duree_estimee, 0) / 60.0 AS heures
+            FROM ordres_maintenance
+            WHERE date_planifiee IS NOT NULL AND COALESCE(statut, 'PLANIFIEE') NOT IN ('TERMINE', 'TERMINEE', 'ANNULEE', 'ANNULE')
+        """)
+        return serialize(build_capacity(machines, ops, maintenance, date.today(), weeks, heures))
+    except Exception:
+        logger.error("analytics_studio capacity: SQL block failed, returning empty result", exc_info=True)
+        return serialize(empty)

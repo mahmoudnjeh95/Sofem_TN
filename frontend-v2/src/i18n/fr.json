@@ -4518,5 +4518,16 @@
   "studio.card.button": "Fiche mensuelle (image)",
   "studio.card.title": "Fiche mensuelle d’activité",
   "studio.card.period": "12 derniers mois",
-  "studio.card.footer": "Généré par Sofem Studio"
+  "studio.card.footer": "Généré par Sofem Studio",
+  "studio.cap.title": "Charge des machines et risque de retard",
+  "studio.cap.hint": "Les opérations restantes des OF ouverts sont placées sur leur machine, la semaine d’échéance de l’OF (les OF en retard comptent cette semaine), pour {{h}} h de capacité par machine et par semaine, maintenance déduite.",
+  "studio.cap.hours": "Heures par semaine",
+  "studio.cap.machine": "Machine",
+  "studio.cap.cell": "{{h}} h à produire, charge {{pct}} %",
+  "studio.cap.ok": "Jusqu’à 70 %",
+  "studio.cap.busy": "70–100 %",
+  "studio.cap.over": "Surcharge (> 100 %)",
+  "studio.cap.risk": "OF menacés par une machine surchargée",
+  "studio.cap.none": "Aucun OF menacé : les machines suivent la charge.",
+  "studio.cap.riskLine": "{{machine}} chargée à {{pct}} % · échéance {{date}}"
 }

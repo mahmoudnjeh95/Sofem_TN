@@ -350,6 +350,7 @@ def run_checks():
             ("/api/analytics/mom", None),
             ("/api/analytics/studio/profit", None),
             ("/api/analytics/studio/operations", None),
+            ("/api/analytics/studio/capacity", None),
             ("/api/dashboard", None),
             ("/api/settings/info", None),
         ]:

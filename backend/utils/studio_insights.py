@@ -67,3 +67,60 @@ def pareto(rows: list[dict], key: str = "revenue") -> list[dict]:
         run += max(_f(r.get(key)), 0)
         out.append({**r, "cum_pct": round(100 * run / total, 1) if total > 0 else 0.0})
     return out
+
+
+# ── Capacity: machine load by week, and the work orders it puts at risk ───────────────────────────
+from datetime import date, timedelta
+
+OVERLOAD_PCT = 100.0
+
+
+def _monday(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def build_capacity(machines: list[dict], ops: list[dict], maintenance: list[dict], today: date,
+                   weeks: int = 8, hours_per_week: float = 40.0) -> dict:
+    """Open operations are loaded on their machine in the week their work order is due (overdue ones count this week).
+
+    load % = remaining hours / (hours per week - maintenance hours that week). A work order is at risk when
+    one of its operations sits on a machine loaded above 100 % in that week.
+    """
+    start = _monday(today)
+    wk = lambda d: max(0, min((_monday(d) - start).days // 7, weeks)) if d else 0   # weeks == outside the window
+    hours = {m["id"]: [0.0] * weeks for m in machines}
+    maint = {m["id"]: [0.0] * weeks for m in machines}
+    for o in ops:
+        i = wk(o.get("date_echeance"))
+        if o["machine_id"] in hours and i < weeks:
+            hours[o["machine_id"]][i] += _f(o.get("remaining"))
+    for m in maintenance:
+        i = wk(m.get("date_planifiee"))
+        if m["machine_id"] in maint and i < weeks and m.get("date_planifiee") and m["date_planifiee"] >= start:
+            maint[m["machine_id"]][i] += _f(m.get("heures"))
+
+    def load(mid, i):
+        cap = max(hours_per_week - maint[mid][i], 0.0)
+        return round(100 * hours[mid][i] / cap, 1) if cap > 0 else (999.0 if hours[mid][i] > 0 else 0.0)
+
+    grid = [{"id": m["id"], "nom": m["nom"], "atelier": m.get("atelier") or "",
+             "load": [load(m["id"], i) for i in range(weeks)], "hours": [round(h, 1) for h in hours[m["id"]]]} for m in machines]
+    names = {m["id"]: m["nom"] for m in machines}
+    risk: dict[str, dict] = {}
+    for o in ops:
+        mid = o["machine_id"]
+        if mid not in hours or _f(o.get("remaining")) <= 0:
+            continue
+        i = wk(o.get("date_echeance"))
+        if i >= weeks:
+            continue
+        pct = load(mid, i)
+        if pct > OVERLOAD_PCT:
+            cur = risk.get(o["numero"])
+            if cur is None or pct > cur["load"]:
+                risk[o["numero"]] = {"numero": o["numero"], "produit": o.get("produit") or "", "client": o.get("client") or "",
+                                     "date_echeance": str(o.get("date_echeance")), "value": round(_f(o.get("value")), 3),
+                                     "machine": names[mid], "load": pct}
+    at_risk = sorted(risk.values(), key=lambda r: r["value"], reverse=True)[:10]
+    return {"week_start": start.isoformat(), "weeks": weeks, "hours_per_week": hours_per_week, "machines": grid,
+            "at_risk": at_risk, "overloaded_cells": sum(1 for g in grid for p in g["load"] if p > OVERLOAD_PCT)}

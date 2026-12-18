@@ -4518,5 +4518,16 @@
   "studio.card.button": "التقرير الشهري (صورة)",
   "studio.card.title": "التقرير الشهري للنشاط",
   "studio.card.period": "آخر 12 شهرًا",
-  "studio.card.footer": "أُنشئ بواسطة Sofem Studio"
+  "studio.card.footer": "أُنشئ بواسطة Sofem Studio",
+  "studio.cap.title": "حمل الآلات وخطر التأخير",
+  "studio.cap.hint": "تُوزَّع العمليات المتبقية لأوامر التصنيع المفتوحة على آلاتها في أسبوع استحقاق الأمر (المتأخرة تُحسب هذا الأسبوع)، مقابل {{h}} ساعة طاقة لكل آلة أسبوعيًا بعد خصم الصيانة.",
+  "studio.cap.hours": "الساعات أسبوعيًا",
+  "studio.cap.machine": "الآلة",
+  "studio.cap.cell": "{{h}} ساعة للإنتاج، الحمل {{pct}}٪",
+  "studio.cap.ok": "حتى 70٪",
+  "studio.cap.busy": "70–100٪",
+  "studio.cap.over": "حمل زائد (> 100٪)",
+  "studio.cap.risk": "أوامر مهددة بآلة محمّلة فوق طاقتها",
+  "studio.cap.none": "لا أمر مهدد: الآلات تواكب الحمل.",
+  "studio.cap.riskLine": "{{machine}} محمّلة بنسبة {{pct}}٪ · الاستحقاق {{date}}"
 }

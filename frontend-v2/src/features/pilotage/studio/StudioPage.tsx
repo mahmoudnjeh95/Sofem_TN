@@ -10,7 +10,7 @@ import { axisTick, gridStroke, num, tipStyle, useAna, useFmt } from '../analytic
 import { ChartBox, Kpi, KpiGrid, Load, Section } from '../analytics/ui'
 import { exportImage } from './exportImage'
 import { drawReportCard, downloadCanvas } from './reportCard'
-import { cashForecast, moneyFlow, NEUTRAL, simulate, waterfall, weightedDelay, type Echeancier, type Operations, type Profit, type Scenario } from './studioLogic'
+import { cashForecast, moneyFlow, NEUTRAL, simulate, waterfall, weekLabel, weightedDelay, type Capacity, type Echeancier, loadTone, type LoadTone, type Operations, type Profit, type Scenario } from './studioLogic'
 
 const PortfolioCloud = lazy(() => import('./PortfolioCloud'))
 const WorkshopTwin = lazy(() => import('./WorkshopTwin'))
@@ -272,6 +272,71 @@ function OperationsSections({ o }: { o: Operations }) {
 }
 
 
+const LOAD_CLS: Record<LoadTone, string> = { none: 'text-muted', ok: 'bg-success/20', busy: 'bg-warning/30', over: 'bg-danger/30 font-semibold' }
+
+function CapacitySection() {
+  const { t } = useT()
+  const f = useFmt()
+  const [hours, setHours] = useState('40')
+  const q = useAna<Capacity>(`/studio/capacity?heures=${hours}`, [hours])
+  return (
+    <Section title={t('studio.cap.title')} actions={<PeriodSelectHours value={hours} onChange={setHours} />}>
+      <Load q={q}>
+        {(c) => (
+          <div className="space-y-4">
+            <p className="text-sm text-muted">{t('studio.cap.hint', { h: c.hours_per_week })}</p>
+            {c.machines.length === 0 ? <p className="text-muted">{t('ana.noData')}</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] border-separate border-spacing-1 text-sm">
+                  <thead><tr><th className="text-start font-medium text-muted">{t('studio.cap.machine')}</th>
+                    {Array.from({ length: c.weeks }, (_, i) => <th key={i} className="num font-medium text-muted">{weekLabel(c.week_start, i)}</th>)}</tr></thead>
+                  <tbody>
+                    {c.machines.map((m) => (
+                      <tr key={m.id}>
+                        <th scope="row" className="text-start font-medium">{m.nom}</th>
+                        {m.load.map((pct, i) => (
+                          <td key={i} title={t('studio.cap.cell', { h: m.hours[i], pct: f.n(pct, 0) })} className={`num rounded px-1 py-1.5 text-center ${LOAD_CLS[loadTone(pct)]}`}>
+                            {pct > 0 ? `${f.n(Math.min(pct, 999), 0)}%${pct > 100 ? ' ▲' : ''}` : '·'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {(['ok', 'busy', 'over'] as LoadTone[]).map((k) => <li key={k} className="flex items-center gap-1.5"><span aria-hidden className={`inline-block size-3 rounded-sm ${LOAD_CLS[k].split(' ')[0]}`} />{t(`studio.cap.${k}`)}</li>)}
+            </ul>
+            <h3 className="font-semibold">{t('studio.cap.risk')}</h3>
+            {c.at_risk.length === 0 ? <p className="text-muted">{t('studio.cap.none')}</p> : (
+              <ul className="divide-y divide-line">
+                {c.at_risk.map((r) => (
+                  <li key={r.numero} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
+                    <span><span className="font-semibold">{r.numero}</span> · {r.produit}{r.client && ` · ${r.client}`}</span>
+                    <span className="num text-danger">{t('studio.cap.riskLine', { machine: r.machine, pct: f.n(Math.min(r.load, 999), 0), date: r.date_echeance })} · {f.m(r.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Load>
+    </Section>
+  )
+}
+
+function PeriodSelectHours({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useT()
+  return (
+    <label className="flex items-center gap-2 text-sm">{t('studio.cap.hours')}
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-md border border-line bg-surface px-2 py-1">
+        {['35', '40', '48', '80', '120'].map((h) => <option key={h} value={h}>{h} h</option>)}
+      </select>
+    </label>
+  )
+}
+
 function ReportButton({ profit, ops }: { profit?: Profit; ops?: Operations }) {
   const { t, i18n } = useT()
   const f = useFmt()
@@ -317,6 +382,7 @@ export function StudioPage() {
         )}
       </Load>
       <Load q={ops}>{(o) => <OperationsSections o={o} />}</Load>
+      <CapacitySection />
     </div>
   )
 }
