@@ -15,8 +15,10 @@ Comment la Finance utilise SOFEM, cas par cas, avec captures d'écran et instruc
 | **Achats** | Factures d'achat | Enregistrer les factures fournisseurs | [02](02-supplier-payables.md) |
 | **Finance › Règlements fournisseurs** | liste + « Nouveau règlement » | Payer les fournisseurs | [02](02-supplier-payables.md) |
 | **Finance › Banque & caisse** | Comptes et caisse, Trésorerie, Chèques et traites | Caisses, comptes bancaires, rapprochement, impression des chèques | [03](03-treasury-banking.md) |
-| **Finance › Charges & paie** | Charges, Paie | Dépenses courantes, employés, salaires | [04](04-expenses-payroll.md) |
+| **Finance › Charges & paie** | Charges, Paie (Salaires du mois, Avances, Livre & états, Virements, Attestations) | Dépenses courantes, salaires, fiches de paie, livre de paie, ordres de virement, attestations | [04](04-expenses-payroll.md) |
+| **Personnel › Employés** | Employés | La fiche employé (identité, contrat, régime, banque, famille) | [04](04-expenses-payroll.md#p2) |
 | **Finance › Comptabilité & fiscalité** | Comptabilité générale, Immobilisations, Déclaration mensuelle, Clôture mensuelle | Grand livre, immobilisations, déclaration fiscale mensuelle, clôture du mois | [05](05-accounting-tax-closing.md) |
+| **Finance › Comptabilité & fiscalité** | Paramètres financiers | Tous les taux, barèmes, échéances et comptes de paie datés ; la liste des banques | [07](07-financial-parameters.md) |
 | **Finance › E-Facture** | une page | Factures électroniques pour la plateforme El Fatoora (TTN) | [05](05-accounting-tax-closing.md) |
 | **Ma journée › Approbations** | une page | Documents en attente d'une approbation supérieure | [06](06-roles-controls-troubleshooting.md) |
 
@@ -62,9 +64,20 @@ Qui peut faire quoi, les contrôles qui protègent la comptabilité et un tablea
 | E2 | Approuver ou refuser une charge | [04](04-expenses-payroll.md#e2) |
 | E3 | Payer une charge | [04](04-expenses-payroll.md#e3) |
 | E4 | Charges récurrentes (loyer…) | [04](04-expenses-payroll.md#e4) |
-| P1 | Ajouter un employé | [04](04-expenses-payroll.md#p1) |
-| P2 | Avance sur salaire | [04](04-expenses-payroll.md#p2) |
-| P3 | Faire la paie du mois | [04](04-expenses-payroll.md#p3) |
+| P1 | Avant la première paie : la liste de configuration (40 h / 48 h, CNSS employeur, signataires…) | [04](04-expenses-payroll.md#p1) |
+| P2 | La fiche employé (contrat, enfants, régime, banque et RIB) | [04](04-expenses-payroll.md#p2) |
+| P3 | Avance sur salaire | [04](04-expenses-payroll.md#p3) |
+| P4 | Préparer le mois et modifier les brouillons (heures sup. en heures, primes exceptionnelles) | [04](04-expenses-payroll.md#p4) |
+| P5 | Valider les fiches 🔒 | [04](04-expenses-payroll.md#p5) |
+| P6 | Payer les fiches (impôt à la date de paiement, recalcul) | [04](04-expenses-payroll.md#p6) |
+| P7 | Annuler une fiche 🔒 | [04](04-expenses-payroll.md#p7) |
+| P8 | Imprimer les fiches de paie (français, français + arabe, PDF / ZIP groupé) | [04](04-expenses-payroll.md#p8) |
+| P9 | Livre de paie (PDF / Excel / CSV) et état mensuel | [04](04-expenses-payroll.md#p9) |
+| P10 | Ordre de virement à la banque | [04](04-expenses-payroll.md#p10) |
+| P11 | Attestations (travail, salaire, certificat de travail) | [04](04-expenses-payroll.md#p11) |
+| P12 | État de rattrapage de l'assurance perte d'emploi | [04](04-expenses-payroll.md#p12) |
+| P13 | Les salaires de décembre 2026 | [04](04-expenses-payroll.md#p13) |
+| P14 | Verrous : mois déclarés et périodes clôturées | [04](04-expenses-payroll.md#p14) |
 | **Comptabilité, fiscalité, clôture** | | |
 | A1 | Lire la comptabilité (journaux, grand livre, balance) | [05](05-accounting-tax-closing.md#a1) |
 | A2 | Écriture comptable manuelle (OD) | [05](05-accounting-tax-closing.md#a2) |
@@ -72,6 +85,15 @@ Qui peut faire quoi, les contrôles qui protègent la comptabilité et un tablea
 | A4 | Déclaration fiscale mensuelle (TVA, FODEC, timbre, retenues…) | [05](05-accounting-tax-closing.md#a4) |
 | A5 | Factures électroniques pour El Fatoora | [05](05-accounting-tax-closing.md#a5) |
 | A6 | Clôturer le mois (et le rouvrir) | [05](05-accounting-tax-closing.md#a6) |
+| **Paramètres financiers** | | |
+| F1 | Lire les valeurs en vigueur à une date | [07](07-financial-parameters.md#f1) |
+| F2 | Le badge « À CONFIRMER » | [07](07-financial-parameters.md#f2) |
+| F3 | Voir l'historique d'une valeur | [07](07-financial-parameters.md#f3) |
+| F4 | Saisir une nouvelle valeur datée | [07](07-financial-parameters.md#f4) |
+| F5 | Verrous | [07](07-financial-parameters.md#f5) |
+| F6 | Réglages déplacés ici | [07](07-financial-parameters.md#f6) |
+| F7 | Banques | [07](07-financial-parameters.md#f7) |
+| F8 | La liste de configuration de la paie | [07](07-financial-parameters.md#f8) |
 
 ## Le trajet de l'argent
 
@@ -109,19 +131,20 @@ Trois principes traversent tout le module :
 | `AB-` | Abandon de créance | `VI-` | Virement interne |
 | `OUV-` | Solde d'ouverture | `AC-` | Arrêté de caisse |
 | `FA-` | Facture fournisseur | `OD-` | Écriture comptable manuelle |
-| `IMM-` | Immobilisation | | |
+| `IMM-` | Immobilisation | `OV-` | Ordre de virement des salaires |
+| `ATT-` | Attestation (travail, salaire, certificat de travail) | | |
 
 ### Taux et paramètres fiscaux par défaut
 
-Ce sont des paramètres de la société (**Paramètres › Finance / Paie**, réservés aux administrateurs). À confirmer avec le comptable à chaque loi de finances.
+Les taux, taxes et seuils sont des **paramètres financiers datés** dans **Comptabilité & fiscalité › Paramètres financiers**, modifiés par la Finance ou un Administrateur avec une date d'effet et une source ([07](07-financial-parameters.md)). À confirmer avec le comptable à chaque loi de finances. Valeurs livrées avec l'application :
 
-| Paramètre | Valeur par défaut |
-|---|---|
-| Taux de TVA | 19 % (aussi 13 % et 7 % par produit/ligne) |
-| FODEC | 1 % sur les produits fabriqués (pas sur les services, pas à l'export) |
-| Droit de timbre | 1,000 TND par facture (pas à l'export) |
-| Retenue à la source du client | 1 % lorsque la facture (TTC hors timbre) atteint 1 000 TND |
-| Retenue que nous faisons aux fournisseurs | 1 % sur les achats ≥ 1 000 TND ; 10 % honoraires et commissions ; 10 % loyers ; 15 % non-résidents |
-| Paiement fournisseur en espèces | confirmation demandée à partir de 5 000 TND |
-| Seuil d'approbation des charges | 500 TND TTC |
-| CNSS | 9,18 % salarié, 16,57 % employeur |
+| Paramètre | Valeur par défaut | Onglet |
+|---|---|---|
+| Taux de TVA | 19 % (aussi 13 % et 7 % par produit/ligne) | Fiscalité ventes / achats |
+| FODEC | 1 % sur les produits fabriqués (pas sur les services, pas à l'export) | Fiscalité ventes / achats |
+| Droit de timbre | 1,000 TND par facture (pas à l'export) | Fiscalité ventes / achats |
+| Retenue à la source du client | 1 % lorsque la facture (TTC hors timbre) atteint 1 000 TND | Fiscalité ventes / achats |
+| Retenue que nous faisons aux fournisseurs | 1 % sur les achats ≥ 1 000 TND ; 10 % honoraires et commissions ; 10 % loyers ; 15 % non-résidents | Fiscalité ventes / achats |
+| Paiement fournisseur en espèces | confirmation demandée à partir de 5 000 TND | Fiscalité ventes / achats |
+| Seuil d'approbation des charges | 500 TND TTC | Fiscalité ventes / achats |
+| Paie : CNSS, barème IRPP, CSS, TFP, FOPROLOS, SMIG (40 h et 48 h), heures sup. | valeurs datées : lisez-les à l'écran, à la date voulue | Paie & CNSS, IRPP & CSS, Taxes employeur, SMIG-SMAG, Heures sup & majorations |

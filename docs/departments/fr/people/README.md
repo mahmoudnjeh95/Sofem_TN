@@ -34,10 +34,13 @@ Les deux fiches sont volontairement séparées : les salaires restent à la Fina
 3. **CIN** (carte d'identité nationale) et **N° CNSS**.
 4. **Date d'embauche** : une personne embauchée en cours de mois est payée **au prorata** pour ce mois.
 5. **Salaire de base** (TND).
-6. **Mode de paiement** (virement, espèces, chèque) et **RIB**.
-7. **Chef de famille** et **Nombre d'enfants** : ils modifient le calcul de l'impôt sur le revenu (IRPP).
-8. **Opérateur lié** : liez l'employé à un opérateur d'atelier, s'il en est un.
-9. **Actif**. **Enregistrer**.
+6. **Mode de paiement** (virement, espèces, chèque), **Banque** (liste déroulante des banques gérées) et **RIB** : saisir le RIB choisit la banque d'après ses deux premiers chiffres, et un avertissement s'affiche s'ils ne correspondent pas.
+7. **Régime horaire** (défaut société, 48 h, 40 h ou temps partiel).
+8. **Situation familiale** : chef de famille, parents à charge et une ligne par enfant ; ils modifient le calcul de l'impôt sur le revenu (IRPP).
+9. **Opérateur lié** : liez l'employé à un opérateur d'atelier, s'il en est un.
+10. **Actif**. **Enregistrer**.
+
+La fiche complète (pièce d'identité, contrat, catégorie, centre de coût, sortie) est décrite dans le guide Finance, [P2](../finance/04-expenses-payroll.md#p2). 🔒 Créer ou modifier un employé est réservé au Responsable ou à l'Admin.
 
 ![Nouvel employé](../../people/images/02-new-employee.png)
 
@@ -84,7 +87,7 @@ Le **Chef d'atelier** et le **Responsable** consultent la **présence d'un jour 
 
 ## 4. La paie en bref
 
-Le cycle du mois est dans le guide Finance : **préparer le mois** (une fiche brouillon par employé actif) → **modifier** heures supplémentaires, primes, indemnités, absences → **valider** (Responsable) → **payer**. Les avances sur salaire sont payées immédiatement et déduites automatiquement des prochaines fiches. L'IRPP et la CSS sont calculés automatiquement à partir du barème annuel ; la CNSS salarié 9,18 % et patronale 16,57 % sont des paramètres de la société.
+Le cycle du mois est dans le guide Finance : **préparer le mois** (une fiche brouillon par employé actif) → **modifier** heures supplémentaires, primes, indemnités, absences → **valider** (Responsable) → **payer**. Les avances sur salaire sont payées immédiatement et déduites automatiquement des prochaines fiches. L'IRPP et la CSS sont calculés automatiquement à partir du barème annuel ; la CNSS salarié et patronale, comme tous les taux, sont des paramètres financiers datés (**Paramètres financiers**). La fiche employé (contrat, enfants, régime horaire 40 h / 48 h, banque et RIB) est décrite en [P2](../finance/04-expenses-payroll.md#p2).
 
 [Ouvrir le guide de la paie (Finance)](../finance/04-expenses-payroll.md)
 

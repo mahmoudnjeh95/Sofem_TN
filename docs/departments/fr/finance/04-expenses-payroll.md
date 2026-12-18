@@ -8,8 +8,8 @@ Rôles :
 
 | | Saisir | Approuver / refuser / annuler | Payer | Paie |
 |---|:--:|:--:|:--:|:--:|
-| Finance | ✔ | | ✔ | préparer, modifier, payer |
-| Responsable / Admin | ✔ | ✔ | ✔ | + valider, annuler une fiche |
+| Finance | ✔ | | ✔ | préparer, modifier, payer, imprimer, ordres de virement |
+| Responsable / Admin | ✔ | ✔ | ✔ | + fiches employés, valider, annuler, recalculer |
 | Superviseur, Chef d'atelier, Chef magasin | ✔ (saisie seulement) | | | |
 
 Le chef d'atelier, le superviseur et le chef magasin peuvent **déclarer** une charge (un achat au comptoir, une réparation) pour qu'elle entre en comptabilité, mais ne peuvent ni l'approuver ni la payer.
@@ -92,68 +92,243 @@ La **TVA déductible** des charges approuvées ou payées dont la catégorie l'a
 
 # Paie
 
-La paie est un cycle simplifié, mois par mois :
+La paie se fait mois par mois. Tous les taux, barèmes, plafonds et échéances qu'elle utilise (CNSS, barème IRPP, CSS, TFP, FOPROLOS, SMIG, majorations d'heures sup., comptes) sont des **paramètres financiers datés** : ils sont lus dans **Comptabilité & fiscalité › Paramètres financiers** à la bonne date, jamais écrits dans ce guide ni dans le code. Voir [07 Paramètres financiers](07-financial-parameters.md).
 
 ```
-Employé ─► (avance, payée immédiatement) ─┐
-                                           ▼
-   Préparer le mois ─► Modifier les brouillons ─► Valider ─► Payer ─► trésorerie + comptabilité
+Liste de configuration ─► Fiches employés ─► (avance, payée immédiatement) ─┐
+                                                                             ▼
+ Préparer le mois ─► Modifier les brouillons ─► Valider 🔒 ─► Payer (espèces / chèque / ordre de virement) ─► trésorerie + comptabilité
+                                                       │
+                     Fiches de paie, livre de paie, état mensuel, attestations
 ```
+
+Qui fait quoi dans la paie :
+
+| | Finance | Responsable / Admin |
+|---|:--:|:--:|
+| Préparer le mois, modifier les brouillons, saisir les avances | ✔ | ✔ |
+| Modifier un salaire de base sur un brouillon, créer ou modifier un employé | | 🔒 ✔ |
+| Valider les brouillons, annuler une fiche, recalculer à la date de paiement | | 🔒 ✔ |
+| Payer, préparer / envoyer / exécuter un ordre de virement | ✔ | ✔ |
+| Imprimer fiches, livre de paie, état mensuel ; établir les attestations | ✔ | ✔ |
+| Annuler une attestation ou une avance | | 🔒 ✔ |
+| Modifier les paramètres financiers et la liste des banques | ✔ (Finance) | ✔ (Admin ; le Responsable lit seulement) |
+
+Les captures ci-dessous ont été faites le 18/12/2026 dans une base de démonstration avec des employés fictifs (« EXEMPLE Salarié A…D »), connecté en Finance (Rim Exemple) ou en Responsable (Sami Exemple) pour les actions 🔒.
 
 <a id="p1"></a>
-## P1. Ajouter un employé
+## P1. Avant la première paie : la liste de configuration
 
-**Où :** *Personnel › Employés › Nouvel employé* (ou *Paie › Gérer les employés*).
+**Où :** le bandeau jaune **Configuration de la paie : n points à compléter**, en haut de la page *Paie* et de *Paramètres financiers*. Cliquez dessus pour ouvrir la liste.
 
-![Employés](../../finance/images/p03-employees.png)
+![La liste de configuration : un point rouge (code d'exploitation), des conseils et les points faits](../../finance/images/p13-config-checklist.png)
 
-Champs : matricule, nom, poste, **CIN**, **numéro CNSS**, **date d'embauche**, **salaire de base**, mode de paiement (virement, espèces, chèque), **RIB**, **chef de famille** et **nombre d'enfants** (ces deux-là modifient le calcul de l'impôt sur le revenu), et si l'employé est actif.
+Chaque ligne est un contrôle. Une coche verte : fait. Un avertissement **rouge** : une donnée **imprimée sur les fiches validées, les attestations ou les ordres de virement**, à renseigner avant la première paie. Un cercle orange : un conseil. Chaque ligne est un lien : il ouvre le paramètre à renseigner (la ligne est surlignée) ou la liste des employés.
 
-**Opérateurs d'atelier :** **Importer depuis les opérateurs** crée un employé pour chaque opérateur actif qui n'en a pas encore, avec le salaire de base à renseigner. Un employé peut être lié à un opérateur.
+| Contrôle | Où le renseigner |
+|---|---|
+| N° d'affiliation CNSS employeur | Paramètres financiers › Paie & CNSS |
+| **Code d'exploitation** CNSS | Paramètres financiers › Paie & CNSS |
+| Convention collective applicable | Paramètres financiers › Paie & CNSS |
+| Signataire des attestations (nom et qualité) | Paramètres financiers › Paie & CNSS |
+| Signataires des ordres de virement (un ou deux) | Paramètres financiers › Paie & CNSS |
+| Lieu d'édition des documents de paie — conseil : vide, la ville de la société est imprimée | Paramètres financiers › Paie & CNSS |
+| Compte bancaire de virement des salaires — liste déroulante des comptes bancaires actifs | Paramètres financiers › Paie & CNSS |
+| Paramètres de paie encore **À CONFIRMER** (nombre entre parenthèses) — à faire confirmer par le comptable | Paramètres financiers (badge sur chaque ligne) |
+| Régime horaire (**40 h ou 48 h**) de chaque employé — la ligne compte les employés qui suivent le défaut société | Personnel › Employés (P2) |
+| Banque de chaque employé payé par virement | Personnel › Employés (P2) |
+| SMIG de l'année pour chaque régime | Paramètres financiers › SMIG-SMAG |
 
-Avant la première paie, chaque employé actif a besoin d'un salaire de base. Un employé embauché en cours de mois est payé **au prorata** ; aucun employé embauché après le mois n'est préparé.
+**40 h ou 48 h.** Les deux régimes existent côte à côte. Le régime par défaut de la société est un paramètre (*Paie & CNSS*), et chaque régime a ses propres valeurs datées de SMIG et d'heures sup. (*SMIG-SMAG*, *Heures sup & majorations*). Un employé dont le **Régime horaire** est renseigné (P2) suit ce régime ; les autres suivent le défaut société. Le régime est figé sur chaque fiche. Demandez au comptable quel régime s'applique à quels employés avant la première paie : il change le SMIG, le taux horaire et les heures sup.
 
 <a id="p2"></a>
-## P2. Avance sur salaire
+## P2. La fiche employé
+
+**Où :** *Personnel › Employés*, ou **Gérer les employés** sur la page *Paie*. 🔒 Créer ou modifier un employé est réservé au Responsable ou à l'Admin ; la Finance consulte la liste.
+
+![Employés : matricule, poste, salaire de base, mode de paiement, statut](../../finance/images/p03-employees.png)
+
+**Nouvel employé**, ou cliquez sur une ligne pour ouvrir la fiche. Elle a quatre sections :
+
+- **Identité** : matricule (automatique si vide), nom, prénom, **pièce d'identité** (CIN — 8 chiffres —, passeport ou carte de séjour) et son numéro, nationalité, sexe, date et lieu de naissance, adresse, n° CNSS.
+- **Emploi et rémunération** : poste, date d'embauche, **type de contrat** (CDI, CDD avec sa date de fin, CIVP/SIVP, Karama, apprentissage, stagiaire), catégorie professionnelle, échelon, qualification, convention collective (vide = celle de la société), centre de coût, département, **salaire de base**, **Régime horaire**, mode de paiement (virement, espèces, chèque), **Banque** et **RIB**, opérateur lié.
+- **Situation familiale (IRPP)** : situation familiale, chef de famille, parents à charge (0 à 2), et les **enfants** : une ligne par enfant avec prénom, fin de prise en charge, *à charge*, *étudiant non boursier*, *handicapé*. Les enfants sont comptés pour l'IRPP à la date de référence de l'année fiscale (paramètre financier, 1er janvier par défaut). Sans enfant saisi, le nombre d'enfants à charge est utilisé.
+- **Sortie** : date et motif de sortie (nécessaires au certificat de travail, P11).
+
+![La fiche employé : régime horaire, banque et RIB](../../finance/images/p06-employee-form.png)
+
+**Régime horaire** : *Défaut société*, **48 h**, **40 h**, ou *Temps partiel* (avec son pourcentage). Laissez *Défaut société* quand l'employé suit le régime de la société.
+
+**Banque** est une liste déroulante des banques gérées dans *Paramètres financiers › Banques* (F7). Chaque banque affiche son code RIB (les deux premiers chiffres d'un RIB) ; une banque dont le code n'est pas encore vérifié affiche *à confirmer*.
+
+![La liste des banques : chaque banque avec son code RIB](../../finance/images/p06b-bank-dropdown.png)
+
+- Saisir le **RIB** choisit la banque d'après ses deux premiers chiffres.
+- Si les deux premiers chiffres du RIB sont ceux d'une autre banque, un avertissement le signale : corrigez le RIB ou la banque.
+- Un employé saisi avant la liste affiche l'ancien texte (« Saisie précédente : … ») tant qu'aucune banque n'est choisie.
+
+**Opérateurs d'atelier :** **Importer depuis les opérateurs** crée un employé pour chaque opérateur actif qui n'en a pas, avec le salaire de base à renseigner.
+
+<a id="p3"></a>
+## P3. Avance sur salaire
 
 **Où :** *Paie › Avances › Nouvelle avance*.
 
 ![Avances](../../finance/images/p02-advances.png)
 
-Choisissez l'employé, le **montant**, la date, le mode (espèces depuis une caisse ou une banque) et des notes. L'avance (`AVS-…`) est **payée immédiatement** et sort de la trésorerie à cette date. Elle est **déduite automatiquement des prochaines fiches, la plus ancienne d'abord** ; une avance partiellement déduite garde son reste pour le mois suivant. Dans une fiche en brouillon, le montant déduit ne peut pas dépasser les avances en cours.
+Choisissez l'employé, le **montant**, la date, le mode (espèces depuis une caisse, ou une banque) et des notes. L'avance (`AVS-…`) est **payée immédiatement** et sort de la trésorerie à cette date. Elle est **déduite automatiquement des fiches suivantes, la plus ancienne d'abord** ; une avance partiellement déduite garde son reste pour le mois suivant.
 
-Une avance pas encore déduite peut être annulée (avec un motif). Une fois déduite, annulez d'abord la fiche de salaire.
+🔒 Une avance pas encore déduite peut être annulée par un Responsable (avec un motif). Une fois déduite, annulez d'abord la fiche de paie.
 
-<a id="p3"></a>
-## P3. Faire la paie du mois
+<a id="p4"></a>
+## P4. Préparer le mois et modifier les brouillons
 
 **Où :** *Paie › Salaires du mois*.
 
-![Paie : totaux du mois et fiches en brouillon](../../finance/images/p01-payroll.png)
+![Paie : totaux du mois, fiches en brouillon et fiches validées](../../finance/images/p01-payroll.png)
 
-**1. Préparer.** Choisissez le **Mois** et cliquez **Préparer le mois**. Une **fiche en brouillon** est créée pour chaque employé actif qui n'en a pas ce mois-ci ; les avances en cours sont déduites. Les tuiles montrent le brut du mois, la CNSS, l'IRPP, les avances déduites, le net à payer, la **CNSS patronale** et le **coût total employeur**.
+**1. Préparer.** Choisissez le **Mois** et cliquez sur **Préparer le mois**. Une **fiche en brouillon** est créée pour chaque employé actif qui n'en a pas ce mois-ci (un employé embauché en cours de mois est payé au prorata ; aucun employé embauché après le mois). Les avances en cours sont déduites. La ligne des taux (« CNSS salarié … %, CNSS patronale … % ») et les tuiles (brut, CNSS, IRPP, avances, net à payer, CNSS patronale, TFP/FOPROLOS/AT, coût total employeur) viennent des paramètres en vigueur.
 
-**2. Modifier les brouillons.** Dans le tableau des brouillons, vous pouvez saisir, par employé : **heures supplémentaires**, **primes**, **indemnités**, **absences**, autres retenues, et ajuster l'avance déduite ou le salaire de base. Cliquez **Enregistrer les modifications**.
+La **date de paiement prévue** du mois suit le paramètre *Jour de paiement prévu* (0 = dernier jour du mois). L'impôt d'une fiche est calculé à cette date.
 
-Calcul d'une fiche :
+**2. Modifier les brouillons.** Pour chaque employé, le tableau des brouillons reçoit :
+
+| Colonne | Quoi saisir |
+|---|---|
+| **Heures sup. (h)** | Les heures sup. **en heures** : le montant est calculé avec le taux horaire du régime de l'employé et les majorations des paramètres |
+| Heures sup. | Un montant d'heures sup., seulement s'il n'est pas calculé à partir d'heures |
+| **Primes exceptionnelles uniquement** | Seulement les primes exceptionnelles (13e mois, prime ponctuelle) : elles sont imposées par régularisation annuelle. Une prime versée chaque mois sera une rubrique à part (phase suivante) : ne la saisissez pas ici |
+| Indemnités | Les indemnités |
+| Absences | Le montant retenu pour absences |
+| Autres retenues | Autres retenues |
+| Avances | L'avance déduite (au plus les avances en cours) |
+| IRPP | Laissez vide : l'IRPP et la CSS sont calculés automatiquement. Saisir une valeur la fixe à la main sur cette fiche |
+| Salaire de base | 🔒 Responsable / Admin seulement |
+
+Cliquez sur **Enregistrer les modifications**. Le calcul d'une fiche :
 
 ```
-brut          = base + heures sup + primes + indemnités − absences
-CNSS salarié  = brut × 9,18 %            (Paramètres › Paie)
-net           = brut − CNSS − IRPP − autres retenues − avances
-CNSS patronale = brut × 16,57 %          (coût pour la société, non versé à l'employé)
+brut          = base + heures sup. + primes + indemnités − absences
+CNSS salarié  = brut × taux CNSS salarié                       (paramètre, Paie & CNSS)
+IRPP, CSS     = barème annuel et taux de CSS à la date de paiement prévue, après la
+                déduction pour frais professionnels et les déductions familiales (paramètres, IRPP & CSS)
+net           = brut − CNSS − IRPP − CSS − autres retenues − avances
+coût employeur = brut + CNSS patronale + TFP + FOPROLOS + accident du travail  (paramètres, Taxes employeur)
 ```
 
-**L'IRPP et la CSS sont calculés automatiquement** à partir du barème annuel, après un abattement de 10 % de frais professionnels et les déductions familiales (chef de famille, enfants). Pour le remplacer sur une fiche, saisissez l'IRPP à la main : la fiche est alors marquée manuelle. Les charges patronales (CNSS, accident du travail, TFP, FOPROLOS) sont des paramètres de la société en % du brut.
+<a id="p5"></a>
+## P5. Valider les fiches
 
-**3. Valider.** 🔒 **Responsable / Admin** : **Valider les brouillons**. Les fiches validées **ne sont plus modifiables** et leurs avances sont enregistrées comme déduites.
+🔒 **Responsable / Admin.** Cliquez sur **Valider les brouillons**, puis **Confirmer la validation**.
 
-**4. Payer.** **Payer les fiches validées** : choisissez le mode propre à chaque employé ou un mode unique pour tous, et le compte. Le paiement va en trésorerie et la fiche devient **Payée**. Les fiches de paie sont disponibles en **PDF**.
+![La vue du Responsable : « Valider les brouillons » et « Annuler la fiche »](../../finance/images/p05-payroll-manager.png)
 
-![La vue du Responsable ajoute « Valider les brouillons »](../../finance/images/p05-payroll-manager.png)
+Une fiche validée est un **instantané** : elle n'est plus modifiable, les données de l'employé, de l'employeur et les paramètres y sont figés, et ses avances sont marquées déduites. La date de validation est conservée sur la fiche.
 
-**Annuler.** 🔒 Un Responsable peut **annuler une fiche** (« Annuler la fiche ») : une fiche payée est **extournée en trésorerie** et ses avances redeviennent à déduire.
+Si un paramètre a changé depuis le calcul d'un brouillon et change ses montants, ce brouillon est **recalculé et laissé en brouillon** au lieu d'être validé ; le message le cite (« recalculée(s) avec les paramètres en vigueur, à revoir avant validation »). Vérifiez les nouveaux montants, puis validez à nouveau.
 
-> **Clôture du mois.** La clôture est bloquée tant qu'il y a des fiches non validées, ou des employés actifs sans fiche pour le mois ([A6](05-accounting-tax-closing.md#a6)). Les retenues sur salaires (IRPP + CSS), la TFP et le FOPROLOS alimentent la déclaration fiscale mensuelle ([A4](05-accounting-tax-closing.md#a4)).
+Une fiche validée ou payée ne peut pas être imprimée tant que le n° d'affiliation CNSS employeur est vide (P1).
+
+<a id="p6"></a>
+## P6. Payer les fiches
+
+**Où :** **Payer les fiches validées**.
+
+![Le panneau de paiement : mode, compte, date, référence](../../finance/images/p04-pay-panel.png)
+
+Choisissez **Mode de chaque employé** ou un seul mode pour tous, le **Compte** (caisse pour les espèces, banque pour virement ou chèque), la **Date** (aujourd'hui par défaut ; jamais après aujourd'hui) et une **Référence**. **Confirmer le paiement** : le paiement passe en trésorerie et en comptabilité, et la fiche devient **Payée**.
+
+Les employés payés par **virement** sont plutôt payés par un ordre de virement (P10).
+
+**L'impôt est celui en vigueur à la date de paiement.** Si un paramètre fiscal (barème IRPP, CSS…) est différent à la date de paiement de celui de la fiche, et que cela change la fiche, **rien n'est payé** : le message cite les fiches et propose 🔒 **Recalculer à la date de paiement (jj/mm/aaaa)**. Un Responsable clique : les fiches repassent en **brouillon**, recalculées à cette date. Vérifiez-les, validez-les (P5), puis payez. Voir aussi [P13](#p13).
+
+Un paiement daté avant la validation de la fiche est accepté avec un avertissement.
+
+<a id="p7"></a>
+## P7. Annuler une fiche
+
+🔒 **Responsable / Admin :** **Annuler la fiche**, avec un motif. Une fiche payée est **contrepassée en trésorerie** et ses avances redeviennent à déduire. Une fiche dans un ordre de virement s'annule en annulant d'abord l'ordre. Une fiche payée dans un mois déclaré ne s'annule plus (P14).
+
+<a id="p8"></a>
+## P8. Imprimer les fiches de paie
+
+**Une fiche :** l'icône de document sur la ligne de la fiche. **Langue des fiches** choisit **Français** ou **Français + arabe** (chaque libellé français avec l'arabe en dessous). Un brouillon s'imprime avec le filigrane **PROJET**.
+
+![Une fiche de paie en français et en arabe](../../finance/images/p12-payslip-fr-ar.png)
+
+La fiche montre l'employeur (raison sociale, n° CNSS, code d'exploitation, convention), l'employé (matricule, CIN, n° CNSS, catégorie, contrat, régime, situation familiale), les rubriques avec base, taux et montant, les charges patronales, les cumuls de l'année, le net à payer en chiffres et en lettres, et le mode de paiement.
+
+**Plusieurs fiches :** **Imprimer les fiches** ouvre le panneau d'impression.
+
+![Impression groupée : cocher les fiches, choisir l'ordre, PDF ou ZIP](../../finance/images/p07-print-panel.png)
+
+Cochez les fiches (les brouillons s'impriment avec le filigrane PROJET), choisissez l'**Ordre** (matricule, nom ou centre de coût), puis **PDF (n fiches)** — un seul fichier, une page par fiche — ou **ZIP (un PDF par salarié)** — un fichier par employé, pour l'envoi par courriel.
+
+<a id="p9"></a>
+## P9. Livre de paie et état mensuel
+
+**Où :** *Paie › Livre & états*.
+
+![Livre & états : le livre et l'état du mois, et le livre annuel](../../finance/images/p08-livre-de-paie.png)
+
+- **Livre de paie** du mois : **PDF**, **Excel** ou **CSV**. Il reprend les fiches validées et payées. Le PDF est en deux bandes, « Partie salarié » et « Partie employeur », pour garder une police lisible ; Excel et CSV ont toutes les colonnes.
+- Le livre est **archivé tel quel** (« Livre arrêté le … », date du dépôt) au dépôt de la déclaration mensuelle du mois si toutes les fiches du mois sont payées ; sinon au dépôt du trimestre CNSS. Un téléchargement n'archive jamais : après le dépôt, c'est la copie archivée qui est servie.
+- **État mensuel de paie**, **PDF** ou **Excel** : totaux par rubrique et par centre de coût, effectif, entrées et sorties, net par mode de paiement, et montants à payer avec leurs **échéances** (CNSS, IRPP, CSS, TFP, FOPROLOS). Les brouillons sont inclus : il se vise donc **avant la validation**, et porte alors la mention « Provisoire — contient n brouillon(s) ». Quand les fiches du mois sont payées sur des mois différents, l'IRPP à retenir est présenté par mois de paiement.
+- **Récapitulatif annuel** : le livre de paie annuel (PDF ou Excel) d'une année.
+
+![L'état mensuel : provisoire, avec les échéances](../../finance/images/p11-monthly-statement.png)
+
+<a id="p10"></a>
+## P10. Ordre de virement à la banque
+
+**Où :** *Paie › Virements*. L'ordre reprend les fiches validées payées par virement, avec un RIB, et hors d'un autre ordre.
+
+![Un ordre refusé : deux fiches à recalculer à la date d'exécution](../../finance/images/p09-transfer-order.png)
+
+1. **Compte à débiter** (par défaut : le paramètre compte de virement des salaires) et **Date d'exécution** (aujourd'hui ou plus tard). **Préparer l'ordre**.
+2. L'ordre (`OV-…`) est créé avec une ligne par employé. **Fiches non reprises** cite les fiches laissées de côté et pourquoi : pas de RIB, ou **Recalcul requis** avec le net avant et après, quand l'impôt à la date d'exécution diffère de celui de la fiche. 🔒 **Recalculer à la date de paiement** remet cette fiche en brouillon, recalculée à la date d'exécution : validez-la, puis préparez un autre ordre pour elle. Quand aucune fiche ne peut entrer dans l'ordre (la capture), aucun ordre n'est créé et seule cette liste s'affiche.
+3. **Lettre à la banque** (PDF avec les signataires) et le fichier de virement. Tant que le format de la banque débitée n'est pas configuré, le fichier est un **CSV de contrôle (pas le format de la banque)** : il sert **seulement à vérifier**, pas à être déposé à la banque.
+4. **Marquer envoyé**. Refusé si les paramètres ont changé les fiches depuis la préparation de l'ordre.
+5. **Marquer exécuté** le jour où la banque a viré, ou après (jamais une date future) : toutes les fiches deviennent **Payées** à cette date, avec le numéro de l'ordre comme référence.
+6. Annuler un ordre (avec un motif) libère ses fiches.
+
+<a id="p11"></a>
+## P11. Attestations
+
+**Où :** *Paie › Attestations* › **Établir une attestation**.
+
+![Attestations établies : numéro, type, employé, date](../../finance/images/p10-attestations.png)
+
+Trois types : **Attestation de travail**, **Attestation de salaire** (moyenne des derniers mois payés — le nombre de mois est un paramètre — ou salaire de base actuel) et **Certificat de travail** (seulement pour un employé dont la date de sortie est renseignée ; il ne mentionne ni le motif de départ ni aucune appréciation). **Objet** facultatif (ex. dossier de prêt bancaire). **Établir et imprimer** donne un PDF numéroté (`ATT-…`) signé par le signataire paramétré. Le texte est figé à l'émission. 🔒 Un Responsable peut en annuler une.
+
+<a id="p12"></a>
+## P12. État de rattrapage de l'assurance perte d'emploi
+
+**Où :** en bas de *Salaires du mois*, **État de rattrapage — assurance perte d'emploi** (lecture seule).
+
+Il liste, par employé et par trimestre, les fiches validées faites **sans** la cotisation d'assurance perte d'emploi, avec la base et les parts salariale et patronale aux taux en vigueur. **Rien n'est créé** : ni fiche, ni écriture. Récupérer la part salariale ou la prendre en charge est une décision de la société.
+
+> **Avant d'agir**, vérifiez avec le comptable les avis de la CNSS reçus pour ces trimestres : la CNSS a peut-être déjà appelé la cotisation, ou non.
+
+<a id="p13"></a>
+## P13. Les salaires de décembre 2026
+
+Le taux de la CSS (contribution sociale de solidarité) change au **1er janvier 2027** dans les paramètres (*IRPP & CSS*, voir [F3](07-financial-parameters.md#f3)). L'impôt retenu est celui **en vigueur à la date de paiement** ; la même fiche de décembre donne donc deux nets différents :
+
+- **Payée au plus tard le 31/12/2026** (par *Payer*, ou un ordre exécuté au plus tard le 31/12) : le taux de CSS 2026. Rien de particulier.
+- **Payée en janvier 2027** (un ordre exécuté le 05/01/2027, par exemple) : le taux 2027. L'application refuse de payer les fiches telles que validées et affiche **Recalcul requis**, avec le net avant et après (sur la capture de P10 : 1 392,545 → 1 385,534). Un Responsable clique sur **Recalculer à la date de paiement**, valide à nouveau, et l'ordre est préparé à nouveau.
+
+La déclaration mensuelle de **janvier 2027** déclare alors les salaires **payés en janvier**. L'application ne choisit pas à votre place : décidez la date de paiement avec le comptable.
+
+<a id="p14"></a>
+## P14. Verrous : mois déclarés et périodes clôturées
+
+- Une **période clôturée** (clôture mensuelle) bloque toute avance, paie, paiement ou annulation datée dedans ([A6](05-accounting-tax-closing.md#a6)).
+- Une **déclaration mensuelle déposée** déclare les salaires **payés** dans ce mois. Une fiche payée dans un mois déclaré ne peut plus être modifiée, recalculée ni annulée, et aucun paiement ne peut être daté dans ce mois. Une fiche de cette période **pas encore payée** reste payable un mois suivant.
+- Un **trimestre CNSS déposé** verrouille les fiches de ses mois.
+- Une fiche verrouillée se corrige par une **fiche de régularisation** sur un mois suivant, jamais en la modifiant.
+- Les paramètres suivent la même règle : une valeur ne peut pas prendre effet à un jour déclaré ou clôturé, ni avant ([F5](07-financial-parameters.md#f5)).
+
+> **Clôture du mois.** La clôture bloque tant qu'il reste des fiches non validées, ou des employés actifs sans fiche pour le mois ([A6](05-accounting-tax-closing.md#a6)). Les retenues sur salaires (IRPP + CSS), la TFP et le FOPROLOS alimentent la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
 
 [← Guide Finance](README.md) · Précédent : [Trésorerie](03-treasury-banking.md) · Suivant : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md)

@@ -4278,7 +4278,7 @@
   "pay.docs.recapPdf": "État mensuel de paie (PDF)",
   "pay.docs.xlsx": "Excel",
   "pay.docs.csv": "CSV",
-  "pay.docs.livreHint": "Fiches validées et payées du mois. Une fois la déclaration mensuelle déposée, le livre est archivé tel quel (« Livre arrêté le … »).",
+  "pay.docs.livreHint": "Fiches validées et payées du mois. Le livre est archivé tel quel (« Livre arrêté le … », date du dépôt) au dépôt de la déclaration mensuelle si toutes les fiches du mois sont payées, sinon au dépôt du trimestre CNSS. Un téléchargement n'archive jamais.",
   "pay.docs.recapHint": "Totaux par rubrique et par centre de coût, montants à payer et échéances : à viser avant la validation (brouillons inclus).",
   "pay.ov.new": "Préparer un ordre de virement",
   "pay.ov.hint": "Fiches validées payées par virement, avec un RIB valide et hors d'un autre ordre en cours. Les salariés sans RIB sont listés comme rejetés.",

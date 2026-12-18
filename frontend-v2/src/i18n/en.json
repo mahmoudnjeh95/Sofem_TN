@@ -4278,7 +4278,7 @@
   "pay.docs.recapPdf": "Monthly payroll summary (PDF)",
   "pay.docs.xlsx": "Excel",
   "pay.docs.csv": "CSV",
-  "pay.docs.livreHint": "Validated and paid payslips of the month. Once the monthly return is filed, the register is archived as it is (\"Register closed on …\").",
+  "pay.docs.livreHint": "Validated and paid payslips of the month. The register is archived as it is (\"Register closed on …\", filing date) when the monthly return is filed if every slip of the month is paid, otherwise when the CNSS quarter is filed. A download never archives it.",
   "pay.docs.recapHint": "Totals by item and cost centre, amounts to pay and due dates: to be signed off before validation (drafts included).",
   "pay.ov.new": "Prepare a transfer order",
   "pay.ov.hint": "Validated payslips paid by transfer, with a valid bank account number and not in another open order. Employees without a bank account are listed as rejected.",

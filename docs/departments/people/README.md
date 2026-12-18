@@ -34,10 +34,13 @@ The two records are kept apart on purpose: salaries stay in Finance, never on th
 3. **CIN** (national id) and **N° CNSS**.
 4. **Date d'embauche** (hiring date): a person hired during a month is paid **pro rata** for that month.
 5. **Salaire de base** (TND).
-6. **Mode de paiement** (transfer, cash, cheque) and **RIB**.
-7. **Chef de famille** and **Nombre d'enfants**: they change the income-tax (IRPP) computation.
-8. **Opérateur lié**: link the employee to a shop-floor operator, if they are one.
-9. **Actif**. **Enregistrer**.
+6. **Mode de paiement** (transfer, cash, cheque), **Banque** (a drop-down of the managed bank list) and **RIB**: typing the RIB selects the bank from its first two digits, and a warning shows when they disagree.
+7. **Régime horaire** (working-hours regime: company default, 48 h, 40 h or part-time).
+8. **Situation familiale**: head of family, dependent parents and one line per child; they change the income-tax (IRPP) computation.
+9. **Opérateur lié**: link the employee to a shop-floor operator, if they are one.
+10. **Actif**. **Enregistrer**.
+
+The full file (identity document, contract, category, cost centre, exit) is described in the Finance guide, [P2](../finance/04-expenses-payroll.md#p2-the-employee-file). 🔒 Creating or changing an employee is for a Manager or Admin.
 
 ![New employee](images/02-new-employee.png)
 
@@ -84,7 +87,7 @@ The **Workshop chief** and **Manager** read **attendance for a given day** and *
 
 ## 4. Payroll in short
 
-The month's cycle is in the Finance guide: **prepare the month** (one draft slip per active employee) → **edit** overtime, bonuses, allowances, absences → **validate** (Manager) → **pay**. Salary advances are paid at once and deducted automatically from the next slips. IRPP and CSS are computed automatically from the annual scale; CNSS employee 9.18 % and employer 16.57 % are company settings.
+The month's cycle is in the Finance guide: **prepare the month** (one draft slip per active employee) → **edit** overtime, bonuses, allowances, absences → **validate** (Manager) → **pay**. Salary advances are paid at once and deducted automatically from the next slips. IRPP, CSS and CNSS are computed automatically from the dated rates and scales in **Paramètres financiers** (Financial parameters). The employee file (contract, children, working-hours regime 40 h / 48 h, bank and RIB) is described in [P2](../finance/04-expenses-payroll.md#p2-the-employee-file).
 
 [Open the Finance payroll guide](../finance/04-expenses-payroll.md#payroll-paie)
 

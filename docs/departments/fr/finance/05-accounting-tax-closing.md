@@ -193,7 +193,7 @@ Export CSV des chiffres (ceux conservés pour un mois clos).
 1. Émettre ou annuler chaque facture en brouillon ; livrer et facturer ce qui a été livré.
 2. Enregistrer les factures fournisseurs du mois ([S2](02-supplier-payables.md#s2)).
 3. Approuver, puis payer, les charges ; générer les récurrentes ([E4](04-expenses-payroll.md#e4)).
-4. Faire la paie : préparer, modifier, valider, payer ([P3](04-expenses-payroll.md#p3)).
+4. Faire la paie : préparer, modifier, valider, payer ([P4](04-expenses-payroll.md#p4)–[P6](04-expenses-payroll.md#p6)).
 5. Compter les caisses ([T4](03-treasury-banking.md#t4)) ; importer et rapprocher les relevés bancaires ([T5](03-treasury-banking.md#t5)).
 6. Revoir la comptabilité, passer les écritures manuelles ([A2](#a2)), vérifier l'amortissement des immobilisations.
 7. Ouvrir la **déclaration mensuelle** ([A4](#a4)), la vérifier, exporter le fichier TEJ, la déposer et cliquer **Marquer déposée**.

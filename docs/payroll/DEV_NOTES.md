@@ -235,6 +235,14 @@ attestation de travail, attestation de salaire, certificat de travail.
 **PDF policy exception**: `*.pdf` is git-ignored ("generated PDFs, don't push"); `.gitignore` now re-includes
 `docs/payroll/samples/*.pdf` only, because the review needs the samples in the repository.
 
+### User-guide screenshots
+
+`python scripts/gen_guide_screenshots.py [out_dir]` rebuilds the payroll and financial-parameters screenshots of
+`docs/departments/finance/images` (p01–p13, f01–f04) on a throwaway embedded PostgreSQL, with "today" pinned to
+18/12/2026 and fictitious employees ("EXEMPLE Salarié A…D"), signed in as Finance or Manager. Run
+`npm run build` in `frontend-v2` first (it serves the built app). The month field shows "December 2026": the
+native month input follows the browser's own language, not the page's.
+
 ### Decisions and deviations (phase 1)
 
 1. **Non-computational settings no longer belong to a slip's parameter set** (bug found while testing P1.6):
