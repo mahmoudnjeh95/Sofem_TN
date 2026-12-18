@@ -69,3 +69,49 @@ export function machineTone(m: Machine): MachineTone {
   if (e.includes('MAINT')) return 'maintenance'
   return num(m.ops_running) > 0 ? 'running' : 'idle'
 }
+
+// ── Cash forecast ────────────────────────────────────────────────────────────────────────────────
+export type Echeancier = { solde_actuel: number; semaines: { semaine: string; entrees: number; sorties: number; solde_projete: number }[] }
+export type CashPoint = { week: string; scheduled: number; prudent: number }
+
+const mondayOf = (d: Date) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x }
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+
+/**
+ * Weekly balance for `horizon` weeks from the treasury schedule (what is due, week by week).
+ * `scheduled`: everything arrives and leaves on its due date (overdue items land this week).
+ * `prudent`: customer money arrives `slipDays` late and `haircutPct` % of it never comes in this window; payments go out on time.
+ */
+export function cashForecast(e: Echeancier, slipDays: number, haircutPct: number, today = new Date(), horizon = 13) {
+  const start = mondayOf(today)
+  const idx = (s: string) => (s === 'EN_RETARD' ? 0 : Math.round((Date.parse(`${s}T00:00:00Z`) - start.getTime()) / (7 * 86400000)))
+  const inS = new Array(horizon).fill(0), inP = new Array(horizon).fill(0), out = new Array(horizon).fill(0)
+  const shift = Math.ceil(Math.max(slipDays, 0) / 7), keep = 1 - Math.min(Math.max(haircutPct, 0), 100) / 100
+  for (const w of e.semaines) {
+    const i = Math.max(0, idx(w.semaine))
+    if (i < horizon) { inS[i] += num(w.entrees); out[i] += num(w.sorties) }
+    if (i + shift < horizon) inP[i + shift] += num(w.entrees) * keep
+    if (i >= horizon) continue
+  }
+  let a = num(e.solde_actuel), b = a
+  const points: CashPoint[] = []
+  for (let i = 0; i < horizon; i++) {
+    a += inS[i] - out[i]; b += inP[i] - out[i]
+    const d = new Date(start); d.setUTCDate(d.getUTCDate() + 7 * i)
+    points.push({ week: iso(d), scheduled: Math.round(a), prudent: Math.round(b) })
+  }
+  const neg = points.find((p) => p.prudent < 0) ?? null
+  return { points, firstNegative: neg, lowest: points.reduce((m, p) => Math.min(m, p.prudent), Infinity) }
+}
+
+// ── Money flow (Sankey) ──────────────────────────────────────────────────────────────────────────
+export function moneyFlow(t: Totals, labels: Record<'revenue' | 'materials' | 'labour' | 'subcontracting' | 'overhead' | 'margin', string>) {
+  const parts = (['materials', 'labour', 'subcontracting', 'overhead'] as const).map((k) => ({ k, v: Math.max(num(t[k]), 0) })).filter((p) => p.v > 0)
+  const margin = Math.max(num(t.revenue) - parts.reduce((s, p) => s + p.v, 0), 0)
+  const targets = [...parts, ...(margin > 0 ? [{ k: 'margin' as const, v: margin }] : [])]
+  if (num(t.revenue) <= 0 || targets.length === 0) return null
+  return {
+    nodes: [{ name: labels.revenue, key: 'revenue' }, ...targets.map((p) => ({ name: labels[p.k], key: p.k }))],
+    links: targets.map((p, i) => ({ source: 0, target: i + 1, value: Math.round(p.v) })),
+  }
+}

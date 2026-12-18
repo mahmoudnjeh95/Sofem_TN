@@ -19,7 +19,8 @@ const OPS = {
   delivery: { on_time_pct: 75, completed_90d: 8, late_open: 1, late_open_value: 500, late_list: [{ numero: 'OF-1', produit: 'Axe', client: 'Client A', days_late: 4, value: 500 }] },
   machines: [{ id: 1, code: 'M1', nom: 'Tour CNC', atelier: 'A', etat: 'OPERATIONNEL', ops_30d: 12, ops_running: 1, breakdowns_90d: 0 }],
 }
-const api = { 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS }
+const ECH = { solde_actuel: 1000, semaines: [{ semaine: 'EN_RETARD', entrees: 300, sorties: 0, solde_projete: 1300 }, { semaine: '2099-01-05', entrees: 0, sorties: 5000, solde_projete: -3700 }] }
+const api = { 'GET /api/analytics/studio/profit': PROFIT, 'GET /api/analytics/studio/operations': OPS, 'GET /api/tresorerie/echeancier': ECH }
 beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 
 test('shows the money KPIs, the ranked actions and the lazy 3D scenes', async () => {
@@ -31,6 +32,15 @@ test('shows the money KPIs, the ranked actions and the lazy 3D scenes', async ()
   expect(await screen.findByTestId('twin')).toHaveTextContent('1 machines')
   expect(await screen.findByTestId('kpi-otd')).toHaveTextContent(/75/)
   expect(screen.getByText(/OF-1/)).toBeInTheDocument()
+})
+
+test('cash forecast shows the balance and the money-flow chart', async () => {
+  mockApi(api)
+  renderWithProviders(<StudioPage />)
+  expect(await screen.findByTestId('kpi-cashNow')).toHaveTextContent(/1[\s  ]000,000/)
+  expect(screen.getByTestId('kpi-cashAlert')).toHaveTextContent('Aucun')   // the 5 000 due is far beyond 13 weeks
+  expect(screen.getByRole('button', { name: 'Fiche mensuelle (image)' })).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Flux de l’argent' })).toBeInTheDocument()
 })
 
 test('the simulator moves margin and cash', async () => {

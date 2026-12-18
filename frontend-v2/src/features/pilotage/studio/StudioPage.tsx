@@ -1,13 +1,16 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Tooltip, XAxis, YAxis } from 'recharts'
+import { useQuery } from '@tanstack/react-query'
+import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Layer, Line, ReferenceLine, Sankey, Tooltip, XAxis, YAxis } from 'recharts'
+import { api } from '../../../lib/api'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
-import { moneyAxis } from '../../../lib/chartScale'
+import { compactMoney, moneyAxis } from '../../../lib/chartScale'
 import { axisTick, gridStroke, num, tipStyle, useAna, useFmt } from '../analytics/chartKit'
 import { ChartBox, Kpi, KpiGrid, Load, Section } from '../analytics/ui'
 import { exportImage } from './exportImage'
-import { NEUTRAL, simulate, waterfall, weightedDelay, type Operations, type Profit, type Scenario } from './studioLogic'
+import { drawReportCard, downloadCanvas } from './reportCard'
+import { cashForecast, moneyFlow, NEUTRAL, simulate, waterfall, weightedDelay, type Echeancier, type Operations, type Profit, type Scenario } from './studioLogic'
 
 const PortfolioCloud = lazy(() => import('./PortfolioCloud'))
 const WorkshopTwin = lazy(() => import('./WorkshopTwin'))
@@ -67,6 +70,89 @@ function Simulator({ d }: { d: Profit }) {
   )
 }
 
+
+const FLOW_COLOR: Record<string, string> = { revenue: 'var(--color-info)', materials: 'var(--color-warning)', labour: 'var(--color-warning)', subcontracting: 'var(--color-warning)', overhead: 'var(--color-warning)', margin: 'var(--color-success)' }
+
+function FlowNode({ x, y, width, height, payload }: { x: number; y: number; width: number; height: number; payload: { name: string; key: string; value: number } }) {
+  const right = payload.key !== 'revenue'
+  return (
+    <Layer>
+      <rect x={x} y={y} width={width} height={height} rx={3} fill={FLOW_COLOR[payload.key]} />
+      <text x={right ? x - 8 : x + width + 8} y={y + height / 2} textAnchor={right ? 'end' : 'start'} dominantBaseline="middle" fill="var(--color-fg)" fontSize={12}>{payload.name}</text>
+    </Layer>
+  )
+}
+
+function MoneyFlow({ d }: { d: Profit }) {
+  const { t } = useT()
+  const f = useFmt()
+  const ref = useRef<HTMLDivElement>(null)
+  const flow = moneyFlow(d.totals, { revenue: t('studio.wf.revenue'), materials: t('studio.wf.materials'), labour: t('studio.wf.labour'), subcontracting: t('studio.wf.subcontracting'), overhead: t('studio.wf.overhead'), margin: t('studio.wf.margin') })
+  return (
+    <Section title={t('studio.flow.title')} actions={<ExportBtn target={ref} name="studio-flux-argent" />}>
+      <div ref={ref} dir="ltr">
+        <ChartBox label={t('studio.flow.title')} empty={!flow} height="h-72">
+          <Sankey data={flow ?? { nodes: [], links: [] }} nodePadding={28} nodeWidth={14} margin={{ left: 12, right: 150, top: 8, bottom: 8 }}
+            node={FlowNode as never} link={{ stroke: 'var(--color-muted)', strokeOpacity: 0.25 }}>
+            <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
+          </Sankey>
+        </ChartBox>
+      </div>
+      <p className="mt-2 text-sm text-muted">{t('studio.flow.hint')}</p>
+    </Section>
+  )
+}
+
+function CashForecast() {
+  const { t, i18n } = useT()
+  const f = useFmt()
+  const ref = useRef<HTMLDivElement>(null)
+  const [slip, setSlip] = useState(14)
+  const [cut, setCut] = useState(10)
+  const q = useQuery({ queryKey: ['studio', 'echeancier'], queryFn: () => api<Echeancier>('/api/tresorerie/echeancier?jours=91') })
+  return (
+    <Section title={t('studio.cash.title')} actions={<ExportBtn target={ref} name="studio-prevision-tresorerie" />}>
+      <Load q={q}>
+        {(e) => {
+          const r = cashForecast(e, slip, cut)
+          const data = r.points.map((p) => ({ ...p, band: [Math.min(p.prudent, p.scheduled), Math.max(p.prudent, p.scheduled)] as [number, number] }))
+          return (
+            <div className="space-y-4">
+              <p className="text-sm text-muted">{t('studio.cash.hint')}</p>
+              <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+                <label className="block"><span className="flex justify-between text-sm"><span>{t('studio.cash.slip')}</span><span className="num font-semibold">{slip} {t('studio.sim.days')}</span></span>
+                  <input type="range" min={0} max={60} step={7} value={slip} onChange={(ev) => setSlip(Number(ev.target.value))} className="w-full accent-[var(--color-accent)]" /></label>
+                <label className="block"><span className="flex justify-between text-sm"><span>{t('studio.cash.cut')}</span><span className="num font-semibold">{cut} %</span></span>
+                  <input type="range" min={0} max={50} step={5} value={cut} onChange={(ev) => setCut(Number(ev.target.value))} className="w-full accent-[var(--color-accent)]" /></label>
+              </div>
+              <KpiGrid>
+                <Kpi id="cashNow" label={t('studio.cash.now')} value={f.m(e.solde_actuel)} />
+                <Kpi id="cashEnd" label={t('studio.cash.end')} value={f.m(r.points.at(-1)?.prudent ?? 0)} sub={`${t('studio.cash.scheduled')}: ${f.m(r.points.at(-1)?.scheduled ?? 0)}`} />
+                <Kpi id="cashLow" label={t('studio.cash.low')} value={f.m(Number.isFinite(r.lowest) ? r.lowest : 0)} tone={r.lowest < 0 ? 'danger' : undefined} />
+                <Kpi id="cashAlert" label={t('studio.cash.alert')} value={r.firstNegative ? r.firstNegative.week : t('studio.cash.ok')} tone={r.firstNegative ? 'danger' : 'success'} />
+              </KpiGrid>
+              <div ref={ref}>
+                <ChartBox label={t('studio.cash.title')} height="h-72">
+                  <ComposedChart data={data}>
+                    <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="week" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: string) => v.slice(5)} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} width={72} tickFormatter={(v: number) => (v === 0 ? '0' : compactMoney(v, i18n.language))} />
+                    <Tooltip contentStyle={tipStyle} formatter={(v) => (Array.isArray(v) ? `${f.m(v[0])} → ${f.m(v[1])}` : f.m(v))} />
+                    <ReferenceLine y={0} stroke="var(--color-danger)" strokeDasharray="4 4" />
+                    <Area dataKey="band" name={t('studio.cash.band')} stroke="none" fill="var(--color-accent)" fillOpacity={0.15} />
+                    <Line dataKey="scheduled" name={t('studio.cash.scheduled')} stroke="var(--color-info)" strokeWidth={2} dot={false} />
+                    <Line dataKey="prudent" name={t('studio.cash.prudent')} stroke="var(--color-danger)" strokeWidth={2} dot={{ r: 3 }} />
+                  </ComposedChart>
+                </ChartBox>
+              </div>
+            </div>
+          )
+        }}
+      </Load>
+    </Section>
+  )
+}
+
 function ProfitSections({ d }: { d: Profit }) {
   const { t, i18n } = useT()
   const f = useFmt()
@@ -96,6 +182,8 @@ function ProfitSections({ d }: { d: Profit }) {
         </div>
         <p className="mt-2 text-sm text-muted">{t('studio.wf.sub', { pct: d.totals.margin_pct == null ? '—' : f.pct(d.totals.margin_pct) })}</p>
       </Section>
+      <MoneyFlow d={d} />
+      <CashForecast />
       <Section title={t('studio.par.title')} actions={<div className="flex items-center gap-2">
         {(['clients', 'products'] as const).map((k) => <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={`rounded-md border px-2 py-1 text-sm ${by === k ? 'border-accent text-accent' : 'border-line text-muted'}`}>{t(`studio.par.${k}`)}</button>)}
         <ExportBtn target={parRef} name={`studio-pareto-${by}`} /></div>}>
@@ -183,6 +271,30 @@ function OperationsSections({ o }: { o: Operations }) {
   )
 }
 
+
+function ReportButton({ profit, ops }: { profit?: Profit; ops?: Operations }) {
+  const { t, i18n } = useT()
+  const f = useFmt()
+  if (!profit) return null
+  const make = () => {
+    const owed = profit.clients.reduce((a, c) => a + num(c.outstanding), 0)
+    const overdue = profit.clients.reduce((a, c) => a + num(c.overdue), 0)
+    const today = new Date().toLocaleDateString(i18n.language === 'en' ? 'en-GB' : i18n.language === 'ar' ? 'ar-TN' : 'fr-FR', { year: 'numeric', month: 'long', day: 'numeric' })
+    const card = drawReportCard({
+      title: t('studio.card.title'), subtitle: `${t('studio.card.period')} · ${today}`, rtl: i18n.language === 'ar',
+      kpis: [{ label: t('studio.kpi.revenue'), value: f.m(profit.totals.revenue) }, { label: t('studio.kpi.margin'), value: f.m(profit.totals.margin), tone: num(profit.totals.margin) < 0 ? 'bad' : 'good' },
+        { label: t('studio.kpi.marginPct'), value: profit.totals.margin_pct == null ? '—' : f.pct(profit.totals.margin_pct) }, { label: t('studio.kpi.owed'), value: f.m(owed), tone: overdue > 0 ? 'bad' : undefined }],
+      actionsTitle: t('studio.actions.title'),
+      actions: profit.actions.length ? profit.actions.map((a) => t(`studio.act.${a.kind}`, { ...a.params, amount: f.m(a.params.amount), loss: f.m(a.params.loss), gain: f.m(a.params.gain) })) : [t('studio.actions.none')],
+      ageTitle: t('studio.age.title'),
+      ageing: (ops?.ageing ?? []).map((a) => ({ label: t(`studio.age.${a.bucket}`), amount: num(a.amount), text: f.m(a.amount) })),
+      footer: t('studio.card.footer'),
+    })
+    downloadCanvas(card, 'sofem-fiche-mensuelle')
+  }
+  return <button type="button" onClick={make} className="rounded-md bg-accent px-3 py-2 font-medium text-white hover:opacity-90">{t('studio.card.button')}</button>
+}
+
 export function StudioPage() {
   const { t } = useT()
   const f = useFmt()
@@ -190,7 +302,7 @@ export function StudioPage() {
   const ops = useAna<Operations>('/studio/operations')
   return (
     <div className="space-y-6">
-      <PageHeader title={t('nav.i.studio')} subtitle={t('studio.subtitle')} />
+      <PageHeader title={t('nav.i.studio')} subtitle={t('studio.subtitle')} actions={<ReportButton profit={profit.data} ops={ops.data} />} />
       <Load q={profit}>
         {(d) => (
           <>
