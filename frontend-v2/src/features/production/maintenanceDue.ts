@@ -12,3 +12,14 @@ export function preventiveDueIn(o: DueOM, today = isoToday()): number | null {
   return Number.isNaN(d) ? null : d
 }
 export const isDue = (d: number | null) => d !== null && d <= SOON_DAYS
+
+export type HourPlan = { compteur_heures?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null }
+export const SOON_HOURS = 50
+
+/** Running hours left before the hour-based service (negative = overdue); null when the machine has no hour plan. */
+export function hoursLeft(m: HourPlan): number | null {
+  const interval = Number(m.intervalle_heures ?? 0)
+  if (!(interval > 0)) return null
+  return Math.round((interval - (Number(m.compteur_heures ?? 0) - Number(m.dernier_entretien_heures ?? 0))) * 10) / 10
+}
+export const isHoursDue = (h: number | null) => h !== null && h <= SOON_HOURS

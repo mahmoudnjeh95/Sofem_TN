@@ -8,6 +8,8 @@ from auth import require_roles_decorator, get_current_user, require_any_role, re
 # finance) read the list. Creating or retiring a machine stays with management and the chief.
 MACHINE_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE"]
 MACHINE_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
+from typing import Optional
+from pydantic import BaseModel, Field
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
 
@@ -19,6 +21,56 @@ def list_machines(show_inactive: bool = False, conn=Depends(get_db)):
     base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
     rows = q(conn, f"SELECT * FROM machines {base} ORDER BY atelier, nom")
     return serialize(rows)
+
+
+@router.get("/heures-echues", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
+def machines_due_by_hours(marge: float = 50, conn=Depends(get_db)):
+    """Machines with an hour-based plan whose service is due: hours left (intervalle - (compteur - dernier
+    entretien)) <= `marge`. Negative = overdue. Read-only; `heures_operations` is the information-only total
+    of hours booked on completed operations of that machine (the counter itself is entered by hand)."""
+    rows = q(conn, """
+        SELECT m.id, m.code, m.nom, m.atelier, m.compteur_heures, m.intervalle_heures, m.dernier_entretien_heures,
+               m.intervalle_heures - (m.compteur_heures - m.dernier_entretien_heures) AS heures_restantes,
+               COALESCE((SELECT SUM(COALESCE(o.duree_reelle_heures, o.duree_reelle, 0)) FROM of_operations o
+                          WHERE o.machine_id = m.id), 0) AS heures_operations
+        FROM machines m
+        WHERE (m.actif = TRUE OR m.actif IS NULL) AND COALESCE(m.intervalle_heures, 0) > 0
+          AND m.intervalle_heures - (m.compteur_heures - m.dernier_entretien_heures) <= %s
+        ORDER BY heures_restantes
+    """, (marge,))
+    return serialize(rows)
+
+
+class MachineHeures(BaseModel):
+    compteur_heures: Optional[float] = Field(None, ge=0, le=10_000_000)
+    intervalle_heures: Optional[float] = Field(None, ge=0, le=10_000_000)   # 0 clears the hour plan
+    dernier_entretien_heures: Optional[float] = Field(None, ge=0, le=10_000_000)
+    entretien_fait: bool = False   # True: service done now -> dernier_entretien_heures = compteur_heures
+
+
+@router.put("/{mid}/heures", dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
+def update_machine_heures(mid: int, data: MachineHeures, request: Request,
+                          conn=Depends(get_db), user=Depends(get_current_user)):
+    """Set the hour counter / hour-based service plan, or record a service done at the current counter."""
+    old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
+    if not old: raise HTTPException(404, "Machine introuvable")
+    compteur = data.compteur_heures if data.compteur_heures is not None else float(old.get("compteur_heures") or 0)
+    sets = {}
+    if data.compteur_heures is not None: sets["compteur_heures"] = data.compteur_heures
+    if data.intervalle_heures is not None: sets["intervalle_heures"] = data.intervalle_heures or None
+    if data.entretien_fait: sets["dernier_entretien_heures"] = compteur
+    elif data.dernier_entretien_heures is not None: sets["dernier_entretien_heures"] = data.dernier_entretien_heures
+    if not sets: raise HTTPException(400, "Aucune donnée")
+    dernier = sets.get("dernier_entretien_heures", float(old.get("dernier_entretien_heures") or 0))
+    if dernier > compteur:
+        raise HTTPException(400, "Le dernier entretien ne peut pas dépasser le compteur d'heures")
+    exe(conn, f"UPDATE machines SET {','.join(k + '=%s' for k in sets)} WHERE id=%s", [*sets.values(), mid])
+    log_activity(conn, "UPDATE", "MACHINE", mid, old.get("code"),
+                 user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 old_value={k: old.get(k) for k in sets}, new_value=sets,
+                 changes_summary=f"Machine {old.get('code')} : compteur d'heures mis à jour",
+                 ip_address=request.client.host if request.client else None)
+    return {"message": "Compteur d'heures mis à jour", **sets}
 
 
 @router.get("/{mid}", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])

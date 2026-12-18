@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from routes.pagination import paged_query, limit_param, offset_param
+from routes.pagination import paged_query, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
 from database import get_db, q, exe, serialize, temp_numero, invoice_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
@@ -144,6 +144,13 @@ def _serialize_list(rows):
     return rows if isinstance(rows, list) else []
 
 
+# Every column of factures except efacture_ttn_xml (the signed TTN file, tens of KB a row): only the
+# single-invoice routes (PDF / QR / e-invoice export) read it, no list consumer does.
+_LIST_COLS = (
+    "f.id, f.numero, f.of_id, f.client_id, f.client_nom, f.date_facture, f.date_echeance, f.montant_ht, f.montant_fodec, f.taux_tva, f.montant_tva, f.timbre, f.montant_ttc, f.montant_paye, f.statut, f.notes, f.created_by, f.created_at, f.updated_at, f.source, f.montant_avoir, f.montant_retenue, f.montant_abandon, f.regime_tva, f.mention_fiscale, f.efacture_soumise, f.efacture_soumise_at, f.efacture_soumise_par, f.efacture_reference, f.efacture_genere_at, f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_id, f.efacture_ttn_envoye_at, f.efacture_ttn_maj_at, f.commande_id"
+)
+
+
 # ── LIST ───────────────────────────────────────────────────────
 
 @router.get("", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
@@ -157,11 +164,13 @@ def list_factures(
     response: Response = None,
     limit: Optional[int] = limit_param(),
     offset: int = offset_param(),
+    sort: Optional[str] = sort_param(),
+    dir: str = dir_param(),
     db=Depends(get_db),
 ):
     """List sales invoices with optional filters. open=true → only invoices with a remaining balance."""
-    query = """
-        SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
+    query = f"""
+        SELECT {_LIST_COLS}, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                o.numero AS of_numero, cc.numero AS commande_numero,
                (SELECT string_agg(bl.numero, ', ' ORDER BY bl.id) FROM bons_livraison bl
@@ -183,7 +192,7 @@ def list_factures(
         params.append(client_id)
     if search:
         query += " AND (f.numero ILIKE %s OR COALESCE(c.nom, f.client_nom) ILIKE %s)"
-        term = f"%{search}%"
+        term = escape_like(search)
         params.extend([term, term])
     if date_start:
         query += " AND f.date_facture >= %s"
@@ -191,7 +200,11 @@ def list_factures(
     if date_end:
         query += " AND f.date_facture <= %s"
         params.append(date_end)
-    query += " ORDER BY f.date_facture DESC, f.id DESC"
+    query += order_by(sort, dir, {
+        "numero": "f.numero", "client": "COALESCE(c.nom, f.client_nom)", "date": "f.date_facture",
+        "echeance": "f.date_echeance", "ttc": "f.montant_ttc", "statut": "f.statut",
+        "reste": "(CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END)",
+    }, "f.date_facture DESC, f.id DESC")
     return _serialize_list(paged_query(db, query, params, limit, offset, response))
 
 

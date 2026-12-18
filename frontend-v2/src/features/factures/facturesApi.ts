@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 
 export type Facture = {
   id: number; numero: string; client_id?: number | null; client_name?: string; date_facture: string; date_echeance?: string | null; statut: string
@@ -24,6 +25,9 @@ export type Estimate = { totaux: { montant_ht: number; montant_fodec: number; mo
 export const FACTURE_STATUTS = ['BROUILLON', 'ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE', 'ANNULEE']
 
 export const useFactures = () => useQuery({ queryKey: ['factures'], queryFn: () => api<Facture[]>('/api/factures') })
+/** One server-side page of invoices (search / status / sort / paging done by the API); `serverPaging` feeds DataTable. */
+const FACTURE_SORTABLE = ['numero', 'client', 'date', 'echeance', 'ttc', 'reste', 'statut']
+export const useFacturesPage = () => useServerList<Facture>('factures', '/api/factures', 'factures', { sortable: FACTURE_SORTABLE })
 export const useFacturesStats = () => useQuery({ queryKey: ['factures-stats'], queryFn: () => api<FactureStats>('/api/factures/stats'), retry: false })
 export type FactureEvent = { type: 'CREATION' | 'ENCAISSEMENT' | 'CHEQUE' | 'ESPECES' | 'AVOIR' | 'RETENUE' | 'ABANDON'; date?: string | null; numero?: string | null; montant?: number | null; statut?: string | null; detail?: string | null }
 export const useFactureHistorique = (id: number) =>

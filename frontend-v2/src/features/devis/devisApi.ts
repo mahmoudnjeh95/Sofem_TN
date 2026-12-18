@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 
 export type DevisLigne = {
   id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht?: number
@@ -33,6 +34,9 @@ export type DevisPayload = {
 }
 
 export const useDevisList = () => useQuery({ queryKey: ['devis'], queryFn: () => api<Devis[]>('/api/devis') })
+const DEVIS_SORTABLE = ['numero', 'client', 'date', 'validite', 'ht', 'ttc', 'statut']
+/** One server-side page of quotes (search / status / sort / paging done by the API). */
+export const useDevisPage = () => useServerList<Devis>('devis', '/api/devis', 'devis', { sortable: DEVIS_SORTABLE })
 export const useDevis = (id: number) => useQuery({ queryKey: ['devis', id], queryFn: () => api<Devis>(`/api/devis/${id}`), enabled: Number.isFinite(id) })
 
 export function useCreateDevis() {

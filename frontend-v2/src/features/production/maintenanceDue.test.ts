@@ -17,3 +17,13 @@ test('days late', () => {
   expect(daysLate({ date_echeance: '2026-12-15', statut: 'IN_PROGRESS' }, '2026-12-18')).toBe(3)
   expect(daysLate({ date_echeance: '2026-12-15', statut: 'COMPLETED' }, '2026-12-18')).toBe(0)
 })
+
+import { hoursLeft, isHoursDue } from './maintenanceDue'
+test('hour-based plan: hours left before service', () => {
+  expect(hoursLeft({ compteur_heures: 1180, intervalle_heures: 200, dernier_entretien_heures: 1000 })).toBe(20)
+  expect(hoursLeft({ compteur_heures: '1250', intervalle_heures: '200', dernier_entretien_heures: '1000' })).toBe(-50)
+  expect(hoursLeft({ compteur_heures: 100, intervalle_heures: null })).toBeNull()
+  expect(isHoursDue(20)).toBe(true)
+  expect(isHoursDue(500)).toBe(false)
+  expect(isHoursDue(null)).toBe(false)
+})

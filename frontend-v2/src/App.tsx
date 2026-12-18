@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { createBrowserRouter, createRoutesFromElements, Outlet, Route, RouterProvider } from 'react-router-dom'
+import { purgeExpiredDrafts } from './lib/useDraft'
 import { createQueryClient } from './lib/queryClient'
 import { ThemeProvider } from './lib/theme'
 import { Shell } from './app/Shell'
@@ -102,16 +103,18 @@ function AuthedShell() {
   return <Shell role={(session?.role ?? '').toLowerCase()} userName={session?.prenom || session?.nom} username={session?.username} onLogout={signOut} />
 }
 
-export default function App() {
-  const [queryClient] = useState(() => createQueryClient())
+/** Root layout: pages load on demand behind one loading indicator. */
+function SuspenseLayout() {
   return (
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-      <PdfViewerHost />
-      <BrowserRouter basename="/app">
-        <Suspense fallback={<PageLoading />}>
-        <Routes>
+    <Suspense fallback={<PageLoading />}>
+      <Outlet />
+    </Suspense>
+  )
+}
+
+/** A data router (not <BrowserRouter>) so that useBlocker can stop in-app navigation while a form has unsaved changes. */
+const buildRouter = () => createBrowserRouter(createRoutesFromElements(
+  <Route element={<SuspenseLayout />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/welcome" element={<WelcomePage />} />
           <Route element={<RequireAuth />}>
@@ -201,9 +204,20 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Route>
           </Route>
-        </Routes>
-        </Suspense>
-      </BrowserRouter>
+  </Route>,
+), { basename: '/app' })
+
+export default function App() {
+  const [queryClient] = useState(() => createQueryClient())
+  const [router] = useState(buildRouter)
+  // Housekeeping: forget local form drafts older than their time-to-live.
+  useEffect(() => { purgeExpiredDrafts() }, [])
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+      <PdfViewerHost />
+      <RouterProvider router={router} />
       </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

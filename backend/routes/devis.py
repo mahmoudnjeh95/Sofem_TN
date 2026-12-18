@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, date
 
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from routes.pagination import paged_query, paged_list, limit_param, offset_param
+from routes.pagination import paged_query, paged_list, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -642,7 +642,8 @@ def resync_commande_amount(db, commande_id):
 @router.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def list_devis(statut: str = None, client_id: int = None, search: str = None,
                response: Response = None, limit: Optional[int] = limit_param(),
-               offset: int = offset_param(), db=Depends(get_db)):
+               offset: int = offset_param(), sort: Optional[str] = sort_param(),
+               dir: str = dir_param(), db=Depends(get_db)):
     # Auto-expire: flip BROUILLON/ENVOYE devis whose validity date has passed
     exe(db, """
         UPDATE devis SET statut='EXPIRE', updated_at=CURRENT_TIMESTAMP
@@ -662,8 +663,11 @@ def list_devis(statut: str = None, client_id: int = None, search: str = None,
         query += " AND d.client_id=%s"; params.append(client_id)
     if search:
         query += " AND (d.numero ILIKE %s OR COALESCE(c.nom,d.client_nom) ILIKE %s)"
-        params.extend([f"%{search}%", f"%{search}%"])
-    query += " ORDER BY d.date_devis DESC, d.id DESC"
+        params.extend([escape_like(search), escape_like(search)])
+    query += order_by(sort, dir, {
+        "numero": "d.numero", "client": "COALESCE(c.nom, d.client_nom)", "date": "d.date_devis",
+        "validite": "d.date_validite", "ht": "d.montant_ht", "ttc": "d.montant_ttc", "statut": "d.statut",
+    }, "d.date_devis DESC, d.id DESC")
     return _serialize_list(paged_query(db, query, params, limit, offset, response))
 
 
@@ -874,7 +878,8 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
 @router_cmd.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def list_commandes(statut: str = None, client_id: int = None, search: str = None,
                    response: Response = None, limit: Optional[int] = limit_param(),
-                   offset: int = offset_param(), db=Depends(get_db)):
+                   offset: int = offset_param(), sort: Optional[str] = sort_param(),
+                   dir: str = dir_param(), db=Depends(get_db)):
     query = f"""
         SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero,
                {_OF_AGG_COLS}
@@ -889,8 +894,11 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
         query += " AND cc.client_id=%s"; params.append(client_id)
     if search:
         query += " AND (cc.numero ILIKE %s OR COALESCE(c.nom,cc.client_nom) ILIKE %s)"
-        params.extend([f"%{search}%", f"%{search}%"])
-    query += " ORDER BY cc.date_commande DESC, cc.id DESC"
+        params.extend([escape_like(search), escape_like(search)])
+    query += order_by(sort, dir, {
+        "numero": "cc.numero", "client": "COALESCE(c.nom, cc.client_nom)", "devis": "dv.numero",
+        "date": "cc.date_commande", "livraison": "cc.date_livraison_prevue", "ttc": "cc.montant_ttc",
+    }, "cc.date_commande DESC, cc.id DESC")
     rows = [_attach_statuses(r) for r in _serialize_list(q(db, query, params))]
     # Filter on the requested status against the derived dimensions, not the stored column
     if statut:

@@ -1,4 +1,5 @@
-import { act, render, renderHook, screen } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { useDraft, useUnsavedGuard, purgeExpiredDrafts } from './useDraft'
 
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers() })
@@ -69,4 +70,42 @@ test('dirty guard: beforeunload is prevented and a link click asks first', () =>
   screen.getByText('go').dispatchEvent(ok)
   expect(ok.defaultPrevented).toBe(false)
   confirm.mockRestore()
+})
+
+describe('in-app navigation guard (data router)', () => {
+  const setup = (dirty: boolean, live?: { current: boolean }) => {
+    function Guarded() { useUnsavedGuard(dirty, 'leave?', live); return null }
+    const router = createMemoryRouter([
+      { path: '/form', element: <><Guarded /><span>form page</span></> },
+      { path: '/other', element: <span>other page</span> },
+    ], { initialEntries: ['/form'] })
+    render(<RouterProvider router={router} />)
+    return router
+  }
+  beforeEach(() => vi.useRealTimers())
+
+  test('programmatic navigate() asks first: cancel stays, OK leaves', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const router = setup(true)
+    await act(async () => { await router.navigate('/other') })
+    expect(confirm).toHaveBeenCalledWith('leave?')
+    expect(router.state.location.pathname).toBe('/form')
+    confirm.mockReturnValue(true)
+    await act(async () => { await router.navigate('/other') })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/other'))
+    confirm.mockRestore()
+  })
+  test('a clean form, or one just saved (live=false), navigates without asking', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await act(async () => { await setup(false).navigate('/other') })
+    await act(async () => { await setup(true, { current: false }).navigate('/other') })
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+})
+
+test('without a data router (MemoryRouter) the hook still works', () => {
+  function Probe() { useUnsavedGuard(true, 'x'); return <span>ok</span> }
+  render(<MemoryRouter><Probe /></MemoryRouter>)
+  expect(screen.getByText('ok')).toBeInTheDocument()
 })

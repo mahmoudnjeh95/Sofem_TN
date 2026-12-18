@@ -205,6 +205,7 @@ RULES: list[tuple[str, str, object]] = [
     ("DELETE", "/api/clients/{cid}", {M}),
     (R,   "/api/clients/choix", SALES | PRODUCTION),   # names only, for the work order form
     (ANY, "/api/clients*", SALES),
+    (WR,  "/api/documents/pdf-bulk", OFFICE),            # merged PDF; the route re-checks the roles of each kind
     (R,   "/api/bl/stock/disponible", DELIVERY),
     (WR,  "/api/bl/{bl_id}/annuler-stock", SALES),
     (WR,  "/api/bl/{bl_id}/email", SALES),

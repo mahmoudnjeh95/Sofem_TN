@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom'
 
 const PREFIX = 'sofem-draft:'
 const DAY = 24 * 60 * 60 * 1000
@@ -33,15 +34,10 @@ export function purgeExpiredDrafts(ttl = 7 * DAY) {
   } catch { /* ignore */ }
 }
 
-/**
- * Warns before the page is closed / reloaded, or an in-app link is followed, while `dirty`.
- * (The app uses <BrowserRouter>, which has no navigation blocker, so same-origin link clicks are
- * intercepted in the capture phase; programmatic navigate() calls are not covered.)
- */
-export function useUnsavedGuard(dirty: boolean, message: string) {
+/** Same-origin link clicks while dirty: the fallback when there is no data router (no useBlocker). */
+function useLinkClickGuard(active: boolean, message: string) {
   useEffect(() => {
-    if (!dirty) return
-    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    if (!active) return
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
@@ -50,13 +46,43 @@ export function useUnsavedGuard(dirty: boolean, message: string) {
       if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return
       if (!window.confirm(message)) { e.preventDefault(); e.stopPropagation() }
     }
-    window.addEventListener('beforeunload', onUnload)
     document.addEventListener('click', onClick, true)
-    return () => {
-      window.removeEventListener('beforeunload', onUnload)
-      document.removeEventListener('click', onClick, true)
-    }
-  }, [dirty, message])
+    return () => document.removeEventListener('click', onClick, true)
+  }, [active, message])
+}
+
+/** In-app navigation guard (data router): sidebar links, navigate(), back/forward all ask first. */
+function useRouterBlocker(active: boolean, message: string, live: { current: boolean }) {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    active && live.current && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (window.confirm(message)) blocker.proceed()
+    else blocker.reset()
+  }, [blocker, message])
+}
+
+/**
+ * Warns before the page is closed / reloaded, or the user navigates inside the app (sidebar link, programmatic
+ * navigate(), back button), while `dirty`. With a data router (the real app) this uses react-router's blocker;
+ * without one (isolated component tests under <MemoryRouter>) it falls back to intercepting link clicks.
+ * `live` is an optional ref that can switch the guard off synchronously (e.g. right after a successful save,
+ * before React has re-rendered).
+ */
+export function useUnsavedGuard(dirty: boolean, message: string, live?: { current: boolean }) {
+  const inDataRouter = useContext(UNSAFE_DataRouterContext) != null
+  const fallbackLive = useRef(true)
+  const liveRef = live ?? fallbackLive
+  useEffect(() => {
+    if (!dirty) return
+    const onUnload = (e: BeforeUnloadEvent) => { if (!liveRef.current) return; e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', onUnload)
+    return () => window.removeEventListener('beforeunload', onUnload)
+  }, [dirty, liveRef])
+  useLinkClickGuard(dirty && !inDataRouter, message)
+  // The router context never changes during a component's life, so the hook order is stable.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  if (inDataRouter) useRouterBlocker(dirty, message, liveRef)
 }
 
 type Opts = {
@@ -85,6 +111,8 @@ export function useDraft<T>(value: T, { key, enabled = true, ttlMs = 7 * DAY, de
   const [draft, setDraft] = useState<T | null>(() => (enabled ? (readDraft<T>(key, ttlMs)?.v ?? null) : null))
   const latest = useRef(json)
   useEffect(() => { latest.current = json })
+  const live = useRef(true)
+  useEffect(() => { if (json !== baseline) return; live.current = true }, [json, baseline])
 
   useEffect(() => {
     if (!enabled) return
@@ -93,7 +121,7 @@ export function useDraft<T>(value: T, { key, enabled = true, ttlMs = 7 * DAY, de
     return () => clearTimeout(id)
   }, [json, dirty, enabled, key, delayMs])
 
-  useUnsavedGuard(dirty, message)
+  useUnsavedGuard(dirty, message, live)
 
   const restore = useCallback((): T | null => {
     const d = draft
@@ -104,6 +132,7 @@ export function useDraft<T>(value: T, { key, enabled = true, ttlMs = 7 * DAY, de
   const clear = useCallback(() => {
     dropDraft(key)
     setDraft(null)
+    live.current = false // switches the leave guard off at once, so the navigate() that follows a save is not blocked
     setBaseline(latest.current)
   }, [key])
 

@@ -11,6 +11,8 @@ import { asTyped, reduceAuto, type AutoRule, type AutoState } from '../../lib/au
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 import { useCreateBC, type BCPayload } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 type Line = { materiau_id: number | null; description: string; quantite?: number; unite?: string }
 const rules: AutoRule<Line>[] = [{
@@ -32,6 +34,7 @@ export function BCFormPage() {
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
+  const draft = useDraft({ supplier, expected, notes, lines: lines.map((l) => l.values) }, { key: 'bc:new', message: t('draft.leaveAsk') })
 
   const supplierOptions = useMemo<Option[]>(() => fournisseurs.filter((f) => f.statut !== 'INACTIF').map((f) => ({ value: f.nom, label: f.nom, hint: f.code })), [fournisseurs])
   const itemOptions = useMemo<Option[]>(
@@ -59,7 +62,7 @@ export function BCFormPage() {
     setError('')
     const body = buildBody()
     if (!body) return
-    try { const r = await create.mutateAsync(body); navigate(`/purchasing/orders/${r.id}`) } catch (e) { setError((e as Error).message) }
+    try { const r = await create.mutateAsync(body); draft.clear(); navigate(`/purchasing/orders/${r.id}`) } catch (e) { setError((e as Error).message) }
   }
 
   const [previewing, setPreviewing] = useState(false)
@@ -77,6 +80,7 @@ export function BCFormPage() {
     <div>
       <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={t('po.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setSupplier(s.supplier); setExpected(s.expected); setNotes(s.notes); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('po.supplier')} htmlFor="po-sup"><SmartSelect id="po-sup" options={supplierOptions} loading={fournQ.isLoading} value={supplier} placeholder={t('po.supplierPlaceholder')} clearable onChange={(v) => setSupplier(v === null ? null : String(v))} /></Field>
@@ -85,7 +89,7 @@ export function BCFormPage() {
         </section>
         <section className="rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-3 text-base font-semibold">{t('po.lines')}</h2>
-          <LineGrid rows={lines.map((l) => l.values)} columns={cols} draft={{ onRestore: (r) => setLines(r.map(asTyped)), saved: create.isSuccess }} isAuto={(i, c) => lines[i]?.auto.has(c as keyof Line) ?? false} addLabel={t('po.addLine')} removeLabel={t('po.removeLine')}
+          <LineGrid rows={lines.map((l) => l.values)} columns={cols} isAuto={(i, c) => lines[i]?.auto.has(c as keyof Line) ?? false} addLabel={t('po.addLine')} removeLabel={t('po.removeLine')}
             onAdd={() => setLines((ls) => [...ls, newLine()])} onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
             onCell={(i, c, v) => setL(i, c as keyof Line, c === 'materiau_id' ? (v == null ? null : Number(v)) : v)} />
           <p className="mt-3 text-sm text-muted">{t('po.priceHint')}</p>

@@ -121,3 +121,9 @@ test('open preventive orders due soon or overdue are flagged and summed in a ban
   expect(screen.getByText('En retard de 3 j')).toBeInTheDocument()
   expect(screen.getByText('Dans 2 j')).toBeInTheDocument()
 })
+
+test('banner flags machines due by running hours', async () => {
+  mockApi({ 'GET /api/maintenance': [], 'GET /api/machines': [{ id: 1, code: 'M1', nom: 'Tour', compteur_heures: 1190, intervalle_heures: 200, dernier_entretien_heures: 1000 }], 'GET /api/maintenance/stats/overview': { total: 0, en_cours: 0, planifies: 0, urgences: 0 }, 'GET /api/operateurs': [] })
+  renderWithProviders(<MaintenancePage />)
+  expect(await screen.findByTestId('hours-banner')).toHaveTextContent('0 en retard, 1 sous 50 h')
+})

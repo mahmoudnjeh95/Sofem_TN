@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { mockApi, renderWithProviders, fail } from '../../test/mockApi'
@@ -24,12 +24,15 @@ test('lists quotes with translated status badges and TND amounts', async () => {
 })
 test('status filter is a dropdown with translated labels', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/devis': DEVIS })
+  // Server mode: the status filter is sent to the API, which does the filtering.
+  const byStatus = (field: string) => ({ url }: { url: string }) => { const s = new URL(url, 'http://x').searchParams.get('statut'); return s ? DEVIS.filter((r: any) => r[field] === s) : DEVIS }
+  const calls = mockApi({ 'GET /api/devis': byStatus('statut') })
   mount()
   await screen.findByText('DEV-0001')
   await u.click(screen.getByLabelText('Filtrer par statut'))
   await u.click(screen.getByRole('option', { name: 'Accepté' }))
-  expect(bodyRows().length).toBe(1)
+  await waitFor(() => expect(bodyRows().length).toBe(1))
+  expect(calls.at(-1)!.url).toContain('statut=ACCEPTE')
   expect(within(bodyRows()[0]).getByText('DEV-0002')).toBeInTheDocument()
 })
 test('New quote and row click navigate', async () => {

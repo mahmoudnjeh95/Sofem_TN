@@ -66,14 +66,16 @@ export const useOrdres = () => useQuery({ queryKey: ['of', 'lookup'], queryFn: (
  * immediately by `apply`, rolled back if the request fails, and re-fetched once it settles.
  * `apply` must be pure and return a new value. Several keys may be patched (e.g. list + detail).
  */
-export function useOptimisticMutation<TVars, TResult = unknown>({ mutationFn, targets, onError }: {
+export function useOptimisticMutation<TVars, TResult = unknown>({ mutationFn, targets, onError, onSuccess }: {
   mutationFn: (vars: TVars) => Promise<TResult>
   targets: { queryKey: QueryKey; apply: (current: any, vars: TVars) => unknown }[]
   onError?: (e: Error, vars: TVars) => void
+  onSuccess?: (result: TResult, vars: TVars) => void
 }) {
   const qc = useQueryClient()
   return useMutation<TResult, Error, TVars, { snaps: [QueryKey, unknown][] }>({
     mutationFn,
+    onSuccess: (r, vars) => onSuccess?.(r, vars),
     onMutate: async (vars) => {
       await Promise.all(targets.map((t) => qc.cancelQueries({ queryKey: t.queryKey })))
       const snaps: [QueryKey, unknown][] = []

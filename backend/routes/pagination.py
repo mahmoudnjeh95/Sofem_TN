@@ -39,3 +39,28 @@ def paged_list(rows, limit, offset, response: Response):
     if limit is None and not offset:
         return rows
     return rows[offset: offset + limit if limit is not None else None]
+
+
+def sort_param():
+    return Query(None, max_length=32, description="Sort key (whitelisted per endpoint; unknown keys are ignored)")
+
+
+def dir_param():
+    return Query("desc", pattern="^(asc|desc|ASC|DESC)$", description="Sort direction: asc or desc")
+
+
+def escape_like(term: str) -> str:
+    """``%term%`` for ILIKE with the user's own % _ \\ taken literally."""
+    esc = term.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{esc}%"
+
+
+def order_by(sort, direction, allowed: dict, default: str) -> str:
+    """Build an ORDER BY clause from a WHITELIST (``key -> SQL expression``). The user's text is only ever used as a
+    dict key, never put in the SQL; an unknown key falls back to ``default`` (a trusted literal clause). The ``default``
+    ordering is appended as a tiebreaker so pages stay stable."""
+    expr = allowed.get(sort or "")
+    if not expr:
+        return f" ORDER BY {default}"
+    d = "ASC" if str(direction).lower() == "asc" else "DESC"
+    return f" ORDER BY {expr} {d} NULLS LAST, {default}"

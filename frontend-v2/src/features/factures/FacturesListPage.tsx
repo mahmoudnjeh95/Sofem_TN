@@ -8,16 +8,17 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { money } from '../../lib/format'
 import { Stat, StatGrid } from '../../components/Stat'
-import { useCancelDraftRow, useFactures, useFacturesStats, type Facture } from './facturesApi'
+import { FACTURE_STATUTS, useCancelDraftRow, useFacturesPage, useFacturesStats, type Facture } from './facturesApi'
 import { runBulk, useRowSelection } from '../devis/rowSelect'
+import { BulkPrintButton } from '../devis/BulkPrintButton'
 
 export function FacturesListPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
-  const { data, isLoading, error, refetch } = useFactures()
+  const { data, isLoading, error, refetch, serverPaging } = useFacturesPage()
   const { data: stats } = useFacturesStats()
   const fmtFull = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
-  const sel = useRowSelection<Facture>((f) => f.id, (f) => t('bulk.select', { numero: f.numero }), t('bulk.selectCol'))
+  const sel = useRowSelection<Facture>((f) => f.id, (f) => t('bulk.select', { numero: f.numero }), t('bulk.selectCol'), data)
   const cancelRow = useCancelDraftRow()
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [asking, setAsking] = useState(false)
@@ -70,6 +71,7 @@ export function FacturesListPage() {
               <button type="button" onClick={() => setAsking(false)} className="rounded-md border border-line px-3 py-1.5">{t('common.cancel')}</button>
             </>
           )}
+          <BulkPrintButton kind="facture" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>
         </div>
       )}
@@ -82,8 +84,9 @@ export function FacturesListPage() {
           columns={columns}
           getRowId={(f) => f.id}
           loading={isLoading}
+          serverPaging={serverPaging}
           onRowClick={(f) => navigate(`/sales/invoices/${f.id}`)}
-          facets={[{ id: 'statut', label: t('invoices.filterStatus'), accessor: (f) => f.statut, format: (v) => (i18n.exists(`status.facture.${v}`) ? t(`status.facture.${v}`) : String(v)) }]}
+          facets={[{ id: 'statut', label: t('invoices.filterStatus'), accessor: (f) => f.statut, options: FACTURE_STATUTS, format: (v) => (i18n.exists(`status.facture.${v}`) ? t(`status.facture.${v}`) : String(v)) }]}
           exportName="factures"
           empty={{ text: t('empty.invoices'), action: <Link to="/sales/invoices/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.invoices')}</Link> }}
         />

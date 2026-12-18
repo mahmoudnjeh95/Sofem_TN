@@ -59,6 +59,7 @@ from routes.modeles_document import router as modeles_document_router
 from routes.import_donnees import router as import_donnees_router
 from routes.effets       import router as effets_router
 from routes.bl           import router as bl_router
+from routes.pdf_bulk     import router as pdf_bulk_router
 from routes.materiaux    import router as materiaux_router
 from routes.achats_list  import router as achats_list_router
 from routes.dashboard    import router as dashboard_router
@@ -369,6 +370,17 @@ def _apply_schema_migrations():
             init_db()
     except Exception:
         logger.exception("Pool restart after migrations failed")
+    from migrate import startup_lock
+    try:
+        # Several workers boot together: seed + backfill run one worker at a time.
+        with startup_lock(os.environ["DATABASE_URL"]):
+            _seed_and_backfill()
+    except Exception:
+        logger.exception("Startup seed/backfill lock failed; running without it")
+        _seed_and_backfill()
+
+
+def _seed_and_backfill():
     from database import get_db, q, exe
     db = next(get_db())
     try:
@@ -460,6 +472,7 @@ app.include_router(document_chain_router, dependencies=POLICY_GUARD)
 app.include_router(operateurs_router, dependencies=POLICY_GUARD)
 app.include_router(operator_dashboard_router, dependencies=POLICY_GUARD)
 app.include_router(bl_router, dependencies=POLICY_GUARD)
+app.include_router(pdf_bulk_router, dependencies=POLICY_GUARD)
 app.include_router(materiaux_router, dependencies=POLICY_GUARD)
 app.include_router(achats_list_router, dependencies=POLICY_GUARD)
 app.include_router(rapports_router, dependencies=POLICY_GUARD)

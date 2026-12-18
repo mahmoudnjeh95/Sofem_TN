@@ -89,7 +89,10 @@ async function toError(res: Response): Promise<ApiError> {
   return e
 }
 
-export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+export type ApiMeta<T> = { data: T; /** X-Total-Count header (paginated list endpoints), null when absent. */ total: number | null; headers: Headers }
+
+/** Like `api`, but also exposes the response headers: the total row count of a paginated list (X-Total-Count). */
+export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): Promise<ApiMeta<T>> {
   let url = path
   if (opts.params) {
     const qs = new URLSearchParams()
@@ -111,8 +114,14 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     if (res.status === 401 && !opts.noAuthRedirect) expire()
     throw await toError(res)
   }
-  if (res.status === 204) return undefined as T
-  return (await res.json().catch(() => undefined)) as T
+  const raw = res.headers?.get?.('X-Total-Count')
+  const total = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
+  if (res.status === 204) return { data: undefined as T, total, headers: res.headers }
+  return { data: (await res.json().catch(() => undefined)) as T, total, headers: res.headers }
+}
+
+export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+  return (await apiWithMeta<T>(path, opts)).data
 }
 
 /** multipart/form-data request (file uploads). The browser sets the boundary header itself. */
