@@ -123,7 +123,14 @@ export function VirementsTab() {
       {alertes.length > 0 && <ul className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{alertes.map((a) => <li key={a}>{a}</li>)}</ul>}
       {rejets.length > 0 && (
         <div className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning"><p className="font-medium">{t('pay.ov.rejets')}</p>
-          <ul>{rejets.map((r) => <li key={r.salaire_id}>{r.nom} ({r.numero}) — {r.motif}</li>)}</ul></div>
+          <ul className="space-y-1">{rejets.map((r) => (
+            <li key={r.salaire_id}>{r.nom} ({r.numero}) — {r.motif}
+              {r.ecarts?.net_a_payer && <> · {t('pay.ov.netChange', { from: $(r.ecarts.net_a_payer[0]), to: $(r.ecarts.net_a_payer[1]) })}</>}
+              {r.code === 'RECALCUL_REQUIS' && isChief() && (
+                <button type="button" className={`${linkBtn} ml-2`} disabled={busy}
+                  onClick={() => run(async () => { await api(`/api/paie/salaires/${r.salaire_id}/recalculer`, { method: 'POST', body: { date_paiement: dateExec } }); setRejets((rs) => rs.filter((x) => x.salaire_id !== r.salaire_id)) }, t('pay.ov.recalcDone', { numero: r.numero }))}>
+                  {t('pay.ov.recalc')}</button>)}
+            </li>))}</ul></div>
       )}
       {cancel && <CancelPanel title={t('pay.ov.cancelTitle', { numero: cancel.numero })} onClose={() => setCancel(null)}
         onConfirm={async (motif) => { await api(`/api/paie/virements/${cancel.id}/annuler`, { method: 'POST', body: { motif } }); setCancel(null); setNote(t('pay.ov.done.annuler', { numero: cancel.numero })); await refresh() }} />}

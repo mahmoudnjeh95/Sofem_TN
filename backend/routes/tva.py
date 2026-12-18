@@ -419,6 +419,11 @@ def deposer(periode: str, data: Depot, request: Request, user=Depends(get_curren
                                      f"{out['credit_reportable']:.3f}")
     except Exception:
         pass
+    try:  # R1.3: the livre de paie of the month is archived at the filing when the month has no open slip left
+        from routes.paie_documents import archive_livre_if_due
+        archive_livre_if_due(db, periode, "DECLARATION", user.get("id"))
+    except Exception as e:
+        logger.warning(f"archive du livre de paie {periode}: {e}")
     return tva_declaration(year=year, month=month, db=db)
 
 
@@ -437,6 +442,11 @@ def annuler_depot(periode: str, data: Annulation, request: Request, user=Depends
         raise HTTPException(409, "Un mois suivant est déjà déposé : annulez d'abord le plus récent")
     from database import exe
     exe(db, "DELETE FROM declarations_mensuelles WHERE periode=%s", (periode,))
+    try:
+        from routes.paie_documents import drop_livre_archive
+        drop_livre_archive(db, periode, "DECLARATION")
+    except Exception as e:
+        logger.warning(f"archive du livre de paie {periode}: {e}")
     try:
         log_activity(db, action="DECLARATION_DEPOT_ANNULE", entity_type="DECLARATION", entity_id=None, entity_numero=periode,
                      user_id=user.get("id"), user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),

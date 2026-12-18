@@ -106,7 +106,8 @@ export function SalairesTab() {
     setRecalc(null)
     try {
       const r = await post('/api/paie/salaires/payer', body)
-      await done(t('pay.paid', { n: r.payes, total: $(r.total) }))
+      const al = (r.alertes as string[] | undefined) ?? []
+      await done(t('pay.paid', { n: r.payes, total: $(r.total) }) + (al.length ? ` — ${al.join(' · ')}` : ''))
     } catch (x) {
       const d = (x as ApiError).body as { detail?: { code?: string; date_paiement?: string; fiches?: { id: number; numero: string }[] } } | undefined
       if (x instanceof ApiError && d?.detail?.code === 'RECALCUL_REQUIS') setRecalc({ date: d.detail.date_paiement ?? pay.date, fiches: d.detail.fiches ?? [] })

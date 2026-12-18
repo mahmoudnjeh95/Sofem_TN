@@ -1332,10 +1332,11 @@ def run():
             put(f"/api/factures/{fid}/statut", {"statut": "ENVOYEE"})
         post("/api/paie/salaires/valider", {"ids": list(sal_ids)})
         # withholdings are declared in the month the salaries are PAID (accountant's review R0.2): pay them
-        # on their planned payment date, which falls in this month
+        # on their planned payment date — or today when that date is still to come, since a payment is
+        # never dated after today (review R1.5) — which falls in this month either way
         for sid_ in sal_ids:
             prevue = db_one("select date_paiement_prevue from salaires where id=%s", (sid_,))
-            post("/api/paie/salaires/payer", {"ids": [sid_], "date_paiement": str(prevue)})
+            post("/api/paie/salaires/payer", {"ids": [sid_], "date_paiement": str(min(prevue, TODAY))})
         r = get("/api/tva/declaration", params={"year": TODAY.year, "month": TODAY.month})
         dm = js(r)
         check("M1 the return answers with VAT by rate, taxes and total", r.status_code == 200 and "ventes_par_taux" in dm

@@ -156,7 +156,8 @@ def smig_alertes(base_contrat, regime: str, taux_temps_partiel, p: dict, defaut=
 def cumuls(slips: list, upto_periode: str) -> dict:
     """Year-to-date totals of an employee (P1.3 item 15): slips VALIDE/PAYE of the same calendar
     year up to and including ``upto_periode`` (régularisation and solde slips included)."""
-    keys = ("brut", "base_cnss", "cnss_salarie", "salaire_imposable", "irpp", "css", "net_a_payer", "hs_heures")
+    keys = ("brut", "base_cnss", "cnss_salarie", "perte_emploi_salarie", "salaire_imposable", "irpp", "css", "net_a_payer",
+            "hs_heures")
     tot = {k: ZERO for k in keys}
     year = str(upto_periode)[:4]
     n = 0

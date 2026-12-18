@@ -1,4 +1,4 @@
-# Payroll — developer notes (phases 0 and 1)
+# Payroll — developer notes (phases 0 and 1, reviews)
 
 Source of truth: [`ACCOUNTANT_SPEC.md`](ACCOUNTANT_SPEC.md). This file records, per requirement, what was
 built, where, how it is tested, the deviations and the questions left for the accountant.
@@ -16,7 +16,7 @@ python backend/tests/payroll_fixture_tools.py             # after changing the e
 ```
 
 The database-backed payroll tests (`backend/tests/test_payroll_phase0.py`, `test_payroll_review0.py`,
-`test_payroll_phase1.py`) start a
+`test_payroll_phase1.py`, `test_payroll_review1.py`) start a
 throwaway embedded PostgreSQL through the `pg_app` fixture of `backend/tests/conftest.py` (fictitious
 employees only) and call the real API with one user per role.
 
@@ -143,6 +143,69 @@ Catalogue migrations: 0034 is released and unchanged; the catalogue (now 144 key
 `0035_parametres_financiers_revue.sql` (idempotent upsert; seed values only when missing, so values already
 entered are never touched).
 
+## Accountant's review of phase 1 (`REVIEW_PHASE1.md`) — fixes, and the user's decisions
+
+Commit "Payroll phase 1: review fixes, regimes, bank list, set-up checklist". Migration
+`0037_paie_revue_phase1.sql`. Tests: `backend/tests/test_payroll_review1.py` (23 tests),
+`frontend-v2/src/features/finance/payroll/PayrollReview1.test.tsx` (5 tests).
+
+"Today" for the payroll date rules is `payroll/clock.today()` (the server date in production). Tests pin it
+with `paie_helpers.pin_today` / `at_least_today` (reset after every test by a `conftest.py` fixture); a test
+that pays on a future date runs as if that day had come. `scripts/gen_payroll_samples.py` pins 18/12/2026, the
+day of the review, so the samples reproduce the review's figures.
+
+| # | Finding | Status | What was done |
+|---|---|---|---|
+| R1.1 | Transfer order not checked at the execution date | **Done** | `create_virement`: each slip goes through `paie.drift_at(slip, date_execution)` (same check as payment). A slip whose IRPP/CSS/TFP/FOPROLOS/net change is put in `rejets` (`code RECALCUL_REQUIS`, motif "Recalcul requis à la date d'exécution du dd/mm/yyyy", `ecarts`) and in `a_recalculer`; all slips rejected → 409 `RECALCUL_REQUIS`. `envoyer` re-runs the check on every line: 409 RECALCUL_REQUIS (cancel the order, recompute, validate, prepare again). Screen: each rejected slip shows "net x → y" and the button "Recalculer à la date de paiement" (ADMIN/MANAGER). Test with E1: net 1 288.158 → 1 281.757 rejected; after recompute order total 1 281.757, letter "mille deux cent quatre-vingt-un dinars et sept cent cinquante-sept millimes"; executed 05/01/2027 → January IRPP 174.227 / CSS 12.802 / TFP 16.262 / FOPROLOS 16.262. |
+| R1.2 | Declared-month lock by period | **Done** | `paie._lock_check(cur, periode, jours, paye_le)`: a filed monthly return of M locks (a) a slip PAID in M (`paye_le`, cancellation) and (b) any payment / planned payment date in M; the period itself no longer locks. CNSS quarter and closed period unchanged. Regression test of the dead end: December filed 15/01/2027, unpaid December slip → recompute to 25/01/2027 accepted (CSS 12.802, net 1 281.757), validated, paid, January return as expected, December return unchanged; a December late-hire slip created after the filing is accepted and payable in January. |
+| R1.3 | Livre archived on download, dated "now" | **Done** | `archive_livre_if_due` is called by the filing of the monthly return (`tva.deposer`): archived only when no slip of M is BROUILLON or VALIDE, "Livre arrêté le" = `date_depot`. Otherwise `archive_livres_trimestre(annee, trimestre, date_depot)` archives at the CNSS quarter filing, dated with that date (the CNSS quarterly filing screen is phase 4: the function is ready and tested, not yet called by a route). `annuler-depot` deletes the copy archived by that filing. A download never archives. `documents_paie.arrete_date`, `evenement`. |
+| R1.4 | État mensuel: one tax due date | **Done** | Tax lines grouped by payment month (PAYE: `date_paiement`; else max(`date_paiement_prevue`, today)), due = `declaration_mensuelle_jour` of the following month; labels "IRPP à retenir" / "CSS à retenir"; "Provisoire — contient n brouillon(s)" in red (PDF and XLSX). Sample = the review's figures (344.041 / 9.553 / 23.000 / 23.000 due 20/12/2026; 253.883 / 10.870 / 27.257 / 27.257 due 20/01/2027; CNSS 1 369.510 due 15/01/2027). |
+| R1.5 | Dates against today | **Done** | Order: `date_execution` ≥ today (400). Payer and "Marquer exécuté": date ≤ today (400). `salaires.valide_le` is set at validation; paying earlier returns an `alertes` line (shown after the payment message). |
+| R1.6 | CNSS cumul includes job loss | **Done (preferred option)** | Payslip cumuls: "CNSS salarié" (without) and "Perte d'emploi" columns, as in the livre; old cumuls without the split print "CNSS y c. perte empl.". |
+| R1.7 | Attestation wording | **Done** | Agreement with `sexe` (immatriculée / employée / l'intéressée; masculine for M; "(e)" only when unknown); "titulaire de la CIN n° / du passeport n° / de la carte de séjour n°". "Je soussigné(e)" stays: the signatory's sex is not recorded. |
+| R1.8 | Livre subtitle | **Done** | "Période du 01/MM/YYYY au <last>/MM/YYYY — n bulletin(s) validé(s) ou payé(s)". |
+| R1.9 | Arabic | **Done**, native reader still advised (À CONFIRMER) | Title بطاقة خلاص, period-line labels, two-line table headers, main body lines, net in words (`montant_en_lettres_ar`, num2words ar + دينارا / مليما), and the three term changes. |
+| Q-DEV-5 | 40 h SMIG 2027 | **Done** | Nothing invented. `paie.smig_manquants`: for each regime in use among active employees, a SMIG (monthly, hourly) whose value in force is dated in an earlier year → "SMIG 40 h 2027 non saisi …" in the set-up checklist (payroll page and Paramètres financiers). |
+| Q-DEV-6 | Closed period locks all values | Already in place | — |
+| Q-DEV-7 | Generic CSV | **Done** | Labelled "CSV de contrôle (pas le format de la banque)" (format list and the order's download button). Each bank of the list has a `format_virement` (GENERIC_CSV until its plug-in exists); an order uses the debit bank's format when it is not the generic one. |
+| Q-DEV-8 | Refresh of later cumuls | **Done** | Only later slips VALIDE unpaid are refreshed; PAYE keep their printed cumuls; audit `CUMULS_RECALCULES` lists the refreshed slips. |
+| Q-DEV-9 | Legacy snapshot | **Done** | Family and regime from the slip's `parametres`; "—" for category, échelon, qualification, contract, agreement; red mention "Duplicata — bulletin établi avant la version 2 du bulletin". |
+| Q-DEV-11 | Livre in two bands | **Done** | Band A "Partie salarié" (identity → net), band B "Partie employeur" (matricule, name → employer contributions → total cost); each band with its own À reporter / Report / totals; page n / N over the document; no text below 6 pt (two-line headers); annual recap: bruts mensuels / partie salarié / partie employeur. XLSX/CSV unchanged. The archived PDF has all bands. |
+
+### User decisions (after the review)
+
+1. **Both working-time regimes.** Already parameterised per regime since phase 0 (`heures_mensuelles_40/48`,
+   `smig_mensuel_40/48`, `smig_horaire_40/48`, `maj_hs_48`, `hs_40_tranche1_heures`, `maj_hs_40_tranche1/2`),
+   with the dated company default `paie_regime_horaire_defaut`. New: the employee file has the field
+   "Régime horaire" (Défaut société / 48 h / 40 h / Temps partiel + rate), sent only when chosen; the regime is
+   frozen on the slip as before. Test: a 40 h and a 48 h employee in the same month (hourly rate 1 000/173.333
+   and 1 000/208, different overtime). Missing year values → checklist warning (Q-DEV-5).
+2. **Bank list.** Table `banques` (existing, used by the treasury accounts) extended with `bic`, `code_rib`
+   (first two digits of a RIB), `format_virement`, `a_confirmer`; five banks added (TSB, BTL, BTS, BFPME,
+   ABC). Managed in Paramètres financiers › Banques (`GET/POST/PUT /api/parametres-financiers/banques`,
+   ADMIN + FINANCE write, MANAGER reads). Drop-down on the employee file (`employes.banque_id`; the name is
+   still copied into `banque` for the snapshots; legacy free text is shown as a hint) and on the treasury
+   account form (already a drop-down, now showing the RIB code). Typing a RIB selects the bank from its first
+   two digits, or warns when they disagree (screen and API warning). The payroll bank account parameter
+   (`paie_compte_virement_id`) is chosen in a drop-down of the active bank accounts.
+   **Sources:** the RIB codes and BICs were seeded from general knowledge; no published table could be reached
+   from this environment, so **every seeded code is flagged À CONFIRMER** and codes we were not sure of are
+   left empty (POSTE BIC, TSB, QNB, BTL BIC, BTS, BFPME, ABC, Wifak, Al Baraka). The list is not dated:
+   a bank's code does not change with time; edits are audited (`BANQUE_AJOUTEE` / `BANQUE_MODIFIEE`).
+3. **Recommended actions.**
+   * "Configuration de la paie" checklist (`GET /api/paie/configuration`): employer CNSS number, code
+     d'exploitation, collective agreement, attestation signatory, transfer-order signatories, place of issue
+     (advice only: empty = company town), payroll bank account, payroll parameters still À CONFIRMER,
+     regime per employee, bank per employee paid by transfer, SMIG of the year missing. Red = printed on
+     documents, must be filled; each item links to the parameter (`/finance/parameters?tab=…&cle=…`, the row
+     is highlighted) or to the employee list. Shown on the payroll page and on Paramètres financiers.
+   * December 2026 salaries: no business decision in code. Paying in December keeps CSS 0.5 %; paying in
+     January asks for "Recalculer à la date de paiement" (CSS 1 %) — R0.1 / R1.1 / R1.2. Explained in the
+     user guide.
+   * Job-loss insurance 2025–2026: the read-only report only, no recovery slips; the user guide says to check
+     the CNSS notices with the accountant first.
+   * Generic CSV labelled "for checking only" (Q-DEV-7).
+
 ## Phase 1
 
 | ID | Status | Where | Tests |
@@ -227,3 +290,10 @@ attestation de travail, attestation de salaire, certificat de travail.
     attendance exists: acceptable for the interim?
 11. **Q-DEV-11 (P1.5)** — Livre de paie: may the PDF be split into two bands (employee part / employer part) to
     keep a readable font, the XLSX staying complete?
+12. **Q-DEV-12 (R1.3)** — The CNSS quarterly filing does not exist yet (phase 4); `archive_livres_trimestre` is
+    ready. Until then, a month filed with open slips has its livre printed live (no "arrêté" mention). OK?
+13. **Q-DEV-13 (decision 2)** — Please check the seeded RIB bank codes and BICs (Paramètres financiers ›
+    Banques, all flagged À CONFIRMER) against the BCT list, and fill in the ones left empty.
+14. **Q-DEV-14 (R1.7)** — "Je soussigné(e)" refers to the signatory, whose sex is not recorded: add a
+    "signataire — civilité" parameter, or keep "(e)"?
+

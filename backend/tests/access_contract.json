@@ -1282,6 +1282,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/paie/configuration": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/employes": [
   "ADMIN",
   "FINANCE",
@@ -1343,6 +1348,11 @@
   "MANAGER"
  ],
  "GET /api/parametres-financiers": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/parametres-financiers/banques": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2342,6 +2352,10 @@
   "ADMIN",
   "FINANCE"
  ],
+ "POST /api/parametres-financiers/banques": [
+  "ADMIN",
+  "FINANCE"
+ ],
  "POST /api/parametres-financiers/valeur/{vid}/annuler": [
   "ADMIN",
   "FINANCE"
@@ -2802,6 +2816,10 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "PUT /api/parametres-financiers/banques/{bid}": [
+  "ADMIN",
+  "FINANCE"
  ],
  "PUT /api/planning/{pid}": [
   "ADMIN",

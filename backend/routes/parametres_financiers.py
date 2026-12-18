@@ -123,6 +123,79 @@ def parametres_paie(periode: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"
     return {"periode": periode, "date_paiement": str(dp), "parametres": to_json(slip_params(st, periode, dp))}
 
 
+# ── Banks (user decision 2): the list behind the bank drop-downs ─────────────────────────────
+
+class BanqueIn(BaseModel):
+    code: str
+    nom: str
+    bic: Optional[str] = None
+    code_rib: Optional[str] = None
+    format_virement: Optional[str] = None
+    actif: bool = True
+    a_confirmer: bool = False
+
+
+def _banque_vals(data: BanqueIn) -> tuple:
+    import re
+    from payroll.bank_formats import FORMATS
+    code = (data.code or "").strip().upper()
+    nom = (data.nom or "").strip()
+    if not re.fullmatch(r"[A-Z0-9_-]{2,20}", code):
+        raise HTTPException(400, "Code : 2 à 20 lettres ou chiffres")
+    if not nom:
+        raise HTTPException(400, "Nom obligatoire")
+    bic = (data.bic or "").strip().upper() or None
+    if bic and not re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?", bic):
+        raise HTTPException(400, "BIC : 8 ou 11 caractères (ex. BIATTNTT)")
+    code_rib = (data.code_rib or "").strip() or None
+    if code_rib and not re.fullmatch(r"\d{2}", code_rib):
+        raise HTTPException(400, "Code banque du RIB : 2 chiffres")
+    fmt = (data.format_virement or "GENERIC_CSV").strip().upper()
+    if fmt not in FORMATS:
+        raise HTTPException(400, "Format de fichier de virement inconnu : " + ", ".join(FORMATS))
+    return code, nom[:160], bic, code_rib, fmt, bool(data.actif), bool(data.a_confirmer)
+
+
+@router.get("/banques", dependencies=[Depends(require_roles_decorator(READ))])
+def list_banques(db=Depends(get_db)):
+    from payroll.bank_formats import FORMATS
+    return {"banques": serialize(_rows(q(db, "SELECT * FROM banques ORDER BY actif DESC, nom"))),
+            "formats": [{"code": f.code, "libelle": f.label} for f in FORMATS.values()]}
+
+
+@router.post("/banques", status_code=201, dependencies=[Depends(require_roles_decorator(WRITE))])
+def add_banque(data: BanqueIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    v = _banque_vals(data)
+    with tx(db) as cur:
+        cur.execute("SELECT 1 FROM banques WHERE code=%s", (v[0],))
+        if cur.fetchone():
+            raise HTTPException(409, f"Code {v[0]} déjà utilisé")
+        cur.execute("""INSERT INTO banques (code, nom, bic, code_rib, format_virement, actif, a_confirmer)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""", v)
+        bid = cur.fetchone()["id"]
+    _audit(db, user, request, "BANQUE_AJOUTEE", v[0], f"Banque {v[0]} — {v[1]} ajoutée (code RIB {v[3] or '—'})")
+    return {"ok": True, "id": bid}
+
+
+@router.put("/banques/{bid}", dependencies=[Depends(require_roles_decorator(WRITE))])
+def edit_banque(bid: int, data: BanqueIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    v = _banque_vals(data)
+    with tx(db) as cur:
+        cur.execute("SELECT * FROM banques WHERE id=%s FOR UPDATE", (bid,))
+        old = cur.fetchone()
+        if not old:
+            raise HTTPException(404, "Banque introuvable")
+        cur.execute("SELECT 1 FROM banques WHERE code=%s AND id<>%s", (v[0], bid))
+        if cur.fetchone():
+            raise HTTPException(409, f"Code {v[0]} déjà utilisé")
+        cur.execute("""UPDATE banques SET code=%s, nom=%s, bic=%s, code_rib=%s, format_virement=%s, actif=%s, a_confirmer=%s
+                       WHERE id=%s""", v + (bid,))
+    _audit(db, user, request, "BANQUE_MODIFIEE", v[0], f"Banque {v[0]} — {v[1]} modifiée",
+           old={k: old[k] for k in ("code", "nom", "bic", "code_rib", "format_virement", "actif", "a_confirmer")},
+           new=dict(zip(("code", "nom", "bic", "code_rib", "format_virement", "actif", "a_confirmer"), v)))
+    return {"ok": True}
+
+
 @router.get("/{cle}/historique", dependencies=[Depends(require_roles_decorator(READ))])
 def historique(cle: str, db=Depends(get_db)):
     p = _entry(cle)

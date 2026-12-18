@@ -30,7 +30,7 @@ class GenericCsv(BankFormat):
     """``nom;rib;montant;libelle`` — one line per transfer, header line first, amount with 3 decimals and a
     decimal comma, UTF-8 without BOM."""
     code = "GENERIC_CSV"
-    label = "CSV générique (nom;rib;montant;libelle)"
+    label = "CSV de contrôle (pas le format de la banque)"  # Q-DEV-7: for checking only
     extension = "csv"
     media_type = "text/csv"
 

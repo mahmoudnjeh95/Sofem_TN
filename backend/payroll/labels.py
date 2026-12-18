@@ -65,6 +65,7 @@ L = {
     "cachet": "Cachet de l'employeur",
     "titre": "BULLETIN DE PAIE",
     "titre_projet": "PROJET DE BULLETIN DE PAIE",
+    "duplicata": "Duplicata — bulletin établi avant la version 2 du bulletin",
 }
 
 AR = {
@@ -74,8 +75,8 @@ AR = {
     "cnss_employeur": "رقم انخراط المؤجر بالصندوق الوطني للضمان الاجتماعي",
     "convention": "الاتفاقية المشتركة",
     "nom_prenom": "الاسم واللقب",
-    "matricule": "المعرف",
-    "piece": "بطاقة التعريف",
+    "matricule": "الرقم الداخلي",
+    "piece": "وثيقة الهوية",
     "cnss_assure": "رقم المضمون الاجتماعي",
     "emploi": "الخطة",
     "categorie": "الصنف",
@@ -95,8 +96,37 @@ AR = {
     "net": "الصافي للدفع",
     "cumuls": "المجاميع السنوية",
     "conges": "العطل",
-    "patronal": "المساهمات المحمولة على المؤجر",
+    "patronal": "الأعباء الاجتماعية المحمولة على المؤجر",
     "titre": "بطاقة خلاص",
+    "titre_projet": "مشروع بطاقة خلاص",
+    "rib": "رقم الحساب البنكي",
+    # review R1.9: period line, table headers, main body lines, net in words
+    "jours_travailles": "أيام العمل",
+    "jours_payes": "الأيام الخالصة",
+    "heures_normales": "الساعات العادية",
+    "heures_absence": "ساعات الغياب",
+    "col_code": "الرمز",
+    "col_rubrique": "البيان",
+    "col_base": "الأساس",
+    "col_nombre": "العدد",
+    "col_taux": "النسبة",
+    "col_gain": "المستحقات",
+    "col_retenue": "الحجز",
+    "base_cnss": "أساس المساهمة في الضمان الاجتماعي",
+    "net_lettres": "الصافي للدفع بلسان القلم",
+    "cout_total": "الكلفة الجملية للمؤجر",
+    # body lines by code
+    "l_BASE": "الأجر الأساسي",
+    "l_HS": "الساعات الإضافية",
+    "l_PRIME": "منح استثنائية",
+    "l_IND": "منح وتعويضات",
+    "l_ABS": "الغيابات",
+    "l_CNSS": "مساهمة الضمان الاجتماعي",
+    "l_PE": "التأمين على فقدان مواطن الشغل",
+    "l_IRPP": "الضريبة على دخل الأشخاص الطبيعيين",
+    "l_CSS": "المساهمة الاجتماعية التضامنية",
+    "l_RET": "حجوزات أخرى",
+    "l_AVS": "تسبقة على الأجر",
 }
 
 # Labels each mandatory mention (P1.3 items 1-19) prints; item 18 is the free text of the setting.
@@ -122,6 +152,7 @@ MENTIONS = {
 }
 
 PIECES = {"CIN": "CIN", "PASSEPORT": "Passeport", "CARTE_SEJOUR": "Carte de séjour"}
+PIECES_ARTICLE = {"CIN": "de la CIN", "PASSEPORT": "du passeport", "CARTE_SEJOUR": "de la carte de séjour"}  # R1.7
 MODES = {"ESPECES": "Espèces", "VIREMENT": "Virement", "CHEQUE": "Chèque"}
 CONTRATS = {"CDI": "CDI", "CDD": "CDD", "CIVP": "CIVP / SIVP", "KARAMA": "Karama", "APPRENTISSAGE": "Apprentissage",
             "STAGIAIRE": "Stage", "AUTRE": "Autre"}

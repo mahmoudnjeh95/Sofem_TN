@@ -28,13 +28,14 @@ os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 import psycopg2  # noqa: E402
 
 PERIODE = "2026-11"
+TODAY = date(2026, 12, 18)
 EMPLOYES = [   # fictitious
     {"nom": "EXEMPLE", "prenom": "Salarié A", "poste": "Soudeur", "cin": "00000001", "cnss": "1111111111",
-     "rib": "07012345678901234520", "banque": "Banque exemple", "salaire_base": 1500, "chef_famille": True,
+     "rib": "07012345678901234520", "banque_code": "AMEN", "salaire_base": 1500, "chef_famille": True,
      "categorie": "B", "echelon": "3", "type_contrat": "CDI", "centre_cout": "Atelier", "sexe": "M",
      "enfants": [{"prenom": "Enfant 1", "date_naissance": "2015-03-01"}, {"prenom": "Enfant 2", "date_naissance": "2018-09-15"}]},
     {"nom": "EXEMPLE", "prenom": "Salariée B", "poste": "Comptable", "cin": "00000002", "cnss": "2222222222",
-     "rib": "08012345678901234599", "banque": "Banque exemple", "salaire_base": 2300, "categorie": "A", "echelon": "2",
+     "rib": "08012345678901234599", "banque_code": "BIAT", "salaire_base": 2300, "categorie": "A", "echelon": "2",
      "type_contrat": "CDD", "date_fin_contrat": "2027-06-30", "centre_cout": "Administration", "sexe": "F"},
     {"nom": "EXEMPLE", "prenom": "Salarié C", "poste": "Magasinier", "type_piece": "PASSEPORT", "numero_piece": "XX000003",
      "cnss": "3333333333", "salaire_base": 1000, "mode_paiement": "ESPECES", "categorie": "C", "echelon": "1",
@@ -59,6 +60,8 @@ def run():
         finally:
             cn.close()
 
+    from payroll import clock
+    clock.set_today(TODAY)   # the documents are dated as on the day of the accountant's review
     with TestClient(main.app, raise_server_exceptions=True, base_url="http://localhost") as c:
         uid = sql("INSERT INTO users (username, nom, prenom, role, actif) VALUES ('samples_admin','Exemple','Admin','ADMIN',TRUE) RETURNING id", one=True)[0]
         tok = auth.create_token(uid, "ADMIN", "Exemple", "Admin", mfa_verified=True)
@@ -81,6 +84,10 @@ def run():
             ok(r, 201)
         ids = []
         for e in EMPLOYES:
+            e = dict(e)
+            code = e.pop("banque_code", None)
+            if code:   # the bank is chosen in Paramètres financiers › Banques
+                e["banque_id"] = sql("SELECT id FROM banques WHERE code=%s", (code,), one=True)[0]
             ids.append(ok(post("/api/paie/employes", {"date_embauche": "2021-02-01", "mode_paiement": "VIREMENT", **e})).json()["id"])
         # September and October paid (cumuls, salary average), November: one validated, one paid, one draft
         for per, pay in (("2026-09", "2026-09-30"), ("2026-10", "2026-10-31")):
@@ -113,7 +120,7 @@ def run():
         save("etat-mensuel-de-paie.pdf", get(f"/api/paie/recap?periode={PERIODE}"))
         bank = sql("SELECT id FROM comptes_tresorerie WHERE type='BANQUE' AND actif ORDER BY id LIMIT 1", one=True)[0]
         sql("UPDATE comptes_tresorerie SET rib='99000000000000000000', banque_id=(SELECT id FROM banques ORDER BY id LIMIT 1) WHERE id=%s", (bank,))
-        o = ok(post("/api/paie/virements", {"periode": PERIODE, "compte_id": bank, "date_execution": "2026-11-30"})).json()
+        o = ok(post("/api/paie/virements", {"periode": PERIODE, "compte_id": bank, "date_execution": TODAY.isoformat()})).json()
         save("ordre-de-virement.pdf", get(f"/api/paie/virements/{o['id']}/lettre.pdf"))
         at = ok(post("/api/paie/attestations", {"type": "ATTESTATION_TRAVAIL", "employe_id": ids[1], "mention_contrat": True,
                                                  "objet": "Dossier administratif"})).json()

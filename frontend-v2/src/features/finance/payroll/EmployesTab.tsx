@@ -9,26 +9,28 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
 import { money } from '../../../lib/format'
-import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, isChief, useEmployes, type Employe, type Enfant } from './api'
+import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, bankOfRib, isChief, useBanques, useEmployes, type Employe, type Enfant } from './api'
 import { alertCls, btn, btnPrimary, okCls } from './Panels'
 import { DateInput } from '../../../components/DateInput'
 
 type Op = { id: number; nom: string; prenom?: string | null }
+const REGIMES = ['48', '40', 'PARTIEL'] as const
 /** P1.1 text fields of the employee record, sent as typed (empty = cleared on an update). */
 const EXTRA = ['nationalite', 'lieu_naissance', 'adresse', 'ville', 'code_postal', 'categorie', 'echelon', 'qualification', 'convention_collective',
-  'centre_cout', 'departement', 'banque', 'sexe', 'situation_familiale', 'type_contrat', 'motif_sortie'] as const
+  'centre_cout', 'departement', 'sexe', 'situation_familiale', 'type_contrat', 'motif_sortie'] as const
 const DATES = ['date_naissance', 'date_sortie', 'date_fin_contrat'] as const
 type Extra = Record<(typeof EXTRA)[number] | (typeof DATES)[number], string>
 const MOTIFS_SORTIE = ['DEMISSION', 'LICENCIEMENT_ECO', 'LICENCIEMENT_FAUTE_GRAVE', 'LICENCIEMENT_AUTRE', 'FIN_CDD', 'FIN_ESSAI', 'RETRAITE', 'DECES', 'RUPTURE_AMIABLE'] as const
-type F = { matricule: string; nom: string; prenom: string; poste: string; operateur: number | null; piece: string; numero: string; cnss: string; hired: string; base: string; mode: string; rib: string; actif: boolean; chef: boolean; enfants: string; parents: string; kids: Enfant[]; kidsTouched: boolean } & Extra
+type F = { matricule: string; nom: string; prenom: string; poste: string; operateur: number | null; piece: string; numero: string; cnss: string; hired: string; base: string; mode: string; rib: string; actif: boolean; chef: boolean; enfants: string; parents: string; kids: Enfant[]; kidsTouched: boolean; banqueId: number | null; banqueTexte: string; regime: string; tp: string } & Extra
 const FORM = 'pay-emp-form'
 const blankExtra = (): Extra => Object.fromEntries([...EXTRA, ...DATES].map((k) => [k, ''])) as Extra
-const empty = (): F => ({ matricule: '', nom: '', prenom: '', poste: '', operateur: null, piece: 'CIN', numero: '', cnss: '', hired: '', base: '0', mode: 'VIREMENT', rib: '', actif: true, chef: false, enfants: '0', parents: '0', kids: [], kidsTouched: false, ...blankExtra() })
+const empty = (): F => ({ matricule: '', nom: '', prenom: '', poste: '', operateur: null, piece: 'CIN', numero: '', cnss: '', hired: '', base: '0', mode: 'VIREMENT', rib: '', actif: true, chef: false, enfants: '0', parents: '0', kids: [], kidsTouched: false, banqueId: null, banqueTexte: '', regime: '', tp: '100', ...blankExtra() })
 const from = (e: Employe): F => ({
   matricule: e.matricule, nom: e.nom, prenom: e.prenom ?? '', poste: e.poste ?? '', operateur: e.operateur_id ?? null, piece: e.type_piece ?? 'CIN',
   numero: e.numero_piece ?? e.cin ?? '', cnss: e.cnss ?? '', hired: (e.date_embauche ?? '').slice(0, 10), base: String(e.salaire_base ?? 0), mode: e.mode_paiement,
   rib: e.rib ?? '', actif: e.actif, chef: !!e.chef_famille, enfants: String(e.nb_enfants ?? 0), parents: String(e.parents_a_charge ?? 0),
   kids: (e.enfants ?? []).map((k) => ({ ...k, date_naissance: (k.date_naissance ?? '').slice(0, 10), date_fin_charge: (k.date_fin_charge ?? '').slice(0, 10) })), kidsTouched: false,
+  banqueId: e.banque_id ?? null, banqueTexte: e.banque ?? '', regime: e.regime_horaire ?? '', tp: String(e.taux_temps_partiel ?? 100),
   ...(Object.fromEntries([...EXTRA, ...DATES].map((k) => [k, String((e as Record<string, unknown>)[k] ?? '').slice(0, DATES.includes(k as (typeof DATES)[number]) ? 10 : undefined)])) as Extra),
 })
 
@@ -38,6 +40,8 @@ export function EmployesTab() {
   const chief = isChief()
   const { data, isLoading, error, refetch } = useEmployes()
   const ops = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Op[]>('/api/operateurs'), enabled: chief })
+  const banks = useBanques()
+  const bankList = useMemo(() => banks.data?.banques ?? [], [banks.data])
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState<Employe | null>(null)
   const [f, setF] = useState<F>(empty())
@@ -66,6 +70,9 @@ export function EmployesTab() {
         delete body.nb_enfants
       }
       if (f.operateur !== null) body.operateur_id = f.operateur
+      if (f.banqueId !== null || cur) body.banque_id = f.banqueId
+      if (f.regime || cur) body.regime_horaire = f.regime || null
+      if (f.regime === 'PARTIEL') body.taux_temps_partiel = Number(f.tp.replace(',', '.')) || 100
       return api<{ warnings?: string[] }>(cur ? `/api/paie/employes/${cur.id}` : '/api/paie/employes', { method: cur ? 'PUT' : 'POST', body })
     },
     onSuccess: refresh,
@@ -91,6 +98,14 @@ export function EmployesTab() {
     try { const r = await importOps.mutateAsync(); setNote(t('pay.emp.imported', { n: r.crees })) } catch (x) { setErr((x as Error).message) }
   }
 
+  const ribBank = bankOfRib(f.rib, bankList)
+  const ribMismatch = !!(ribBank && f.banqueId !== null && ribBank.id !== f.banqueId)
+  const onRib = (v: string) => setF((s) => {
+    const b = bankOfRib(v, bankList)
+    return { ...s, rib: v, banqueId: s.banqueId === null && b ? b.id : s.banqueId }
+  })
+  const bankOptions = useMemo(() => bankList.filter((b) => b.actif || b.id === f.banqueId).map((b) => ({ value: b.id, label: `${b.code_rib ? `${b.code_rib} · ` : ''}${b.nom}${b.a_confirmer ? ` (${t('pay.bank.toConfirm')})` : ''}` })), [bankList, f.banqueId, t])
+  const regimeOptions = [{ value: 'DEFAUT', label: t('pay.regime.defaut') }, ...REGIMES.map((r) => ({ value: r, label: t(`pay.regime.${r}`) }))]
   const opOptions = useMemo(() => (ops.data ?? []).map((o) => ({ value: o.id, label: `${o.nom} ${o.prenom ?? ''}`.trim() })), [ops.data])
   const modeOptions = MODES.map((m) => ({ value: m, label: t(`pay.mode.${m}`) }))
   const columns: Col<Employe>[] = [
@@ -150,8 +165,12 @@ export function EmployesTab() {
             {f.type_contrat === 'CDD' && <Field label={t('pay.emp.finContrat')} htmlFor="pe-fin"><DateInput id="pe-fin" value={f.date_fin_contrat} onChange={(e) => set('date_fin_contrat', e.target.value)} className={inputCls} /></Field>}
             <Field label={t('pay.emp.centre')} htmlFor="pe-centre"><input id="pe-centre" value={f.centre_cout} onChange={(e) => set('centre_cout', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.departement')} htmlFor="pe-dep"><input id="pe-dep" value={f.departement} onChange={(e) => set('departement', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pay.emp.banque')} htmlFor="pe-banque"><input id="pe-banque" value={f.banque} onChange={(e) => set('banque', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pay.emp.rib')} htmlFor="pe-rib"><input id="pe-rib" value={f.rib} onChange={(e) => set('rib', e.target.value)} className={inputCls} /></Field>
+            <Field label={t('pay.emp.regime')} htmlFor="pe-regime"><SmartSelect id="pe-regime" options={regimeOptions} value={f.regime || 'DEFAUT'} onChange={(v) => set('regime', v === null || v === 'DEFAUT' ? '' : String(v))} /><p className="mt-1 text-xs text-muted">{t('pay.emp.regimeHint')}</p></Field>
+            {f.regime === 'PARTIEL' ? <Field label={t('pay.emp.tauxPartiel')} htmlFor="pe-tp"><input id="pe-tp" inputMode="decimal" value={f.tp} onChange={(e) => set('tp', e.target.value)} className={inputCls} /></Field> : <span className="hidden sm:block" />}
+            <Field label={t('pay.emp.banque')} htmlFor="pe-banque"><SmartSelect id="pe-banque" options={bankOptions} value={f.banqueId} clearable loading={banks.isLoading} onChange={(v) => set('banqueId', v === null ? null : Number(v))} />
+              {f.banqueId === null && f.banqueTexte && <p className="mt-1 text-xs text-muted">{t('pay.bank.legacy', { name: f.banqueTexte })}</p>}</Field>
+            <Field label={t('pay.emp.rib')} htmlFor="pe-rib"><input id="pe-rib" value={f.rib} onChange={(e) => onRib(e.target.value)} className={inputCls} inputMode="numeric" />
+              {ribMismatch && ribBank && <p role="status" className="mt-1 text-sm text-warning">{t('pay.bank.ribMismatch', { code: ribBank.code_rib ?? '', name: ribBank.nom })}</p>}</Field>
             <h3 className="font-semibold sm:col-span-2">{t('pay.emp.sec.family')}</h3>
             <Field label={t('pay.emp.situation')} htmlFor="pe-sit"><SmartSelect id="pe-sit" options={opts('pay.situation', SITUATIONS)} value={f.situation_familiale || null} clearable onChange={(v) => set('situation_familiale', v === null ? '' : String(v))} /></Field>
             <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.chef} onChange={(e) => set('chef', e.target.checked)} />{t('pay.emp.chefFamille')}</label>

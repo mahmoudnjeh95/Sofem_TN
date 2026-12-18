@@ -20,7 +20,7 @@ export type Compte = {
   solde: number; non_rapproches: number; dernier_arrete: string | null
 }
 export type ComptesResp = { comptes: Compte[]; total_caisse: number; total_banque: number; total: number; periode_cloturee_au: string | null }
-export type Banque = { id: number; code: string; nom: string; actif: boolean }
+export type Banque = { id: number; code: string; nom: string; actif: boolean; code_rib?: string | null }
 export type Mouvement = {
   id: number; compte_id: number; date_mvt: string; sens: 'ENTREE' | 'SORTIE'; montant: number; libelle: string | null
   tiers: string | null; reference: string | null; categorie: string | null; source_type: string | null; source_id: number | null

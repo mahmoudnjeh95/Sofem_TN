@@ -61,7 +61,7 @@ test('P1.1 employee: an update sends the master data, an emptied field as null',
   await u.type(dlg().getByLabelText('Centre de coût'), 'Atelier')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ type_piece: 'CIN', numero_piece: '01234567', categorie: 'B', centre_cout: 'Atelier', date_sortie: null, banque: null, parents_a_charge: 0 })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ type_piece: 'CIN', numero_piece: '01234567', categorie: 'B', centre_cout: 'Atelier', date_sortie: null, banque_id: null, parents_a_charge: 0 })
 })
 
 test('P1.3/P1.4 single payslip in French + Arabic; bulk print of the ticked slips', async () => {

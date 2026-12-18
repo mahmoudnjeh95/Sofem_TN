@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from paie_helpers import f3, new_employee, only_active, payer, reset, set_param, slip, valider
+from paie_helpers import at_least_today, f3, new_employee, only_active, payer, reset, set_param, slip, valider
 
 pytestmark = pytest.mark.usefixtures("pg_app")
 
@@ -225,7 +225,8 @@ def test_T_P1_5_1_livre_totals_equal_list(pg_app):
     xl = zipfile.ZipFile(io.BytesIO(pg_app.pdf_get("/api/paie/livre?periode=2026-12&format=xlsx").content))
     assert "xl/workbook.xml" in xl.namelist()
     txt = _text(pg_app.pdf_get("/api/paie/livre?periode=2026-12").content)
-    assert "LIVRE DE PAIE" in txt and CNSS_EMPLOYEUR in txt and "Page 1 / 1" in txt and "TOTAL" in txt
+    assert "LIVRE DE PAIE" in txt and CNSS_EMPLOYEUR in txt and "Page 1 / 2" in txt and "Page 2 / 2" in txt and "TOTAL" in txt
+    assert "Partie salarié" in txt and "Partie employeur" in txt
     annual = pg_app.get("/api/paie/livre?annee=2026&format=json").json()
     assert len(annual["lignes"]) == 3 and f3(annual["totaux"]["m12"]) == f3(tot["brut"])
 
@@ -250,15 +251,13 @@ def test_P1_5_long_register_carries_totals(pg_app):
     assert _pages(raw) >= 2 and "À reporter" in txt and "Report" in txt and f"Page 1 / {_pages(raw)}" in txt
 
 
-def test_P1_5_filed_month_is_archived(pg_app):
+def test_P1_5_download_never_archives(pg_app):
+    """Review R1.3: the livre is archived at the filing (see test_payroll_review1), never at a download."""
     _month(pg_app, 1000)
     pg_app.sql("INSERT INTO declarations_mensuelles (periode) VALUES ('2026-12')")
     a = pg_app.pdf_get("/api/paie/livre?periode=2026-12")
-    assert a.status_code == 200 and "Livre arrêté le" in _text(a.content)
-    row = pg_app.sql("SELECT sha256 FROM documents_paie WHERE type='LIVRE_PAIE' AND periode='2026-12'", one=True)
-    assert row
-    b = pg_app.pdf_get("/api/paie/livre?periode=2026-12")
-    assert b.content == a.content
+    assert a.status_code == 200 and "Livre arrêté le" not in _text(a.content)
+    assert not pg_app.sql("SELECT 1 FROM documents_paie WHERE type='LIVRE_PAIE' AND periode='2026-12'", one=True)
 
 
 # ── P1.6 salary transfer order ───────────────────────────────────────
@@ -321,6 +320,7 @@ def test_T_P1_6_3_execute_pays_slips(pg_app):
     ids, (e1, e2, e3) = _three_slips(pg_app)
     o = pg_app.post("/api/paie/virements", {"periode": "2026-12", "compte_id": _banque(pg_app), "date_execution": "2026-12-31"}).json()
     assert pg_app.post(f"/api/paie/virements/{o['id']}/envoyer").status_code == 200
+    at_least_today("2026-12-31")
     r = pg_app.post(f"/api/paie/virements/{o['id']}/executer", {})
     assert r.status_code == 200, r.text
     rows = pg_app.sql("SELECT statut, date_paiement, reference FROM salaires WHERE id = ANY(%s)", ([ids[e1], ids[e2]],))
@@ -403,7 +403,7 @@ def test_P1_8_recap(pg_app):
     assert f3(rub["COÛT TOTAL EMPLOYEUR"]) == f3(tot["cout_total"])
     assert r["effectif"] == 2
     ap = {x["libelle"]: x for x in r["a_payer"]}
-    assert ap["IRPP retenu"]["echeance"] and ap["IRPP retenu"]["echeance"].startswith("2027-01")
+    assert ap["IRPP à retenir"]["echeance"] and ap["IRPP à retenir"]["echeance"].startswith("2027-01")
     assert any(x["libelle"].startswith("CNSS") and x["echeance"] for x in r["a_payer"])
     assert pg_app.pdf_get("/api/paie/recap?periode=2026-12").status_code == 200
     assert pg_app.pdf_get("/api/paie/recap?periode=2026-12&format=xlsx").status_code == 200
@@ -430,6 +430,7 @@ def test_P1_6_grouped_movement_keeps_subledger(pg_app):
         else:
             assert set_param(pg_app, "virement_mouvement_groupe", "true").status_code == 201
         o = pg_app.post("/api/paie/virements", {"periode": "2026-12", "compte_id": _banque(pg_app), "date_execution": "2026-12-31"}).json()
+        at_least_today("2026-12-31")
         r = pg_app.post(f"/api/paie/virements/{o['id']}/executer", {})
         assert r.status_code == 200 and r.json()["mouvement_groupe"] is True, r.text
         from database import get_db

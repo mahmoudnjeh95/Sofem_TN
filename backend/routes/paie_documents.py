@@ -312,106 +312,199 @@ def _fmt_cell(v, kind):
     return fr_amount(v)
 
 
-def _draw_fit_right(c, x_right, y, text, width, font="Helvetica", size=5.6, min_size=3.4):
+MIN_PT = 6.0   # Q-DEV-11: nothing in the register below 6 pt
+
+
+def _draw_fit_right(c, x_right, y, text, width, font="Helvetica", size=6.6, min_size=MIN_PT):
     from pdf_arabic import string_width
     while size > min_size and string_width(text, font, size) > width:
         size -= 0.2
-    c.setFont(font, size)
+    c.setFont(font, max(size, min_size))
     c.drawRightString(x_right, y, text)
 
 
-def _draw_fit_left(c, x, y, text, width, font="Helvetica", size=5.6, min_size=3.6):
+def _draw_fit_left(c, x, y, text, width, font="Helvetica", size=6.6, min_size=MIN_PT):
     from pdf_facture import fit
     from pdf_arabic import string_width
     while size > min_size and string_width(text, font, size) > width:
         size -= 0.2
+    size = max(size, min_size)
     c.setFont(font, size)
     c.drawString(x, y, fit(text, font, size, width))
 
 
-def _register_pdf(title: str, numero: str, cols: list, rows: list, ctx: dict, sous_titre: str, arrete: Optional[str] = None) -> bytes:
-    """A4 landscape register: header (company, CNSS employer n°, period), one row per line, running totals
-    "à reporter" / "report" at page breaks, totals row, "page n / N"."""
+def _wrap2(text: str, font: str, size: float, width: float) -> list:
+    """A column header on at most two lines."""
+    from pdf_arabic import string_width
+    words = text.split()
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        if string_width(a, font, size) <= width and string_width(b, font, size) <= width:
+            return [a, b]
+    return [text]
+
+
+def _livre_bands(cols: list, annual: bool = False) -> list:
+    """Q-DEV-11: band A identity → net, band B identity (matricule, name) → employer contributions → total
+    cost. The annual recap puts the twelve monthly gross amounts in a band of their own."""
+    ident = [c for c in cols if c[0] in ("matricule", "nom")]
+    keys = [c[0] for c in cols]
+    i_net = keys.index("net_a_payer") + 1
+    salarie, employeur = cols[:i_net], ident + cols[i_net:]
+    if not annual:
+        return [("Partie salarié", salarie), ("Partie employeur", employeur)]
+    i_brut = keys.index("brut") + 1
+    return [("Bruts mensuels", cols[:i_brut]), ("Partie salarié", ident + cols[i_brut:i_net]), ("Partie employeur", employeur)]
+
+
+def _register_pdf(title: str, numero: str, bands: list, rows: list, ctx: dict, sous_titre: str, arrete: Optional[str] = None) -> bytes:
+    """A4 landscape register printed in bands (Q-DEV-11): all the pages of band A, then of band B…; each band
+    has its own "À reporter" / "Report" lines and totals; "page n / N" runs over the whole document; no text
+    below 6 pt."""
     from routes.facture import draw_header, draw_footer
     W, H = landscape(A4)
     co, so, cfg = ctx["co"], ctx["so"], ctx["cfg"]
     x0, x1 = 8 * mm, W - 8 * mm
-    widths = {"matricule": 15, "nom": 30, "cin": 14, "cnss": 15, "categorie": 9, "mois": 11}
-    fixed = sum(widths.get(k, 0) for k, _h, kind in cols if kind == "txt")
-    nums = [k for k, _h, kind in cols if kind != "txt"]
-    nw = ((x1 - x0) / mm - fixed) / max(len(nums), 1)
-    xs, x = [], x0
-    for k, _h, kind in cols:
-        w = (widths.get(k, 12) if kind == "txt" else nw) * mm
-        xs.append((x, w))
-        x += w
-    row_h = 4.2 * mm
+    widths = {"matricule": 15, "nom": 32, "cin": 15, "cnss": 15, "categorie": 9, "mois": 11}
+    qty_w = 10
+    row_h = 4.4 * mm
+    head_h = 7.6 * mm
     top = H - 58 * mm
     bottom = 30 * mm
-    per_page = max(int((top - bottom) / row_h) - 2, 1)
-    pages = [rows[i:i + per_page] for i in range(0, len(rows), per_page)] or [[]]
-    n_pages = len(pages)
+    per_page = max(int((top - head_h - bottom) / row_h) - 2, 1)
+    chunks = [rows[i:i + per_page] for i in range(0, len(rows), per_page)] or [[]]
+    n_pages = len(chunks) * len(bands)
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=(W, H))
     c.setTitle(title)
     er = _employer(ctx)
-    carried = {k: Decimal(0) for k in nums}
+    page_no = 0
+    for band_label, cols in bands:
+        fixed = sum(widths.get(k, 12) for k, _h, kind in cols if kind == "txt") + qty_w * sum(1 for *_x, kind in cols if kind == "qty")
+        n_num = sum(1 for *_x, kind in cols if kind == "num")
+        nw = ((x1 - x0) / mm - fixed) / max(n_num, 1)
+        xs, x = [], x0
+        for k, _h, kind in cols:
+            w = (widths.get(k, 12) if kind == "txt" else qty_w if kind == "qty" else nw) * mm
+            xs.append((x, w))
+            x += w
+        nums = [k for k, _h, kind in cols if kind != "txt"]
+        carried = {k: Decimal(0) for k in nums}
+        first_txt = next((k for k, _h, kind in cols if kind == "txt" and k != "matricule"), cols[0][0])
 
-    def line(y, values, bold=False, fill=None):
-        if fill is not None:
-            c.setFillColor(fill); c.rect(x0, y - 1.4 * mm, x1 - x0, row_h, fill=1, stroke=0)
-        c.setFillColor(co["DARK"])
-        font = "Helvetica-Bold" if bold else "Helvetica"
-        for (k, _h, kind), (xx, w), v in zip(cols, xs, values):
-            if kind == "txt":
-                _draw_fit_left(c, xx + 0.8 * mm, y, str(v), w - 1.6 * mm, font=font)
-            else:
-                _draw_fit_right(c, xx + w - 0.8 * mm, y, v, w - 1.6 * mm, font=font)
+        def line(y, values, bold=False, fill=None):
+            if fill is not None:
+                c.setFillColor(fill); c.rect(x0, y - 1.4 * mm, x1 - x0, row_h, fill=1, stroke=0)
+            c.setFillColor(co["DARK"])
+            font = "Helvetica-Bold" if bold else "Helvetica"
+            for (k, _h, kind), (xx, w), v in zip(cols, xs, values):
+                if kind == "txt":
+                    _draw_fit_left(c, xx + 0.6 * mm, y, str(v), w - 1.2 * mm, font=font)
+                else:
+                    _draw_fit_right(c, xx + w - 0.6 * mm, y, v, w - 1.2 * mm, font=font)
 
-    for pi, chunk in enumerate(pages, start=1):
-        draw_header(c, W, H, colors, title, numero, ctx["now"], cfg=cfg)
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7.5)
-        c.drawString(x0, H - 46 * mm, f"{er['raison_sociale']} · MF {er['matricule_fiscal']} · N° d'affiliation CNSS employeur : "
-                                      f"{er['cnss_numero'] or '—'}" + (f" · Code d'exploitation {er['code_exploitation']}" if er['code_exploitation'] else ""))
-        c.drawString(x0, H - 50 * mm, sous_titre)
-        if arrete:
-            c.setFillColor(co["RED"]); c.setFont("Helvetica-Bold", 8)
-            c.drawRightString(x1, H - 50 * mm, arrete)
-        y = top
-        c.setFillColor(co["HEAD"]); c.rect(x0, y - 1.6 * mm, x1 - x0, 5 * mm, fill=1, stroke=0)
-        c.setFillColor(colors.white)
-        for (k, h, kind), (xx, w) in zip(cols, xs):
-            if kind == "txt":
-                _draw_fit_left(c, xx + 0.8 * mm, y, h, w - 1.6 * mm, font="Helvetica-Bold", size=5.6)
+        def label_row(text):
+            return [(text if k == first_txt else "") if kind == "txt" else _fmt_cell(carried[k], kind) for k, _h, kind in cols]
+
+        for pi, chunk in enumerate(chunks, start=1):
+            page_no += 1
+            draw_header(c, W, H, colors, title, numero, ctx["now"], cfg=cfg)
+            c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7.5)
+            c.drawString(x0, H - 46 * mm, f"{er['raison_sociale']} · MF {er['matricule_fiscal']} · N° d'affiliation CNSS employeur : "
+                                          f"{er['cnss_numero'] or '—'}" + (f" · Code d'exploitation {er['code_exploitation']}" if er['code_exploitation'] else ""))
+            c.drawString(x0, H - 50 * mm, sous_titre)
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(x0, H - 54 * mm, band_label + (f" ({len(bands)} parties : imprimées l'une après l'autre)" if pi == 1 else ""))
+            if arrete:
+                c.setFillColor(co["RED"]); c.setFont("Helvetica-Bold", 8)
+                c.drawRightString(x1, H - 50 * mm, arrete)
+            y = top
+            c.setFillColor(co["HEAD"]); c.rect(x0, y - head_h + 3.4 * mm, x1 - x0, head_h, fill=1, stroke=0)
+            c.setFillColor(colors.white)
+            for (k, h, kind), (xx, w) in zip(cols, xs):
+                lines = _wrap2(h, "Helvetica-Bold", MIN_PT, w - 1.2 * mm)
+                for li, txt in enumerate(lines):
+                    yy = y - li * 2.8 * mm if len(lines) == 2 else y - 1.4 * mm
+                    if kind == "txt":
+                        _draw_fit_left(c, xx + 0.6 * mm, yy, txt, w - 1.2 * mm, font="Helvetica-Bold", size=MIN_PT)
+                    else:
+                        _draw_fit_right(c, xx + w - 0.6 * mm, yy, txt, w - 1.2 * mm, font="Helvetica-Bold", size=MIN_PT)
+            y -= head_h + 0.4 * mm
+            if pi > 1:
+                line(y, label_row("Report"), bold=True, fill=co["LIGHT"])
+                y -= row_h
+            for r in chunk:
+                line(y, [_fmt_cell(r.get(k), kind) for k, _h, kind in cols])
+                for k in nums:
+                    carried[k] += D(r.get(k))
+                y -= row_h
+            if pi < len(chunks):
+                line(y, label_row("À reporter"), bold=True, fill=co["LIGHT"])
             else:
-                _draw_fit_right(c, xx + w - 0.8 * mm, y, h, w - 1.6 * mm, font="Helvetica-Bold", size=5.6)
-        y -= row_h + 0.6 * mm
-        if pi > 1:
-            line(y, [("Report" if k == "nom" else "") if kind == "txt" else _fmt_cell(carried[k], kind) for k, _h, kind in cols],
-                 bold=True, fill=co["LIGHT"])
-            y -= row_h
-        for r in chunk:
-            line(y, [_fmt_cell(r.get(k), kind) for k, _h, kind in cols])
-            for k in nums:
-                carried[k] += D(r.get(k))
-            y -= row_h
-        if pi < n_pages:
-            line(y, [("À reporter" if k == "nom" else "") if kind == "txt" else _fmt_cell(carried[k], kind) for k, _h, kind in cols],
-                 bold=True, fill=co["LIGHT"])
-        else:
-            line(y, [("TOTAL" if k == "nom" else ("" if k != "matricule" else f"{len(rows)} lig.")) if kind == "txt"
-                     else _fmt_cell(carried[k], kind) for k, _h, kind in cols], bold=True, fill=co["LIGHT"])
-        c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7)
-        c.drawRightString(x1, 18 * mm, f"Page {pi} / {n_pages}")
-        draw_footer(c, W, colors, numero, ctx["now"], so["nom"], so["tag"], so["addr"], so["ville"], so["web"], so["mf"], so["pied"], cfg=cfg)
-        c.showPage()
+                vals = label_row("TOTAL")
+                if cols[0][0] == "matricule" and first_txt != "matricule":
+                    vals[0] = f"{len(rows)} lig."
+                line(y, vals, bold=True, fill=co["LIGHT"])
+            c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7)
+            c.drawRightString(x1, 18 * mm, f"Page {page_no} / {n_pages}")
+            draw_footer(c, W, colors, numero, ctx["now"], so["nom"], so["tag"], so["addr"], so["ville"], so["web"], so["mf"], so["pied"], cfg=cfg)
+            c.showPage()
     c.save()
     return buf.getvalue()
 
 
-def _livre_filed(db, periode) -> Optional[dict]:
-    r = q(db, "SELECT periode, date_depot FROM declarations_mensuelles WHERE periode=%s", (periode,), fetch_one=True)
-    return r
+def _livre_mois_pdf(db, periode: str, ctx: dict, arrete: Optional[str] = None) -> bytes:
+    import calendar
+    rows = _livre_rows(db, periode)
+    y, m = int(periode[:4]), int(periode[5:])
+    sous = (f"Période du 01/{m:02d}/{y} au {calendar.monthrange(y, m)[1]:02d}/{m:02d}/{y} — "
+            f"{len(rows)} bulletin(s) validé(s) ou payé(s)")
+    return _register_pdf("LIVRE DE PAIE", f"LP-{periode}", _livre_bands(_livre_columns(rows)), rows, ctx, sous, arrete)
+
+
+def archive_livre(db, periode: str, evenement: str, arrete_date: date, user_id=None) -> bool:
+    """Store the livre de paie of ``periode`` as filed ("Livre arrêté le <arrete_date>"); no-op when already
+    stored. Returns True when a copy was stored now."""
+    if q(db, "SELECT 1 FROM documents_paie WHERE type='LIVRE_PAIE' AND periode=%s", (periode,), fetch_one=True):
+        return False
+    data = _livre_mois_pdf(db, periode, _ctx(db), f"Livre arrêté le {arrete_date:%d/%m/%Y}")
+    with tx(db) as cur:
+        cur.execute("""INSERT INTO documents_paie (type, periode, sha256, fichier, created_by, arrete_date, evenement)
+                       VALUES ('LIVRE_PAIE', %s, %s, %s, %s, %s, %s) ON CONFLICT (type, periode) DO NOTHING""",
+                    (periode, hashlib.sha256(data).hexdigest(), data, user_id, arrete_date, evenement))
+    return True
+
+
+def archive_livre_if_due(db, periode: str, evenement: str = "DECLARATION", user_id=None) -> bool:
+    """Review R1.3. At the filing of the monthly return of M, the livre of M is archived only when no slip of
+    M is still BROUILLON or VALIDE (unpaid slips of M are not in that return and can still be recomputed);
+    otherwise it waits for the CNSS quarter (``archive_livres_trimestre``)."""
+    dep = q(db, "SELECT date_depot FROM declarations_mensuelles WHERE periode=%s", (periode,), fetch_one=True)
+    if not dep:
+        return False
+    if q(db, "SELECT 1 FROM salaires WHERE periode=%s AND statut IN ('BROUILLON','VALIDE') LIMIT 1", (periode,), fetch_one=True):
+        return False
+    if not q(db, "SELECT 1 FROM salaires WHERE periode=%s AND statut IN ('VALIDE','PAYE') LIMIT 1", (periode,), fetch_one=True):
+        return False
+    return archive_livre(db, periode, evenement, dep["date_depot"] or date.today(), user_id)
+
+
+def archive_livres_trimestre(db, annee: int, trimestre: int, date_depot: date, user_id=None) -> list:
+    """Review R1.3: the filing of a CNSS quarter archives the livre of each of its months not archived yet,
+    dated with the CNSS filing date. Called by the CNSS quarterly filing (Phase 4)."""
+    out = []
+    for m in range(3 * trimestre - 2, 3 * trimestre + 1):
+        p = f"{annee:04d}-{m:02d}"
+        if q(db, "SELECT 1 FROM salaires WHERE periode=%s AND statut IN ('VALIDE','PAYE') LIMIT 1", (p,), fetch_one=True) \
+                and archive_livre(db, p, "CNSS_TRIMESTRE", date_depot, user_id):
+            out.append(p)
+    return out
+
+
+def drop_livre_archive(db, periode: str, evenement: str = "DECLARATION") -> None:
+    """The filing of the return is undone: the copy archived at that filing goes with it."""
+    from database import exe
+    exe(db, "DELETE FROM documents_paie WHERE type='LIVRE_PAIE' AND periode=%s AND evenement=%s", (periode, evenement))
 
 
 def _livre_annuel(db, annee: int) -> tuple:
@@ -447,8 +540,7 @@ def livre(request: Request, periode: Optional[str] = Query(None, pattern=PERIODE
         rows = _livre_rows(db, periode)
         cols = _livre_columns(rows)
         name = f"livre-paie-{periode}"
-        titre, numero, sous = "LIVRE DE PAIE", f"LP-{periode}", f"Période du 01/{periode[5:]}/{periode[:4]} — " \
-                                                               f"{len(rows)} bulletin(s) validé(s) ou payé(s)"
+        titre, numero, sous = "LIVRE DE PAIE", f"LP-{periode}", ""
     else:
         if not 2000 <= int(annee) <= 2100:
             raise HTTPException(400, "Année invalide")
@@ -473,27 +565,12 @@ def livre(request: Request, periode: Optional[str] = Query(None, pattern=PERIODE
         return Response(workbook([(titre.title()[:31], table, 1)]),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
-    # PDF: once the month's return is filed, the register is stored and served as filed
+    # PDF: the copy archived at the filing (R1.3) when there is one, else the live register
     if periode:
-        stored = q(db, "SELECT fichier, arrete_le FROM documents_paie WHERE type='LIVRE_PAIE' AND periode=%s", (periode,), fetch_one=True)
-        if stored:
-            return Response(bytes(stored["fichier"]), media_type="application/pdf",
-                            headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
-        filed = _livre_filed(db, periode)
-        if filed:
-            arrete = f"Livre arrêté le {datetime.now():%d/%m/%Y}"
-            data = _register_pdf(titre, numero, cols, rows, ctx, sous, arrete)
-            with tx(db) as cur:
-                cur.execute("""INSERT INTO documents_paie (type, periode, sha256, fichier, created_by)
-                               VALUES ('LIVRE_PAIE', %s, %s, %s, %s) ON CONFLICT (type, periode) DO NOTHING""",
-                            (periode, hashlib.sha256(data).hexdigest(), data, user.get("id")))
-            _audit(db, user, request, "LIVRE_PAIE_ARRETE", None, periode, f"Livre de paie {periode} arrêté et archivé")
-            stored = q(db, "SELECT fichier FROM documents_paie WHERE type='LIVRE_PAIE' AND periode=%s", (periode,), fetch_one=True)
-            data = bytes(stored["fichier"])
-        else:
-            data = _register_pdf(titre, numero, cols, rows, ctx, sous)
+        stored = q(db, "SELECT fichier FROM documents_paie WHERE type='LIVRE_PAIE' AND periode=%s", (periode,), fetch_one=True)
+        data = bytes(stored["fichier"]) if stored else _livre_mois_pdf(db, periode, ctx)
     else:
-        data = _register_pdf(titre, numero, cols, rows, ctx, sous)
+        data = _register_pdf(titre, numero, _livre_bands(cols, annual=True), rows, ctx, sous)
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
 
 
@@ -531,20 +608,32 @@ def _recap_data(db, periode: str, ctx) -> dict:
     y, m = int(periode[:4]), int(periode[5:])
     qn = (m - 1) // 3 + 1
     qd_y, qd_m = (y + 1, 1) if qn == 4 else (y, qn * 3 + 1)
-    pay = [r.get("date_paiement") or r.get("date_paiement_prevue") or last for r in rows]
-    pm = max(pay) if pay else last
-    ny, nm = (pm.year + 1, 1) if pm.month == 12 else (pm.year, pm.month + 1)
-    due_dm = date(ny, nm, ech["mensuelle"](pm.year, pm.month))
     due_cnss = date(qd_y, qd_m, ech["cnss"](y, qn))
     a_payer = [("Salaires nets — " + LB.MODES.get(k, k).lower(), r3(v), None) for k, v in sorted(modes.items())]
-    a_payer += [("CNSS du mois (salarié + patronal + AT + perte d'emploi)",
-                 r3(t("cnss_salarie") + t("cnss_patronal") + t("accident_travail")), due_cnss),
-                ("IRPP retenu", t("irpp"), due_dm), ("CSS retenue", t("css"), due_dm), ("TFP", t("tfp"), due_dm),
-                ("FOPROLOS", t("foprolos"), due_dm)]
+    a_payer.append(("CNSS du mois (salarié + patronal + AT + perte d'emploi)",
+                    r3(t("cnss_salarie") + t("cnss_patronal") + t("accident_travail")), due_cnss))
+    # R1.4: the taxes are declared with the month in which the salary is paid — a paid slip by its payment
+    # date, an unpaid one by the later of its planned date and today — and due on the declaration day of
+    # the following month.
+    from payroll.clock import today as _today
+    auj = _today()
+    groups: dict = {}
+    for r in rows:
+        pd_ = r.get("date_paiement") if r["statut"] == "PAYE" else max(r.get("date_paiement_prevue") or last, auj)
+        groups.setdefault((pd_.year, pd_.month), []).append(r)
+    several = len(groups) > 1
+    for (py_, pm_), grp in sorted(groups.items()):
+        ny, nm = (py_ + 1, 1) if pm_ == 12 else (py_, pm_ + 1)
+        due = date(ny, nm, ech["mensuelle"](py_, pm_))
+        g = lambda k: r3(sum((D(r.get(k)) for r in grp), Decimal(0)))
+        suffix = f" — paiements de {pm_:02d}/{py_}" if several else ""
+        a_payer += [(f"IRPP à retenir{suffix}", g("irpp"), due), (f"CSS à retenir{suffix}", g("css"), due),
+                    (f"TFP{suffix}", g("tfp"), due), (f"FOPROLOS{suffix}", g("foprolos"), due)]
     statuts: dict = {}
     for r in rows:
         statuts[r["statut"]] = statuts.get(r["statut"], 0) + 1
     return {"periode": periode, "effectif": len(rows), "entrees": entrees, "sorties": sorties, "statuts": statuts,
+            "brouillons": statuts.get("BROUILLON", 0),
             "rubriques": rub, "centres": sorted(centres.values(), key=lambda x: x["centre"]), "a_payer": a_payer}
 
 
@@ -569,6 +658,8 @@ def recap(periode: str = Query(..., pattern=PERIODE_RE), format: str = "pdf", us
              [[x["centre"], x["nb"], float(r3(x["brut"])), float(r3(x["net"])), float(r3(x["cout"]))] for x in d["centres"]]
         s3 = [["À payer", "Montant", "Échéance"]] + [[a, float(b), (c.strftime("%d/%m/%Y") if c else "")] for a, b, c in d["a_payer"]]
         s3 += [[], ["Effectif", d["effectif"]], ["Entrées", d["entrees"]], ["Sorties", d["sorties"]]]
+        if d["brouillons"]:
+            s3.append([f"Provisoire — contient {d['brouillons']} brouillon(s)"])
         return Response(workbook([("Rubriques", s1, 1), ("Centres de coût", s2, 1), ("À payer", s3, 1)]),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="recap-paie-{periode}.xlsx"'})
@@ -587,6 +678,10 @@ def recap(periode: str = Query(..., pattern=PERIODE_RE), format: str = "pdf", us
     y -= 5 * mm
     st = ", ".join(f"{LB_STATUT.get(k, k)} {v}" for k, v in sorted(d["statuts"].items())) or "aucune fiche"
     c.drawString(x0, y, f"Effectif : {d['effectif']} fiche(s) ({st}) · entrées {d['entrees']} · sorties {d['sorties']}")
+    if d["brouillons"]:
+        c.setFillColor(co["RED"]); c.setFont("Helvetica-Bold", 9)
+        c.drawRightString(x1, H - 48 * mm, f"Provisoire — contient {d['brouillons']} brouillon(s)")
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica", 8)
 
     def table(y, title, head, rows, widths):
         c.setFillColor(co["HEAD"]); c.setFont("Helvetica-Bold", 9); c.drawString(x0, y, title)
@@ -645,7 +740,7 @@ def _next_numero(cur, prefix: str, table: str, year: int) -> str:
 
 
 def _compte_banque(cur, compte_id):
-    cur.execute("""SELECT c.*, b.nom AS banque_nom, b.code AS banque_code FROM comptes_tresorerie c
+    cur.execute("""SELECT c.*, b.nom AS banque_nom, b.code AS banque_code, b.format_virement AS banque_format FROM comptes_tresorerie c
                    LEFT JOIN banques b ON b.id = c.banque_id WHERE c.id=%s""", (compte_id,))
     c = cur.fetchone()
     if not c or c["type"] != "BANQUE" or not c["actif"]:
@@ -657,6 +752,12 @@ def _compte_banque(cur, compte_id):
 def create_virement(data: VirementIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     if not re.fullmatch(PERIODE_RE, data.periode or ""):
         raise HTTPException(400, "Période AAAA-MM")
+    from payroll.clock import today as _today
+    if data.date_execution < _today():
+        raise HTTPException(400, f"Date d'exécution passée : choisissez une date à partir d'aujourd'hui ({_today():%d/%m/%Y})")
+    from routes.paie import _ctx as paie_ctx, drift_at
+    pctx = paie_ctx(db)
+    a_recalculer = []
     from payroll.params import ParamStore
     st = ParamStore.load(db)
     today = date.today()
@@ -668,6 +769,8 @@ def create_virement(data: VirementIn, request: Request, user=Depends(get_current
     retenus, rejets, alertes = [], [], []
     with tx(db) as cur:
         compte = _compte_banque(cur, compte_id)
+        if (compte.get("banque_format") or "GENERIC_CSV") != "GENERIC_CSV":
+            fmt = compte["banque_format"]   # the debit bank's own file format, once its plug-in exists
         sql = """SELECT s.*, e.rib AS e_rib, e.banque AS e_banque, trim(e.nom || ' ' || COALESCE(e.prenom,'')) AS e_nom
                  FROM salaires s JOIN employes e ON e.id = s.employe_id
                  WHERE s.periode=%s AND s.statut='VALIDE' AND COALESCE(s.mode_paiement, e.mode_paiement)='VIREMENT'"""
@@ -684,6 +787,13 @@ def create_virement(data: VirementIn, request: Request, user=Depends(get_current
             e = (s.get("snapshot") or {}).get("employe") or {}
             rib = re.sub(r"\D", "", str(e.get("rib") or s.get("e_rib") or ""))
             nom = e.get("nom") or s.get("emp_nom") or s["e_nom"]
+            ecarts = drift_at(cur, pctx, s, data.date_execution)     # R1.1: the tax of the execution date
+            if ecarts:
+                rejets.append({"salaire_id": s["id"], "numero": s["numero"], "nom": nom, "code": "RECALCUL_REQUIS",
+                               "motif": f"Recalcul requis à la date d'exécution du {data.date_execution:%d/%m/%Y}",
+                               "ecarts": ecarts})
+                a_recalculer.append({"id": s["id"], "numero": s["numero"], "ecarts": ecarts})
+                continue
             if len(rib) != 20:
                 rejets.append({"salaire_id": s["id"], "numero": s["numero"], "nom": nom, "motif": "RIB manquant ou invalide"})
                 continue
@@ -692,6 +802,12 @@ def create_virement(data: VirementIn, request: Request, user=Depends(get_current
                 alertes.append(f"{nom} : clé du RIB à vérifier")
             retenus.append({"salaire_id": s["id"], "beneficiaire": nom, "rib": rib,
                             "banque": e.get("banque") or s.get("e_banque"), "montant": r3(D(s["net_a_payer"])), "cle_ok": ok})
+        if not retenus and a_recalculer:
+            raise HTTPException(409, detail={
+                "code": "RECALCUL_REQUIS", "date_paiement": str(data.date_execution), "fiches": a_recalculer, "rejets": rejets,
+                "message": f"Les paramètres fiscaux en vigueur le {data.date_execution:%d/%m/%Y} changent la retenue de : "
+                           + ", ".join(x["numero"] for x in a_recalculer)
+                           + ". Recalculez ces fiches à la date de paiement, validez-les puis préparez l'ordre."})
         if not retenus:
             raise HTTPException(409, detail={"code": "AUCUNE_FICHE", "rejets": rejets,
                                              "message": "Aucune fiche validée payable par virement (RIB valide, hors ordre en cours)"})
@@ -712,7 +828,8 @@ def create_virement(data: VirementIn, request: Request, user=Depends(get_current
                         (oid, x["salaire_id"], x["beneficiaire"][:250], x["rib"], (x["banque"] or None), x["montant"], x["cle_ok"]))
     _audit(db, user, request, "VIREMENT_PREPARE", oid, numero, f"Ordre {numero} : {len(retenus)} virement(s), {total} TND"
            + (f" ; rejetés : {', '.join(r['nom'] for r in rejets)}" if rejets else ""), entity="ORDRE_VIREMENT")
-    return {"id": oid, "numero": numero, "total": float(total), "nb": len(retenus), "rejets": rejets, "alertes": alertes}
+    return {"id": oid, "numero": numero, "total": float(total), "nb": len(retenus), "rejets": rejets, "alertes": alertes,
+            "a_recalculer": a_recalculer, "date_paiement": str(data.date_execution)}
 
 
 def _ordre(db, oid) -> dict:
@@ -841,7 +958,26 @@ def fichier_virement(oid: int, request: Request, user=Depends(get_pdf_user), db=
 
 @router.post("/virements/{oid}/envoyer", dependencies=[Depends(require_roles_decorator(ROLES))])
 def envoyer_virement(oid: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """"Marquer envoyé": the letter goes to the bank only if every net in it is the one the execution date
+    will pay (review R1.1); otherwise 409 RECALCUL_REQUIS — cancel the order, recompute the slips at the
+    payment date, validate them and prepare a new order."""
+    from routes.paie import _ctx as paie_ctx, drift_at
+    o = _ordre(db, oid)
+    pctx = paie_ctx(db)
     with tx(db) as cur:
+        a_recalculer = []
+        for l in o["lignes"]:
+            cur.execute("SELECT * FROM salaires WHERE id=%s", (l["salaire_id"],))
+            sl = cur.fetchone()
+            ecarts = drift_at(cur, pctx, sl, o["date_execution"]) if sl and sl["statut"] == "VALIDE" else {}
+            if ecarts:
+                a_recalculer.append({"id": sl["id"], "numero": sl["numero"], "ecarts": ecarts})
+        if a_recalculer:
+            raise HTTPException(409, detail={
+                "code": "RECALCUL_REQUIS", "date_paiement": str(o["date_execution"]), "fiches": a_recalculer,
+                "message": f"Les paramètres fiscaux en vigueur le {o['date_execution']:%d/%m/%Y} changent la retenue de : "
+                           + ", ".join(x["numero"] for x in a_recalculer)
+                           + ". Annulez l'ordre, recalculez ces fiches à la date de paiement, validez-les et préparez un nouvel ordre."})
         cur.execute("UPDATE ordres_virement SET statut='ENVOYE' WHERE id=%s AND statut='PREPARE' RETURNING numero", (oid,))
         r = cur.fetchone()
     if not r:
@@ -864,9 +1000,13 @@ def executer_virement(oid: int, data: Executer, request: Request, user=Depends(g
     if o["statut"] not in ("PREPARE", "ENVOYE"):
         raise HTTPException(409, "Ordre déjà exécuté ou annulé")
     d = data.date_execution or o["date_execution"]
+    from payroll.clock import today as _today
+    if d > _today():
+        raise HTTPException(400, f"Exécution du {d:%d/%m/%Y} pas encore passée : marquez l'ordre exécuté le jour où la banque "
+                                 f"a viré (au plus tard aujourd'hui, {_today():%d/%m/%Y})")
     _check(db, d, "Le paiement des salaires")
     ctx = paie_ctx(db)
-    groupe = bool(ctx["store"].get("virement_mouvement_groupe", date.today()))
+    groupe = bool(ctx["store"].get("virement_mouvement_groupe", d))
     with tx(db) as cur:
         cur.execute("SELECT * FROM ordres_virement WHERE id=%s FOR UPDATE", (oid,))
         if cur.fetchone()["statut"] not in ("PREPARE", "ENVOYE"):
@@ -1067,24 +1207,28 @@ def attestation_pdf(aid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 15)
     c.drawCentredString(W / 2, y, titre.capitalize())
     y -= 14 * mm
-    piece = f"{LB.PIECES.get(e.get('type_piece') or 'CIN', e.get('type_piece'))} n° {e.get('numero_piece') or '—'}"
+    # R1.7: the article of each identity document, and agreement with the employee's sex
+    tp = e.get("type_piece") or "CIN"
+    piece = f"{LB.PIECES_ARTICLE.get(tp, 'de la pièce ' + str(tp))} n° {e.get('numero_piece') or '—'}"
+    sx = e.get("sexe") or ""
+    ag = {"F": "e", "M": ""}.get(sx, "(e)")
     signataire = sg.get("nom") or "Le représentant légal"
     qualite = sg.get("qualite") or "représentant légal"
     societe = f"la société {er.get('raison_sociale')}, {er.get('adresse')}, matricule fiscal {er.get('matricule_fiscal')}, " \
               f"affiliée à la CNSS sous le n° {er.get('cnss_numero')}"
     civ = {"F": "Madame", "M": "Monsieur"}.get(e.get("sexe") or "", "Madame / Monsieur")
-    emp_txt = f"{civ} {e.get('nom')}, titulaire de la {piece}, immatriculé(e) à la CNSS sous le n° {e.get('cnss') or '—'}"
+    emp_txt = f"{civ} {e.get('nom')}, titulaire {piece}, immatriculé{ag} à la CNSS sous le n° {e.get('cnss') or '—'}"
     paras = []
     if a["type"] == "ATTESTATION_TRAVAIL":
         paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
-                     f"est employé(e) au sein de notre société depuis le {_fr(e.get('date_embauche'))} à ce jour en qualité de "
+                     f"est employé{ag} au sein de notre société depuis le {_fr(e.get('date_embauche'))} à ce jour en qualité de "
                      f"{e.get('poste') or '—'}" + (f", catégorie {e['categorie']}" if e.get("categorie") else "") + ".")
         if k.get("mention_contrat") and e.get("type_contrat"):
             ct = LB.CONTRATS.get(e["type_contrat"], e["type_contrat"])
             paras.append(f"Type de contrat : {ct}" + (f" jusqu'au {_fr(e.get('date_fin_contrat'))}" if e.get("type_contrat") == "CDD" and e.get("date_fin_contrat") else "") + ".")
     elif a["type"] == "ATTESTATION_SALAIRE":
         paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
-                     f"employé(e) depuis le {_fr(e.get('date_embauche'))} en qualité de {e.get('poste') or '—'}, perçoit :")
+                     f"employé{ag} depuis le {_fr(e.get('date_embauche'))} en qualité de {e.get('poste') or '—'}, perçoit :")
         if k.get("salaire_mode") == "BASE":
             paras.append(f"un salaire de base mensuel brut de {fr_amount(k.get('base_mensuelle'))} TND "
                          f"({montant_en_toutes_lettres_fr(float(k.get('base_mensuelle') or 0))}).")
@@ -1095,14 +1239,14 @@ def attestation_pdf(aid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     else:
         em = k.get("emplois") or []
         paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, certifie que {emp_txt}, "
-                     f"a été employé(e) au sein de notre société du {_fr(e.get('date_embauche'))} au {_fr(e.get('date_sortie'))}.")
+                     f"a été employé{ag} au sein de notre société du {_fr(e.get('date_embauche'))} au {_fr(e.get('date_sortie'))}.")
         for x in em:
             paras.append(f"Emploi occupé : {x.get('emploi')}, du {_fr(x.get('du'))} au {_fr(x.get('au'))}.")
         if k.get("libre_engagement"):
             paras.append(f"{civ} {e.get('nom')} quitte la société libre de tout engagement.")
     if k.get("objet"):
         paras.append(f"Objet : {k['objet']}.")
-    paras.append("La présente attestation est délivrée à l'intéressé(e) pour servir et valoir ce que de droit."
+    paras.append(f"La présente attestation est délivrée à l'intéressé{ag} pour servir et valoir ce que de droit."
                  if a["type"] != "CERTIFICAT_TRAVAIL" else "Le présent certificat est délivré pour servir et valoir ce que de droit.")
     c.setFont("Helvetica", 10.5)
     for p in paras:

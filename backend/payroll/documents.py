@@ -16,7 +16,8 @@ from typing import Optional
 from payroll import labels as LB
 from payroll.engine import D, fr_amount, fr_rate, mask_rib
 
-CUMUL_KEYS = ("brut", "base_cnss", "cnss_salarie", "salaire_imposable", "irpp", "css", "net_a_payer", "hs_heures")
+CUMUL_KEYS = ("brut", "base_cnss", "cnss_salarie", "perte_emploi_salarie", "salaire_imposable", "irpp", "css", "net_a_payer",
+              "hs_heures")
 
 
 def _day(v) -> Optional[date]:
@@ -104,8 +105,10 @@ def build_snapshot(cur, s: dict, emp: dict, store, cfg: dict) -> dict:
 
 
 def legacy_snapshot(s: dict, emp: dict, store, cfg: dict) -> dict:
-    """A slip validated before phase 1 has no snapshot: identity columns frozen at validation
-    (emp_*), the rest from the employee record of today (documented deviation)."""
+    """A slip validated before phase 1 has no snapshot (review Q-DEV-9): identity from the columns frozen
+    at validation (emp_*), family situation and regime from the slip's own parameters, and "—" for what
+    was never frozen (category, échelon, contract, collective agreement): a reprint never states facts
+    that may not have been true that month. Printed with the "Duplicata" mention."""
     class _NoCur:
         def execute(self, *a, **k):
             pass
@@ -123,6 +126,17 @@ def legacy_snapshot(s: dict, emp: dict, store, cfg: dict) -> dict:
         e["type_piece"], e["numero_piece"] = "CIN", s["emp_cin"]
     if s.get("emp_date_embauche"):
         e["date_embauche"] = str(s["emp_date_embauche"])
+    par = s.get("parametres") or {}
+    if isinstance(par, str):
+        par = json.loads(par)
+    e["chef_famille"] = bool(par.get("chef_famille", False))
+    e["nb_enfants"] = int(par.get("nb_enfants", 0) or 0)
+    e["enfants_etudiants"] = e["enfants_handicapes"] = 0
+    e["regime"] = s.get("regime_horaire") or par.get("regime") or None
+    for k in ("categorie", "echelon", "qualification", "type_contrat", "date_fin_contrat", "convention_collective",
+              "parents_a_charge", "date_sortie", "banque", "departement", "centre_cout"):
+        e[k] = None
+    snap["duplicata"] = True
     return snap
 
 
@@ -131,7 +145,8 @@ def compute_cumuls(cur, employe_id: int, periode: str, extra: Optional[dict] = N
     """Σ of the VALIDE/PAYE slips of the employee in the calendar year of ``periode`` up to it (P1.3
     item 15); ``extra`` = a draft counted as if validated (live cumul of a draft)."""
     from payroll.engine import cumuls
-    cur.execute("""SELECT id, periode, statut, brut, base_cnss, cnss_salarie, salaire_imposable, irpp, css, net_a_payer, hs_heures
+    cur.execute("""SELECT id, periode, statut, brut, base_cnss, cnss_salarie, perte_emploi_salarie, salaire_imposable, irpp, css,
+                          net_a_payer, hs_heures
                    FROM salaires WHERE employe_id=%s AND substr(periode, 1, 4)=%s AND statut IN ('VALIDE','PAYE')""",
                 (employe_id, periode[:4]))
     rows = [dict(r) for r in cur.fetchall()]
@@ -141,14 +156,19 @@ def compute_cumuls(cur, employe_id: int, periode: str, extra: Optional[dict] = N
     return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in out.items()}
 
 
-def refresh_later_cumuls(cur, employe_id: int, periode: str):
-    """After a slip of ``periode`` is cancelled or sent back to draft, the running totals printed on the
-    LATER validated slips of the same year are recomputed (their amounts never change)."""
-    cur.execute("""SELECT id, periode FROM salaires WHERE employe_id=%s AND substr(periode, 1, 4)=%s AND periode > %s
-                   AND statut IN ('VALIDE','PAYE') ORDER BY periode""", (employe_id, periode[:4], periode))
+def refresh_later_cumuls(cur, employe_id: int, periode: str) -> list:
+    """After a slip of ``periode`` is cancelled or sent back to draft, the running totals of the LATER
+    slips of the same year that are VALIDE and not paid yet are recomputed (their amounts never change).
+    A PAID slip was handed to the employee: its cumuls stay as printed and the next slip shows the
+    correction (review Q-DEV-8). Returns the numbers of the slips refreshed (for the audit trail)."""
+    cur.execute("""SELECT id, numero, periode FROM salaires WHERE employe_id=%s AND substr(periode, 1, 4)=%s AND periode > %s
+                   AND statut = 'VALIDE' ORDER BY periode""", (employe_id, periode[:4], periode))
+    done = []
     for r in cur.fetchall():
         c = compute_cumuls(cur, employe_id, r["periode"])
         cur.execute("UPDATE salaires SET cumuls=%s::jsonb WHERE id=%s", (json.dumps(c), r["id"]))
+        done.append(r["numero"])
+    return done
 
 
 # ── working time of the period (item 14) ─────────────────────────────
@@ -175,6 +195,25 @@ def temps(s: dict, snap: dict) -> dict:
     habs = (D(s.get("absences")) / th).quantize(Decimal("0.01")) if th > 0 and D(s.get("absences")) > 0 else Decimal(0)
     return {"du": debut, "au": fin, "jours_payes": payes, "jours_travailles": payes, "heures_normales": hn,
             "heures_absence": habs}
+
+
+def montant_en_lettres_ar(v) -> str:
+    """Amount in Arabic words: "<n> دينارا و <m> مليما" (review R1.9; wording to be checked by a native
+    payroll reader, À CONFIRMER)."""
+    from num2words import num2words
+    m = int((D(v) * 1000).quantize(Decimal(1)))
+    dinars, millimes = divmod(abs(m), 1000)
+
+    def w(n):
+        t = num2words(n, lang="ar").replace("  ", " ").strip()
+        for a, b in (("واحد ألف", "ألف"), ("واحد مليون", "مليون")):
+            if t.startswith(a):
+                t = b + t[len(a):]
+        return t
+    out = f"{w(dinars)} دينارا"
+    if millimes:
+        out += f" و {w(millimes)} مليما"
+    return out
 
 
 # ── body lines ───────────────────────────────────────────────────────
@@ -238,6 +277,10 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     e, er = snap.get("employe") or {}, snap.get("employeur") or {}
     titre = (L["titre_projet"] if statut == "BROUILLON" else L["titre"]) + f" {s['periode'][5:7]}/{s['periode'][:4]}"
     draw_header(c, W, H, colors, titre, s["numero"], now, cfg=cfg)
+    if ar:
+        c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 10)
+        c.drawRightString(W - 12 * mm, H - 42.5 * mm,
+                          (AR["titre_projet"] if statut == "BROUILLON" else AR["titre"]) + f" {s['periode'][5:7]}/{s['periode'][:4]}")
     if statut in ("BROUILLON", "ANNULE"):
         c.saveState()
         c.setFillColor(colors.Color(0.6, 0.6, 0.6, alpha=0.35))
@@ -333,11 +376,13 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     yy -= step
     q = lambda v: str(D(v).normalize()) if D(v) != D(v).to_integral_value() else str(int(D(v)))
     c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7)
-    seg = [(L["jours_travailles"], q(tp["jours_travailles"])), (L["jours_payes"], q(tp["jours_payes"])),
-           (L["heures_normales"], q(tp["heures_normales"])), (L["heures_absence"], q(tp["heures_absence"]))]
+    seg = [("jours_travailles", q(tp["jours_travailles"])), ("jours_payes", q(tp["jours_payes"])),
+           ("heures_normales", q(tp["heures_normales"])), ("heures_absence", q(tp["heures_absence"]))]
     xx = x0 + 2 * mm
-    for lab, v in seg:
-        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 6.8); c.drawString(xx, yy, lab)
+    for key, v in seg:
+        c.setFillColor(co["GRAY"]); c.setFont("Helvetica", 6.8); c.drawString(xx, yy, L[key])
+        if ar:
+            c.setFont("Helvetica", 5.6); c.drawString(xx, yy - 2.6 * mm, AR[key])
         c.setFillColor(co["DARK"]); c.setFont("Helvetica-Bold", 7.4); c.drawString(xx + 27 * mm, yy, v)
         xx += 46 * mm
 
@@ -346,14 +391,17 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     cols = [(x0, 12 * mm, "col_code"), (x0 + 12 * mm, 70 * mm, "col_rubrique"), (x0 + 82 * mm, 24 * mm, "col_base"),
             (x0 + 106 * mm, 16 * mm, "col_nombre"), (x0 + 122 * mm, 14 * mm, "col_taux"), (x0 + 136 * mm, 25 * mm, "col_gain"),
             (x0 + 161 * mm, x1 - x0 - 161 * mm, "col_retenue")]
-    c.setFillColor(co["HEAD"]); c.rect(x0, y - 1.8 * mm, x1 - x0, 5.2 * mm, fill=1, stroke=0)
-    c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 7)
+    hh = 7.8 * mm if ar else 5.2 * mm
+    c.setFillColor(co["HEAD"]); c.rect(x0, y - hh + 3.4 * mm, x1 - x0, hh, fill=1, stroke=0)
+    c.setFillColor(colors.white)
     for i, (x, w, k) in enumerate(cols):
-        if i >= 2:
-            c.drawRightString(x + w - 1.5 * mm, y, L[k])
-        else:
-            c.drawString(x + 1.5 * mm, y, L[k])
-    y -= 5.2 * mm
+        for txt, font, size, dy in ((L[k], "Helvetica-Bold", 7, 0), *(((AR[k], "Helvetica", 6, 2.8 * mm),) if ar else ())):
+            c.setFont(font, size)
+            if i >= 2:
+                c.drawRightString(x + w - 1.5 * mm, y - dy, txt)
+            else:
+                c.drawString(x + 1.5 * mm, y - dy, txt)
+    y -= hh
     tg, tr = Decimal(0), Decimal(0)
     for code, lib, base, nb, taux, gain, ret, kind in lignes(s, ctx.get("avances") or []):
         bold = kind == "total"
@@ -362,7 +410,18 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
         c.setFillColor(co["GRAY"] if kind == "info" else co["DARK"])
         c.setFont("Helvetica-Bold" if bold else ("Helvetica-Oblique" if kind == "info" else "Helvetica"), 7.2)
         c.drawString(cols[0][0] + 1.5 * mm, y, code)
-        c.drawString(cols[1][0] + 1.5 * mm, y, fit(lib, "Helvetica", 7.2, cols[1][1] - 2 * mm))
+        lab_ar = ""
+        if ar:
+            lab_ar = AR.get(f"l_{code}") if code else next((AR[k] for k in ("brut", "base_cnss", "imposable") if L[k] == lib), "")
+        if lab_ar:
+            from pdf_arabic import string_width
+            c.setFont("Helvetica", 6)
+            aw = string_width(lab_ar, "Helvetica", 6)
+            c.drawRightString(cols[1][0] + cols[1][1] - 1 * mm, y, lab_ar)
+            c.setFont("Helvetica-Bold" if bold else ("Helvetica-Oblique" if kind == "info" else "Helvetica"), 7.2)
+            c.drawString(cols[1][0] + 1.5 * mm, y, fit(lib, "Helvetica", 7.2, cols[1][1] - aw - 4 * mm))
+        else:
+            c.drawString(cols[1][0] + 1.5 * mm, y, fit(lib, "Helvetica", 7.2, cols[1][1] - 2 * mm))
         for (x, w, _k), v in zip(cols[2:], (base, nb, taux,
                                             fr_amount(gain) if gain is not None else "",
                                             fr_amount(ret) if ret is not None else "")):
@@ -380,13 +439,22 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7)
     c.drawString(x0, y, fit(f"{L['net_lettres']} : " + montant_en_toutes_lettres_fr(float(s.get("net_a_payer") or 0)),
                             "Helvetica", 7, x1 - x0))
+    if ar:
+        y -= 4 * mm
+        c.drawRightString(x1, y, montant_en_lettres_ar(s.get("net_a_payer")) + " : " + AR["net_lettres"])
 
     # cumuls (item 15)
     y -= 6 * mm
     c.setFillColor(co["HEAD"])
     title_ar(x0, y, f"{L['cumuls']} {s['periode'][:4]} (janvier à {s['periode'][5:7]}/{s['periode'][:4]})", "cumuls")
     y -= 4 * mm
-    heads = [("Brut", "brut"), ("Base CNSS", "base_cnss"), ("CNSS salarié", "cnss_salarie"), ("Imposable", "salaire_imposable"),
+    cum = dict(cum or {})
+    if "perte_emploi_salarie" in cum:     # R1.6: the same split as the livre de paie
+        cum["cnss_seule"] = str(D(cum.get("cnss_salarie")) - D(cum.get("perte_emploi_salarie")))
+        cnss_heads = [("CNSS salarié", "cnss_seule"), ("Perte d'emploi", "perte_emploi_salarie")]
+    else:                                 # cumuls stored before the split: printed as they were, labelled
+        cnss_heads = [("CNSS y c. perte empl.", "cnss_salarie")]
+    heads = [("Brut", "brut"), ("Base CNSS", "base_cnss"), *cnss_heads, ("Imposable", "salaire_imposable"),
              ("IRPP", "irpp"), ("CSS", "css"), ("Net payé", "net_a_payer"), ("Heures sup.", "hs_heures"), ("Congés pris (j)", None)]
     cw = (x1 - x0) / len(heads)
     for i, (h, k) in enumerate(heads):
@@ -422,6 +490,10 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     c.drawString(x0, y, f"{L['cout_total']} : {fr_amount(cout)} TND")
     # mention (item 18), signatures
     y -= 5 * mm
+    if snap.get("duplicata"):
+        c.setFillColor(co["RED"]); c.setFont("Helvetica-Bold", 7.4)
+        c.drawString(x0, y, L["duplicata"])
+        y -= 4 * mm
     if er.get("mention_bas"):
         c.setFillColor(co["GRAY"]); c.setFont("Helvetica-Oblique", 6.8)
         c.drawString(x0, y, fit(er["mention_bas"], "Helvetica-Oblique", 6.8, x1 - x0))

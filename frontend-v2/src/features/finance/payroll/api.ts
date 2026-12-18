@@ -40,7 +40,7 @@ export type Employe = {
   type_piece?: string | null; numero_piece?: string | null; nationalite?: string | null; date_naissance?: string | null; lieu_naissance?: string | null
   sexe?: string | null; adresse?: string | null; ville?: string | null; code_postal?: string | null; situation_familiale?: string | null
   parents_a_charge?: number | null; categorie?: string | null; echelon?: string | null; qualification?: string | null
-  convention_collective?: string | null; centre_cout?: string | null; departement?: string | null; banque?: string | null
+  convention_collective?: string | null; centre_cout?: string | null; departement?: string | null; banque?: string | null; banque_id?: number | null
   date_sortie?: string | null; motif_sortie?: string | null; type_contrat?: string | null; date_fin_contrat?: string | null
   enfants?: Enfant[] | null
 }
@@ -49,7 +49,7 @@ export type OrdreVirement = {
   id: number; numero: string; periode: string; compte_id: number; date_execution: string; total: number; nb: number
   statut: 'PREPARE' | 'ENVOYE' | 'EXECUTE' | 'ANNULE'; format_fichier?: string | null; mouvement_groupe?: boolean | null; created_at?: string
 }
-export type Rejet = { salaire_id: number; numero: string; nom: string; motif: string }
+export type Rejet = { salaire_id: number; numero: string; nom: string; motif: string; code?: string; ecarts?: Record<string, [number, number]> }
 export type Attestation = { id: number; numero: string; type: string; employe_id: number; employe_nom?: string | null; date_emission: string; annulee: boolean }
 export type Avance = {
   id: number; numero: string; employe_id: number; employe_nom: string; date_avance: string; montant: number; montant_deduit: number; reste: number
@@ -69,3 +69,9 @@ export const useOrdres = (periode: string) => useQuery({ queryKey: ['paie', 'vir
 export const useAttestations = () => useQuery({ queryKey: ['paie', 'attestations'], queryFn: () => api<{ attestations: Attestation[] }>('/api/paie/attestations') })
 
 export const isChief = () => ['ADMIN', 'MANAGER'].includes(getSession()?.role ?? '')
+
+export type Banque = { id: number; code: string; nom: string; bic?: string | null; code_rib?: string | null; format_virement: string; actif: boolean; a_confirmer: boolean }
+/** Paramètres financiers › Banques: the list behind every bank drop-down (user decision 2). */
+export const useBanques = () => useQuery({ queryKey: ['banques'], queryFn: () => api<{ banques: Banque[]; formats: { code: string; libelle: string }[] }>('/api/parametres-financiers/banques'), staleTime: 60_000 })
+/** The bank a Tunisian RIB belongs to: its first two digits. */
+export const bankOfRib = (rib: string, banques: Banque[]) => { const d = rib.replace(/\D/g, ''); return d.length >= 2 ? banques.find((b) => b.actif && b.code_rib === d.slice(0, 2)) ?? null : null }

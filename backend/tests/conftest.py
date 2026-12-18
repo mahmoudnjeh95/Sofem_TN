@@ -101,3 +101,14 @@ def pg_app():
         srv.cleanup()
     except Exception:
         pass
+
+
+@pytest.fixture(autouse=True)
+def _payroll_real_today():
+    """Payroll date rules read ``payroll.clock.today()`` (review R1.5); a test that pins it never leaks."""
+    yield
+    try:
+        from payroll import clock
+        clock.set_today(None)
+    except Exception:
+        pass

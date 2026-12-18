@@ -44,10 +44,28 @@ def valider(app, *sids):
 
 
 def payer(app, *sids, date_paiement=None, **kw):
+    """Pay on ``date_paiement``. A payment records a fact (review R1.5: never after today), so a test that pays
+    on a future date is run as if that day had come: ``today`` is pinned to it (reset after each test)."""
     body = {"ids": list(sids), **kw}
     if date_paiement:
         body["date_paiement"] = date_paiement
+        at_least_today(date_paiement)
     return app.post("/api/paie/salaires/payer", body)
+
+
+def at_least_today(d):
+    """Pin payroll's "today" to ``d`` when ``d`` is later than the real date (tests that act in the future)."""
+    from datetime import date as _date
+    from payroll import clock
+    d = _date.fromisoformat(str(d)[:10])
+    if d > clock.today():
+        clock.set_today(d)
+
+
+def pin_today(d):
+    from datetime import date as _date
+    from payroll import clock
+    clock.set_today(_date.fromisoformat(str(d)[:10]) if d else None)
 
 
 def set_param(app, cle, valeur, date_effet=None, role="ADMIN", source="Test"):
