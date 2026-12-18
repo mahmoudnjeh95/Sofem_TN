@@ -73,6 +73,7 @@ const MySpacePage = lazy(() => import('./features/pilotage/my-space/MySpacePage'
 const OperatorPage = lazy(() => import('./features/operator/OperatorPage').then((m) => ({ default: m.OperatorPage })))
 const OperationTypesPage = lazy(() => import('./features/admin/operation-types/OperationTypesPage').then((m) => ({ default: m.OperationTypesPage })))
 const InvoiceTemplatesPage = lazy(() => import('./features/admin/templates/InvoiceTemplatesPage').then((m) => ({ default: m.InvoiceTemplatesPage })))
+const ImportPage = lazy(() => import('./features/admin/import/ImportPage').then((m) => ({ default: m.ImportPage })))
 const EffectsPrintPage = lazy(() => import('./features/finance/effects/EffectsPrintPage').then((m) => ({ default: m.EffectsPrintPage })))
 const SettingsPage = lazy(() => import('./features/admin/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const UsersPage = lazy(() => import('./features/admin/users/UsersPage').then((m) => ({ default: m.UsersPage })))
@@ -176,6 +177,7 @@ export default function App() {
             <Route path="/admin/operation-types" element={<OperationTypesPage />} />
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/admin/invoice-templates" element={<InvoiceTemplatesPage />} />
+            <Route path="/admin/import" element={<ImportPage />} />
             <Route path="/finance/effects" element={<EffectsPrintPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/finance/treasury" element={<TreasuryPage />} />

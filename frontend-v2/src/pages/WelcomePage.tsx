@@ -9,7 +9,7 @@ import { useAuth } from '../auth/authContext'
 import { LangSwitch } from '../auth/PasswordFields'
 import { Gear, IndustrialBackdrop } from '../components/brand/Gear'
 import { prefersReducedMotion, useReveal } from '../lib/motion'
-import { capFirst } from '../lib/format'
+import { capFirst, dateLocale } from '../lib/format'
 
 const YEAR = new Date().getFullYear()
 const logoSrc = `${import.meta.env.BASE_URL}sofem-logo.png`
@@ -104,7 +104,7 @@ export function WelcomePage() {
               </Reveal>
             ))}
           </div>
-          <Reveal className="mt-14 flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-brand/15 via-transparent to-accent/10 p-8 text-center sm:flex-row sm:justify-between sm:text-left">
+          <Reveal className="mt-14 flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-brand/15 via-transparent to-accent/10 p-8 text-center sm:flex-row sm:justify-between sm:text-start">
             <div className="flex items-center gap-4">
               <img src={logoSrc} alt="" className="size-14 rounded-full bg-white object-contain p-1" />
               <p className="text-lg font-medium">{t('welcome.headline')}</p>
@@ -135,8 +135,8 @@ function HeroEmblem() {
       <div className="absolute inset-[6%] rounded-full border border-white/10" />
       <div className="absolute inset-[16%] rounded-full border border-dashed border-white/15" style={{ animation: 'gear-spin 90s linear infinite' }} />
       <Gear size={360} teeth={24} speed={40} className="absolute inset-0 m-auto text-brand/25" />
-      <Gear size={150} teeth={12} speed={-16.7} className="absolute -top-2 -right-2 text-white/15" />
-      <Gear size={110} teeth={9} speed={-12.5} className="absolute bottom-2 -left-2 text-accent/30" />
+      <Gear size={150} teeth={12} speed={-16.7} className="absolute -top-2 -end-2 text-white/15" />
+      <Gear size={110} teeth={9} speed={-12.5} className="absolute bottom-2 -start-2 text-accent/30" />
       <div className="absolute inset-0 m-auto size-44 overflow-hidden rounded-full bg-white p-6 shadow-[0_0_80px_-10px_rgb(227_38_47/0.6)]">
         <img src={logoSrc} alt="" className="size-full object-contain" />
       </div>
@@ -155,7 +155,7 @@ function ProcessFlow() {
   }, [])
   return (
     <ol className="relative mt-12 grid gap-6 sm:grid-cols-3 lg:grid-cols-6">
-      <svg aria-hidden className="absolute top-7 right-[8%] left-[8%] hidden h-1 w-[84%] lg:block" preserveAspectRatio="none" viewBox="0 0 100 2">
+      <svg aria-hidden className="absolute top-7 end-[8%] start-[8%] hidden h-1 w-[84%] lg:block" preserveAspectRatio="none" viewBox="0 0 100 2">
         <line x1="0" y1="1" x2="100" y2="1" stroke="rgb(255 255 255 / .18)" strokeWidth="2" className="flow-line" vectorEffect="non-scaling-stroke" />
       </svg>
       {STEPS.map((s, i) => {
@@ -184,7 +184,7 @@ function TunisClock() {
     const id = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(id)
   }, [])
-  const locale = i18n.language === 'en' ? 'en-GB' : 'fr-FR'
+  const locale = dateLocale(i18n.language)
   const time = now.toLocaleTimeString(locale, { timeZone: 'Africa/Tunis', hour: '2-digit', minute: '2-digit', second: '2-digit' })
   const date = now.toLocaleDateString(locale, { timeZone: 'Africa/Tunis', weekday: 'long', day: 'numeric', month: 'long' })
   return (

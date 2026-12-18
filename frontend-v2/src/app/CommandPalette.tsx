@@ -25,7 +25,7 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
     <Command.Item key={key} value={`${t(i.labelKey)} ${ws} ${key}`} onSelect={() => go(i)} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-fg data-[selected=true]:bg-accent-bg data-[selected=true]:text-accent">
       <i.icon size={16} aria-hidden />
       <span>{t(i.labelKey)}</span>
-      {ws && <span className="ml-auto text-xs text-muted">{ws}</span>}
+      {ws && <span className="ms-auto text-xs text-muted">{ws}</span>}
     </Command.Item>
   )
 

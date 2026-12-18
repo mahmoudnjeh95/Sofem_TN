@@ -128,17 +128,17 @@ export function PlanningPage() {
           </div>
           {isLoading ? <p className="text-muted">{t('common.loading')}</p> : lanes.length === 0 ? <p className="text-muted">{t('pl.empty')}</p> : (
             <div className="overflow-x-auto"><div className="min-w-[720px]">
-              <div className="ml-40 flex border-b border-line text-xs text-muted" aria-hidden>{dayTicks.map((d) => <div key={d} className="flex-1 border-l border-line px-0.5 py-1 num">{d.slice(8)}</div>)}</div>
+              <div className="ms-40 flex border-b border-line text-xs text-muted" aria-hidden>{dayTicks.map((d) => <div key={d} className="flex-1 border-s border-line px-0.5 py-1 num">{d.slice(8)}</div>)}</div>
               {lanes.map((lane) => (
                 <div key={lane.name ?? '_none'} className="flex border-b border-line">
-                  <div className="w-40 shrink-0 py-2 pr-2 font-medium">{lane.name ?? t('pl.noMachine')}</div>
+                  <div className="w-40 shrink-0 py-2 pe-2 font-medium">{lane.name ?? t('pl.noMachine')}</div>
                   <div className="relative min-h-[3.25rem] flex-1">
                     {lane.items.map((s, i) => {
                       const b = barLayout(s, from, days)!
                       return (
                         <button key={s.id} type="button" onClick={() => openRow(s)} title={`${label(s)}${b.clippedStart ? ` — ${t('pl.clippedStart')}` : ''}${b.clippedEnd ? ` — ${t('pl.clippedEnd')}` : ''}`} aria-label={label(s)}
                           style={{ left: `${b.left}%`, width: `${b.width}%`, top: `${(i % 2) * 1.6 + 0.25}rem` }}
-                          className={`absolute h-6 overflow-hidden whitespace-nowrap rounded border-l-4 px-1.5 text-left text-xs font-medium ${BAR_TONE[s.type] ?? BAR_TONE.AUTRE} ${b.clippedStart ? 'rounded-l-none' : ''} ${b.clippedEnd ? 'rounded-r-none' : ''}`}>{label(s)}</button>
+                          className={`absolute h-6 overflow-hidden whitespace-nowrap rounded border-s-4 px-1.5 text-start text-xs font-medium ${BAR_TONE[s.type] ?? BAR_TONE.AUTRE} ${b.clippedStart ? 'rounded-s-none' : ''} ${b.clippedEnd ? 'rounded-e-none' : ''}`}>{label(s)}</button>
                       )
                     })}
                   </div>

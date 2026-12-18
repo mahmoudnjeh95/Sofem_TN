@@ -60,17 +60,17 @@ export function VariantsPage() {
               {prod.characteristics.map((c) => (
                 <section key={c.id} aria-label={c.label} className={card}>
                   <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="font-semibold">{c.label} <span className="ml-2 text-sm font-normal text-muted">{c.code}{c.required ? ` · ${t('var.required')}` : ''}</span></h2>
+                    <h2 className="font-semibold">{c.label} <span className="ms-2 text-sm font-normal text-muted">{c.code}{c.required ? ` · ${t('var.required')}` : ''}</span></h2>
                     <button type="button" aria-label={t('var.deleteChar')} title={t('var.deleteChar')} onClick={() => askDelete({ kind: 'char', id: c.id })} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={16} /></button>
                   </div>
                   {confirm?.kind === 'char' && confirm.id === c.id && <ConfirmBar err={delErr} pending={del.isPending} onOk={runDelete} onCancel={() => setConfirm(null)} />}
-                  <table className="mb-3 w-full"><thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('var.valueCode')}</th><th className="py-1 font-medium">{t('var.valueLabel')}</th><th className="py-1 text-right font-medium">{t('var.priceDelta')}</th><th className="py-1 font-medium">{t('var.material')}</th><th /></tr></thead>
+                  <table className="mb-3 w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('var.valueCode')}</th><th className="py-1 font-medium">{t('var.valueLabel')}</th><th className="py-1 text-end font-medium">{t('var.priceDelta')}</th><th className="py-1 font-medium">{t('var.material')}</th><th /></tr></thead>
                     <tbody>{c.values.map((v) => (
                       <tr key={v.id} className="border-t border-line">
                         <td className="py-1.5 num">{v.value}</td><td className="py-1.5">{v.label}</td>
-                        <td className="num py-1.5 text-right">{money(Number(v.price_delta), 'TND')}</td>
+                        <td className="num py-1.5 text-end">{money(Number(v.price_delta), 'TND')}</td>
                         <td className="py-1.5 text-muted">{v.materiau_id ? `${mats.find((m) => m.id === v.materiau_id)?.nom ?? v.materiau_id} × ${v.materiau_qty}` : ''}</td>
-                        <td className="py-1.5 text-right"><button type="button" aria-label={t('var.deleteValue')} title={t('var.deleteValue')} onClick={() => askDelete({ kind: 'value', id: v.id })} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button></td>
+                        <td className="py-1.5 text-end"><button type="button" aria-label={t('var.deleteValue')} title={t('var.deleteValue')} onClick={() => askDelete({ kind: 'value', id: v.id })} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button></td>
                       </tr>))}
                     </tbody></table>
                   {confirm?.kind === 'value' && c.values.some((v) => v.id === confirm.id) && <ConfirmBar err={delErr} pending={del.isPending} onOk={runDelete} onCancel={() => setConfirm(null)} />}
@@ -105,12 +105,12 @@ function Overview({ prods, loading, onPick }: { prods: Prod[]; loading: boolean;
   return (
     <section aria-label={t('var.overview')} className="space-y-3">
       <div>
-        <h2 className="text-base font-semibold">{t('var.overview')} <span className="ml-1 text-sm font-normal text-muted num">({configured.length})</span></h2>
+        <h2 className="text-base font-semibold">{t('var.overview')} <span className="ms-1 text-sm font-normal text-muted num">({configured.length})</span></h2>
         <p className="text-sm text-muted">{t('var.overviewHint')}</p>
       </div>
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full min-w-[640px]">
-          <thead><tr className="border-b border-line text-left text-sm text-muted"><th className="px-4 py-2 font-medium">{t('var.colProduct')}</th><th className="px-4 py-2 font-medium">{t('var.colOptions')}</th><th /></tr></thead>
+          <thead><tr className="border-b border-line text-start text-sm text-muted"><th className="px-4 py-2 font-medium">{t('var.colProduct')}</th><th className="px-4 py-2 font-medium">{t('var.colOptions')}</th><th /></tr></thead>
           <tbody>
             {configured.map((p) => (
               <tr key={p.id} onClick={() => onPick(p.id)} className="cursor-pointer border-t border-line align-top hover:bg-surface-2">
@@ -128,7 +128,7 @@ function Overview({ prods, loading, onPick }: { prods: Prod[]; loading: boolean;
                     ))}
                   </ul>
                 </td>
-                <td className="px-4 py-3 text-right"><button type="button" aria-label={t('var.manageOf', { nom: p.nom })} onClick={(e) => { e.stopPropagation(); onPick(p.id) }} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('var.manage')}</button></td>
+                <td className="px-4 py-3 text-end"><button type="button" aria-label={t('var.manageOf', { nom: p.nom })} onClick={(e) => { e.stopPropagation(); onPick(p.id) }} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('var.manage')}</button></td>
               </tr>
             ))}
           </tbody>

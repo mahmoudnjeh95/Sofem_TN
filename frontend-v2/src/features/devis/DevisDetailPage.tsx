@@ -135,22 +135,22 @@ export function DevisDetailPage() {
       )}
 
       <section className="rounded-xl border border-line bg-surface p-5">
-        <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-left">
-          <thead><tr className="text-sm text-muted"><th className="pb-2 font-medium">{t('quotes.designation')}</th><th className="pb-2 text-right font-medium">{t('quotes.qty')}</th><th className="pb-2 text-right font-medium">{t('quotes.unitPrice')}</th><th className="pb-2 text-right font-medium">{t('quotes.lineTotal')}</th></tr></thead>
+        <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[36rem] text-start">
+          <thead><tr className="text-sm text-muted"><th className="pb-2 font-medium">{t('quotes.designation')}</th><th className="pb-2 text-end font-medium">{t('quotes.qty')}</th><th className="pb-2 text-end font-medium">{t('quotes.unitPrice')}</th><th className="pb-2 text-end font-medium">{t('quotes.lineTotal')}</th></tr></thead>
           <tbody>
             {(d.lignes ?? []).map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
                 <td className="py-2">{l.designation}{l.produit_id == null && (l.nouveau_produit
-                  ? <span className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent">{t('quotes.newTag')}</span>
-                  : <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>)}</td>
-                <td className="num py-2 text-right">{fmtNum(l.quantite)}</td>
-                <td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
-                <td className="num py-2 text-right font-medium">{fmt(l.montant_ht ?? l.quantite * l.prix_unitaire_ht)}</td>
+                  ? <span className="ms-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent">{t('quotes.newTag')}</span>
+                  : <span className="ms-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('quotes.offCatalogue')}</span>)}</td>
+                <td className="num py-2 text-end">{fmtNum(l.quantite)}</td>
+                <td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td>
+                <td className="num py-2 text-end font-medium">{fmt(l.montant_ht ?? l.quantite * l.prix_unitaire_ht)}</td>
               </tr>
             ))}
           </tbody>
         </table></div>
-        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+        <dl className="mt-4 ms-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd className="num">{fmt(d.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.fodec')}</dt><dd className="num">{fmt(d.montant_fodec)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('quotes.vat')} ({vatRatesLabel(d.lignes, d.taux_tva)})</dt><dd className="num">{fmt(d.montant_tva)}</dd></div>

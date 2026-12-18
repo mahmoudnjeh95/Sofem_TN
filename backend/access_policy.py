@@ -260,6 +260,9 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/modeles-document*", SALES),                # the customer form picks one
     (ANY, "/api/modeles-document*", ADMIN_ONLY),
     (R,   "/api/analytics*", {M, Q, F}),
+
+    # ── Data import (Paramètres › Import): each kind is further limited to its own roles ──
+    (ANY, "/api/import/*", {M, F, W}),
 ]
 
 _WRITE = {"POST", "PUT", "PATCH", "DELETE"}

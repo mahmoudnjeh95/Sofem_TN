@@ -90,12 +90,12 @@ export function FixedAssetsPage() {
           </Field>
           {tableau.error ? <QueryError error={tableau.error} onRetry={() => tableau.refetch()} /> : !tableau.data ? <p className="text-muted">{t('common.loading')}</p> : (
             <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-              <table className="w-full text-left text-sm" data-testid="fa-tableau">
-                <thead><tr className="text-muted"><th className={th}>{t('fa.account')}</th>{TAB_COLS.map((c) => <th key={c} className={`${th} text-right`}>{t(`fa.tc.${c}`)}</th>)}</tr></thead>
+              <table className="w-full text-start text-sm" data-testid="fa-tableau">
+                <thead><tr className="text-muted"><th className={th}>{t('fa.account')}</th>{TAB_COLS.map((c) => <th key={c} className={`${th} text-end`}>{t(`fa.tc.${c}`)}</th>)}</tr></thead>
                 <tbody>
                   {tableau.data.lignes.length === 0 && <tr><td colSpan={10} className={`${td} text-muted`}>{t('fa.none')}</td></tr>}
-                  {tableau.data.lignes.map((l) => <tr key={String(l.compte)} className="border-t border-line"><td className={`${td} num`}>{l.compte}</td>{TAB_COLS.map((c) => <td key={c} className={`${td} num text-right`}>{m(Number(l[c]))}</td>)}</tr>)}
-                  {tableau.data.lignes.length > 0 && <tr className="border-t-2 border-line font-semibold"><td className={td}>{t('fa.total')}</td>{TAB_COLS.map((c) => <td key={c} className={`${td} num text-right`}>{m(tableau.data!.totaux[c])}</td>)}</tr>}
+                  {tableau.data.lignes.map((l) => <tr key={String(l.compte)} className="border-t border-line"><td className={`${td} num`}>{l.compte}</td>{TAB_COLS.map((c) => <td key={c} className={`${td} num text-end`}>{m(Number(l[c]))}</td>)}</tr>)}
+                  {tableau.data.lignes.length > 0 && <tr className="border-t-2 border-line font-semibold"><td className={td}>{t('fa.total')}</td>{TAB_COLS.map((c) => <td key={c} className={`${td} num text-end`}>{m(tableau.data!.totaux[c])}</td>)}</tr>}
                 </tbody>
               </table>
             </div>
@@ -189,9 +189,9 @@ function AssetDetail({ id, chief, onChanged }: { id: number; chief: boolean; onC
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">{info.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="num">{v}</dd></div>)}</dl>
       <section>
         <h4 className="mb-2 font-semibold">{t('fa.schedule')}</h4>
-        <table className="w-full text-left text-sm" data-testid="fa-plan">
-          <thead><tr className="text-muted"><th className={th}>{t('fa.year')}</th><th className={`${th} text-right`}>{t('fa.charge')}</th><th className={`${th} text-right`}>{t('fa.accumulated')}</th><th className={`${th} text-right`}>{t('fa.nbv')}</th></tr></thead>
-          <tbody>{d.plan.map((p) => <tr key={p.annee} className="border-t border-line"><td className={`${td} num`}>{p.annee}</td><td className={`${td} num text-right`}>{m(p.dotation)}</td><td className={`${td} num text-right`}>{m(p.cumul)}</td><td className={`${td} num text-right`}>{m(p.vnc)}</td></tr>)}</tbody>
+        <table className="w-full text-start text-sm" data-testid="fa-plan">
+          <thead><tr className="text-muted"><th className={th}>{t('fa.year')}</th><th className={`${th} text-end`}>{t('fa.charge')}</th><th className={`${th} text-end`}>{t('fa.accumulated')}</th><th className={`${th} text-end`}>{t('fa.nbv')}</th></tr></thead>
+          <tbody>{d.plan.map((p) => <tr key={p.annee} className="border-t border-line"><td className={`${td} num`}>{p.annee}</td><td className={`${td} num text-end`}>{m(p.dotation)}</td><td className={`${td} num text-end`}>{m(p.cumul)}</td><td className={`${td} num text-end`}>{m(p.vnc)}</td></tr>)}</tbody>
         </table>
       </section>
       {chief && d.statut === 'EN_SERVICE' && (

@@ -2,7 +2,7 @@
 
 [← Tous les départements](../README.md)
 
-**Menu : Administration** (visible par les **administrateurs uniquement**) : *Utilisateurs*, *Paramétrage* (trois onglets : **Paramètres**, **Modèles de facture**, **Types d'opérations**), *Activité* (piste d'audit).
+**Menu : Administration** (visible par les **administrateurs uniquement**) : *Utilisateurs*, *Paramétrage* (quatre onglets : **Paramètres**, **Modèles de facture**, **Import de données**, **Types d'opérations**), *Activité* (piste d'audit).
 
 **Qui :** l'**Administrateur**. Un Responsable peut lire certains paramètres mais ne peut pas les modifier, ni gérer les comptes.
 
@@ -120,7 +120,31 @@ Les **plafonds d'approbation** (le montant maximum qu'un rôle peut valider seul
 
 ---
 
-## 4. Types d'opérations
+## 4. Import de données
+
+**Où :** *Paramétrage › Import de données.* Pour démarrer avec vos données existantes au lieu de tout ressaisir : **clients**, **fournisseurs**, **articles de stock** (avec le **stock initial**) et **produits** du catalogue, depuis un fichier **Excel (.xlsx)** ou **CSV**.
+
+| Import | Qui peut l'utiliser |
+|---|---|
+| Clients | Administrateur, Responsable, Finance |
+| Fournisseurs | Administrateur, Responsable, Chef magasin |
+| Articles de stock | Administrateur, Responsable, Chef magasin |
+| Produits | Administrateur, Responsable |
+
+La page est aussi dans le menu de la Finance (clients) et du Chef magasin (fournisseurs, articles) ; chacun n'y voit que les imports ouverts à son rôle.
+
+1. **Que voulez-vous importer ?** Choisissez le type de fiches.
+2. **Préparez le fichier.** **Télécharger le modèle Excel** donne un fichier avec les bonnes colonnes et une ligne d'exemple ; **Voir les colonnes** liste chaque colonne, si elle est obligatoire et le format attendu. Vous pouvez aussi envoyer votre propre fichier : les en-têtes usuels (*Raison sociale*, *MF*, *Tél*, *Désignation*, *Qté*…) sont reconnus, les colonnes inconnues sont ignorées et signalées. Le CSV peut être séparé par des virgules ou des points-virgules. **5 Mo et 5 000 lignes au plus** par fichier : au-delà, découpez-le.
+3. **Vérifier le fichier.** Rien n'est encore enregistré. Chaque ligne reçoit un résultat : **Sera créée**, **Déjà présente, ignorée** (même matricule fiscal ou même nom pour un client, même code ou même désignation pour un article…) ou **À corriger** avec la raison (champ obligatoire vide, matricule fiscal invalide, doublon dans le fichier…). Cochez *Afficher seulement les lignes à corriger ou ignorées* pour les retrouver vite.
+4. **Importer *n* ligne(s).** Seules les lignes « Sera créée » sont enregistrées, chacune comme si elle avait été saisie dans son formulaire (mêmes contrôles, numérotation automatique, par exemple `MAT-…` pour un article sans code). Une ligne qui échoue n'empêche pas les autres. Le résultat indique les fiches créées, ignorées et en erreur.
+
+> **Les fiches déjà présentes ne sont jamais écrasées.** Pour corriger une fiche existante, modifiez-la dans son écran. Pour réimporter après correction, renvoyez simplement le même fichier : les lignes déjà créées seront « déjà présentes ». Chaque import est tracé dans le **Journal** (action *IMPORT*, avec le nom du fichier et les compteurs).
+
+**Conseil de démarrage :** importez dans cet ordre : fournisseurs, articles de stock (avec la quantité en stock au jour du démarrage), produits, puis clients. Faites un essai avec quelques lignes, vérifiez le résultat dans l'écran concerné, puis importez le reste.
+
+---
+
+## 5. Types d'opérations
 
 **Où :** *Paramétrage › Types d'opérations.* Le **catalogue des opérations** proposé lors de la construction de la gamme d'un ordre de fabrication.
 
@@ -135,7 +159,7 @@ Exemples : Programmation, Usinage, Découpe, Assemblage, Soudage, Peinture, Cont
 
 ---
 
-## 5. Journal d'activité (piste d'audit)
+## 6. Journal d'activité (piste d'audit)
 
 **Où :** *Administration › Activité.*
 
@@ -147,7 +171,7 @@ Chaque document garde aussi son propre historique (par exemple l'« Historique �
 
 ---
 
-## 6. Exploitation de la plateforme (côté serveur)
+## 7. Exploitation de la plateforme (côté serveur)
 
 Ce ne sont pas des écrans, mais l'administrateur du serveur doit les connaître. Les détails sont dans le `README.md` du dépôt.
 

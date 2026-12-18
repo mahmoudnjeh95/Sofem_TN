@@ -46,18 +46,18 @@ export function InvoiceOrderPanel({ commandeId, onClose }: { commandeId: number;
       {data && data.lignes.length === 0 && <p role="status">{t('orders.invoice.nothing')}</p>}
       {data && data.lignes.length > 0 && data.totaux && (
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-muted"><th className="pb-2 font-medium">{t('orders.invoice.line')}</th><th className="pb-2 text-right font-medium">{t('orders.invoice.qty')}</th><th className="pb-2 text-right font-medium">{t('orders.invoice.ht')}</th></tr></thead>
+          <thead><tr className="text-start text-muted"><th className="pb-2 font-medium">{t('orders.invoice.line')}</th><th className="pb-2 text-end font-medium">{t('orders.invoice.qty')}</th><th className="pb-2 text-end font-medium">{t('orders.invoice.ht')}</th></tr></thead>
           <tbody>
             {data.lignes.map((l, i) => (
-              <tr key={i} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-right">{fmtNum(l.quantite)}</td><td className="num py-1.5 text-right">{fmt(l.montant_ht)}</td></tr>
+              <tr key={i} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-end">{fmtNum(l.quantite)}</td><td className="num py-1.5 text-end">{fmt(l.montant_ht)}</td></tr>
             ))}
           </tbody>
           <tfoot className="border-t border-line">
-            <tr><td colSpan={2} className="pt-2 text-right text-muted">{t('orders.invoice.ht')}</td><td className="num pt-2 text-right">{fmt(data.totaux.montant_ht)}</td></tr>
-            {data.totaux.montant_fodec > 0 && <tr><td colSpan={2} className="text-right text-muted">FODEC</td><td className="num text-right">{fmt(data.totaux.montant_fodec)}</td></tr>}
-            <tr><td colSpan={2} className="text-right text-muted">{t('orders.invoice.vat')}</td><td className="num text-right">{fmt(data.totaux.montant_tva)}</td></tr>
-            <tr><td colSpan={2} className="text-right text-muted">{t('orders.invoice.stamp')}</td><td className="num text-right">{fmt(data.totaux.timbre)}</td></tr>
-            <tr className="font-semibold"><td colSpan={2} className="text-right">{t('orders.invoice.ttc')}</td><td className="num text-right">{fmt(data.totaux.montant_ttc)}</td></tr>
+            <tr><td colSpan={2} className="pt-2 text-end text-muted">{t('orders.invoice.ht')}</td><td className="num pt-2 text-end">{fmt(data.totaux.montant_ht)}</td></tr>
+            {data.totaux.montant_fodec > 0 && <tr><td colSpan={2} className="text-end text-muted">FODEC</td><td className="num text-end">{fmt(data.totaux.montant_fodec)}</td></tr>}
+            <tr><td colSpan={2} className="text-end text-muted">{t('orders.invoice.vat')}</td><td className="num text-end">{fmt(data.totaux.montant_tva)}</td></tr>
+            <tr><td colSpan={2} className="text-end text-muted">{t('orders.invoice.stamp')}</td><td className="num text-end">{fmt(data.totaux.timbre)}</td></tr>
+            <tr className="font-semibold"><td colSpan={2} className="text-end">{t('orders.invoice.ttc')}</td><td className="num text-end">{fmt(data.totaux.montant_ttc)}</td></tr>
           </tfoot>
         </table>
       )}

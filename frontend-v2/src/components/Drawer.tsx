@@ -42,7 +42,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
           }}
           onInputCapture={markDirty}
           onChangeCapture={markDirty}
-          className={`drawer-in fixed top-0 right-0 z-50 flex h-full w-full ${width} flex-col border-l border-line bg-surface shadow-2xl`}
+          className={`drawer-in fixed top-0 end-0 z-50 flex h-full w-full ${width} flex-col border-s border-line bg-surface shadow-2xl`}
         >
           <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>

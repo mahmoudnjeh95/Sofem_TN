@@ -49,10 +49,11 @@ npm-debug.log
 .DS_Store
 Thumbs.db
 
-# Generated PDFs (keep locally, don't push to git)
+# Generated PDFs (keep locally, don't push to git): node scripts/build_guide_pdfs.cjs
 *.pdf
 # …except the reviewed payroll samples (fictitious data, docs/payroll/DEV_NOTES.md)
 !docs/payroll/samples/*.pdf
+docs/commercial/export/
 frontend/temp/
 backend/temp/
 

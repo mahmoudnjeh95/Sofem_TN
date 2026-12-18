@@ -3,8 +3,7 @@ import {
   FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
-  ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, type LucideIcon,
-} from 'lucide-react'
+  ClipboardList, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, FileSpreadsheet, type LucideIcon } from 'lucide-react'
 import type { BadgeKind } from './useNavBadges'
 
 /** A routed page. `badge`: a to-do count shown on its menu row / tab (see useNavBadges). `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
@@ -91,6 +90,8 @@ export const NAV: NavGroup[] = [
     workspace('config', Settings, [
       item('settings', Settings, '/admin/settings', ['admin']),
       item('invoiceTemplates', LayoutTemplate, '/admin/invoice-templates', ['admin']),
+      // Bringing a company's existing data in: customers, suppliers, stock (opening quantities), catalogue.
+      item('dataImport', FileSpreadsheet, '/admin/import'),
       item('operationTypes', SlidersHorizontal, '/admin/operation-types', ['admin']),
     ]),
     // The audit trail (logins, IPs, every change) is admin-only on the backend (/api/auth/activity-logs).
@@ -108,11 +109,11 @@ export const ROLE_PAGES: Record<string, string[]> = {
   chef_atelier: ['calendar', 'monitor', 'workOrders', 'planning', 'machines', 'maintenance', 'operators', 'delivery', 'inventory',
     'warehouses', 'availability', 'mrp', 'materials', 'purchaseRequests', 'expenses'],
   warehouse_manager: ['inventory', 'warehouses', 'availability', 'mrp', 'materials', 'products', 'variants', 'purchaseRequests', 'rfq',
-    'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses'],
+    'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses', 'dataImport'],
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
   finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
     'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll',
-    'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'reports', 'analytics', 'approvals'],
+  'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'reports', 'analytics', 'approvals', 'dataImport'],
   supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses'],
 }
 const EVERY_OFFICE_ROLE = new Set(['dashboard', 'mySpace'])

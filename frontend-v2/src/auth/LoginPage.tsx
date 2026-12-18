@@ -114,10 +114,10 @@ export function LoginPage() {
       <section className="relative flex items-center justify-center bg-bg p-6 text-fg">
         {/* Phones: the brand panel is hidden, so the brand line, the way back and the logo live here. */}
         <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand via-brand/70 to-accent lg:hidden" />
-        <Link to="/welcome" className="absolute top-5 left-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent lg:hidden">
+        <Link to="/welcome" className="absolute top-5 start-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent lg:hidden">
           <ArrowLeft size={16} aria-hidden /> {t('login.backToWelcome')}
         </Link>
-        <div className="absolute top-4 right-4"><LangSwitch /></div>
+        <div className="absolute top-4 end-4"><LangSwitch /></div>
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <img src={logoSrc} alt="SOFEM" className="h-14 w-auto rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-line" />
@@ -150,9 +150,9 @@ export function LoginPage() {
                     <div>
                       <label htmlFor="login-username" className="mb-1 block text-sm font-medium text-muted">{t('login.username')}</label>
                       <div className="relative">
-                        <User size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+                        <User size={16} aria-hidden className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-muted" />
                         <input id="login-username" ref={userRef} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                          value={username} onChange={(e) => setUsername(e.target.value)} maxLength={80} className={`${inputCls} pl-9`} />
+                          value={username} onChange={(e) => setUsername(e.target.value)} maxLength={80} className={`${inputCls} ps-9`} />
                       </div>
                     </div>
                     <PasswordInput id="login-password" inputRef={pwRef} label={t('login.password')} value={password} onChange={setPassword} autoComplete="current-password" />

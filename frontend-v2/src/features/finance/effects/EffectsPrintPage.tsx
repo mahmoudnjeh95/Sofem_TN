@@ -101,8 +101,8 @@ export function EffectsPrintPage() {
       <section aria-label={t('eff.toPrint')} className="rounded-xl border border-line bg-surface p-5">
         <h2 className="mb-3 text-base font-semibold">{t('eff.toPrint')}</h2>
         {todo.error ? <QueryError error={todo.error} onRetry={() => todo.refetch()} /> : (todo.data ?? []).length === 0 ? <p className="text-sm text-muted">{t('eff.nothing')}</p> : (
-          <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[40rem] text-left">
-            <thead><tr className="text-sm text-muted"><th className={th}>{t('eff.type')}</th><th className={th}>{t('eff.payee')}</th><th className={th}>{t('eff.number')}</th><th className={th}>{t('eff.due')}</th><th className={`${th} text-right`}>{t('eff.amount')}</th><th className={th} /></tr></thead>
+          <div className="overflow-x-auto"><table className="stack-phone w-full min-w-[40rem] text-start">
+            <thead><tr className="text-sm text-muted"><th className={th}>{t('eff.type')}</th><th className={th}>{t('eff.payee')}</th><th className={th}>{t('eff.number')}</th><th className={th}>{t('eff.due')}</th><th className={`${th} text-end`}>{t('eff.amount')}</th><th className={th} /></tr></thead>
             <tbody>
               {(todo.data ?? []).map((r) => (
                 <tr key={r.id} className="border-t border-line">
@@ -110,8 +110,8 @@ export function EffectsPrintPage() {
                   <td className="py-2">{r.beneficiaire ?? '—'}<span className="block text-xs text-muted">{r.paiement_numero}</span></td>
                   <td className="num py-2">{r.numero ?? '—'}</td>
                   <td className="num py-2">{fmtDate(r.echeance) || '—'}</td>
-                  <td className="num py-2 text-right">{fmt(r.montant)}</td>
-                  <td className="py-2 text-right"><button type="button" className={btn} onClick={() => fill(r)}><Printer size={16} aria-hidden />{r.imprime ? t('eff.reprint') : t('eff.prepare')}</button></td>
+                  <td className="num py-2 text-end">{fmt(r.montant)}</td>
+                  <td className="py-2 text-end"><button type="button" className={btn} onClick={() => fill(r)}><Printer size={16} aria-hidden />{r.imprime ? t('eff.reprint') : t('eff.prepare')}</button></td>
                 </tr>
               ))}
             </tbody>
@@ -259,7 +259,7 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
         {numField(t('eff.offsetY'), gab.decalage_y, (n) => setGab({ ...gab, decalage_y: n }), 'gab-dy')}
         {numField(t('eff.fontSize'), gab.taille, (n) => setGab({ ...gab, taille: n }), 'gab-size')}
       </div>
-      <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-sm">
+      <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[34rem] text-start text-sm">
         <thead><tr className="text-muted"><th className={th}>{t('eff.field')}</th><th className={th}>X</th><th className={th}>Y</th><th className={th}>{t('eff.fieldWidth')}</th><th className={th}>{t('eff.printed')}</th></tr></thead>
         <tbody>
           {champs.map((k) => {
@@ -275,7 +275,7 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
         </tbody>
       </table></div>
       <div className="mt-4 flex flex-wrap justify-end gap-3">
-        {admin && id && <button type="button" className={`${btn} mr-auto text-danger`} disabled={del.isPending} onClick={() => { if (window.confirm(t('eff.layoutDeleteAsk', { nom }))) del.mutate() }}><Trash2 size={16} aria-hidden />{t('eff.layoutDelete')}</button>}
+        {admin && id && <button type="button" className={`${btn} me-auto text-danger`} disabled={del.isPending} onClick={() => { if (window.confirm(t('eff.layoutDeleteAsk', { nom }))) del.mutate() }}><Trash2 size={16} aria-hidden />{t('eff.layoutDelete')}</button>}
         <button type="button" className={btn} onClick={calibrate}><Grid3x3 size={16} aria-hidden />{t('eff.calibration')}</button>
         {admin && <button type="button" className={primary} disabled={save.isPending || !nom.trim()} onClick={() => { setMsg(null); save.mutate() }}><Save size={16} aria-hidden />{t('common.save')}</button>}
       </div>

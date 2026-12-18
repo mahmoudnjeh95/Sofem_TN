@@ -55,6 +55,7 @@ from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
 from routes.factures_bl  import router as factures_bl_router
 from routes.modeles_document import router as modeles_document_router
+from routes.import_donnees import router as import_donnees_router
 from routes.effets       import router as effets_router
 from routes.bl           import router as bl_router
 from routes.materiaux    import router as materiaux_router
@@ -465,6 +466,7 @@ app.include_router(mrp_router, dependencies=POLICY_GUARD)
 app.include_router(pricing_router, dependencies=POLICY_GUARD)
 app.include_router(variants_router, dependencies=POLICY_GUARD)
 app.include_router(modeles_document_router, dependencies=POLICY_GUARD)
+app.include_router(import_donnees_router, dependencies=POLICY_GUARD)
 app.include_router(effets_router, dependencies=POLICY_GUARD)
 
 # ── Health ───────────────────────────────────────────────

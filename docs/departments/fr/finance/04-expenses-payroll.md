@@ -331,4 +331,19 @@ La déclaration mensuelle de **janvier 2027** déclare alors les salaires **pay�
 
 > **Clôture du mois.** La clôture bloque tant qu'il reste des fiches non validées, ou des employés actifs sans fiche pour le mois ([A6](05-accounting-tax-closing.md#a6)). Les retenues sur salaires (IRPP + CSS), la TFP et le FOPROLOS alimentent la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
 
+<a id="p4"></a>
+## P4. Déclaration CNSS trimestrielle
+
+**Où :** *Paie › Déclaration CNSS*. 🔒 Finance, Responsable, Administrateur.
+
+Choisissez le **Trimestre** et l'**Année**. Le tableau reprend, par salarié, son **N° CNSS**, le **brut de chacun des trois mois**, le **brut du trimestre** et les **cotisations** (part salariale, part patronale, accident du travail), avec la ligne de total. La date limite est affichée : **à déposer et payer au plus tard le 15 du mois qui suit le trimestre** (15 avril, 15 juillet, 15 octobre, 15 janvier).
+
+Seules les fiches **validées** ou **payées** sont déclarées. Des **alertes** signalent ce qu'il faut régler avant de déposer :
+
+- un salarié sans **N° CNSS** (à compléter dans sa fiche employé) ;
+- des fiches du trimestre encore **en brouillon** (validez-les, [P3](#p3)) ;
+- le **numéro d'affiliation employeur** manquant : renseignez-le une fois dans *Paramétrage › Paramètres › Paie*.
+
+**Exporter en Excel** produit un récapitulatif à reporter sur votre déclaration CNSS (en ligne ou papier) ; **Imprimer la déclaration** produit un PDF avec l'en-tête de la société (raison sociale, matricule fiscal, n° employeur) à archiver. La TFP et le FOPROLOS ne sont pas dans cette déclaration : ils se paient aux impôts avec la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
+
 [← Guide Finance](README.md) · Précédent : [Trésorerie](03-treasury-banking.md) · Suivant : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md)

@@ -10,7 +10,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { useT } from '../../../i18n'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { money, fmtDate } from '../../../lib/format'
+import { money, fmtDate, dateLocale } from '../../../lib/format'
 
 type Closure = { id: number; periode: string; statut: string; cloture_le?: string | null; rouvert_le?: string | null; motif_reouverture?: string | null; resultat_gestion?: number | null; chiffre_affaires_ht?: number | null }
 type List = { clotures: Closure[]; periode_cloturee_au: string | null }
@@ -25,7 +25,7 @@ type Preview = Figures & { periode: string; bloquants: string[]; alertes: string
 const pad = (n: number) => String(n).padStart(2, '0')
 const periodOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 const lastDay = (p: string) => { const [y, m] = p.split('-').map(Number); return `${p}-${pad(new Date(y, m, 0).getDate())}` }
-const monthLabel = (p: string, lang: string) => { const [y, m] = p.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR', { month: 'long', year: 'numeric' }) }
+const monthLabel = (p: string, lang: string) => { const [y, m] = p.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString(dateLocale(lang), { month: 'long', year: 'numeric' }) }
 const day = (s?: string | null) => (s ?? '').slice(0, 10)
 
 export function ClosingPage() {
@@ -167,7 +167,7 @@ function Actions({ period, month, closed, canClose, isAdmin, finished, blocked, 
 }
 
 const Row = ({ label, value, strong, hint }: { label: string; value: number; strong?: boolean; hint?: string }) => (
-  <div className={`flex justify-between gap-3 border-t border-line py-1.5 first:border-t-0 ${strong ? 'font-semibold' : ''}`}><span>{label}{hint && <span className="ml-2 text-sm font-normal text-muted">{hint}</span>}</span><span className="num">{money(value)}</span></div>
+  <div className={`flex justify-between gap-3 border-t border-line py-1.5 first:border-t-0 ${strong ? 'font-semibold' : ''}`}><span>{label}{hint && <span className="ms-2 text-sm font-normal text-muted">{hint}</span>}</span><span className="num">{money(value)}</span></div>
 )
 
 function FiguresView({ f, title }: { f: Figures; title: string }) {
@@ -184,7 +184,7 @@ function FiguresView({ f, title }: { f: Figures; title: string }) {
           <Row label={t('clo.revenue')} value={r.chiffre_affaires_ht} strong />
           <Row label={t('clo.purchases')} value={-r.achats_ht} />
           <Row label={t('clo.charges')} value={-r.charges_ht} />
-          {r.charges_par_categorie.map((c) => <div key={c.categorie} className="flex justify-between gap-3 pl-4 text-sm text-muted"><span>{c.categorie}</span><span className="num">{money(c.ht)}</span></div>)}
+          {r.charges_par_categorie.map((c) => <div key={c.categorie} className="flex justify-between gap-3 ps-4 text-sm text-muted"><span>{c.categorie}</span><span className="num">{money(c.ht)}</span></div>)}
           <Row label={t('clo.payroll')} value={-r.masse_salariale} hint={t('clo.payrollNote')} />
           {r.dotations ? <Row label={t('clo.depreciation')} value={-r.dotations} /> : null}
           <Row label={t('clo.mgmtResult')} value={r.resultat_gestion} strong hint={t('clo.resultNote')} />

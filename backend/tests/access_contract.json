@@ -1032,6 +1032,18 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/import/entites": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/import/{entite}/modele": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/inventory/dashboard": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1282,7 +1294,17 @@
   "FINANCE",
   "MANAGER"
  ],
- "GET /api/paie/configuration": [
+ "GET /api/paie/cnss": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/cnss/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/cnss/xlsx": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1293,11 +1315,6 @@
   "MANAGER"
  ],
  "GET /api/paie/livre": [
-  "ADMIN",
-  "FINANCE",
-  "MANAGER"
- ],
- "GET /api/paie/rattrapage-perte-emploi": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2177,6 +2194,18 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/import/{entite}/analyser": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/import/{entite}/importer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/inventory/purchase-orders": [
   "ADMIN",
   "MANAGER"
@@ -2321,10 +2350,6 @@
   "MANAGER"
  ],
  "POST /api/paie/salaires/{sid}/annuler": [
-  "ADMIN",
-  "MANAGER"
- ],
- "POST /api/paie/salaires/{sid}/recalculer": [
   "ADMIN",
   "MANAGER"
  ],

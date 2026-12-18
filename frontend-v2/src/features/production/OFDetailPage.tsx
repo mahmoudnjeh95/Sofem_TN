@@ -105,8 +105,8 @@ export function OFDetailPage() {
         <div role="alert" className="rounded-xl border border-warning bg-warning-bg p-4 text-warning">
           <p className="font-semibold">{t('wo.shortTitle')}</p>
           <p className="mb-2">{t('wo.shortBody', { n: short.das })}</p>
-          <table className="stack-phone w-full text-fg"><thead><tr className="text-left text-sm"><th className="font-medium">{t('wo.shortMaterial')}</th><th className="text-right font-medium">{t('wo.shortStock')}</th><th className="text-right font-medium">{t('wo.shortNeeded')}</th><th className="text-right font-medium">{t('wo.shortMissing')}</th></tr></thead>
-            <tbody>{short.items.map((s, i) => <tr key={i} className="border-t border-line"><td>{s.materiau}</td><td className="num text-right">{s.stock} {s.unite}</td><td className="num text-right">{s.requis}</td><td className="num text-right font-semibold">{s.manque}</td></tr>)}</tbody></table>
+          <table className="stack-phone w-full text-fg"><thead><tr className="text-start text-sm"><th className="font-medium">{t('wo.shortMaterial')}</th><th className="text-end font-medium">{t('wo.shortStock')}</th><th className="text-end font-medium">{t('wo.shortNeeded')}</th><th className="text-end font-medium">{t('wo.shortMissing')}</th></tr></thead>
+            <tbody>{short.items.map((s, i) => <tr key={i} className="border-t border-line"><td>{s.materiau}</td><td className="num text-end">{s.stock} {s.unite}</td><td className="num text-end">{s.requis}</td><td className="num text-end font-semibold">{s.manque}</td></tr>)}</tbody></table>
         </div>
       )}
       {err && !short && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
@@ -236,22 +236,22 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
       {of.statut === 'APPROVED' && of.operations.some((o) => o.statut === 'PENDING') && <p role="note" className="mb-3 text-sm text-muted">{t('wo.op.startHint')}</p>}
       {of.operations.length === 0 ? <p className="text-muted">{t('wo.op.none')}</p> : (
         <div className="overflow-x-auto"><table className="stack-phone w-full">
-          <thead><tr className="text-left text-sm text-muted"><th className="py-1 font-medium">{t('wo.op.order')}</th><th className="py-1 font-medium">{t('wo.op.name')}</th><th className="py-1 font-medium">{t('wo.op.machine')}</th><th className="py-1 font-medium">{t('wo.op.operators')}</th><th className="py-1 font-medium">{t('wo.op.status')}</th><th className="py-1 text-right font-medium">{t('wo.op.duration')}</th><th /></tr></thead>
+          <thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('wo.op.order')}</th><th className="py-1 font-medium">{t('wo.op.name')}</th><th className="py-1 font-medium">{t('wo.op.machine')}</th><th className="py-1 font-medium">{t('wo.op.operators')}</th><th className="py-1 font-medium">{t('wo.op.status')}</th><th className="py-1 text-end font-medium">{t('wo.op.duration')}</th><th /></tr></thead>
           <tbody>{of.operations.map((o) => (
             <Fragment key={o.id}>
             <tr className="border-t border-line">
               <td className="num py-2">{o.ordre}</td><td className="py-2"><span className="font-medium">{o.operation_nom}</span>
                 {(o.debut || o.fin) && <span className="block text-xs text-muted">{o.debut ? t('wo.op.startedAt', { time: hm(o.debut) }) : ''}{o.debut && o.fin ? ' · ' : ''}{o.fin ? t('wo.op.endedAt', { time: hm(o.fin) }) : ''}</span>}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
-              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-right whitespace-nowrap">
+              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-end whitespace-nowrap">
                 {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
                     {!(canRun && o.statut === 'IN_PROGRESS') && time?.id !== o.id && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
                       onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
-                      className="ml-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
+                      className="ms-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
               </td>
-              <td className="py-2 text-right whitespace-nowrap">
-                {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
-                {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
-                {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
+              <td className="py-2 text-end whitespace-nowrap">
+                {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
+                {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
+                {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => { if (window.confirm(t('wo.op.deleteConfirm', { nom: o.operation_nom }))) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
               </td>
             </tr>
@@ -259,20 +259,20 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
               <tr className="border-t-0">
                 <td colSpan={7} className="pb-3">
                   {finish?.id === o.id ? (
-                    <div className="sticky left-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ml-auto">
+                    <div className="sticky start-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ms-auto">
                     <input aria-label={t('wo.op.finishTimeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={finish.val}
                       onChange={(e) => setFinish({ id: o.id, val: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmFinish() } else if (e.key === 'Escape') setFinish(null) }}
-                      className={`${inputCls} num w-28 py-1 text-right`} />
+                      className={`${inputCls} num w-28 py-1 text-end`} />
                     <button type="button" onClick={confirmFinish} disabled={put.isPending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">{t('wo.op.finishConfirm')}</button>
                     <button type="button" onClick={() => setFinish(null)} className="rounded-md px-3 py-1.5 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
                   </div>
                   ) : time && (
-                    <div className="sticky left-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ml-auto">
+                    <div className="sticky start-0 flex w-fit max-w-[calc(100vw-5rem)] flex-wrap items-center gap-2 sm:ms-auto">
                     <input aria-label={t('wo.op.timeNamed', { name: o.operation_nom })} inputMode="numeric" autoFocus value={time.val}
                       onChange={(e) => setTime({ id: o.id, val: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveTime() } else if (e.key === 'Escape') setTime(null) }}
-                      className={`${inputCls} num w-28 py-1 text-right`} />
+                      className={`${inputCls} num w-28 py-1 text-end`} />
                     <button type="button" onClick={saveTime} disabled={put.isPending} className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent">{t('common.save')}</button>
                     <button type="button" onClick={() => setTime(null)} className="rounded-md px-3 py-1.5 text-sm text-muted hover:text-fg">{t('common.cancel')}</button>
                   </div>
@@ -380,7 +380,7 @@ function Documents({ id }: { id: number }) {
           <li key={d.id} className="flex items-center justify-between gap-3 border-t border-line py-2">
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
             <span className="whitespace-nowrap">
-              <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="mr-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
+              <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
               {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
             </span>
           </li>))}

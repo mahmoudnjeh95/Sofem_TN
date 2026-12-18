@@ -27,10 +27,10 @@ export function IndustrialBackdrop({ className = '' }: { className?: string }) {
   return (
     <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
       <div className="blueprint-grid absolute inset-0" />
-      <Gear size={420} teeth={18} speed={60} className="absolute -top-28 -right-28 text-white/[0.05]" />
-      <Gear size={220} teeth={12} speed={-32} className="absolute top-[13rem] right-[14rem] text-brand/20" />
-      <Gear size={300} teeth={14} speed={-44} className="absolute -bottom-24 -left-20 text-white/[0.06]" />
-      <Gear size={140} teeth={10} speed={20} className="absolute bottom-[9.5rem] left-[11.5rem] text-accent/25" />
+      <Gear size={420} teeth={18} speed={60} className="absolute -top-28 -end-28 text-white/[0.05]" />
+      <Gear size={220} teeth={12} speed={-32} className="absolute top-[13rem] end-[14rem] text-brand/20" />
+      <Gear size={300} teeth={14} speed={-44} className="absolute -bottom-24 -start-20 text-white/[0.06]" />
+      <Gear size={140} teeth={10} speed={20} className="absolute bottom-[9.5rem] start-[11.5rem] text-accent/25" />
       <div className="spark absolute top-1/3 left-1/4" />
       <div className="spark absolute top-2/3 left-2/3" style={{ animationDelay: '1.3s' }} />
       <div className="spark absolute top-1/4 left-3/4" style={{ animationDelay: '2.6s' }} />

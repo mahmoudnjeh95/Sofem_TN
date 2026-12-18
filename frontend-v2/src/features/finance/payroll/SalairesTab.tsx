@@ -151,7 +151,7 @@ export function SalairesTab() {
     } })
   const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
   const cols: GridCol<Salaire>[] = [
-    { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ml-1 text-xs text-muted">{s.matricule}</span></span> },
+    { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ms-1 text-xs text-muted">{s.matricule}</span></span> },
     { id: 'statut', header: t('pay.col.status'), kind: 'readonly', width: 'w-28', value: (s) => s.statut, render: (s) => <StatusBadge kind="pay" value={s.statut} /> },
     // the base salary is the contract: only a chief edits it here (the server refuses it for FINANCE)
     chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('hs_heures', t('pay.col.otHours')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
@@ -200,7 +200,7 @@ export function SalairesTab() {
         {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
         <Field label={t('pay.lang')} htmlFor="pay-lang"><SmartSelect id="pay-lang" options={LANGS.map((l) => ({ value: l, label: t(`pay.lang.${l}`) }))} value={lang} onChange={(v) => setLang(v === null ? 'FR' : String(v))} /></Field>
         {printable.length > 0 && <button type="button" onClick={() => { setPrinting((x) => !x); setAct(null) }} aria-expanded={printing} className={`${btn} inline-flex items-center gap-2`}><Printer size={16} aria-hidden />{t('pay.print.open')}</button>}
-        {taux && <p className="ml-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}
+        {taux && <p className="ms-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}
       </div>
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <>

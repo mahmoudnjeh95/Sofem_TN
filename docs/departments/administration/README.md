@@ -2,7 +2,7 @@
 
 [← All departments](../README.md)
 
-**Menu: Administration** (visible to **administrators only**): *Utilisateurs* (users), *Paramétrage* (three tabs: **Paramètres**, **Modèles de facture**, **Types d'opérations**), *Activité* (audit trail).
+**Menu: Administration** (visible to **administrators only**): *Utilisateurs* (users), *Paramétrage* (four tabs: **Paramètres**, **Modèles de facture**, **Import de données**, **Types d'opérations**), *Activité* (audit trail).
 
 **Who:** the **Administrator** (the "Administrateur" role). A Manager can read some settings but cannot change them, and cannot manage accounts.
 
@@ -120,7 +120,31 @@ The **logo** printed on documents can be replaced (PNG or JPEG, 512 KB at most) 
 
 ---
 
-## 4. Operation types (types d'opérations)
+## 4. Data import (import de données)
+
+**Where:** *Paramétrage › Import de données.* To start with your existing data instead of typing it all again: **customers**, **suppliers**, **stock items** (with their **opening stock**) and catalogue **products**, from an **Excel (.xlsx)** or **CSV** file.
+
+| Import | Who can use it |
+|---|---|
+| Customers | Administrator, Manager, Finance |
+| Suppliers | Administrator, Manager, Warehouse manager |
+| Stock items | Administrator, Manager, Warehouse manager |
+| Products | Administrator, Manager |
+
+The page is also in the Finance menu (customers) and the Warehouse manager's menu (suppliers, stock items); each role sees only the imports open to it.
+
+1. **What do you want to import?** Pick the kind of records.
+2. **Prepare the file.** **Download the Excel template** gives a file with the right columns and a sample row; **See the columns** lists each column, whether it is required and the expected format. You can also send your own file: the usual headings (*Raison sociale*, *MF*, *Tél*, *Désignation*, *Qté*…) are recognised; unknown columns are ignored and reported. A CSV may use commas or semicolons. **At most 5 MB and 5,000 rows** per file: split larger ones.
+3. **Check the file.** Nothing is saved yet. Each row gets an outcome: **Will be created**, **Already there, skipped** (same tax ID or same name for a customer, same code or same description for a stock item…) or **To fix** with the reason (empty required field, invalid tax ID, duplicate inside the file…). Tick *Show only rows to fix or skipped* to find them quickly.
+4. **Import *n* row(s).** Only the "Will be created" rows are saved, each as if it had been entered in its own form (same checks, automatic numbering, e.g. `MAT-…` for a stock item without a code). A row that fails does not stop the others. The result lists the records created, skipped and in error.
+
+> **Existing records are never overwritten.** To correct an existing record, edit it in its own screen. To re-import after a fix, simply send the same file again: rows already created will show as "already there". Each import is recorded in the **Activity log** (action *IMPORT*, with the file name and counts).
+
+**Go-live tip:** import in this order: suppliers, stock items (with the quantity on hand on go-live day), products, then customers. Try a few rows first, check the result in the relevant screen, then import the rest.
+
+---
+
+## 5. Operation types (types d'opérations)
 
 **Where:** *Paramétrage › Types d'opérations.* The **catalogue of operations** offered when building a work order's routing.
 
@@ -135,7 +159,7 @@ Examples: Programmation, Usinage, Découpe, Assemblage, Soudage, Peinture, Contr
 
 ---
 
-## 5. Activity log (audit trail)
+## 6. Activity log (audit trail)
 
 **Where:** *Administration › Activité.*
 
@@ -147,7 +171,7 @@ Each document also keeps its own history (for example the invoice's "Historique"
 
 ---
 
-## 6. Platform operations (server side)
+## 7. Platform operations (server side)
 
 These are not screens, but the administrator of the server should know them. Details are in the repository `README.md`.
 

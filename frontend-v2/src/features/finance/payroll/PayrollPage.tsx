@@ -8,6 +8,7 @@ import { AvancesTab } from './AvancesTab'
 import { SalairesTab } from './SalairesTab'
 import { AttestationsTab, DocumentsTab, VirementsTab } from './DocumentsTabs'
 import { ConfigChecklist } from './ConfigChecklist'
+import { CnssTab } from './CnssTab'
 
 export function PayrollPage() {
   const { t } = useT()
@@ -31,6 +32,7 @@ export function PayrollPage() {
       {tab === 'documents' && <DocumentsTab />}
       {tab === 'virements' && <VirementsTab />}
       {tab === 'attestations' && <AttestationsTab />}
+      {tab === 'cnss' && <CnssTab />}
     </div>
   )
 }

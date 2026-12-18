@@ -2,10 +2,15 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import fr from './fr.json'
 import en from './en.json'
+import ar from './ar.json'
 
-export type Lang = 'fr' | 'en'
+export type Lang = 'fr' | 'en' | 'ar'
+export const LANGS: Lang[] = ['fr', 'en', 'ar']
+/** Switcher labels, each in its own language. */
+export const LANG_LABEL: Record<Lang, string> = { fr: 'FR', en: 'EN', ar: 'عربي' }
 const KEY = 'sofem-lang'
-const saved = (typeof localStorage !== 'undefined' && (localStorage.getItem(KEY) as Lang)) || 'fr'
+const stored = typeof localStorage !== 'undefined' ? (localStorage.getItem(KEY) as Lang | null) : null
+const saved: Lang = stored && LANGS.includes(stored) ? stored : 'fr'
 
 /** Resolves "(s)" after interpolation: "1 ligne(s) importée(s), 3 rapprochée(s)" → "1 ligne importée, 3 rapprochées".
  *  Each "(s)" follows the closest number written before it (French: 0 and 1 are singular; English: only 1). */
@@ -15,7 +20,7 @@ export function resolvePlurals(value: string, lang: string, fallback?: number): 
   return value.replace(/(\d[\d   ]*(?:[.,]\d+)?)|\((s|es|x)\)/g, (m, num?: string, suf?: string) => {
     if (num !== undefined) { last = Number(num.replace(/[\s  ]/g, '').replace(',', '.')); return m }
     if (last === undefined || !Number.isFinite(last)) return m
-    const plural = lang === 'en' ? Math.abs(last) !== 1 : Math.abs(last) >= 2
+    const plural = lang === 'en' ? Math.abs(last) !== 1 : Math.abs(last) >= 2   // Arabic texts carry no "(s)"
     return plural ? (suf as string) : ''
   })
 }
@@ -33,12 +38,21 @@ const pluralS = {
 
 i18n.use(initReactI18next).use(pluralS).init({
   postProcess: ['plural-s'],
-  resources: { fr: { translation: fr }, en: { translation: en } },
+  resources: { fr: { translation: fr }, en: { translation: en }, ar: { translation: ar } },
   lng: saved,
   fallbackLng: 'fr',
   interpolation: { escapeValue: false },
   keySeparator: false,
 })
+
+/** Arabic reads right to left: the whole page follows (<html dir="rtl" lang="ar">). */
+export function applyDir(l: string) {
+  if (typeof document === 'undefined') return
+  document.documentElement.lang = l
+  document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr'
+}
+applyDir(saved)
+i18n.on('languageChanged', applyDir)
 
 export function setLang(l: Lang) {
   localStorage.setItem(KEY, l)

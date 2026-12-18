@@ -40,9 +40,9 @@ export function PdfViewerHost() {
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/60" />
         <Dialog.Content aria-describedby={undefined} className="fixed inset-2 z-[70] flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl sm:inset-6">
           <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-            <Dialog.Title className="mr-auto text-lg font-semibold">
+            <Dialog.Title className="me-auto text-lg font-semibold">
               {doc?.title ?? t('pdf.title')}
-              {doc?.draft && <span className="ml-3 rounded bg-warning-bg px-2 py-0.5 align-middle text-sm font-medium text-warning">{t('pdf.draftBadge')}</span>}
+              {doc?.draft && <span className="ms-3 rounded bg-warning-bg px-2 py-0.5 align-middle text-sm font-medium text-warning">{t('pdf.draftBadge')}</span>}
             </Dialog.Title>
             <button type="button" onClick={print} disabled={!url} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">
               <Printer size={16} aria-hidden />{t('pdf.print')}
@@ -59,7 +59,7 @@ export function PdfViewerHost() {
             {doc && <PdfPages blob={doc.blob} title={doc.title} />}
             {/* Desktop printing only: the browser prints the PDF itself from this hidden frame. */}
             {url && !isTouch() && (
-              <iframe ref={frame} title={t('pdf.print')} src={url} aria-hidden tabIndex={-1} className="pointer-events-none absolute bottom-0 left-0 h-px w-px border-0 opacity-0" />
+              <iframe ref={frame} title={t('pdf.print')} src={url} aria-hidden tabIndex={-1} className="pointer-events-none absolute bottom-0 start-0 h-px w-px border-0 opacity-0" />
             )}
           </div>
         </Dialog.Content>

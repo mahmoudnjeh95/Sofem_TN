@@ -4,7 +4,7 @@ import type { Option } from '../../../components/smart-select'
 
 export const MODES = ['VIREMENT', 'ESPECES', 'CHEQUE'] as const
 /** Employee records moved to Personnel › Employés (/people/employees). */
-export const TABS = ['salaires', 'avances', 'documents', 'virements', 'attestations'] as const
+export const TABS = ['salaires', 'avances', 'documents', 'virements', 'attestations', 'cnss'] as const
 /** Payslip languages (P1.3): French, or French with the Arabic labels. */
 export const LANGS = ['FR', 'FR_AR'] as const
 export const TYPES_PIECE = ['CIN', 'PASSEPORT', 'CARTE_SEJOUR'] as const

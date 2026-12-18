@@ -42,16 +42,16 @@ export function DateInput({ value, onChange, className, min, max, disabled, requ
           }
         }}
         onBlur={(e) => { commit(e.target.value); setDraft(null); rest.onBlur?.(e) }}
-        className={`${className ?? inputCls} num pr-10 max-sm:pr-12 ${invalid ? 'border-danger' : ''}`}
+        className={`${className ?? inputCls} num pe-10 max-sm:pe-12 ${invalid ? 'border-danger' : ''}`}
       />
       <button type="button" tabIndex={-1} disabled={disabled} aria-hidden
         onClick={() => { try { picker.current?.showPicker() } catch { picker.current?.focus() } }}
-        className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted hover:text-fg disabled:opacity-40 max-sm:right-0 max-sm:grid max-sm:place-items-center">
+        className="absolute top-1/2 end-2 -translate-y-1/2 rounded p-1 text-muted hover:text-fg disabled:opacity-40 max-sm:end-0 max-sm:grid max-sm:place-items-center">
         <CalendarDays size={16} />
       </button>
       <input ref={picker} type="date" tabIndex={-1} aria-hidden value={value ?? ''} min={min as string | undefined} max={max as string | undefined}
         onChange={(e) => { setDraft(null); setInvalid(false); emit(e.target.value) }}
-        className="pointer-events-none absolute right-0 bottom-0 h-0 w-0 opacity-0" />
+        className="pointer-events-none absolute end-0 bottom-0 h-0 w-0 opacity-0" />
     </div>
   )
 }
