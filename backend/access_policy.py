@@ -241,6 +241,8 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/tresorerie/extract-scan", {M}),
     (ANY, "/api/tresorerie/activity", {M}),
     (ANY, "/api/tresorerie*", FINANCE_DESK),
+    (R,   "/api/parametres-financiers*", FINANCE_DESK),     # rates, scales, SMIG, due dates, payroll accounts
+    (WR,  "/api/parametres-financiers*", {F}),             # edit: ADMIN + FINANCE (open question 23); MANAGER reads
     (ANY, "/api/paie/*", FINANCE_DESK),
     (ANY, "/api/cloture*", FINANCE_DESK),
     (ANY, "/api/tva/*", FINANCE_DESK),

@@ -79,7 +79,7 @@ export const NAV: NavGroup[] = [
     item('eInvoice', FileCode2, '/finance/e-invoice'),
     workspace('bankCash', Landmark, [item('accounts', Landmark, '/finance/accounts'), item('treasury', Wallet, '/finance/treasury'), item('effects', Printer, '/finance/effects')]),
     workspace('spending', Coins, [item('expenses', ReceiptText, '/finance/expenses'), item('payroll', UsersRound, '/finance/payroll')]),
-    workspace('taxClosing', Percent, [item('accounting', BookOpen, '/finance/accounting'), item('fixedAssets', Building2, '/finance/fixed-assets'), item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing')]),
+    workspace('taxClosing', Percent, [item('accounting', BookOpen, '/finance/accounting'), item('fixedAssets', Building2, '/finance/fixed-assets'), item('vat', Percent, '/finance/vat'), item('closing', Lock, '/finance/closing'), item('financialParams', SlidersHorizontal, '/finance/parameters')]),
   ]),
   // People: employee records (payroll identity) and shop-floor operators (an employee may be linked to one).
   // Opérateurs keeps its /production URL so bookmarks still work; salaries stay in Finance › Paie.
@@ -112,7 +112,7 @@ export const ROLE_PAGES: Record<string, string[]> = {
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
   finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
     'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll',
-    'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'reports', 'analytics', 'approvals'],
+    'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'reports', 'analytics', 'approvals'],
   supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses'],
 }
 const EVERY_OFFICE_ROLE = new Set(['dashboard', 'mySpace'])

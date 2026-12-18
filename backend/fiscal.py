@@ -209,23 +209,17 @@ def clean_matricule(mf, pays=None, what="client"):
 
 
 # ── Payroll: IRPP (annual scale) and CSS ────────────────────────────
-# Annual scale in force from 1 January 2025 (finance law 2025): (upper bound, rate %).
-BAREME_IRPP_2025 = [
-    (Decimal("5000"), Decimal("0")),
-    (Decimal("10000"), Decimal("15")),
-    (Decimal("20000"), Decimal("25")),
-    (Decimal("30000"), Decimal("30")),
-    (Decimal("40000"), Decimal("33")),
-    (Decimal("50000"), Decimal("36")),
-    (Decimal("70000"), Decimal("38")),
-    (None, Decimal("40")),
-]
+# The annual scale and every amount below are dated financial parameters (payroll/catalogue.py,
+# table parametres_financiers); the catalogue default is used only when a caller passes none.
 
 
 def irpp_annuel(revenu_net_imposable: Decimal, bareme=None) -> Decimal:
     rev = max(D(revenu_net_imposable), Decimal(0))
     impot, prev = Decimal(0), Decimal(0)
-    for plafond, taux in (bareme or BAREME_IRPP_2025):
+    if not bareme:
+        from payroll.catalogue import default_of
+        bareme = default_of("bareme_irpp")
+    for plafond, taux in bareme:
         haut = rev if plafond is None else min(rev, plafond)
         if haut > prev:
             impot += (haut - prev) * taux / 100
@@ -239,10 +233,13 @@ def calcul_irpp_mensuel(brut_imposable_mois: Decimal, cnss_mois: Decimal, chef_f
                         nb_enfants: int = 0, cfg: Optional[dict] = None, exceptionnel_mois: Decimal = 0) -> dict:
     """Monthly IRPP and CSS withheld on a salary, from the annualised taxable income:
         annual taxable = 12 × (gross − employee CNSS)
-        − professional expenses 10 % (capped, setting irpp_frais_pro_plafond, default 2 000)
-        − head of family (setting irpp_deduction_chef_famille, default 300)
-        − children (setting irpp_deduction_enfant, default 100 each, at most 4)
-        IRPP = scale(annual) / 12 ; CSS = annual × css_taux % / 12 (default 0.5 %).
+        − professional expenses (irpp_frais_pro_taux %, capped at irpp_frais_pro_plafond)
+        − family deductions, for the head of family only (Code IRPP art. 40):
+          irpp_deduction_chef_famille + irpp_deduction_enfant per dependent child (irpp_enfants_max at most)
+        IRPP = scale(annual) / 12 ; CSS = annual × css_taux % / 12, nil when the annual taxable
+        income is at most css_seuil_exoneration.
+    ``cfg``: the parameters of the slip (payroll.params.slip_params), or the legacy settings; the
+    scale is ``cfg['bareme_irpp']`` (default: the 2025 scale).
     ``exceptionnel_mois``: the part of the gross that is a one-off (bonus, 13th month). It is
     not multiplied by 12: it adds the tax it causes on top of the regular annual income
     (tax(12 × regular + one-off) − tax(12 × regular)), the annual regularisation method."""
@@ -253,25 +250,34 @@ def calcul_irpp_mensuel(brut_imposable_mois: Decimal, cnss_mois: Decimal, chef_f
     cnss_exc = (cnss * exc / brut) if brut > 0 else Decimal(0)
     base_mois = max(brut - exc - (cnss - cnss_exc), Decimal(0))
     exc_net = max(exc - cnss_exc, Decimal(0))
+    from payroll.catalogue import default_of   # the catalogue default, used only for a key cfg lacks
+
+    def val(k):
+        v = cfg.get(k)
+        return default_of(k) if v is None or v == "" else v
+
+    bareme = cfg.get("bareme_irpp") or default_of("bareme_irpp")
     ded = Decimal(0)
     if chef_famille:
-        ded += D(cfg.get("irpp_deduction_chef_famille"), "300")
-    ded += D(cfg.get("irpp_deduction_enfant"), "100") * min(max(int(nb_enfants or 0), 0), 4)
+        # Children are deducted only by the head of family (Code IRPP art. 40)
+        ded += D(val("irpp_deduction_chef_famille"))
+        n_max = int(D(val("irpp_enfants_max")))
+        ded += D(val("irpp_deduction_enfant")) * min(max(int(nb_enfants or 0), 0), n_max)
+    seuil = D(val("css_seuil_exoneration"))
 
     def taxable(annuel):
-        frais = min(annuel * D(cfg.get("irpp_frais_pro_taux"), "10") / 100, D(cfg.get("irpp_frais_pro_plafond"), "2000"))
+        frais = min(annuel * D(val("irpp_frais_pro_taux")) / 100, D(val("irpp_frais_pro_plafond")))
         return max(annuel - frais - ded, Decimal(0))
 
     def css_of(imposable):
-        # the income exempt from IRPP (first bracket) is exempt from the CSS too
-        return imposable * D(cfg.get("css_taux"), "0.5") / 100 if imposable > BAREME_IRPP_2025[0][0] else Decimal(0)
+        return imposable * D(val("css_taux")) / 100 if imposable > seuil else Decimal(0)
 
     reg = taxable(base_mois * 12)
-    irpp = irpp_annuel(reg) / 12
+    irpp = irpp_annuel(reg, bareme) / 12
     css = css_of(reg) / 12
     imposable = reg
     if exc_net > 0:
         imposable = taxable(base_mois * 12 + exc_net)
-        irpp += irpp_annuel(imposable) - irpp_annuel(reg)
+        irpp += irpp_annuel(imposable, bareme) - irpp_annuel(reg, bareme)
         css += css_of(imposable) - css_of(reg)
     return {"revenu_annuel_imposable": r3(imposable), "irpp": r3(irpp), "css": r3(css)}

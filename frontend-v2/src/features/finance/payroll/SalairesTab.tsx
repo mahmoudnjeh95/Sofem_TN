@@ -14,10 +14,10 @@ import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
-import { calcSlip, toM, type IrppAuto, type SlipInput } from './payrollMath'
+import { computeSlip, toM, type SlipInput, type SlipParams } from './payrollMath'
 import { DateInput } from '../../../components/DateInput'
 
-const FIELDS = ['salaire_base', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
+const FIELDS = ['salaire_base', 'hs_heures', 'heures_sup', 'primes', 'indemnites', 'absences', 'irpp', 'autres_retenues', 'avances'] as const
 type Key = (typeof FIELDS)[number]
 type Edit = Partial<Record<Key, number | undefined>>
 type Act = { kind: 'validate' | 'pay' | 'cancel'; ids: number[] }
@@ -37,14 +37,11 @@ export function SalairesTab() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'salaires', periode], queryFn: () => api<SalairesResp>('/api/paie/salaires', { params: { periode } }) })
   const comptes = useComptes()
   const $ = (n: number) => money(n, 'TND', i18n.language)
-  const taux = data?.taux ?? { cnss_salarie: 9.18, cnss_patronal: 16.57 }
+  // every rate comes from the slip's parameter set (Finance › Paramètres financiers), as the server computes it
+  const taux = data?.taux
   /** IRPP computed from the scale unless the slip's IRPP was typed (kept or being edited). */
-  const isManual = (s: Salaire) => !taux.irpp_auto || !!s.irpp_manuel || (edits[s.id]?.irpp !== undefined)
-  const auto = (s: Salaire): IrppAuto | undefined => (isManual(s) ? undefined : {
-    irpp_frais_pro_taux: taux.irpp_frais_pro_taux ?? 10, irpp_frais_pro_plafond: taux.irpp_frais_pro_plafond ?? 2000,
-    irpp_deduction_chef_famille: taux.irpp_deduction_chef_famille ?? 300, irpp_deduction_enfant: taux.irpp_deduction_enfant ?? 100,
-    css_taux: taux.css_taux ?? 0.5, chef_famille: !!s.chef_famille, nb_enfants: s.nb_enfants ?? 0,
-  })
+  const isManual = (s: Salaire) => !taux?.irpp_auto || !!s.irpp_manuel || (edits[s.id]?.irpp !== undefined)
+  const params = (s: Salaire): SlipParams => (s.parametres ?? taux?.parametres ?? {}) as SlipParams
   const rows = data?.salaires ?? []
   const drafts = rows.filter((s) => s.statut === 'BROUILLON')
   const others = rows.filter((s) => s.statut !== 'BROUILLON')
@@ -53,8 +50,11 @@ export function SalairesTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['paie'] })
 
   const val = (s: Salaire, k: Key) => (edits[s.id] && k in edits[s.id] ? edits[s.id][k] : s[k])
-  const input = (s: Salaire): SlipInput => ({ ...(Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as SlipInput), css: Number(s.css) || 0 })
-  const calc = (s: Salaire) => calcSlip(input(s), taux.cnss_salarie, taux.cnss_patronal, auto(s))
+  const input = (s: Salaire): SlipInput => ({
+    ...(Object.fromEntries(FIELDS.map((k) => [k, Number(val(s, k)) || 0])) as unknown as SlipInput), css: Number(s.css) || 0,
+    irpp_manuel: isManual(s), taux_horaire: Number(s.taux_horaire) || 0, hs_majoration: Number(s.hs_majoration) || 0,
+  })
+  const calc = (s: Salaire) => computeSlip(input(s), params(s), { chef_famille: !!s.chef_famille, nb_enfants: s.nb_enfants ?? 0 })
   const advanceTooHigh = (s: Salaire) => toM(input(s).avances) > toM(s.avances_disponibles)
   const blocked = drafts.some((s) => edits[s.id] && (!calc(s).ok || advanceTooHigh(s)))
 
@@ -71,19 +71,26 @@ export function SalairesTab() {
   const post = (url: string, body: unknown) => api<any>(url, { method: 'POST', body })
   const done = async (msg: string) => { setNote(msg); setAct(null); await refresh() }
 
-  const onPrepare = () => attempt(async () => { const r = await post('/api/paie/salaires/preparer', { periode }); setEdits({}); await done(t('pay.prepared', { n: r.preparees })) })
+  const onPrepare = () => attempt(async () => {
+    const r = await post('/api/paie/salaires/preparer', { periode }); setEdits({})
+    await done([t('pay.prepared', { n: r.preparees }), ...((r.alertes as string[] | undefined) ?? [])].join(' — '))
+  })
   const onSave = () => attempt(async () => {
     for (const s of drafts) {
       if (!edits[s.id]) continue
       const i = input(s)
-      const body: Record<string, unknown> = { salaire_base: i.salaire_base, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, autres_retenues: i.autres_retenues, avances: i.avances }
-      if (edits[s.id]?.irpp !== undefined || !taux.irpp_auto) { body.irpp = i.irpp; body.irpp_manuel = true }
+      const body: Record<string, unknown> = { salaire_base: i.salaire_base, hs_heures: i.hs_heures ?? 0, heures_sup: i.heures_sup, primes: i.primes, indemnites: i.indemnites, absences: i.absences, autres_retenues: i.autres_retenues, avances: i.avances }
+      if (edits[s.id]?.irpp !== undefined || !taux?.irpp_auto) { body.irpp = i.irpp; body.irpp_manuel = true }
       await api(`/api/paie/salaires/${s.id}`, { method: 'PUT', body })
       setEdits((e) => { const rest = { ...e }; delete rest[s.id]; return rest })
     }
     await done(t('pay.saved'))
   })
-  const onValidate = () => attempt(async () => { const r = await post('/api/paie/salaires/valider', { ids: act!.ids }); await done(t('pay.validated', { n: r.validees })) })
+  const onValidate = () => attempt(async () => {
+    const r = await post('/api/paie/salaires/valider', { ids: act!.ids })
+    const recalc = (r.recalculees as string[] | undefined) ?? []
+    await done(t('pay.validated', { n: r.validees }) + (recalc.length ? ` — ${t('pay.recalculated', { list: recalc.join(', ') })}` : ''))
+  })
   const onPay = () => attempt(async () => {
     const body: Record<string, unknown> = { ids: act!.ids }
     if (pay.mode) body.mode = pay.mode
@@ -107,13 +114,17 @@ export function SalairesTab() {
   )
 
   const num = (id: Key, header: string): GridCol<Salaire> => ({ id, header, kind: 'number', width: 'w-28', align: 'right',
-    value: (s) => { if (id === 'irpp' && !isManual(s)) { const c = calc(s); return c.ok ? c.irpp : '' } return val(s, id) ?? '' } })
+    value: (s) => {
+      if (id === 'irpp' && !isManual(s)) { const c = calc(s); return c.ok ? c.irpp : '' }
+      if (id === 'heures_sup' && (Number(val(s, 'hs_heures')) || 0) > 0) { const c = calc(s); return c.ok ? c.heures_sup : '' }
+      return val(s, id) ?? ''
+    } })
   const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
   const cols: GridCol<Salaire>[] = [
     { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ml-1 text-xs text-muted">{s.matricule}</span></span> },
     { id: 'statut', header: t('pay.col.status'), kind: 'readonly', width: 'w-28', value: (s) => s.statut, render: (s) => <StatusBadge kind="pay" value={s.statut} /> },
     // the base salary is the contract: only a chief edits it here (the server refuses it for FINANCE)
-    chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
+    chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('hs_heures', t('pay.col.otHours')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
     ro('brut', t('pay.col.brut'), (s) => { const c = calc(s); return c.ok ? $(c.brut) : '—' }),
     ro('cnss', t('pay.col.cnss'), (s) => { const c = calc(s); return c.ok ? $(c.cnss_salarie) : '—' }),
     num('irpp', t('pay.col.irpp')),
@@ -157,7 +168,7 @@ export function SalairesTab() {
         <button type="button" onClick={onPrepare} disabled={busy || !periode} className={btnPrimary}>{t('pay.prepare')}</button>
         {chief && drafts.length > 0 && <button type="button" onClick={() => open({ kind: 'validate', ids: drafts.map((s) => s.id) })} disabled={dirty} title={dirty ? t('pay.dirtyHint') : undefined} className={btn}>{t('pay.validateAll')}</button>}
         {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
-        {data && <p className="ml-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie, p: taux.cnss_patronal })}</p>}
+        {taux && <p className="ml-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}
       </div>
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <>
@@ -195,7 +206,7 @@ export function SalairesTab() {
             <section className="mb-6">
               <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pay.drafts')}</h2>
                 <button type="button" onClick={onSave} disabled={busy || !dirty || blocked} className={btnPrimary}>{t('pay.save')}</button></div>
-              {taux.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
+              {taux?.irpp_auto && <p className="mb-2 text-sm text-muted">{t('pay.irppHint')}</p>}
               <LineGrid<Salaire> rows={drafts} columns={cols} fixedRows minWidth="min-w-[1750px]" onCell={setCell} onAdd={() => {}} onRemove={() => {}} addLabel={t('pay.addRow')} removeLabel={t('pay.removeRow')} />
             </section>
           )}

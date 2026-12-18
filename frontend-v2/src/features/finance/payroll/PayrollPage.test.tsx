@@ -13,7 +13,7 @@ const SAL = [
   { id: 2, numero: `SAL-${PERIODE}-EMP-002`, employe_id: 2, periode: PERIODE, statut: 'VALIDE', salaire_base: 1000, ...z, brut: 1000, cnss_salarie: 91.8, net_a_payer: 908.2, cnss_patronal: 165.7, mode_paiement: 'ESPECES', matricule: 'EMP-002', employe_nom: 'Gharbi Leila', avances_disponibles: 0 },
   { id: 3, numero: `SAL-${PERIODE}-EMP-003`, employe_id: 3, periode: PERIODE, statut: 'PAYE', salaire_base: 2000, ...z, brut: 2000, cnss_salarie: 183.6, net_a_payer: 1816.4, cnss_patronal: 331.4, mode_paiement: 'VIREMENT', date_paiement: '2026-11-05', reference: 'VIR-9', matricule: 'EMP-003', employe_nom: 'Jlassi Omar', avances_disponibles: 0 },
 ]
-const LIST = { periode: PERIODE, salaires: SAL, totaux: { brut: 4500, cnss_salarie: 413.1, irpp: 0, avances: 0, net_a_payer: 4086.9, cnss_patronal: 745.65, cout_total: 5245.65 }, employes_sans_fiche: [{ id: 4, nom: 'Ben Ali Hedi' }], taux: { cnss_salarie: 9.18, cnss_patronal: 16.57 } }
+const LIST = { periode: PERIODE, salaires: SAL, totaux: { brut: 4500, cnss_salarie: 413.1, irpp: 0, avances: 0, net_a_payer: 4086.9, cnss_patronal: 745.65, cout_total: 5245.65 }, employes_sans_fiche: [{ id: 4, nom: 'Ben Ali Hedi' }], taux: { cnss_salarie: 9.18, cnss_patronal: 16.57, parametres: { cnss_salarie: '9.18', perte_emploi_salarie: '0', cnss_patronal: '16.57' } } }
 const EMPS = [
   { id: 1, matricule: 'EMP-001', nom: 'Trabelsi', prenom: 'Sami', poste: 'Fraiseur', operateur_id: 1, operateur_nom: 'Trabelsi Sami', salaire_base: 1500, mode_paiement: 'VIREMENT', actif: true, avances_en_cours: 300 },
   { id: 2, matricule: 'EMP-002', nom: 'Gharbi', prenom: 'Leila', salaire_base: 0, mode_paiement: 'ESPECES', actif: true, avances_en_cours: 0 },
@@ -55,7 +55,7 @@ test('editing a bonus previews the same net as the backend and saves the exact b
   expect(screen.getByText(/146,880/)).toBeInTheDocument()
   await u.click(btn('Enregistrer les modifications'))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, irpp_manuel: true, autres_retenues: 0, avances: 0 })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ salaire_base: 1500, hs_heures: 0, heures_sup: 0, primes: 100, indemnites: 0, absences: 0, irpp: 0, irpp_manuel: true, autres_retenues: 0, avances: 0 })
 })
 
 test('a negative net is flagged and cannot be saved; advances above outstanding are flagged', async () => {

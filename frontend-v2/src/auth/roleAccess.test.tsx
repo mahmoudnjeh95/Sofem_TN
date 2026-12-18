@@ -34,7 +34,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
   FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
-    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'employees'],
+    'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'employees'],
   OPERATOR: [],
 }
 

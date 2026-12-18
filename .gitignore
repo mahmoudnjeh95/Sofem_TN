@@ -65,3 +65,6 @@ SOFEM-SFAX
 
 # Local tooling
 .playwright-mcp/
+
+# local Python virtualenv
+.venv/

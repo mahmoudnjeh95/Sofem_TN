@@ -712,9 +712,10 @@ def hr_section(X):
                     and entity_id=%s order by id desc limit 1""", (sid,))
     check("B5 the slip change is logged with old and new values", log and "primes 0.000 → 1000.000" in log, log)
 
-    # B7 the bonus is not multiplied by 12 (expected 324.160 for this slip)
+    # B7 the bonus is not multiplied by 12 (expected 321.573 for this slip: CNSS 9.18 % + job-loss insurance
+    # 0.50 % deducted from the taxable income, spec P0.2; it was 324.160 with CNSS 9.18 % alone)
     irpp = db_one("select irpp from salaires where id=%s", (sid,))
-    check("B7 IRPP on a one-off bonus by annual regularisation (324.160)", f3(irpp) == 324.16, irpp)
+    check("B7 IRPP on a one-off bonus by annual regularisation (321.573)", f3(irpp) == 321.573, irpp)
 
     r = A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri", "salaire_base": 1400, "mode_paiement": "VIREMENT",
                                               "cin": "01234567", "date_embauche": "2020-01-01"})

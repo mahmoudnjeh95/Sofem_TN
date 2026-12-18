@@ -1287,6 +1287,26 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/parametres-financiers": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/parametres-financiers/paie": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/parametres-financiers/valeurs": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/parametres-financiers/{cle}/historique": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/planning": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2229,6 +2249,18 @@
  "POST /api/paie/salaires/{sid}/annuler": [
   "ADMIN",
   "MANAGER"
+ ],
+ "POST /api/parametres-financiers": [
+  "ADMIN",
+  "FINANCE"
+ ],
+ "POST /api/parametres-financiers/valeur/{vid}/annuler": [
+  "ADMIN",
+  "FINANCE"
+ ],
+ "POST /api/parametres-financiers/{cle}/confirmer": [
+  "ADMIN",
+  "FINANCE"
  ],
  "POST /api/planning": [
   "ADMIN",

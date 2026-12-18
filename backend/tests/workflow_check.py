@@ -1272,17 +1272,21 @@ def run():
         sal = {x["employe_id"]: x for x in js(get("/api/paie/salaires", params={"periode": per})).get("salaires", [])}
         sal_ids = [x["id"] for x in sal.values()]
         s1, s2 = sal.get(e1, {}), sal.get(e2, {})
-        check("P1 single employee, 1 500 gross: CNSS 137.700, IRPP 160.684, CSS 6.130 (annual scale)",
-              f3(s1.get("cnss_salarie")) == 137.7 and f3(s1.get("irpp")) == 160.684 and f3(s1.get("css")) == 6.13, s1)
+        # CNSS 9.18 % + job-loss insurance 0.50 % (spec P0.2); annual taxable 14 631.840; CSS at the rate in
+        # force on the planned payment date (0.5 % in 2025-2026, 1 % from 2027: dated parameter css_taux)
+        css1 = round(14631.84 * f3(s1.get("taux_css")) / 100 / 12 + 1e-9, 3)
+        check("P1 single employee, 1 500 gross: CNSS 137.700 + 7.500, IRPP 158.997, CSS by its dated rate (annual scale)",
+              f3(s1.get("cnss_salarie")) == 145.2 and f3(s1.get("perte_emploi_salarie")) == 7.5 and f3(s1.get("irpp")) == 158.997
+              and f3(s1.get("css")) == css1, s1)
         check("P2 head of family with 2 children pays less IRPP", 0 < f3(s2.get("irpp")) < f3(s1.get("irpp")), (s1.get("irpp"), s2.get("irpp")))
-        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 137.7 - 160.684 - 6.13)) < 0.0005, s1.get("net_a_payer"))
+        check("P3 net = gross − CNSS − IRPP − CSS", abs(f3(s1.get("net_a_payer")) - (1500 - 145.2 - 158.997 - css1)) < 0.0005, s1.get("net_a_payer"))
         check("P4 employer taxes on the slip (TFP 1 %, FOPROLOS 1 %)", f3(s1.get("tfp")) == 15.0 and f3(s1.get("foprolos")) == 15.0, s1)
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200})
-        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684 and not js(r).get("irpp_manuel"), r.text[:200])
+        check("P5 a bonus raises the computed IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 158.997 and not js(r).get("irpp_manuel"), r.text[:200])
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp": 100})
         check("P6 a typed IRPP is kept by hand", r.status_code == 200 and js(r).get("irpp") == 100 and js(r).get("irpp_manuel"), r.text[:200])
         r = put(f"/api/paie/salaires/{s1.get('id')}", {"primes": 200, "irpp_manuel": False})
-        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 160.684, r.text[:200])
+        check("P7 ...and can go back to the automatic IRPP", r.status_code == 200 and js(r).get("irpp", 0) > 158.997, r.text[:200])
         r = get(f"/api/paie/salaires/{s1.get('id')}/fiche")
         check("P8 pay slip PDF", r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code)
 

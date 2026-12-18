@@ -322,6 +322,14 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
         L(e, P["rs_operees"], credit=r["retenue_montant"])
 
     # ── PA: payroll (dated the last day of the month) ───────────────
+    # Payroll accounts are dated financial parameters (spec P0.8 rule 8): the account in force on the
+    # entry's date, so an account change never rewrites a closed period.
+    from payroll.params import ParamStore
+    pst = ParamStore.load(db)
+
+    def pc(cle, d):
+        return str(pst.raw(cle, d) or "").strip()
+
     for s in _all(db, """SELECT id, numero, employe_id, periode, brut, cnss_salarie, irpp, css, autres_retenues, avances, net_a_payer,
                                 cnss_patronal, accident_travail, tfp, foprolos
                          FROM salaires WHERE statut IN ('VALIDE','PAYE')"""):
@@ -332,17 +340,27 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
             continue
         if d > au or (du is not None and d < du):
             continue
-        cp, aux, nom = emp.get(s["employe_id"], (P["personnel"], None, None))
+        _cp, aux, nom = emp.get(s["employe_id"], (P["personnel"], None, None))
+        cp = pc("compte_personnel", d) or _cp
+        c_cnss = pc("compte_cnss", d) or P["cnss"]
         e = B.entry("PA", d, s["numero"], f"Salaire {s['periode']} {nom or ''}".strip(), "SALAIRE", s["id"])
-        L(e, P["salaires"], debit=s["brut"])
-        L(e, P["cnss"], credit=s["cnss_salarie"])
-        L(e, P["rs_operees"], credit=D(s["irpp"]) + D(s["css"]))
+        L(e, pc("compte_salaires", d) or P["salaires"], debit=s["brut"])
+        L(e, c_cnss, credit=s["cnss_salarie"])
+        c_irpp = pc("compte_irpp_salaires", d) or P["rs_operees"]
+        c_css = pc("compte_css_salaires", d) or c_irpp
+        if c_css == c_irpp:
+            L(e, c_irpp, credit=D(s["irpp"]) + D(s["css"]))
+        else:
+            L(e, c_irpp, credit=s["irpp"], libelle="IRPP retenu")
+            L(e, c_css, credit=s["css"], libelle="CSS retenue")
         L(e, P["attente"], credit=s["autres_retenues"])
         L(e, cp, credit=D(s["net_a_payer"]) + D(s["avances"]), aux=aux, tiers=nom)
-        L(e, P["charges_sociales"], debit=D(s["cnss_patronal"]) + D(s["accident_travail"]), libelle="Charges patronales CNSS")
-        L(e, P["cnss"], credit=D(s["cnss_patronal"]) + D(s["accident_travail"]), libelle="Charges patronales CNSS")
-        L(e, P["taxes_salaires"], debit=D(s["tfp"]) + D(s["foprolos"]), libelle="TFP et FOPROLOS")
-        L(e, P["etat_taxes_salaires"], credit=D(s["tfp"]) + D(s["foprolos"]), libelle="TFP et FOPROLOS")
+        c_ch = pc("compte_charges_sociales", d) or P["charges_sociales"]
+        L(e, c_ch, debit=D(s["cnss_patronal"]) + D(s["accident_travail"]), libelle="Charges patronales CNSS")
+        L(e, c_cnss, credit=D(s["cnss_patronal"]) + D(s["accident_travail"]), libelle="Charges patronales CNSS")
+        L(e, pc("compte_taxes_salaires", d) or P["taxes_salaires"], debit=D(s["tfp"]) + D(s["foprolos"]), libelle="TFP et FOPROLOS")
+        L(e, pc("compte_etat_taxes_salaires", d) or P["etat_taxes_salaires"], credit=D(s["tfp"]) + D(s["foprolos"]),
+          libelle="TFP et FOPROLOS")
 
     # ── BQ / CA: the treasury ledger ────────────────────────────────
     tres = {t["id"]: t for t in _all(db, "SELECT id, code, nom, type, compte_comptable, solde_initial, date_ouverture FROM comptes_tresorerie")}

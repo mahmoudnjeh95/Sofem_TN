@@ -1,7 +1,8 @@
 """
 SOFEM — Déclaration mensuelle des impôts (monthly tax return, Tunisia)
 
-For a month, everything the company files and pays by the 28th of the following month:
+For a month, everything the company files and pays by the due day of the following month
+(parameter declaration_mensuelle_jour):
 
   TVA
     collectée   by rate (19 / 13 / 7 %), with the exempt, suspended and export sales,
@@ -547,6 +548,23 @@ def tej_xml(periode: str, request: Request, user=Depends(get_current_user), db=D
 #  Fiscal calendar (dashboard)
 # ════════════════════════════════════════════════════════════════
 
+def echeances_config(store, jour: date) -> dict:
+    """Due dates of the declarations (Finance › Paramètres financiers, spec C.8), as in force on ``jour``:
+    monthly return day, CNSS day of the month after the quarter, employer annual return, corporate-tax
+    return and instalments (JJ-MM of the year)."""
+    from payroll.params import jj_mm
+
+    def _int(k):
+        v = store.get(k, jour)
+        return min(max(int(v), 1), 28)
+
+    acomptes = store.get("is_acomptes_dates", jour) or []
+    return {"mensuelle": _int("declaration_mensuelle_jour"), "cnss": _int("cnss_echeance_jour"),
+            "employeur": lambda yr: jj_mm(store.raw("declaration_employeur_date", jour), yr),
+            "is": lambda yr: jj_mm(store.raw("is_declaration_date", jour), yr),
+            "acomptes": lambda yr: [d for d in (jj_mm(a, yr) for a in acomptes) if d]}
+
+
 def _next_month(year, month):
     return (year + 1, 1) if month == 12 else (year, month + 1)
 
@@ -554,11 +572,12 @@ def _next_month(year, month):
 @router.get("/calendrier", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(get_db)):
     """Tax deadlines of a company (personne morale) around today: the monthly return of each
-    month (28th of the next month: VAT, withholding, TFP/FOPROLOS, TCL, stamp), the quarterly
-    CNSS (15th of the month after the quarter), the corporate-tax instalments (28 June,
-    28 September, 28 December), the corporate-tax return (25 March) and the employer's annual
-    return (28 February). A monthly return not filed stays listed, late, until it is."""
+    month (VAT, withholding, TFP/FOPROLOS, TCL, stamp), the quarterly CNSS, the corporate-tax
+    instalments and return and the employer's annual return. Every due day is a financial parameter
+    (section "Échéances déclaratives"). A monthly return not filed stays listed, late, until it is."""
+    from payroll.params import ParamStore
     today = aujourdhui or date.today()
+    ech = echeances_config(ParamStore.load(db), today)
     horizon = date.fromordinal(today.toordinal() + max(1, min(jours, 366)))
     since = date.fromordinal(today.toordinal() - 31)
     items = []
@@ -578,7 +597,7 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
         y, m = _prev(y, m)
     for _ in range(9):
         ny, nm = _next_month(y, m)
-        due = date(ny, nm, 28)
+        due = date(ny, nm, ech["mensuelle"])
         per = _periode(y, m)
         f = filed.get(per)
         month_over = date(y, m, monthrange(y, m)[1]) < today
@@ -602,7 +621,7 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
     # Quarterly CNSS, corporate tax, employer return
     for yr in (today.year - 1, today.year, today.year + 1):
         for qn, (dm, months) in enumerate(((1, (10, 11, 12)), (4, (1, 2, 3)), (7, (4, 5, 6)), (10, (7, 8, 9)))):
-            due = date(yr, dm, 15)
+            due = date(yr, dm, ech["cnss"])
             qy = yr - 1 if dm == 1 else yr
             if not (since <= due <= horizon):
                 continue
@@ -611,11 +630,11 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
                             FROM salaires WHERE periode = ANY(%s) AND statut IN ('VALIDE','PAYE')""", (pers,))
             items.append({"date": str(due), "code": "CNSS", "libelle": f"CNSS — déclaration et paiement du trimestre {months[0]:02d}-{months[-1]:02d}/{qy}",
                           "montant": _f(c.get("m")), "statut": "A_VENIR" if due >= today else "PASSEE", "lien": "/finance/payroll"})
-        for due, code, lib in ((date(yr, 2, 28), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
-                               (date(yr, 3, 25), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}"),
-                               (date(yr, 6, 28), "ACOMPTE_IS", f"1er acompte provisionnel IS {yr}"),
-                               (date(yr, 9, 28), "ACOMPTE_IS", f"2e acompte provisionnel IS {yr}"),
-                               (date(yr, 12, 28), "ACOMPTE_IS", f"3e acompte provisionnel IS {yr}")):
+        ordinal = ("1er", "2e", "3e", "4e", "5e", "6e")
+        fixed = [(ech["employeur"](yr), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
+                 (ech["is"](yr), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}")]
+        fixed += [(d, "ACOMPTE_IS", f"{ordinal[min(i, 5)]} acompte provisionnel IS {yr}") for i, d in enumerate(ech["acomptes"](yr))]
+        for due, code, lib in [x for x in fixed if x[0]]:
             if since <= due <= horizon:
                 items.append({"date": str(due), "code": code, "libelle": lib, "statut": "A_VENIR" if due >= today else "PASSEE"})
     items.sort(key=lambda x: (x["date"], x["code"]))
