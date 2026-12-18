@@ -1145,6 +1145,8 @@ def cnss_section(X):
     import io as _io
     import openpyxl
     A, user = X["A"], X["user"]
+    db_exec("UPDATE parametres_financiers SET annule=TRUE WHERE cle='employeur_cnss_numero' AND NOT annule")
+    A.put("/api/settings/cnss_numero_employeur", {"valeur": ""})
     r = A.post("/api/paie/employes", {"nom": "Declare", "prenom": "Cnss", "cnss": "11111111-11", "cin": "09876543",
                                        "salaire_base": 1000, "mode_paiement": "VIREMENT", "date_embauche": "2020-01-01"})
     e1 = js(r).get("id")

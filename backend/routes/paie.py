@@ -1384,7 +1384,7 @@ def cnss_declaration_xlsx(annee: int, trimestre: int, db=Depends(get_db)):
 def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     if (user or {}).get("role") not in ROLES:
         raise HTTPException(403, "Accès réservé")
-    from reportlab.lib.pagesizes import landscape
+    from reportlab.lib.pagesizes import A4, landscape
     from routes.devis import _fr_date
     d = _cnss_declaration(db, annee, trimestre)
     W, H = landscape(A4)
