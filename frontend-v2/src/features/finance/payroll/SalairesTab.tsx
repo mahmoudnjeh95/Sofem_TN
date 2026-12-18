@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Ban, Check, FileText, Wallet } from 'lucide-react'
+import { Ban, Check, FileText, Printer, Wallet } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -8,11 +8,11 @@ import { LineGrid, type GridCol } from '../../../components/line-grid/LineGrid'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api, ApiError } from '../../../lib/api'
+import { api, ApiError, downloadFile } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
-import { MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
+import { LANGS, MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
 import { computeSlip, toM, type SlipInput, type SlipParams } from './payrollMath'
 import { DateInput } from '../../../components/DateInput'
@@ -35,6 +35,10 @@ export function SalairesTab() {
   const [busy, setBusy] = useState(false)
   // review R0.1: a payment refused because the payment date's tax parameters change the withholding
   const [recalc, setRecalc] = useState<{ date: string; fiches: { id: number; numero: string }[] } | null>(null)
+  const [lang, setLang] = useState<string>('FR')
+  const [printing, setPrinting] = useState(false)
+  const [pick, setPick] = useState<Record<number, boolean>>({})
+  const [ordre, setOrdre] = useState('matricule')
   const [pay, setPay] = useState<{ mode: string | null; compte: number | null; date: string; ref: string }>({ mode: null, compte: null, date: isoToday(), ref: '' })
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'salaires', periode], queryFn: () => api<SalairesResp>('/api/paie/salaires', { params: { periode } }) })
   const comptes = useComptes()
@@ -116,7 +120,17 @@ export function SalairesTab() {
     await done(t('pay.recalcDone', { n, date: fmtDate(recalc!.date) }))
   })
   const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
-  const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche`, { title: t('pdf.payslip') }).catch((x) => setErr((x as Error).message))
+  const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche?lang=${lang}`, { title: t('pdf.payslip'), filename: `${s.numero}.pdf`, draft: s.statut === 'BROUILLON' }).catch((x) => setErr((x as Error).message))
+  // bulk print (P1.4): the slips ticked, in the chosen order; drafts only when ticked (printed with the PROJET watermark)
+  const printable = rows.filter((s) => s.statut !== 'ANNULE')
+  const picked = printable.filter((s) => pick[s.id] ?? s.statut !== 'BROUILLON')
+  const bulkQuery = () => {
+    const q = new URLSearchParams({ periode, ordre, lang, ids: picked.map((s) => s.id).join(',') })
+    if (picked.some((s) => s.statut === 'BROUILLON')) q.set('brouillons', '1')
+    return q.toString()
+  }
+  const printPdf = () => previewPdf(`/api/paie/salaires/fiches.pdf?${bulkQuery()}`, { title: t('pay.print.title', { periode }), filename: `bulletins-${periode}.pdf` }).catch((x) => setErr((x as Error).message))
+  const printZip = () => downloadFile(`/api/paie/salaires/fiches.zip?${bulkQuery()}`).catch((x) => setErr((x as Error).message))
   const open = (a: Act) => { setErr(''); setNote(''); setRecalc(null); setAct(a) }
 
   const actions = (s: Salaire) => (
@@ -169,7 +183,7 @@ export function SalairesTab() {
     { id: 'paid', header: t('pay.col.paid'), accessor: (s) => (s.date_paiement ? `${s.date_paiement.slice(0, 10)} ${s.mode_paiement ?? ''}` : ''), cell: (s) => (s.statut === 'PAYE' ? <span className="text-sm text-muted">{fmtDate(s.date_paiement)} · {s.mode_paiement ? t(`pay.mode.${s.mode_paiement}`) : ''}{s.reference ? ` · ${s.reference}` : ''}</span> : null) },
     { id: 'act', header: t('pay.col.actions'), accessor: () => '', sortable: false, cell: actions },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, i18n.language, chief, dirty])
+  ], [t, i18n.language, chief, dirty, lang])
 
   const payTotal = act?.kind === 'pay' ? act.ids.reduce((sum, id) => sum + toM(rows.find((r) => r.id === id)?.net_a_payer), 0) / 1000 : 0
   const modeOpts = MODES.map((x) => ({ value: x, label: t(`pay.mode.${x}`) }))
@@ -179,10 +193,12 @@ export function SalairesTab() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label={t('pay.period')} htmlFor="pay-periode"><input id="pay-periode" type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); setEdits({}); setAct(null); setNote(''); setErr('') }} className={`${inputCls} w-44`} /></Field>
+        <Field label={t('pay.period')} htmlFor="pay-periode"><input id="pay-periode" type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); setEdits({}); setAct(null); setPick({}); setNote(''); setErr('') }} className={`${inputCls} w-44`} /></Field>
         <button type="button" onClick={onPrepare} disabled={busy || !periode} className={btnPrimary}>{t('pay.prepare')}</button>
         {chief && drafts.length > 0 && <button type="button" onClick={() => open({ kind: 'validate', ids: drafts.map((s) => s.id) })} disabled={dirty} title={dirty ? t('pay.dirtyHint') : undefined} className={btn}>{t('pay.validateAll')}</button>}
         {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
+        <Field label={t('pay.lang')} htmlFor="pay-lang"><SmartSelect id="pay-lang" options={LANGS.map((l) => ({ value: l, label: t(`pay.lang.${l}`) }))} value={lang} onChange={(v) => setLang(v === null ? 'FR' : String(v))} /></Field>
+        {printable.length > 0 && <button type="button" onClick={() => { setPrinting((x) => !x); setAct(null) }} aria-expanded={printing} className={`${btn} inline-flex items-center gap-2`}><Printer size={16} aria-hidden />{t('pay.print.open')}</button>}
         {taux && <p className="ml-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}
       </div>
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
@@ -211,6 +227,23 @@ export function SalairesTab() {
                 ? <button type="button" onClick={onRecalc} disabled={busy} className={btn}>{t('pay.recalcAtPayment', { date: fmtDate(recalc.date) })}</button>
                 : <p className="text-sm text-muted">{t('pay.recalcChief')}</p>)}
               <div className="flex gap-2"><button type="button" onClick={onPay} disabled={busy} className={btnPrimary}>{t('pay.payConfirm')}</button><button type="button" onClick={() => setAct(null)} className={btn}>{t('pay.keep')}</button></div>
+            </Panel>
+          )}
+          {printing && (
+            <Panel title={t('pay.print.title', { periode })}>
+              <p className="text-sm text-muted">{t('pay.print.hint')}</p>
+              <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {printable.map((s) => (
+                  <li key={s.id}><label className="flex items-center gap-2"><input type="checkbox" checked={pick[s.id] ?? s.statut !== 'BROUILLON'} onChange={(e) => setPick((p) => ({ ...p, [s.id]: e.target.checked }))} />
+                    <span>{s.employe_nom} <span className="text-xs text-muted">{s.matricule}</span></span> <StatusBadge kind="pay" value={s.statut} /></label></li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label={t('pay.print.order')} htmlFor="pay-ordre"><SmartSelect id="pay-ordre" options={['matricule', 'nom', 'centre'].map((o) => ({ value: o, label: t(`pay.print.order.${o}`) }))} value={ordre} onChange={(v) => setOrdre(v === null ? 'matricule' : String(v))} /></Field>
+                <button type="button" onClick={printPdf} disabled={picked.length === 0} className={btnPrimary}>{t('pay.print.pdf', { n: picked.length })}</button>
+                <button type="button" onClick={printZip} disabled={picked.length === 0} className={btn}>{t('pay.print.zip')}</button>
+                <button type="button" onClick={() => setPrinting(false)} className={btn}>{t('pay.keep')}</button>
+              </div>
             </Panel>
           )}
           {act?.kind === 'cancel' && <CancelPanel title={t('pay.cancelTitle', { numero: target?.numero ?? '' })} hint={t('pay.cancelHint')} onConfirm={onCancel} onClose={() => setAct(null)} />}

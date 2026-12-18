@@ -723,7 +723,9 @@ def hr_section(X):
                     and entity_id=%s order by id desc limit 1""", (mans,))
     check("B5 an employee change is logged with the old and new salary", log and "1200.000 → 1400.000" in log, log)
 
-    # B1 the payslip keeps the slip's own base and payment mode
+    # B1 the payslip keeps the slip's own base and payment mode (a validated slip prints only once the
+    # employer's CNSS number is set — spec P1.2)
+    A.post("/api/parametres-financiers", {"cle": "employeur_cnss_numero", "valeur": "12345678-12", "source": "Test"})
     A.post("/api/paie/salaires/valider", {"ids": [sid]})
     caisse = db_one("select id from comptes_tresorerie where type='CAISSE' and actif limit 1")
     r = A.post("/api/paie/salaires/payer", {"ids": [sid], "mode": "ESPECES", "compte_id": caisse,
@@ -733,8 +735,8 @@ def hr_section(X):
     r = A.get(f"/api/paie/salaires/{sid}/fiche")
     txt = _pdf_text(r.content) if r.status_code == 200 else ""
     check("B1 the payslip shows the slip's base 1 200, not the employee's new 1 400",
-          "1200.000" in txt and "1400.000" not in txt, r.status_code)
-    check("B1 the payslip names the slip's payment mode", "esp" in txt and "virement" not in txt.lower(), r.status_code)
+          "1 200,000" in txt and "1 400,000" not in txt, r.status_code)
+    check("B1 the payslip names the slip's payment mode", "Esp" in txt and "virement" not in txt.lower(), r.status_code)
     # N2 the paid slip keeps the employee's name and CIN as they were
     A.put(f"/api/paie/employes/{mans}", {"nom": "Mansouri-Renamed", "salaire_base": 1400, "mode_paiement": "VIREMENT",
                                           "cin": "07654321", "date_embauche": "2020-01-01"})

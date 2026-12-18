@@ -51,6 +51,8 @@ Thumbs.db
 
 # Generated PDFs (keep locally, don't push to git)
 *.pdf
+# …except the reviewed payroll samples (fictitious data, docs/payroll/DEV_NOTES.md)
+!docs/payroll/samples/*.pdf
 frontend/temp/
 backend/temp/
 

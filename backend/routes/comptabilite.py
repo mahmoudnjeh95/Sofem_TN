@@ -422,6 +422,21 @@ def generer(db, du: Optional[date], au: date, sync: bool = True) -> List[dict]:
         tiers = tiers or m["tiers"]
         montant = D(m["montant"])
         e = B.entry(journal, m["date_mvt"], m["reference"] or f"MVT-{m['id']}", m["libelle"] or cat, "MOUVEMENT", m["id"])
+        if m["source_type"] == "OV":
+            # salary transfer order paid as one bank movement: one debit per employee on 421 (subledger kept)
+            sign = 1 if m["sens"] == "SORTIE" else -1
+            for x in _all(db, """SELECT s.employe_id, l.montant FROM ordres_virement_lignes l JOIN salaires s ON s.id = l.salaire_id
+                                 WHERE l.ordre_id = %(o)s ORDER BY l.id""", {"o": m["source_id"]}):
+                c_emp, a_emp, t_emp = emp.get(x["employe_id"], (P["personnel"], None, None))
+                if sign > 0:
+                    L(e, c_emp, debit=x["montant"], aux=a_emp, tiers=t_emp)
+                else:
+                    L(e, c_emp, credit=x["montant"], aux=a_emp, tiers=t_emp)
+            if sign > 0:
+                L(e, tres_compte(t), credit=montant, libelle=f"{m['libelle'] or cat} — {t['nom']}")
+            else:
+                L(e, tres_compte(t), debit=montant, libelle=f"{m['libelle'] or cat} — {t['nom']}")
+            continue
         if m["sens"] == "ENTREE":
             L(e, tres_compte(t), debit=montant, libelle=f"{m['libelle'] or cat} — {t['nom']}")
             L(e, contre, credit=montant, aux=aux, tiers=tiers)

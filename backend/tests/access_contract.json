@@ -1267,6 +1267,16 @@
  "GET /api/operation-types/all": [
   "ADMIN"
  ],
+ "GET /api/paie/attestations": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/attestations/{aid}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/avances": [
   "ADMIN",
   "FINANCE",
@@ -1277,7 +1287,17 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/paie/livre": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/rattrapage-perte-emploi": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/recap": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -1287,7 +1307,37 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/paie/salaires/fiches.pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/salaires/fiches.zip": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/salaires/{sid}/fiche": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/virements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/virements/{oid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/virements/{oid}/fichier": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/paie/virements/{oid}/lettre.pdf": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2220,6 +2270,15 @@
  "POST /api/operation-types": [
   "ADMIN"
  ],
+ "POST /api/paie/attestations": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/attestations/{aid}/annuler": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/paie/avances": [
   "ADMIN",
   "FINANCE",
@@ -2257,6 +2316,26 @@
  ],
  "POST /api/paie/salaires/{sid}/recalculer": [
   "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/paie/virements": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/virements/{oid}/annuler": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/virements/{oid}/envoyer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/paie/virements/{oid}/executer": [
+  "ADMIN",
+  "FINANCE",
   "MANAGER"
  ],
  "POST /api/parametres-financiers": [

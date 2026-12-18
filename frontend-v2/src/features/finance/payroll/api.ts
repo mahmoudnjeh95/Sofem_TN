@@ -4,7 +4,13 @@ import type { Option } from '../../../components/smart-select'
 
 export const MODES = ['VIREMENT', 'ESPECES', 'CHEQUE'] as const
 /** Employee records moved to Personnel › Employés (/people/employees). */
-export const TABS = ['salaires', 'avances'] as const
+export const TABS = ['salaires', 'avances', 'documents', 'virements', 'attestations'] as const
+/** Payslip languages (P1.3): French, or French with the Arabic labels. */
+export const LANGS = ['FR', 'FR_AR'] as const
+export const TYPES_PIECE = ['CIN', 'PASSEPORT', 'CARTE_SEJOUR'] as const
+export const SITUATIONS = ['CELIBATAIRE', 'MARIE', 'DIVORCE', 'VEUF'] as const
+export const TYPES_CONTRAT = ['CDI', 'CDD', 'CIVP', 'KARAMA', 'APPRENTISSAGE', 'STAGIAIRE', 'AUTRE'] as const
+export const TYPES_ATTESTATION = ['ATTESTATION_TRAVAIL', 'ATTESTATION_SALAIRE', 'CERTIFICAT_TRAVAIL'] as const
 
 export type Salaire = {
   id: number; numero: string; employe_id: number; periode: string; statut: string
@@ -30,7 +36,21 @@ export type Employe = {
   id: number; matricule: string; nom: string; prenom?: string | null; poste?: string | null; operateur_id?: number | null; operateur_nom?: string | null
   cin?: string | null; cnss?: string | null; date_embauche?: string | null; salaire_base: number; mode_paiement: string; rib?: string | null; actif: boolean; avances_en_cours: number
   chef_famille?: boolean; nb_enfants?: number; regime_horaire?: string | null; taux_temps_partiel?: number
+  // P1.1 master data
+  type_piece?: string | null; numero_piece?: string | null; nationalite?: string | null; date_naissance?: string | null; lieu_naissance?: string | null
+  sexe?: string | null; adresse?: string | null; ville?: string | null; code_postal?: string | null; situation_familiale?: string | null
+  parents_a_charge?: number | null; categorie?: string | null; echelon?: string | null; qualification?: string | null
+  convention_collective?: string | null; centre_cout?: string | null; departement?: string | null; banque?: string | null
+  date_sortie?: string | null; motif_sortie?: string | null; type_contrat?: string | null; date_fin_contrat?: string | null
+  enfants?: Enfant[] | null
 }
+export type Enfant = { prenom: string; date_naissance?: string | null; etudiant_non_boursier?: boolean; handicape?: boolean; a_charge?: boolean; date_fin_charge?: string | null }
+export type OrdreVirement = {
+  id: number; numero: string; periode: string; compte_id: number; date_execution: string; total: number; nb: number
+  statut: 'PREPARE' | 'ENVOYE' | 'EXECUTE' | 'ANNULE'; format_fichier?: string | null; mouvement_groupe?: boolean | null; created_at?: string
+}
+export type Rejet = { salaire_id: number; numero: string; nom: string; motif: string }
+export type Attestation = { id: number; numero: string; type: string; employe_id: number; employe_nom?: string | null; date_emission: string; annulee: boolean }
 export type Avance = {
   id: number; numero: string; employe_id: number; employe_nom: string; date_avance: string; montant: number; montant_deduit: number; reste: number
   statut: string; mode_paiement: string; compte_id?: number | null; notes?: string | null; deduite_sur?: string | null
@@ -45,4 +65,7 @@ export const accountOptions = (comptes: Compte[] | undefined, mode: string): Opt
   (comptes ?? []).filter((c) => c.actif && (c.type === 'CAISSE') === (mode === 'ESPECES')).map((c) => ({ value: c.id, label: `${c.code} · ${c.nom}` }))
 
 /** ADMIN / MANAGER (validate, cancel, employees). FINANCE can prepare, edit, pay and record advances. */
+export const useOrdres = (periode: string) => useQuery({ queryKey: ['paie', 'virements', periode], queryFn: () => api<{ ordres: OrdreVirement[] }>('/api/paie/virements', { params: { periode } }) })
+export const useAttestations = () => useQuery({ queryKey: ['paie', 'attestations'], queryFn: () => api<{ attestations: Attestation[] }>('/api/paie/attestations') })
+
 export const isChief = () => ['ADMIN', 'MANAGER'].includes(getSession()?.role ?? '')

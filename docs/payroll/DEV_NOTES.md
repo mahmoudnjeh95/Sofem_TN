@@ -28,7 +28,7 @@ employees only) and call the real API with one user per role.
 | P0.2 CNSS + job-loss insurance | done | `backend/payroll/engine.py` `compute_slip`; columns `perte_emploi_salarie/patronal` | T-P0.2-1/2/3 (API + shared fixtures, pytest and vitest) |
 | P0.3 Family deductions | done | `fiscal.calcul_irpp_mensuel` (children only for the head of family, CSS threshold parameter); employee warning | T-P0.3-1 (API, fixtures), T-P0.3-2 (fixtures + existing `test_hr_rules.py`) |
 | P0.4 Rate snapshot | done | `salaires.taux_*`, `regime_horaire`, `heures_mensuelles`, `date_reference_fiscale`, `parametres` (JSON of every parameter used) | T-P0.4-1 |
-| P0.5 Draft watermark | done | `routes/paie.py` `_watermark`, title "PROJET DE FICHE DE PAIE", signatures only VALIDE/PAYE | T-P0.5-1 |
+| P0.5 Draft watermark | done | `payroll/documents.py` `draw_payslip` (was `routes/paie.py` `_watermark` in phase 0), title "PROJET DE FICHE DE PAIE", signatures only VALIDE/PAYE | T-P0.5-1 |
 | P0.6 Declared months locked | done | `routes/paie.py` `_lock_check` (edit, validate, cancel; payment date in a filed month refused) | T-P0.6-1 |
 | P0.7 SMIG by regime | done | `engine.smig_alertes` (monthly FTE and hourly), on the employee form and on prepared drafts | T-P0.7-1, fixtures `below-smig*` |
 | P0.8 Paramètres financiers | done | see below | T-P0.8-1…6 |
@@ -143,6 +143,63 @@ Catalogue migrations: 0034 is released and unchanged; the catalogue (now 144 key
 `0035_parametres_financiers_revue.sql` (idempotent upsert; seed values only when missing, so values already
 entered are never touched).
 
+## Phase 1
+
+| ID | Status | Where | Tests |
+|---|---|---|---|
+| P1.1 Employee master data | done | migration `0036_paie_documents.sql` (employes: identity document type/number, nationality, birth, sex, address, family situation, dependent parents, category/echelon/qualification, convention, cost centre, department, bank, exit date/reason, contract type/end; table `employe_enfants`); `routes/paie.py` `_extra_fields`, `_piece`, `_children`, `_famille`; employee form in `EmployesTab.tsx` (sections, children editor) | T-P1.1-1, T-P1.1-2 (pytest); vitest "P1.1 employee" ×2 |
+| P1.2 Employer identity | done | catalogue settings (phase 0) + `payroll/documents.py` `employer_identity`; 409 "Renseignez le n° d'affiliation CNSS de l'employeur" on a validated/paid slip and on every attestation | `test_P1_2_validated_slip_needs_employer_cnss` |
+| P1.3 Payslip v2 | done | `payroll/documents.py` (`build_snapshot` frozen at validation in `salaires.snapshot`, `compute_cumuls` in `salaires.cumuls`, `draw_payslip`), labels `payroll/labels.py` (`L`, `AR`, `MENTIONS`), `?lang=FR|FR_AR` | T-P1.3-1/2/3, `test_P1_3_snapshot_frozen`; phase 0 T-P0.4-1/T-P0.5-1 still green |
+| P1.4 Bulk print | done | `routes/paie_documents.py` `GET /salaires/fiches.pdf` (one page per slip, outline per employee) and `fiches.zip` (`{numero}_{NOM}.pdf`), limit `paie_impression_max_fiches`, audit `PAIE_IMPRESSION`; "Imprimer les fiches" panel with checkboxes in `SalairesTab.tsx` | T-P1.4-1/2, `test_P1_4_limit_setting`; vitest "P1.3/P1.4" |
+| P1.5 Livre de paie | done | `GET /livre?periode=|annee=&format=pdf|xlsx|csv|json` (A4 landscape, gain columns only when used, "À reporter"/"Report", "Page n / N", employer CNSS n° in the header); filed month → stored in `documents_paie` and served as filed ("Livre arrêté le …"); custom XLSX writer `payroll/xlsx.py`, CSV `;` + decimal comma + BOM | T-P1.5-1/2, `test_P1_5_long_register_carries_totals`, `test_P1_5_filed_month_is_archived` |
+| P1.6 Transfer order | done | tables `ordres_virement`, `ordres_virement_lignes`; `POST/GET /virements`, `lettre.pdf`, `fichier`, `envoyer`, `executer`, `annuler`; OV-YYYY-NNNN under an advisory lock; RIB key check = warning; rejected list; `payroll/bank_formats.py` (plug-in interface + `GENERIC_CSV`); execution through `paie.pay_slips` (R0.1 tax check kept); grouped movement (`virement_mouvement_groupe`): treasury source `OV` (`tresorerie_comptes.py`) and BQ entry split per employee on 421 with the subledger (`comptabilite.py`) | T-P1.6-1/2/3, `test_P1_6_order_rejects_missing_rib`, `test_P1_6_cancelled_order_frees_slips`, `test_P1_6_grouped_movement_keeps_subledger`; vitest "P1.6" ×2 |
+| P1.7 Attestations | done (3 types; reçu pour solde de tout compte = P5.3, attestation de congé = P3.4) | table `attestations` (ATT-YYYY-NNNN continuous per year, `contenu` frozen at issue); `POST/GET /attestations`, `GET /{id}/pdf`, `POST /{id}/annuler` (ADMIN/MANAGER); settings `attestation_salaire_nb_mois`, `paie_signataire_*`, `certificat_libre_engagement` | T-P1.7-1/2/3; vitest "P1.7" |
+| P1.8 Monthly summary | done | `GET /recap?periode=&format=pdf|xlsx|json`: totals by item, by cost centre, headcount/entries/exits, net by mode, CNSS/IRPP/CSS/TFP/FOPROLOS with due dates from `tva.echeances_config` (the due-day parameters) | `test_P1_8_recap` |
+
+Also: `access_policy.py` rule for `POST /api/paie/attestations/{aid}/annuler` (ADMIN + MANAGER), the rest under
+`/api/paie/*` (ADMIN, MANAGER, FINANCE); `access_matrix.py --update` run (16 new endpoints, diff reviewed).
+Frontend: new tabs "Livre & états", "Virements", "Attestations" (`DocumentsTabs.tsx`), payslip language selector,
+bulk print panel, 137 FR/EN keys. Check scripts: `usertest_regressions_check.py` B1 sets the employer CNSS
+number and reads the new French amount format ("1 200,000").
+
+### Sample documents
+
+`docs/payroll/samples/*.pdf`, generated by `python scripts/gen_payroll_samples.py` on a throwaway embedded
+PostgreSQL. Every employee is fictitious ("EXEMPLE Salarié A/B/C", made-up CIN/passport, CNSS and RIB numbers;
+signatories "EXEMPLE Gérant"); the company block is the application's default company settings. Files: payslip
+draft, paid, validated in FR+AR, bulk print, monthly and annual livre de paie, état mensuel, transfer order,
+attestation de travail, attestation de salaire, certificat de travail.
+**PDF policy exception**: `*.pdf` is git-ignored ("generated PDFs, don't push"); `.gitignore` now re-includes
+`docs/payroll/samples/*.pdf` only, because the review needs the samples in the repository.
+
+### Decisions and deviations (phase 1)
+
+1. **Non-computational settings no longer belong to a slip's parameter set** (bug found while testing P1.6):
+   `SLIP_KEYS` included settings such as `virement_mouvement_groupe` or `paie_impression_max_fiches`, so changing
+   one made every validated slip look out of date and blocked its payment (409 RECALCUL_REQUIS). They are now
+   listed in `params.NON_CALC_KEYS`, excluded from new snapshots and ignored by the drift check. Fixture file
+   regenerated (those keys only removed).
+2. **Snapshot (D3)**: frozen at validation (`salaires.snapshot`, version 2: employee and employer blocks).
+   Slips validated before phase 1 have none: they print from a *legacy snapshot* rebuilt from the `emp_*`
+   columns + current employee record for fields that did not exist then. If a frozen snapshot has no employer
+   CNSS number (validated before it was entered) the current parameter is printed; still empty → 409.
+3. **Cumuls**: stored at validation; when an earlier slip of the same year is cancelled or recomputed, the
+   cumuls of the *later* validated slips are refreshed (they are figures of the year, not of the slip). A draft
+   prints live cumuls including itself.
+4. **Item 14 (days/hours)**: derived from the employment days in the period and `jours_ouvrables_mois` /
+   monthly hours until attendance (phase 2/3) exists; absence hours 0; leave "—" (phase 3).
+5. **Rates on the payslip** are printed with "%" in the cell ("9,18 %"), the column header is "Taux".
+6. **Payslip pages**: one page per slip; the "Page x/y" mention is always 1/1 for now (a second page only
+   above 25 lines, which no current slip reaches).
+7. **Transfer orders**: a slip in a non-cancelled order cannot be paid, recomputed or cancelled outside the
+   order; executing re-checks that every slip is still VALIDE and that the total paid equals the order.
+8. **Bank CSV**: amounts with 3 decimals and a **decimal comma**, CRLF, UTF-8 without BOM (generic format until
+   the bank's format is known).
+9. **Livre de paie PDF**: with every column used (~26) the A4 landscape font goes down to ~3.5 pt; readable
+   when printed but dense. XLSX/CSV carry the same columns at full size.
+10. **Arabic (FR_AR)**: the Arabic label is printed under each French label (smaller), titles get the Arabic
+    after the French; amounts and data stay in French format.
+
 ## Questions for the accountant
 
 1. **Q-DEV-1 (P0.8)** — Parameters added to the catalogue that were not in Appendix C:
@@ -160,3 +217,13 @@ entered are never touched).
    (or confirm SOFEM is on the 48-hour regime, open question 4).
 6. **Q-DEV-6 (R0.6)** — The closed period (`periode_cloturee_au`) also locks payroll and fiscal values dated
    in it (more than the review asked): confirm, or limit it to the accounts.
+7. **Q-DEV-7 (P1.6)** — Generic bank CSV: decimal comma or point? Which format does SOFEM's bank accept
+   (we built the plug-in interface and `GENERIC_CSV` only)?
+8. **Q-DEV-8 (P1.3)** — Cumuls of later slips are refreshed when an earlier slip is cancelled/recomputed: confirm
+   (the alternative is to keep each slip's cumuls as printed and show the correction on the next slip).
+9. **Q-DEV-9 (P1.3)** — Slips validated before phase 1 print with a rebuilt (legacy) snapshot; fields that did
+   not exist then (category, contract, family) come from today's employee record. Acceptable, or print "—"?
+10. **Q-DEV-10 (P1.3 item 14)** — Days worked/payable derived from the employment days of the period until
+    attendance exists: acceptable for the interim?
+11. **Q-DEV-11 (P1.5)** — Livre de paie: may the PDF be split into two bands (employee part / employer part) to
+    keep a readable font, the XLSX staying complete?

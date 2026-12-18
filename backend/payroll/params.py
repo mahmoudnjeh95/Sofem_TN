@@ -27,7 +27,12 @@ log = logging.getLogger("sofem.parametres")
 # Keys that make up the parameter set of a pay slip (snapshotted on the slip, D3).
 SLIP_SECTIONS = ("paie_cnss", "irpp_css", "taxes_employeur", "smig_smag", "heures_sup")
 SLIP_TYPES = NUMERIC | {"BOOLEEN", "BAREME_JSON", "ENUM"}
-SLIP_KEYS = tuple(p.cle for p in cat.CATALOGUE if p.ss in SLIP_SECTIONS and p.type in SLIP_TYPES)
+# Settings of those sections that do not enter the computation of a slip (documents, printing, bank file,
+# archiving): changing one must never make a validated slip look out of date.
+NON_CALC_KEYS = frozenset({"attestation_salaire_nb_mois", "paie_impression_max_fiches", "archivage_paie_annees",
+                           "cnss_ds_lignes_par_page", "cnss_tolerance_ecart", "virement_format", "virement_mouvement_groupe",
+                           "certificat_libre_engagement", "prime_alerte_mois_consecutifs", "retenue_alerte_pct_net"})
+SLIP_KEYS = tuple(p.cle for p in cat.CATALOGUE if p.ss in SLIP_SECTIONS and p.type in SLIP_TYPES and p.cle not in NON_CALC_KEYS)
 # The slip cannot be computed without these.
 REQUIRED = ("cnss_salarie", "cnss_patronal", "accident_travail", "tfp", "foprolos", "css_taux", "bareme_irpp")
 
