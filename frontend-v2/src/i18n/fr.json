@@ -4538,5 +4538,6 @@
   "dh.clientNoMf": "Clients sans matricule fiscal",
   "dh.supplierNoMf": "Fournisseurs sans matricule fiscal",
   "dh.invNoClient": "Factures émises sans client",
-  "dh.invNoLines": "Factures émises sans lignes"
+  "dh.invNoLines": "Factures émises sans lignes",
+  "invoices.duplicata": "Duplicata"
 }

@@ -4538,5 +4538,6 @@
   "dh.clientNoMf": "حرفاء بدون معرّف جبائي",
   "dh.supplierNoMf": "موردون بدون معرّف جبائي",
   "dh.invNoClient": "فواتير صادرة بدون حريف",
-  "dh.invNoLines": "فواتير صادرة بدون سطور"
+  "dh.invNoLines": "فواتير صادرة بدون سطور",
+  "invoices.duplicata": "نسخة مطابقة"
 }

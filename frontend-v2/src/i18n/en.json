@@ -4538,5 +4538,6 @@
   "dh.clientNoMf": "Customers without tax ID",
   "dh.supplierNoMf": "Suppliers without tax ID",
   "dh.invNoClient": "Issued invoices without customer",
-  "dh.invNoLines": "Issued invoices without lines"
+  "dh.invNoLines": "Issued invoices without lines",
+  "invoices.duplicata": "Duplicate copy"
 }
