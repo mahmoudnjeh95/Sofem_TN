@@ -2337,6 +2337,14 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/paie/cnss/annuler-depot": [
+  "ADMIN",
+  "FINANCE"
+ ],
+ "POST /api/paie/cnss/deposer": [
+  "ADMIN",
+  "FINANCE"
+ ],
  "POST /api/paie/employes": [
   "ADMIN",
   "MANAGER"

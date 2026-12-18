@@ -26,7 +26,7 @@ Les captures ont été faites le 18/12/2026 dans une base de démonstration, con
 
 | Onglet | Contenu |
 |---|---|
-| **Paie & CNSS** | Taux CNSS salarié et patronal, assurance perte d'emploi, accident du travail, plafond CNSS, régime horaire par défaut de la société, jour de paiement prévu, n° CNSS employeur et code d'exploitation, convention collective, signataires, lieu d'édition, compte de virement des salaires, réglages des attestations |
+| **Paie & CNSS** | Taux CNSS salarié et patronal, assurance perte d'emploi, accident du travail, plafond CNSS, régime horaire par défaut de la société, jours ouvrables par mois pour 48 h et pour 40 h (ligne « Jours travaillés » de la fiche), jour de paiement prévu, n° CNSS employeur et code d'exploitation, convention collective, signataires (avec la civilité M. / Mme du signataire des attestations), lieu d'édition, compte de virement des salaires, réglages des attestations |
 | **IRPP & CSS** | Barème annuel de l'IRPP, déduction pour frais professionnels, déductions familiales, taux de CSS |
 | **Taxes employeur** | TFP, FOPROLOS, exonérations, provision du 13e mois |
 | **SMIG-SMAG** | SMIG mensuel et horaire du régime **48 h** et du régime **40 h** |
@@ -66,6 +66,8 @@ Toutes les valeurs du paramètre, avec leur date d'effet, leur source, la person
 Cliquez sur l'icône **+** d'une ligne : **Nouvelle valeur**.
 
 ![Une nouvelle valeur du SMIG 40 h, en vigueur le 01/01/2027 (montant fictif)](../../finance/images/f03-new-dated-value.png)
+
+> **Ne saisissez pas cette valeur.** Le montant de la capture est fictif. Saisissez un nouveau SMIG seulement d'après le décret publié, avec la date d'effet que donne le décret.
 
 1. **Valeur** : la nouvelle valeur (pour le barème IRPP, un tableau modifiable : une ligne par tranche avec son plafond annuel et son taux ; la dernière tranche n'a pas de plafond).
 2. **Date d'effet** : la valeur s'applique à partir de ce jour. Les fiches et déclarations déjà validées gardent l'ancienne valeur.

@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-553 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+555 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 553 | 273 | 280 |
+| Administrateur (`ADMIN`) | 555 | 273 | 282 |
 | Responsable (`MANAGER`) | 508 | 263 | 245 |
 | Superviseur (`SUPERVISOR`) | 109 | 67 | 42 |
 | Chef d'atelier (`CHEF_ATELIER`) | 129 | 75 | 54 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 126 | 74 | 52 |
 | Chef qualité (`QUALITY_MANAGER`) | 60 | 49 | 11 |
-| Finance (`FINANCE`) | 335 | 212 | 123 |
+| Finance (`FINANCE`) | 337 | 212 | 125 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -212,7 +212,7 @@
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
-- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `GET /api/paie/livre`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `PUT /api/paie/salaires/{sid}`, `GET /api/paie/salaires/{sid}/fiche`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
+- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `GET /api/paie/cnss`, `POST /api/paie/cnss/annuler-depot`, `POST /api/paie/cnss/deposer`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `GET /api/paie/livre`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `PUT /api/paie/salaires/{sid}`, `GET /api/paie/salaires/{sid}/fiche`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
 - **parametres-financiers** : `GET /api/parametres-financiers`, `POST /api/parametres-financiers`, `GET /api/parametres-financiers/banques`, `POST /api/parametres-financiers/banques`, `PUT /api/parametres-financiers/banques/{bid}`, `GET /api/parametres-financiers/paie`, `POST /api/parametres-financiers/valeur/{vid}/annuler`, `GET /api/parametres-financiers/valeurs`, `POST /api/parametres-financiers/{cle}/confirmer`, `GET /api/parametres-financiers/{cle}/historique`
 - **pricing** : `GET /api/pricing/conditions`, `POST /api/pricing/conditions`, `DELETE /api/pricing/conditions/{cond_id}`, `POST /api/pricing/quote`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `GET /api/produits/{pid}/prix-historique`
@@ -625,6 +625,8 @@
 | `POST /api/paie/avances` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/paie/avances/{aid}/annuler` | ● | ● | · | · | · | · | · | · |
 | `GET /api/paie/cnss` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/paie/cnss/annuler-depot` | ● | · | · | · | · | · | ● | · |
+| `POST /api/paie/cnss/deposer` | ● | · | · | · | · | · | ● | · |
 | `GET /api/paie/cnss/pdf` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/paie/cnss/xlsx` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/paie/configuration` | ● | ● | · | · | · | · | ● | · |

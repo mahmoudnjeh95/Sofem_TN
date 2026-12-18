@@ -49,6 +49,7 @@ export function EmployesTab() {
   const [fe, setFe] = useState<{ nom?: string; base?: string; numero?: string; kids?: string }>({})
   const [note, setNote] = useState('')
   const [warn, setWarn] = useState('')
+  const [bankGuess, setBankGuess] = useState(false)
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const setKid = (i: number, patch: Partial<Enfant>) => setF((s) => ({ ...s, kidsTouched: true, kids: s.kids.map((k, j) => (j === i ? { ...k, ...patch } : k)) }))
   const opts = (prefix: string, values: readonly string[]) => values.map((v) => ({ value: v, label: t(`${prefix}.${v}`) }))
@@ -79,8 +80,15 @@ export function EmployesTab() {
   })
   const importOps = useMutation({ mutationFn: () => api<{ crees: number }>('/api/paie/employes/depuis-operateurs', { method: 'POST', body: {} }), onSuccess: refresh })
 
-  const openNew = () => { setCur(null); setF(empty()); setErr(''); setFe({}); setOpen(true) }
-  const openRow = (e: Employe) => { if (!chief) return; setCur(e); setF(from(e)); setErr(''); setFe({}); setOpen(true) }
+  const openNew = () => { setCur(null); setF(empty()); setErr(''); setFe({}); setBankGuess(false); setOpen(true) }
+  const openRow = (e: Employe) => {
+    if (!chief) return
+    const v = from(e)
+    // review RF.3: a RIB already on file proposes its bank (first two digits), to be checked
+    const guess = v.banqueId === null && v.rib.replace(/\D/g, '').length === 20 ? bankOfRib(v.rib, bankList) : null
+    if (guess) v.banqueId = guess.id
+    setBankGuess(!!guess); setCur(e); setF(v); setErr(''); setFe({}); setOpen(true)
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     const errs: typeof fe = {}
@@ -167,7 +175,8 @@ export function EmployesTab() {
             <Field label={t('pay.emp.departement')} htmlFor="pe-dep"><input id="pe-dep" value={f.departement} onChange={(e) => set('departement', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.regime')} htmlFor="pe-regime"><SmartSelect id="pe-regime" options={regimeOptions} value={f.regime || 'DEFAUT'} onChange={(v) => set('regime', v === null || v === 'DEFAUT' ? '' : String(v))} /><p className="mt-1 text-xs text-muted">{t('pay.emp.regimeHint')}</p></Field>
             {f.regime === 'PARTIEL' ? <Field label={t('pay.emp.tauxPartiel')} htmlFor="pe-tp"><input id="pe-tp" inputMode="decimal" value={f.tp} onChange={(e) => set('tp', e.target.value)} className={inputCls} /></Field> : <span className="hidden sm:block" />}
-            <Field label={t('pay.emp.banque')} htmlFor="pe-banque"><SmartSelect id="pe-banque" options={bankOptions} value={f.banqueId} clearable loading={banks.isLoading} onChange={(v) => set('banqueId', v === null ? null : Number(v))} />
+            <Field label={t('pay.emp.banque')} htmlFor="pe-banque"><SmartSelect id="pe-banque" options={bankOptions} value={f.banqueId} clearable loading={banks.isLoading} onChange={(v) => { setBankGuess(false); set('banqueId', v === null ? null : Number(v)) }} />
+              {bankGuess && <p role="status" className="mt-1 text-xs text-warning">{t('pay.bank.deduced')}</p>}
               {f.banqueId === null && f.banqueTexte && <p className="mt-1 text-xs text-muted">{t('pay.bank.legacy', { name: f.banqueTexte })}</p>}</Field>
             <Field label={t('pay.emp.rib')} htmlFor="pe-rib"><input id="pe-rib" value={f.rib} onChange={(e) => onRib(e.target.value)} className={inputCls} inputMode="numeric" />
               {ribMismatch && ribBank && <p role="status" className="mt-1 text-sm text-warning">{t('pay.bank.ribMismatch', { code: ribBank.code_rib ?? '', name: ribBank.nom })}</p>}</Field>

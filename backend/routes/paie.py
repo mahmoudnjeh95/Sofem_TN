@@ -22,6 +22,7 @@ return or CNSS quarter is filed is locked (corrections by regularisation slip).
 Specification: docs/payroll/ACCOUNTANT_SPEC.md.
 """
 import io
+import json
 import re
 import logging
 from datetime import date
@@ -664,12 +665,19 @@ def _store_calc(cur, sid, c: dict):
     cur.execute(f"UPDATE salaires SET {sets} WHERE id=%s", tuple(c.get(k) for k in _CALC_COLS) + (sid,))
 
 
-def _lock_check(cur, periode: str, jours=(), paye_le=None):
+def _cnss_trimestre_depose(cur, periode: str) -> bool:
+    y, m = (int(x) for x in periode.split("-"))
+    cur.execute("SELECT 1 FROM declarations_cnss WHERE annee=%s AND trimestre=%s AND statut='DEPOSEE'", (y, (m - 1) // 3 + 1))
+    return bool(cur.fetchone())
+
+
+def _lock_check(cur, periode: str, jours=(), paye_le=None, cnss_ok=False):
     """409 when the slip is locked by a filing (P0.6, review R1.2). The monthly return of month M declares
     the salaries PAID in M (R0.2), so it locks a slip PAID in M (``paye_le``) and any payment date in M
     (``jours``: the planned or new payment date) — an unpaid slip of period M is not in it and stays
     recomputable and payable. The CNSS quarter locks the slips of its periods. A declared slip is
-    corrected by a regularisation slip, never changed."""
+    corrected by a regularisation slip, never changed. ``cnss_ok``: the caller does not change what the CNSS
+    quarter declared (paying a validated slip; a tax-only recompute at the payment date, review RF.1)."""
     if paye_le:
         cur.execute("SELECT 1 FROM declarations_mensuelles WHERE periode=%s", (str(paye_le)[:7],))
         if cur.fetchone():
@@ -681,9 +689,8 @@ def _lock_check(cur, periode: str, jours=(), paye_le=None):
         if filed:
             raise HTTPException(409, f"Mois déclaré ({', '.join(filed)}) : un paiement ne peut plus y être daté — "
                                      "choisissez une date de paiement dans un mois non déclaré")
-    y, m = (int(x) for x in periode.split("-"))
-    cur.execute("SELECT 1 FROM declarations_cnss WHERE annee=%s AND trimestre=%s AND statut='DEPOSEE'", (y, (m - 1) // 3 + 1))
-    if cur.fetchone():
+    if not cnss_ok and _cnss_trimestre_depose(cur, periode):
+        y, m = (int(x) for x in periode.split("-"))
         raise HTTPException(409, f"Trimestre CNSS {(m - 1) // 3 + 1}/{y} déclaré : passez une fiche de régularisation")
 
 
@@ -1019,6 +1026,9 @@ class PayerSalaires(BaseModel):
 
 
 _FISCAL_AMOUNTS = ("irpp", "css", "tfp", "foprolos", "net_a_payer")
+# what the CNSS quarterly declaration carries (review RF.1): never changed once the quarter is filed
+_CNSS_DECLARED = ("brut", "base_cnss", "cnss_salarie", "perte_emploi_salarie", "cnss_patronal", "perte_emploi_patronal",
+                  "accident_travail")
 
 
 def _at_payment_date(cur, ctx, s: dict, d: date):
@@ -1070,7 +1080,7 @@ def pay_slips(cur, ctx, ids, d: date, mode=None, compte_id=None, reference=None,
         ov = _ordre_actif(cur, sid, sauf=ordre_id)
         if ov:
             raise HTTPException(409, f"Fiche {s['numero']} reprise dans l'ordre de virement {ov} : exécutez ou annulez l'ordre")
-        _lock_check(cur, s["periode"], [d])
+        _lock_check(cur, s["periode"], [d], cnss_ok=True)   # paying changes nothing the CNSS quarter declared
         if s.get("parametres") is not None and _fiscal_drift(s["parametres"], _slip_params(ctx, s["periode"], d)):
             c, changed = _at_payment_date(cur, ctx, s, d)
             if changed:
@@ -1136,34 +1146,50 @@ def recalculer(sid: int, data: Recalculer, request: Request, user=Depends(get_cu
     """"Recalculer à la date de paiement" (review R0.1): a VALIDE slip not paid yet goes back to draft with
     its planned payment date set to ``date_paiement`` and is recomputed with the parameters of that date;
     its advances become due again until it is validated. Allowed because an unpaid, undeclared slip has
-    not withheld anything yet."""
+    not withheld anything yet. When the slip's CNSS quarter is filed (review RF.1) only the tax is recomputed
+    and the slip stays validated."""
     ctx = _ctx(db)
     with tx(db) as cur:
         cur.execute("SELECT * FROM salaires WHERE id=%s FOR UPDATE", (sid,))
         s = cur.fetchone()
         if not s or s["statut"] != "VALIDE":
             raise HTTPException(409, "Seule une fiche validée et non payée se recalcule à la date de paiement")
-        _lock_check(cur, s["periode"], [data.date_paiement])
+        declaree = _cnss_trimestre_depose(cur, s["periode"])
+        _lock_check(cur, s["periode"], [data.date_paiement], cnss_ok=declaree)
         ov = _ordre_actif(cur, sid)
         if ov:
             raise HTTPException(409, f"Fiche reprise dans l'ordre de virement {ov} : annulez d'abord l'ordre")
-        cur.execute("SELECT avance_id, montant FROM avances_deductions WHERE salaire_id=%s", (sid,))
-        for x in cur.fetchall():
-            cur.execute("UPDATE avances_salaire SET montant_deduit = montant_deduit - %s WHERE id=%s", (x["montant"], x["avance_id"]))
-        cur.execute("DELETE FROM avances_deductions WHERE salaire_id=%s", (sid,))
         cur.execute("SELECT * FROM employes WHERE id=%s", (s["employe_id"],))
         c = _calc(cur, ctx, dict(s), cur.fetchone() or {}, s["periode"], data.date_paiement, frozen=True)
-        cur.execute("UPDATE salaires SET statut='BROUILLON', date_paiement_prevue=%s, snapshot=NULL, cumuls=NULL WHERE id=%s",
-                    (data.date_paiement, sid))
-        _store_calc(cur, sid, c)
+        if declaree:
+            # review RF.1: the CNSS quarter of the slip is filed. Only the tax of the payment date is recomputed;
+            # gross, CNSS base and contributions stay as declared, and the slip stays validated (no draft that
+            # could be edited). A change of the social figures is refused: regularisation slip.
+            social = [k for k in _CNSS_DECLARED if abs(D(c.get(k)) - D(s.get(k))) > EPS]
+            if social:
+                raise HTTPException(409, "Trimestre CNSS déclaré : le recalcul changerait les montants déclarés à la CNSS ("
+                                         + ", ".join(social) + ") — passez une fiche de régularisation")
+            _store_calc(cur, sid, c)
+            from payroll.documents import compute_cumuls   # the frozen identity snapshot is kept; cumuls follow the tax
+            cur.execute("UPDATE salaires SET date_paiement_prevue=%s, cumuls=%s::jsonb WHERE id=%s",
+                        (data.date_paiement, json.dumps(compute_cumuls(cur, s["employe_id"], s["periode"])), sid))
+        else:
+            cur.execute("SELECT avance_id, montant FROM avances_deductions WHERE salaire_id=%s", (sid,))
+            for x in cur.fetchall():
+                cur.execute("UPDATE avances_salaire SET montant_deduit = montant_deduit - %s WHERE id=%s", (x["montant"], x["avance_id"]))
+            cur.execute("DELETE FROM avances_deductions WHERE salaire_id=%s", (sid,))
+            cur.execute("UPDATE salaires SET statut='BROUILLON', date_paiement_prevue=%s, snapshot=NULL, cumuls=NULL WHERE id=%s",
+                        (data.date_paiement, sid))
+            _store_calc(cur, sid, c)
         from payroll.documents import refresh_later_cumuls
         refreshed = refresh_later_cumuls(cur, s["employe_id"], s["periode"])
     _audit_cumuls(db, user, request, s, refreshed)
     _audit(db, user, request, "SALAIRE_RECALCULE", sid, s["numero"],
            f"Fiche {s['numero']} recalculée à la date de paiement {data.date_paiement:%d/%m/%Y} : "
            + ", ".join(f"{k} {r3(D(s[k]))} → {c[k]}" for k in _FISCAL_AMOUNTS if abs(D(c[k]) - D(s[k])) > EPS)
-           + " — repassée en brouillon, à valider")
-    return {"ok": True, "statut": "BROUILLON", **{k: float(c[k]) for k in _FISCAL_AMOUNTS}}
+           + (" — trimestre CNSS déclaré : reste validée, montants CNSS inchangés" if declaree
+              else " — repassée en brouillon, à valider"))
+    return {"ok": True, "statut": "VALIDE" if declaree else "BROUILLON", **{k: float(c[k]) for k in _FISCAL_AMOUNTS}}
 
 
 @router.get("/rattrapage-perte-emploi", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -1273,41 +1299,54 @@ MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao
            "novembre", "décembre"]
 
 
-def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
-    """The quarter's validated or paid slips per employee: gross pay of each month, total, and the
-    contributions due to the CNSS (employee + employer + work accident). TFP and FOPROLOS are paid
-    to the tax office, not to the CNSS: they are not in this declaration."""
+def _cnss_live(db, annee: int, trimestre: int) -> dict:
+    """The quarter's validated or paid slips per employee: salary subject to CNSS (``base_cnss``) of each
+    month, total, and the contributions due to the CNSS: employee and employer shares with the job-loss
+    insurance shown apart (review RF.2), and work accident. TFP and FOPROLOS are paid to the tax office,
+    not to the CNSS: they are not in this declaration."""
     if trimestre not in (1, 2, 3, 4) or not (2000 <= annee <= 2100):
         raise HTTPException(400, "Trimestre invalide (1 à 4)")
     mois = [f"{annee}-{m:02d}" for m in range(3 * trimestre - 2, 3 * trimestre + 1)]
     ctx = _ctx(db)
     rows = q(db, """
-        SELECT s.employe_id, s.periode, s.brut, s.cnss_salarie, s.cnss_patronal, s.accident_travail,
+        SELECT s.employe_id, s.periode, s.brut, COALESCE(s.base_cnss, s.brut) AS base_cnss, s.cnss_salarie,
+               COALESCE(s.perte_emploi_salarie, 0) AS perte_emploi_salarie, s.cnss_patronal,
+               COALESCE(s.perte_emploi_patronal, 0) AS perte_emploi_patronal, s.accident_travail,
                COALESCE(s.emp_matricule, e.matricule) AS matricule,
                COALESCE(s.emp_nom, trim(e.nom || ' ' || COALESCE(e.prenom, ''))) AS nom,
                COALESCE(NULLIF(s.emp_cnss, ''), e.cnss) AS cnss, COALESCE(NULLIF(s.emp_cin, ''), e.cin) AS cin
         FROM salaires s JOIN employes e ON e.id = s.employe_id
         WHERE s.periode = ANY(%s) AND s.statut IN ('VALIDE', 'PAYE')
-        ORDER BY 8, s.periode""", (mois,)) or []
+        ORDER BY 11, s.periode""", (mois,)) or []
+    amounts = ("cnss_salarie", "perte_emploi_salarie", "cnss_patronal", "perte_emploi_patronal", "accident_travail")
     par = {}
     for r in rows:
         x = par.setdefault(r["employe_id"], {"matricule": r["matricule"], "nom": r["nom"], "cnss": r["cnss"], "cin": r["cin"],
-                                             "brut_mois": [0.0, 0.0, 0.0], "cnss_salarie": D(0), "cnss_patronal": D(0),
-                                             "accident_travail": D(0)})
-        x["brut_mois"][mois.index(r["periode"])] = float(r["brut"] or 0)
-        for k in ("cnss_salarie", "cnss_patronal", "accident_travail"):
+                                             "brut_mois": [0.0, 0.0, 0.0], "base_mois": [0.0, 0.0, 0.0],
+                                             **{k: D(0) for k in amounts}})
+        x["brut_mois"][mois.index(r["periode"])] += float(r["brut"] or 0)
+        x["base_mois"][mois.index(r["periode"])] += float(r["base_cnss"] or 0)
+        for k in amounts:
             x[k] += D(r[k] or 0)
         x["cnss"] = x["cnss"] or r["cnss"]
     lignes = []
     for x in par.values():
-        tot = sum(x["brut_mois"])
-        lignes.append({**x, "brut_trimestre": round(tot, 3), "cnss_salarie": float(x["cnss_salarie"]),
-                       "cnss_patronal": float(x["cnss_patronal"]), "accident_travail": float(x["accident_travail"]),
+        # cnss_salarie / cnss_patronal on a slip include the job-loss insurance: shown apart here
+        lignes.append({**x, "brut_mois": [round(v, 3) for v in x["brut_mois"]], "base_mois": [round(v, 3) for v in x["base_mois"]],
+                       "brut_trimestre": round(sum(x["brut_mois"]), 3), "base_trimestre": round(sum(x["base_mois"]), 3),
+                       "cnss_salarie": float(x["cnss_salarie"]), "cnss_patronal": float(x["cnss_patronal"]),
+                       "cnss_salarie_seul": float(x["cnss_salarie"] - x["perte_emploi_salarie"]),
+                       "cnss_patronal_seul": float(x["cnss_patronal"] - x["perte_emploi_patronal"]),
+                       "perte_emploi_salarie": float(x["perte_emploi_salarie"]),
+                       "perte_emploi_patronal": float(x["perte_emploi_patronal"]),
+                       "accident_travail": float(x["accident_travail"]),
                        "cotisations": float(x["cnss_salarie"] + x["cnss_patronal"] + x["accident_travail"])})
     lignes.sort(key=lambda l: (l["nom"] or "").casefold())
-    keys = ("brut_trimestre", "cnss_salarie", "cnss_patronal", "accident_travail", "cotisations")
+    keys = ("brut_trimestre", "base_trimestre", "cnss_salarie", "cnss_patronal", "cnss_salarie_seul", "cnss_patronal_seul",
+            "perte_emploi_salarie", "perte_emploi_patronal", "accident_travail", "cotisations")
     totaux = {k: round(sum(l[k] for l in lignes), 3) for k in keys}
     totaux["brut_mois"] = [round(sum(l["brut_mois"][i] for l in lignes), 3) for i in range(3)]
+    totaux["base_mois"] = [round(sum(l["base_mois"][i] for l in lignes), 3) for i in range(3)]
     alertes = []
     sans = [l["nom"] for l in lignes if not (l.get("cnss") or "").strip()]
     if sans:
@@ -1321,20 +1360,139 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
     numero_cnss = str(ctx["store"].get("employeur_cnss_numero", date_param)
                       or cfg.get("cnss_numero_employeur") or "").strip()
     if not numero_cnss:
-        alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres › Paie)")
-    fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, 15)
+        alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres financiers › Paie & CNSS)")
+    # review RF.2: the due day is the parameter cnss_echeance_jour (Échéances déclaratives), month after the quarter
+    from routes.tva import echeances_config
+    fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, echeances_config(ctx["store"])["cnss"](annee, trimestre))
     taux = _taux_public(ctx, mois[-1])
     return {"annee": annee, "trimestre": trimestre, "mois": mois,
             "mois_libelles": [MOIS_FR[int(m[5:]) - 1] for m in mois],
             "employeur": {"nom": cfg.get("societe_nom") or "", "matricule_fiscal": cfg.get("societe_mf") or "",
                           "numero_cnss": numero_cnss},
-            "lignes": lignes, "totaux": totaux, "alertes": alertes, "echeance": fin.isoformat(),
-            "taux": {k: taux[k] for k in ("cnss_salarie", "cnss_patronal")}}
+            "lignes": lignes, "totaux": totaux, "alertes": alertes, "brouillons": brouillons, "echeance": fin.isoformat(),
+            "taux": {k: taux[k] for k in ("cnss_salarie", "cnss_patronal", "perte_emploi_salarie", "perte_emploi_patronal")
+                     if k in taux}}
+
+
+def _cnss_depot(db, annee: int, trimestre: int):
+    return q(db, """SELECT d.*, trim(COALESCE(u.prenom, '') || ' ' || COALESCE(u.nom, '')) AS depose_par
+                    FROM declarations_cnss d LEFT JOIN users u ON u.id = d.created_by
+                    WHERE d.annee=%s AND d.trimestre=%s AND d.statut='DEPOSEE'""", (annee, trimestre), fetch_one=True)
+
+
+def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
+    """The declaration as filed (frozen at "Marquer déposée", review RF.1), otherwise computed now."""
+    dep = _cnss_depot(db, annee, trimestre)
+    if dep and dep.get("donnees"):
+        d = dep["donnees"]
+        d = dict(json.loads(d) if isinstance(d, str) else d)
+        d["depot"] = {"statut": "DEPOSEE", "date_depot": str(dep["date_depot"]), "reference": dep.get("reference"),
+                      "depose_par": dep.get("depose_par") or None}
+        return d
+    d = _cnss_live(db, annee, trimestre)
+    d["depot"] = None
+    return d
+
+
+CNSS_DEPOT_ROLES = ["ADMIN", "FINANCE"]
 
 
 @router.get("/cnss", dependencies=[Depends(require_roles_decorator(ROLES))])
-def cnss_declaration(annee: int, trimestre: int, db=Depends(get_db)):
-    return _cnss_declaration(db, annee, trimestre)
+def cnss_declaration(annee: int, trimestre: int, user=Depends(get_current_user), db=Depends(get_db)):
+    return {**_cnss_declaration(db, annee, trimestre), "peut_deposer": user.get("role") in CNSS_DEPOT_ROLES}
+
+
+class DepotCnss(BaseModel):
+    annee: int
+    trimestre: int
+    date_depot: date
+    reference: Optional[str] = None
+
+
+class AnnulationDepotCnss(BaseModel):
+    annee: int
+    trimestre: int
+    motif: str
+
+
+@router.post("/cnss/deposer", dependencies=[Depends(require_roles_decorator(CNSS_DEPOT_ROLES))])
+def cnss_deposer(data: DepotCnss, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """"Marquer déposée" (review RF.1): the quarter's declaration is frozen as filed (figures and PDF), the
+    slips of its three months are locked (``_lock_check``: corrections by a regularisation slip) and the
+    livre de paie of each month not archived yet is archived, dated with the filing date."""
+    from payroll.clock import today
+    a, t = data.annee, data.trimestre
+    if t not in (1, 2, 3, 4) or not (2000 <= a <= 2100):
+        raise HTTPException(400, "Trimestre invalide (1 à 4)")
+    fin_trim = date(a + (t == 4), (3 * t) % 12 + 1, 1)
+    if data.date_depot < fin_trim:
+        raise HTTPException(400, f"Le trimestre se déclare après sa fin : date de dépôt à partir du {fin_trim:%d/%m/%Y}")
+    if data.date_depot > today():
+        raise HTTPException(400, f"Le dépôt ne peut pas être daté après aujourd'hui ({today():%d/%m/%Y})")
+    if _cnss_depot(db, a, t):
+        raise HTTPException(409, "Déclaration CNSS déjà déposée : annulez le dépôt pour la refaire")
+    d = _cnss_live(db, a, t)
+    if d["brouillons"]:
+        raise HTTPException(409, f"{d['brouillons']} fiche(s) du trimestre encore en brouillon : validez-les ou annulez-les "
+                                 "avant de déposer (un trimestre déposé ne se modifie plus)")
+    if not d["employeur"]["numero_cnss"]:
+        raise HTTPException(409, "Renseignez le n° d'affiliation CNSS de l'employeur (Paramètres financiers › Paie & CNSS)")
+    if not d["lignes"]:
+        raise HTTPException(409, "Aucune fiche validée ou payée dans ce trimestre")
+    ref = (data.reference or "").strip()[:80] or None
+    d["depot"] = {"statut": "DEPOSEE", "date_depot": str(data.date_depot), "reference": ref,
+                  "depose_par": _user_nom(user) or None}
+    pdf = _cnss_pdf_bytes(d)
+    import hashlib
+    sha = hashlib.sha256(pdf).hexdigest()
+    donnees = {k: v for k, v in d.items() if k != "depot"}
+    with tx(db) as cur:
+        cur.execute("""INSERT INTO declarations_cnss (annee, trimestre, statut, date_depot, reference, totaux, donnees,
+                                                      fichier_sha256, created_by, depose_le)
+                       VALUES (%s,%s,'DEPOSEE',%s,%s,%s::jsonb,%s::jsonb,%s,%s,NOW())
+                       ON CONFLICT (annee, trimestre) DO UPDATE SET statut='DEPOSEE', date_depot=EXCLUDED.date_depot,
+                           reference=EXCLUDED.reference, totaux=EXCLUDED.totaux, donnees=EXCLUDED.donnees,
+                           fichier_sha256=EXCLUDED.fichier_sha256, created_by=EXCLUDED.created_by, depose_le=NOW()""",
+                    (a, t, data.date_depot, ref, json.dumps(d["totaux"]), json.dumps(donnees, default=str), sha, user.get("id")))
+        cur.execute("""INSERT INTO documents_paie (type, periode, sha256, fichier, created_by, arrete_date, evenement)
+                       VALUES ('DECLARATION_CNSS', %s, %s, %s, %s, %s, 'CNSS_TRIMESTRE')
+                       ON CONFLICT (type, periode) DO UPDATE SET sha256=EXCLUDED.sha256, fichier=EXCLUDED.fichier,
+                           created_by=EXCLUDED.created_by, arrete_date=EXCLUDED.arrete_date, arrete_le=NOW()""",
+                    (f"{a}-T{t}", sha, pdf, user.get("id"), data.date_depot))
+    archives = []
+    try:   # review R1.3 / RF.1: the livre of each month not archived at the monthly filing
+        from routes.paie_documents import archive_livres_trimestre
+        archives = archive_livres_trimestre(db, a, t, data.date_depot, user.get("id"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"archive des livres de paie T{t} {a}: {e}")
+    _audit(db, user, request, "CNSS_DEPOSEE", None, f"CNSS-{a}-T{t}",
+           f"Déclaration CNSS T{t} {a} déposée le {data.date_depot:%d/%m/%Y}" + (f" (réf. {ref})" if ref else "")
+           + f" : {d['totaux']['cotisations']:.3f} TND, {len(d['lignes'])} salarié(s)"
+           + (f" ; livres de paie archivés : {', '.join(archives)}" if archives else ""))
+    return {**_cnss_declaration(db, a, t), "livres_archives": archives, "peut_deposer": True}
+
+
+@router.post("/cnss/annuler-depot", dependencies=[Depends(require_roles_decorator(CNSS_DEPOT_ROLES))])
+def cnss_annuler_depot(data: AnnulationDepotCnss, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Undo "Marquer déposée" of the LAST filed quarter (e.g. to file a corrected declaration): the quarter's
+    slips are unlocked and the copies archived at that filing are removed."""
+    a, t = data.annee, data.trimestre
+    motif = (data.motif or "").strip()
+    if len(motif) < 3:
+        raise HTTPException(400, "Motif obligatoire (3 caractères minimum)")
+    if not _cnss_depot(db, a, t):
+        raise HTTPException(404, "Aucun dépôt pour ce trimestre")
+    if q(db, """SELECT 1 FROM declarations_cnss WHERE statut='DEPOSEE' AND (annee > %s OR (annee = %s AND trimestre > %s))
+                LIMIT 1""", (a, a, t), fetch_one=True):
+        raise HTTPException(409, "Un trimestre suivant est déjà déposé : annulez d'abord le plus récent")
+    with tx(db) as cur:
+        cur.execute("""UPDATE declarations_cnss SET statut='BROUILLON', date_depot=NULL, reference=NULL, donnees=NULL,
+                           fichier_sha256=NULL, depose_le=NULL WHERE annee=%s AND trimestre=%s""", (a, t))
+        cur.execute("DELETE FROM documents_paie WHERE type='DECLARATION_CNSS' AND periode=%s", (f"{a}-T{t}",))
+        cur.execute("DELETE FROM documents_paie WHERE type='LIVRE_PAIE' AND evenement='CNSS_TRIMESTRE' AND periode = ANY(%s)",
+                    ([f"{a}-{m:02d}" for m in range(3 * t - 2, 3 * t + 1)],))
+    _audit(db, user, request, "CNSS_DEPOT_ANNULE", None, f"CNSS-{a}-T{t}", f"Dépôt de la déclaration CNSS T{t} {a} annulé : {motif}")
+    return {**_cnss_declaration(db, a, t), "peut_deposer": True}
 
 
 @router.get("/cnss/xlsx", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -1350,24 +1508,29 @@ def cnss_declaration_xlsx(annee: int, trimestre: int, db=Depends(get_db)):
     ws.append([f"Déclaration trimestrielle des salaires — T{trimestre} {annee}"])
     ws["A1"].font = Font(bold=True, size=13)
     ws.append(["Employeur", emp["nom"], "N° employeur CNSS", emp["numero_cnss"] or "—", "Matricule fiscal", emp["matricule_fiscal"]])
-    ws.append([])
-    head = ["N° assuré CNSS", "Nom et prénom", "CIN", "Matricule"] + [f"Brut {m}" for m in d["mois_libelles"]] + \
-           ["Brut du trimestre", "CNSS salarié", "CNSS patronale", "Accident du travail", "Total cotisations"]
+    dep = d.get("depot")
+    ws.append([f"Déposée le {_fr_d(dep['date_depot'])}" + (f" — réf. {dep['reference']}" if dep.get("reference") else "")]
+              if dep else ["Non déposée (provisoire)"])
+    head = ["N° assuré CNSS", "Nom et prénom", "CIN", "Matricule"] + [f"Salaire soumis {m}" for m in d["mois_libelles"]] + \
+           ["Salaire soumis du trimestre", "CNSS salarié", "Perte d'emploi salarié", "CNSS patronale",
+            "Perte d'emploi patronale", "Accident du travail", "Total cotisations"]
     ws.append(head)
     for c in ws[4]:
         c.font = Font(bold=True)
+
+    def vals(l):
+        return _base_mois(l) + [_base_trim(l), l.get("cnss_salarie_seul", l["cnss_salarie"]), l.get("perte_emploi_salarie", 0),
+                                l.get("cnss_patronal_seul", l["cnss_patronal"]), l.get("perte_emploi_patronal", 0),
+                                l["accident_travail"], l["cotisations"]]
     for l in d["lignes"]:
-        ws.append([l["cnss"] or "", l["nom"], l["cin"] or "", l["matricule"]] + l["brut_mois"] +
-                  [l["brut_trimestre"], l["cnss_salarie"], l["cnss_patronal"], l["accident_travail"], l["cotisations"]])
-    t = d["totaux"]
-    ws.append(["", "TOTAL", "", ""] + t["brut_mois"] + [t["brut_trimestre"], t["cnss_salarie"], t["cnss_patronal"],
-                                                        t["accident_travail"], t["cotisations"]])
+        ws.append([l["cnss"] or "", l["nom"], l["cin"] or "", l["matricule"]] + vals(l))
+    ws.append(["", "TOTAL", "", ""] + vals(d["totaux"]))
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
     for row in ws.iter_rows(min_row=5, min_col=5):
         for c in row:
             c.number_format = "#,##0.000"
-    for i, w in enumerate([16, 28, 12, 12, 14, 14, 14, 16, 14, 14, 16, 16], start=1):
+    for i, w in enumerate([16, 28, 12, 12, 14, 14, 14, 16, 14, 14, 14, 14, 14, 16], start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
     if d["alertes"]:
         ws.append([])
@@ -1380,21 +1543,35 @@ def cnss_declaration_xlsx(annee: int, trimestre: int, db=Depends(get_db)):
                              headers={"Content-Disposition": f'attachment; filename="cnss-T{trimestre}-{annee}.xlsx"'})
 
 
-@router.get("/cnss/pdf")
-def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user), db=Depends(get_db)):
-    if (user or {}).get("role") not in ROLES:
-        raise HTTPException(403, "Accès réservé")
+def _fr_d(v) -> str:
+    v = str(v or "")[:10]
+    return f"{v[8:10]}/{v[5:7]}/{v[:4]}" if len(v) == 10 else v
+
+
+def _base_mois(l: dict) -> list:
+    """Salary subject to CNSS per month (a declaration frozen before review RF.2 only has the gross)."""
+    return list(l.get("base_mois") or l["brut_mois"])
+
+
+def _base_trim(l: dict):
+    return l.get("base_trimestre", l.get("brut_trimestre"))
+
+
+def _cnss_pdf_bytes(d: dict) -> bytes:
+    """The quarterly CNSS declaration (A4 landscape): salary subject to CNSS per month, contributions with
+    the job-loss insurance apart (review RF.2), and the filing mention once filed (RF.1)."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas as rl_canvas
     from routes.devis import _fr_date
-    d = _cnss_declaration(db, annee, trimestre)
+    annee, trimestre = d["annee"], d["trimestre"]
     W, H = landscape(A4)
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=(W, H))
     c.setTitle(f"Déclaration CNSS T{trimestre} {annee}")
     emp = d["employeur"]
+    dep = d.get("depot")
 
     def head(y):
         c.setFont("Helvetica-Bold", 14)
@@ -1403,15 +1580,23 @@ def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user),
         c.drawString(12 * mm, y - 6 * mm, f"Employeur : {emp['nom']}   ·   N° employeur CNSS : {emp['numero_cnss'] or '—'}"
                                           f"   ·   Matricule fiscal : {emp['matricule_fiscal'] or '—'}")
         c.drawString(12 * mm, y - 11 * mm, f"À déposer et payer au plus tard le {_fr_date(d['echeance'])}")
+        if dep:
+            c.setFont("Helvetica-Bold", 9)
+            c.drawRightString(W - 12 * mm, y - 11 * mm, f"Déposée le {_fr_d(dep['date_depot'])}"
+                              + (f" — réf. {dep['reference']}" if dep.get("reference") else ""))
+        else:
+            c.setFillColor(colors.HexColor("#B00020")); c.setFont("Helvetica-Bold", 9)
+            c.drawRightString(W - 12 * mm, y - 11 * mm, "Provisoire — non déposée")
+            c.setFillColor(colors.black)
         return y - 20 * mm
 
-    cols = [12, 42, 98, 120, 145, 170, 195, 222, 244, 264]   # mm
-    labels = ["N° CNSS", "Nom et prénom", "CIN"] + [m.capitalize() for m in d["mois_libelles"]] + \
-             ["Brut trim.", "CNSS sal.", "CNSS patr.", "Acc. trav."]
+    cols = [12, 36, 86, 106, 128, 150, 172, 196, 216, 236, 258, 278]   # mm
+    labels = ["N° CNSS", "Nom et prénom", "CIN"] + [m.capitalize()[:9] for m in d["mois_libelles"]] + \
+             ["Soumis trim.", "CNSS sal.", "P. empl. sal.", "CNSS patr.", "P. empl. pat.", "Acc. trav."]
 
     def table_head(y):
         c.setFillColor(colors.HexColor("#1F4E79")); c.rect(10 * mm, y - 2 * mm, W - 20 * mm, 7 * mm, fill=1, stroke=0)
-        c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 8)
+        c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 7.5)
         for x, lb in zip(cols, labels):
             c.drawString(x * mm, y, lb)
         c.setFillColor(colors.black)
@@ -1420,33 +1605,50 @@ def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user),
     def num(v):
         return f"{float(v):,.3f}".replace(",", " ").replace(".", ",")
 
+    def amounts(l):
+        return [num(v) for v in _base_mois(l)] + [num(_base_trim(l)), num(l.get("cnss_salarie_seul", l["cnss_salarie"])),
+                                                  num(l.get("perte_emploi_salarie", 0)),
+                                                  num(l.get("cnss_patronal_seul", l["cnss_patronal"])),
+                                                  num(l.get("perte_emploi_patronal", 0)), num(l["accident_travail"])]
+
     y = table_head(head(H - 15 * mm))
-    c.setFont("Helvetica", 8)
+    c.setFont("Helvetica", 7.5)
     for l in d["lignes"]:
         if y < 25 * mm:
-            c.showPage(); y = table_head(head(H - 15 * mm)); c.setFont("Helvetica", 8)
-        vals = [l["cnss"] or "—", (l["nom"] or "")[:32], l["cin"] or ""] + [num(v) for v in l["brut_mois"]] + \
-               [num(l["brut_trimestre"]), num(l["cnss_salarie"]), num(l["cnss_patronal"]), num(l["accident_travail"])]
+            c.showPage(); y = table_head(head(H - 15 * mm)); c.setFont("Helvetica", 7.5)
+        vals = [l["cnss"] or "—", (l["nom"] or "")[:28], l["cin"] or ""] + amounts(l)
         for x, v in zip(cols, vals):
             c.drawString(x * mm, y, str(v))
         c.setStrokeColor(colors.HexColor("#DDDDDD")); c.line(10 * mm, y - 2 * mm, W - 10 * mm, y - 2 * mm)
         y -= 6 * mm
     t = d["totaux"]
-    c.setFont("Helvetica-Bold", 8)
-    vals = ["", f"TOTAL ({len(d['lignes'])} salarié(s))", ""] + [num(v) for v in t["brut_mois"]] + \
-           [num(t["brut_trimestre"]), num(t["cnss_salarie"]), num(t["cnss_patronal"]), num(t["accident_travail"])]
+    c.setFont("Helvetica-Bold", 7.5)
+    vals = ["", f"TOTAL ({len(d['lignes'])} salarié(s))", ""] + amounts(t)
     for x, v in zip(cols, vals):
         c.drawString(x * mm, y, str(v))
     y -= 10 * mm
     c.setFont("Helvetica-Bold", 11)
     c.drawString(12 * mm, y, f"Total des cotisations dues à la CNSS : {num(t['cotisations'])} TND")
     c.setFont("Helvetica", 8)
+    y -= 5 * mm
+    c.drawString(12 * mm, y, "Les parts salariale et patronale comprennent l'assurance perte d'emploi (colonnes « P. empl. »).")
     for a in d["alertes"]:
         y -= 5 * mm
         c.setFillColor(colors.HexColor("#B00020")); c.drawString(12 * mm, y, "! " + a)
     c.setFillColor(colors.black)
     c.drawString(W - 80 * mm, 15 * mm, "Cachet et signature de l'employeur")
     c.save()
-    buf.seek(0)
-    return StreamingResponse(buf, media_type="application/pdf",
+    return buf.getvalue()
+
+
+@router.get("/cnss/pdf")
+def cnss_declaration_pdf(annee: int, trimestre: int, user=Depends(get_pdf_user), db=Depends(get_db)):
+    if (user or {}).get("role") not in ROLES:
+        raise HTTPException(403, "Accès réservé")
+    if not (1 <= trimestre <= 4):
+        raise HTTPException(400, "Trimestre invalide (1 à 4)")
+    doc = q(db, "SELECT fichier FROM documents_paie WHERE type='DECLARATION_CNSS' AND periode=%s",
+            (f"{annee}-T{trimestre}",), fetch_one=True) if _cnss_depot(db, annee, trimestre) else None
+    data = bytes(doc["fichier"]) if doc else _cnss_pdf_bytes(_cnss_declaration(db, annee, trimestre))
+    return StreamingResponse(io.BytesIO(data), media_type="application/pdf",
                              headers={"Content-Disposition": f'inline; filename="cnss-T{trimestre}-{annee}.pdf"'})

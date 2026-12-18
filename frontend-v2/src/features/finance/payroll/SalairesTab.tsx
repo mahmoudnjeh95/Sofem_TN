@@ -115,10 +115,12 @@ export function SalairesTab() {
     }
   })
   const onRecalc = () => attempt(async () => {
-    for (const f of recalc!.fiches) await post(`/api/paie/salaires/${f.id}/recalculer`, { date_paiement: recalc!.date })
+    let valides = 0
+    for (const f of recalc!.fiches) { const r = await post(`/api/paie/salaires/${f.id}/recalculer`, { date_paiement: recalc!.date }); if (r?.statut === 'VALIDE') valides++ }
     const n = recalc!.fiches.length
     setRecalc(null)
-    await done(t('pay.recalcDone', { n, date: fmtDate(recalc!.date) }))
+    // review RF.1: a slip of a filed CNSS quarter keeps its declared figures and stays validated (tax only)
+    await done(t(valides === n ? 'pay.recalcDoneValid' : 'pay.recalcDone', { n, date: fmtDate(recalc!.date) }))
   })
   const onCancel = async (motif: string) => { await post(`/api/paie/salaires/${act!.ids[0]}/annuler`, { motif }); await done(t('pay.cancelled')) }
   const pdf = (s: Salaire) => previewPdf(`/api/paie/salaires/${s.id}/fiche?lang=${lang}`, { title: t('pdf.payslip'), filename: `${s.numero}.pdf`, draft: s.statut === 'BROUILLON' }).catch((x) => setErr((x as Error).message))

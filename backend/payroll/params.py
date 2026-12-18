@@ -122,6 +122,8 @@ def validate_value(cle: str, valeur, db=None) -> str:
                          fetch_one=True):
                     raise HTTPException(400, f"« {lab} » : le compte {v} n'est pas un compte bancaire actif de la trésorerie")
             return v
+        if cle == "paie_signataire_civilite" and v not in ("", "M.", "Mme"):
+            raise HTTPException(400, f"« {lab} » : M. ou Mme attendu (ou vide)")
         if cle == "employeur_cnss_numero" and v:
             d = re.sub(r"\D", "", v)
             if not re.fullmatch(r"\d{10}", d):

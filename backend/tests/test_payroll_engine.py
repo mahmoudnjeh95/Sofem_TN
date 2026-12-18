@@ -77,7 +77,7 @@ def test_T_P0_8_5_all_parameters_times_1_1_change_the_result(case):
 
 # Numeric parameters of the slip set that phases 0-1 do not compute with yet (later phases consume them).
 LATER_PHASES = {
-    "jours_ouvrables_mois", "temps_partiel_max_pct", "paie_jour_paiement", "maladie_jours_payes_employeur", "maternite_jours",
+    "jours_ouvrables_mois", "jours_ouvrables_mois_40", "temps_partiel_max_pct", "paie_jour_paiement", "maladie_jours_payes_employeur", "maternite_jours",
     "retenue_max_pct_net", "retenue_alerte_pct_net", "prime_alerte_mois_consecutifs", "attestation_salaire_nb_mois",
     "paie_impression_max_fiches", "archivage_paie_annees", "cnss_tolerance_ecart", "cnss_ds_lignes_par_page",
     "irpp_deduction_etudiant", "irpp_deduction_handicape", "irpp_parent_taux", "irpp_parent_plafond",

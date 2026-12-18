@@ -1091,7 +1091,8 @@ def create_attestation(data: AttestationIn, request: Request, user=Depends(get_c
     ident = _identite(emp)
     contenu = {"employeur": er, "employe": ident, "objet": (data.objet or "").strip()[:300] or None,
                "signataire": {"nom": str(st.get("paie_signataire_nom", today) or "").strip(),
-                              "qualite": str(st.get("paie_signataire_qualite", today) or "").strip()},
+                              "qualite": str(st.get("paie_signataire_qualite", today) or "").strip(),
+                              "civilite": str(st.get("paie_signataire_civilite", today) or "").strip()},
                "lieu": er["lieu"]}
     if t == "ATTESTATION_TRAVAIL":
         if emp.get("date_sortie") and emp["date_sortie"] <= today:
@@ -1213,6 +1214,8 @@ def attestation_pdf(aid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     sx = e.get("sexe") or ""
     ag = {"F": "e", "M": ""}.get(sx, "(e)")
     signataire = sg.get("nom") or "Le représentant légal"
+    # Q-DEV-14: the signatory's civility (frozen in the attestation's content) agrees "soussigné"
+    je = "Je soussigné" + {"M.": "", "Mme": "e"}.get(sg.get("civilite") or "", "(e)")
     qualite = sg.get("qualite") or "représentant légal"
     societe = f"la société {er.get('raison_sociale')}, {er.get('adresse')}, matricule fiscal {er.get('matricule_fiscal')}, " \
               f"affiliée à la CNSS sous le n° {er.get('cnss_numero')}"
@@ -1220,14 +1223,14 @@ def attestation_pdf(aid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
     emp_txt = f"{civ} {e.get('nom')}, titulaire {piece}, immatriculé{ag} à la CNSS sous le n° {e.get('cnss') or '—'}"
     paras = []
     if a["type"] == "ATTESTATION_TRAVAIL":
-        paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
+        paras.append(f"{je}, {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
                      f"est employé{ag} au sein de notre société depuis le {_fr(e.get('date_embauche'))} à ce jour en qualité de "
                      f"{e.get('poste') or '—'}" + (f", catégorie {e['categorie']}" if e.get("categorie") else "") + ".")
         if k.get("mention_contrat") and e.get("type_contrat"):
             ct = LB.CONTRATS.get(e["type_contrat"], e["type_contrat"])
             paras.append(f"Type de contrat : {ct}" + (f" jusqu'au {_fr(e.get('date_fin_contrat'))}" if e.get("type_contrat") == "CDD" and e.get("date_fin_contrat") else "") + ".")
     elif a["type"] == "ATTESTATION_SALAIRE":
-        paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
+        paras.append(f"{je}, {signataire}, agissant en qualité de {qualite} de {societe}, atteste que {emp_txt}, "
                      f"employé{ag} depuis le {_fr(e.get('date_embauche'))} en qualité de {e.get('poste') or '—'}, perçoit :")
         if k.get("salaire_mode") == "BASE":
             paras.append(f"un salaire de base mensuel brut de {fr_amount(k.get('base_mensuelle'))} TND "
@@ -1238,7 +1241,7 @@ def attestation_pdf(aid: int, user=Depends(get_pdf_user), db=Depends(get_db)):
                          f"{fr_amount(k.get('net_moyen'))} TND, calculé sur les {k.get('nb_mois')} derniers mois payés ({mois}).")
     else:
         em = k.get("emplois") or []
-        paras.append(f"Je soussigné(e), {signataire}, agissant en qualité de {qualite} de {societe}, certifie que {emp_txt}, "
+        paras.append(f"{je}, {signataire}, agissant en qualité de {qualite} de {societe}, certifie que {emp_txt}, "
                      f"a été employé{ag} au sein de notre société du {_fr(e.get('date_embauche'))} au {_fr(e.get('date_sortie'))}.")
         for x in em:
             paras.append(f"Emploi occupé : {x.get('emploi')}, du {_fr(x.get('du'))} au {_fr(x.get('au'))}.")

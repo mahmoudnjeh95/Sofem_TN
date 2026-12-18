@@ -1,21 +1,36 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Download, FileText } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, Download, FileText } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { Field, inputCls } from '../../../components/Field'
 import { QueryError } from '../../../components/QueryState'
 import { api, downloadFile } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 import { dateLocale, fmtDate, money } from '../../../lib/format'
+import { isoToday } from '../../../lib/dates'
+import { btn, btnPrimary, CancelPanel, okCls } from './Panels'
 
-type LigneCnss = { matricule: string; nom: string; cnss: string | null; cin: string | null; brut_mois: number[]; brut_trimestre: number; cnss_salarie: number; cnss_patronal: number; accident_travail: number; cotisations: number }
+type Montants = {
+  brut_mois: number[]; brut_trimestre: number; base_mois?: number[]; base_trimestre?: number
+  cnss_salarie: number; cnss_patronal: number; cnss_salarie_seul?: number; cnss_patronal_seul?: number
+  perte_emploi_salarie?: number; perte_emploi_patronal?: number; accident_travail: number; cotisations: number
+}
+type LigneCnss = Montants & { matricule: string; nom: string; cnss: string | null; cin: string | null }
 export type DeclarationCnss = {
   annee: number; trimestre: number; mois_libelles: string[]
   employeur: { nom: string; matricule_fiscal: string; numero_cnss: string }
   lignes: LigneCnss[]
-  totaux: { brut_mois: number[]; brut_trimestre: number; cnss_salarie: number; cnss_patronal: number; accident_travail: number; cotisations: number }
+  totaux: Montants
   alertes: string[]; echeance: string
+  brouillons?: number
+  depot?: { statut: 'DEPOSEE'; date_depot: string; reference: string | null; depose_par: string | null } | null
+  peut_deposer?: boolean
 }
+
+/** Salary subject to CNSS (review RF.2); a declaration frozen before it only has the gross. */
+const base = (m: Montants) => m.base_mois ?? m.brut_mois
+const baseTrim = (m: Montants) => m.base_trimestre ?? m.brut_trimestre
+const perte = (m: Montants) => (m.perte_emploi_salarie ?? 0) + (m.perte_emploi_patronal ?? 0)
 
 /** The quarter just ended (the one to declare now). */
 /** Month name in the interface language (the server sends French). */
@@ -36,6 +51,21 @@ export function CnssTab() {
   const fmt = (n: number) => money(n, 'TND', i18n.language)
   const run = (fn: () => Promise<unknown>) => { setErr(''); fn().catch((e) => setErr((e as Error).message)) }
   const [year] = useState(() => new Date().getFullYear())
+  const qc = useQueryClient()
+  const [dep, setDep] = useState({ date: isoToday(), ref: '' })
+  const [note, setNote] = useState('')
+  const [cancelling, setCancelling] = useState(false)
+  const refresh = () => qc.invalidateQueries({ queryKey: ['paie-cnss'] })
+  // review RF.1: "Marquer déposée" freezes the quarter (figures, PDF) and locks its slips
+  const deposer = () => run(async () => {
+    setNote('')
+    await api('/api/paie/cnss/deposer', { method: 'POST', body: { annee: p.annee, trimestre: p.trimestre, date_depot: dep.date, reference: dep.ref.trim() || null } })
+    setNote(t('cnss.filed', { n: p.trimestre, y: p.annee })); await refresh()
+  })
+  const annulerDepot = async (motif: string) => {
+    await api('/api/paie/cnss/annuler-depot', { method: 'POST', body: { annee: p.annee, trimestre: p.trimestre, motif } })
+    setCancelling(false); setNote(t('cnss.unfiled')); await refresh()
+  }
 
   return (
     <div className="space-y-4">
@@ -56,6 +86,7 @@ export function CnssTab() {
           onClick={() => run(() => previewPdf(`/api/paie/cnss/pdf?${qs}`, { title: t('cnss.title', { n: p.trimestre, y: p.annee }) }))}><FileText size={16} aria-hidden />{t('cnss.pdf')}</button>
       </div>
       {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      {note && <p role="status" className={okCls}>{note}</p>}
       {isLoading && <p className="text-muted">{t('common.loading')}</p>}
       {error && <QueryError error={error} onRetry={() => refetch()} />}
       {data && (
@@ -64,6 +95,21 @@ export function CnssTab() {
             <h2 className="text-base font-semibold">{t('cnss.title', { n: data.trimestre, y: data.annee })}</h2>
             <p className="text-sm text-muted">{t('cnss.due', { date: fmtDate(data.echeance) })}</p>
           </div>
+          {data.depot ? (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-success-bg px-3 py-2 text-success" data-testid="cnss-depot">
+              <CheckCircle2 size={16} aria-hidden />
+              <span>{t('cnss.depot', { date: fmtDate(data.depot.date_depot) })}{data.depot.reference ? ` — ${t('cnss.ref')} ${data.depot.reference}` : ''}{data.depot.depose_par ? ` — ${data.depot.depose_par}` : ''}</span>
+              {data.peut_deposer && !cancelling && <button type="button" className={`${btn} text-sm`} onClick={() => setCancelling(true)}>{t('cnss.unfile')}</button>}
+            </div>
+          ) : data.peut_deposer && data.lignes.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-line p-3">
+              <Field label={t('cnss.depotDate')} htmlFor="cnss-date"><input id="cnss-date" type="date" value={dep.date} onChange={(e) => setDep({ ...dep, date: e.target.value })} className={inputCls} /></Field>
+              <Field label={t('cnss.depotRef')} htmlFor="cnss-ref"><input id="cnss-ref" value={dep.ref} onChange={(e) => setDep({ ...dep, ref: e.target.value })} className={inputCls} /></Field>
+              <button type="button" className={btnPrimary} disabled={!!data.brouillons || !dep.date} onClick={deposer}>{t('cnss.file')}</button>
+              <p className="basis-full text-sm text-muted">{t('cnss.fileHint')}</p>
+            </div>
+          )}
+          {cancelling && <CancelPanel title={t('cnss.unfileTitle', { n: data.trimestre, y: data.annee })} hint={t('cnss.unfileHint')} onConfirm={annulerDepot} onClose={() => setCancelling(false)} />}
           {data.alertes.map((a) => <p key={a} role="status" className="mb-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">{a}</p>)}
           {data.lignes.length === 0 ? <p className="text-muted">{t('cnss.empty')}</p> : (
             <div className="overflow-x-auto">
@@ -71,28 +117,30 @@ export function CnssTab() {
                 <thead><tr className="text-muted">
                   <th className="pb-2 text-start font-medium">{t('cnss.number')}</th><th className="pb-2 text-start font-medium">{t('cnss.employee')}</th>
                   {data.mois_libelles.map((m, i) => <th key={m} className="pb-2 text-end font-medium capitalize">{monthName(data.annee, (data.trimestre - 1) * 3 + i, i18n.language) || m}</th>)}
-                  <th className="pb-2 text-end font-medium">{t('cnss.gross')}</th><th className="pb-2 text-end font-medium">{t('cnss.contrib')}</th>
+                  <th className="pb-2 text-end font-medium">{t('cnss.gross')}</th><th className="pb-2 text-end font-medium">{t('cnss.jobLoss')}</th><th className="pb-2 text-end font-medium">{t('cnss.contrib')}</th>
                 </tr></thead>
                 <tbody>
                   {data.lignes.map((l) => (
                     <tr key={l.matricule} className="border-t border-line">
                       <td className={`num py-1.5 ${l.cnss ? '' : 'text-danger'}`}>{l.cnss || '—'}</td><td className="py-1.5">{l.nom}</td>
-                      {l.brut_mois.map((v, i) => <td key={i} className="num py-1.5 text-end">{fmt(v)}</td>)}
-                      <td className="num py-1.5 text-end">{fmt(l.brut_trimestre)}</td><td className="num py-1.5 text-end">{fmt(l.cotisations)}</td>
+                      {base(l).map((v, i) => <td key={i} className="num py-1.5 text-end">{fmt(v)}</td>)}
+                      <td className="num py-1.5 text-end">{fmt(baseTrim(l))}</td><td className="num py-1.5 text-end">{fmt(perte(l))}</td><td className="num py-1.5 text-end">{fmt(l.cotisations)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot><tr className="border-t border-line font-semibold">
                   <td /><td className="py-2">{t('cnss.total', { n: data.lignes.length })}</td>
-                  {data.totaux.brut_mois.map((v, i) => <td key={i} className="num py-2 text-end">{fmt(v)}</td>)}
-                  <td className="num py-2 text-end">{fmt(data.totaux.brut_trimestre)}</td><td data-testid="cnss-total" className="num py-2 text-end">{fmt(data.totaux.cotisations)}</td>
+                  {base(data.totaux).map((v, i) => <td key={i} className="num py-2 text-end">{fmt(v)}</td>)}
+                  <td className="num py-2 text-end">{fmt(baseTrim(data.totaux))}</td><td className="num py-2 text-end">{fmt(perte(data.totaux))}</td><td data-testid="cnss-total" className="num py-2 text-end">{fmt(data.totaux.cotisations)}</td>
                 </tr></tfoot>
               </table>
             </div>
           )}
           <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
-            <div className="flex gap-2"><dt>{t('cnss.employeeShare')}</dt><dd className="num">{fmt(data.totaux.cnss_salarie)}</dd></div>
-            <div className="flex gap-2"><dt>{t('cnss.employerShare')}</dt><dd className="num">{fmt(data.totaux.cnss_patronal)}</dd></div>
+            <div className="flex gap-2"><dt>{t('cnss.employeeShare')}</dt><dd className="num">{fmt(data.totaux.cnss_salarie_seul ?? data.totaux.cnss_salarie)}</dd></div>
+            <div className="flex gap-2"><dt>{t('cnss.jobLossEmployee')}</dt><dd className="num">{fmt(data.totaux.perte_emploi_salarie ?? 0)}</dd></div>
+            <div className="flex gap-2"><dt>{t('cnss.employerShare')}</dt><dd className="num">{fmt(data.totaux.cnss_patronal_seul ?? data.totaux.cnss_patronal)}</dd></div>
+            <div className="flex gap-2"><dt>{t('cnss.jobLossEmployer')}</dt><dd className="num">{fmt(data.totaux.perte_emploi_patronal ?? 0)}</dd></div>
             <div className="flex gap-2"><dt>{t('cnss.accident')}</dt><dd className="num">{fmt(data.totaux.accident_travail)}</dd></div>
           </dl>
         </section>

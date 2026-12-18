@@ -89,8 +89,11 @@ CATALOGUE: list[P] = [
       ac=True, edit="AF", min="1", max="400", seeds=[("2000-01-01", "208", True)]),
     P("heures_mensuelles_40", "Heures mensuelles — régime 40 h", "paie_cnss", "h", "HEURES", "173.333", source="Pratique (40×52/12) / convention",
       ac=True, edit="AF", min="1", max="400", seeds=[("2000-01-01", "173.333", True)]),
-    P("jours_ouvrables_mois", "Jours ouvrables par mois (méthode JOURS_26)", "paie_cnss", "j", "JOURS", "26", source="Pratique", edit="AF",
-      min="1", max="31", seeds=[("2000-01-01", "26", False)]),
+    P("jours_ouvrables_mois", "Jours ouvrables par mois — régime 48 h (méthode JOURS_26)", "paie_cnss", "j", "JOURS", "26",
+      source="Pratique", edit="AF", min="1", max="31", seeds=[("2000-01-01", "26", False)]),
+    # review RF.5: a 40 h employee works Monday to Friday (5 × 52 / 12 days a month); "Jours travaillés" of the payslip
+    P("jours_ouvrables_mois_40", "Jours ouvrables par mois — régime 40 h (lundi au vendredi)", "paie_cnss", "j", "JOURS", "21.67",
+      source="Pratique (5×52/12) / convention", ac=True, edit="AF", min="1", max="31", seeds=[("2000-01-01", "21.67", True)]),
     P("paie_methode_journalier", "Méthode du taux journalier / prorata", "paie_cnss", "enum", "ENUM", "JOURS_OUVRES_CALENDRIER",
       source="Convention / pratique", ac=True, edit="AF", enum=("JOURS_OUVRES_CALENDRIER", "JOURS_26", "JOURS_30")),
     _pct("temps_partiel_max_pct", "Durée maximale du temps partiel (% de la durée normale)", "paie_cnss", "70", "CT art. 94-2", ac=True),
@@ -125,6 +128,9 @@ CATALOGUE: list[P] = [
       dated=False, edit="AF", aide="Identifiant d'un compte de trésorerie de type banque, actif (Finance › Comptes)"),
     P("paie_signataire_nom", "Signataire des attestations — nom", "paie_cnss", "texte", "TEXTE", "", dated=False),
     P("paie_signataire_qualite", "Signataire des attestations — qualité", "paie_cnss", "texte", "TEXTE", "", dated=False),
+    # Q-DEV-14: "Je soussigné" (M.) / "Je soussignée" (Mme); empty keeps "Je soussigné(e)"
+    P("paie_signataire_civilite", "Signataire des attestations — civilité (M. ou Mme ; vide = « soussigné(e) »)", "paie_cnss", "texte",
+      "TEXTE", "", dated=False, edit="AF"),
     P("paie_signataires_virement", "Signataires des ordres de virement (1 ou 2 noms séparés par ;)", "paie_cnss", "texte", "TEXTE", "",
       dated=False),
     P("virement_format", "Format du fichier de virement", "paie_cnss", "enum", "ENUM", "GENERIC_CSV", dated=False, source="Banque", ac=True,

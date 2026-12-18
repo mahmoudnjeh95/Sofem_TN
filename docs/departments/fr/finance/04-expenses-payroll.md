@@ -208,13 +208,17 @@ La **date de paiement prévue** du mois suit le paramètre *Jour de paiement pr�
 Cliquez sur **Enregistrer les modifications**. Le calcul d'une fiche :
 
 ```
-brut          = base + heures sup. + primes + indemnités − absences
-CNSS salarié  = brut × taux CNSS salarié                       (paramètre, Paie & CNSS)
-IRPP, CSS     = barème annuel et taux de CSS à la date de paiement prévue, après la
-                déduction pour frais professionnels et les déductions familiales (paramètres, IRPP & CSS)
-net           = brut − CNSS − IRPP − CSS − autres retenues − avances
-coût employeur = brut + CNSS patronale + TFP + FOPROLOS + accident du travail  (paramètres, Taxes employeur)
+brut            = base + heures sup. + primes + indemnités − absences
+CNSS salarié    = brut × taux CNSS salarié + brut × taux perte d'emploi (salarié)   (paramètres, Paie & CNSS)
+revenu imposable = brut − CNSS salarié (perte d'emploi comprise)
+IRPP, CSS       = barème annuel et taux de CSS à la date de paiement prévue, appliqués au revenu imposable
+                  après la déduction pour frais professionnels et les déductions familiales (paramètres, IRPP & CSS)
+net             = brut − CNSS salarié − IRPP − CSS − autres retenues − avances
+coût employeur  = brut + CNSS patronale + perte d'emploi (employeur) + accident du travail + TFP + FOPROLOS
+                                                                (paramètres, Paie & CNSS et Taxes employeur)
 ```
+
+> **Heures sup. d'un salarié à 40 h.** Tant que les heures sup. ne sont pas comptées semaine par semaine (phase suivante), les heures saisies dans **Heures sup. (h)** prennent toutes la première majoration du régime 40 h (+25 %, paramètre). Si un salarié à 40 h a fait **plus de 8 heures sup. dans une même semaine**, saisissez seulement les 8 premières heures de cette semaine dans *Heures sup. (h)* et saisissez les heures au-delà de 8 en **montant** dans *Heures sup.*, calculé à la deuxième majoration (+50 %). Sinon le salarié est sous-payé.
 
 <a id="p5"></a>
 ## P5. Valider les fiches
@@ -240,7 +244,7 @@ Choisissez **Mode de chaque employé** ou un seul mode pour tous, le **Compte** 
 
 Les employés payés par **virement** sont plutôt payés par un ordre de virement (P10).
 
-**L'impôt est celui en vigueur à la date de paiement.** Si un paramètre fiscal (barème IRPP, CSS…) est différent à la date de paiement de celui de la fiche, et que cela change la fiche, **rien n'est payé** : le message cite les fiches et propose 🔒 **Recalculer à la date de paiement (jj/mm/aaaa)**. Un Responsable clique : les fiches repassent en **brouillon**, recalculées à cette date. Vérifiez-les, validez-les (P5), puis payez. Voir aussi [P13](#p13).
+**L'impôt est celui en vigueur à la date de paiement.** Si un paramètre fiscal (barème IRPP, CSS…) est différent à la date de paiement de celui de la fiche, et que cela change la fiche, **rien n'est payé** : le message cite les fiches et propose 🔒 **Recalculer à la date de paiement (jj/mm/aaaa)**. Un Responsable clique : les fiches repassent en **brouillon**, recalculées à cette date. Vérifiez-les, validez-les (P5), puis payez. Exception : dans un **trimestre CNSS déposé**, le recalcul ne change que l'impôt et les fiches restent **validées**, prêtes à payer ([P14](#p14)). Voir aussi [P13](#p13).
 
 Un paiement daté avant la validation de la fiche est accepté avec un avertissement.
 
@@ -256,7 +260,7 @@ Un paiement daté avant la validation de la fiche est accepté avec un avertisse
 
 ![Une fiche de paie en français et en arabe](../../finance/images/p12-payslip-fr-ar.png)
 
-La fiche montre l'employeur (raison sociale, n° CNSS, code d'exploitation, convention), l'employé (matricule, CIN, n° CNSS, catégorie, contrat, régime, situation familiale), les rubriques avec base, taux et montant, les charges patronales, les cumuls de l'année, le net à payer en chiffres et en lettres, et le mode de paiement.
+La fiche montre l'employeur (raison sociale, n° CNSS, code d'exploitation, convention), l'employé (matricule, CIN, n° CNSS, catégorie, contrat, régime, situation familiale), les rubriques avec base, taux et montant, les charges patronales, les cumuls de l'année, le net à payer en chiffres et en lettres (aussi en arabe sur une fiche bilingue), et le mode de paiement. La ligne **Jours travaillés** reprend les jours ouvrables par mois du régime de l'employé, deux paramètres datés dans *Paramètres financiers › Paie & CNSS* : 26 pour 48 h, 21,67 pour 40 h (au prorata pour le temps partiel).
 
 **Plusieurs fiches :** **Imprimer les fiches** ouvre le panneau d'impression.
 
@@ -299,7 +303,7 @@ Cochez les fiches (les brouillons s'impriment avec le filigrane PROJET), choisis
 
 ![Attestations établies : numéro, type, employé, date](../../finance/images/p10-attestations.png)
 
-Trois types : **Attestation de travail**, **Attestation de salaire** (moyenne des derniers mois payés — le nombre de mois est un paramètre — ou salaire de base actuel) et **Certificat de travail** (seulement pour un employé dont la date de sortie est renseignée ; il ne mentionne ni le motif de départ ni aucune appréciation). **Objet** facultatif (ex. dossier de prêt bancaire). **Établir et imprimer** donne un PDF numéroté (`ATT-…`) signé par le signataire paramétré. Le texte est figé à l'émission. 🔒 Un Responsable peut en annuler une.
+Trois types : **Attestation de travail**, **Attestation de salaire** (moyenne des derniers mois payés — le nombre de mois est un paramètre — ou salaire de base actuel) et **Certificat de travail** (seulement pour un employé dont la date de sortie est renseignée ; il ne mentionne ni le motif de départ ni aucune appréciation). **Objet** facultatif (ex. dossier de prêt bancaire). **Établir et imprimer** donne un PDF numéroté (`ATT-…`) signé par le signataire paramétré (nom, qualité et civilité *M.* / *Mme*, dans *Paramètres financiers › Paie & CNSS* ; sans civilité le texte porte « Je soussigné(e) »). Le texte est figé à l'émission. 🔒 Un Responsable peut en annuler une.
 
 <a id="p12"></a>
 ## P12. État de rattrapage de l'assurance perte d'emploi
@@ -318,32 +322,36 @@ Le taux de la CSS (contribution sociale de solidarité) change au **1er janvier 
 - **Payée au plus tard le 31/12/2026** (par *Payer*, ou un ordre exécuté au plus tard le 31/12) : le taux de CSS 2026. Rien de particulier.
 - **Payée en janvier 2027** (un ordre exécuté le 05/01/2027, par exemple) : le taux 2027. L'application refuse de payer les fiches telles que validées et affiche **Recalcul requis**, avec le net avant et après (sur la capture de P10 : 1 392,545 → 1 385,534). Un Responsable clique sur **Recalculer à la date de paiement**, valide à nouveau, et l'ordre est préparé à nouveau.
 
-La déclaration mensuelle de **janvier 2027** déclare alors les salaires **payés en janvier**. L'application ne choisit pas à votre place : décidez la date de paiement avec le comptable.
+La déclaration mensuelle de **janvier 2027** déclare alors les salaires **payés en janvier** ; elle est à déposer au plus tard le **20/02/2027**. Leur **CNSS** reste dans la déclaration CNSS du **4e trimestre 2026**, à déposer au plus tard le **15/01/2027**, car la CNSS suit la période travaillée, pas la date de paiement. Si la déclaration du 4e trimestre 2026 est déjà déposée quand les fiches sont payées ([P15](#p15)), le recalcul ne change que l'impôt : les fiches restent validées et leurs montants CNSS restent ceux déclarés. L'application ne choisit pas à votre place : décidez la date de paiement avec le comptable.
 
 <a id="p14"></a>
 ## P14. Verrous : mois déclarés et périodes clôturées
 
 - Une **période clôturée** (clôture mensuelle) bloque toute avance, paie, paiement ou annulation datée dedans ([A6](05-accounting-tax-closing.md#a6)).
 - Une **déclaration mensuelle déposée** déclare les salaires **payés** dans ce mois. Une fiche payée dans un mois déclaré ne peut plus être modifiée, recalculée ni annulée, et aucun paiement ne peut être daté dans ce mois. Une fiche de cette période **pas encore payée** reste payable un mois suivant.
-- Un **trimestre CNSS déposé** verrouille les fiches de ses mois.
+- Un **trimestre CNSS déposé** (« Marquer déposée », [P15](#p15)) verrouille les fiches de ses mois : elles ne peuvent plus être modifiées, recalculées en brouillon ni annulées. Une fiche validée de ce trimestre **pas encore payée** reste payable ; si l'impôt à la date de paiement diffère, **Recalculer à la date de paiement** ne recalcule que l'impôt et la fiche reste validée, avec les montants CNSS déclarés.
 - Une fiche verrouillée se corrige par une **fiche de régularisation** sur un mois suivant, jamais en la modifiant.
 - Les paramètres suivent la même règle : une valeur ne peut pas prendre effet à un jour déclaré ou clôturé, ni avant ([F5](07-financial-parameters.md#f5)).
 
 > **Clôture du mois.** La clôture bloque tant qu'il reste des fiches non validées, ou des employés actifs sans fiche pour le mois ([A6](05-accounting-tax-closing.md#a6)). Les retenues sur salaires (IRPP + CSS), la TFP et le FOPROLOS alimentent la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
 
-<a id="p4"></a>
-## P4. Déclaration CNSS trimestrielle
+<a id="p15"></a>
+## P15. Déclaration CNSS trimestrielle
 
-**Où :** *Paie › Déclaration CNSS*. 🔒 Finance, Responsable, Administrateur.
+**Où :** *Paie › Déclaration CNSS*. Finance, Responsable et Administrateur la consultent ; 🔒 **Finance ou Administrateur** la marque déposée.
 
-Choisissez le **Trimestre** et l'**Année**. Le tableau reprend, par salarié, son **N° CNSS**, le **brut de chacun des trois mois**, le **brut du trimestre** et les **cotisations** (part salariale, part patronale, accident du travail), avec la ligne de total. La date limite est affichée : **à déposer et payer au plus tard le 15 du mois qui suit le trimestre** (15 avril, 15 juillet, 15 octobre, 15 janvier).
+![La déclaration CNSS du 4e trimestre 2026 : salaire soumis par mois, assurance perte d'emploi, cotisations et formulaire de dépôt](../../finance/images/p15-cnss-declaration.png)
 
-Seules les fiches **validées** ou **payées** sont déclarées. Des **alertes** signalent ce qu'il faut régler avant de déposer :
-
-- un salarié sans **N° CNSS** (à compléter dans sa fiche employé) ;
-- des fiches du trimestre encore **en brouillon** (validez-les, [P3](#p3)) ;
-- le **numéro d'affiliation employeur** manquant : renseignez-le une fois dans *Paramétrage › Paramètres › Paie*.
-
-**Exporter en Excel** produit un récapitulatif à reporter sur votre déclaration CNSS (en ligne ou papier) ; **Imprimer la déclaration** produit un PDF avec l'en-tête de la société (raison sociale, matricule fiscal, n° employeur) à archiver. La TFP et le FOPROLOS ne sont pas dans cette déclaration : ils se paient aux impôts avec la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
+1. Choisissez le **Trimestre** et l'**Année**. Le tableau reprend, par salarié, son **N° CNSS**, le **salaire soumis à la CNSS** de chacun des trois mois et du trimestre, l'**assurance perte d'emploi** (salarié + employeur) et les **cotisations** dues, avec la ligne de total. Sous le tableau : les parts CNSS salariale et patronale, chaque part de perte d'emploi et l'accident du travail, affichées à part. Les cotisations **comprennent l'assurance perte d'emploi**. La date limite vient du paramètre *Échéances déclaratives › Jour limite de la déclaration / paiement CNSS* (le 15 du mois qui suit le trimestre par défaut).
+2. Seules les fiches **validées** ou **payées** sont déclarées. Des **alertes** signalent ce qu'il faut régler avant de déposer :
+   - un salarié sans **N° CNSS** (à compléter dans sa fiche employé, [P2](#p2)) ;
+   - des fiches du trimestre encore **en brouillon** (validez-les, [P5](#p5), ou annulez-les) ;
+   - le **numéro d'affiliation employeur** manquant : renseignez-le dans *Paramètres financiers › Paie & CNSS* ([P1](#p1)).
+3. **Exporter en Excel** produit les chiffres à reporter sur la déclaration CNSS (en ligne ou papier) ; **Imprimer la déclaration** produit un PDF avec l'en-tête de la société, à archiver. La TFP et le FOPROLOS ne sont pas dans cette déclaration : ils se paient aux impôts avec la déclaration mensuelle ([A4](05-accounting-tax-closing.md#a4)).
+4. Une fois la déclaration déposée à la CNSS, saisissez la **Date du dépôt** (après la fin du trimestre, pas après aujourd'hui) et une **référence** facultative, puis **Marquer déposée**. Le bouton reste grisé tant que des fiches du trimestre sont en brouillon. Le dépôt :
+   - fige la déclaration telle que déposée : l'écran, le fichier Excel et le PDF (« Déposée le … ») ne changent plus ;
+   - **verrouille les fiches du trimestre** ([P14](#p14)) ;
+   - archive le **livre de paie** de chaque mois du trimestre pas encore archivé, « arrêté » à la date du dépôt ([P9](#p9)).
+5. 🔒 **Annuler le dépôt** (Finance ou Administrateur, avec un motif) n'est possible que pour le **dernier** trimestre déposé, pour déposer une déclaration corrigée. Les fiches sont déverrouillées et les copies archivées à ce dépôt sont retirées. Les deux actions sont écrites dans le journal d'audit.
 
 [← Guide Finance](README.md) · Précédent : [Trésorerie](03-treasury-banking.md) · Suivant : [Comptabilité, fiscalité et clôture](05-accounting-tax-closing.md)

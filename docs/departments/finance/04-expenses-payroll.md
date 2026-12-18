@@ -200,13 +200,17 @@ The **planned payment date** of the month follows the parameter *Jour de paiemen
 Click **Enregistrer les modifications** (save). How a slip is computed:
 
 ```
-brut           = base + overtime + bonuses + allowances − absences
-CNSS employee  = brut × employee CNSS rate                    (parameter, Paie & CNSS)
-IRPP, CSS      = annual scale and CSS rate at the planned payment date, after the
-                 professional-expenses deduction and the family deductions (parameters, IRPP & CSS)
-net            = brut − CNSS − IRPP − CSS − other deductions − advances
-employer cost  = brut + employer CNSS + TFP + FOPROLOS + work accident  (parameters, Taxes employeur)
+brut            = base + overtime + bonuses + allowances − absences
+CNSS employee   = brut × employee CNSS rate + brut × job-loss rate (employee)      (parameters, Paie & CNSS)
+taxable income  = brut − CNSS employee (job-loss included)
+IRPP, CSS       = annual scale and CSS rate at the planned payment date, applied to the taxable income after
+                  the professional-expenses deduction and the family deductions   (parameters, IRPP & CSS)
+net             = brut − CNSS employee − IRPP − CSS − other deductions − advances
+employer cost   = brut + employer CNSS + job-loss (employer) + work accident + TFP + FOPROLOS
+                                                                (parameters, Paie & CNSS and Taxes employeur)
 ```
+
+> **Overtime of a 40 h employee.** Until overtime is counted week by week (a later phase), the hours typed in **Heures sup. (h)** all take the first 40 h band (+25 %, a parameter). If a 40 h employee worked **more than 8 overtime hours in one week**, type only the first 8 hours of that week in *Heures sup. (h)* and enter the hours above 8 as an **amount** in *Heures sup.*, computed at the second band (+50 %). Otherwise the employee is underpaid.
 
 
 ## P5. Validate the slips
@@ -231,7 +235,7 @@ Choose **Mode de chaque employé** (each employee's own mode) or one mode for al
 
 Employees paid by **transfer** are better paid with a transfer order (P10).
 
-**The tax is the one in force on the payment date.** If a tax parameter (IRPP scale, CSS…) is different on the payment date from the one used on the slip, and this changes the slip, **nothing is paid**: the message lists the slips and offers 🔒 **Recalculer à la date de paiement (dd/mm/yyyy)**. A Manager clicks it: the slips go back to **draft**, recomputed at that date. Check them, validate them (P5), then pay. See also [P13](#p13-december-2026-salaries).
+**The tax is the one in force on the payment date.** If a tax parameter (IRPP scale, CSS…) is different on the payment date from the one used on the slip, and this changes the slip, **nothing is paid**: the message lists the slips and offers 🔒 **Recalculer à la date de paiement (dd/mm/yyyy)**. A Manager clicks it: the slips go back to **draft**, recomputed at that date. Check them, validate them (P5), then pay. Exception: in a **filed CNSS quarter** the recompute changes the tax only and the slips stay **validated**, ready to pay ([P14](#p14-locks-declared-months-and-closed-periods)). See also [P13](#p13-december-2026-salaries).
 
 A payment dated before the slip's validation date is accepted with a warning.
 
@@ -245,7 +249,7 @@ A payment dated before the slip's validation date is accepted with a warning.
 
 ![A payslip in French and Arabic](images/p12-payslip-fr-ar.png)
 
-The payslip shows the employer (name, CNSS number, code d'exploitation, agreement), the employee (matricule, CIN, CNSS number, category, contract, regime, family situation), the pay items with base, rate and amount, the employer charges, the year-to-date totals, the net to pay in figures and in words, and the payment mode.
+The payslip shows the employer (name, CNSS number, code d'exploitation, agreement), the employee (matricule, CIN, CNSS number, category, contract, regime, family situation), the pay items with base, rate and amount, the employer charges, the year-to-date totals, the net to pay in figures and in words (in Arabic too on a bilingual slip), and the payment mode. The **Jours travaillés** (days worked) line uses the working days per month of the employee's regime, two dated parameters in *Paramètres financiers › Paie & CNSS*: 26 for 48 h, 21.67 for 40 h (pro rata for part time).
 
 **Several slips:** **Imprimer les fiches** opens the print panel.
 
@@ -285,7 +289,7 @@ Tick the slips (drafts print with the PROJET watermark), choose the **Ordre** (m
 
 ![Attestations issued: number, type, employee, date](images/p10-attestations.png)
 
-Three types: **Attestation de travail** (employment), **Attestation de salaire** (salary: average of the last paid months — the number of months is a parameter, or the current base salary) and **Certificat de travail** (work certificate, only for an employee whose exit date is entered; it mentions neither the reason for leaving nor any appraisal). Optional **Objet** (e.g. a bank loan file). **Établir et imprimer** gives a numbered PDF (`ATT-…`) signed by the signatory parameter. The text is frozen at issue. 🔒 A Manager can cancel one.
+Three types: **Attestation de travail** (employment), **Attestation de salaire** (salary: average of the last paid months — the number of months is a parameter, or the current base salary) and **Certificat de travail** (work certificate, only for an employee whose exit date is entered; it mentions neither the reason for leaving nor any appraisal). Optional **Objet** (e.g. a bank loan file). **Établir et imprimer** gives a numbered PDF (`ATT-…`) signed by the signatory parameter (name, title and civility *M.* / *Mme*, in *Paramètres financiers › Paie & CNSS*; with no civility the text reads "Je soussigné(e)"). The text is frozen at issue. 🔒 A Manager can cancel one.
 
 ## P12. Job-loss insurance shortfall report
 
@@ -302,31 +306,34 @@ The rate of the CSS (social solidarity contribution) changes on **1 January 2027
 - **Paid on or before 31/12/2026** (by *Payer*, or an order executed by 31/12): the 2026 CSS rate. Nothing special.
 - **Paid in January 2027** (an order executed on 05/01/2027, for example): the 2027 rate. The application refuses to pay the slips as validated and shows **Recalcul requis**, with the net before and after (in the screenshot of P10: 1 392,545 → 1 385,534). A Manager clicks **Recalculer à la date de paiement**, validates again, and the order is prepared again.
 
-The monthly return of **January 2027** then declares the salaries **paid in January**. The application does not choose for you: decide the payment date with the accountant.
+The monthly return of **January 2027** then declares the salaries **paid in January**; it is due on **20/02/2027**. Their **CNSS** stays in the **Q4 2026** CNSS declaration, due on **15/01/2027**, because the CNSS follows the period worked, not the payment date. If the Q4 2026 declaration is already filed when the slips are paid ([P15](#p15-quarterly-cnss-declaration)), the recompute changes the tax only: the slips stay validated and their CNSS amounts stay as declared. The application does not choose for you: decide the payment date with the accountant.
 
 ## P14. Locks: declared months and closed periods
 
 - A **closed period** (month-end close) blocks any advance, payroll, payment or cancellation dated in it ([A6](05-accounting-tax-closing.md#a6-close-the-month)).
 - A **filed monthly tax return** declares the salaries **paid** in that month. A slip paid in a declared month can no longer be changed, recomputed or cancelled, and no payment can be dated in that month. A slip of that period that is **not yet paid** stays payable in a later month.
-- A **filed CNSS quarter** locks the slips of its months.
+- A **filed CNSS quarter** ("Marquer déposée", [P15](#p15-quarterly-cnss-declaration)) locks the slips of its months: they can no longer be edited, recomputed into a draft or cancelled. A validated slip of that quarter that is **not yet paid** stays payable; if the tax of the payment date differs, **Recalculer à la date de paiement** recomputes the tax only and the slip stays validated, with the CNSS amounts as declared.
 - A locked slip is corrected by a **regularisation slip** on a later month, never changed.
 - Parameters follow the same rule: a value cannot take effect on or before a declared or closed day ([F5](07-financial-parameters.md#f5-locks)).
 
 > **Month close.** The close blocks while there are slips not validated, or active employees with no slip for the month ([A6](05-accounting-tax-closing.md#a6-close-the-month)). Withholding on salaries (IRPP + CSS), TFP and FOPROLOS feed the monthly tax return ([A4](05-accounting-tax-closing.md#a4-monthly-tax-return)).
 
-<a id="p4"></a>
-## P4. Quarterly CNSS declaration
+## P15. Quarterly CNSS declaration
 
-**Where:** *Paie › Déclaration CNSS*. 🔒 Finance, Manager, Administrator.
+**Where:** *Paie › Déclaration CNSS*. Finance, Manager and Administrator read it; 🔒 **Finance or Administrator** marks it filed.
 
-Choose the **Quarter** and **Year**. The table lists, per employee, the **CNSS number**, the **gross pay of each of the three months**, the **quarter gross** and the **contributions** (employee share, employer share, work accident), with a total row. The deadline is shown: **file and pay by the 15th of the month after the quarter** (15 April, 15 July, 15 October, 15 January).
+![The CNSS declaration of Q4 2026: salary subject to CNSS per month, job-loss insurance, contributions, and the filing form](images/p15-cnss-declaration.png)
 
-Only **validated** or **paid** slips are declared. **Alerts** flag what to fix before filing:
-
-- an employee without a **CNSS number** (complete it on the employee record);
-- slips of the quarter still **in draft** (validate them, [P3](#p3-run-the-months-payroll));
-- the employer's **CNSS affiliation number** missing: enter it once in *Paramétrage › Paramètres › Paie*.
-
-**Export to Excel** produces a summary to carry over to your CNSS return (online or on paper); **Print the declaration** produces a PDF with the company header (name, tax ID, employer number) to keep on file. TFP and FOPROLOS are not part of this declaration: they are paid to the tax office with the monthly return ([A4](05-accounting-tax-closing.md#a4)).
+1. Choose the **Quarter** and **Year**. The table lists, per employee, the **CNSS number**, the **salary subject to CNSS** of each of the three months and of the quarter, the **job-loss insurance** (employee + employer) and the **contributions** due, with a total row. Under the table: the CNSS employee and employer shares, each job-loss share and the work accident, shown apart. The contributions **include the job-loss insurance**. The deadline comes from the parameter *Échéances déclaratives › Jour limite de la déclaration / paiement CNSS* (the 15th of the month after the quarter by default).
+2. Only **validated** or **paid** slips are declared. **Alerts** flag what to fix before filing:
+   - an employee without a **CNSS number** (complete it on the employee file, [P2](#p2-the-employee-file));
+   - slips of the quarter still **in draft** (validate them, [P5](#p5-validate-the-slips), or cancel them);
+   - the employer's **CNSS affiliation number** missing: enter it in *Paramètres financiers › Paie & CNSS* ([P1](#p1-before-your-first-payroll-the-set-up-checklist)).
+3. **Exporter en Excel** gives the figures to carry over to the CNSS return (online or on paper); **Imprimer la déclaration** gives a PDF with the company header to keep on file. TFP and FOPROLOS are not in this declaration: they are paid to the tax office with the monthly return ([A4](05-accounting-tax-closing.md#a4-monthly-tax-return)).
+4. Once the declaration is filed with the CNSS, enter the **Date du dépôt** (filing date: after the end of the quarter, not after today) and an optional **reference**, then **Marquer déposée** (mark as filed). The button stays disabled while slips of the quarter are in draft. Filing:
+   - freezes the declaration as it was filed: the screen, the Excel file and the PDF ("Déposée le …") no longer change;
+   - **locks the slips of the quarter** ([P14](#p14-locks-declared-months-and-closed-periods));
+   - archives the **livre de paie** of each month of the quarter not archived yet, "arrêté" on the filing date ([P9](#p9-livre-de-paie-and-état-mensuel)).
+5. 🔒 **Annuler le dépôt** (cancel the filing, Finance or Administrator, with a reason) is possible for the **last** filed quarter only, to file a corrected declaration. The slips are unlocked and the copies archived at that filing are removed. Both actions are written to the audit trail.
 
 [← Finance guide](README.md) · Previous: [Treasury](03-treasury-banking.md) · Next: [Accounting, tax and closing](05-accounting-tax-closing.md)

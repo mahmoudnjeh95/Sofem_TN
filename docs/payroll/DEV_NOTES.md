@@ -206,6 +206,26 @@ day of the review, so the samples reproduce the review's figures.
      the CNSS notices with the accountant first.
    * Generic CSV labelled "for checking only" (Q-DEV-7).
 
+## Accountant's final review of phases 0–1 (`REVIEW_FINAL_PHASE0-1.md`) — fixes
+
+Migration **0038_paie_revue_finale.sql** (new; no earlier migration edited). Tests: `backend/tests/test_payroll_review_final.py`
+(18), `frontend-v2/src/features/finance/payroll/PayrollReviewFinal.test.tsx` (3).
+
+| Item | What was done |
+|---|---|
+| RF.1 | `POST /api/paie/cnss/deposer` {annee, trimestre, date_depot, reference} and `POST /api/paie/cnss/annuler-depot` {annee, trimestre, motif} (ADMIN+FINANCE, access_policy `WR /api/paie/cnss/*`, matrix updated). Filing refuses: a date before the quarter end or after today, an already filed quarter, drafts in the quarter, no employer CNSS number, no slips. It stores the declaration (`declarations_cnss.donnees`, `depose_le`, totals, sha) and its PDF (`documents_paie` DECLARATION_CNSS, `YYYY-Tn`), calls `archive_livres_trimestre` and is audited (`CNSS_DEPOSEE`). Filed: screen, XLSX and PDF are served from the frozen data ("Déposée le …"). Cancel: last filed quarter only, reason ≥ 3 chars, removes the stored PDF and the livres archived by that filing, audited (`CNSS_DEPOT_ANNULE`). The filed-quarter lock (`_lock_check`) is now live. UI: filing form / filed banner with "Annuler le dépôt" on the CNSS tab. |
+| RF.1 — unpaid slip | **Decision:** a validated, unpaid slip of a filed quarter stays payable (the lock allows payment). "Recalculer à la date de paiement" in a filed quarter is **tax-only**: the slip stays VALIDE, IRPP/CSS/net and the cumuls are updated, and the recompute is refused (409) if any declared amount (brut, base CNSS, CNSS, job-loss, work accident) would change. Test: unpaid December slip, Q4 filed 15/01/2027, paid 20/01/2027 at the 2027 CSS rate. |
+| RF.2 | Due day from `cnss_echeance_jour` (via `echeances_config`); job-loss shown in its own column and split employee/employer; the declared salary is `base_cnss` (salary subject to CNSS), `brut` kept for reference; the missing-employer-number alert points to *Paramètres financiers › Paie & CNSS*. XLSX/PDF updated accordingly. |
+| RF.3 | Employee form: when the file has a 20-digit RIB and no bank, the bank whose RIB code matches is preselected with a hint (saved only on Enregistrer). Migration 0038 backfills `banque_id` where exactly one active bank has that RIB code. |
+| RF.4 | Guide EN+FR: CNSS section renumbered **P15** (links, path, filing steps, screenshot `p15-cnss-declaration.png`), calc box with job-loss and taxable income, 40 h overtime > 8 h/week reminder, P13 January return 20/02/2027 vs CNSS Q4 15/01/2027, P6/P14 tax-only recompute, P8 days worked per regime, P11 civility, F4 "Ne saisissez pas cette valeur". All screenshots regenerated. |
+| RF.5 | New dated parameter `jours_ouvrables_mois_40` (21.67, À CONFIRMER). **Decision:** the existing `jours_ouvrables_mois` (26) is relabelled as the 48 h value rather than duplicated. `documents.jours_ouvrables()` chooses by regime, pro rata for part time. |
+| RF.6 | Arabic: own number-to-words (`nombre_en_lettres_ar` / `montant_en_lettres_ar`, replaces num2words for Arabic: "و" attached, ألفا/آلاف/مائتا ألف, no "صفر دينارا"); the net-in-words line starts with its label; "الاقتطاعات" column. **To be read by a native Arabic reader.** |
+| RF.7 | Bank seeds QNB (BIC), ALBARAKA (32 / BEITTNTT), ABC (28 / ABCOTNTT) updated, still **À CONFIRMER**. |
+| Q-DEV-14 | Undated parameter `paie_signataire_civilite` ("", "M.", "Mme"; anything else is refused): "Je soussigné" / "Je soussignée" / "Je soussigné(e)". |
+| Extra | Payslip quantities printed in exponent form ("1E+1" for 10 overtime hours, Nombre column and year-to-date): `fr_qty()` prints plain French numbers. Found on the regenerated screenshot. |
+
+**Deviation:** "Annuler le dépôt" is ADMIN+FINANCE (as instructed by the coordinator), not ADMIN/MANAGER as the review suggested.
+
 ## Phase 1
 
 | ID | Status | Where | Tests |
@@ -298,10 +318,10 @@ native month input follows the browser's own language, not the page's.
     attendance exists: acceptable for the interim?
 11. **Q-DEV-11 (P1.5)** — Livre de paie: may the PDF be split into two bands (employee part / employer part) to
     keep a readable font, the XLSX staying complete?
-12. **Q-DEV-12 (R1.3)** — The CNSS quarterly filing does not exist yet (phase 4); `archive_livres_trimestre` is
+12. **Q-DEV-12 (R1.3)** — *Answered and done: RF.1 (filing exists now).* Original question: The CNSS quarterly filing does not exist yet (phase 4); `archive_livres_trimestre` is
     ready. Until then, a month filed with open slips has its livre printed live (no "arrêté" mention). OK?
-13. **Q-DEV-13 (decision 2)** — Please check the seeded RIB bank codes and BICs (Paramètres financiers ›
+13. **Q-DEV-13 (decision 2)** — *Partly answered: RF.7; the codes stay À CONFIRMER.* Original question: Please check the seeded RIB bank codes and BICs (Paramètres financiers ›
     Banques, all flagged À CONFIRMER) against the BCT list, and fill in the ones left empty.
-14. **Q-DEV-14 (R1.7)** — "Je soussigné(e)" refers to the signatory, whose sex is not recorded: add a
+14. **Q-DEV-14 (R1.7)** — *Done: `paie_signataire_civilite`.* Original question: "Je soussigné(e)" refers to the signatory, whose sex is not recorded: add a
     "signataire — civilité" parameter, or keep "(e)"?
 

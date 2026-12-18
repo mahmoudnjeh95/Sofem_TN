@@ -128,7 +128,12 @@ export function VirementsTab() {
               {r.ecarts?.net_a_payer && <> · {t('pay.ov.netChange', { from: $(r.ecarts.net_a_payer[0]), to: $(r.ecarts.net_a_payer[1]) })}</>}
               {r.code === 'RECALCUL_REQUIS' && isChief() && (
                 <button type="button" className={`${linkBtn} ml-2`} disabled={busy}
-                  onClick={() => run(async () => { await api(`/api/paie/salaires/${r.salaire_id}/recalculer`, { method: 'POST', body: { date_paiement: dateExec } }); setRejets((rs) => rs.filter((x) => x.salaire_id !== r.salaire_id)) }, t('pay.ov.recalcDone', { numero: r.numero }))}>
+                  onClick={() => run(async () => {
+                    const res = await api<{ statut?: string }>(`/api/paie/salaires/${r.salaire_id}/recalculer`, { method: 'POST', body: { date_paiement: dateExec } })
+                    setRejets((rs) => rs.filter((x) => x.salaire_id !== r.salaire_id))
+                    // review RF.1: in a filed CNSS quarter only the tax is recomputed and the slip stays validated
+                    setNote(t(res?.statut === 'VALIDE' ? 'pay.ov.recalcDoneValid' : 'pay.ov.recalcDone', { numero: r.numero }))
+                  })}>
                   {t('pay.ov.recalc')}</button>)}
             </li>))}</ul></div>
       )}

@@ -222,6 +222,13 @@ def shoot(base, admin, finance, manager, out):
         fin.get_by_text("ATT-", exact=False).first.wait_for()
         fin.wait_for_timeout(500)
         snap(fin, "p10-attestations.png")
+        # p15 — the CNSS declaration of Q4 2026 (December drafts: "Marquer déposée" stays disabled)
+        fin.get_by_role("tab", name="Déclaration CNSS").click()
+        fin.locator("#cnss-q").select_option("4")
+        fin.locator("#cnss-y").select_option("2026")
+        fin.get_by_test_id("cnss-total").wait_for()
+        fin.wait_for_timeout(600)
+        snap(fin, "p15-cnss-declaration.png")
 
         man = page_as(manager)
         # p05 — the manager's view (validate, cancel)

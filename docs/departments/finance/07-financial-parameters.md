@@ -25,7 +25,7 @@ The screenshots were taken on 18/12/2026 in a demo database, signed in as Financ
 
 | Tab | What is in it |
 |---|---|
-| **Paie & CNSS** | CNSS employee and employer rates, job-loss insurance, work accident, CNSS ceiling, company default working-hours regime, planned payment day, employer CNSS number and code d'exploitation, collective agreement, signatories, place of issue, payroll bank account, attestation settings |
+| **Paie & CNSS** | CNSS employee and employer rates, job-loss insurance, work accident, CNSS ceiling, company default working-hours regime, working days per month for 48 h and for 40 h (the "Jours travaillés" line of the slip), planned payment day, employer CNSS number and code d'exploitation, collective agreement, signatories (with the attestation signatory's civility M. / Mme), place of issue, payroll bank account, attestation settings |
 | **IRPP & CSS** | Annual IRPP scale, professional-expenses deduction, family deductions, CSS rate |
 | **Taxes employeur** | TFP, FOPROLOS, exemptions, 13th-month provision |
 | **SMIG-SMAG** | Monthly and hourly SMIG for the **48 h** and the **40 h** regime |
@@ -62,6 +62,8 @@ Every value the parameter has had, with its effective date, its source, the pers
 Click the **+** icon of a row: **Nouvelle valeur** (new value).
 
 ![A new value of the 40 h SMIG, effective 01/01/2027 (fictitious figure)](images/f03-new-dated-value.png)
+
+> **Do not enter this value.** The amount in the screenshot is fictitious. Enter a new SMIG only from the published decree, with the effective date the decree gives.
 
 1. **Valeur**: the new value (for the IRPP scale, an editable table: one line per bracket with its annual ceiling and rate; the last bracket has no ceiling).
 2. **Date d'effet** (effective date): the value applies from this day. Payslips and returns already validated keep the old value.

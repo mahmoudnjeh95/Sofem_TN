@@ -20,6 +20,13 @@ CUMUL_KEYS = ("brut", "base_cnss", "cnss_salarie", "perte_emploi_salarie", "sala
               "hs_heures")
 
 
+
+def fr_qty(v):
+    """A quantity (hours, days) in French: 10 → "10", 21.67 → "21,67". Never in exponent form ("1E+1")."""
+    d = D(str(v if v is not None else 0)).normalize()
+    t = format(d, "f")
+    return t.replace(".", ",")
+
 def _day(v) -> Optional[date]:
     if not v:
         return None
@@ -172,6 +179,23 @@ def refresh_later_cumuls(cur, employe_id: int, periode: str) -> list:
 
 
 # ── working time of the period (item 14) ─────────────────────────────
+def jours_ouvrables(s: dict, par: dict) -> Decimal:
+    """Working days of a full month for the slip's regime (review RF.5): ``jours_ouvrables_mois`` (48 h) or
+    ``jours_ouvrables_mois_40`` (40 h, Monday to Friday); a part-time slip takes its share of the days of
+    the regime it refers to (its monthly hours over that regime's hours)."""
+    from payroll.engine import reference_regime
+    regime = str(s.get("regime_horaire") or par.get("paie_regime_horaire_defaut") or "48").strip().upper()
+    ref = reference_regime(regime, par.get("paie_regime_horaire_defaut") or "48")
+    from payroll.catalogue import BY_KEY
+    k = "jours_ouvrables_mois_40" if ref == "40" else "jours_ouvrables_mois"
+    jo = D(par.get(k) or BY_KEY[k].defaut)     # a slip snapshotted before the key existed: catalogue default
+    if regime == "PARTIEL":
+        h_ref = D(par.get(f"heures_mensuelles_{ref}") or 0)
+        if h_ref > 0 and D(s.get("heures_mensuelles")) > 0:
+            jo = jo * D(s.get("heures_mensuelles")) / h_ref
+    return jo
+
+
 def temps(s: dict, snap: dict) -> dict:
     """Days worked / payable and normal hours of the period. Before phases 2-3 (time and leave
     tracking) they follow the employment days of the month: the calendar days employed over the days of
@@ -187,7 +211,7 @@ def temps(s: dict, snap: dict) -> dict:
     par = s.get("parametres") or {}
     if isinstance(par, str):
         par = json.loads(par)
-    jo = D(par.get("jours_ouvrables_mois") or 26)
+    jo = jours_ouvrables(s, par)
     ratio = D(jours) / D(total) if total else D(1)
     payes = (jo * ratio).quantize(Decimal("0.01"))
     hn = (D(s.get("heures_mensuelles")) * ratio).quantize(Decimal("0.01"))
@@ -197,22 +221,58 @@ def temps(s: dict, snap: dict) -> dict:
             "heures_absence": habs}
 
 
+_AR_UNITS = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة",
+             "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"]
+_AR_TENS = ["", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"]
+_AR_HUNDREDS = ["", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"]
+
+
+def _ar_below_1000(n: int) -> list:
+    """Parts of 1-999 in Arabic words, largest first (joined by "و" without a space, review RF.6)."""
+    parts = []
+    if n >= 100:
+        parts.append(_AR_HUNDREDS[n // 100])
+        n %= 100
+    if n >= 20:
+        parts += ([_AR_UNITS[n % 10]] if n % 10 else []) + [_AR_TENS[n // 10]]
+    elif n:
+        parts.append(_AR_UNITS[n])
+    return parts
+
+
+def nombre_en_lettres_ar(n: int) -> str:
+    """0-999 999 999 in Arabic words ("ألف ومائتان وواحد وثمانون"); each part is joined to the previous one
+    by "و" attached to the word (review RF.6)."""
+    if n == 0:
+        return "صفر"
+    parts = []
+    for size, one, two, few in ((10 ** 6, "مليون", "مليونان", "ملايين"), (1000, "ألف", "ألفان", "آلاف")):
+        k, n = divmod(n, size)
+        if k == 1:
+            parts.append(one)
+        elif k == 2:
+            parts.append(two)
+        elif 3 <= k <= 10:
+            parts.append(f"{_AR_UNITS[k]} {few}")
+        elif k > 10:
+            sub = _ar_below_1000(k)
+            if k % 100 == 0 and sub[-1] == "مائتان":
+                sub[-1] = "مائتا"      # construct state: مائتا ألف
+            parts.append(" و".join(sub) + " " + (one + "ا" if 11 <= k % 100 <= 99 else one))
+    parts += _ar_below_1000(n)
+    return " و".join(parts)
+
+
 def montant_en_lettres_ar(v) -> str:
-    """Amount in Arabic words: "<n> دينارا و <m> مليما" (review R1.9; wording to be checked by a native
-    payroll reader, À CONFIRMER)."""
-    from num2words import num2words
+    """Amount in Arabic words: "<n> دينارا و<m> مليما" (review R1.9 / RF.6; wording to be checked by a
+    native payroll reader, À CONFIRMER)."""
     m = int((D(v) * 1000).quantize(Decimal(1)))
     dinars, millimes = divmod(abs(m), 1000)
-
-    def w(n):
-        t = num2words(n, lang="ar").replace("  ", " ").strip()
-        for a, b in (("واحد ألف", "ألف"), ("واحد مليون", "مليون")):
-            if t.startswith(a):
-                t = b + t[len(a):]
-        return t
-    out = f"{w(dinars)} دينارا"
+    if dinars == 0 and millimes:
+        return f"{nombre_en_lettres_ar(millimes)} مليما"
+    out = f"{nombre_en_lettres_ar(dinars)} دينارا"
     if millimes:
-        out += f" و {w(millimes)} مليما"
+        out += f" و{nombre_en_lettres_ar(millimes)} مليما"
     return out
 
 
@@ -228,7 +288,7 @@ def lignes(s: dict, avances_nums: list) -> list:
         if D(s.get("hs_heures")) > 0:
             maj = s.get("hs_majoration")
             out.append(("HS", f"Heures supplémentaires majorées de {fr_rate(maj or 0)} %", fr_amount(s.get("taux_horaire") or 0),
-                        str(D(s["hs_heures"]).normalize()), f"{fr_rate(maj or 0)} %", hs, None, ""))
+                        fr_qty(s["hs_heures"]), f"{fr_rate(maj or 0)} %", hs, None, ""))
         else:
             out.append(("HS", "Heures supplémentaires", "", "", "", hs, None, ""))
     if D(s.get("primes")) > 0:
@@ -374,7 +434,7 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
     rib = mask_rib(e.get("rib")) if mode == "VIREMENT" else "—"
     kv(mid, yy, "rib", (f"{e['banque']} " if e.get("banque") and mode == "VIREMENT" else "") + rib)
     yy -= step
-    q = lambda v: str(D(v).normalize()) if D(v) != D(v).to_integral_value() else str(int(D(v)))
+    q = fr_qty
     c.setFillColor(co["DARK"]); c.setFont("Helvetica", 7)
     seg = [("jours_travailles", q(tp["jours_travailles"])), ("jours_payes", q(tp["jours_payes"])),
            ("heures_normales", q(tp["heures_normales"])), ("heures_absence", q(tp["heures_absence"]))]
@@ -441,7 +501,8 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
                             "Helvetica", 7, x1 - x0))
     if ar:
         y -= 4 * mm
-        c.drawRightString(x1, y, montant_en_lettres_ar(s.get("net_a_payer")) + " : " + AR["net_lettres"])
+        # one right-to-left line, label first (on the right), then the amount (review RF.6)
+        c.drawRightString(x1, y, AR["net_lettres"] + ": " + montant_en_lettres_ar(s.get("net_a_payer")))
 
     # cumuls (item 15)
     y -= 6 * mm
@@ -464,7 +525,7 @@ def draw_payslip(c, s: dict, snap: dict, cum: dict, ctx: dict, page: tuple = (1,
         if k is None:
             v = "—"
         elif k == "hs_heures":
-            v = str(D((cum or {}).get(k)).normalize())
+            v = fr_qty((cum or {}).get(k) or 0)
         else:
             v = fr_amount((cum or {}).get(k) or 0)
         c.drawRightString(x0 + (i + 1) * cw - 1 * mm, y - 3.6 * mm, v)

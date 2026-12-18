@@ -78,6 +78,7 @@ Who may do what, the controls that protect the books, and a troubleshooting tabl
 | P12 | Job-loss insurance shortfall report | [04](04-expenses-payroll.md#p12-job-loss-insurance-shortfall-report) |
 | P13 | December 2026 salaries | [04](04-expenses-payroll.md#p13-december-2026-salaries) |
 | P14 | Locks: declared months and closed periods | [04](04-expenses-payroll.md#p14-locks-declared-months-and-closed-periods) |
+| P15 | Quarterly CNSS declaration (mark it filed) | [04](04-expenses-payroll.md#p15-quarterly-cnss-declaration) |
 | **Accounting, tax, close** | | |
 | A1 | Read the accounting (journals, ledger, trial balance) | [05](05-accounting-tax-closing.md#a1-read-the-accounting) |
 | A2 | Manual accounting entry (OD) | [05](05-accounting-tax-closing.md#a2-manual-accounting-entry-od) |

@@ -244,6 +244,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/parametres-financiers*", FINANCE_DESK),     # rates, scales, SMIG, due dates, payroll accounts
     (WR,  "/api/parametres-financiers*", {F}),             # edit: ADMIN + FINANCE (open question 23); MANAGER reads
     (WR,  "/api/paie/attestations/{aid}/annuler", {M}),   # cancelling an issued attestation: ADMIN + MANAGER
+    (WR,  "/api/paie/cnss/*", {F}),                        # CNSS quarter "Marquer déposée" / "Annuler le dépôt": ADMIN + FINANCE
     (ANY, "/api/paie/*", FINANCE_DESK),                    # payroll, payslips, livre de paie, transfer orders, attestations
     (ANY, "/api/cloture*", FINANCE_DESK),
     (ANY, "/api/tva/*", FINANCE_DESK),
