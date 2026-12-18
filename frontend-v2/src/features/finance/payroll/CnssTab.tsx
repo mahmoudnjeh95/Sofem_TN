@@ -6,7 +6,7 @@ import { Field, inputCls } from '../../../components/Field'
 import { QueryError } from '../../../components/QueryState'
 import { api, downloadFile } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
-import { fmtDate, money } from '../../../lib/format'
+import { dateLocale, fmtDate, money } from '../../../lib/format'
 
 type LigneCnss = { matricule: string; nom: string; cnss: string | null; cin: string | null; brut_mois: number[]; brut_trimestre: number; cnss_salarie: number; cnss_patronal: number; accident_travail: number; cotisations: number }
 export type DeclarationCnss = {
@@ -18,6 +18,9 @@ export type DeclarationCnss = {
 }
 
 /** The quarter just ended (the one to declare now). */
+/** Month name in the interface language (the server sends French). */
+const monthName = (y: number, m0: number, lang: string) => new Intl.DateTimeFormat(dateLocale(lang), { month: 'long' }).format(new Date(y, m0, 1))
+
 function lastQuarter(now = new Date()) {
   const q = Math.floor(now.getMonth() / 3)   // current quarter, 0-based
   return q === 0 ? { annee: now.getFullYear() - 1, trimestre: 4 } : { annee: now.getFullYear(), trimestre: q }
@@ -32,7 +35,7 @@ export function CnssTab() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie-cnss', p.annee, p.trimestre], queryFn: () => api<DeclarationCnss>(`/api/paie/cnss?${qs}`) })
   const fmt = (n: number) => money(n, 'TND', i18n.language)
   const run = (fn: () => Promise<unknown>) => { setErr(''); fn().catch((e) => setErr((e as Error).message)) }
-  const year = new Date().getFullYear()
+  const [year] = useState(() => new Date().getFullYear())
 
   return (
     <div className="space-y-4">
@@ -67,7 +70,7 @@ export function CnssTab() {
               <table className="w-full text-sm">
                 <thead><tr className="text-muted">
                   <th className="pb-2 text-start font-medium">{t('cnss.number')}</th><th className="pb-2 text-start font-medium">{t('cnss.employee')}</th>
-                  {data.mois_libelles.map((m) => <th key={m} className="pb-2 text-end font-medium capitalize">{m}</th>)}
+                  {data.mois_libelles.map((m, i) => <th key={m} className="pb-2 text-end font-medium capitalize">{monthName(data.annee, (data.trimestre - 1) * 3 + i, i18n.language) || m}</th>)}
                   <th className="pb-2 text-end font-medium">{t('cnss.gross')}</th><th className="pb-2 text-end font-medium">{t('cnss.contrib')}</th>
                 </tr></thead>
                 <tbody>

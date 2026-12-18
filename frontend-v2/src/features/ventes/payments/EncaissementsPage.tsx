@@ -170,7 +170,7 @@ function EncPanel({ enc, onGone }: { enc: Encaissement; onGone: () => void }) {
       </dl>
       <p className="text-sm">
         <span className="text-muted">{t('venc.enc.reconciled')} : </span>{e.rapproche ? `${t('venc.yes')} (${fmtDate(e.date_rapprochement)})` : t('venc.no')}
-        {e.date_echeance && <span className="ml-4 text-muted">{t('venc.dueDate')} : {fmtDate(e.date_echeance)}</span>}
+        {e.date_echeance && <span className="ms-4 text-muted">{t('venc.dueDate')} : {fmtDate(e.date_echeance)}</span>}
       </p>
       {detail.error && <QueryError error={detail.error} onRetry={() => detail.refetch()} />}
       {detail.data && (

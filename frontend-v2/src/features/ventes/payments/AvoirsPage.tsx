@@ -61,7 +61,7 @@ function AvoirPanel({ avoir, onClosed }: { avoir: Avoir; onClosed: () => void })
         <StatusBadge kind="venc" value={a.statut} />
         <span className="text-muted">{a.client_nom}</span>
         <Link to={`/sales/invoices/${a.facture_id}`} className="text-accent hover:underline">{t('venc.av.invoice')} {a.facture_numero}</Link>
-        <button type="button" onClick={() => previewPdf(`/api/avoirs/${a.id}/pdf`, { title: a.numero }).catch((x: Error) => alert(x.message))} className="ml-auto inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 hover:border-accent"><FileDown size={16} aria-hidden />{t('venc.pdf')}</button>
+        <button type="button" onClick={() => previewPdf(`/api/avoirs/${a.id}/pdf`, { title: a.numero }).catch((x: Error) => alert(x.message))} className="ms-auto inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 hover:border-accent"><FileDown size={16} aria-hidden />{t('venc.pdf')}</button>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {([['venc.date', fmtDate(a.date_avoir)], ['venc.av.ttc', fmt(a.montant_ttc)], ['venc.av.allocated', fmt(a.montant_affecte)], ['venc.av.refunded', fmt(a.montant_rembourse)], ['venc.av.available', fmt(a.disponible)]] as const).map(([k, v]) => (
@@ -76,8 +76,8 @@ function AvoirPanel({ avoir, onClosed }: { avoir: Avoir; onClosed: () => void })
           <section>
             <h3 className="mb-2 font-semibold">{t('venc.av.lines')}</h3>
             <table className="stack-phone w-full text-sm">
-              <thead><tr className="text-left text-muted"><th className="pb-1 font-medium">{t('venc.designation')}</th><th className="pb-1 text-right font-medium">{t('venc.qty')}</th><th className="pb-1 text-right font-medium">{t('venc.av.ttc')}</th></tr></thead>
-              <tbody>{detail.data.lignes.map((l) => <tr key={l.id} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-right">{fmtNum(l.quantite)}</td><td className="num py-1.5 text-right">{fmt(l.montant_ttc)}</td></tr>)}</tbody>
+              <thead><tr className="text-start text-muted"><th className="pb-1 font-medium">{t('venc.designation')}</th><th className="pb-1 text-end font-medium">{t('venc.qty')}</th><th className="pb-1 text-end font-medium">{t('venc.av.ttc')}</th></tr></thead>
+              <tbody>{detail.data.lignes.map((l) => <tr key={l.id} className="border-t border-line"><td className="py-1.5">{l.designation}</td><td className="num py-1.5 text-end">{fmtNum(l.quantite)}</td><td className="num py-1.5 text-end">{fmt(l.montant_ttc)}</td></tr>)}</tbody>
             </table>
           </section>
           <section>

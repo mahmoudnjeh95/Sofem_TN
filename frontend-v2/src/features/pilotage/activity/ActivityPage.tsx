@@ -153,7 +153,7 @@ function Detail({ row }: { row: ActivityRow }) {
           )
         ) : diff.length === 0 ? <p className="text-muted">{t('act.changesNone')}</p> : (
           <div className="overflow-x-auto rounded-md border border-line">
-            <table className="stack-phone w-full text-left text-sm">
+            <table className="stack-phone w-full text-start text-sm">
               <thead>
                 <tr className="border-b border-line text-muted">
                   <th scope="col" className="px-3 py-2 font-medium">{t('act.field')}</th>
@@ -166,7 +166,7 @@ function Detail({ row }: { row: ActivityRow }) {
                   <tr key={r.key} className={`border-b border-line last:border-0 ${r.changed ? 'bg-accent-bg' : ''}`}>
                     <td className="px-3 py-2 align-top">
                       <code className="text-xs">{r.key}</code>
-                      {r.changed && <span className="ml-2 rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-accent">{t('act.changed')}</span>}
+                      {r.changed && <span className="ms-2 rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-accent">{t('act.changed')}</span>}
                     </td>
                     {hasOld && <td className="break-all px-3 py-2 align-top">{show(r.before)}</td>}
                     {hasNew && <td className="break-all px-3 py-2 align-top font-medium">{show(r.after)}</td>}

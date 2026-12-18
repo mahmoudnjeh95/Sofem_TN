@@ -184,7 +184,7 @@ export function EInvoicePage() {
                 </button>
               ))}
             </div>
-            <div className="ml-auto flex flex-wrap gap-3">
+            <div className="ms-auto flex flex-wrap gap-3">
               <Field label={t('einv.from')} htmlFor="einv-du"><DateInput id="einv-du" value={du} onChange={(e) => setDu(e.target.value)} className={inputCls} /></Field>
               <Field label={t('einv.to')} htmlFor="einv-au"><DateInput id="einv-au" value={au} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
             </div>
@@ -196,7 +196,7 @@ export function EInvoicePage() {
               <input type="checkbox" checked={allOn} disabled={rows.length === 0} onChange={() => setSel(allOn ? [] : rows.map(keyOf))} />
               {chosen.length ? t('einv.selected', { count: chosen.length }) : t('einv.selectAll')}
             </label>
-            <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <div className="grid w-full grid-cols-2 gap-2 sm:ms-auto sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {ttnOn && <button type="button" className={`${primary} col-span-2 justify-center`} disabled={!chosenRows.some(canSend) || busy} onClick={() => sendTtn(chosenRows.filter(canSend).map(keyOf))}><Send size={16} aria-hidden />{t('einv.ttn.send')}</button>}
               {ttnOn && chosenRows.some(canRefresh) && <button type="button" className={`${btn} col-span-2 justify-center`} disabled={busy} onClick={() => refreshTtn(chosenRows.filter(canRefresh).map(keyOf))}><RefreshCw size={16} aria-hidden />{t('einv.ttn.refresh')}</button>}
               <button type="button" className={`${ttnOn ? btn : primary} col-span-2 justify-center`} disabled={!chosen.length || busy} onClick={() => exportZip(chosen)}><FileArchive size={16} aria-hidden />{t('einv.downloadZip')}</button>
@@ -221,7 +221,7 @@ export function EInvoicePage() {
                             <Link to={r.type === 'AVOIR' ? '/sales/credit-notes' : `/sales/invoices/${r.id}`} className="num font-semibold text-accent hover:underline">{r.numero}</Link>
                             {r.type === 'AVOIR' && <span className="rounded bg-info-bg px-1.5 py-0.5 text-xs font-semibold text-info">{t('einv.creditNote')}</span>}
                             <span className="text-sm text-muted">{fmtDate(r.date_doc)}</span>
-                            <span className="num ml-auto font-medium">{fmt(r.montant_ttc)}</span>
+                            <span className="num ms-auto font-medium">{fmt(r.montant_ttc)}</span>
                           </div>
                           <p className="truncate">{r.client_nom || '—'}</p>
                           {r.type === 'AVOIR' && r.facture_numero && <p className="text-sm text-muted">{t('einv.onInvoice')} <Link to={`/sales/invoices/${r.facture_id}`} className="num underline">{r.facture_numero}</Link></p>}
@@ -247,7 +247,7 @@ export function EInvoicePage() {
                           {r.efacture_ttn_statut === 'ACCEPTEE' && <p className="text-sm text-success">{t('einv.ttn.row.ACCEPTEE')}</p>}
                           {!r.efacture_soumise && (r.avertissements ?? []).map((w) => <p key={w} className="text-sm text-warning">⚠ {w}</p>)}
                         </div>
-                        <div className="flex w-full flex-wrap gap-2 pl-7 sm:w-auto sm:pl-0">
+                        <div className="flex w-full flex-wrap gap-2 ps-7 sm:w-auto sm:ps-0">
                           {ttnOn && canSend(r) && <button type="button" className={btn} disabled={busy} onClick={() => sendTtn([keyOf(r)])} aria-label={t('einv.ttn.sendOne', { numero: r.numero })}><Send size={16} aria-hidden />TTN</button>}
                           {ttnOn && canRefresh(r) && <button type="button" className={btn} disabled={busy} onClick={() => refreshTtn([keyOf(r)])} aria-label={t('einv.ttn.refreshOne', { numero: r.numero })}><RefreshCw size={16} aria-hidden /><span className="hidden sm:inline">{t('einv.ttn.refreshShort')}</span></button>}
                           <button type="button" className={btn} disabled={busy || (!r.efacture_soumise && r.problemes.length > 0)} onClick={() => exportOne(r)}

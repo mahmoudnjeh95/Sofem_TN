@@ -41,7 +41,7 @@ export function ReportsPage() {
                 {REPORTS.filter((r) => r.group === g).map((r) => (
                   <li key={r.id}>
                     <button type="button" onClick={() => pick(r.id)} aria-pressed={sel === r.id}
-                      className={`w-full rounded-md border p-3 text-left hover:border-accent ${sel === r.id ? 'border-accent bg-accent-bg' : 'border-line'}`}>
+                      className={`w-full rounded-md border p-3 text-start hover:border-accent ${sel === r.id ? 'border-accent bg-accent-bg' : 'border-line'}`}>
                       <span className="block font-medium">{t(`rpt.r.${r.id}`)}</span>
                       <span className="block text-sm text-muted">{t(`rpt.r.${r.id}.desc`)}</span>
                     </button>
@@ -65,7 +65,7 @@ export function ReportsPage() {
           )}
           {def && (error ? <QueryError error={error} onRetry={() => refetch()} /> : (
             <section className={card} aria-label={t('rpt.preview')}>
-              <h2 className="mb-3 font-semibold">{t('rpt.preview')}{data && <span className="ml-2 text-sm font-normal text-muted">{t('rpt.rows', { count: data.length })}</span>}</h2>
+              <h2 className="mb-3 font-semibold">{t('rpt.preview')}{data && <span className="ms-2 text-sm font-normal text-muted">{t('rpt.rows', { count: data.length })}</span>}</h2>
               {chartData.length > 0 && (
                 <div className="mb-4">
                   <h3 className="mb-2 text-sm font-semibold">{t('rpt.chart')}</h3>

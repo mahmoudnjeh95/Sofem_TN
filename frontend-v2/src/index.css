@@ -143,3 +143,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--c-accent); }
 }
 .spark { width: 4px; height: 4px; border-radius: 9999px; background: #FDBA74; box-shadow: 0 0 8px 2px #FB923C; animation: spark 3.9s ease-out infinite; }
 .flow-line { stroke-dasharray: 6 6; animation: flow 1s linear infinite; }
+
+/* Arabic (dir="rtl"): side panels slide in from the left, and arrows / chevrons point the reading way. */
+@keyframes drawer-in-rtl { from { transform: translateX(-24px); opacity: 0 } to { transform: none; opacity: 1 } }
+[dir="rtl"] .drawer-in { animation-name: drawer-in-rtl; }
+[dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-chevrons-left, .lucide-chevrons-right) { transform: scaleX(-1); }

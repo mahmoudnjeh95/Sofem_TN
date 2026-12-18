@@ -78,7 +78,7 @@ export function FactureDetailPage() {
         {f.date_echeance && <span>{t('invoices.due')} : <span className="num text-fg">{fmtDate(f.date_echeance)}</span></span>}
         {f.commande_numero && <span>{t('delivery.order')} : <span className="num text-fg">{f.commande_numero}</span></span>}
         {/* The flow bar above names two delivery notes at most; list them all here only when there are more. */}
-        {f.bls?.length > 2 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num mr-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
+        {f.bls?.length > 2 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num me-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
       </div>
 
       {confirmIssue && (
@@ -121,19 +121,19 @@ export function FactureDetailPage() {
               </li>
             ))}
           </ul>
-        ) : <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-left">
-          <thead><tr className="text-sm text-muted"><th className={th}>{t('invoices.designation')}</th><th className={`${th} text-right`}>{t('invoices.qty')}</th><th className={`${th} text-right`}>{t('invoices.unitPrice')}</th><th className={`${th} text-right`}>{t('invoices.discount')}</th><th className={`${th} text-right`}>{t('invoices.vatPct')}</th><th className={`${th} text-right`}>{t('invoices.lineTotal')}</th></tr></thead>
+        ) : <div className="overflow-x-auto"><table className="w-full min-w-[36rem] text-start">
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('invoices.designation')}</th><th className={`${th} text-end`}>{t('invoices.qty')}</th><th className={`${th} text-end`}>{t('invoices.unitPrice')}</th><th className={`${th} text-end`}>{t('invoices.discount')}</th><th className={`${th} text-end`}>{t('invoices.vatPct')}</th><th className={`${th} text-end`}>{t('invoices.lineTotal')}</th></tr></thead>
           <tbody>
             {f.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
-                <td className="py-2">{l.designation}{l.bl_numero && <span className="num ml-2 text-xs text-muted">{l.bl_numero}</span>}</td>
-                <td className="num py-2 text-right">{fmtNum(l.quantite)}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_ht)}</td>
-                <td className="num py-2 text-right">{l.remise_pct ?? 0}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant_ht)}</td>
+                <td className="py-2">{l.designation}{l.bl_numero && <span className="num ms-2 text-xs text-muted">{l.bl_numero}</span>}</td>
+                <td className="num py-2 text-end">{fmtNum(l.quantite)}</td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td>
+                <td className="num py-2 text-end">{l.remise_pct ?? 0}</td><td className="num py-2 text-end">{l.taux_tva ?? ''}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td>
               </tr>
             ))}
           </tbody>
         </table></div>}
-        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+        <dl className="mt-4 ms-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(f.montant_fodec)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('invoices.vat')}</dt><dd className="num">{fmt(f.montant_tva)}</dd></div>
@@ -142,7 +142,7 @@ export function FactureDetailPage() {
           <div className="flex justify-between text-sm"><dt className="text-muted">{t('invoices.paid')}</dt><dd className="num">{fmt(f.montant_paye)}</dd></div>
           {settled.length > 0 && (
             // "Payé" also holds credit notes, withholding and write-offs: say how much of it is money received.
-            <div data-testid="paid-breakdown" className="space-y-0.5 border-l-2 border-line pl-3 text-xs text-muted">
+            <div data-testid="paid-breakdown" className="space-y-0.5 border-s-2 border-line ps-3 text-xs text-muted">
               {settled.map(([label, v]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="num">{fmt(v)}</dd></div>)}
             </div>
           )}
@@ -154,9 +154,9 @@ export function FactureDetailPage() {
       {f.tva_recap?.length > 0 && (
         <section aria-label={t('invoices.vatRecap')} className="mt-4 rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-2 text-base font-semibold">{t('invoices.vatRecap')}</h2>
-          <table className="w-full text-left text-sm">
-            <thead><tr className="text-muted"><th className={th}>{t('invoices.vatRate')}</th><th className={`${th} text-right`}>{t('invoices.vatBase')}</th><th className={`${th} text-right`}>{t('invoices.vat')}</th></tr></thead>
-            <tbody>{f.tva_recap.map((r) => <tr key={r.taux_tva} className="border-t border-line"><td className="num py-1.5">{r.taux_tva} %</td><td className="num py-1.5 text-right">{fmt(r.base)}</td><td className="num py-1.5 text-right">{fmt(r.montant_tva)}</td></tr>)}</tbody>
+          <table className="w-full text-start text-sm">
+            <thead><tr className="text-muted"><th className={th}>{t('invoices.vatRate')}</th><th className={`${th} text-end`}>{t('invoices.vatBase')}</th><th className={`${th} text-end`}>{t('invoices.vat')}</th></tr></thead>
+            <tbody>{f.tva_recap.map((r) => <tr key={r.taux_tva} className="border-t border-line"><td className="num py-1.5">{r.taux_tva} %</td><td className="num py-1.5 text-end">{fmt(r.base)}</td><td className="num py-1.5 text-end">{fmt(r.montant_tva)}</td></tr>)}</tbody>
           </table>
         </section>
       )}

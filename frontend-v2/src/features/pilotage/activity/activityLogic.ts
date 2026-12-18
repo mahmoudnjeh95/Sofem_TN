@@ -1,3 +1,4 @@
+import { dateLocale } from '../../../lib/format'
 export type ActivityRow = {
   id: number
   action: string
@@ -49,7 +50,7 @@ export function inRange(iso: string, from: string, to: string): boolean {
 export function fmtDateTime(iso: string, lang: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'short', timeStyle: 'medium' })
+  return d.toLocaleString(dateLocale(lang), { dateStyle: 'short', timeStyle: 'medium' })
 }
 
 export function userName(r: ActivityRow, system: string): string {

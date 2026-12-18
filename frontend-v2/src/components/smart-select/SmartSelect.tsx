@@ -225,7 +225,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
           className={`min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-placeholder disabled:text-disabled ${cell ? 'h-9 px-2' : 'px-3 py-2'}`}
         />
         {!cell && auto && value !== null && (
-          <span title={t('common.autoHint')} className="mr-1 rounded bg-accent-bg px-1.5 py-0.5 text-xs font-medium text-accent">
+          <span title={t('common.autoHint')} className="me-1 rounded bg-accent-bg px-1.5 py-0.5 text-xs font-medium text-accent">
             {t('common.auto')}
           </span>
         )}
@@ -234,7 +234,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
             <X size={14} />
           </button>
         )}
-        <ChevronsUpDown size={14} className={cell ? 'mr-1 text-muted opacity-0 group-focus-within:opacity-100' : 'mr-2 text-muted'} aria-hidden />
+        <ChevronsUpDown size={14} className={cell ? 'me-1 text-muted opacity-0 group-focus-within:opacity-100' : 'me-2 text-muted'} aria-hidden />
       </div>
       {open && (() => {
         const list = (

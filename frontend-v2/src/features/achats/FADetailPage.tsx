@@ -38,11 +38,11 @@ export function FADetailPage() {
       </div>
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <section aria-label={t('pinv.lines')} className="rounded-xl border border-line bg-surface p-5">
-        <table className="stack-phone w-full text-left">
-          <thead><tr className="text-sm text-muted"><th className={th}>{t('pinv.description')}</th><th className={`${th} text-right`}>{t('pinv.qty')}</th><th className={`${th} text-right`}>{t('pinv.unitPrice')}</th><th className={`${th} text-right`}>{t('pinv.vatRate')}</th><th className={`${th} text-right`}>{t('pinv.lineTotal')}</th></tr></thead>
-          <tbody>{(f.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-right">{l.quantite}</td><td className="num py-2 text-right">{fmt(l.prix_unitaire_snapshot)}</td><td className="num py-2 text-right">{l.taux_tva ?? ''}</td><td className="num py-2 text-right font-medium">{fmt(l.montant)}</td></tr>)}</tbody>
+        <table className="stack-phone w-full text-start">
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('pinv.description')}</th><th className={`${th} text-end`}>{t('pinv.qty')}</th><th className={`${th} text-end`}>{t('pinv.unitPrice')}</th><th className={`${th} text-end`}>{t('pinv.vatRate')}</th><th className={`${th} text-end`}>{t('pinv.lineTotal')}</th></tr></thead>
+          <tbody>{(f.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-end">{l.quantite}</td><td className="num py-2 text-end">{fmt(l.prix_unitaire_snapshot)}</td><td className="num py-2 text-end">{l.taux_tva ?? ''}</td><td className="num py-2 text-end font-medium">{fmt(l.montant)}</td></tr>)}</tbody>
         </table>
-        <dl className="mt-4 ml-auto w-full max-w-xs space-y-1">
+        <dl className="mt-4 ms-auto w-full max-w-xs space-y-1">
           <div className="flex justify-between"><dt className="text-muted">{t('pinv.ht')}</dt><dd className="num">{fmt(f.montant_ht)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('pinv.vat')}</dt><dd className="num">{fmt(f.montant_tva)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">{t('pinv.stamp')}</dt><dd className="num">{fmt(f.timbre)}</dd></div>

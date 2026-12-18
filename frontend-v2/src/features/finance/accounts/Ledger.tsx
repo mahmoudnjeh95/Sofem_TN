@@ -76,7 +76,7 @@ export function Ledger({ compte, comptes, canChief }: { compte: Compte; comptes:
         <Field label={t('acct.ledger.to')} htmlFor="acct-au"><DateInput id="acct-au" value={au || r?.au || ''} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
         <button type="button" onClick={exportCsv} className="rounded-md border border-line px-3 py-2 hover:border-accent">{t('acct.ledger.csv')}</button>
         {canChief && (
-          <button type="button" onClick={() => setPending({ kind: 'new' })} className="ml-auto inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
+          <button type="button" onClick={() => setPending({ kind: 'new' })} className="ms-auto inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
             <Plus size={16} aria-hidden />{t('acct.ledger.add')}
           </button>
         )}

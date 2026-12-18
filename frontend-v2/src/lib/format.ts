@@ -5,6 +5,9 @@ const TUNIS_PARTS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis',
 /** "2026-11-29" or "2026-11-29T10:00:00" → "29/11/2026" (+ " 10:00" with time). Anything else unchanged.
  *  Naive timestamps are already in business time (Africa/Tunis); one carrying a zone ("…Z", "…+00:00")
  *  is converted to Tunis time first, so a UTC audit time never shows an hour off. */
+/** Locale for written dates: Arabic month and day names with Latin digits (ar-TN), as on Tunisian documents. */
+export const dateLocale = (lang: string | undefined): string => (lang?.startsWith('en') ? 'en-GB' : lang?.startsWith('ar') ? 'ar-TN' : 'fr-FR')
+
 export function fmtDate(v: string | null | undefined, withTime = false): string {
   if (!v) return ''
   if (/[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(v)) {
@@ -54,9 +57,11 @@ export function fmtCode(code: string | null | undefined): string {
 
 export function money(n: number, currency = 'TND', lang = 'fr', digitsOverride?: number): string {
   const digits = digitsOverride ?? (currency === 'TND' ? 3 : 2)
-  return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'fr-FR', {
+  const s = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'fr-FR', {
     style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
   }).format(n)
+  // Arabic text runs right to left: isolate the amount so it still reads "1 250,500 TND".
+  return lang.startsWith('ar') ? `\u2066${s}\u2069` : s
 }
 
 /** First letter upper-case only ("lundi 7 décembre" → "Lundi 7 décembre"): CSS capitalize would also capitalise the month. */

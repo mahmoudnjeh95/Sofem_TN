@@ -141,7 +141,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
         )}
         {c.kind === 'number' && (
           <DecimalCell data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} value={v} onValue={(n) => onCell(r, c.id, n)}
-            className={`${inputBase} num text-right`} />
+            className={`${inputBase} num text-end`} />
         )}
         {c.kind === 'select' && (
           <SmartSelect variant="cell" dataCell={`${r}:${c.id}`} ariaLabel={c.ariaLabel ?? c.header} storageKey={c.storageKey} options={c.options ?? []} loading={c.loading} placeholder={c.placeholder}
@@ -204,7 +204,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
   return (
     <div>
       <div className="overflow-x-auto rounded-md border border-line">
-        <table ref={table as React.RefObject<HTMLTableElement>} onKeyDown={onKeyDown} onPaste={onPaste} className={`w-full ${minWidth} table-fixed border-collapse text-left`}>
+        <table ref={table as React.RefObject<HTMLTableElement>} onKeyDown={onKeyDown} onPaste={onPaste} className={`w-full ${minWidth} table-fixed border-collapse text-start`}>
           <colgroup>
             <col className="w-14" />
             {columns.map((c) => <col key={c.id} className={c.width} />)}
@@ -213,7 +213,7 @@ export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, is
             <tr className="bg-surface-2 text-sm text-muted">
               <th className="border border-line px-2 py-2" aria-label="#" />
               {columns.map((c) => (
-                <th key={c.id} scope="col" className={`border border-line px-2 py-2 font-medium ${c.align === 'right' ? 'text-right' : ''}`}>{c.header}</th>
+                <th key={c.id} scope="col" className={`border border-line px-2 py-2 font-medium ${c.align === 'right' ? 'text-end' : ''}`}>{c.header}</th>
               ))}
             </tr>
           </thead>

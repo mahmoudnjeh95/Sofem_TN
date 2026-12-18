@@ -66,7 +66,7 @@ function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }
                     <input type="checkbox" checked={(i.type === 'CHEQUE' ? cIds : lIds).includes(i.id)} onChange={() => toggle(i.type, i.id)} />
                     <span className="num font-medium">{i.numero}</span>
                     <span className="text-muted">{t(`trs.batch.type.${i.type}`)}</span>
-                    <span className="num ml-auto">{money(Number(i.montant), 'TND', i18n.language)}</span>
+                    <span className="num ms-auto">{money(Number(i.montant), 'TND', i18n.language)}</span>
                   </label>
                 </li>
               ))}

@@ -105,18 +105,18 @@ export function AccountingPage() {
       {tab === 'ledger' && (gl.error ? <QueryError error={gl.error} onRetry={() => gl.refetch()} /> : !gl.data ? <p className="text-muted">{t('common.loading')}</p> : (
         <section aria-label={t('gl.tab.ledger')} className="overflow-x-auto rounded-xl border border-line bg-surface">
           <h2 className="px-4 pt-3 text-lg font-semibold">{gl.data.compte} {gl.data.libelle}</h2>
-          <table className="w-full text-left text-sm" data-testid="gl-ledger">
-            <thead><tr className="text-muted"><th className={th}>{t('gl.date')}</th><th className={th}>{t('gl.journal')}</th><th className={th}>{t('gl.piece')}</th><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.label')}</th><th className={`${th} text-right`}>{t('gl.debit')}</th><th className={`${th} text-right`}>{t('gl.credit')}</th><th className={`${th} text-right`}>{t('gl.balanceCol')}</th></tr></thead>
+          <table className="w-full text-start text-sm" data-testid="gl-ledger">
+            <thead><tr className="text-muted"><th className={th}>{t('gl.date')}</th><th className={th}>{t('gl.journal')}</th><th className={th}>{t('gl.piece')}</th><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.label')}</th><th className={`${th} text-end`}>{t('gl.debit')}</th><th className={`${th} text-end`}>{t('gl.credit')}</th><th className={`${th} text-end`}>{t('gl.balanceCol')}</th></tr></thead>
             <tbody>
-              <tr className="border-t border-line font-medium"><td className={td} colSpan={7}>{t('gl.opening')}</td><td className={`${td} num text-right`}>{n3(gl.data.solde_ouverture) || '0'}</td></tr>
+              <tr className="border-t border-line font-medium"><td className={td} colSpan={7}>{t('gl.opening')}</td><td className={`${td} num text-end`}>{n3(gl.data.solde_ouverture) || '0'}</td></tr>
               {gl.data.lignes.map((l, i) => (
                 <tr key={i} className="border-t border-line">
                   <td className={`${td} num`}>{fmtDate(l.date)}</td><td className={td}>{l.journal}</td><td className={`${td} num`}>{l.piece}</td>
                   <td className={`${td} num`}>{l.compte}{l.auxiliaire ? ` · ${l.auxiliaire}` : ''}</td><td className={td}>{l.libelle}{l.tiers ? <span className="text-muted"> — {l.tiers}</span> : null}</td>
-                  <td className={`${td} num text-right`}>{n3(l.debit)}</td><td className={`${td} num text-right`}>{n3(l.credit)}</td><td className={`${td} num text-right`}>{n3(l.solde) || '0'}</td>
+                  <td className={`${td} num text-end`}>{n3(l.debit)}</td><td className={`${td} num text-end`}>{n3(l.credit)}</td><td className={`${td} num text-end`}>{n3(l.solde) || '0'}</td>
                 </tr>
               ))}
-              <tr className="border-t-2 border-line font-semibold"><td className={td} colSpan={5}>{t('gl.closing')}</td><td className={`${td} num text-right`}>{n3(gl.data.total_debit)}</td><td className={`${td} num text-right`}>{n3(gl.data.total_credit)}</td><td className={`${td} num text-right`} data-testid="gl-closing">{n3(gl.data.solde_cloture) || '0'}</td></tr>
+              <tr className="border-t-2 border-line font-semibold"><td className={td} colSpan={5}>{t('gl.closing')}</td><td className={`${td} num text-end`}>{n3(gl.data.total_debit)}</td><td className={`${td} num text-end`}>{n3(gl.data.total_credit)}</td><td className={`${td} num text-end`} data-testid="gl-closing">{n3(gl.data.solde_cloture) || '0'}</td></tr>
             </tbody>
           </table>
         </section>
@@ -150,8 +150,8 @@ function JournalTab({ q, journal, setJournal, n3 }: { q: { data?: Journaux; erro
         : <p className="text-sm text-success" data-testid="gl-balanced">{t('gl.allBalanced', { debit: n3(d.total_debit) })}</p>}
       {d.tronque && <p className="text-sm text-muted">{t('gl.truncated')}</p>}
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm" data-testid="gl-entries">
-          <thead><tr className="text-muted"><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.label')}</th><th className={th}>{t('gl.aux')}</th><th className={`${th} text-right`}>{t('gl.debit')}</th><th className={`${th} text-right`}>{t('gl.credit')}</th></tr></thead>
+        <table className="w-full text-start text-sm" data-testid="gl-entries">
+          <thead><tr className="text-muted"><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.label')}</th><th className={th}>{t('gl.aux')}</th><th className={`${th} text-end`}>{t('gl.debit')}</th><th className={`${th} text-end`}>{t('gl.credit')}</th></tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={5} className={`${td} text-muted`}>{t('gl.none')}</td></tr>}
             {rows.map((e, i) => (
@@ -159,7 +159,7 @@ function JournalTab({ q, journal, setJournal, n3 }: { q: { data?: Journaux; erro
                 <tr className="border-t-2 border-line bg-bg/40">
                   <td className={`${td} font-medium`} colSpan={5}>
                     <span className="num">{fmtDate(e.date)}</span> · <span className="font-semibold">{e.journal}</span> · <span className="num">{e.piece}</span> — {e.libelle}
-                    {!e.equilibree && <span className="ml-2 text-danger">{t('gl.unbalancedOne')}</span>}
+                    {!e.equilibree && <span className="ms-2 text-danger">{t('gl.unbalancedOne')}</span>}
                   </td>
                 </tr>
                 {e.lignes.map((l, k) => (
@@ -167,7 +167,7 @@ function JournalTab({ q, journal, setJournal, n3 }: { q: { data?: Journaux; erro
                     <td className={`${td} num`} title={l.compte_libelle}>{l.compte}</td>
                     <td className={td}>{l.compte_libelle ? <span className="text-muted">{l.compte_libelle} — </span> : null}{l.libelle}</td>
                     <td className={td}>{l.auxiliaire ?? ''}{l.tiers ? <span className="text-muted"> {l.tiers}</span> : null}</td>
-                    <td className={`${td} num text-right`}>{n3(l.debit)}</td><td className={`${td} num text-right`}>{n3(l.credit)}</td>
+                    <td className={`${td} num text-end`}>{n3(l.debit)}</td><td className={`${td} num text-end`}>{n3(l.credit)}</td>
                   </tr>
                 ))}
               </Fragment>
@@ -188,9 +188,9 @@ function BalanceTab({ b, parAux, n3, onOpen }: { b: Balance; parAux: boolean; n3
   }, [b.lignes])
   const cells = (r: Partial<BalTot>) => (
     <>
-      <td className={`${td} num text-right`}>{n3(r.ouverture_debit ?? 0)}</td><td className={`${td} num text-right`}>{n3(r.ouverture_credit ?? 0)}</td>
-      <td className={`${td} num text-right`}>{n3(r.mouvement_debit ?? 0)}</td><td className={`${td} num text-right`}>{n3(r.mouvement_credit ?? 0)}</td>
-      <td className={`${td} num text-right font-medium`}>{n3(r.solde_debit ?? 0)}</td><td className={`${td} num text-right font-medium`}>{n3(r.solde_credit ?? 0)}</td>
+      <td className={`${td} num text-end`}>{n3(r.ouverture_debit ?? 0)}</td><td className={`${td} num text-end`}>{n3(r.ouverture_credit ?? 0)}</td>
+      <td className={`${td} num text-end`}>{n3(r.mouvement_debit ?? 0)}</td><td className={`${td} num text-end`}>{n3(r.mouvement_credit ?? 0)}</td>
+      <td className={`${td} num text-end font-medium`}>{n3(r.solde_debit ?? 0)}</td><td className={`${td} num text-end font-medium`}>{n3(r.solde_credit ?? 0)}</td>
     </>
   )
   return (
@@ -199,11 +199,11 @@ function BalanceTab({ b, parAux, n3, onOpen }: { b: Balance; parAux: boolean; n3
         ? <p className="text-sm text-success" data-testid="gl-bal-ok">{t('gl.balanceOk')}</p>
         : <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{t('gl.balanceKo')}</p>}
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm" data-testid="gl-balance">
+        <table className="w-full text-start text-sm" data-testid="gl-balance">
           <thead>
             <tr className="text-muted"><th className={th} rowSpan={2}>{t('gl.account')}</th><th className={th} rowSpan={2}>{t('gl.label')}</th>
               <th className={`${th} text-center`} colSpan={2}>{t('gl.openingCols')}</th><th className={`${th} text-center`} colSpan={2}>{t('gl.movements')}</th><th className={`${th} text-center`} colSpan={2}>{t('gl.balanceCols')}</th></tr>
-            <tr className="text-muted">{[0, 1, 2].map((i) => <Fragment key={i}><th className={`${th} text-right`}>{t('gl.debit')}</th><th className={`${th} text-right`}>{t('gl.credit')}</th></Fragment>)}</tr>
+            <tr className="text-muted">{[0, 1, 2].map((i) => <Fragment key={i}><th className={`${th} text-end`}>{t('gl.debit')}</th><th className={`${th} text-end`}>{t('gl.credit')}</th></Fragment>)}</tr>
           </thead>
           <tbody>
             {byClass.map(([k, rows]) => (
@@ -259,21 +259,21 @@ function OdTab({ q, plan, chief, n3, run }: { q: { data?: OdRow[]; error: unknow
             <Field label={t('gl.label')} htmlFor="od-lib"><input id="od-lib" value={libelle} onChange={(e) => setLibelle(e.target.value)} className={inputCls} /></Field>
             <Field label={t('gl.piece')} htmlFor="od-piece"><input id="od-piece" value={piece} onChange={(e) => setPiece(e.target.value)} className={inputCls} /></Field>
           </div>
-          <table className="w-full text-left text-sm">
-            <thead><tr className="text-muted"><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.aux')}</th><th className={th}>{t('gl.label')}</th><th className={`${th} text-right`}>{t('gl.debit')}</th><th className={`${th} text-right`}>{t('gl.credit')}</th><th /></tr></thead>
+          <table className="w-full text-start text-sm">
+            <thead><tr className="text-muted"><th className={th}>{t('gl.account')}</th><th className={th}>{t('gl.aux')}</th><th className={th}>{t('gl.label')}</th><th className={`${th} text-end`}>{t('gl.debit')}</th><th className={`${th} text-end`}>{t('gl.credit')}</th><th /></tr></thead>
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
                   <td className="p-1"><input aria-label={`${t('gl.account')} ${i + 1}`} list="gl-plan" value={l.compte} onChange={(e) => set(i, 'compte', e.target.value.replace(/\D/g, ''))} className={`${inputCls} num ${l.compte && !known.has(l.compte) ? 'border-danger' : ''}`} /></td>
                   <td className="p-1"><input aria-label={`${t('gl.aux')} ${i + 1}`} value={l.auxiliaire} onChange={(e) => set(i, 'auxiliaire', e.target.value)} className={inputCls} /></td>
                   <td className="p-1"><input aria-label={`${t('gl.label')} ${i + 1}`} value={l.libelle} onChange={(e) => set(i, 'libelle', e.target.value)} className={inputCls} /></td>
-                  <td className="p-1"><input aria-label={`${t('gl.debit')} ${i + 1}`} inputMode="decimal" value={l.debit} onChange={(e) => set(i, 'debit', e.target.value)} className={`${inputCls} num text-right`} /></td>
-                  <td className="p-1"><input aria-label={`${t('gl.credit')} ${i + 1}`} inputMode="decimal" value={l.credit} onChange={(e) => set(i, 'credit', e.target.value)} className={`${inputCls} num text-right`} /></td>
+                  <td className="p-1"><input aria-label={`${t('gl.debit')} ${i + 1}`} inputMode="decimal" value={l.debit} onChange={(e) => set(i, 'debit', e.target.value)} className={`${inputCls} num text-end`} /></td>
+                  <td className="p-1"><input aria-label={`${t('gl.credit')} ${i + 1}`} inputMode="decimal" value={l.credit} onChange={(e) => set(i, 'credit', e.target.value)} className={`${inputCls} num text-end`} /></td>
                   <td className="p-1">{lines.length > 2 && <button type="button" aria-label={t('gl.removeLine')} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="text-muted hover:text-danger"><Trash2 size={16} /></button>}</td>
                 </tr>
               ))}
               <tr className="font-semibold"><td colSpan={3} className="p-1"><button type="button" className={btn} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} aria-hidden />{t('gl.addLine')}</button></td>
-                <td className="num p-1 text-right">{n3(td_)}</td><td className="num p-1 text-right">{n3(tc_)}</td><td /></tr>
+                <td className="num p-1 text-end">{n3(td_)}</td><td className="num p-1 text-end">{n3(tc_)}</td><td /></tr>
             </tbody>
           </table>
           {!balanced && td_ + tc_ > 0 && <p className="text-sm text-danger" data-testid="od-gap">{t('gl.odGap', { gap: n3(Math.abs(td_ - tc_)) || '0' })}</p>}
@@ -285,8 +285,8 @@ function OdTab({ q, plan, chief, n3, run }: { q: { data?: OdRow[]; error: unknow
         </section>
       )}
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm" data-testid="od-list">
-          <thead><tr className="text-muted"><th className={th}>{t('gl.number')}</th><th className={th}>{t('gl.date')}</th><th className={th}>{t('gl.label')}</th><th className={th}>{t('gl.lines')}</th><th className={`${th} text-right`}>{t('gl.amount')}</th><th className={th} /></tr></thead>
+        <table className="w-full text-start text-sm" data-testid="od-list">
+          <thead><tr className="text-muted"><th className={th}>{t('gl.number')}</th><th className={th}>{t('gl.date')}</th><th className={th}>{t('gl.label')}</th><th className={th}>{t('gl.lines')}</th><th className={`${th} text-end`}>{t('gl.amount')}</th><th className={th} /></tr></thead>
           <tbody>
             {(q.data ?? []).length === 0 && <tr><td colSpan={6} className={`${td} text-muted`}>{t('gl.odNone')}</td></tr>}
             {(q.data ?? []).map((e) => (
@@ -294,7 +294,7 @@ function OdTab({ q, plan, chief, n3, run }: { q: { data?: OdRow[]; error: unknow
                 <td className={`${td} num`}>{e.numero}</td><td className={`${td} num`}>{fmtDate(e.date_ecriture)}</td>
                 <td className={td}>{e.libelle}{e.annule_motif ? <span className="no-underline"> ({e.annule_motif})</span> : null}</td>
                 <td className={`${td} num`}>{(e.lignes ?? []).map((l) => `${l.compte} ${Number(l.debit) ? 'D' : 'C'}`).join(' · ')}</td>
-                <td className={`${td} num text-right`}>{n3(Number(e.montant))}</td>
+                <td className={`${td} num text-end`}>{n3(Number(e.montant))}</td>
                 <td className={td}>{chief && e.statut === 'VALIDE' && (cancelId === e.id
                   ? <span className="flex gap-2"><input aria-label={t('gl.reason')} placeholder={t('gl.reason')} value={motif} onChange={(x) => setMotif(x.target.value)} className={`${inputCls} py-1`} />
                     <button type="button" className="rounded-md bg-danger px-2 py-1 text-bg" disabled={motif.trim().length < 3} onClick={async () => { if (await run(() => cancel.mutateAsync(e.id), t('gl.odCancelled'))) { setCancelId(null); setMotif('') } }}>{t('gl.confirm')}</button>
@@ -332,7 +332,7 @@ function ChartTab({ plan, params, chief, run }: { plan: Compte[]; params?: Param
           </div>
         )}
         <div className="max-h-[32rem] overflow-y-auto">
-          <table className="w-full text-left text-sm" data-testid="gl-chart"><tbody>
+          <table className="w-full text-start text-sm" data-testid="gl-chart"><tbody>
             {shown.map((c) => <tr key={c.numero} className={`border-t border-line ${c.actif ? '' : 'text-muted'}`}><td className={`${td} num`} style={{ paddingLeft: `${(c.numero.length - 2) * 8 + 8}px` }}>{c.numero}</td><td className={td}>{c.libelle}</td></tr>)}
           </tbody></table>
         </div>
@@ -342,7 +342,7 @@ function ChartTab({ plan, params, chief, run }: { plan: Compte[]; params?: Param
         <p className="mb-3 text-sm text-muted">{t('gl.postingHint')}</p>
         {!params ? <p className="text-muted">{t('common.loading')}</p> : (
           <>
-            <table className="w-full text-left text-sm" data-testid="gl-roles"><tbody>
+            <table className="w-full text-start text-sm" data-testid="gl-roles"><tbody>
               {params.roles.map((r) => (
                 <tr key={r.role} className="border-t border-line">
                   <td className={td}>{t(`gl.role.${r.role}`, { defaultValue: r.libelle })}</td>

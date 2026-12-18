@@ -182,7 +182,7 @@ export function FactureFormPage() {
                       <span className="num font-medium">{b.numero}</span>
                       <span className="text-muted">{fmtDate(b.date_livraison)}</span>
                       {b.commande_numero && <span className="num text-muted">{b.commande_numero}</span>}
-                      <span className="num ml-auto">{fmt(b.montant_ttc)}</span>
+                      <span className="num ms-auto">{fmt(b.montant_ttc)}</span>
                     </label>
                   </li>
                 ))}
@@ -212,7 +212,7 @@ export function FactureFormPage() {
                 </ul>
               </fieldset>
             )}
-            <dl className="ml-auto w-full max-w-xs space-y-1">
+            <dl className="ms-auto w-full max-w-xs space-y-1">
               <div className="flex justify-between"><dt className="text-muted">{t('invoices.subtotal')}</dt><dd className="num">{fmt(est.data.totaux.montant_ht)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t('invoices.fodec')}</dt><dd className="num">{fmt(est.data.totaux.montant_fodec)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t('invoices.vat')}</dt><dd className="num">{fmt(est.data.totaux.montant_tva)}</dd></div>

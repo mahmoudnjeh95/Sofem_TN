@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { dateLocale } from '../../../lib/format'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -55,7 +56,7 @@ export function StockTab() {
         {period === 'week' && validYear && (
           <Field label={t('ana.month')} className="w-44">
             <SmartSelect ariaLabel={t('ana.month')} value={month} onChange={(v) => setMonth(v === null ? null : Number(v))} clearable
-              options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'fr-FR', { month: 'long' }).format(new Date(2000, i, 1)) }))} />
+              options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: new Intl.DateTimeFormat(dateLocale(i18n.language), { month: 'long' }).format(new Date(2000, i, 1)) }))} />
           </Field>
         )}
       </div>

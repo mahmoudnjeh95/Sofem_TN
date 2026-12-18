@@ -195,14 +195,14 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
       <section>
         <h3 className="mb-2 font-semibold">{t('venc.ech.schedule')}</h3>
         <table className="stack-phone w-full text-sm">
-          <thead><tr className="text-left text-muted"><th className="pb-1 font-medium">#</th><th className="pb-1 font-medium">{t('venc.dueDate')}</th><th className="pb-1 text-right font-medium">{t('venc.amount')}</th><th className="pb-1 pl-3 font-medium">{t('venc.ech.instrument')}</th><th className="pb-1 font-medium">{t('venc.enc.reference')}</th><th className="pb-1 font-medium">{t('venc.status')}</th><th /></tr></thead>
+          <thead><tr className="text-start text-muted"><th className="pb-1 font-medium">#</th><th className="pb-1 font-medium">{t('venc.dueDate')}</th><th className="pb-1 text-end font-medium">{t('venc.amount')}</th><th className="pb-1 ps-3 font-medium">{t('venc.ech.instrument')}</th><th className="pb-1 font-medium">{t('venc.enc.reference')}</th><th className="pb-1 font-medium">{t('venc.status')}</th><th /></tr></thead>
           <tbody>
             {p.lignes.map((l) => (
               <tr key={l.id} className="border-t border-line">
-                <td className="py-1.5">{l.rang}</td><td className="num">{fmtDate(l.date_echeance)}</td><td className="num text-right">{fmt(l.montant)}</td>
-                <td className="pl-3">{t(`venc.method.${l.instrument}`, { defaultValue: l.instrument })}</td><td className="num">{l.reference}</td>
+                <td className="py-1.5">{l.rang}</td><td className="num">{fmtDate(l.date_echeance)}</td><td className="num text-end">{fmt(l.montant)}</td>
+                <td className="ps-3">{t(`venc.method.${l.instrument}`, { defaultValue: l.instrument })}</td><td className="num">{l.reference}</td>
                 <td><StatusBadge kind="venc" value={l.statut} /></td>
-                <td className="space-x-2 text-right">
+                <td className="space-x-2 text-end">
                   {l.statut === 'PLANIFIE' && <button type="button" onClick={() => setEditing(l.id)} className="rounded-md border border-line px-2 py-1 hover:border-accent">{t('venc.ech.edit')}</button>}
                   {open && (l.statut === 'PLANIFIE' || l.statut === 'PLACE') && <button type="button" onClick={() => run(() => cash.mutateAsync(l.id))} disabled={cash.isPending} aria-label={`${t('venc.ech.cash')} ${l.rang}`} className="rounded-md border border-line px-2 py-1 hover:border-accent disabled:opacity-60">{t('venc.ech.cash')}</button>}
                 </td>

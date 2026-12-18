@@ -57,15 +57,15 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
               <section>
                 <h3 className="mb-2 font-semibold">{t('receivables.openInvoices')}</h3>
                 {data.factures.length === 0 ? <p className="text-muted">{t('receivables.noOpen')}</p> : (
-                  <table className="stack-phone w-full text-left text-sm">
-                    <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('receivables.invoice')}</th><th className="pb-1 font-medium">{t('receivables.dueDate')}</th><th className="pb-1 text-right font-medium">{t('receivables.balance')}</th><th /></tr></thead>
+                  <table className="stack-phone w-full text-start text-sm">
+                    <thead><tr className="text-muted"><th className="pb-1 font-medium">{t('receivables.invoice')}</th><th className="pb-1 font-medium">{t('receivables.dueDate')}</th><th className="pb-1 text-end font-medium">{t('receivables.balance')}</th><th /></tr></thead>
                     <tbody>
                       {data.factures.map((f) => (
                         <tr key={f.id} className="border-t border-line">
                           <td className="py-1.5"><Link to={`/sales/invoices/${f.id}`} className="num font-medium text-accent hover:underline">{f.numero}</Link></td>
                           <td className="num py-1.5">{fmtDate(f.date_echeance) || '—'}</td>
-                          <td className="num py-1.5 text-right">{fmt(f.reste)}</td>
-                          <td className="py-1.5 text-right text-danger">{f.jours_retard > 0 ? t('receivables.daysLate', { n: f.jours_retard }) : ''}</td>
+                          <td className="num py-1.5 text-end">{fmt(f.reste)}</td>
+                          <td className="py-1.5 text-end text-danger">{f.jours_retard > 0 ? t('receivables.daysLate', { n: f.jours_retard }) : ''}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -83,7 +83,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
                   <h3 className="mb-2 font-semibold">{t('receivables.withholdings')}</h3>
                   <ul className="divide-y divide-line text-sm">{retenues.map((r) => (
                     <li key={r.id}>
-                      <button type="button" onClick={() => setRet(r)} className="flex w-full flex-wrap items-center justify-between gap-2 py-1.5 text-left hover:bg-surface-2">
+                      <button type="button" onClick={() => setRet(r)} className="flex w-full flex-wrap items-center justify-between gap-2 py-1.5 text-start hover:bg-surface-2">
                         <span className="num">{r.facture_numero}</span>
                         <span className="text-muted">{r.numero_certificat ? `${t('receivables.certNo', { numero: r.numero_certificat })} · ${fmtDate(r.date_certificat)}` : `${Number(r.taux)} %`}</span>
                         <StatusBadge kind="vadj" value={r.statut} />

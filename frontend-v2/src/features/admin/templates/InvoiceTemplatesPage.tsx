@@ -95,7 +95,7 @@ export function InvoiceTemplatesPage() {
             {(list.data ?? []).length === 0 && <p className="text-sm text-muted">{t('tpl.none')}</p>}
             {(list.data ?? []).map((m) => (
               <button key={m.id} type="button" onClick={() => { setMsg(null); setDraft(toDraft(m)) }}
-                className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left hover:border-accent ${draft?.id === m.id ? 'border-accent bg-accent-bg' : 'border-line bg-surface'}`}>
+                className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-start hover:border-accent ${draft?.id === m.id ? 'border-accent bg-accent-bg' : 'border-line bg-surface'}`}>
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{m.nom}</span>
                   <span className="text-xs text-muted">{t('tpl.clients', { count: m.nb_clients ?? 0 })}{m.mise_en_page ? ` · ${t('tpl.custom')}` : ''}</span>
@@ -167,7 +167,7 @@ export function InvoiceTemplatesPage() {
 
               <div className="sticky bottom-0 z-30 -mx-6 -mb-6 flex flex-wrap justify-end gap-3 border-t border-line bg-surface px-6 py-3">
                 {draft.id && (
-                  <button type="button" className={`${btn} mr-auto text-danger`} disabled={del.isPending}
+                  <button type="button" className={`${btn} me-auto text-danger`} disabled={del.isPending}
                     onClick={() => { if (window.confirm(t('tpl.deleteAsk', { nom: draft.nom }))) del.mutate(draft.id!) }}><Trash2 size={16} aria-hidden />{t('tpl.delete')}</button>
                 )}
                 <button type="button" className={btn} disabled={busy} onClick={() => preview(3)}><Eye size={16} aria-hidden />{t('tpl.preview')}</button>

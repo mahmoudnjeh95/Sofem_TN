@@ -85,7 +85,7 @@ export function ProduitsPage() {
   const fmt = (v: number | null | undefined) => money(Number(v ?? 0), 'TND', i18n.language)
   const columns: Col<Prod>[] = [
     { id: 'code', header: t('prd.code'), accessor: (p) => p.code },
-    { id: 'nom', header: t('prd.name'), accessor: (p) => p.nom, cell: (p) => <span className="font-medium">{p.nom}{p.a_completer && <span className="ml-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs font-normal text-accent">{t('prd.toComplete')}</span>}</span> },
+    { id: 'nom', header: t('prd.name'), accessor: (p) => p.nom, cell: (p) => <span className="font-medium">{p.nom}{p.a_completer && <span className="ms-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs font-normal text-accent">{t('prd.toComplete')}</span>}</span> },
     { id: 'famille', header: t('prd.family'), accessor: (p) => p.famille },
     { id: 'unite', header: t('prd.unit'), accessor: (p) => p.unite },
     { id: 'prix', header: t('prd.price'), numeric: true, accessor: (p) => Number(p.prix_vente_ht ?? 0), cell: (p) => fmt(p.prix_vente_ht) },

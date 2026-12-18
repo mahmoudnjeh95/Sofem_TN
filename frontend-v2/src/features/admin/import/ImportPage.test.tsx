@@ -53,7 +53,7 @@ test('a file is checked row by row first, then only the valid new rows are impor
   expect(done).toHaveTextContent('1 créée, 1 déjà présente, 1 erreur.')
   expect(done).toHaveTextContent('Ligne 3 — Délai invalide')
   const sent = calls.find((c) => c.path === '/api/import/clients/importer')
-  expect((sent?.body as { fichier: File }).fichier.name).toBe('clients.xlsx')
+  expect((sent!.body as { fichier: File }).fichier.name).toBe('clients.xlsx')
 })
 
 test('a file the server refuses shows its reason', async () => {

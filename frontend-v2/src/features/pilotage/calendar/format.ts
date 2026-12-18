@@ -1,6 +1,8 @@
 // Locale-aware date labels for the calendar. Dates are local calendar days (YYYY-MM-DD), built without UTC.
+import { dateLocale } from '../../../lib/format'
 
-export const localeOf = (lang: string): string => (lang.startsWith('en') ? 'en-GB' : 'fr-FR')
+// Arabic (ar-TN): Arabic day and month names, Latin digits
+export const localeOf = (lang: string): string => dateLocale(lang)
 
 /** Local-midnight Date for a YYYY-MM-DD day. */
 export function dayFromIso(iso: string): Date {
