@@ -288,6 +288,12 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/achats/fa/{fa_id}/rapprochement": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/achats/paiements": [
   "ADMIN",
   "FINANCE",
@@ -309,6 +315,9 @@
   "MANAGER"
  ],
  "GET /api/admin/backups/download": [
+  "ADMIN"
+ ],
+ "GET /api/admin/data-health": [
   "ADMIN"
  ],
  "GET /api/analytics/achats": [
@@ -2045,6 +2054,11 @@
  ],
  "POST /api/comptabilite/plan": [
   "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/creances/promesse": [
+  "ADMIN",
+  "FINANCE",
   "MANAGER"
  ],
  "POST /api/creances/relance": [

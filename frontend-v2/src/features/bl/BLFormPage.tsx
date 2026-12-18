@@ -7,7 +7,7 @@ import { AutoInput, Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
 import { SmartSelect, type Option } from '../../components/smart-select'
-import { reduceAuto, type AutoState } from '../../lib/autofill'
+import { asTyped, reduceAuto, type AutoState } from '../../lib/autofill'
 import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits } from '../../lib/queries'
@@ -158,6 +158,7 @@ export function BLFormPage() {
           <LineGrid
             rows={lines.map((l) => l.values)}
             columns={gridCols}
+            draft={editId ? undefined : { onRestore: (r) => setLines(r.map(asTyped)), saved: create.isSuccess }}
             isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
             addLabel={t('delivery.addLine')}
             removeLabel={t('delivery.removeLine')}

@@ -1,0 +1,114 @@
+import { useRef, useState } from 'react'
+import { Upload, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useT } from '../../i18n'
+import { Drawer } from '../../components/Drawer'
+import { Field, inputCls } from '../../components/Field'
+import { api } from '../../lib/api'
+import { addToRows, findMaterial, parseCountCsv, toMovements, type CountRow, type Mat } from './countLogic'
+
+type Mode = 'count' | 'receipt'
+const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+
+/** Count or receive stock by scanner (keyboard wedge: code + Enter) or by spreadsheet import. */
+export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; onOpenChange: (o: boolean) => void; mats: Mat[] }) {
+  const { t } = useT()
+  const qc = useQueryClient()
+  const [mode, setMode] = useState<Mode>('count')
+  const [rows, setRows] = useState<CountRow[]>([])
+  const [code, setCode] = useState('')
+  const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  function scan(e: React.FormEvent) {
+    e.preventDefault()
+    const raw = code.trim()
+    if (!raw) return
+    setInfo(''); setCode('')
+    const m = findMaterial(mats, raw)
+    // the scanner keeps focus in the field, ready for the next code
+    input.current?.focus()
+    if (!m) return setErr(t('mat.scan.unknown', { code: raw }))
+    setErr('')
+    setRows((r) => addToRows(r, m, 1))
+  }
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const { rows: parsed, bad } = parseCountCsv(await file.text())
+    let skipped = bad
+    let next = rows
+    for (const p of parsed) {
+      const m = findMaterial(mats, p.code)
+      if (!m) { skipped++; continue }
+      const i = next.findIndex((r) => r.id === m.id)
+      next = i >= 0 ? next.map((r, j) => (j === i ? { ...r, qty: p.qty } : r)) : [...next, { id: m.id, code: m.code ?? '', nom: m.nom, unite: m.unite ?? '', system: Number(m.stock_actuel ?? 0), qty: p.qty }]
+    }
+    setRows(next); setErr('')
+    setInfo(t('mat.scan.csvResult', { n: parsed.length - (skipped - bad), bad: skipped }))
+  }
+  const movements = toMovements(rows, mode, t(mode === 'count' ? 'mat.scan.motifCount' : 'mat.scan.motifReceipt'))
+  async function apply() {
+    if (!movements.length) return setErr(t('mat.scan.noChange'))
+    setBusy(true); setErr(''); setInfo('')
+    let ok = 0; let ko = 0
+    const failed = new Set<number>()
+    for (const mv of movements) {
+      try { await api('/api/materiaux/mouvement', { method: 'POST', body: mv }); ok++ } catch (x) { ko++; failed.add(mv.materiau_id); setErr((x as Error).message) }
+    }
+    setBusy(false)
+    qc.invalidateQueries({ queryKey: ['materiaux'] }); qc.invalidateQueries({ queryKey: ['inventory'] })
+    // keep only the rows that failed so they can be retried
+    setRows((r) => r.filter((x) => failed.has(x.id)))
+    setInfo(t('mat.scan.applied', { ok, ko }))
+  }
+  const setQty = (id: number, v: string) => { const n = Number(v.replace(',', '.')); setRows((r) => r.map((x) => (x.id === id ? { ...x, qty: Number.isFinite(n) ? n : 0 } : x))) }
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} title={t('mat.scan.title')} width="max-w-3xl"
+      footer={<><button type="button" onClick={() => onOpenChange(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
+        <button type="button" onClick={apply} disabled={busy || rows.length === 0} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('mat.scan.apply', { n: movements.length })}</button></>}>
+      {open && (
+        <div className="space-y-5">
+          <div role="radiogroup" aria-label={t('mat.scan.mode')} className="grid gap-2 sm:grid-cols-2">
+            {(['count', 'receipt'] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { setMode(m); setRows([]); setInfo(''); setErr('') }}
+                className={`min-h-12 rounded-lg border-2 px-3 font-semibold ${mode === m ? 'border-accent bg-accent-bg text-accent' : 'border-line text-muted hover:border-accent'}`}>{t(m === 'count' ? 'mat.scan.modeCount' : 'mat.scan.modeReceipt')}</button>
+            ))}
+          </div>
+          <form onSubmit={scan}>
+            <Field label={t('mat.scan.input')} htmlFor="scan-code">
+              <input id="scan-code" ref={input} autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} className={`${inputCls} num h-14 text-xl`} />
+            </Field>
+            <p className="mt-1 text-sm text-muted">{t('mat.scan.hint')}</p>
+          </form>
+          <label className={`${btn} inline-flex cursor-pointer items-center gap-2`}>
+            <Upload size={16} aria-hidden />{t('mat.scan.csv')}
+            <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={onFile} className="sr-only" data-testid="scan-csv" />
+          </label>
+          {info && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{info}</p>}
+          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+          {rows.length === 0 ? <p className="text-muted">{t('mat.scan.empty')}</p> : (
+            <table className="w-full"><thead><tr className="text-start text-sm text-muted">
+              <th className="py-1 text-start font-medium">{t('mat.scan.colName')}</th>
+              <th className="py-1 text-end font-medium">{t('mat.scan.colSystem')}</th>
+              <th className="py-1 text-end font-medium">{t(mode === 'count' ? 'mat.scan.colCounted' : 'mat.scan.colReceived')}</th>
+              {mode === 'count' && <th className="py-1 text-end font-medium">{t('mat.scan.colDiff')}</th>}
+              <th className="w-10" /></tr></thead>
+              <tbody>{rows.map((r) => (
+                <tr key={r.id} className="border-t border-line">
+                  <td className="py-1.5"><span className="font-medium">{r.nom}</span> <span className="num text-sm text-muted">{r.code}</span></td>
+                  <td className="num py-1.5 text-end">{r.system} {r.unite}</td>
+                  <td className="py-1.5 text-end"><input aria-label={`${r.nom} ${t(mode === 'count' ? 'mat.scan.colCounted' : 'mat.scan.colReceived')}`} inputMode="decimal" value={r.qty} onChange={(e) => setQty(r.id, e.target.value)} className={`${inputCls} num w-28 text-end`} /></td>
+                  {mode === 'count' && <td className={`num py-1.5 text-end font-semibold ${r.qty - r.system === 0 ? 'text-muted' : r.qty < r.system ? 'text-danger' : 'text-success'}`}>{r.qty - r.system > 0 ? '+' : ''}{Math.round((r.qty - r.system) * 1000) / 1000}</td>}
+                  <td><button type="button" aria-label={t('mat.scan.remove')} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))} className="rounded p-2 text-muted hover:text-danger"><X size={16} aria-hidden /></button></td>
+                </tr>))}</tbody></table>
+          )}
+        </div>
+      )}
+    </Drawer>
+  )
+}

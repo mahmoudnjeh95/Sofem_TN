@@ -3,7 +3,7 @@ Now reads from audit_log table with full ISO 9001 audit data
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
@@ -275,7 +275,9 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
 @router.get("/activity", dependencies=[Depends(require_any_role)])
 def get_activity(
-    limit:       int = 100,
+    response:    Response = None,
+    limit:       int = Query(100, ge=1),
+    offset:      int = Query(0, ge=0),
     entity_type: str = None,
     entity_id:   int = None,
     action:      str = None,
@@ -304,7 +306,8 @@ def get_activity(
             params.append(user_id)
 
         where = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-        params.append(limit)
+        response.headers["X-Total-Count"] = str(q(db, f"SELECT COUNT(*) AS n FROM audit_log {where}", params, fetch_one=True)["n"])
+        params = params + [limit, offset]
 
         logs = q(db, f"""
             SELECT
@@ -316,8 +319,8 @@ def get_activity(
             FROM audit_log
             {where}
             ORDER BY timestamp_utc DESC
-            LIMIT %s
-        """, params or (limit,))
+            LIMIT %s OFFSET %s
+        """, params)
         return serialize(logs)
 
     except Exception:

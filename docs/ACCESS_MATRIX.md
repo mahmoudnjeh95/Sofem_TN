@@ -2,25 +2,25 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-553 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+556 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 553 | 273 | 280 |
-| Responsable (`MANAGER`) | 508 | 263 | 245 |
+| Administrateur (`ADMIN`) | 556 | 275 | 281 |
+| Responsable (`MANAGER`) | 510 | 264 | 246 |
 | Superviseur (`SUPERVISOR`) | 109 | 67 | 42 |
 | Chef d'atelier (`CHEF_ATELIER`) | 129 | 75 | 54 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 126 | 74 | 52 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 127 | 75 | 52 |
 | Chef qualité (`QUALITY_MANAGER`) | 60 | 49 | 11 |
-| Finance (`FINANCE`) | 335 | 212 | 123 |
+| Finance (`FINANCE`) | 337 | 213 | 124 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
 
 - **abandons** : `GET /api/abandons`, `POST /api/abandons/{aid}/annuler`
-- **achats** : `GET /api/achats/avoirs`, `POST /api/achats/avoirs`, `GET /api/achats/avoirs/{aid}`, `POST /api/achats/avoirs/{aid}/affecter`, `POST /api/achats/avoirs/{aid}/annuler`, `GET /api/achats/balance-fournisseurs`, `GET /api/achats/bc`, `POST /api/achats/bc`, `POST /api/achats/bc/preview/pdf`, `GET /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}/cancel`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `PUT /api/achats/bc/{bc_id}/statut`, `GET /api/achats/br`, `POST /api/achats/br`, `GET /api/achats/br-a-facturer`, `PUT /api/achats/br/{br_id}/cancel`, `PUT /api/achats/br/{br_id}/confirmer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `PUT /api/achats/br/{br_id}/quantite`, `GET /api/achats/da`, `POST /api/achats/da`, `POST /api/achats/da/bulk-approve`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`, `GET /api/achats/demandes-prix`, `POST /api/achats/demandes-prix`, `GET /api/achats/demandes-prix/{did}`, `POST /api/achats/demandes-prix/{did}/annuler`, `POST /api/achats/demandes-prix/{did}/commander`, `PUT /api/achats/demandes-prix/{did}/offres`, `GET /api/achats/demandes-prix/{did}/pdf`, `GET /api/achats/echeancier`, `GET /api/achats/effets`, `GET /api/achats/fa`, `POST /api/achats/fa`, `POST /api/achats/fa/from-brs`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/historique`, `PUT /api/achats/fa/{fa_id}/payer`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/paiements`, `POST /api/achats/paiements`, `PUT /api/achats/paiements/lignes/{lid}/effet`, `GET /api/achats/paiements/{pid}`, `POST /api/achats/paiements/{pid}/affecter`, `POST /api/achats/paiements/{pid}/annuler`, `GET /api/achats/retenues`, `GET /api/achats/retenues/{lid}/certificat`
+- **achats** : `GET /api/achats/avoirs`, `POST /api/achats/avoirs`, `GET /api/achats/avoirs/{aid}`, `POST /api/achats/avoirs/{aid}/affecter`, `POST /api/achats/avoirs/{aid}/annuler`, `GET /api/achats/balance-fournisseurs`, `GET /api/achats/bc`, `POST /api/achats/bc`, `POST /api/achats/bc/preview/pdf`, `GET /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}/cancel`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `PUT /api/achats/bc/{bc_id}/statut`, `GET /api/achats/br`, `POST /api/achats/br`, `GET /api/achats/br-a-facturer`, `PUT /api/achats/br/{br_id}/cancel`, `PUT /api/achats/br/{br_id}/confirmer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `PUT /api/achats/br/{br_id}/quantite`, `GET /api/achats/da`, `POST /api/achats/da`, `POST /api/achats/da/bulk-approve`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`, `GET /api/achats/demandes-prix`, `POST /api/achats/demandes-prix`, `GET /api/achats/demandes-prix/{did}`, `POST /api/achats/demandes-prix/{did}/annuler`, `POST /api/achats/demandes-prix/{did}/commander`, `PUT /api/achats/demandes-prix/{did}/offres`, `GET /api/achats/demandes-prix/{did}/pdf`, `GET /api/achats/echeancier`, `GET /api/achats/effets`, `GET /api/achats/fa`, `POST /api/achats/fa`, `POST /api/achats/fa/from-brs`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/historique`, `PUT /api/achats/fa/{fa_id}/payer`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/fa/{fa_id}/rapprochement`, `GET /api/achats/paiements`, `POST /api/achats/paiements`, `PUT /api/achats/paiements/lignes/{lid}/effet`, `GET /api/achats/paiements/{pid}`, `POST /api/achats/paiements/{pid}/affecter`, `POST /api/achats/paiements/{pid}/annuler`, `GET /api/achats/retenues`, `GET /api/achats/retenues/{lid}/certificat`
 - **analytics** : `GET /api/analytics/achats`, `GET /api/analytics/alerts`, `GET /api/analytics/business`, `GET /api/analytics/cashflow`, `GET /api/analytics/fournisseurs`, `GET /api/analytics/fournisseurs/{fournisseur}/bcs`, `GET /api/analytics/inventory`, `GET /api/analytics/materiaux`, `GET /api/analytics/materiaux/{mat_id}`, `GET /api/analytics/mom`, `GET /api/analytics/oee`, `GET /api/analytics/operateurs`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
 - **approvals** : `GET /api/approvals`, `GET /api/approvals/pending-count`, `POST /api/approvals/{req_id}/approve`, `POST /api/approvals/{req_id}/reject`
 - **atp** : `GET /api/atp/check`, `GET /api/atp/overview`
@@ -35,7 +35,7 @@
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `POST /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `POST /api/comptabilite/od`, `POST /api/comptabilite/od/{eid}/annuler`, `GET /api/comptabilite/parametres`, `PUT /api/comptabilite/parametres`, `GET /api/comptabilite/plan`, `POST /api/comptabilite/plan`, `PUT /api/comptabilite/plan/{numero}`
-- **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
+- **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
@@ -130,7 +130,7 @@
 
 ### Chef magasin (`WAREHOUSE_MANAGER`)
 
-- **achats** : `GET /api/achats/bc`, `POST /api/achats/bc`, `POST /api/achats/bc/preview/pdf`, `GET /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}/cancel`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `PUT /api/achats/bc/{bc_id}/statut`, `GET /api/achats/br`, `POST /api/achats/br`, `PUT /api/achats/br/{br_id}/cancel`, `PUT /api/achats/br/{br_id}/confirmer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `PUT /api/achats/br/{br_id}/quantite`, `GET /api/achats/da`, `POST /api/achats/da`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`, `GET /api/achats/demandes-prix`, `POST /api/achats/demandes-prix`, `GET /api/achats/demandes-prix/{did}`, `POST /api/achats/demandes-prix/{did}/annuler`, `POST /api/achats/demandes-prix/{did}/commander`, `PUT /api/achats/demandes-prix/{did}/offres`, `GET /api/achats/demandes-prix/{did}/pdf`, `GET /api/achats/fa`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/pdf`
+- **achats** : `GET /api/achats/bc`, `POST /api/achats/bc`, `POST /api/achats/bc/preview/pdf`, `GET /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}/cancel`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `PUT /api/achats/bc/{bc_id}/statut`, `GET /api/achats/br`, `POST /api/achats/br`, `PUT /api/achats/br/{br_id}/cancel`, `PUT /api/achats/br/{br_id}/confirmer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `PUT /api/achats/br/{br_id}/quantite`, `GET /api/achats/da`, `POST /api/achats/da`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`, `GET /api/achats/demandes-prix`, `POST /api/achats/demandes-prix`, `GET /api/achats/demandes-prix/{did}`, `POST /api/achats/demandes-prix/{did}/annuler`, `POST /api/achats/demandes-prix/{did}/commander`, `PUT /api/achats/demandes-prix/{did}/offres`, `GET /api/achats/demandes-prix/{did}/pdf`, `GET /api/achats/fa`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/fa/{fa_id}/rapprochement`
 - **atp** : `GET /api/atp/check`, `GET /api/atp/overview`
 - **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bc** : `GET /api/bc`
@@ -177,7 +177,7 @@
 ### Finance (`FINANCE`)
 
 - **abandons** : `GET /api/abandons`
-- **achats** : `GET /api/achats/avoirs`, `POST /api/achats/avoirs`, `GET /api/achats/avoirs/{aid}`, `POST /api/achats/avoirs/{aid}/affecter`, `GET /api/achats/balance-fournisseurs`, `GET /api/achats/bc`, `GET /api/achats/bc/{bc_id}`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `GET /api/achats/br`, `GET /api/achats/br-a-facturer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `GET /api/achats/da`, `GET /api/achats/da/{da_id}/ba`, `GET /api/achats/echeancier`, `GET /api/achats/effets`, `GET /api/achats/fa`, `POST /api/achats/fa`, `POST /api/achats/fa/from-brs`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/historique`, `PUT /api/achats/fa/{fa_id}/payer`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/paiements`, `POST /api/achats/paiements`, `PUT /api/achats/paiements/lignes/{lid}/effet`, `GET /api/achats/paiements/{pid}`, `POST /api/achats/paiements/{pid}/affecter`, `GET /api/achats/retenues`, `GET /api/achats/retenues/{lid}/certificat`
+- **achats** : `GET /api/achats/avoirs`, `POST /api/achats/avoirs`, `GET /api/achats/avoirs/{aid}`, `POST /api/achats/avoirs/{aid}/affecter`, `GET /api/achats/balance-fournisseurs`, `GET /api/achats/bc`, `GET /api/achats/bc/{bc_id}`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `GET /api/achats/br`, `GET /api/achats/br-a-facturer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `GET /api/achats/da`, `GET /api/achats/da/{da_id}/ba`, `GET /api/achats/echeancier`, `GET /api/achats/effets`, `GET /api/achats/fa`, `POST /api/achats/fa`, `POST /api/achats/fa/from-brs`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/historique`, `PUT /api/achats/fa/{fa_id}/payer`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/fa/{fa_id}/rapprochement`, `GET /api/achats/paiements`, `POST /api/achats/paiements`, `PUT /api/achats/paiements/lignes/{lid}/effet`, `GET /api/achats/paiements/{pid}`, `POST /api/achats/paiements/{pid}/affecter`, `GET /api/achats/retenues`, `GET /api/achats/retenues/{lid}/certificat`
 - **analytics** : `GET /api/analytics/achats`, `GET /api/analytics/alerts`, `GET /api/analytics/business`, `GET /api/analytics/cashflow`, `GET /api/analytics/fournisseurs`, `GET /api/analytics/fournisseurs/{fournisseur}/bcs`, `GET /api/analytics/inventory`, `GET /api/analytics/materiaux`, `GET /api/analytics/materiaux/{mat_id}`, `GET /api/analytics/mom`, `GET /api/analytics/oee`, `GET /api/analytics/operateurs`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
 - **approvals** : `GET /api/approvals`, `GET /api/approvals/pending-count`, `POST /api/approvals/{req_id}/approve`, `POST /api/approvals/{req_id}/reject`
 - **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
@@ -190,7 +190,7 @@
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `GET /api/comptabilite/parametres`, `GET /api/comptabilite/plan`
-- **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
+- **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
@@ -289,6 +289,7 @@
 | `GET /api/achats/fa/{fa_id}/historique` | ● | ● | · | · | · | · | ● | · |
 | `PUT /api/achats/fa/{fa_id}/payer` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/achats/fa/{fa_id}/pdf` | ● | ● | · | · | ● | · | ● | · |
+| `GET /api/achats/fa/{fa_id}/rapprochement` | ● | ● | · | · | ● | · | ● | · |
 | `GET /api/achats/paiements` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/achats/paiements` | ● | ● | · | · | · | · | ● | · |
 | `PUT /api/achats/paiements/lignes/{lid}/effet` | ● | ● | · | · | · | · | ● | · |
@@ -299,6 +300,7 @@
 | `GET /api/achats/retenues/{lid}/certificat` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/admin/backups/download` | ● | · | · | · | · | · | · | · |
 | `POST /api/admin/backups/run` | ● | · | · | · | · | · | · | · |
+| `GET /api/admin/data-health` | ● | · | · | · | · | · | · | · |
 | `GET /api/analytics/achats` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/analytics/alerts` | ● | ● | · | · | · | ● | ● | · |
 | `GET /api/analytics/business` | ● | ● | · | · | · | · | ● | · |
@@ -428,6 +430,7 @@
 | `POST /api/comptabilite/plan` | ● | ● | · | · | · | · | · | · |
 | `PUT /api/comptabilite/plan/{numero}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/creances/client/{client_id}` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/creances/promesse` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/creances/relance` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/creances/relances/{client_id}` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/creances/summary` | ● | ● | · | · | · | · | ● | · |

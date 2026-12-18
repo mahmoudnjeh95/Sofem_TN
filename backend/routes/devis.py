@@ -15,7 +15,9 @@ import json
 import logging
 from datetime import datetime, timedelta, date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from routes.pagination import paged_query, paged_list, limit_param, offset_param
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -638,7 +640,9 @@ def resync_commande_amount(db, commande_id):
 # ════════════════════════════════════════════════════════════════
 
 @router.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
-def list_devis(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
+def list_devis(statut: str = None, client_id: int = None, search: str = None,
+               response: Response = None, limit: Optional[int] = limit_param(),
+               offset: int = offset_param(), db=Depends(get_db)):
     # Auto-expire: flip BROUILLON/ENVOYE devis whose validity date has passed
     exe(db, """
         UPDATE devis SET statut='EXPIRE', updated_at=CURRENT_TIMESTAMP
@@ -660,7 +664,7 @@ def list_devis(statut: str = None, client_id: int = None, search: str = None, db
         query += " AND (d.numero ILIKE %s OR COALESCE(c.nom,d.client_nom) ILIKE %s)"
         params.extend([f"%{search}%", f"%{search}%"])
     query += " ORDER BY d.date_devis DESC, d.id DESC"
-    return _serialize_list(q(db, query, params))
+    return _serialize_list(paged_query(db, query, params, limit, offset, response))
 
 
 @router.get("/{devis_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
@@ -868,7 +872,9 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
 # ════════════════════════════════════════════════════════════════
 
 @router_cmd.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
-def list_commandes(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
+def list_commandes(statut: str = None, client_id: int = None, search: str = None,
+                   response: Response = None, limit: Optional[int] = limit_param(),
+                   offset: int = offset_param(), db=Depends(get_db)):
     query = f"""
         SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero,
                {_OF_AGG_COLS}
@@ -892,7 +898,7 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
         rows = [r for r in rows if s in (r.get("statut_global"), r.get("statut_production"),
                                          r.get("statut_facturation"), r.get("statut_paiement"),
                                          r.get("statut"))]
-    return rows
+    return paged_list(rows, limit, offset, response)
 
 
 @router_cmd.get("/{cmd_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
@@ -1079,12 +1085,15 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
     from routes.of.of import create_of_record
 
     created, skipped = [], []
+    pids = sorted({l["produit_id"] for l in lignes if l.get("produit_id")})
+    prods = {r["id"]: r for r in (q(db, "SELECT id, materiau_id, est_service FROM produits WHERE id = ANY(%s)",
+                                    (pids,)) or [])} if pids else {}
     for l in lignes:
         pid = l.get("produit_id")
         if not pid:
             skipped.append(l.get("designation") or "ligne sans produit")
             continue
-        prod = q(db, "SELECT materiau_id, est_service FROM produits WHERE id=%s", (pid,), fetch_one=True) or {}
+        prod = prods.get(pid) or {}
         if prod.get("est_service"):
             # A service (installation, transport…) is invoiced with the order, never manufactured
             skipped.append(l.get("designation") or f"produit #{pid}")

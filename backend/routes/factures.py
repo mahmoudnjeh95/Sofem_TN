@@ -13,7 +13,8 @@ import logging
 from datetime import datetime, timedelta, date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from routes.pagination import paged_query, limit_param, offset_param
 from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
 from database import get_db, q, exe, serialize, temp_numero, invoice_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
@@ -153,6 +154,9 @@ def list_factures(
     date_start: Optional[str] = None,
     date_end: Optional[str] = None,
     open: Optional[bool] = None,
+    response: Response = None,
+    limit: Optional[int] = limit_param(),
+    offset: int = offset_param(),
     db=Depends(get_db),
 ):
     """List sales invoices with optional filters. open=true → only invoices with a remaining balance."""
@@ -188,7 +192,7 @@ def list_factures(
         query += " AND f.date_facture <= %s"
         params.append(date_end)
     query += " ORDER BY f.date_facture DESC, f.id DESC"
-    return _serialize_list(q(db, query, params))
+    return _serialize_list(paged_query(db, query, params, limit, offset, response))
 
 
 # ── STATS (declared before /{id} so the path is not captured) ──

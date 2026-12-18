@@ -37,3 +37,10 @@ test('works in 3-decimal money without drift', () => {
   const r = allocate(0.3, [{ id: 1, reste: 0.1 }, { id: 2, reste: 0.2 }, { id: 3, reste: 5 }])
   expect(r.amounts).toEqual({ 1: 0.1, 2: 0.2, 3: 0 })
 })
+
+import { promiseState } from './receivablesLogic'
+test('a promise is upcoming until its day has passed, then broken', () => {
+  expect(promiseState(null, '2026-12-18')).toBe('none')
+  expect(promiseState('2026-12-18', '2026-12-18')).toBe('upcoming')
+  expect(promiseState('2026-12-17', '2026-12-18')).toBe('broken')
+})

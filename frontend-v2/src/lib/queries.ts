@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { api } from './api'
 import { ratesFromSettings, type Rates } from './totals'
 
@@ -60,3 +60,36 @@ export const useMateriaux = () => useQuery({ queryKey: ['materiaux'], queryFn: (
 
 export type OFLite = { id: number; numero: string; statut?: string; produit_nom?: string | null; client_nom?: string | null; quantite?: number }
 export const useOrdres = () => useQuery({ queryKey: ['of', 'lookup'], queryFn: () => api<OFLite[]>('/api/of?limit=500') })
+
+/**
+ * Mutation for quick toggles (status, active flag, favourite…): the cached list/record is patched
+ * immediately by `apply`, rolled back if the request fails, and re-fetched once it settles.
+ * `apply` must be pure and return a new value. Several keys may be patched (e.g. list + detail).
+ */
+export function useOptimisticMutation<TVars, TResult = unknown>({ mutationFn, targets, onError }: {
+  mutationFn: (vars: TVars) => Promise<TResult>
+  targets: { queryKey: QueryKey; apply: (current: any, vars: TVars) => unknown }[]
+  onError?: (e: Error, vars: TVars) => void
+}) {
+  const qc = useQueryClient()
+  return useMutation<TResult, Error, TVars, { snaps: [QueryKey, unknown][] }>({
+    mutationFn,
+    onMutate: async (vars) => {
+      await Promise.all(targets.map((t) => qc.cancelQueries({ queryKey: t.queryKey })))
+      const snaps: [QueryKey, unknown][] = []
+      for (const t of targets) {
+        for (const [key, data] of qc.getQueriesData({ queryKey: t.queryKey })) {
+          if (data === undefined) continue
+          snaps.push([key, data])
+          qc.setQueryData(key, t.apply(data, vars))
+        }
+      }
+      return { snaps }
+    },
+    onError: (e, vars, ctx) => {
+      ctx?.snaps.forEach(([key, data]) => qc.setQueryData(key, data))
+      onError?.(e, vars)
+    },
+    onSettled: () => { targets.forEach((t) => void qc.invalidateQueries({ queryKey: t.queryKey })) },
+  })
+}

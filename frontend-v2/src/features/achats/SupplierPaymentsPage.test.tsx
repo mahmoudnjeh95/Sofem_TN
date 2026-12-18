@@ -71,7 +71,7 @@ test('records the payment with the exact body (explicit allocation, no server au
   await u.type(m, '1000')
   await u.type(within(lineRow()).getByLabelText('Référence'), 'VIR-123')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Règlement enregistré')
+  expect(await screen.findByText('Règlement enregistré')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
     fournisseur_id: 3, date_paiement: isoToday(), notes: null, auto: false,
     lignes: [{ methode: 'VIREMENT', montant: 1000, reference: 'VIR-123' }],
@@ -154,7 +154,7 @@ test('with a withholding, the invoice is settled by the money plus the withholdi
   // 400 on FA-0052, then the rest of FA-0050 less its withholding: 2285,8 - 22,858
   await u.type(within(lineRow()).getByLabelText('Montant'), '2662.942')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Règlement enregistré')
+  expect(await screen.findByText('Règlement enregistré')).toBeInTheDocument()
   const body = calls.find((c) => c.method === 'POST')!.body as { lignes: unknown[]; affectations: unknown[] }
   expect(body.lignes).toContainEqual({ methode: 'RETENUE', fa_id: 50, montant: 22.858 })
   expect(body.affectations).toEqual([{ fa_id: 52, montant: 400 }, { fa_id: 50, montant: 2285.8 }])

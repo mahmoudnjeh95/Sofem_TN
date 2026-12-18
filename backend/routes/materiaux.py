@@ -1,6 +1,6 @@
 """SOFEM MES v10.0 — Materiaux Routes with ISO 9001 Logging"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, Response
 from datetime import datetime
 import json
 import logging
@@ -212,14 +212,16 @@ def mouvement_stock(data: MouvementCreate, request: Request,
 
 
 @router.get("/mouvements", dependencies=[Depends(require_roles_decorator(STOCK_ROLES))])
-def historique(limit: int = 50, db=Depends(get_db)):
+def historique(response: Response = None, limit: int = Query(50, ge=1),
+               offset: int = Query(0, ge=0), db=Depends(get_db)):
+    response.headers["X-Total-Count"] = str(q(db, "SELECT COUNT(*) AS n FROM mouvements_stock", fetch_one=True)["n"])
     return serialize(q(db, """
         SELECT ms.*, m.nom materiau_nom, m.unite, o.numero of_numero
         FROM mouvements_stock ms
         JOIN materiaux m ON ms.materiau_id=m.id
         LEFT JOIN ordres_fabrication o ON ms.of_id=o.id
-        ORDER BY ms.created_at DESC LIMIT %s
-    """, (limit,)))
+        ORDER BY ms.created_at DESC, ms.id DESC LIMIT %s OFFSET %s
+    """, (limit, offset)))
 
 
 @router.put("/{mat_id}", dependencies=[Depends(require_roles_decorator(MAT_WRITE_ROLES))])

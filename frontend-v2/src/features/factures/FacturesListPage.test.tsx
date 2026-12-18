@@ -48,3 +48,26 @@ test('403 explains the missing access', async () => {
   mount()
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+
+test('bulk: only ticked drafts are cancelled, after a confirmation; refusals are reported', async () => {
+  const u = userEvent.setup()
+  const rows = [FAC, { ...FAC, id: 23, numero: 'FAC-0023', statut: 'BROUILLON' }, { ...FAC, id: 24, numero: 'FAC-0024', statut: 'ENVOYEE' }].map((f, i) => (i === 0 ? { ...f, statut: 'BROUILLON' } : f))
+  const calls = mockApi({ 'GET /api/factures': rows, 'GET /api/factures/stats': STATS, 'PUT /api/factures/21/statut': {}, 'PUT /api/factures/23/statut': () => fail(409, 'Période clôturée') })
+  mount()
+  await screen.findByText('FAC-0021')
+  for (const n of ['FAC-0021', 'FAC-0023', 'FAC-0024']) await u.click(screen.getByRole('checkbox', { name: `Sélectionner ${n}` }))
+  await u.click(screen.getByRole('button', { name: /Annuler les brouillons \(2\)/ }))
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)   // nothing before the confirmation
+  await u.click(screen.getByRole('button', { name: 'Oui, annuler' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/1 traité.*1 refusé.*Période clôturée/)
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => `${c.path} ${c.body.statut}`)).toEqual(['/api/factures/21/statut ANNULEE', '/api/factures/23/statut ANNULEE'])
+  expect(screen.getByTestId('loc').textContent).toBe('/sales/invoices')
+})
+test('with only issued invoices ticked the cancel button is disabled', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures': [{ ...FAC, statut: 'ENVOYEE' }], 'GET /api/factures/stats': STATS })
+  mount()
+  await screen.findByText('FAC-0021')
+  await u.click(screen.getByRole('checkbox', { name: 'Sélectionner FAC-0021' }))
+  expect(screen.getByRole('button', { name: /Annuler les brouillons \(0\)/ })).toBeDisabled()
+})

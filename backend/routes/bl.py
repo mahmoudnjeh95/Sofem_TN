@@ -3,7 +3,8 @@ Fix: race-free BL numbering using insert-first + id-based finalize.
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from routes.pagination import paged_query, limit_param, offset_param
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
 from auth import require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
@@ -39,7 +40,8 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 # Delivery page (nav.ts): every role that prepares or checks deliveries, supervisor included.
 @router.get("", dependencies=[Depends(require_roles_decorator(BL_PDF_ROLES))])
-def list_bl(db=Depends(get_db)):
+def list_bl(response: Response = None, limit: Optional[int] = limit_param(),
+            offset: int = offset_param(), db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
     bad_bls = q(db, """SELECT id, numero FROM bons_livraison
@@ -64,7 +66,7 @@ def list_bl(db=Depends(get_db)):
                 logger.error(f"✗ Failed to generate BL numero for id={bl_id}: {e}")
     
     # Two kinds of BL: delivery of an OF (legacy) and sale from stock (lines, lots).
-    return serialize(q(db, """
+    return serialize(paged_query(db, """
         SELECT bl.*,
                bl.numero AS bl_numero,
                COALESCE(bl.type_bl, 'OF') AS type_bl,
@@ -87,8 +89,8 @@ def list_bl(db=Depends(get_db)):
         LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
         LEFT JOIN commandes_client cc ON cc.id = bl.commande_id
         LEFT JOIN factures f ON f.id = bl.facture_id AND f.statut <> 'ANNULEE'
-        ORDER BY bl.created_at DESC
-    """))
+        ORDER BY bl.created_at DESC, bl.id DESC
+    """, (), limit, offset, response))
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])

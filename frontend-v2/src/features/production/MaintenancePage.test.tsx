@@ -110,3 +110,14 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<MaintenancePage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+
+test('open preventive orders due soon or overdue are flagged and summed in a banner', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+  const prev = (id: number, n: number) => ({ id, om_numero: `OM-P${id}`, titre: `Graissage ${id}`, type_maintenance: 'PREVENTIVE', priorite: 'NORMAL', statut: 'PLANIFIE', machine_id: 1, machine_nom: 'Tour CNC', date_planifiee: day(n), duree_estimee: 30 })
+  mockApi({ ...base, 'GET /api/maintenance': [prev(10, -3), prev(11, 2), prev(12, 30)] })
+  renderWithProviders(<MaintenancePage />)
+  await screen.findByText('Graissage 10')
+  expect(screen.getByText('Maintenance préventive à échéance : 1 en retard, 1 sous 7 jours.')).toBeInTheDocument()
+  expect(screen.getByText('En retard de 3 j')).toBeInTheDocument()
+  expect(screen.getByText('Dans 2 j')).toBeInTheDocument()
+})

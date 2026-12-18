@@ -11,6 +11,7 @@ import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
 import { useFA } from './achatsApi'
 import { FAHistory } from './FAHistory'
+import { FAMatch } from './FAMatch'
 
 const th = 'pb-2 font-medium'
 
@@ -51,6 +52,7 @@ export function FADetailPage() {
           <div className="flex justify-between font-semibold"><dt>{t('pinv.remaining')}</dt><dd data-testid="remaining" className="num">{fmt(reste)}</dd></div>
         </dl>
       </section>
+      <FAMatch id={id} fmt={fmt} />
       {reste > 0.001 && f.statut !== 'ANNULEE' && <p className="mt-4 text-sm text-muted">{t('pinv.payHint')}</p>}
       <FAHistory id={id} fmt={fmt} />
     </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
@@ -16,6 +16,8 @@ const rules: AutoRule<Line>[] = [{
   source: 'materiau_id', clears: ['description', 'unite'],
   fills: (id, ctx: { materiaux: Materiau[] }) => { const m = ctx.materiaux.find((x) => x.id === id); return m ? { description: m.nom, unite: m.unite ?? undefined } : {} },
 }]
+/** A purchase request handed over by "Ask for prices": it becomes the first line. */
+type FromDA = { materiau_id: number | null; description: string; quantite: number; unite: string; objet: string }
 const newLine = (): AutoState<Line> => ({ values: { materiau_id: null, description: '', quantite: 1 }, touched: new Set(), auto: new Set() })
 
 export function RFQFormPage() {
@@ -26,12 +28,15 @@ export function RFQFormPage() {
   const create = useCreateDP()
   const fournisseurs = useMemo(() => (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF'), [fournQ.data])
   const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
-  const [objet, setObjet] = useState('')
+  const fromDA = (useLocation().state as { fromDA?: FromDA } | null)?.fromDA
+  const [objet, setObjet] = useState(fromDA?.objet ?? '')
   const [limite, setLimite] = useState('')
   const [notes, setNotes] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [filter, setFilter] = useState('')
-  const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
+  const [lines, setLines] = useState<AutoState<Line>[]>(() => fromDA
+    ? [{ values: { materiau_id: fromDA.materiau_id, description: fromDA.description, quantite: fromDA.quantite, unite: fromDA.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }]
+    : [newLine()])
   const [error, setError] = useState('')
 
   const shown = useMemo(() => fournisseurs.filter((f) => !filter || norm(`${f.nom} ${f.ville ?? ''} ${f.code ?? ''}`).includes(norm(filter))), [fournisseurs, filter])

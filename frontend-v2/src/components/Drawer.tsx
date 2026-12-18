@@ -40,15 +40,20 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
             // The dialog hears Escape before the focused field does: leave it to an open combobox.
             if (document.activeElement?.getAttribute('aria-expanded') === 'true') e.preventDefault()
           }}
+          onOpenAutoFocus={(e) => {
+            // Land on the first form field (not the close button) so typing can start at once.
+            const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('form input:not([type=hidden]):not([disabled]), form textarea:not([disabled])')
+            if (first) { e.preventDefault(); first.focus() }
+          }}
           onInputCapture={markDirty}
           onChangeCapture={markDirty}
           className={`drawer-in fixed top-0 end-0 z-50 flex h-full w-full ${width} flex-col border-s border-line bg-surface shadow-2xl`}
         >
           <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
-            <Dialog.Close aria-label={t('drawer.close')} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-fg"><X size={18} /></Dialog.Close>
+            <Dialog.Close aria-label={t('drawer.close')} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"><X size={18} aria-hidden /></Dialog.Close>
           </header>
-          <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-5">{children}</div>
           {footer && <footer className="flex justify-end gap-3 border-t border-line px-5 py-3">{footer}</footer>}
         </Dialog.Content>
       </Dialog.Portal>

@@ -9,7 +9,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
 import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
-import { useClientCreances, useRecordPayment, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
+import { useClientCreances, useRecordPayment, useRecordPromise, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
@@ -25,7 +25,7 @@ const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-ac
 /** What can still be allocated: the balance minus cheques/bills already allocated and not yet cashed. */
 const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, Math.round((Number(f.reste) - Number(f.en_attente ?? 0)) * 1000) / 1000)
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
-type Mode = 'detail' | 'pay' | 'remind'
+type Mode = 'detail' | 'pay' | 'remind' | 'promise'
 type Adj = 'retenue' | 'abandon' | 'refund' | null
 
 export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null; onClose: () => void }) {
@@ -50,6 +50,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={primary} onClick={() => { setMsg(''); setMode('pay') }}>{t('receivables.collect')}</button>
                 <button type="button" className={btn} onClick={() => { setMsg(''); setMode('remind') }}>{t('receivables.remind')}</button>
+                <button type="button" className={btn} onClick={() => { setMsg(''); setMode('promise') }}>{t('receivables.promiseAdd')}</button>
                 {hasRole(FINANCE) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('retenue') }}>{t('vadj.entry.retenue')}</button>}
                 {hasRole(CHIEF) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('abandon') }}>{t('vadj.entry.abandon')}</button>}
                 {hasRole(FINANCE) && <button type="button" className={btn} onClick={() => { setMsg(''); setAdj('refund') }}>{t('vadj.entry.refund')}</button>}
@@ -94,6 +95,12 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
                   {waiting.nb > 0 && <p className="mt-2 text-sm text-warning">{t('vadj.ret.waiting', { count: waiting.nb, amount: fmt(waiting.montant) })}</p>}
                 </section>
               )}
+              {(data.promesses ?? []).length > 0 && (
+                <section>
+                  <h3 className="mb-2 font-semibold">{t('receivables.promises')}</h3>
+                  <ul className="divide-y divide-line text-sm">{(data.promesses ?? []).map((p) => <li key={p.id} className="py-1.5"><span className="num font-medium">{fmtDate(p.date_promesse)}</span>{p.montant != null && <span className="num text-muted"> · {fmt(p.montant)}</span>}{p.note && <p>{p.note}</p>}</li>)}</ul>
+                </section>
+              )}
               {data.relances.length > 0 && (
                 <section>
                   <h3 className="mb-2 font-semibold">{t('receivables.reminders')}</h3>
@@ -103,6 +110,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
             </>
           )}
           {mode === 'pay' && <PaymentForm clientId={row.client_id} factures={data.factures} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} fmt={fmt} />}
+          {mode === 'promise' && <PromiseForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
           {mode === 'remind' && <ReminderForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
         </div>
       )}
@@ -222,6 +230,39 @@ function ReminderForm({ row, onDone, onBack }: { row: CreanceRow; onDone: (m: st
       {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={submit} disabled={record.isPending} className={primary}>{t('receivables.saveReminder')}</button>
+        <button type="button" onClick={onBack} className={btn}>{t('receivables.back')}</button>
+      </div>
+    </div>
+  )
+}
+
+function PromiseForm({ row, onDone, onBack }: { row: CreanceRow; onDone: (m: string) => void; onBack: () => void }) {
+  const { t } = useT()
+  const record = useRecordPromise()
+  const [date, setDate] = useState('')
+  const [montant, setMontant] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  async function submit() {
+    setError('')
+    if (!date) return setError(t('receivables.promiseNeedDate'))
+    const m = montant.trim() === '' ? null : parseNumber(montant)
+    if (montant.trim() !== '' && (m === undefined || m === null || m < 0)) return setError(t('receivables.promiseBadAmount'))
+    try {
+      await record.mutateAsync({ client_id: row.client_id, date_promesse: date, montant: m ?? null, note: note.trim() || null })
+      onDone(t('receivables.promiseSaved'))
+    } catch (e) { setError((e as Error).message) }
+  }
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('receivables.promiseDate')} htmlFor="prom-date"><DateInput id="prom-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('receivables.promiseAmount')} htmlFor="prom-amount"><input id="prom-amount" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={`${inputCls} num`} /></Field>
+      </div>
+      <Field label={t('receivables.notes')} htmlFor="prom-note"><textarea id="prom-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} /></Field>
+      {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={submit} disabled={record.isPending} className={primary}>{t('receivables.promiseSave')}</button>
         <button type="button" onClick={onBack} className={btn}>{t('receivables.back')}</button>
       </div>
     </div>

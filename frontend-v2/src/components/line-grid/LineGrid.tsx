@@ -5,6 +5,8 @@ import { matchOption, parseClipboard, parseNumber } from './gridLogic'
 import { normalizeDecimalText, parseDecimal } from '../../lib/decimal'
 import { fmtNum } from '../../lib/format'
 import { usePhone } from '../../lib/useMediaQuery'
+import { useDraft } from '../../lib/useDraft'
+import { useT } from '../../i18n'
 
 export type CellValue = string | number | null | undefined
 
@@ -45,6 +47,9 @@ type Props<L> = {
   fixedRows?: boolean
   /** Tailwind min-width class for the table (default fits full-page grids; use a smaller one inside drawers). */
   minWidth?: string
+  /** Unsaved-work protection: lines are autosaved locally, offered back after a reload, and leaving with changes asks first.
+   *  `onRestore` receives the saved lines. Omit for forms that load an existing record (nothing is stored then). */
+  draft?: { onRestore: (rows: L[]) => void; key?: string; /** Set once the document is saved: drops the stored draft and the leave guard. */ saved?: boolean }
 }
 
 const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placeholder:text-placeholder'
@@ -54,7 +59,33 @@ const inputBase = 'h-9 w-full bg-transparent px-2 text-fg outline-none placehold
  * Enter / arrows move between rows, Ctrl+Delete removes a row, and blocks pasted from Excel fill cells
  * right and down (adding rows as needed).
  */
-export function LineGrid<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBest, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
+export function LineGrid<L>(props: Props<L>) {
+  return (
+    <>
+      <DraftLayer rows={props.rows} draft={props.draft} />
+      <LineGridBody {...props} />
+    </>
+  )
+}
+
+/** Autosave + restore banner + leave guard for a grid's lines (renders nothing without `draft`). */
+function DraftLayer<L>({ rows, draft }: { rows: L[]; draft: Props<L>['draft'] }) {
+  const { t } = useT()
+  const d = useDraft(rows, { key: draft?.key ?? `lines:${window.location.pathname}`, enabled: !!draft && !draft.saved, message: t('draft.leaveAsk') })
+  const saved = !!draft?.saved
+  const { discard } = d
+  useEffect(() => { if (saved) discard() }, [saved, discard])
+  if (!draft || saved || !d.draft) return null
+  return (
+    <div role="status" className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-warning bg-warning-bg px-4 py-2 text-warning">
+      <span className="flex-1">{t('draft.found')}</span>
+      <button type="button" onClick={() => { const r = d.restore(); if (r) draft.onRestore(r) }} className="rounded-md border border-warning px-3 py-1 font-medium hover:bg-surface">{t('draft.restore')}</button>
+      <button type="button" onClick={d.discard} className="rounded-md px-3 py-1 hover:bg-surface">{t('draft.discard')}</button>
+    </div>
+  )
+}
+
+function LineGridBody<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBest, addLabel, removeLabel, fixedRows, minWidth = 'min-w-[820px]' }: Props<L>) {
   const table = useRef<HTMLElement>(null)
   const phone = usePhone()
   const pending = useRef<{ r: number; col: string } | null>(null)

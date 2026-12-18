@@ -100,10 +100,10 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
         ))}
         <div className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
-          <button type="button" onClick={exportCsv} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} /></button>
-          <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
+          <button type="button" onClick={exportCsv} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>
+          <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} aria-haspopup="true" aria-controls="table-columns-menu" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
           {chooser && (
-            <div className="absolute top-full end-0 z-30 mt-1 min-w-48 rounded-md border border-line bg-surface-2 p-2 shadow-xl">
+            <div id="table-columns-menu" role="group" aria-label={t('table.columns')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setChooser(false) } }} className="absolute top-full end-0 z-30 mt-1 min-w-48 rounded-md border border-line bg-surface-2 p-2 shadow-xl">
               {columns.map((c) => (
                 <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-3">
                   <input type="checkbox" checked={!hidden.includes(c.id)} disabled={!hidden.includes(c.id) && visible.length === 1}
@@ -151,8 +151,8 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
               </td></tr>
             ) : (
               slice.map((r) => (
-                <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
-                  className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2' : ''}`}>
+                <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
+                  className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
                   {visible.map((c) => (
                     <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
                   ))}
@@ -165,12 +165,12 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
-        <span>{loading ? t('common.loading') : t('table.count', { n: filtered.length })}</span>
+        <span aria-live="polite">{loading ? t('common.loading') : t('table.count', { n: filtered.length })}</span>
         <div className="flex items-center gap-2">
           <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => update({ pageSize: Number(v) || defaultSize })} /></div>
-          <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => setPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} /></button>
+          <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => setPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} aria-hidden className="rtl:rotate-180" /></button>
           <span>{t('table.page', { p: cur + 1, n: pages })}</span>
-          <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} /></button>
+          <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} aria-hidden className="rtl:rotate-180" /></button>
         </div>
       </div>
     </div>
@@ -226,8 +226,8 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
       {rows.map((r) => (
         <li key={getRowId(r)}>
           <div role={onRowClick ? 'button' : undefined} tabIndex={onRowClick ? 0 : undefined}
-            onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined}
-            className={`block px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-2' : ''}`}>
+            onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined}
+            className={`block px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
             <div className="flex items-start justify-between gap-3">
               <span className={`min-w-0 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
               {status && <span className="shrink-0">{renderCell(status, r)}</span>}

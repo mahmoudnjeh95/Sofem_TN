@@ -90,6 +90,7 @@ export const NAV: NavGroup[] = [
     workspace('config', Settings, [
       item('settings', Settings, '/admin/settings', ['admin']),
       item('invoiceTemplates', LayoutTemplate, '/admin/invoice-templates', ['admin']),
+      item('dataHealth', ShieldCheck, '/admin/data-health', ['admin']),
       // Bringing a company's existing data in: customers, suppliers, stock (opening quantities), catalogue.
       item('dataImport', FileSpreadsheet, '/admin/import'),
       item('operationTypes', SlidersHorizontal, '/admin/operation-types', ['admin']),

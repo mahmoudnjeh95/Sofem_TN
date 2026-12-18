@@ -1,0 +1,31 @@
+import { screen } from '@testing-library/react'
+import { mockApi, renderWithProviders } from '../../../test/mockApi'
+import { DataHealthPage } from './DataHealthPage'
+
+const empty = { total: 0, lignes: [] }
+const base = {
+  clients_doublons: { total: 1, groupes: [{ motif: 'NOM', cle: 'etoile', ids: [1, 2], noms: ['Étoile', 'etoile'] }] },
+  fournisseurs_doublons: { total: 0, groupes: [] },
+  clients_sans_mf: { total: 1, lignes: [{ id: 7, nom: 'Client sans MF' }] },
+  fournisseurs_sans_mf: empty, factures_sans_client: empty,
+  factures_sans_lignes: { total: 60, lignes: [{ id: 3, numero: 'FAC-2026-003', client_nom: 'ACME', date_facture: '2026-02-01' }] },
+  resume: { problemes: 62, erreurs: [] },
+}
+
+test('shows duplicates, missing tax ids and incomplete invoices, read-only', async () => {
+  mockApi({ 'GET /api/admin/data-health': base })
+  renderWithProviders(<DataHealthPage />)
+  expect(await screen.findByText(/Points à vérifier : 62/)).toBeInTheDocument()
+  expect(screen.getByText(/Étoile \(#1\) · etoile \(#2\)/)).toBeInTheDocument()
+  expect(screen.getByText('Client sans MF')).toBeInTheDocument()
+  expect(screen.getByText('FAC-2026-003')).toBeInTheDocument()
+  expect(screen.getByText(/Liste tronquée : 60 au total/)).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('reports skipped checks and the all-clear state', async () => {
+  mockApi({ 'GET /api/admin/data-health': { ...base, clients_doublons: { total: 0, groupes: [] }, clients_sans_mf: empty, factures_sans_lignes: empty, resume: { problemes: 0, erreurs: ['factures_sans_lignes'] } } })
+  renderWithProviders(<DataHealthPage />)
+  expect(await screen.findByText('Aucun problème détecté')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('factures_sans_lignes')
+})

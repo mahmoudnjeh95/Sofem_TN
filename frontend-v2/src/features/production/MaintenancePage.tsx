@@ -14,6 +14,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api } from '../../lib/api'
 import { DateInput } from '../../components/DateInput'
 import { fmtDate } from '../../lib/format'
+import { isDue, preventiveDueIn } from './maintenanceDue'
 
 type OM = { id: number; om_numero: string; titre: string; type_maintenance?: string; priorite?: string; statut: string; machine_id: number; machine_nom?: string | null; technicien_id?: number | null; technicien_nom?: string | null; technicien_prenom?: string | null; date_planifiee?: string | null; duree_estimee?: number; cout_estime?: number; cout_reel?: number | null; description?: string | null }
 type Machine = { id: number; code: string; nom: string; atelier?: string | null }
@@ -90,13 +91,16 @@ export function MaintenancePage() {
     { id: 'prio', header: t('mnt.priority'), accessor: (o) => o.priorite, cell: (o) => <StatusBadge kind="priorite" value={o.priorite} /> },
     { id: 'statut', header: t('mnt.status'), accessor: (o) => o.statut, cell: (o) => <StatusBadge kind="maintenance" value={o.statut} /> },
     { id: 'tech', header: t('mnt.tech'), accessor: tech },
-    { id: 'date', header: t('mnt.date'), accessor: (o) => o.date_planifiee, cell: (o) => fmtDate(o.date_planifiee) },
+    { id: 'date', header: t('mnt.date'), accessor: (o) => o.date_planifiee, cell: (o) => { const d = preventiveDueIn(o); return <span>{fmtDate(o.date_planifiee)}{isDue(d) && <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-semibold ${d! < 0 ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}>{d! < 0 ? t('mnt.due.overdue', { n: -d! }) : d === 0 ? t('mnt.due.today') : t('mnt.due.soon', { n: d })}</span>}</span> } },
   ]
+  const dues = (data ?? []).map((o) => preventiveDueIn(o)).filter(isDue) as number[]
+  const dueLate = dues.filter((d) => d < 0).length
   const kpis: [string, string, number | undefined][] = [['total', t('mnt.kpi.total'), stats?.total], ['running', t('mnt.kpi.running'), stats?.en_cours], ['planned', t('mnt.kpi.planned'), stats?.planifies], ['urgent', t('mnt.kpi.urgent'), stats?.urgences]]
   return (
     <div className="space-y-6">
       <PageHeader title={t('nav.i.maintenance')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mnt.new')}</button>} />
       {stats && <StatGrid>{kpis.map(([k, l, v]) => <Stat key={k} testId={`kpi-${k}`} label={l} value={Number(v) || 0} tone={k === 'urgent' ? 'danger' : undefined} />)}</StatGrid>}
+      {dues.length > 0 && <p role="status" className="rounded-md bg-warning-bg px-4 py-3 font-medium text-warning">{t('mnt.due.banner', { late: dueLate, soon: dues.length - dueLate })}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="maintenance" empty={{ text: t('empty.maintenance'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.maintenance')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="maintenance"
           facets={[{ id: 'statut', label: t('mnt.filterStatus'), accessor: (o) => o.statut, format: (v) => t(`status.maintenance.${v}`, { defaultValue: String(v) }) }, { id: 'type', label: t('mnt.filterType'), accessor: (o) => o.type_maintenance, format: (v) => t(`mnt.type.${v}`, { defaultValue: String(v) }) }, { id: 'prio', label: t('mnt.filterPriority'), accessor: (o) => o.priorite, format: (v) => t(`status.priorite.${v}`, { defaultValue: String(v) }) }]} />

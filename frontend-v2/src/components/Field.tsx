@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
 import { DateInput } from './DateInput'
 import { useT } from '../i18n'
 
@@ -7,17 +7,33 @@ export function AutoBadge() {
   return <span title={t('common.autoHint')} className="rounded bg-accent-bg px-1.5 py-0.5 text-xs font-medium text-accent">{t('common.auto')}</span>
 }
 
-export function Field({ label, htmlFor, children, className }: { label: string; htmlFor?: string; children: ReactNode; className?: string }) {
+/** Label + control. A native input / select / textarea child is linked to its label automatically (id) and, with `error`
+ *  or `hint`, to its message (aria-describedby / aria-invalid); custom controls keep using `htmlFor`. */
+export function Field({ label, htmlFor, children, className, error, hint }: { label: string; htmlFor?: string; children: ReactNode; className?: string; error?: string; hint?: string }) {
+  const uid = useId()
+  const msgId = `${uid}-msg`
+  const native = isValidElement(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)
+  const child = native ? (children as ReactElement<Record<string, unknown>>) : null
+  const id = htmlFor ?? (child?.props.id as string | undefined) ?? uid
+  const message = error ?? hint
+  const control = child
+    ? cloneElement(child, {
+        id,
+        ...(message ? { 'aria-describedby': [child.props['aria-describedby'], msgId].filter(Boolean).join(' ') } : {}),
+        ...(error ? { 'aria-invalid': true } : {}),
+      })
+    : children
   return (
     <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-muted">{label}</label>
-      {children}
+      <label htmlFor={native || htmlFor ? id : undefined} className="mb-1 block text-sm font-medium text-muted">{label}</label>
+      {control}
+      {message && <p id={msgId} role={error ? 'alert' : undefined} className={`mt-1 text-sm ${error ? 'text-danger' : 'text-muted'}`}>{message}</p>}
     </div>
   )
 }
 
 export const inputCls =
-  'w-full rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none placeholder:text-placeholder focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:text-disabled'
+  'w-full rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none placeholder:text-placeholder focus:border-accent focus:ring-2 focus:ring-accent/30 aria-[invalid=true]:border-danger disabled:text-disabled'
 
 /** Text/number input that shows an "auto" mark and accent border while its value is auto-filled. */
 export function AutoInput({ auto, ...props }: { auto?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {

@@ -7,7 +7,7 @@ import { Field, inputCls } from '../../components/Field'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
 import { SmartSelect, type Option } from '../../components/smart-select'
-import { reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
+import { asTyped, reduceAuto, type AutoRule, type AutoState } from '../../lib/autofill'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 import { useCreateBC, type BCPayload } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
@@ -85,7 +85,7 @@ export function BCFormPage() {
         </section>
         <section className="rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-3 text-base font-semibold">{t('po.lines')}</h2>
-          <LineGrid rows={lines.map((l) => l.values)} columns={cols} isAuto={(i, c) => lines[i]?.auto.has(c as keyof Line) ?? false} addLabel={t('po.addLine')} removeLabel={t('po.removeLine')}
+          <LineGrid rows={lines.map((l) => l.values)} columns={cols} draft={{ onRestore: (r) => setLines(r.map(asTyped)), saved: create.isSuccess }} isAuto={(i, c) => lines[i]?.auto.has(c as keyof Line) ?? false} addLabel={t('po.addLine')} removeLabel={t('po.removeLine')}
             onAdd={() => setLines((ls) => [...ls, newLine()])} onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
             onCell={(i, c, v) => setL(i, c as keyof Line, c === 'materiau_id' ? (v == null ? null : Number(v)) : v)} />
           <p className="mt-3 text-sm text-muted">{t('po.priceHint')}</p>

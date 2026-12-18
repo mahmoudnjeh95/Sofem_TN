@@ -95,6 +95,52 @@ def get_fa_detail(fa_id: int, db=Depends(get_db)):
     return fa
 
 
+_QTY_TOL = 0.0005
+_PRICE_TOL = 0.0005
+
+
+def match_line(l):
+    """Three-way match verdict of one invoice line against its PO line and what was received.
+
+    ``SANS_BC`` : the line is not tied to any PO line; ``QTE`` : billed quantity differs from the
+    received quantity; ``PRIX`` : billed unit price differs from the ordered price; both -> ``QTE_PRIX``.
+    """
+    if l.get("qte_commandee") is None:
+        return "SANS_BC"
+    qty_bad = abs((l.get("qte_facturee") or 0) - (l.get("qte_recue") or 0)) > _QTY_TOL
+    price_ref = l.get("prix_commande")
+    price_bad = price_ref is not None and abs((l.get("prix_facture") or 0) - price_ref) > _PRICE_TOL
+    if qty_bad and price_bad:
+        return "QTE_PRIX"
+    return "QTE" if qty_bad else ("PRIX" if price_bad else "OK")
+
+
+@router.get("/{fa_id}/rapprochement", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
+def fa_rapprochement(fa_id: int, db=Depends(get_db)):
+    """Three-way match (PO / goods receipt / supplier invoice), line by line, with the differences flagged."""
+    fa = q(db, "SELECT id, bc_id FROM factures_achat WHERE id=%s", (fa_id,), fetch_one=True)
+    if not fa:
+        raise HTTPException(404, "FA non trouvée")
+    rows = q(db, """
+        SELECT fl.id AS fa_ligne_id, fl.description, fl.quantite AS qte_facturee,
+               fl.prix_unitaire_snapshot AS prix_facture,
+               bcl.id AS bc_ligne_id, bcl.quantite AS qte_commandee, bcl.prix_unitaire AS prix_commande,
+               (SELECT COALESCE(SUM(COALESCE(brl.quantite_recue, brl.quantite_recu, 0)), 0)
+                  FROM br_lignes brl JOIN bons_reception br ON br.id = brl.br_id
+                 WHERE brl.bc_ligne_id = bcl.id AND br.posted_to_stock IS TRUE) AS qte_recue
+        FROM fa_lignes fl
+        LEFT JOIN bc_lignes bcl ON bcl.id = COALESCE(
+            fl.bc_ligne_id, (SELECT b.bc_ligne_id FROM br_lignes b WHERE b.id = fl.br_ligne_id))
+        WHERE fl.fa_id = %s ORDER BY fl.id
+    """, (fa_id,)) or []
+    out = []
+    for r in rows:
+        l = {k: (float(v) if k.startswith(("qte_", "prix_")) and v is not None else v) for k, v in dict(r).items()}
+        l["statut"] = match_line(l)
+        out.append(l)
+    return {"lignes": out, "ok": all(l["statut"] == "OK" for l in out), "nb_ecarts": sum(1 for l in out if l["statut"] != "OK")}
+
+
 def _add_retenue_suggestions(db, fas):
     """Withholding (RS) the payment form proposes per open invoice: nature and rate of the
     supplier, base = TTC without the stamp duty, threshold for purchases; nothing once done."""

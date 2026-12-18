@@ -82,3 +82,9 @@ export function useCreateAvoir() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: AvoirBody) => api<{ id: number; numero?: string }>('/api/avoirs', { method: 'POST', body: b }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['creances'] }) } })
 }
+
+/** Cancel one draft invoice from the list (the number, if any, is kept; the server refuses anything not cancellable). */
+export function useCancelDraftRow() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (id: number) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ANNULEE' } }), onSuccess: () => refresh(qc) })
+}

@@ -118,3 +118,10 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<NonConformitiesPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+
+test('opened from a work order (?of=), the form opens with that order selected', async () => {
+  mockApi(base)
+  renderWithProviders(<NonConformitiesPage />, '/?of=7')
+  const d = within(await screen.findByRole('dialog'))
+  await waitFor(() => expect(d.getByLabelText('Ordre de fabrication')).toHaveValue('OF-7 · Axe'))
+})
