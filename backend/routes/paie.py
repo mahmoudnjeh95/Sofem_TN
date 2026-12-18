@@ -1321,7 +1321,7 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
     numero_cnss = str(ctx["store"].get("employeur_cnss_numero", date_param)
                       or cfg.get("cnss_numero_employeur") or "").strip()
     if not numero_cnss:
-        alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres › Paie)")
+        alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres financiers › Paie & CNSS)")
     fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, 15)
     taux = _taux_public(ctx, mois[-1])
     return {"annee": annee, "trimestre": trimestre, "mois": mois,

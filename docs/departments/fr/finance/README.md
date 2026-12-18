@@ -78,6 +78,7 @@ Qui peut faire quoi, les contrôles qui protègent la comptabilité et un tablea
 | P12 | État de rattrapage de l'assurance perte d'emploi | [04](04-expenses-payroll.md#p12) |
 | P13 | Les salaires de décembre 2026 | [04](04-expenses-payroll.md#p13) |
 | P14 | Verrous : mois déclarés et périodes clôturées | [04](04-expenses-payroll.md#p14) |
+| P15 | Déclaration CNSS trimestrielle (Excel, PDF, échéance) | [04](04-expenses-payroll.md#p15) |
 | **Comptabilité, fiscalité, clôture** | | |
 | A1 | Lire la comptabilité (journaux, grand livre, balance) | [05](05-accounting-tax-closing.md#a1) |
 | A2 | Écriture comptable manuelle (OD) | [05](05-accounting-tax-closing.md#a2) |
