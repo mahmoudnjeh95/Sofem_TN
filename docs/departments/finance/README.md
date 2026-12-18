@@ -65,6 +65,7 @@ Who may do what, the controls that protect the books, and a troubleshooting tabl
 | P1 | Add an employee | [04](04-expenses-payroll.md#p1-add-an-employee) |
 | P2 | Salary advance | [04](04-expenses-payroll.md#p2-salary-advance) |
 | P3 | Run the month's payroll | [04](04-expenses-payroll.md#p3-run-the-months-payroll) |
+| P4 | Quarterly CNSS declaration | [04](04-expenses-payroll.md#p4-quarterly-cnss-declaration) |
 | **Accounting, tax, close** | | |
 | A1 | Read the accounting (journals, ledger, trial balance) | [05](05-accounting-tax-closing.md#a1-read-the-accounting) |
 | A2 | Manual accounting entry (OD) | [05](05-accounting-tax-closing.md#a2-manual-accounting-entry-od) |

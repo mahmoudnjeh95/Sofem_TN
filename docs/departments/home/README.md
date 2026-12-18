@@ -11,7 +11,7 @@ The top of the menu is shared by every office role: **Tableau de bord** (dashboa
 - **Menu groups** on the left: *Ventes*, *Production*, *Achats*, *Stock*, *Finance*, *Personnel*, *Administration*. Click a group to fold or open it. A row with several **tabs** (for example *Comptes clients*) opens its first tab; the tabs are at the top of the page.
 - **Badges** on menu rows count things waiting for you (late work orders, open non-conformities, products to complete, products under minimum stock, overdue invoices, approvals).
 - **Aller à une page ou une action… (Ctrl K)**: the search box at the top is a **command palette**. Press **Ctrl + K**, type a page name, and press Enter.
-- **Your name** (top right) opens your menu: language, change password, sign out. After a period of **inactivity** (a company setting) you are signed out automatically.
+- **Your name** (top right) opens your menu: language (French, English or Arabic; the choice is remembered in this browser), change password, sign out. After a period of **inactivity** (a company setting) you are signed out automatically.
 
 ---
 

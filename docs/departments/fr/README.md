@@ -1,6 +1,6 @@
 # Guides utilisateur SOFEM par département (français)
 
-Guides pas à pas avec captures d'écran et mode d'emploi, un dossier par département. Chaque guide est un fichier Markdown (`README.md`) ; les captures sont partagées avec la version anglaise. Les PDF sont dans [`pdf/`](pdf/).
+Guides pas à pas avec captures d'écran et mode d'emploi, un dossier par département. Chaque guide est un fichier Markdown (`README.md`) ; les captures sont partagées avec la version anglaise. Les PDF sont dans [`pdf/`](pdf/) ; ils ne sont pas versionnés : générez-les avec `node scripts/build_guide_pdfs.cjs` (pandoc et Playwright requis).
 
 | Département | Guide | PDF | Contenu |
 |---|---|---|---|
@@ -30,4 +30,4 @@ Personnel : employés et opérateurs ──► paie (Finance) et affectation du 
 Administration : utilisateurs, rôles, paramètres, audit pour tout ce qui précède
 ```
 
-Les captures proviennent d'une base de démonstration avec des données fictives. L'interface est en français par défaut ; le sélecteur **FR / EN** de la page d'accueil change la langue. Certains cas de la Finance (avoirs fournisseurs, chèques émis, soldes d'ouverture, prévisions de trésorerie) n'existent que dans l'ancienne interface `/admin` ; les guides le précisent le cas échéant.
+Les captures proviennent d'une base de démonstration avec des données fictives. L'interface est en français par défaut ; le sélecteur **FR / EN / عربي** de la page d'accueil (ou le menu de votre nom) change la langue. En arabe, l'interface passe de droite à gauche ; les montants, numéros de documents et téléphones restent en chiffres latins. Certains cas de la Finance (avoirs fournisseurs, chèques émis, soldes d'ouverture, prévisions de trésorerie) n'existent que dans l'ancienne interface `/admin` ; les guides le précisent le cas échéant.

@@ -65,6 +65,7 @@ Qui peut faire quoi, les contrôles qui protègent la comptabilité et un tablea
 | P1 | Ajouter un employé | [04](04-expenses-payroll.md#p1) |
 | P2 | Avance sur salaire | [04](04-expenses-payroll.md#p2) |
 | P3 | Faire la paie du mois | [04](04-expenses-payroll.md#p3) |
+| P4 | Déclaration CNSS trimestrielle | [04](04-expenses-payroll.md#p4) |
 | **Comptabilité, fiscalité, clôture** | | |
 | A1 | Lire la comptabilité (journaux, grand livre, balance) | [05](05-accounting-tax-closing.md#a1) |
 | A2 | Écriture comptable manuelle (OD) | [05](05-accounting-tax-closing.md#a2) |
