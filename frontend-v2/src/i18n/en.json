@@ -951,6 +951,8 @@
   "inv.kpi.in": "In",
   "inv.kpi.out": "Out",
   "inv.kpi.adj": "Adjustments (counts)",
+  "inv.scope.week": "Last 12 weeks",
+  "inv.scope.month": "Last 12 months",
   "inv.kpi.net": "Net",
   "inv.chart": "Stock in and out",
   "inv.in": "In",

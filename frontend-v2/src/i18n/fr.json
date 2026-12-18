@@ -951,6 +951,8 @@
   "inv.kpi.in": "Entrées",
   "inv.kpi.out": "Sorties",
   "inv.kpi.adj": "Ajustements (inventaire)",
+  "inv.scope.week": "12 dernières semaines",
+  "inv.scope.month": "12 derniers mois",
   "inv.kpi.net": "Solde",
   "inv.chart": "Entrées et sorties",
   "inv.in": "Entrées",

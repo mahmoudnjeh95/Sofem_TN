@@ -49,7 +49,7 @@ export function InventoryPage() {
   ] : []
   return (
     <div>
-      <PageHeader title={t('nav.i.inventory')} subtitle={data?.scope_label}
+      <PageHeader title={t('nav.i.inventory')} subtitle={period === 'year' ? data?.scope_label : t(`inv.scope.${period}`)}
         actions={<div role="group" aria-label={t('inv.periodLabel')} className="inline-flex rounded-md border border-line p-0.5">
           {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)} className={`rounded px-3 py-1.5 font-medium ${period === p ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{t(`inv.period.${p}`)}</button>)}
         </div>} />

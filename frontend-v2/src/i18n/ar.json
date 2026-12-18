@@ -951,6 +951,8 @@
   "inv.kpi.in": "الدخول",
   "inv.kpi.out": "الخروج",
   "inv.kpi.adj": "التسويات (الجرد)",
+  "inv.scope.week": "آخر 12 أسبوعًا",
+  "inv.scope.month": "آخر 12 شهرًا",
   "inv.kpi.net": "الرصيد",
   "inv.chart": "الدخول والخروج",
   "inv.in": "الدخول",
