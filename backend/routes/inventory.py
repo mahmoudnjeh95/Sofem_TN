@@ -140,7 +140,7 @@ def inventory_dashboard(
             ROUND(SUM(CASE
                 WHEN type = 'ENTREE' THEN quantite
                 WHEN type = 'SORTIE' THEN -quantite
-                ELSE quantite
+                ELSE COALESCE(stock_apres - stock_avant, quantite)  -- AJUSTEMENT stores the counted stock, not the delta
             END), 2) AS net_qty
         FROM mouvements_stock
         WHERE created_at >= %s
@@ -158,14 +158,16 @@ def inventory_dashboard(
             ROUND(SUM(CASE
                 WHEN type = 'ENTREE' THEN quantite
                 WHEN type = 'SORTIE' THEN -quantite
-                ELSE quantite
+                ELSE COALESCE(stock_apres - stock_avant, quantite)  -- AJUSTEMENT stores the counted stock, not the delta
             END), 2) AS net_qty
         FROM (
             SELECT
                 date_trunc(%s, created_at) AS bucket_start,
                 materiau_id,
                 type,
-                quantite
+                quantite,
+                stock_avant,
+                stock_apres
             FROM mouvements_stock
             WHERE created_at >= %s
               AND created_at < %s
