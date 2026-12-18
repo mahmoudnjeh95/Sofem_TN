@@ -1280,6 +1280,7 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
     if trimestre not in (1, 2, 3, 4) or not (2000 <= annee <= 2100):
         raise HTTPException(400, "Trimestre invalide (1 à 4)")
     mois = [f"{annee}-{m:02d}" for m in range(3 * trimestre - 2, 3 * trimestre + 1)]
+    ctx = _ctx(db)
     rows = q(db, """
         SELECT s.employe_id, s.periode, s.brut, s.cnss_salarie, s.cnss_patronal, s.accident_travail,
                COALESCE(s.emp_matricule, e.matricule) AS matricule,
@@ -1315,16 +1316,20 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
                         (mois,), fetch_one=True) or {}).get("n") or 0)
     if brouillons:
         alertes.append(f"{brouillons} fiche(s) de paie du trimestre encore en brouillon : validez-les pour les déclarer")
-    cfg = get_all_settings(db)
-    if not str(cfg.get("cnss_numero_employeur") or "").strip():
+    cfg = ctx["cfg"]
+    date_param = date(annee, 3 * trimestre, 1)
+    numero_cnss = str(ctx["store"].get("employeur_cnss_numero", date_param)
+                      or cfg.get("cnss_numero_employeur") or "").strip()
+    if not numero_cnss:
         alertes.append("Numéro d'affiliation employeur CNSS non renseigné (Paramètres › Paie)")
     fin = date(annee + (trimestre == 4), (3 * trimestre) % 12 + 1, 15)
+    taux = _taux_public(ctx, mois[-1])
     return {"annee": annee, "trimestre": trimestre, "mois": mois,
             "mois_libelles": [MOIS_FR[int(m[5:]) - 1] for m in mois],
             "employeur": {"nom": cfg.get("societe_nom") or "", "matricule_fiscal": cfg.get("societe_mf") or "",
-                          "numero_cnss": str(cfg.get("cnss_numero_employeur") or "").strip()},
+                          "numero_cnss": numero_cnss},
             "lignes": lignes, "totaux": totaux, "alertes": alertes, "echeance": fin.isoformat(),
-            "taux": {k: float(v) for k, v in zip(("cnss_salarie", "cnss_patronal"), _taux(db))}}
+            "taux": {k: taux[k] for k in ("cnss_salarie", "cnss_patronal")}}
 
 
 @router.get("/cnss", dependencies=[Depends(require_roles_decorator(ROLES))])
