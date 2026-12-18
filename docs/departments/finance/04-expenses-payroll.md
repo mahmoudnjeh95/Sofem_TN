@@ -314,8 +314,7 @@ The monthly return of **January 2027** then declares the salaries **paid in Janu
 
 > **Month close.** The close blocks while there are slips not validated, or active employees with no slip for the month ([A6](05-accounting-tax-closing.md#a6-close-the-month)). Withholding on salaries (IRPP + CSS), TFP and FOPROLOS feed the monthly tax return ([A4](05-accounting-tax-closing.md#a4-monthly-tax-return)).
 
-<a id="p4"></a>
-## P4. Quarterly CNSS declaration
+## P15. Quarterly CNSS declaration
 
 **Where:** *Paie › Déclaration CNSS*. 🔒 Finance, Manager, Administrator.
 
@@ -324,8 +323,8 @@ Choose the **Quarter** and **Year**. The table lists, per employee, the **CNSS n
 Only **validated** or **paid** slips are declared. **Alerts** flag what to fix before filing:
 
 - an employee without a **CNSS number** (complete it on the employee record);
-- slips of the quarter still **in draft** (validate them, [P3](#p3-run-the-months-payroll));
-- the employer's **CNSS affiliation number** missing: enter it once in *Paramétrage › Paramètres › Paie*.
+- slips of the quarter still **in draft** (validate them, [P5](#p5-validate-the-slips));
+- the employer's **CNSS affiliation number** missing: enter it in *Paramètres financiers › Paie & CNSS* ([P1](#p1-before-your-first-payroll-the-set-up-checklist)).
 
 **Export to Excel** produces a summary to carry over to your CNSS return (online or on paper); **Print the declaration** produces a PDF with the company header (name, tax ID, employer number) to keep on file. TFP and FOPROLOS are not part of this declaration: they are paid to the tax office with the monthly return ([A4](05-accounting-tax-closing.md#a4)).
 
