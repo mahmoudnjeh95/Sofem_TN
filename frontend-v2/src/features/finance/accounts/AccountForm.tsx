@@ -5,7 +5,8 @@ import { Field, inputCls } from '../../../components/Field'
 import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
-import { fmtDay, refreshAccounts, type Banque, type Compte } from './api'
+import { ACCT, fmtDay, refreshAccounts, type Banque, type Compte, type ComptesResp } from './api'
+import { useOptimisticMutation } from '../../../lib/queries'
 import { DateInput } from '../../../components/DateInput'
 
 type Form = {
@@ -144,7 +145,7 @@ function ToggleActive({ compte, onDone }: { compte: Compte; onDone: () => void }
   const qc = useQueryClient()
   const [step, setStep] = useState(false)
   const [err, setErr] = useState('')
-  const toggle = useMutation({
+  const toggle = useOptimisticMutation<void>({
     mutationFn: () => api(`/api/tresorerie/comptes/${compte.id}`, {
       method: 'PUT',
       body: {
@@ -153,6 +154,7 @@ function ToggleActive({ compte, onDone }: { compte: Compte; onDone: () => void }
         par_defaut: compte.par_defaut, actif: !compte.actif,
       },
     }),
+    targets: [{ queryKey: [ACCT, 'comptes'], apply: (cur: ComptesResp) => (cur?.comptes ? { ...cur, comptes: cur.comptes.map((c) => (c.id === compte.id ? { ...c, actif: !compte.actif } : c)) } : cur) }],
     onSuccess: () => { refreshAccounts(qc); onDone() },
   })
   async function run() {

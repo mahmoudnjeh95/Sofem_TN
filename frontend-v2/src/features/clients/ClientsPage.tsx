@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
@@ -20,7 +21,7 @@ export function ClientsPage() {
   const [busy, setBusy] = useState(false)
 
   const columns: Col<Client>[] = [
-    { id: 'code', header: t('customers.code'), accessor: (c) => c.code },
+    { id: 'code', header: t('customers.code'), accessor: (c) => c.code, cell: (c) => <Link to={`/sales/customers/${c.id}`} onClick={(e) => e.stopPropagation()} aria-label={t('customers.detail.open', { name: c.nom })} className="num text-accent hover:underline">{c.code}</Link> },
     { id: 'nom', header: t('customers.name'), accessor: (c) => c.nom, cell: (c) => <span className="font-medium">{c.nom}</span> },
     { id: 'ville', header: t('customers.city'), accessor: (c) => c.ville },
     { id: 'tel', header: t('customers.phone'), accessor: (c) => c.telephone },

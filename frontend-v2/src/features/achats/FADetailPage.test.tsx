@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
@@ -44,4 +44,30 @@ test('a missing invoice says so with a way back', async () => {
   mount()
   expect(await screen.findByText('Facture d’achat introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux factures d’achat' })).toHaveAttribute('href', '/purchasing/invoices')
+})
+
+const MATCH = (lignes: unknown[], nb: number) => ({ lignes, ok: nb === 0, nb_ecarts: nb })
+test('three-way match: differing lines are highlighted with the reason', async () => {
+  mockApi({ 'GET /api/achats/fa/50': FA_DETAIL, 'GET /api/achats/fa/50/rapprochement': MATCH([
+    { fa_ligne_id: 1, description: 'Vis', bc_ligne_id: 1, qte_commandee: 10, prix_commande: 5, qte_recue: 10, qte_facturee: 10, prix_facture: 5, statut: 'OK' },
+    { fa_ligne_id: 2, description: 'Écrou', bc_ligne_id: 2, qte_commandee: 4, prix_commande: 2, qte_recue: 3, qte_facturee: 4, prix_facture: 2.5, statut: 'QTE_PRIX' },
+    { fa_ligne_id: 3, description: 'Transport', bc_ligne_id: null, qte_commandee: null, prix_commande: null, qte_recue: null, qte_facturee: 1, prix_facture: 20, statut: 'SANS_BC' },
+  ], 2) })
+  mount()
+  const sec = await screen.findByRole('region', { name: /Rapprochement/ })
+  expect(sec).toHaveTextContent(/2 écarts? à vérifier/)
+  expect(within(sec).getByTestId('match-OK')).toHaveTextContent('Conforme')
+  expect(within(sec).getByTestId('match-QTE_PRIX')).toHaveTextContent('Quantité et prix')
+  expect(within(sec).getByTestId('match-SANS_BC')).toHaveTextContent('Hors commande')
+})
+test('three-way match: a fully matching invoice says so; an unreadable match shows nothing', async () => {
+  mockApi({ 'GET /api/achats/fa/50': FA_DETAIL, 'GET /api/achats/fa/50/rapprochement': MATCH([{ fa_ligne_id: 1, description: 'Vis', bc_ligne_id: 1, qte_commandee: 10, prix_commande: 5, qte_recue: 10, qte_facturee: 10, prix_facture: 5, statut: 'OK' }], 0) })
+  mount()
+  expect(await screen.findByText('Tout concorde')).toBeInTheDocument()
+})
+test('three-way match: no panel when the endpoint refuses', async () => {
+  mockApi({ 'GET /api/achats/fa/50': FA_DETAIL, 'GET /api/achats/fa/50/rapprochement': () => fail(403, 'Accès refusé') })
+  mount()
+  await screen.findByRole('heading', { name: /FA-0050/ })
+  expect(screen.queryByRole('region', { name: /Rapprochement/ })).toBeNull()
 })

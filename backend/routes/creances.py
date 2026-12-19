@@ -74,6 +74,10 @@ def creances_summary(db=Depends(get_db)):
         FROM relances ORDER BY client_id, date_relance DESC, id DESC
     """)):
         last_relances[r["client_id"]] = r
+    promises = {r["client_id"]: r for r in _serialize_list(q(db, """
+        SELECT DISTINCT ON (client_id) client_id, date_promesse, note
+        FROM promesses_paiement ORDER BY client_id, id DESC
+    """))}
     for r in rows:
         if _f(r.get("j_90_plus")) > 0.001:   r["niveau_relance"] = 4
         elif _f(r.get("j_61_90")) > 0.001:   r["niveau_relance"] = 3
@@ -83,6 +87,9 @@ def creances_summary(db=Depends(get_db)):
         lr = last_relances.get(r.get("client_id"))
         r["derniere_relance_niveau"] = lr["niveau"] if lr else None
         r["derniere_relance_date"] = str(lr["date_relance"])[:10] if lr else None
+        pr = promises.get(r.get("client_id"))
+        r["promesse_date"] = str(pr["date_promesse"])[:10] if pr else None
+        r["promesse_note"] = pr["note"] if pr else None
 
     totals = {
         "total_facture": round(sum(_f(r["total_facture"]) for r in rows), 3),
@@ -138,6 +145,10 @@ def creances_client(client_id: int, db=Depends(get_db)):
         FROM relances r LEFT JOIN factures f ON f.id = r.facture_id
         WHERE r.client_id = %s ORDER BY r.date_relance DESC, r.id DESC
     """, (client_id,)))
+    promesses = _serialize_list(q(db, """
+        SELECT id, date_promesse, montant, note, created_at FROM promesses_paiement
+        WHERE client_id = %s ORDER BY id DESC LIMIT 20
+    """, (client_id,)))
     # Non-cash settlements and customer credit (credit notes, withholding, write-offs, refunds)
     from routes.creances_ext import list_avoirs, list_retenues, list_abandons, list_remboursements, client_situation
     return {
@@ -145,6 +156,7 @@ def creances_client(client_id: int, db=Depends(get_db)):
         "factures": factures,
         "paiements": paiements,
         "relances": relances,
+        "promesses": promesses,
         "avoirs": list_avoirs(client_id=client_id, facture_id=None, db=db),
         "retenues": list_retenues(statut=None, client_id=client_id, db=db),
         "abandons": list_abandons(client_id=client_id, db=db),
@@ -187,4 +199,39 @@ def create_relance(data: dict, user=Depends(get_current_user), db=Depends(get_db
                  entity_numero=(cl or {}).get("nom"), user_id=user.get("id"),
                  user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(), user_role=user.get("role"),
                  changes_summary=f"Relance niveau {niveau} ({canal}) — {(cl or {}).get('nom','client')}")
+    return serialize(row)
+
+
+@router.post("/promesse", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def create_promesse(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record "the customer promised to pay on <date>" (latest promise shown in the receivables list)."""
+    client_id = data.get("client_id")
+    if not client_id:
+        raise HTTPException(400, "client_id requis")
+    try:
+        day = datetime.strptime(str(data.get("date_promesse") or "")[:10], "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Date de promesse invalide (AAAA-MM-JJ)")
+    montant = data.get("montant")
+    if montant in ("", None):
+        montant = None
+    else:
+        try:
+            montant = float(montant)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Montant invalide")
+        if montant < 0:
+            raise HTTPException(400, "Montant invalide")
+    note = (data.get("note") or "").strip()[:500] or None
+    cl = q(db, "SELECT nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
+    if not cl:
+        raise HTTPException(404, "Client introuvable")
+    row = q(db, """
+        INSERT INTO promesses_paiement (client_id, date_promesse, montant, note, created_by)
+        VALUES (%s,%s,%s,%s,%s) RETURNING id, client_id, date_promesse, montant, note
+    """, (client_id, day, montant, note, user.get("id")), fetch_one=True)
+    log_activity(db, action="PROMESSE_CREATE", entity_type="CLIENT", entity_id=client_id,
+                 entity_numero=cl.get("nom"), user_id=user.get("id"),
+                 user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(), user_role=user.get("role"),
+                 changes_summary=f"Promesse de paiement le {day.isoformat()} — {cl.get('nom')}")
     return serialize(row)

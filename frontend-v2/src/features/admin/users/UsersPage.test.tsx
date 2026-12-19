@@ -191,3 +191,27 @@ test('warns about accounts still using a trivial or published PIN', async () => 
   expect(alert).toHaveTextContent('1 compte utilise un PIN trop simple')
   expect(alert).toHaveTextContent('Karim Ben Ali')
 })
+
+test('deactivating is optimistic: the list shows the new status before the server answers, and rolls back on refusal', async () => {
+  const u = userEvent.setup()
+  let release: (r: unknown) => void = () => {}
+  mockApi({ ...base, 'PUT /api/auth/users/2': () => new Promise((r) => { release = r }) })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Trabelsi'))
+  const before = screen.getAllByText('Inactif').length
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver le compte' }))
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation' }))
+  await waitFor(() => expect(screen.getAllByText('Inactif').length).toBe(before + 1))
+  release({ message: 'ok' })
+})
+test('a refused deactivation rolls the optimistic status back', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'PUT /api/auth/users/1': () => fail(400, 'Impossible de désactiver le dernier administrateur actif') })
+  renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
+  await u.click(await screen.findByText('Ben Ali'))
+  const before = screen.getAllByText('Inactif').length
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver le compte' }))
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation' }))
+  await dlg().findByRole('alert')
+  await waitFor(() => expect(screen.getAllByText('Inactif').length).toBe(before))
+})

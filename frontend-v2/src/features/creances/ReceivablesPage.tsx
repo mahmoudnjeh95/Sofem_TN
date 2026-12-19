@@ -5,9 +5,11 @@ import { DataTable, type Col } from '../../components/data-table'
 import { Stat, StatGrid } from '../../components/Stat'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
-import { money } from '../../lib/format'
+import { fmtDate, money } from '../../lib/format'
 import { ClientCreancesDrawer } from './ClientCreancesDrawer'
 import { useCreancesSummary, type CreanceRow } from './creancesApi'
+import { promiseState } from './receivablesLogic'
+import { isoToday } from '../../lib/dates'
 
 const TONE = ['', 'bg-info-bg text-info', 'bg-warning-bg text-warning', 'bg-warning-bg text-warning', 'bg-danger-bg text-danger']
 
@@ -33,6 +35,10 @@ export function ReceivablesPage() {
     { id: 'd90', header: t('receivables.d90'), numeric: true, accessor: num('j_61_90'), cell: (r) => fmt(r.j_61_90) },
     { id: 'd90p', header: t('receivables.d90p'), numeric: true, accessor: num('j_90_plus'), cell: (r) => fmt(r.j_90_plus) },
     { id: 'niv', header: t('receivables.level'), accessor: num('niveau_relance'), cell: (r) => (r.niveau_relance > 0 ? <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[r.niveau_relance]}`}>{t('receivables.levelN', { n: r.niveau_relance })}</span> : '—') },
+    { id: 'promise', header: t('receivables.promise'), accessor: (r) => r.promesse_date, cell: (r) => {
+        const st = promiseState(r.promesse_date, isoToday())
+        return st === 'none' ? '—' : <span title={r.promesse_note ?? undefined} className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${st === 'broken' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{fmtDate(r.promesse_date)}{st === 'broken' ? ` · ${t('receivables.promiseBroken')}` : ''}</span>
+      } },
     { id: 'last', header: t('receivables.lastReminder'), accessor: (r) => r.derniere_relance_date, hidden: true },
   ]
   const tt = data?.totals

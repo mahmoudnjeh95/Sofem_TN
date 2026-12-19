@@ -3,11 +3,13 @@ Now reads from audit_log table with full ISO 9001 audit data
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from datetime import datetime
+from typing import List
+from pydantic import BaseModel, Field
 
 from routes.of import workflow_rules as rules
 
@@ -16,6 +18,7 @@ logger = logging.getLogger("sofem-notifications")
 
 class _Skip(Exception):
     pass
+from routes.pagination import escape_like
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
@@ -271,15 +274,56 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     }
 
 
+# ── Read state (per user, server side) ─────────────────────
+
+LUES_RETENTION_DAYS = 90
+MAX_KEYS = 500
+MAX_KEY_LEN = 300
+
+
+class LuesBody(BaseModel):
+    keys: List[str] = Field(default_factory=list, max_length=MAX_KEYS)
+
+
+def _uid(user) -> int:
+    uid = (user or {}).get("id")
+    if not isinstance(uid, int):
+        raise HTTPException(401, "Token invalide")
+    return uid
+
+
+@router.get("/lues", dependencies=[Depends(require_any_role)])
+def get_lues(db=Depends(get_db), user=Depends(get_current_user)):
+    """Keys of the notifications the caller already read (own rows only)."""
+    rows = q(db, "SELECT notif_key FROM notification_lues WHERE user_id = %s", (_uid(user),)) or []
+    return {"keys": [r["notif_key"] for r in rows]}
+
+
+@router.post("/lues", dependencies=[Depends(require_any_role)])
+def mark_lues(body: LuesBody, db=Depends(get_db), user=Depends(get_current_user)):
+    """Mark one or many notifications read for the caller. Idempotent; never touches another user's rows."""
+    uid = _uid(user)
+    keys = list(dict.fromkeys(k for k in body.keys if isinstance(k, str) and 0 < len(k) <= MAX_KEY_LEN))
+    for k in keys:
+        exe(db, """INSERT INTO notification_lues (user_id, notif_key) VALUES (%s, %s)
+                   ON CONFLICT (user_id, notif_key) DO UPDATE SET lu_at = NOW()""", (uid, k))
+    # opportunistic pruning of old rows
+    exe(db, "DELETE FROM notification_lues WHERE lu_at < NOW() - (%s * INTERVAL '1 day')", (LUES_RETENTION_DAYS,))
+    return {"ok": True, "marked": len(keys)}
+
+
 # ── Activity Log ───────────────────────────────────────────
 
 @router.get("/activity", dependencies=[Depends(require_any_role)])
 def get_activity(
-    limit:       int = 100,
+    response:    Response = None,
+    limit:       int = Query(100, ge=1),
+    offset:      int = Query(0, ge=0),
     entity_type: str = None,
     entity_id:   int = None,
     action:      str = None,
     user_id:     int = None,
+    search:      str = None,
     db=Depends(get_db)
 ):
     """
@@ -303,8 +347,13 @@ def get_activity(
             where_clauses.append("user_id = %s")
             params.append(user_id)
 
+        if search and search.strip():
+            where_clauses.append("(entity_numero ILIKE %s OR user_nom ILIKE %s OR changes_summary ILIKE %s)")
+            params.extend([escape_like(search)] * 3)
+
         where = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-        params.append(limit)
+        response.headers["X-Total-Count"] = str(q(db, f"SELECT COUNT(*) AS n FROM audit_log {where}", params, fetch_one=True)["n"])
+        params = params + [limit, offset]
 
         logs = q(db, f"""
             SELECT
@@ -316,8 +365,8 @@ def get_activity(
             FROM audit_log
             {where}
             ORDER BY timestamp_utc DESC
-            LIMIT %s
-        """, params or (limit,))
+            LIMIT %s OFFSET %s
+        """, params)
         return serialize(logs)
 
     except Exception:

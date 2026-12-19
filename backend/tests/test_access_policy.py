@@ -487,6 +487,7 @@ PAGE_PRIMARY = {
     "users": ["GET /api/auth/users"], "settings": ["GET /api/settings"],
     "operationTypes": ["GET /api/operation-types/all"], "activity": ["GET /api/auth/activity-logs"],
     "invoiceTemplates": ["GET /api/modeles-document"],
+    "dataHealth": ["GET /api/admin/data-health"],
     "dataImport": ["GET /api/import/entites"],
     "effects": ["GET /api/effets/gabarits", "GET /api/effets/a-imprimer"],
 }

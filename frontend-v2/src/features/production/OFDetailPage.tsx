@@ -99,6 +99,7 @@ export function OFDetailPage() {
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
           {canWrite && <button type="button" onClick={() => setDup(true)} className={btn}>{t('wo.act.duplicate')}</button>}
           {of.statut === 'COMPLETED' && <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>}
+          <button type="button" onClick={() => nav(`/production/non-conformities?of=${of.id}`)} className={btn}>{t('wo.act.reportNc')}</button>
           {open && canWrite && <button type="button" onClick={() => { setCancelling(true); setErr('') }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('wo.act.cancel')}</button>}
         </div>} />
       {short && (

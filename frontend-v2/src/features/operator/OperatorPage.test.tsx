@@ -148,3 +148,22 @@ test('a list failure shows the error box', async () => {
   view()
   expect(await screen.findByText(/Boom/)).toBeInTheDocument()
 })
+
+test('offline: a start is queued, shown as pending, and replayed when the connection returns', async () => {
+  const u = userEvent.setup()
+  let online = false
+  const calls = mockApi({
+    ...base,
+    'PUT /api/of/7/operations/71': () => { if (!online) throw new TypeError('Failed to fetch'); return { message: 'ok' } },
+  })
+  view()
+  const card = (await screen.findByText('Fraisage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: 'Démarrer' }))
+  expect(await screen.findByText(/1 action en attente de réseau/)).toBeInTheDocument()
+  expect(JSON.parse(localStorage.getItem('sofem-opd-queue')!)).toHaveLength(1)
+  online = true
+  await u.click(screen.getByRole('button', { name: 'Envoyer maintenant' }))
+  await waitFor(() => expect(screen.queryByText(/en attente de réseau/)).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT' && c.body && (c.body as { statut?: string }).statut === 'IN_PROGRESS').length).toBe(2)
+  expect(localStorage.getItem('sofem-opd-queue')).toBeNull()
+})

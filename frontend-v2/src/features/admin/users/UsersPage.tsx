@@ -11,6 +11,7 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api, ApiError } from '../../../lib/api'
+import { useOptimisticMutation } from '../../../lib/queries'
 import { fmtDate } from '../../../lib/format'
 import { generatePassword, passwordOk } from '../../../lib/password'
 import { PasswordInput, PasswordRules } from '../../../auth/PasswordFields'
@@ -213,7 +214,11 @@ function StatusSection({ user, onDone }: { user: User; onDone: () => void }) {
   const { t } = useT()
   const [step, setStep] = useState(false)
   const [err, setErr] = useState('')
-  const toggle = useMutation({ mutationFn: () => api(`/api/auth/users/${user.id}`, { method: 'PUT', body: { actif: !user.actif } }) })
+  // Optimistic: the list shows the new state at once and rolls back if the server refuses.
+  const toggle = useOptimisticMutation<void>({
+    mutationFn: () => api(`/api/auth/users/${user.id}`, { method: 'PUT', body: { actif: !user.actif } }),
+    targets: [{ queryKey: ['users'], apply: (cur) => (Array.isArray(cur) ? (cur as User[]).map((u) => (u.id === user.id ? { ...u, actif: !user.actif } : u)) : cur) }],
+  })
   async function run() { setErr(''); try { await toggle.mutateAsync(); onDone() } catch (x) { setErr(errOf(x)) } }
   return (
     <section className="border-t border-line pt-5">

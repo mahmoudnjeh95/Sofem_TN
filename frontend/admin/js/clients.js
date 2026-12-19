@@ -14,7 +14,7 @@ function _initClientsDT() {
       {
         key: 'nom', label: 'Nom', sortable: true,
         render: c => {
-          const pCount = Object.keys(c.parametres_custom || {}).length;
+          const pCount = Number(c.nb_parametres) || 0;   // the list carries the count only; the values load with the expanded row
           const alerteBadge = c.alerte_paiement
             ? `<span title="${escapeHtml((c.alerte_paiement_motif||'Paiement restreint').replace(/"/g,'&quot;'))}" style="margin-left:5px;font-size:9px;background:var(--red);color:#fff;border-radius:3px;padding:1px 5px;font-family:'IBM Plex Mono',monospace;vertical-align:middle;cursor:default">ESPECES</span>`
             : '';
@@ -64,9 +64,7 @@ function _initClientsDT() {
     storageKey:     'clients',
     emptyMsg:       'Aucun client',
     expandRender:   c => {
-      const params = c.parametres_custom || {};
-      const paramEntries = Object.entries(params);
-      setTimeout(() => _loadClientExpandFiles(c.id), 0);
+      setTimeout(() => { _loadClientExpandFiles(c.id); _loadClientExpandDetail(c.id); }, 0);
       return `
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1.25rem">
           <div>
@@ -77,8 +75,8 @@ function _initClientsDT() {
               c.adresse   ? `<div style="font-size:11px;margin-bottom:4px">📍 ${escapeHtml(c.adresse)}</div>` : '',
               (c.ville||c.pays) ? `<div style="font-size:11px;margin-bottom:4px;color:var(--muted)">${[c.ville,c.pays].filter(Boolean).join(', ')}</div>` : '',
               c.mode_reglement ? `<div style="font-size:11px;margin-bottom:4px">&#x1F4B3; ${escapeHtml(c.mode_reglement)}</div>` : '',
-              c.notes ? `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${escapeHtml(c.notes)}</div>` : '',
             ].join('') || '<span style="font-size:11px;color:var(--muted)">—</span>'}
+            <div id="clt-expand-notes-${c.id}"></div>
           </div>
           ${c.alerte_paiement ? `
           <div style="grid-column:1/-1;background:rgba(220,50,50,.08);border:1px solid var(--red);border-radius:6px;padding:.6rem .8rem;display:flex;align-items:flex-start;gap:.6rem">
@@ -88,16 +86,7 @@ function _initClientsDT() {
               ${c.alerte_paiement_motif ? `<div style="font-size:10px;color:var(--red);margin-top:2px;opacity:.85">${escapeHtml(c.alerte_paiement_motif)}</div>` : ''}
             </div>
           </div>` : ''}
-          ${paramEntries.length > 0 ? `
-          <div>
-            <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${paramEntries.length})</div>
-            ${paramEntries.map(([k,v]) => `
-              <div style="display:flex;gap:.4rem;font-size:11px;margin-bottom:4px;font-family:'IBM Plex Mono',monospace">
-                <span style="color:var(--muted);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0">${k}</span>
-                <span style="color:var(--muted)">→</span>
-                <span style="color:var(--text)">${v}</span>
-              </div>`).join('')}
-          </div>` : ''}
+          <div id="clt-expand-params-${c.id}" style="display:none"></div>
           <div>
             <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">FICHIERS</div>
             <div id="clt-expand-files-${c.id}" style="font-size:11px;color:var(--muted);font-style:italic">Chargement…</div>
@@ -108,6 +97,32 @@ function _initClientsDT() {
         </div>`;
     },
   });
+}
+
+// Notes and custom parameters are not in the list rows: load the full record when a row is expanded.
+async function _loadClientExpandDetail(cid) {
+  const notesEl = document.getElementById(`clt-expand-notes-${cid}`);
+  const paramsEl = document.getElementById(`clt-expand-params-${cid}`);
+  if (!notesEl && !paramsEl) return;
+  try {
+    const c = await api(`/api/clients/${cid}`);
+    if (!c) return;
+    if (notesEl && c.notes) {
+      notesEl.innerHTML = `<div style="font-size:10px;color:var(--muted);margin-top:.4rem;font-style:italic;border-left:2px solid var(--border);padding-left:.5rem">${escapeHtml(c.notes)}</div>`;
+    }
+    const entries = Object.entries(c.parametres_custom || {});
+    if (paramsEl && entries.length) {
+      paramsEl.style.display = '';
+      paramsEl.innerHTML = `
+        <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${entries.length})</div>
+        ${entries.map(([k, v]) => `
+          <div style="display:flex;gap:.4rem;font-size:11px;margin-bottom:4px;font-family:'IBM Plex Mono',monospace">
+            <span style="color:var(--muted);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0">${escapeHtml(k)}</span>
+            <span style="color:var(--muted)">→</span>
+            <span style="color:var(--text)">${escapeHtml(String(v))}</span>
+          </div>`).join('')}`;
+    }
+  } catch { /* the rest of the expanded row stays usable */ }
 }
 
 async function _loadClientExpandFiles(cid) {

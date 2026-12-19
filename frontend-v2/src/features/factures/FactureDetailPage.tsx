@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { FileDown } from 'lucide-react'
+import { Copy, FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
@@ -67,7 +67,9 @@ export function FactureDetailPage() {
             {draft && <button type="button" className={primary} onClick={() => setConfirmIssue(true)}>{t('invoices.issue')}</button>}
             {collecting && f.client_id != null && Number(f.reste_a_payer) > 0.001 && <button type="button" className={primary} onClick={() => setPayOpen(true)}>{t('invoices.recordPayment')}</button>}
             {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
+            {f.client_id != null && f.source !== 'ACOMPTE' && <Link to={`/sales/invoices/new?client=${f.client_id}`} className={btn}>{t('invoices.newForCustomer')}</Link>}
             <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf`, { title: `${t('doc.invoice')} ${f.numero}` }))}><FileDown size={16} aria-hidden />{t('invoices.pdf')}</button>
+            {!draft && f.statut !== 'ANNULEE' && <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/factures/${id}/pdf?duplicata=1`, { title: `${t('doc.invoice')} ${f.numero} - ${t('invoices.duplicata')}` }))}><Copy size={16} aria-hidden />{t('invoices.duplicata')}</button>}
           </>
         }
       />

@@ -1,6 +1,6 @@
 """SOFEM MES v10.0 — Materiaux Routes with ISO 9001 Logging"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query, Response
 from datetime import datetime
 import json
 import logging
@@ -15,6 +15,8 @@ STOCK_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANA
 PRICE_HISTORY_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]
 from models import MateriauCreate, MateriauUpdate, MouvementCreate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_delete, log_with_data
+from routes.pagination import sort_param, dir_param, order_by, escape_like
+from typing import Optional
 from routes.of.workflow_rules import load_settings, setting_on
 
 logger = logging.getLogger("sofem-mes")
@@ -212,14 +214,24 @@ def mouvement_stock(data: MouvementCreate, request: Request,
 
 
 @router.get("/mouvements", dependencies=[Depends(require_roles_decorator(STOCK_ROLES))])
-def historique(limit: int = 50, db=Depends(get_db)):
-    return serialize(q(db, """
-        SELECT ms.*, m.nom materiau_nom, m.unite, o.numero of_numero
-        FROM mouvements_stock ms
-        JOIN materiaux m ON ms.materiau_id=m.id
-        LEFT JOIN ordres_fabrication o ON ms.of_id=o.id
-        ORDER BY ms.created_at DESC LIMIT %s
-    """, (limit,)))
+def historique(response: Response = None, limit: int = Query(50, ge=1),
+               offset: int = Query(0, ge=0), search: Optional[str] = None, type: Optional[str] = None,
+               sort: Optional[str] = sort_param(), dir: str = dir_param(), db=Depends(get_db)):
+    where, params = "WHERE 1=1", []
+    if type:
+        where += " AND ms.type = %s"; params.append(type.upper())
+    if search and search.strip():
+        where += " AND (m.nom ILIKE %s OR m.code ILIKE %s OR o.numero ILIKE %s OR ms.motif ILIKE %s OR ms.reference ILIKE %s)"
+        params.extend([escape_like(search)] * 5)
+    frm = ("FROM mouvements_stock ms JOIN materiaux m ON ms.materiau_id=m.id "
+           "LEFT JOIN ordres_fabrication o ON ms.of_id=o.id " + where)
+    response.headers["X-Total-Count"] = str(q(db, "SELECT COUNT(*) AS n " + frm, params, fetch_one=True)["n"])
+    order = order_by(sort, dir, {
+        "date": "ms.created_at", "materiau": "m.nom", "type": "ms.type", "quantite": "ms.quantite",
+        "of": "o.numero", "motif": "ms.motif",
+    }, "ms.created_at DESC, ms.id DESC")
+    return serialize(q(db, "SELECT ms.*, m.nom materiau_nom, m.unite, o.numero of_numero " + frm + order + " LIMIT %s OFFSET %s",
+                       params + [limit, offset]))
 
 
 @router.put("/{mat_id}", dependencies=[Depends(require_roles_decorator(MAT_WRITE_ROLES))])

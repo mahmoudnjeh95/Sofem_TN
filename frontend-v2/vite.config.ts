@@ -39,6 +39,8 @@ export default defineConfig({
           groups: [
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/, priority: 30 },
             { name: 'data', test: /node_modules[\\/](@tanstack|zod|react-hook-form)[\\/]/, priority: 20 },
+            { name: 'charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|internmap|decimal\.js-light)[\\/]/, priority: 25 },
+            { name: 'pdf', test: /node_modules[\\/]pdfjs-dist[\\/]/, priority: 25 },
             { name: 'ui', test: /node_modules[\\/](@radix-ui|cmdk|lucide-react|i18next|react-i18next)[\\/]/, priority: 20 },
           ],
         },

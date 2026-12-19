@@ -135,3 +135,10 @@ export function useCreateDABulk() {
     onSuccess: () => { for (const k of ['da', 'mrp']) qc.invalidateQueries({ queryKey: [k] }) },
   })
 }
+
+/** Three-way match of a purchase invoice: ordered / received / invoiced, per line. */
+export type MatchStatut = 'OK' | 'QTE' | 'PRIX' | 'QTE_PRIX' | 'SANS_BC'
+export type MatchLigne = { fa_ligne_id: number; description: string; bc_ligne_id: number | null; qte_commandee: number | null; prix_commande: number | null; qte_recue: number | null; qte_facturee: number; prix_facture: number; statut: MatchStatut }
+export type Rapprochement = { lignes: MatchLigne[]; ok: boolean; nb_ecarts: number }
+export const useFARapprochement = (id: number) =>
+  useQuery({ queryKey: ['fa', id, 'rapprochement'], queryFn: () => api<Rapprochement>(`/api/achats/fa/${id}/rapprochement`), enabled: Number.isFinite(id), retry: false })

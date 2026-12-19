@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import type { Client } from '../../lib/queries'
+import { useOptimisticMutation, type Client } from '../../lib/queries'
 import { parseDecimal } from '../../lib/decimal'
 
 /** Exact body accepted by POST/PUT /api/clients (ClientCreate / ClientUpdate). */
@@ -67,10 +67,25 @@ export function useSaveClient() {
   })
 }
 
+/** Optimistic: the customer is flagged inactive in every cached list at once (rolled back on error, re-fetched after). */
 export function useDeactivateClient() {
+  return useOptimisticMutation<{ id: number; reason: string }>({
+    mutationFn: ({ id, reason }) => api(`/api/clients/${id}`, { method: 'DELETE', body: { reason: reason.trim() || null } }),
+    targets: [{ queryKey: ['clients'], apply: (cur, { id }) => (Array.isArray(cur) ? (cur as { id: number }[]).map((c) => (c.id === id ? { ...c, actif: false } : c)) : cur) }],
+  })
+}
+
+/**
+ * Full record of one customer (GET /api/clients/{id}): the list no longer carries the notes / custom parameters.
+ * The list row (given, or found in the cached lists) is shown as placeholder until the detail arrives;
+ * `isPlaceholderData` tells the editing form to wait for the real record.
+ */
+export function useClient(id: number | null | undefined, row?: Client | null) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) => api(`/api/clients/${id}`, { method: 'DELETE', body: { reason: reason.trim() || null } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['clients'] }),
+  return useQuery({
+    queryKey: ['clients', 'detail', id],
+    queryFn: () => api<Client>(`/api/clients/${id}`),
+    enabled: id != null && Number.isFinite(id),
+    placeholderData: () => row ?? [false, true].flatMap((v) => qc.getQueryData<Client[]>(['clients', v]) ?? []).find((c) => c.id === id),
   })
 }

@@ -185,3 +185,12 @@ def test_invoice_without_lines_prints_one_line_from_its_header(monkeypatch):
                                                   "montant_tva": 76.76, "taux_tva": 19})
     assert lignes[0]["designation"] == "Hélice — OF-7" and lignes[0]["prix_unitaire_ht"] == 100
     assert recap == [{"taux_tva": 19.0, "base": 404.0, "montant_tva": 76.76}]
+
+
+def test_invoice_title_marks_duplicata_without_changing_number():
+    import sys, os
+    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+    from pdf_facture import title_of
+    b = {"titre": "FACTURE"}
+    assert title_of({"statut": "ENVOYEE", "numero": "F-1"}, b) == "FACTURE"
+    assert title_of({"statut": "ENVOYEE", "_duplicata": True}, b) == "FACTURE - DUPLICATA"
