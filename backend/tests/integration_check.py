@@ -357,6 +357,11 @@ def run_checks():
         ]:
             sweep[path] = c.get(path, headers=H, params=params).status_code
         print("   statuses:", sweep)
+        # Studio's per-client "still owed" must equal the Créances screen (every open invoice, however old)
+        _cr = c.get("/api/creances/summary", headers=H).json()
+        _st = c.get("/api/analytics/studio/profit", headers=H).json()
+        _owed = round(sum(float(x["outstanding"]) for x in _st["clients"]), 3)
+        check("Studio total owed == Créances total_du", abs(_owed - float(_cr["totals"]["total_du"])) < 0.01, f"studio={_owed} creances={_cr['totals']['total_du']}")
 
 
         print("== forced failures in more @atomic routes (all-or-nothing)")

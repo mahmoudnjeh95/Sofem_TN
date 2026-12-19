@@ -4,7 +4,6 @@ import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { StudioPage } from './StudioPage'
 
 // jsdom has no WebGL: the 3D scenes are replaced by a marker, their data table stays.
-vi.mock('./PortfolioCloud', () => ({ default: ({ clients }: { clients: unknown[] }) => <div data-testid="cloud">{clients.length} bubbles</div> }))
 vi.mock('./WorkshopTwin', () => ({ default: ({ machines }: { machines: unknown[] }) => <div data-testid="twin">{machines.length} machines</div> }))
 
 const PROFIT = {
@@ -32,10 +31,23 @@ test('shows the money KPIs, the ranked actions and the lazy 3D scenes', async ()
   renderWithProviders(<StudioPage />)
   expect(await screen.findByTestId('kpi-marginPct')).toHaveTextContent(/20/)
   expect(await screen.findByText(/Relancer Client A/)).toBeInTheDocument()
-  expect(await screen.findByTestId('cloud')).toHaveTextContent('1 bubbles')
+  expect(await screen.findByText('Choisir un client dans la liste')).toBeInTheDocument()
   expect(await screen.findByTestId('twin')).toHaveTextContent('1 machines')
   expect(await screen.findByTestId('kpi-otd')).toHaveTextContent(/75/)
   expect(screen.getByText(/OF-1/)).toBeInTheDocument()
+})
+
+test('clicking a client (list fallback for the 3D bubbles) says what it refers to and links to their receivables', async () => {
+  mockApi(api)
+  renderWithProviders(<StudioPage />)
+  await userEvent.click(await screen.findByText('Choisir un client dans la liste'))
+  await userEvent.click(screen.getByRole('button', { name: 'Client A' }))
+  const panel = screen.getByRole('complementary')
+  expect(within(panel).getByRole('heading', { name: 'Client A' })).toBeInTheDocument()
+  expect(within(panel).getByText(/Cette bulle représente le client « Client A »/)).toBeInTheDocument()
+  expect(within(panel).getByRole('link', { name: 'Ouvrir ses créances' })).toHaveAttribute('href', '/sales/receivables?client=1')
+  await userEvent.click(within(panel).getByRole('button', { name: 'Fermer' }))
+  expect(screen.queryByRole('complementary')).toBeNull()
 })
 
 test('cash forecast shows the balance and the money-flow chart', async () => {
