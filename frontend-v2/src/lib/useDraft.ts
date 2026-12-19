@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom'
-import { useConfirm, useHasConfirm } from '../components/ConfirmDialog'
+import { useConfirm, useHasConfirm } from '../components/confirmContext'
 import { useT } from '../i18n'
 
 const PREFIX = 'sofem-draft:'

@@ -4590,12 +4590,18 @@
   "bulk.markSentConfirm": "تحديد {{n}} عرض",
   "bulk.creditNote": "الإلغاء بإشعار دائن ({{n}})",
   "bulk.creditTitle": "الإلغاء بإشعار دائن؟",
-  "bulk.creditAsk": "سيتم إنشاء إشعار دائن كامل لكل من {{n}} فاتورة صادرة (مرقَّم وبتاريخ اليوم). قد يرفض الخادم بعضها (فترة مغلقة، إلخ) وسيُذكر كل رفض مع رقم الفاتورة.",
+  "bulk.creditAsk": "سيتم إنشاء إشعار دائن بالرصيد المتبقي القابل للإشعار (أسطر أو مبلغ بدون ضريبة) لكل من {{n}} فاتورة صادرة (مرقَّم وبتاريخ اليوم). قد يرفض الخادم بعضها (فترة مغلقة، إلخ) وسيُذكر كل رفض مع رقم الفاتورة.",
   "bulk.creditReason": "السبب المشترك (إلزامي)",
   "bulk.creditConfirm": "إنشاء {{n}} إشعار دائن",
   "bulk.creditDone": "تم إنشاء {{n}} إشعار دائن.",
   "bulk.creditSkipped": "غير مؤهلة (مُسدَّدة بإشعار، ملغاة أو مسودة).",
   "bulk.creditPartial": "لها إشعار دائن جزئي، استخدم الإشعار من صفحة الفاتورة.",
   "bulk.creditNoLines": "فاتورة بدون أسطر، استخدم الإشعار من صفحة الفاتورة.",
-  "bulk.creditNothing": "لا شيء متبقٍ للإشعار."
+  "bulk.creditNothing": "لا شيء متبقٍ للإشعار.",
+  "customers.detail.identity": "الهوية",
+  "customers.detail.balance": "الرصيد المستحق",
+  "customers.detail.overLimit": "تم تجاوز سقف الائتمان",
+  "customers.detail.noDocs": "لا توجد مستندات",
+  "customers.detail.notFound": "العميل غير موجود",
+  "customers.detail.open": "فتح ملف {{name}}"
 }

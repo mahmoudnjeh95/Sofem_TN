@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useT } from '../i18n'
 
 export type ConfirmOptions = {
@@ -39,36 +39,4 @@ export function ConfirmDialog({ open, onCancel, onConfirm, title, message, confi
       </Dialog.Portal>
     </Dialog.Root>
   )
-}
-
-type Ask = (o: ConfirmOptions) => Promise<boolean>
-const Ctx = createContext<Ask | null>(null)
-
-/** Mount once near the app root; `useConfirm()` then opens the styled dialog. */
-export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const { t } = useT()
-  const [opts, setOpts] = useState<ConfirmOptions | null>(null)
-  const resolver = useRef<((v: boolean) => void) | null>(null)
-  const settle = useCallback((v: boolean) => { resolver.current?.(v); resolver.current = null; setOpts(null) }, [])
-  const ask = useCallback<Ask>((o) => new Promise<boolean>((resolve) => {
-    resolver.current?.(false) // a newer question replaces an unanswered one
-    resolver.current = resolve
-    setOpts(o)
-  }), [])
-  return (
-    <Ctx.Provider value={ask}>
-      {children}
-      <ConfirmDialog open={!!opts} onCancel={() => settle(false)} onConfirm={() => settle(true)}
-        title={opts?.title ?? t('confirm.title')} message={opts?.message ?? ''} confirmLabel={opts?.confirmLabel} cancelLabel={opts?.cancelLabel} tone={opts?.tone} />
-    </Ctx.Provider>
-  )
-}
-
-/** True when a ConfirmProvider is mounted (otherwise callers fall back to window.confirm). */
-export const useHasConfirm = () => useContext(Ctx) != null
-
-/** Resolves true/false. Without a provider (isolated component tests) it falls back to window.confirm. */
-export function useConfirm(): Ask {
-  const ctx = useContext(Ctx)
-  return ctx ?? ((o) => Promise.resolve(window.confirm(o.message)))
 }

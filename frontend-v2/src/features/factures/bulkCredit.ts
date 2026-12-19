@@ -16,13 +16,27 @@ export const isCreditEligible = (f: Facture) =>
 export type FullCredit = { body: AvoirBody } | { skip: 'nothing' | 'partial' | 'noLines' }
 
 /**
- * A FULL credit note of an untouched invoice: every line, whole quantity, invoiced price, no stock movement.
- * An invoice that already has a credit note, or has no lines, goes through the single-document flow instead.
+ * A credit note for everything still creditable on an invoice, built from the preparation data (the server stays the judge):
+ * - lines: every line with something left, at its REMAINING quantity (qte_max; the whole quantity when untouched), invoiced price, no stock movement;
+ * - header-only invoice: the remaining HT amount (the server applies the invoice's own VAT rate).
+ * Nothing left, or data the server did not expose to compute it, is skipped, never guessed.
  */
 export function fullCreditBody(prep: AvoirPrep, factureId: number, motif: string, dateAvoir: string): FullCredit {
   if (Number(prep.ttc_max) <= 0.0005) return { skip: 'nothing' }
-  if (Number(prep.avoirs_ttc_deja) > 0.0005) return { skip: 'partial' }
-  const lines = prep.lignes.filter((l) => Number(l.ht_max) > 0.0005 && Number(l.quantite) > 0)
-  if (lines.length === 0) return { skip: 'noLines' }
-  return { body: { facture_id: factureId, motif: motif.trim(), date_avoir: dateAvoir, lignes: lines.map((l) => ({ facture_ligne_id: l.id, quantite: Number(l.quantite), action_stock: 'AUCUN' })) } }
+  const base = { facture_id: factureId, motif: motif.trim(), date_avoir: dateAvoir }
+  const partlyCredited = Number(prep.avoirs_ttc_deja) > 0.0005
+  if (prep.lignes.length === 0) {
+    if (!prep.sans_lignes) return { skip: 'noLines' }
+    const ht = Number(prep.ht_max)
+    if (!(ht > 0.0005)) return { skip: 'nothing' }
+    return { body: { ...base, montant_ht: ht } }
+  }
+  const lines: { facture_ligne_id: number; quantite: number; action_stock: string }[] = []
+  for (const l of prep.lignes) {
+    if (Number(l.ht_max) <= 0.0005) continue
+    const qte = l.qte_max !== undefined ? Number(l.qte_max) : partlyCredited ? 0 : Number(l.quantite)
+    if (qte > 0) lines.push({ facture_ligne_id: l.id, quantite: qte, action_stock: 'AUCUN' })
+  }
+  if (lines.length === 0) return { skip: partlyCredited && prep.lignes.some((l) => l.qte_max === undefined) ? 'partial' : 'nothing' }
+  return { body: { ...base, lignes: lines } }
 }

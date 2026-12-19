@@ -4590,12 +4590,18 @@
   "bulk.markSentConfirm": "Mark {{n}} quote(s)",
   "bulk.creditNote": "Cancel by credit note ({{n}})",
   "bulk.creditTitle": "Cancel by credit note?",
-  "bulk.creditAsk": "One full credit note will be created for each of the {{n}} issued invoice(s) (numbered, dated today). The server may refuse some (closed period, etc.); each refusal is listed with its invoice number.",
+  "bulk.creditAsk": "One credit note for the remaining creditable balance (lines or HT amount) will be created for each of the {{n}} issued invoice(s) (numbered, dated today). The server may refuse some (closed period, etc.); each refusal is listed with its invoice number.",
   "bulk.creditReason": "Common reason (required)",
   "bulk.creditConfirm": "Create {{n}} credit note(s)",
   "bulk.creditDone": "{{n}} credit note(s) created.",
   "bulk.creditSkipped": "not eligible (already credited, cancelled or draft).",
   "bulk.creditPartial": "already partly credited, use the credit note on the invoice page.",
   "bulk.creditNoLines": "invoice without lines, use the credit note on the invoice page.",
-  "bulk.creditNothing": "nothing left to credit."
+  "bulk.creditNothing": "nothing left to credit.",
+  "customers.detail.identity": "Identity",
+  "customers.detail.balance": "Outstanding balance",
+  "customers.detail.overLimit": "Credit limit exceeded",
+  "customers.detail.noDocs": "No documents",
+  "customers.detail.notFound": "Customer not found",
+  "customers.detail.open": "Open {{name}} record"
 }

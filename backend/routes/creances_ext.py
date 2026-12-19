@@ -29,7 +29,7 @@ minus refunds. Encours (for the credit limit) = what is left on open invoices
 import io
 import logging
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -239,16 +239,26 @@ def avoir_preparation(facture_id: int, db=Depends(get_db)):
         cur.execute("SELECT COALESCE(SUM(montant_ttc),0) AS t FROM avoirs WHERE facture_id=%s AND statut='VALIDE'",
                     (facture_id,))
         deja = D(cur.fetchone()["t"])
+        cur.execute("SELECT COALESCE(SUM(montant_ht),0) AS t FROM avoirs WHERE facture_id=%s AND statut='VALIDE'",
+                    (facture_id,))
+        ht_deja = D(cur.fetchone()["t"])
     out = []
     for l in lignes:
         d = done.get(l["id"], {})
+        ht_left = max(Decimal(0), D(l["montant_ht"]) - D(d.get("ht")))
+        # Quantity still creditable at the invoiced price (read-only help for bulk credit notes)
+        qte_left = (D(l["quantite"]) * ht_left / D(l["montant_ht"])).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) \
+            if D(l["montant_ht"]) > 0 else Decimal(0)
         out.append({**serialize(l),
+                    "qte_max": float(qte_left),
                     "qte_retour_deja": float(D(d.get("qte_retour"))),
                     "ht_deja": float(D(d.get("ht"))),
                     "qte_retour_max": float(max(Decimal(0), D(l["quantite"]) - D(d.get("qte_retour")))),
                     "ht_max": float(max(Decimal(0), D(l["montant_ht"]) - D(d.get("ht")))),
                     "stockable": bool(l.get("bl_ligne_id") and l.get("materiau_id"))})
     return {"facture": serialize(f), "lignes": out, "avoirs_ttc_deja": float(deja),
+            "sans_lignes": not lignes,
+            "ht_max": float(max(Decimal(0), D(f["montant_ht"]) - ht_deja)),
             "ttc_max": float(max(Decimal(0), D(f["montant_ttc"]) - D(f["timbre"]) - deja))}
 
 

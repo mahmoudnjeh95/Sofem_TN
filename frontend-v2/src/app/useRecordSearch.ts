@@ -23,7 +23,7 @@ export async function searchRecords(term: string, signal?: AbortSignal): Promise
     get('/api/of', { limit: 500 }),
   ])
   return [
-    ...clients.filter((c) => has(q, c.nom, c.code, c.matricule_fiscal)).slice(0, 5).map((c): RecordHit => ({ id: `client-${c.id}`, kind: 'client', label: c.nom, sub: c.code ?? '', path: '/sales/customers' })),
+    ...clients.filter((c) => has(q, c.nom, c.code, c.matricule_fiscal)).slice(0, 5).map((c): RecordHit => ({ id: `client-${c.id}`, kind: 'client', label: c.nom, sub: c.code ?? '', path: `/sales/customers/${c.id}` })),
     ...devis.slice(0, 5).map((d): RecordHit => ({ id: `devis-${d.id}`, kind: 'devis', label: d.numero, sub: d.client_name ?? '', path: `/sales/quotes/${d.id}` })),
     ...commandes.slice(0, 5).map((d): RecordHit => ({ id: `cmd-${d.id}`, kind: 'commande', label: d.numero, sub: d.client_name ?? '', path: `/sales/orders/${d.id}` })),
     ...factures.slice(0, 5).map((d): RecordHit => ({ id: `fac-${d.id}`, kind: 'facture', label: d.numero, sub: d.client_name ?? '', path: `/sales/invoices/${d.id}` })),

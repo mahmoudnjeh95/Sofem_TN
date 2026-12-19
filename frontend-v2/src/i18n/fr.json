@@ -4590,12 +4590,18 @@
   "bulk.markSentConfirm": "Marquer {{n}} devis",
   "bulk.creditNote": "Annuler par avoir ({{n}})",
   "bulk.creditTitle": "Annuler par avoir ?",
-  "bulk.creditAsk": "Un avoir complet va être créé pour chacune des {{n}} facture(s) émise(s) (numéros attribués, daté d'aujourd'hui). Le serveur peut en refuser certaines (période clôturée, etc.) ; chaque refus sera listé avec le numéro de la facture.",
+  "bulk.creditAsk": "Un avoir du solde restant à créditer (lignes ou montant HT) va être créé pour chacune des {{n}} facture(s) émise(s) (numéros attribués, daté d'aujourd'hui). Le serveur peut en refuser certaines (période clôturée, etc.) ; chaque refus sera listé avec le numéro de la facture.",
   "bulk.creditReason": "Motif commun (obligatoire)",
   "bulk.creditConfirm": "Créer {{n}} avoir(s)",
   "bulk.creditDone": "{{n}} avoir(s) créé(s).",
   "bulk.creditSkipped": "non éligible (déjà créditée, annulée ou brouillon).",
   "bulk.creditPartial": "déjà partiellement créditée, utilisez l'avoir de la fiche facture.",
   "bulk.creditNoLines": "facture sans lignes, utilisez l'avoir de la fiche facture.",
-  "bulk.creditNothing": "plus rien à créditer."
+  "bulk.creditNothing": "plus rien à créditer.",
+  "customers.detail.identity": "Identité",
+  "customers.detail.balance": "Encours client",
+  "customers.detail.overLimit": "Plafond de crédit dépassé",
+  "customers.detail.noDocs": "Aucun document",
+  "customers.detail.notFound": "Client introuvable",
+  "customers.detail.open": "Ouvrir la fiche de {{name}}"
 }

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
-import { ConfirmProvider } from '../components/ConfirmDialog'
+import { ConfirmProvider } from '../components/ConfirmProvider'
 import { useDraft, useUnsavedGuard, purgeExpiredDrafts } from './useDraft'
 
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers() })
