@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { ConfirmProvider } from './components/ConfirmDialog'
 import { createBrowserRouter, createRoutesFromElements, Outlet, Route, RouterProvider } from 'react-router-dom'
 import { purgeExpiredDrafts } from './lib/useDraft'
 import { createQueryClient } from './lib/queryClient'
@@ -217,7 +218,9 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
       <AuthProvider>
       <PdfViewerHost />
+      <ConfirmProvider>
       <RouterProvider router={router} />
+      </ConfirmProvider>
       </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

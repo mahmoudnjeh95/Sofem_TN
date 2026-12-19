@@ -3,6 +3,7 @@ import { CheckCircle2, Plus, XCircle } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -22,6 +23,7 @@ export function BLListPage() {
   const annuler = useAnnulerBLRow()
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [asking, setAsking] = useState(false)
+  const [askDeliver, setAskDeliver] = useState(false)
   const role = (getSession()?.role ?? '').toUpperCase()
   const rows = data ?? []
   const picked = sel.ids.map((id) => rows.find((b) => b.id === id)).filter((b): b is BL => !!b)
@@ -37,7 +39,7 @@ export function BLListPage() {
       : { kind: 'ok', text: t(doneKey, { n: ok }) })
   }
   const deliverDrafts = async () => {
-    setNote(null)
+    setNote(null); setAskDeliver(false)
     const r = await runBulkRows(drafts.map((b) => b.id), (id) => valider.mutateAsync(id))
     report(r.ok, r.errors, 'bulk.deliverDone'); sel.clear()
   }
@@ -74,7 +76,7 @@ export function BLListPage() {
         <div role="toolbar" aria-label={t('bulk.bar')} className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-accent bg-accent-bg px-4 py-2 text-sm">
           <span className="font-medium">{t('bulk.selected', { n: sel.count })}</span>
           <BulkPrintButton kind="bl" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
-          {canBulkDeliverBL(role) && <button type="button" disabled={drafts.length === 0 || valider.isPending} onClick={() => void deliverDrafts()} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-semibold text-on-accent disabled:opacity-50"><CheckCircle2 size={14} aria-hidden />{t('bulk.deliver', { n: drafts.length })}</button>}
+          {canBulkDeliverBL(role) && <button type="button" disabled={drafts.length === 0 || valider.isPending} onClick={() => setAskDeliver(true)} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-semibold text-on-accent disabled:opacity-50"><CheckCircle2 size={14} aria-hidden />{t('bulk.deliver', { n: drafts.length })}</button>}
           {canBulkCancelBL(role) && (!asking ? (
             <button type="button" disabled={drafts.length === 0 || annuler.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelBl', { n: drafts.length })}</button>
           ) : (
@@ -87,6 +89,8 @@ export function BLListPage() {
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>
         </div>
       )}
+      <ConfirmDialog open={askDeliver} tone="primary" onCancel={() => setAskDeliver(false)} onConfirm={() => void deliverDrafts()}
+        title={t('bulk.deliverTitle')} message={t('bulk.deliverAsk', { n: drafts.length })} confirmLabel={t('bulk.deliverConfirm', { n: drafts.length })} />
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : (

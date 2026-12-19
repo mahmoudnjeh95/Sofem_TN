@@ -15,15 +15,15 @@ services:
       pip install -r backend/requirements.txt
       cd frontend-v2 && npm ci && npm run build
     
-    # One worker by default. The login brute-force limiter is database-backed (table
-    # login_failures), so it is shared by all workers and instances.
-    # To scale: set WEB_CONCURRENCY (uvicorn reads it for --workers) or add instances.
-    # Each process opens up to DB_POOL_MAX (default 20) DB connections, so keep
-    # WEB_CONCURRENCY x DB_POOL_MAX (+1 per worker at boot) under the Neon connection limit,
-    # e.g. 4 workers on a 50-connection plan: DB_POOL_MAX=10. Startup migrations and the admin
-    # seed are serialised by PostgreSQL advisory locks, so several workers boot safely.
-    # Details: docs/ARCHITECTURE.md section 6, gap 7. Do not raise the default of one worker
-    # without checking the limit.
+    # Two workers (WEB_CONCURRENCY=2, read by uvicorn for --workers), each with DB_POOL_MAX=10
+    # connections = the same 20 DB connections in total as the former single worker.
+    # The login brute-force limiter is database-backed (table login_failures), so it is shared by
+    # all workers and instances. Startup migrations and the admin seed are serialised by PostgreSQL
+    # advisory locks, so several workers boot safely.
+    # Keep WEB_CONCURRENCY x DB_POOL_MAX (+1 per worker at boot) under the Neon connection limit.
+    # Watch memory: each worker is a full copy of the app, and PDF generation is the heavy part.
+    # Back to one worker: remove WEB_CONCURRENCY (and set DB_POOL_MAX back to 20).
+    # Details: docs/ARCHITECTURE.md section 6, gap 7.
     startCommand: |
       cd backend && \
       uvicorn main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 200
@@ -38,9 +38,11 @@ services:
         value: "1"
       - key: TZ
         value: Africa/Tunis
-      # Connections per worker process (see the scale-out note above); WEB_CONCURRENCY stays unset = 1 worker.
+      # Workers and connections per worker (see the note above): 2 x 10 = 20 connections.
+      - key: WEB_CONCURRENCY
+        value: "2"
       - key: DB_POOL_MAX
-        value: "20"
+        value: "10"
       # Initial password of the "admin" account, created at startup when it does not exist yet.
       # Secret: typed in the Render dashboard, never committed. The admin must change it at first sign-in.
       - key: ADMIN_INITIAL_PASSWORD

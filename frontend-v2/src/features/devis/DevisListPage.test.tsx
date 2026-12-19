@@ -90,6 +90,15 @@ test('bulk: ticked drafts are marked as sent, other statuses are left alone', as
   expect(screen.getByText(/^3 sélectionné/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Marquer comme envoyés \(2 brouillon/ })).toBeInTheDocument()
   await u.click(screen.getByRole('button', { name: /Marquer comme envoyés/ }))
+  // Styled confirmation first: nothing is sent until it is accepted, and Esc cancels.
+  const dlg = await screen.findByRole('dialog', { name: 'Marquer comme envoyés ?' })
+  expect(dlg).toHaveTextContent('2 devis')
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await u.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await u.click(screen.getByRole('button', { name: /Marquer comme envoyés/ }))
+  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Marquer 2 devis' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(/1 traité.*1 refusé.*Devis verrouillé/)
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual(['/api/devis/1/statut', '/api/devis/3/statut'])
   expect(screen.queryByRole('toolbar')).toBeNull()   // selection cleared

@@ -8,6 +8,7 @@ from auth import require_roles_decorator, get_current_user, require_any_role, re
 # finance) read the list. Creating or retiring a machine stays with management and the chief.
 MACHINE_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE"]
 MACHINE_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
+from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
@@ -16,29 +17,56 @@ from activity_logger import log_database_operation, log_with_data, log_delete
 router = APIRouter(prefix="/api/machines", tags=["machines"])
 
 
+# Hours booked automatically: completed operations of the machine that ended after the manual calibration
+# (heures_base_at). duree_reelle is in MINUTES, duree_reelle_heures in hours; NULL duration counts 0, an
+# operation without end time or machine is never counted. NULL heures_base_at (legacy) counts nothing.
+_AUTO_HOURS = """COALESCE((SELECT SUM(COALESCE(o.duree_reelle_heures, o.duree_reelle / 60.0, 0)) FROM of_operations o
+                          WHERE o.machine_id = m.id AND o.statut = 'COMPLETED' AND o.fin IS NOT NULL
+                            AND m.heures_base_at IS NOT NULL AND o.fin > m.heures_base_at), 0)"""
+
+
+def _with_hours(row: dict) -> dict:
+    """Backward compatible: `compteur_heures` is now the TOTAL; `heures_base` is the manual base and
+    `heures_auto` the hours added automatically since `heures_base_at`."""
+    base = float(row.get("compteur_heures") or 0)
+    auto = round(float(row.pop("heures_auto", 0) or 0), 1)
+    row["heures_base"] = base
+    row["heures_auto"] = auto
+    row["compteur_heures"] = round(base + auto, 1)
+    return row
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
 def list_machines(show_inactive: bool = False, conn=Depends(get_db)):
     base = "" if show_inactive else "WHERE actif=TRUE OR actif IS NULL"
-    rows = q(conn, f"SELECT * FROM machines {base} ORDER BY atelier, nom")
-    return serialize(rows)
+    rows = q(conn, f"SELECT m.*, {_AUTO_HOURS} AS heures_auto FROM machines m {base} ORDER BY atelier, nom")
+    return serialize([_with_hours(r) for r in rows])
 
 
 @router.get("/heures-echues", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
 def machines_due_by_hours(marge: float = 50, conn=Depends(get_db)):
-    """Machines with an hour-based plan whose service is due: hours left (intervalle - (compteur - dernier
-    entretien)) <= `marge`. Negative = overdue. Read-only; `heures_operations` is the information-only total
-    of hours booked on completed operations of that machine (the counter itself is entered by hand)."""
-    rows = q(conn, """
-        SELECT m.id, m.code, m.nom, m.atelier, m.compteur_heures, m.intervalle_heures, m.dernier_entretien_heures,
-               m.intervalle_heures - (m.compteur_heures - m.dernier_entretien_heures) AS heures_restantes,
-               COALESCE((SELECT SUM(COALESCE(o.duree_reelle_heures, o.duree_reelle, 0)) FROM of_operations o
-                          WHERE o.machine_id = m.id), 0) AS heures_operations
-        FROM machines m
-        WHERE (m.actif = TRUE OR m.actif IS NULL) AND COALESCE(m.intervalle_heures, 0) > 0
-          AND m.intervalle_heures - (m.compteur_heures - m.dernier_entretien_heures) <= %s
-        ORDER BY heures_restantes
+    """Machines with an hour-based plan whose service is due: hours left (intervalle - (total - dernier
+    entretien)) <= `marge`. Negative = overdue. Read-only. `compteur_heures` is the total (manual base +
+    `heures_auto` from completed operations since the calibration)."""
+    rows = q(conn, f"""
+        SELECT * FROM (
+          SELECT m.id, m.code, m.nom, m.atelier, m.intervalle_heures, m.dernier_entretien_heures,
+                 m.compteur_heures AS heures_base, {_AUTO_HOURS} AS heures_auto
+          FROM machines m
+          WHERE (m.actif = TRUE OR m.actif IS NULL) AND COALESCE(m.intervalle_heures, 0) > 0
+        ) t
+        WHERE t.intervalle_heures - (t.heures_base + t.heures_auto - t.dernier_entretien_heures) <= %s
+        ORDER BY t.intervalle_heures - (t.heures_base + t.heures_auto - t.dernier_entretien_heures)
     """, (marge,))
-    return serialize(rows)
+    out = []
+    for r in rows:
+        base, auto = float(r["heures_base"] or 0), round(float(r["heures_auto"] or 0), 1)
+        total = round(base + auto, 1)
+        r.update(heures_base=base, heures_auto=auto, compteur_heures=total,
+                 heures_operations=auto,
+                 heures_restantes=round(float(r["intervalle_heures"]) - (total - float(r["dernier_entretien_heures"] or 0)), 1))
+        out.append(r)
+    return serialize(out)
 
 
 class MachineHeures(BaseModel):
@@ -52,31 +80,42 @@ class MachineHeures(BaseModel):
 def update_machine_heures(mid: int, data: MachineHeures, request: Request,
                           conn=Depends(get_db), user=Depends(get_current_user)):
     """Set the hour counter / hour-based service plan, or record a service done at the current counter."""
-    old = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
+    old = q(conn, f"SELECT m.*, {_AUTO_HOURS} AS heures_auto FROM machines m WHERE m.id=%s", (mid,), fetch_one=True)
     if not old: raise HTTPException(404, "Machine introuvable")
-    compteur = data.compteur_heures if data.compteur_heures is not None else float(old.get("compteur_heures") or 0)
+    old = _with_hours(old)
+    # The counter entered by hand IS the new total: it becomes the base and operations done before now are
+    # absorbed in it (heures_base_at = now), so they are never added a second time.
+    compteur = data.compteur_heures if data.compteur_heures is not None else float(old["compteur_heures"])
     sets = {}
-    if data.compteur_heures is not None: sets["compteur_heures"] = data.compteur_heures
+    if data.compteur_heures is not None:
+        sets["compteur_heures"] = data.compteur_heures
+        sets["heures_base_at"] = datetime.now()
     if data.intervalle_heures is not None: sets["intervalle_heures"] = data.intervalle_heures or None
     if data.entretien_fait: sets["dernier_entretien_heures"] = compteur
     elif data.dernier_entretien_heures is not None: sets["dernier_entretien_heures"] = data.dernier_entretien_heures
     if not sets: raise HTTPException(400, "Aucune donnée")
     dernier = sets.get("dernier_entretien_heures", float(old.get("dernier_entretien_heures") or 0))
-    if dernier > compteur:
+    total_after = float(sets.get("compteur_heures", old["compteur_heures"]))
+    if dernier > total_after:
         raise HTTPException(400, "Le dernier entretien ne peut pas dépasser le compteur d'heures")
     exe(conn, f"UPDATE machines SET {','.join(k + '=%s' for k in sets)} WHERE id=%s", [*sets.values(), mid])
     log_activity(conn, "UPDATE", "MACHINE", mid, old.get("code"),
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 old_value={k: old.get(k) for k in sets}, new_value=sets,
+                 old_value={k: old.get(k) for k in sets}, new_value=serialize(dict(sets)),
                  changes_summary=f"Machine {old.get('code')} : compteur d'heures mis à jour",
                  ip_address=request.client.host if request.client else None)
-    return {"message": "Compteur d'heures mis à jour", **sets}
+    new_base = float(sets.get("compteur_heures", old["heures_base"]))
+    auto = 0.0 if "compteur_heures" in sets else float(old["heures_auto"])
+    resp = {k: v for k, v in sets.items() if k != "heures_base_at"}
+    resp.update(compteur_heures=round(new_base + auto, 1), heures_base=new_base, heures_auto=auto)
+    return {"message": "Compteur d'heures mis à jour", **resp}
 
 
 @router.get("/{mid}", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])
 def get_machine(mid: int, conn=Depends(get_db), user=Depends(get_current_user)):
-    row = q(conn, "SELECT * FROM machines WHERE id=%s", (mid,), fetch_one=True)
+    row = q(conn, f"SELECT m.*, {_AUTO_HOURS} AS heures_auto FROM machines m WHERE m.id=%s", (mid,), fetch_one=True)
     if not row: raise HTTPException(404, "Machine introuvable")
+    _with_hours(row)
     hist = q(conn, """
         SELECT om.*, o.nom as technicien_nom, o.prenom as technicien_prenom
         FROM ordres_maintenance om
@@ -96,10 +135,10 @@ def create_machine(data: MachineCreate, request: Request,
         data.code = f"MCH-{count+1:04d}"
     mid = exe_id(conn, """
         INSERT INTO machines
-            (code,nom,type,marque,modele,numero_serie,atelier,statut,date_acquisition,notes)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            (code,nom,type,marque,modele,numero_serie,atelier,statut,date_acquisition,notes,heures_base_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (data.code, data.nom, data.type, data.marque, data.modele,
-          data.numero_serie, data.atelier, data.statut, data.date_acquisition, data.notes))
+          data.numero_serie, data.atelier, data.statut, data.date_acquisition, data.notes, datetime.now()))
 
     log_activity(conn, "CREATE", "MACHINE", mid, data.code,
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
