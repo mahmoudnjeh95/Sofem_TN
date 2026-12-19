@@ -1,5 +1,6 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { ConfirmProvider } from '../components/ConfirmProvider'
 import { useDraft, useUnsavedGuard, purgeExpiredDrafts } from './useDraft'
 
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers() })
@@ -108,4 +109,33 @@ test('without a data router (MemoryRouter) the hook still works', () => {
   function Probe() { useUnsavedGuard(true, 'x'); return <span>ok</span> }
   render(<MemoryRouter><Probe /></MemoryRouter>)
   expect(screen.getByText('ok')).toBeInTheDocument()
+})
+
+describe('styled leave dialog (ConfirmProvider)', () => {
+  beforeEach(() => vi.useRealTimers())
+  const setup = () => {
+    function Guarded() { useUnsavedGuard(true, 'leave?'); return null }
+    const router = createMemoryRouter([
+      { path: '/form', element: <><Guarded /><span>form page</span></> },
+      { path: '/other', element: <span>other page</span> },
+    ], { initialEntries: ['/form'] })
+    render(<ConfirmProvider><RouterProvider router={router} /></ConfirmProvider>)
+    return router
+  }
+  test('asks in an accessible dialog instead of window.confirm; Esc stays, Leave goes', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const router = setup()
+    await act(async () => { void router.navigate('/other') })
+    const dlg = await screen.findByRole('dialog', { name: 'Modifications non enregistrées' })
+    expect(dlg).toHaveTextContent('leave?')
+    expect(screen.getByRole('button', { name: 'Rester sur la page' })).toHaveFocus()
+    await act(async () => { fireEvent.keyDown(dlg, { key: 'Escape' }) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/form')
+    await act(async () => { void router.navigate('/other') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitter sans enregistrer' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/other'))
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
 })

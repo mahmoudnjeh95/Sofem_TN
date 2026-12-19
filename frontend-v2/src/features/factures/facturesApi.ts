@@ -73,8 +73,8 @@ export function useCreateFromOF() {
   return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })
 }
 
-export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; stockable: boolean }
-export type AvoirPrep = { lignes: PrepLigne[]; ttc_max: number; avoirs_ttc_deja: number }
+export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; qte_max?: number; stockable: boolean }
+export type AvoirPrep = { lignes: PrepLigne[]; ttc_max: number; avoirs_ttc_deja: number; sans_lignes?: boolean; ht_max?: number }
 export type AvoirBody = {
   facture_id: number; motif: string; date_avoir: string
   lignes?: { facture_ligne_id: number; quantite: number; action_stock: string; prix_unitaire_ht?: number }[]

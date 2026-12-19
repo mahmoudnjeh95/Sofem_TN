@@ -3,7 +3,7 @@ import type { Materiau } from '../../lib/queries'
 export type Reorder = { id: number; code: string; nom: string; unite: string; stock: number; threshold: number; suggested: number; supplier: string; source?: ReorderSource }
 export type ReorderSource = 'threshold' | 'mrp' | 'both'
 /** A line of GET /api/mrp/run (materials whose net position, after open OFs and orders, is under the reorder point). */
-export type MrpRow = { id: number; code?: string | null; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; reorder_point: number; net: number; suggested_qty: number }
+export type MrpRow = { id: number; code?: string | null; nom: string; unite?: string | null; on_hand: number; reserved: number; incoming: number; reorder_point: number; net: number; suggested_qty: number; fournisseur_nom?: string | null }
 type M = Materiau & { reorder_point?: number | null; reorder_qty?: number | null; actif?: boolean | null }
 
 /**
@@ -36,8 +36,8 @@ export function mergeReorder(threshold: Reorder[], mrp: MrpRow[], suppliers: Rec
     const q = Number(r.suggested_qty) || 0
     if (q <= 0) continue
     const cur = byId.get(r.id)
-    if (cur) byId.set(r.id, { ...cur, suggested: Math.max(cur.suggested, q), source: 'both' })
-    else byId.set(r.id, { id: r.id, code: r.code ?? '', nom: r.nom, unite: r.unite ?? '', stock: Number(r.on_hand) || 0, threshold: Number(r.reorder_point) || 0, suggested: q, supplier: suppliers[r.id] ?? '', source: 'mrp' })
+    if (cur) byId.set(r.id, { ...cur, suggested: Math.max(cur.suggested, q), supplier: cur.supplier || r.fournisseur_nom || '', source: 'both' })
+    else byId.set(r.id, { id: r.id, code: r.code ?? '', nom: r.nom, unite: r.unite ?? '', stock: Number(r.on_hand) || 0, threshold: Number(r.reorder_point) || 0, suggested: q, supplier: r.fournisseur_nom || suppliers[r.id] || '', source: 'mrp' })
   }
   return [...byId.values()].sort((a, b) => (a.threshold > 0 ? a.stock / a.threshold : 0) - (b.threshold > 0 ? b.stock / b.threshold : 0))
 }

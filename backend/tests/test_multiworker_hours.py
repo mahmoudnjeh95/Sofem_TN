@@ -82,3 +82,52 @@ def test_hours_validation_and_access(pg_app):
 def test_mrp_run_is_readable_for_reorder(pg_app):
     r = pg_app.get("/api/mrp/run")
     assert r.status_code == 200 and "rows" in r.json()
+
+
+def _complete_op(pg_app, mid, minutes, fin_sql="LOCALTIMESTAMP"):
+    of = pg_app.sql("SELECT id FROM ordres_fabrication WHERE numero='OF-MWH-1'", one=True) or pg_app.sql(
+        "INSERT INTO ordres_fabrication (numero, quantite, date_echeance, statut) VALUES ('OF-MWH-1', 1, CURRENT_DATE, 'IN_PROGRESS') RETURNING id", one=True)
+    pg_app.sql(f"INSERT INTO of_operations (of_id, nom, machine_id, statut, duree_reelle, fin) VALUES (%s,'op',%s,'COMPLETED',%s,{fin_sql})",
+               (of["id"], mid, minutes))
+
+
+def test_hours_auto_accumulate_without_double_count(pg_app):
+    mid = _machine(pg_app, "MW-H3")
+    pg_app.sql("UPDATE machines SET heures_base_at = LOCALTIMESTAMP - interval '1 hour' WHERE id=%s", (mid,))
+    pg_app.put(f"/api/machines/{mid}/heures", {"compteur_heures": 100})   # base=100, base_at=now
+    _complete_op(pg_app, mid, 90)                                         # 1.5 h after calibration
+    _complete_op(pg_app, mid, 30, "LOCALTIMESTAMP - interval '1 day'")    # before calibration: not counted
+    pg_app.sql("INSERT INTO of_operations (of_id, nom, machine_id, statut, fin) SELECT of_id,'x',machine_id,'COMPLETED',LOCALTIMESTAMP FROM of_operations WHERE machine_id=%s LIMIT 1", (mid,))  # NULL duration
+    m = pg_app.get(f"/api/machines/{mid}").json()
+    assert float(m["heures_base"]) == 100 and float(m["heures_auto"]) == 1.5 and float(m["compteur_heures"]) == 101.5
+    # recalibrating by hand: the counter is the new total, operations done so far are never added again
+    r = pg_app.put(f"/api/machines/{mid}/heures", {"compteur_heures": 101.5}).json()
+    assert float(r["compteur_heures"]) == 101.5 and float(r["heures_auto"]) == 0
+    m = [x for x in pg_app.get("/api/machines").json() if x["id"] == mid][0]
+    assert float(m["compteur_heures"]) == 101.5 and float(m["heures_auto"]) == 0
+    _complete_op(pg_app, mid, 60)
+    m = pg_app.get(f"/api/machines/{mid}").json()
+    assert float(m["compteur_heures"]) == 102.5
+    # due-by-hours uses the total
+    pg_app.put(f"/api/machines/{mid}/heures", {"intervalle_heures": 3, "dernier_entretien_heures": 100})
+    due = {x["id"]: x for x in pg_app.get("/api/machines/heures-echues").json()}
+    assert float(due[mid]["heures_restantes"]) == 0.5 and float(due[mid]["compteur_heures"]) == 102.5
+
+
+def test_mrp_rows_carry_supplier(pg_app):
+    r = pg_app.get("/api/mrp/run?include_ok=true").json()
+    assert all("fournisseur_nom" in row and "fournisseur_source" in row for row in r["rows"])
+
+
+def test_mrp_supplier_principal_then_last_bc(pg_app):
+    f1 = pg_app.sql("INSERT INTO fournisseurs (code, nom) VALUES ('F-MRP1','Alpha') RETURNING id", one=True)["id"]
+    f2 = pg_app.sql("INSERT INTO fournisseurs (code, nom) VALUES ('F-MRP2','Beta') RETURNING id", one=True)["id"]
+    mat = pg_app.sql("INSERT INTO materiaux (code, nom, unite, actif, stock_actuel, reorder_point, reorder_qty) VALUES ('MRP-S1','Acier MRP','kg',TRUE,0,10,5) RETURNING id", one=True)["id"]
+    def row():
+        return next(r for r in pg_app.get("/api/mrp/run").json()["rows"] if r["id"] == mat)
+    assert row()["fournisseur_nom"] is None
+    bc = pg_app.sql("INSERT INTO bons_commande (numero, fournisseur_id, statut) VALUES ('BC-MRPS1',%s,'RECU') RETURNING id", (f2,), one=True)["id"]
+    pg_app.sql("INSERT INTO bc_lignes (bc_id, materiau_id, quantite) VALUES (%s,%s,1)", (bc, mat))
+    assert (row()["fournisseur_nom"], row()["fournisseur_source"]) == ("Beta", "DERNIER_BC")
+    pg_app.sql("INSERT INTO materiau_fournisseurs (materiau_id, fournisseur_id, principal) VALUES (%s,%s,TRUE)", (mat, f1))
+    assert (row()["fournisseur_nom"], row()["fournisseur_source"]) == ("Alpha", "PRINCIPAL")

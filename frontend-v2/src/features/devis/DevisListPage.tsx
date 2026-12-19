@@ -3,6 +3,7 @@ import { Copy, Plus, Send, ShoppingCart } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -20,6 +21,7 @@ export function DevisListPage() {
   const convert = useConvertDevisRow()
   const setStatut = useDevisStatutRow()
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string; orderId?: number } | null>(null)
+  const [askSent, setAskSent] = useState(false)
   const rows = data ?? []
   const drafts = sel.ids.filter((id) => rows.find((d) => d.id === id)?.statut === 'BROUILLON')
 
@@ -31,7 +33,7 @@ export function DevisListPage() {
     } catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }
   }
   const markSent = async () => {
-    setNote(null)
+    setNote(null); setAskSent(false)
     const r = await runBulk(drafts, (id) => setStatut.mutateAsync({ id, statut: 'ENVOYE' }))
     sel.clear()
     setNote(r.failed ? { kind: 'err', text: t('bulk.partial', { ok: r.ok, failed: r.failed, error: r.firstError }) } : { kind: 'ok', text: t('bulk.sentDone', { n: r.ok }) })
@@ -73,11 +75,13 @@ export function DevisListPage() {
       {sel.count > 0 && (
         <div role="toolbar" aria-label={t('bulk.bar')} className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-accent bg-accent-bg px-4 py-2 text-sm">
           <span className="font-medium">{t('bulk.selected', { n: sel.count })}</span>
-          <button type="button" disabled={drafts.length === 0 || setStatut.isPending} onClick={() => void markSent()} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-semibold text-on-accent disabled:opacity-50"><Send size={14} aria-hidden />{t('bulk.markSent', { n: drafts.length })}</button>
+          <button type="button" disabled={drafts.length === 0 || setStatut.isPending} onClick={() => setAskSent(true)} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-semibold text-on-accent disabled:opacity-50"><Send size={14} aria-hidden />{t('bulk.markSent', { n: drafts.length })}</button>
           <BulkPrintButton kind="devis" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>
         </div>
       )}
+      <ConfirmDialog open={askSent} tone="primary" onCancel={() => setAskSent(false)} onConfirm={() => void markSent()}
+        title={t('bulk.markSentTitle')} message={t('bulk.markSentAsk', { n: drafts.length })} confirmLabel={t('bulk.markSentConfirm', { n: drafts.length })} />
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : (

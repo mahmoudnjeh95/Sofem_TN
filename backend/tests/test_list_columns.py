@@ -31,3 +31,26 @@ def test_factures_list_drops_only_the_ttn_xml(pg_app):
     # The single-invoice route still carries the file (PDF / QR need it)
     d = pg_app.get(f"/api/factures/{row['id']}").json()
     assert d.get("efacture_ttn_xml", "").startswith("<x>")
+
+
+def test_devis_list_drops_only_the_notes(pg_app):
+    c = pg_app.sql("INSERT INTO clients (nom, actif) VALUES ('Devis Col Client', TRUE) RETURNING id", one=True)
+    pg_app.sql("""INSERT INTO devis (numero, client_id, client_nom, date_devis, date_validite, montant_ht, montant_ttc,
+                                     statut, notes)
+                  VALUES ('DEV-COLS-1', %s, 'Devis Col Client', CURRENT_DATE, CURRENT_DATE + 30, 100, 119,
+                          'BROUILLON', %s)""", (c["id"], "N" * 5000))
+    r = pg_app.get("/api/devis?limit=50&search=DEV-COLS-1")
+    assert r.status_code == 200
+    rows = [x for x in r.json() if x["numero"] == "DEV-COLS-1"]
+    assert rows, r.text[:300]
+    row = rows[0]
+    assert "notes" not in row                                  # free text stays out of the list
+    expected = {"id", "numero", "client_id", "client_nom", "client_name", "date_devis", "date_validite", "montant_ht",
+                "montant_fodec", "taux_tva", "montant_tva", "timbre", "montant_ttc", "statut", "created_by",
+                "created_at", "updated_at"}
+    assert expected <= set(row), expected - set(row)
+    cols = {x["column_name"] for x in pg_app.sql(
+        "SELECT column_name FROM information_schema.columns WHERE table_name='devis' AND table_schema='public'")}
+    assert (cols - {"notes"}) <= set(row), (cols - {"notes"}) - set(row)   # a new devis column must join _DEVIS_LIST_COLS
+    d = pg_app.get(f"/api/devis/{row['id']}").json()            # the detail (form / duplicate / PDF) keeps the notes
+    assert d["notes"] == "N" * 5000

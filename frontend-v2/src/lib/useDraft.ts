@@ -1,5 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom'
+import { useConfirm, useHasConfirm } from '../components/confirmContext'
+import { useT } from '../i18n'
 
 const PREFIX = 'sofem-draft:'
 const DAY = 24 * 60 * 60 * 1000
@@ -34,8 +36,12 @@ export function purgeExpiredDrafts(ttl = 7 * DAY) {
   } catch { /* ignore */ }
 }
 
+type Ask = ReturnType<typeof useConfirm>
+const leaveOpts = (message: string, t: (k: string) => string) => ({ title: t('unsaved.title'), message, confirmLabel: t('unsaved.leave'), cancelLabel: t('unsaved.stay'), tone: 'danger' as const })
+
 /** Same-origin link clicks while dirty: the fallback when there is no data router (no useBlocker). */
-function useLinkClickGuard(active: boolean, message: string) {
+function useLinkClickGuard(active: boolean, message: string, ask: Ask, styled: boolean) {
+  const { t } = useT()
   useEffect(() => {
     if (!active) return
     const onClick = (e: MouseEvent) => {
@@ -44,22 +50,34 @@ function useLinkClickGuard(active: boolean, message: string) {
       if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
       const url = new URL(a.href, window.location.href)
       if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return
-      if (!window.confirm(message)) { e.preventDefault(); e.stopPropagation() }
+      if (!styled) {
+        if (!window.confirm(message)) { e.preventDefault(); e.stopPropagation() }
+        return
+      }
+      // The styled dialog is asynchronous: hold the click, then follow the link if the user agrees.
+      e.preventDefault(); e.stopPropagation()
+      void ask(leaveOpts(message, t)).then((ok) => { if (ok) window.location.assign(url.href) })
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
-  }, [active, message])
+  }, [active, message, ask, styled, t])
 }
 
 /** In-app navigation guard (data router): sidebar links, navigate(), back/forward all ask first. */
-function useRouterBlocker(active: boolean, message: string, live: { current: boolean }) {
+function useRouterBlocker(active: boolean, message: string, live: { current: boolean }, ask: Ask) {
+  const { t } = useT()
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     active && live.current && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const asking = useRef(false)
   useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(message)) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, message])
+    if (blocker.state !== 'blocked' || asking.current) return
+    asking.current = true
+    void ask(leaveOpts(message, t)).then((ok) => {
+      asking.current = false
+      if (ok) blocker.proceed?.()
+      else blocker.reset?.()
+    })
+  }, [blocker, message, ask, t])
 }
 
 /**
@@ -71,6 +89,8 @@ function useRouterBlocker(active: boolean, message: string, live: { current: boo
  */
 export function useUnsavedGuard(dirty: boolean, message: string, live?: { current: boolean }) {
   const inDataRouter = useContext(UNSAFE_DataRouterContext) != null
+  const ask = useConfirm()
+  const styled = useHasConfirm()
   const fallbackLive = useRef(true)
   const liveRef = live ?? fallbackLive
   useEffect(() => {
@@ -79,10 +99,10 @@ export function useUnsavedGuard(dirty: boolean, message: string, live?: { curren
     window.addEventListener('beforeunload', onUnload)
     return () => window.removeEventListener('beforeunload', onUnload)
   }, [dirty, liveRef])
-  useLinkClickGuard(dirty && !inDataRouter, message)
+  useLinkClickGuard(dirty && !inDataRouter, message, ask, styled)
   // The router context never changes during a component's life, so the hook order is stable.
   // eslint-disable-next-line react-hooks/rules-of-hooks
-  if (inDataRouter) useRouterBlocker(dirty, message, liveRef)
+  if (inDataRouter) useRouterBlocker(dirty, message, liveRef, ask)
 }
 
 type Opts = {

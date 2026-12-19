@@ -74,3 +74,72 @@ test('with only issued invoices ticked the cancel button is disabled', async () 
   await u.click(screen.getByRole('checkbox', { name: 'Sélectionner FAC-0021' }))
   expect(screen.getByRole('button', { name: /Annuler les brouillons \(0\)/ })).toBeDisabled()
 })
+
+const prep = (over: object = {}) => ({ lignes: [{ id: 1, designation: 'Axe', quantite: 2, prix_unitaire_ht: 125, montant_ht: 250, qte_retour_deja: 0, qte_retour_max: 2, ht_max: 250, stockable: true }], ttc_max: 300, avoirs_ttc_deja: 0, ...over })
+test('bulk credit note: eligible rows only, common reason required, one request per invoice, refusals named', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'FINANCE')
+  const u = userEvent.setup()
+  const rows = [
+    { ...FAC, id: 31, numero: 'FAC-0031', statut: 'ENVOYEE' },
+    { ...FAC, id: 32, numero: 'FAC-0032', statut: 'PAYEE' },
+    { ...FAC, id: 33, numero: 'FAC-0033', statut: 'ENVOYEE', montant_avoir: 300.475 },   // fully credited
+    { ...FAC, id: 34, numero: 'FAC-0034', statut: 'ANNULEE' },
+    { ...FAC, id: 35, numero: 'FAC-0035', statut: 'BROUILLON' },
+  ]
+  const calls = mockApi({
+    'GET /api/factures': rows, 'GET /api/factures/stats': STATS,
+    'GET /api/avoirs/preparation/31': prep(), 'GET /api/avoirs/preparation/32': prep(),
+    'POST /api/avoirs': ({ body }: { body: any }) => (body.facture_id === 32 ? fail(409, 'Période clôturée') : { id: 1, numero: 'AV-2026-001' }),
+  })
+  mount()
+  await screen.findByText('FAC-0031')
+  for (const r of rows) await u.click(screen.getByRole('checkbox', { name: `Sélectionner ${r.numero}` }))
+  await u.click(screen.getByRole('button', { name: 'Annuler par avoir (2)' }))
+  const dlg = await screen.findByRole('dialog', { name: 'Annuler par avoir ?' })
+  expect(dlg).toHaveTextContent(/solde restant.*2 facture/)
+  const ok = within(dlg).getByRole('button', { name: 'Créer 2 avoirs' })
+  expect(ok).toBeDisabled()                                   // reason required
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  await u.type(within(dlg).getByLabelText('Motif commun (obligatoire)'), 'Erreur de facturation')
+  await u.click(ok)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(/1 traité.*4 refusé/)
+  expect(alert).toHaveTextContent('FAC-0032 : Période clôturée')
+  for (const n of ['FAC-0033', 'FAC-0034', 'FAC-0035']) expect(alert).toHaveTextContent(`${n} : non éligible`)
+  const posts = calls.filter((c) => c.method === 'POST')
+  expect(posts.map((c) => c.body.facture_id)).toEqual([31, 32])
+  expect(posts[0].body).toMatchObject({ motif: 'Erreur de facturation', lignes: [{ facture_ligne_id: 1, quantite: 2, action_stock: 'AUCUN' }] })
+})
+test('bulk credit note: partly credited and header-only invoices are credited for what is left, exhausted ones are refused by number', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'MANAGER')
+  const u = userEvent.setup()
+  const calls = mockApi({
+    'GET /api/factures': [{ ...FAC, id: 21, numero: 'FAC-0021', statut: 'ENVOYEE' }, { ...FAC, id: 22, numero: 'FAC-0022', statut: 'ENVOYEE' }, { ...FAC, id: 23, numero: 'FAC-0023', statut: 'ENVOYEE' }],
+    'GET /api/factures/stats': STATS,
+    'GET /api/avoirs/preparation/21': prep({ avoirs_ttc_deja: 50, ttc_max: 250, lignes: [{ ...prep().lignes[0], qte_max: 1, ht_max: 125 }] }),
+    'GET /api/avoirs/preparation/22': prep({ lignes: [], sans_lignes: true, ht_max: 80, ttc_max: 95 }),
+    'GET /api/avoirs/preparation/23': prep({ lignes: [], sans_lignes: true, ht_max: 0, ttc_max: 0 }),
+    'POST /api/avoirs': { id: 1, numero: 'AV-2026-001' },
+  })
+  mount()
+  await screen.findByText('FAC-0021')
+  for (const n of ['FAC-0021', 'FAC-0022', 'FAC-0023']) await u.click(screen.getByRole('checkbox', { name: `Sélectionner ${n}` }))
+  await u.click(screen.getByRole('button', { name: 'Annuler par avoir (3)' }))
+  await u.type(await screen.findByLabelText('Motif commun (obligatoire)'), 'Retour client')
+  await u.click(screen.getByRole('button', { name: 'Créer 3 avoirs' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('FAC-0023 : plus rien à créditer')
+  const posts = calls.filter((c) => c.method === 'POST')
+  expect(posts.map((c) => c.body)).toMatchObject([
+    { facture_id: 21, lignes: [{ facture_ligne_id: 1, quantite: 1, action_stock: 'AUCUN' }] },
+    { facture_id: 22, montant_ht: 80 },
+  ])
+})
+test('roles outside the policy never see the credit note action', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'SALES_REP')
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures': [{ ...FAC, statut: 'ENVOYEE' }], 'GET /api/factures/stats': STATS })
+  mount()
+  await screen.findByText('FAC-0021')
+  await u.click(screen.getByRole('checkbox', { name: 'Sélectionner FAC-0021' }))
+  expect(screen.queryByRole('button', { name: /Annuler par avoir/ })).toBeNull()
+})
