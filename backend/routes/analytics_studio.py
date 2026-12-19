@@ -53,11 +53,13 @@ def studio_profit(db=Depends(get_db)):
         # average days to pay (weighted by amount), what they still owe and what is overdue.
         clients = q(db, f"""
             WITH rev AS (
-                SELECT f.client_id, MAX(f.client_nom) AS nom, SUM(f.montant_ht) AS revenue,
+                -- revenue counts the last 12 months; what a client still owes counts every open invoice, however old
+                SELECT f.client_id, MAX(f.client_nom) AS nom,
+                       COALESCE(SUM(f.montant_ht) FILTER (WHERE f.date_facture >= CURRENT_DATE - INTERVAL '12 months'), 0) AS revenue,
                        SUM(GREATEST(f.montant_ttc - f.montant_paye, 0)) FILTER (WHERE f.statut <> 'PAYEE') AS outstanding,
                        SUM(GREATEST(f.montant_ttc - f.montant_paye, 0)) FILTER (WHERE f.statut <> 'PAYEE' AND f.date_echeance < CURRENT_DATE) AS overdue
                 FROM factures f
-                WHERE {_LIVE} AND f.client_id IS NOT NULL AND f.date_facture >= CURRENT_DATE - INTERVAL '12 months'
+                WHERE {_LIVE} AND f.client_id IS NOT NULL
                 GROUP BY f.client_id
             ), mar AS (
                 SELECT o.client_id, SUM(ois.montant_vente_ht) AS sales, SUM(ois.marge_brute_estime) AS margin
@@ -84,8 +86,8 @@ def studio_profit(db=Depends(get_db)):
             LEFT JOIN clients c ON c.id = rev.client_id
             LEFT JOIN mar ON mar.client_id = rev.client_id
             LEFT JOIN pay ON pay.client_id = rev.client_id
-            WHERE rev.revenue > 0
-            ORDER BY rev.revenue DESC
+            WHERE rev.revenue > 0 OR COALESCE(rev.outstanding, 0) > 0
+            ORDER BY rev.revenue DESC, rev.outstanding DESC NULLS LAST
             LIMIT 60
         """)
 

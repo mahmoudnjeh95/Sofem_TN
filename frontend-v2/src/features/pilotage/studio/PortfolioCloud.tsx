@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Html } from '@react-three/drei'
 import { useT } from '../../../i18n'
 import { num, useFmt } from '../analytics/chartKit'
+import { DetailPanel } from './DetailPanel'
 import { Scene3D } from './Scene3D'
 import { clientRisk, type Client } from './studioLogic'
 
@@ -10,11 +10,12 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 /** green → amber → red */
 const riskColor = (r: number) => `hsl(${Math.round(lerp(145, 5, r))}, 70%, ${Math.round(lerp(42, 52, r))}%)`
 
-/** Clients as bubbles: x = days to pay, y = margin %, z = revenue; size = money still owed; colour = payment risk. */
+/** Clients as bubbles: x = days to pay, y = margin %, z = revenue; size = money still owed; colour = payment risk. Click a bubble to see what it is. */
 export default function PortfolioCloud({ clients }: { clients: Client[] }) {
   const { t } = useT()
   const f = useFmt()
   const [hover, setHover] = useState<number | null>(null)
+  const [sel, setSel] = useState<number | null>(null)
   const pts = useMemo(() => {
     const maxDelay = Math.max(60, ...clients.map((c) => num(c.avg_delay_days)))
     const margins = clients.map((c) => num(c.margin_pct))
@@ -28,20 +29,28 @@ export default function PortfolioCloud({ clients }: { clients: Client[] }) {
     })).map((p) => ({ ...p, pos: [p.pos[0] - SIZE / 2, p.pos[1], p.pos[2] - SIZE / 2] as [number, number, number] }))
   }, [clients])
   const h = hover != null ? pts[hover]?.c : null
+  const s = sel != null ? pts[sel] : null
+  const riskWord = (r: number) => t(r < 0.34 ? 'studio.risk.low' : r < 0.67 ? 'studio.risk.mid' : 'studio.risk.high')
 
   return (
     <div>
-      <Scene3D label={t('studio.cloud.title')} name="studio-portefeuille-clients">
+      <Scene3D label={t('studio.cloud.title')} name="studio-portefeuille-clients" onMiss={() => setSel(null)} still={sel != null} overlay={
+        <>
+          <span className="pointer-events-none absolute bottom-2 start-1/2 -translate-x-1/2 rounded bg-surface/80 px-1.5 text-sm font-semibold">{t('studio.cloud.x')} →</span>
+          <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 -rotate-90 rounded bg-surface/80 px-1.5 text-sm font-semibold">{t('studio.cloud.y')} →</span>
+          <span className="pointer-events-none absolute bottom-2 start-2 rounded bg-surface/80 px-1.5 text-sm font-semibold">↗ {t('studio.cloud.z')}</span>
+        </>}>
         <gridHelper args={[SIZE, 8, '#8a8f98', '#8a8f98']} position={[0, 0, 0]} />
-        <Html position={[SIZE / 2, 0, SIZE / 2 + 0.6]} center style={{ pointerEvents: 'none' }}><span className="whitespace-nowrap rounded bg-surface/80 px-1 text-sm">{t('studio.cloud.x')} →</span></Html>
-        <Html position={[-SIZE / 2 - 0.6, SIZE * 0.8, -SIZE / 2]} center style={{ pointerEvents: 'none' }}><span className="whitespace-nowrap rounded bg-surface/80 px-1 text-sm">{t('studio.cloud.y')} ↑</span></Html>
-        <Html position={[-SIZE / 2, 0, -SIZE / 2 - 0.6]} center style={{ pointerEvents: 'none' }}><span className="whitespace-nowrap rounded bg-surface/80 px-1 text-sm">{t('studio.cloud.z')} →</span></Html>
         {pts.map((p, i) => (
           <group key={p.c.id} position={p.pos}>
-            <mesh onPointerOver={(e) => { e.stopPropagation(); setHover(i) }} onPointerOut={() => setHover((v) => (v === i ? null : v))} scale={hover === i ? 1.25 : 1}>
+            <mesh onClick={(e) => { e.stopPropagation(); setSel(i) }}
+              onPointerOver={(e) => { e.stopPropagation(); setHover(i); document.body.style.cursor = 'pointer' }}
+              onPointerOut={() => { setHover((v) => (v === i ? null : v)); document.body.style.cursor = '' }}
+              scale={sel === i ? 1.4 : hover === i ? 1.25 : 1}>
               <sphereGeometry args={[p.r, 32, 24]} />
-              <meshStandardMaterial color={riskColor(p.risk)} roughness={0.35} metalness={0.15} />
+              <meshStandardMaterial color={riskColor(p.risk)} roughness={0.35} metalness={0.15} emissive={sel === i ? '#ffffff' : '#000000'} emissiveIntensity={sel === i ? 0.35 : 0} />
             </mesh>
+            {sel === i && <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[p.r * 1.7, 0.03, 8, 48]} /><meshBasicMaterial color="#ffffff" /></mesh>}
             <mesh position={[0, -p.pos[1] / 2, 0]}>
               <cylinderGeometry args={[0.012, 0.012, p.pos[1], 6]} />
               <meshBasicMaterial color="#8a8f98" transparent opacity={0.45} />
@@ -57,6 +66,26 @@ export default function PortfolioCloud({ clients }: { clients: Client[] }) {
       <p aria-live="polite" className="mt-1 min-h-6 text-sm">
         {h ? t('studio.cloud.hover', { name: h.nom, revenue: f.m(h.revenue), margin: h.margin_pct == null ? '—' : f.pct(h.margin_pct), days: h.avg_delay_days == null ? '—' : f.n(h.avg_delay_days, 0), owed: f.m(h.outstanding) }) : t('studio.cloud.legend')}
       </p>
+      {s && (
+        <DetailPanel
+          title={s.c.nom}
+          rows={[
+            [t('studio.cloud.z'), f.m(s.c.revenue)],
+            [t('studio.cloud.y'), s.c.margin_pct == null ? '—' : f.pct(s.c.margin_pct)],
+            [t('studio.cloud.x'), s.c.avg_delay_days == null ? '—' : t('common.days', { n: f.n(s.c.avg_delay_days, 0) })],
+            [t('studio.col.owed'), f.m(s.c.outstanding)],
+            [t('studio.col.overdue'), f.m(s.c.overdue)],
+            [t('studio.detail.risk'), riskWord(s.risk)],
+          ]}
+          explains={t('studio.cloud.explain', { name: s.c.nom })}
+          links={[{ to: `/sales/receivables?client=${s.c.id}`, label: t('studio.detail.openReceivables') }, { to: '/sales/customers', label: t('studio.detail.openCustomers') }]}
+          onClose={() => setSel(null)}
+        />
+      )}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm text-accent">{t('studio.cloud.pick')}</summary>
+        <ul className="mt-2 flex flex-wrap gap-2">{clients.map((c, i) => <li key={c.id}><button type="button" aria-pressed={sel === i} onClick={() => setSel(i)} className={`rounded-full border px-3 py-1 text-sm ${sel === i ? 'border-accent text-accent' : 'border-line'}`}>{c.nom}</button></li>)}</ul>
+      </details>
     </div>
   )
 }

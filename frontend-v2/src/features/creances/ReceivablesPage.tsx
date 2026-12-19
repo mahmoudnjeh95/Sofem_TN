@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Stat, StatGrid } from '../../components/Stat'
@@ -15,7 +16,12 @@ const TONE = ['', 'bg-info-bg text-info', 'bg-warning-bg text-warning', 'bg-warn
 export function ReceivablesPage() {
   const { t, i18n } = useT()
   const { data, isLoading, error, refetch } = useCreancesSummary()
+  const [params, setParams] = useSearchParams()
   const [row, setRow] = useState<CreanceRow | null>(null)
+  // ?client=<id> (a link from Studio) opens that customer's drawer once the list is loaded
+  const wanted = params.get('client')
+  const open = row ?? (wanted ? data?.clients.find((c) => String(c.client_id) === wanted) ?? null : null)
+  const close = () => { setRow(null); if (wanted) setParams({}, { replace: true }) }
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
   const num = (key: keyof CreanceRow) => (r: CreanceRow) => Number(r[key]) || 0
@@ -52,7 +58,7 @@ export function ReceivablesPage() {
       ) : (
         <DataTable id="creances" rows={data?.clients ?? []} columns={columns} getRowId={(r) => r.client_id} loading={isLoading} onRowClick={setRow} exportName="creances" />
       )}
-      <ClientCreancesDrawer row={row} onClose={() => setRow(null)} />
+      <ClientCreancesDrawer row={open} onClose={close} />
     </div>
   )
 }

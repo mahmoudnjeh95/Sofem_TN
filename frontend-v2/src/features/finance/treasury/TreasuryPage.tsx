@@ -3,7 +3,7 @@ import { Stat, StatGrid, type StatTone } from '../../../components/Stat'
 import { Link } from 'react-router-dom'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
 import { ChartCaption } from '../../../components/ChartCaption'
-import { axisX, axisY } from '../../../lib/chartScale'
+import { axisX, axisY, compactMoney } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { isManager } from '../../../auth/roles'
 import { useAuth } from '../../../auth/authContext'
@@ -96,7 +96,7 @@ export function TreasuryPage() {
                 <ComposedChart data={series}>
                   <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="date" tick={axis} tickLine={false} axisLine={false} {...axisX(t('chart.ax.date'))} />
-                  <YAxis tick={axis} tickLine={false} axisLine={false} {...axisY(t('chart.ax.amount'), 96)} />
+                  <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v === 0 ? '0' : compactMoney(v, i18n.language))} {...axisY(t('chart.ax.amount'), 96)} />
                   <Tooltip formatter={(v) => fmt(Number(v))} contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-line)', color: 'var(--color-fg)' }} />
                   <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                   <Bar dataKey="in" name={t('trs.chart.in')} fill="var(--color-success)" radius={[4, 4, 0, 0]} />

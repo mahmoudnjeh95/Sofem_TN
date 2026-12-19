@@ -149,6 +149,15 @@ test('403 explains the missing access', async () => {
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
 
+test('a link with ?client=<id> (from Studio) opens that customer’s drawer once the list is loaded, and closing it clears the link', async () => {
+  mockApi(base)
+  renderWithProviders(<ReceivablesPage />, '/sales/receivables?client=5')
+  await screen.findByRole('dialog')
+  await dlg().findByRole('link', { name: 'FAC-0021' })
+  await userEvent.click(dlg().getByRole('button', { name: /fermer/i }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
 test('the list shows the latest payment promise, flagged when its date has passed', async () => {
   const rows = SUMMARY.clients.map((c, i) => (i === 0 ? { ...c, promesse_date: '2099-01-15', promesse_note: 'Virement annoncé' } : { ...c, promesse_date: '2020-01-01', promesse_note: null }))
   mockApi({ ...base, 'GET /api/creances/summary': { ...SUMMARY, clients: rows } })
