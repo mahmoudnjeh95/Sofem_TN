@@ -9,7 +9,8 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
-import { api } from '../../lib/api'
+import { api, getSession } from '../../lib/api'
+import { mayCall } from '../../auth/roles'
 import { money } from '../../lib/format'
 import { ScanCountDrawer } from './ScanCountDrawer'
 import { optionsFrom } from '../../lib/options'
@@ -32,7 +33,8 @@ export function MateriauxPage() {
   const { t, i18n } = useT()
   const qc = useQueryClient()
   const { data, isLoading, error, refetch } = useMateriaux()
-  const { data: fournisseurs = [] } = useFournisseurs()
+  // Suppliers feed the supplier dropdown only; roles that may not read them (e.g. workshop head) would get a 403 on every visit.
+  const { data: fournisseurs = [] } = useFournisseurs(mayCall('suppliers', getSession()?.role ?? ''))
   const [open, setOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
   const [currentId, setCurrentId] = useState<number | null>(null)

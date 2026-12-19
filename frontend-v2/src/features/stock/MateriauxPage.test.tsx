@@ -5,7 +5,7 @@ import { FOURNISSEURS, MATERIAUX } from '../achats/bcFixtures'
 import { MateriauxPage } from './MateriauxPage'
 
 const base = { 'GET /api/materiaux': MATERIAUX, 'GET /api/fournisseurs': FOURNISSEURS }
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 afterEach(() => vi.unstubAllGlobals())
 const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
 const dlg = () => within(screen.getByRole('dialog'))
@@ -161,4 +161,12 @@ test('receipt mode adds stock; a CSV import fills the rows and reports skipped l
   await u.click(dlg().getByRole('button', { name: /Enregistrer \(1\)/ }))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/materiaux/mouvement')).toBe(true))
   expect(calls.find((c) => c.path === '/api/materiaux/mouvement')!.body).toMatchObject({ materiau_id: 3, type: 'ENTREE', quantite: 5 })
+})
+
+test('a role that may not read suppliers does not ask for them (no silent 403)', async () => {
+  localStorage.setItem('role', 'CHEF_ATELIER')
+  const calls = mockApi(base)
+  renderWithProviders(<MateriauxPage />)
+  expect(await screen.findByText('Tôle acier S355')).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/fournisseurs')).toBe(false)
 })
