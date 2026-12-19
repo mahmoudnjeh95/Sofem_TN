@@ -332,6 +332,7 @@ function _renderActivityChart(daily) {
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
+        subtitle: chartNote('Chaque couleur = un type d’événement ; les barres sont empilées par jour.', muted),
         legend: {
           position: 'bottom',
           labels: { color: muted, font: { size: 9, family: "'IBM Plex Mono',monospace" }, padding: 10, boxWidth: 10 }
@@ -342,8 +343,8 @@ function _renderActivityChart(daily) {
         }
       },
       scales: {
-        x: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } } },
-        y: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } }, beginAtZero: true }
+        x: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } }, title: chartAxis('Jour', muted) },
+        y: { stacked: true, grid: { color: bdr }, ticks: { color: muted, font: { size: 9 } }, beginAtZero: true, title: chartAxis('Nombre d’événements', muted) }
       }
     }
   });

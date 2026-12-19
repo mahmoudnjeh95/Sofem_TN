@@ -46,6 +46,10 @@ const API = window.location.origin;
 })();
 
 // HTML-escape any value before putting it into an innerHTML template.
+/** Chart.js helpers: every chart names its axes and says how to read it (house rule, see frontend-v2 chartAxes.test). */
+function chartAxis(text, color) { return { display: true, text: text, color: color, font: { size: 10, weight: '600' } }; }
+function chartNote(text, color) { return { display: true, text: text, position: 'bottom', color: color, font: { size: 10, weight: 'normal' }, padding: { top: 6 } }; }
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
