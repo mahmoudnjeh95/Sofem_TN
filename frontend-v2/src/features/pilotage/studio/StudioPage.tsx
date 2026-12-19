@@ -1,12 +1,13 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Layer, Line, ReferenceLine, Sankey, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, Legend, BarChart, CartesianGrid, Cell, ComposedChart, Layer, Line, ReferenceLine, Sankey, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../../../lib/api'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
-import { compactMoney, moneyAxis } from '../../../lib/chartScale'
-import { axisTick, gridStroke, num, tipStyle, useAna, useFmt } from '../analytics/chartKit'
+import { axisX, axisY, compactMoney, moneyAxis } from '../../../lib/chartScale'
+import { ChartKey } from '../../../components/ChartCaption'
+import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from '../analytics/chartKit'
 import { ChartBox, Kpi, KpiGrid, Load, Section } from '../analytics/ui'
 import { exportImage } from './exportImage'
 import { drawReportCard, downloadCanvas } from './reportCard'
@@ -91,14 +92,15 @@ function MoneyFlow({ d }: { d: Profit }) {
   return (
     <Section title={t('studio.flow.title')} actions={<ExportBtn target={ref} name="studio-flux-argent" />}>
       <div ref={ref} dir="ltr">
-        <ChartBox label={t('studio.flow.title')} empty={!flow} height="h-72">
+        <ChartBox read={t('chart.read.studio.flow')} label={t('studio.flow.title')} empty={!flow} height="h-72">
           <Sankey data={flow ?? { nodes: [], links: [] }} nodePadding={28} nodeWidth={14} margin={{ left: 12, right: 150, top: 8, bottom: 8 }}
             node={FlowNode as never} link={{ stroke: 'var(--color-muted)', strokeOpacity: 0.25 }}>
             <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
           </Sankey>
         </ChartBox>
       </div>
-      <p className="mt-2 text-sm text-muted">{t('studio.flow.hint')}</p>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">{(['revenue', 'cost', 'margin'] as const).map((k) => <li key={k} className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-3 rounded-sm" style={{ background: k === 'revenue' ? 'var(--color-info)' : k === 'cost' ? 'var(--color-warning)' : 'var(--color-success)' }} />{t(`studio.flow.key.${k}`)}</li>)}</ul>
+      <p className="mt-1 text-sm text-muted">{t('studio.flow.hint')}</p>
     </Section>
   )
 }
@@ -132,12 +134,13 @@ function CashForecast() {
                 <Kpi id="cashAlert" label={t('studio.cash.alert')} value={r.firstNegative ? r.firstNegative.week : t('studio.cash.ok')} tone={r.firstNegative ? 'danger' : 'success'} />
               </KpiGrid>
               <div ref={ref}>
-                <ChartBox label={t('studio.cash.title')} height="h-72">
+                <ChartBox read={t('chart.read.studio.cash')} label={t('studio.cash.title')} height="h-72">
                   <ComposedChart data={data}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="week" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: string) => v.slice(5)} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={false} width={72} tickFormatter={(v: number) => (v === 0 ? '0' : compactMoney(v, i18n.language))} />
+                    <XAxis dataKey="week" tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: string) => v.slice(5)} {...axisX(t('chart.ax.week'))} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v === 0 ? '0' : compactMoney(v, i18n.language))} {...axisY(t('chart.ax.balance'), 96)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => (Array.isArray(v) ? `${f.m(v[0])} → ${f.m(v[1])}` : f.m(v))} />
+                    <Legend wrapperStyle={legendStyle} />
                     <ReferenceLine y={0} stroke="var(--color-danger)" strokeDasharray="4 4" />
                     <Area dataKey="band" name={t('studio.cash.band')} stroke="none" fill="var(--color-accent)" fillOpacity={0.15} />
                     <Line dataKey="scheduled" name={t('studio.cash.scheduled')} stroke="var(--color-info)" strokeWidth={2} dot={false} />
@@ -167,11 +170,11 @@ function ProfitSections({ d }: { d: Profit }) {
       <Section title={t('studio.sim.title')}><p className="mb-3 text-sm text-muted">{t('studio.sim.hint')}</p><Simulator d={d} /></Section>
       <Section title={t('studio.wf.title')} actions={<ExportBtn target={wfRef} name="studio-cascade-marge" />}>
         <div ref={wfRef}>
-          <ChartBox label={t('studio.wf.title')} empty={num(d.totals.revenue) <= 0}>
+          <ChartBox read={t('chart.read.studio.wf')} label={t('studio.wf.title')} empty={num(d.totals.revenue) <= 0}>
             <BarChart data={wf}>
               <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis([num(d.totals.revenue)], i18n.language)} />
+              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.step'))} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis([num(d.totals.revenue)], i18n.language)} {...axisY(t('chart.ax.amount'), 96)} />
               <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
               <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
               <Bar dataKey="value" stackId="w" name={t('studio.amount')} radius={[4, 4, 0, 0]}>
@@ -179,6 +182,7 @@ function ProfitSections({ d }: { d: Profit }) {
               </Bar>
             </BarChart>
           </ChartBox>
+          <ChartKey items={[{ label: t('studio.wf.revenue'), color: 'var(--color-info)' }, { label: t('studio.wf.costs'), color: 'var(--color-warning)' }, { label: t('studio.wf.margin'), color: num(d.totals.margin) >= 0 ? 'var(--color-success)' : 'var(--color-danger)' }]} />
         </div>
         <p className="mt-2 text-sm text-muted">{t('studio.wf.sub', { pct: d.totals.margin_pct == null ? '—' : f.pct(d.totals.margin_pct) })}</p>
       </Section>
@@ -188,19 +192,19 @@ function ProfitSections({ d }: { d: Profit }) {
         {(['clients', 'products'] as const).map((k) => <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={`rounded-md border px-2 py-1 text-sm ${by === k ? 'border-accent text-accent' : 'border-line text-muted'}`}>{t(`studio.par.${k}`)}</button>)}
         <ExportBtn target={parRef} name={`studio-pareto-${by}`} /></div>}>
         <div ref={parRef}>
-          <ChartBox label={t('studio.par.title')} empty={par.length === 0} height="h-72">
+          <ChartBox read={t('chart.read.studio.par')} label={t('studio.par.title')} empty={par.length === 0} height="h-72">
             <ComposedChart data={par.map((r) => ({ ...r, revenue: num(r.revenue) }))}>
               <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)} />
-              <YAxis yAxisId="a" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(par.map((r) => num(r.revenue)), i18n.language)} />
-              <YAxis yAxisId="b" orientation="right" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} width={44} />
+              <XAxis dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)} {...axisX(t('chart.ax.item'))} />
+              <YAxis yAxisId="a" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(par.map((r) => num(r.revenue)), i18n.language)} {...axisY(t('chart.ax.amount'), 96)} />
+              <YAxis yAxisId="b" orientation="right" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} {...axisY(t('chart.ax.share'), 72, true)} />
               <Tooltip contentStyle={tipStyle} formatter={(v, n) => (n === t('studio.par.cum') ? `${v} %` : f.m(v))} />
+              <Legend wrapperStyle={legendStyle} />
               <Bar yAxisId="a" dataKey="revenue" name={t('ana.revenue')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
               <Line yAxisId="b" dataKey="cum_pct" name={t('studio.par.cum')} stroke="var(--color-danger)" strokeWidth={2} dot={{ r: 3 }} />
             </ComposedChart>
           </ChartBox>
         </div>
-        <p className="mt-2 text-sm text-muted">{t('studio.par.hint')}</p>
       </Section>
       <Section title={t('studio.cloud.title')}>
         <p className="mb-3 text-sm text-muted">{t('studio.cloud.hint')}</p>
@@ -231,15 +235,16 @@ function OperationsSections({ o }: { o: Operations }) {
     <>
       <Section title={t('studio.age.title')} actions={<ExportBtn target={ageRef} name="studio-creances-anciennete" />}>
         <div ref={ageRef}>
-          <ChartBox label={t('studio.age.title')} empty={ageing.every((a) => a.amount === 0)}>
+          <ChartBox read={t('chart.read.studio.age')} label={t('studio.age.title')} empty={ageing.every((a) => a.amount === 0)}>
             <BarChart data={ageing}>
               <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(ageing.map((a) => a.amount), i18n.language)} />
+              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.age'))} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(ageing.map((a) => a.amount), i18n.language)} {...axisY(t('chart.ax.amount'), 96)} />
               <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
               <Bar dataKey="amount" name={t('studio.amount')} radius={[4, 4, 0, 0]}>{ageing.map((a, i) => <Cell key={a.bucket} fill={AGE_COLOR[i]} />)}</Bar>
             </BarChart>
           </ChartBox>
+          <ChartKey items={ageing.map((a, i) => ({ label: a.label, color: AGE_COLOR[i] }))} />
         </div>
       </Section>
       <Section title={t('studio.del.title')}>
@@ -356,24 +361,26 @@ function ScrapSection() {
             <div ref={ref} className="grid gap-6 lg:grid-cols-2">
               <div>
                 <h3 className="mb-2 font-semibold">{t('studio.scrap.byProduct')}</h3>
-                <ChartBox label={t('studio.scrap.byProduct')} empty={d.by_product.length === 0} height="h-64">
+                <ChartBox read={t('chart.read.studio.scrap1')} label={t('studio.scrap.byProduct')} empty={d.by_product.length === 0} height="h-72">
                   <BarChart data={d.by_product.map((p) => ({ ...p, cost: num(p.cost) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_product.map((p) => num(p.cost)), i18n.language)} width={undefined} />
-                    <YAxis type="category" dataKey="nom" width={120} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_product.map((p) => num(p.cost)), i18n.language)} width={undefined} {...axisX(t('chart.ax.cost'))} />
+                    <YAxis type="category" dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.product'), 146)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
+                    <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="cost" name={t('studio.scrap.cost')} fill="var(--color-danger)" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ChartBox>
               </div>
               <div>
                 <h3 className="mb-2 font-semibold">{t('studio.scrap.byMonth')}</h3>
-                <ChartBox label={t('studio.scrap.byMonth')} empty={d.by_month.length === 0} height="h-64">
+                <ChartBox read={t('chart.read.studio.scrap2')} label={t('studio.scrap.byMonth')} empty={d.by_month.length === 0} height="h-72">
                   <BarChart data={d.by_month.map((m) => ({ ...m, cost: num(m.cost) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="mois" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_month.map((m) => num(m.cost)), i18n.language)} />
+                    <XAxis dataKey="mois" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.by_month.map((m) => num(m.cost)), i18n.language)} {...axisY(t('chart.ax.cost'), 96)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} cursor={false} />
+                    <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="cost" name={t('studio.scrap.cost')} fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ChartBox>

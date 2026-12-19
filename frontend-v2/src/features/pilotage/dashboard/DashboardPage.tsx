@@ -1,8 +1,8 @@
-import { moneyAxis } from '../../../lib/chartScale'
+import { axisX, axisY, moneyAxis } from '../../../lib/chartScale'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
 import { AlertTriangle, CheckCheck, CheckCircle2, ChevronRight, Clock, Factory, FileText, Receipt, RefreshCw, Boxes, PackagePlus, type LucideIcon } from 'lucide-react'
 import { Stat, StatGrid } from '../../../components/Stat'
 import { useBadgeCounts } from '../../../app/useNavBadges'
@@ -11,6 +11,7 @@ import type { Devis } from '../../devis/devisApi'
 import { prefersReducedMotion } from '../../../lib/motion'
 import { useAuth } from '../../../auth/authContext'
 import { mayCall } from '../../../auth/roles'
+import { ChartCaption } from '../../../components/ChartCaption'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
 import { api } from '../../../lib/api'
@@ -241,17 +242,18 @@ export function DashboardPage() {
 
         <Card title={t('home.chart.ofs')} q={dash} rows={4}>
           {ofSeries.length === 0 ? <p className="p-5 text-muted">{t('home.chart.empty')}</p> : (
-            <div className="h-56 p-4" role="img" aria-label={t('home.chart.ofs')}>
+            <div className="px-4 pt-4"><div className="h-64" dir="ltr" role="img" aria-label={t('home.chart.ofs')}>
               <ResponsiveContainer width="100%" height="100%" minWidth={200} minHeight={150}>
-                <BarChart data={ofSeries} margin={{ left: -16, right: 4, top: 4 }}>
+                <BarChart data={ofSeries} margin={{ left: 0, right: 4, top: 4 }}>
                   <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="mois" tick={AXIS} tickLine={false} axisLine={false} />
-                  <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="mois" tick={AXIS} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                  <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} {...axisY(t('chart.ax.ofs'), 72)} />
                   <Tooltip contentStyle={TIP} cursor={{ fill: 'var(--color-surface-3)' }} />
+                  <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                   <Bar isAnimationActive={animate} dataKey="total" name={t('home.chart.ofsSeries')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </div><ChartCaption>{t('chart.read.dash.of')}</ChartCaption></div>
           )}
         </Card>
 
@@ -285,17 +287,18 @@ export function DashboardPage() {
                   <Stat label={t('home.kpi.du')} value={num(tot.total_du)} format={tnd} />
                   <Stat label={t('home.kpi.echu')} value={overdue} format={tnd} tone="danger" />
                 </dl>
-                <div className="h-48 p-4" role="img" aria-label={t('home.aging')}>
+                <div className="px-4 pt-4"><div className="h-60" dir="ltr" role="img" aria-label={t('home.aging')}>
                   <ResponsiveContainer width="100%" height="100%" minWidth={200} minHeight={150}>
                     <BarChart data={aging} margin={{ left: 0, right: 4, top: 4 }}>
                       <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} />
-                      <YAxis tick={AXIS} tickLine={false} axisLine={false} {...moneyAxis(aging.map((a) => a.v), lang)} />
+                      <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} {...axisX(t('chart.ax.age'))} />
+                      <YAxis tick={AXIS} tickLine={false} axisLine={false} {...moneyAxis(aging.map((a) => a.v), lang)} {...axisY(t('chart.ax.amount'), 96)} />
                       <Tooltip contentStyle={TIP} cursor={{ fill: 'var(--color-surface-3)' }} formatter={(v) => money(num(v), 'TND', lang)} />
+                      <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                       <Bar isAnimationActive={animate} dataKey="v" name={t('home.kpi.du')} fill="var(--color-warning)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
-                </div>
+                </div><ChartCaption>{t('chart.read.dash.aging')}</ChartCaption></div>
                 <h3 className="border-t border-line px-5 pt-3 text-sm font-semibold text-muted">{t('home.topDebtors')}</h3>
                 <ul className="divide-y divide-line">
                   {(cre.data?.clients ?? []).slice(0, 5).map((c) => (

@@ -4,7 +4,7 @@ import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
 import { axisTick, dayOf, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
-import { moneyAxis } from '../../../lib/chartScale'
+import { moneyAxis, axisX, axisY } from '../../../lib/chartScale'
 
 type Stock = { nom: string; code: string; unite: string; stock_actuel: number; stock_minimum: number; pct: number; prix_unitaire: number; valeur_stock: number }
 type Mv = { type: string; quantite: number; stock_avant: number; stock_apres: number; motif?: string | null; created_at: string; materiau_nom: string; unite?: string; of_numero?: string | null }
@@ -67,11 +67,11 @@ export function AchatsTab() {
             </KpiGrid>
             <div className="grid gap-6 lg:grid-cols-2">
               <Section title={t('ana.ach.spendMonthly')}>
-                <ChartBox label={t('ana.ach.spendMonthly')} empty={d.depenses_mensuelles.length === 0}>
+                <ChartBox read={t('chart.read.ach.spend')} label={t('ana.ach.spendMonthly')} empty={d.depenses_mensuelles.length === 0}>
                   <BarChart data={d.depenses_mensuelles.map((r) => ({ ...r, montant: num(r.montant) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.depenses_mensuelles.map((r) => num(r.montant)), i18n.language)} />
+                    <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                    <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.depenses_mensuelles.map((r) => num(r.montant)), i18n.language)} {...axisY(t('chart.ax.amount'), 96)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="montant" name={t('ana.spend')} fill="var(--color-info)" radius={[4, 4, 0, 0]} />
@@ -79,11 +79,11 @@ export function AchatsTab() {
                 </ChartBox>
               </Section>
               <Section title={t('ana.ach.topSuppliers')}>
-                <ChartBox label={t('ana.ach.topSuppliers')} empty={d.top_fournisseurs.length === 0}>
+                <ChartBox read={t('chart.read.ach.top')} label={t('ana.ach.topSuppliers')} empty={d.top_fournisseurs.length === 0}>
                   <BarChart data={d.top_fournisseurs.map((r) => ({ ...r, montant_total: num(r.montant_total) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_fournisseurs.map((r) => num(r.montant_total)), i18n.language)} width={undefined} />
-                    <YAxis type="category" dataKey="fournisseur" width={120} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_fournisseurs.map((r) => num(r.montant_total)), i18n.language)} width={undefined} {...axisX(t('chart.ax.amount'))} />
+                    <YAxis type="category" dataKey="fournisseur" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.supplier'), 146)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="montant_total" name={t('ana.spend')} fill="var(--color-accent)" radius={[0, 4, 4, 0]} />
@@ -94,12 +94,13 @@ export function AchatsTab() {
                 </ul>
               </Section>
               <Section title={t('ana.ach.health')}>
-                <ChartBox label={t('ana.ach.health')} empty={health.length === 0}>
+                <ChartBox read={t('chart.read.ach.health')} label={t('ana.ach.health')} empty={health.length === 0}>
                   <BarChart data={health}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="k" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="k" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.status'))} />
+                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.materials'), 96)} />
                     <Tooltip contentStyle={tipStyle} />
+                    <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                     <Bar dataKey="n" name={t('ana.ach.materials')} radius={[4, 4, 0, 0]} label={{ position: 'top', fill: 'var(--color-fg)', fontSize: 12 }} />
                   </BarChart>
                 </ChartBox>

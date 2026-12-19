@@ -49,7 +49,12 @@ export default function PortfolioCloud({ clients }: { clients: Client[] }) {
           </group>
         ))}
       </Scene3D>
-      <p aria-live="polite" className="mt-2 min-h-6 text-sm">
+      <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${riskColor(0)}, ${riskColor(0.5)}, ${riskColor(1)})` }} />{t('studio.cloud.risk')}</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-full bg-muted" /><span aria-hidden className="inline-block size-4 rounded-full bg-muted" />{t('studio.cloud.size')}</li>
+        <li>{t('studio.cloud.axes')}</li>
+      </ul>
+      <p aria-live="polite" className="mt-1 min-h-6 text-sm">
         {h ? t('studio.cloud.hover', { name: h.nom, revenue: f.m(h.revenue), margin: h.margin_pct == null ? '—' : f.pct(h.margin_pct), days: h.avg_delay_days == null ? '—' : f.n(h.avg_delay_days, 0), owed: f.m(h.outstanding) }) : t('studio.cloud.legend')}
       </p>
     </div>

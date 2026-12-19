@@ -4,7 +4,7 @@ import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { ChartBox, Delta, Kpi, KpiGrid, Load, Section } from './ui'
 import { axisTick, gridStroke, legendStyle, num, tipStyle, useAna, useFmt } from './chartKit'
-import { moneyAxis } from '../../../lib/chartScale'
+import { moneyAxis, axisX, axisY } from '../../../lib/chartScale'
 
 type Month = { mois: string; mois_label: string; montant: number; nb_ofs?: number }
 type Top = { nom: string; nb_ofs: number; qte_totale: number; ca_total: number; marge_moy_pct: number }
@@ -66,11 +66,11 @@ export function BusinessTab() {
               </ul>
             </Section>
             <Section title={t('ana.biz.monthly')}>
-              <ChartBox label={t('ana.biz.monthly')} empty={series.length === 0}>
+              <ChartBox read={t('chart.read.biz.monthly')} label={t('ana.biz.monthly')} empty={series.length === 0}>
                 <BarChart data={series}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(series.flatMap((r) => [r.revenue, r.spend]), i18n.language)} />
+                  <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                  <YAxis tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(series.flatMap((r) => [r.revenue, r.spend]), i18n.language)} {...axisY(t('chart.ax.amount'), 96)} />
                   <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="revenue" name={t('ana.revenue')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
@@ -80,11 +80,11 @@ export function BusinessTab() {
             </Section>
             <Section title={t('ana.biz.top')}>
               <div className="mb-4">
-                <ChartBox label={t('ana.biz.top')} empty={d.top_produits.length === 0}>
+                <ChartBox read={t('chart.read.biz.top')} label={t('ana.biz.top')} empty={d.top_produits.length === 0}>
                   <BarChart data={d.top_produits.map((p) => ({ ...p, ca: num(p.ca_total) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_produits.map((p) => num(p.ca_total)), i18n.language)} width={undefined} />
-                    <YAxis type="category" dataKey="nom" width={140} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...moneyAxis(d.top_produits.map((p) => num(p.ca_total)), i18n.language)} width={undefined} {...axisX(t('chart.ax.amount'))} />
+                    <YAxis type="category" dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.product'), 166)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="ca" name={t('ana.revenue')} fill="var(--color-accent)" radius={[0, 4, 4, 0]} />

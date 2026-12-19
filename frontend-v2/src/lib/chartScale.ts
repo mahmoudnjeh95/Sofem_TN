@@ -29,3 +29,13 @@ export function moneyAxis(values: number[], lang: string) {
   const ticks = niceTicks(max)
   return { ticks, domain: [0, ticks[ticks.length - 1]] as [number, number], tickFormatter, width: 72 }
 }
+
+
+/** Axis titles: every chart names what its axes measure (and in which unit). Spread after the other axis props.
+ *  `axisX` sits under the horizontal axis, `axisY` beside the vertical one (`right` for a second value axis). */
+const axisLabelStyle = { fill: 'var(--color-muted)', fontSize: 12, fontWeight: 600 } as const
+export const axisX = (text: string) => ({ height: 54, label: { value: text, position: 'insideBottom' as const, offset: 0, ...axisLabelStyle } })
+export const axisY = (text: string, width = 96, right = false) => ({
+  width,
+  label: { value: text, angle: right ? 90 : -90, position: (right ? 'insideRight' : 'insideLeft') as 'insideRight' | 'insideLeft', style: { textAnchor: 'middle' as const }, ...axisLabelStyle },
+})

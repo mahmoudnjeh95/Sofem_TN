@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Stat, StatGrid } from '../../components/Stat'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
+import { ChartCaption } from '../../components/ChartCaption'
+import { axisX, axisY } from '../../lib/chartScale'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
@@ -46,17 +48,19 @@ export function InventoryPage() {
           <section className={card}>
             <h2 className="mb-3 font-semibold">{t('inv.chart')}</h2>
             {data.timeline.length > 0 && (
-              <div className="h-56"><ResponsiveContainer width="100%" height="100%">
+              <div className="h-64" dir="ltr"><ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.timeline}>
                   <CartesianGrid stroke="var(--c-border)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="period_label" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="period_label" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} {...axisX(t('chart.ax.period'))} />
+                  <YAxis tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} {...axisY(t('chart.ax.qty'), 80)} />
                   <Tooltip contentStyle={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)', color: 'var(--c-fg)' }} />
+                  <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                   <Bar dataKey="entree_qty" name={t('inv.in')} fill="var(--c-success)" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="sortie_qty" name={t('inv.out')} fill="var(--c-accent)" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer></div>
             )}
+            {data.timeline.length > 0 && <ChartCaption>{t('chart.read.inv.timeline')}</ChartCaption>}
           </section>
           <div className="grid gap-6 lg:grid-cols-2">
             <section className={card}>

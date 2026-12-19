@@ -34,6 +34,7 @@ export default function WorkshopTwin({ machines }: { machines: Machine[] }) {
           <li key={k} className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-3 rounded-sm" style={{ background: TONE_COLOR[k] }} />{t(`studio.twin.${k}`)}</li>
         ))}
       </ul>
+      <p className="text-sm text-muted">{t('studio.twin.axes')}</p>
       <p aria-live="polite" className="mt-1 min-h-6 text-sm">
         {h ? t('studio.twin.hover', { name: h.m.nom, ws: h.m.atelier || '—', state: t(`studio.twin.${h.tone}`), ops: h.m.ops_30d, down: h.m.breakdowns_90d }) : t('studio.twin.legend')}
       </p>
