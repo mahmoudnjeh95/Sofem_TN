@@ -13,8 +13,9 @@ import { api } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
 import { DateInput } from '../../components/DateInput'
 import { fmtDate } from '../../lib/format'
+import { hoursLeft, isHoursDue } from './maintenanceDue'
 
-type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
+type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
 const STATUSES = ['OPERATIONNELLE', 'EN_MAINTENANCE', 'EN_PANNE', 'ARRETEE']
 const WORKSHOPS = ['Atelier A', 'Atelier B', 'Atelier C']
@@ -63,6 +64,7 @@ export function MachinesPage() {
     { id: 'type', header: t('mch.type'), accessor: (m) => m.type },
     { id: 'atelier', header: t('mch.workshop'), accessor: (m) => m.atelier },
     { id: 'bm', header: t('mch.brandModel'), accessor: (m) => [m.marque, m.modele].filter(Boolean).join(' ') },
+    { id: 'heures', header: t('mch.hours'), accessor: (m) => Number(m.compteur_heures ?? 0), cell: (m) => { const h = hoursLeft(m); return <span className="num">{Number(m.compteur_heures ?? 0)} h{Number(m.heures_auto ?? 0) > 0 && <span className="ms-1 text-xs text-muted">({t('mch.hours.autoShort', { n: Number(m.heures_auto) })})</span>}{isHoursDue(h) && <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-semibold ${h! < 0 ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}>{h! < 0 ? t('mch.hours.overdue', { n: -h! }) : t('mch.hours.soon', { n: h })}</span>}</span> } },
     { id: 'statut', header: t('mch.status'), accessor: (m) => m.statut, cell: (m) => <StatusBadge kind="machine" value={m.statut} /> },
   ]
   const statusLabel = (v: string | number) => t(`status.machine.${v}`, { defaultValue: String(v) })
@@ -98,6 +100,7 @@ export function MachinesPage() {
                 )}
               </section>
             )}
+            {cur && <HoursPanel machine={detail.data ?? cur} onDone={refresh} />}
             {cur && <Deactivate machine={cur} onDone={() => { refresh(); setOpen(false) }} />}
           </div>
         )}
@@ -123,6 +126,39 @@ function Deactivate({ machine, onDone }: { machine: Machine; onDone: () => void 
           <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('mch.deactivateOk')}</button>
         </div>
       )}
+    </section>
+  )
+}
+
+function HoursPanel({ machine, onDone }: { machine: Machine; onDone: () => void }) {
+  const { t } = useT()
+  const [counter, setCounter] = useState(String(machine.compteur_heures ?? 0))
+  const auto = Number(machine.heures_auto ?? 0)
+  const base = Number(machine.heures_base ?? machine.compteur_heures ?? 0)
+  const [interval, setIntervalH] = useState(machine.intervalle_heures ? String(machine.intervalle_heures) : '')
+  const [err, setErr] = useState('')
+  const left = hoursLeft(machine)
+  const save = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api(`/api/machines/${machine.id}/heures`, { method: 'PUT', body }),
+    onSuccess: () => { setErr(''); onDone() },
+    onError: (e) => setErr(e instanceof Error ? e.message : String(e)),
+  })
+  // The counter is sent only when edited: an untouched field must not recalibrate (and absorb the auto hours).
+  const values = () => ({ ...(counter !== String(machine.compteur_heures ?? 0) ? { compteur_heures: Number(counter.replace(',', '.')) || 0 } : {}), intervalle_heures: Number(interval.replace(',', '.')) || 0 })
+  return (
+    <section className="border-t border-line pt-5" aria-label={t('mch.hours.title')}>
+      <h3 className="mb-2 font-semibold">{t('mch.hours.title')}</h3>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('mch.hours.counter')} htmlFor="mc-compteur"><input id="mc-compteur" inputMode="decimal" value={counter} onChange={(e) => setCounter(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('mch.hours.interval')} htmlFor="mc-intervalle"><input id="mc-intervalle" inputMode="decimal" value={interval} onChange={(e) => setIntervalH(e.target.value)} className={inputCls} placeholder={t('mch.hours.intervalHint')} /></Field>
+      </div>
+      <p className="mt-2 text-sm text-muted">{t('mch.hours.breakdown', { base, auto })}</p>
+      {left !== null && <p className={`mt-2 text-sm ${left < 0 ? 'text-danger' : 'text-muted'}`}>{left < 0 ? t('mch.hours.overdue', { n: -left }) : t('mch.hours.left', { n: left })}</p>}
+      {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={save.isPending} onClick={() => save.mutate(values())} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('mch.hours.save')}</button>
+        <button type="button" disabled={save.isPending} onClick={() => save.mutate({ ...values(), entretien_fait: true })} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('mch.hours.serviced')}</button>
+      </div>
     </section>
   )
 }

@@ -30,6 +30,7 @@ from routes.achats.fa import router as fa_router
 from routes.clients          import router as clients_router
 from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
+from routes.data_health       import router as data_health_router
 from routes.admin_backup      import router as admin_backup_router
 from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
@@ -58,6 +59,7 @@ from routes.modeles_document import router as modeles_document_router
 from routes.import_donnees import router as import_donnees_router
 from routes.effets       import router as effets_router
 from routes.bl           import router as bl_router
+from routes.pdf_bulk     import router as pdf_bulk_router
 from routes.materiaux    import router as materiaux_router
 from routes.achats_list  import router as achats_list_router
 from routes.dashboard    import router as dashboard_router
@@ -129,7 +131,8 @@ app.add_middleware(CORSMiddleware,
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "Authorization"])
+                   allow_headers=["Content-Type", "Authorization"],
+                   expose_headers=["X-Total-Count"])
 
 # Add security headers via custom middleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -195,6 +198,28 @@ app.add_middleware(TimeoutMiddleware)
 # Reject JSON bodies holding NaN / Infinity before any route stores them.
 from validation import RejectNonFiniteJSON  # noqa: E402
 app.add_middleware(RejectNonFiniteJSON)
+
+
+# Slow-request log + Server-Timing header: shows the real hot spots instead of guesses.
+import time as _time
+
+_SLOW_MS = float(os.environ.get("SLOW_REQUEST_MS", "1000") or 1000)
+
+class TimingMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        t0 = _time.perf_counter()
+        response = await call_next(request)
+        ms = (_time.perf_counter() - t0) * 1000
+        response.headers["Server-Timing"] = f"app;dur={ms:.0f}"
+        if ms >= _SLOW_MS and request.url.path.startswith("/api/"):
+            logger.warning("SLOW %s %s -> %s in %.0f ms", request.method, request.url.path, response.status_code, ms)
+        return response
+
+app.add_middleware(TimingMiddleware)
+
+# Compress JSON / HTML / JS above 1 KB. Added last = outermost, so it wraps every response.
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 
 # ── Global error handler — consistent JSON responses ───────
@@ -346,6 +371,17 @@ def _apply_schema_migrations():
             init_db()
     except Exception:
         logger.exception("Pool restart after migrations failed")
+    from migrate import startup_lock
+    try:
+        # Several workers boot together: seed + backfill run one worker at a time.
+        with startup_lock(os.environ["DATABASE_URL"]):
+            _seed_and_backfill()
+    except Exception:
+        logger.exception("Startup seed/backfill lock failed; running without it")
+        _seed_and_backfill()
+
+
+def _seed_and_backfill():
     from database import get_db, q, exe
     db = next(get_db())
     try:
@@ -415,6 +451,7 @@ app.include_router(fa_router, dependencies=POLICY_GUARD)
 app.include_router(clients_router, dependencies=POLICY_GUARD)
 app.include_router(op_types_router, dependencies=POLICY_GUARD)
 app.include_router(settings_router, dependencies=POLICY_GUARD)
+app.include_router(data_health_router, dependencies=POLICY_GUARD)
 app.include_router(admin_backup_router, dependencies=POLICY_GUARD)
 app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
@@ -436,6 +473,7 @@ app.include_router(document_chain_router, dependencies=POLICY_GUARD)
 app.include_router(operateurs_router, dependencies=POLICY_GUARD)
 app.include_router(operator_dashboard_router, dependencies=POLICY_GUARD)
 app.include_router(bl_router, dependencies=POLICY_GUARD)
+app.include_router(pdf_bulk_router, dependencies=POLICY_GUARD)
 app.include_router(materiaux_router, dependencies=POLICY_GUARD)
 app.include_router(achats_list_router, dependencies=POLICY_GUARD)
 app.include_router(rapports_router, dependencies=POLICY_GUARD)

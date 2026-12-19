@@ -25,6 +25,7 @@ The application calls ``run_migrations(database_url)`` once at startup.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -41,6 +42,8 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 # Arbitrary but fixed key for pg_advisory_lock (all runners must agree on it).
 ADVISORY_LOCK_KEY = 728_430_011
+# Second key: one-time startup work done after the migrations (admin seed, backfills).
+STARTUP_LOCK_KEY = 728_430_012
 
 _FILE_RE = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 
@@ -165,3 +168,27 @@ def main(argv: List[str]) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
+@contextlib.contextmanager
+def startup_lock(database_url: str, key: int = STARTUP_LOCK_KEY):
+    """Hold a session-level PostgreSQL advisory lock while the body runs.
+
+    With several workers booting at once, only one runs the guarded startup work at a
+    time; the others wait here, then run it after it (the work must stay idempotent, so
+    the second run is a cheap no-op). Needs a direct (non-pooled) connection string.
+    """
+    conn = psycopg2.connect(database_url, connect_timeout=10)
+    try:
+        conn.autocommit = True
+        cur = conn.cursor()
+        cur.execute("SELECT pg_advisory_lock(%s)", (key,))
+        try:
+            yield
+        finally:
+            try:
+                cur.execute("SELECT pg_advisory_unlock(%s)", (key,))
+            except Exception:
+                pass  # the lock dies with the session anyway
+    finally:
+        conn.close()

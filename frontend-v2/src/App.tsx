@@ -1,6 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { ConfirmProvider } from './components/ConfirmProvider'
+import { createBrowserRouter, createRoutesFromElements, Outlet, Route, RouterProvider } from 'react-router-dom'
+import { purgeExpiredDrafts } from './lib/useDraft'
 import { createQueryClient } from './lib/queryClient'
 import { ThemeProvider } from './lib/theme'
 import { Shell } from './app/Shell'
@@ -59,6 +61,7 @@ const RFQListPage = lazy(() => import('./features/achats/RFQListPage').then((m) 
 const RFQFormPage = lazy(() => import('./features/achats/RFQFormPage').then((m) => ({ default: m.RFQFormPage })))
 const RFQDetailPage = lazy(() => import('./features/achats/RFQDetailPage').then((m) => ({ default: m.RFQDetailPage })))
 const MRPPage = lazy(() => import('./features/achats/MRPPage').then((m) => ({ default: m.MRPPage })))
+const ClientDetailPage = lazy(() => import('./features/clients/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage })))
 const ClientsPage = lazy(() => import('./features/clients/ClientsPage').then((m) => ({ default: m.ClientsPage })))
 const ReportsPage = lazy(() => import('./features/pilotage/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const ApprovalsPage = lazy(() => import('./features/pilotage/approvals/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
@@ -72,6 +75,7 @@ const ClosingPage = lazy(() => import('./features/finance/closing/ClosingPage').
 const MySpacePage = lazy(() => import('./features/pilotage/my-space/MySpacePage').then((m) => ({ default: m.MySpacePage })))
 const OperatorPage = lazy(() => import('./features/operator/OperatorPage').then((m) => ({ default: m.OperatorPage })))
 const OperationTypesPage = lazy(() => import('./features/admin/operation-types/OperationTypesPage').then((m) => ({ default: m.OperationTypesPage })))
+const DataHealthPage = lazy(() => import('./features/admin/data-health/DataHealthPage').then((m) => ({ default: m.DataHealthPage })))
 const InvoiceTemplatesPage = lazy(() => import('./features/admin/templates/InvoiceTemplatesPage').then((m) => ({ default: m.InvoiceTemplatesPage })))
 const ImportPage = lazy(() => import('./features/admin/import/ImportPage').then((m) => ({ default: m.ImportPage })))
 const EffectsPrintPage = lazy(() => import('./features/finance/effects/EffectsPrintPage').then((m) => ({ default: m.EffectsPrintPage })))
@@ -95,23 +99,25 @@ const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPag
 const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/studio', '/finance/expenses', '/calendar', '/finance/accounts'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/admin/data-health', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts', '/studio'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
   return <Shell role={(session?.role ?? '').toLowerCase()} userName={session?.prenom || session?.nom} username={session?.username} onLogout={signOut} />
 }
 
-export default function App() {
-  const [queryClient] = useState(() => createQueryClient())
+/** Root layout: pages load on demand behind one loading indicator. */
+function SuspenseLayout() {
   return (
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-      <PdfViewerHost />
-      <BrowserRouter basename="/app">
-        <Suspense fallback={<PageLoading />}>
-        <Routes>
+    <Suspense fallback={<PageLoading />}>
+      <Outlet />
+    </Suspense>
+  )
+}
+
+/** A data router (not <BrowserRouter>) so that useBlocker can stop in-app navigation while a form has unsaved changes. */
+const buildRouter = () => createBrowserRouter(createRoutesFromElements(
+  <Route element={<SuspenseLayout />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/welcome" element={<WelcomePage />} />
           <Route element={<RequireAuth />}>
@@ -123,6 +129,7 @@ export default function App() {
             <Route path="/sales/quotes/:id/edit" element={<DevisFormPage />} />
             <Route path="/sales/quotes/:id" element={<DevisDetailPage />} />
             <Route path="/sales/customers" element={<ClientsPage />} />
+            <Route path="/sales/customers/:id" element={<ClientDetailPage />} />
             <Route path="/sales/delivery" element={<BLListPage />} />
             <Route path="/sales/delivery/new" element={<BLFormPage />} />
             <Route path="/sales/delivery/:id/edit" element={<BLFormPage />} />
@@ -178,6 +185,7 @@ export default function App() {
             <Route path="/admin/operation-types" element={<OperationTypesPage />} />
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/admin/invoice-templates" element={<InvoiceTemplatesPage />} />
+            <Route path="/admin/data-health" element={<DataHealthPage />} />
             <Route path="/admin/import" element={<ImportPage />} />
             <Route path="/finance/effects" element={<EffectsPrintPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
@@ -201,9 +209,22 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Route>
           </Route>
-        </Routes>
-        </Suspense>
-      </BrowserRouter>
+  </Route>,
+), { basename: '/app' })
+
+export default function App() {
+  const [queryClient] = useState(() => createQueryClient())
+  const [router] = useState(buildRouter)
+  // Housekeeping: forget local form drafts older than their time-to-live.
+  useEffect(() => { purgeExpiredDrafts() }, [])
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+      <PdfViewerHost />
+      <ConfirmProvider>
+      <RouterProvider router={router} />
+      </ConfirmProvider>
       </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

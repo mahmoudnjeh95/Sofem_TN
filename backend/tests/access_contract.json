@@ -288,6 +288,12 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/achats/fa/{fa_id}/rapprochement": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/achats/paiements": [
   "ADMIN",
   "FINANCE",
@@ -309,6 +315,9 @@
   "MANAGER"
  ],
  "GET /api/admin/backups/download": [
+  "ADMIN"
+ ],
+ "GET /api/admin/data-health": [
   "ADMIN"
  ],
  "GET /api/analytics/achats": [
@@ -1105,6 +1114,14 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/machines/heures-echues": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/machines/stats/overview": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1198,6 +1215,15 @@
  "GET /api/notifications/activity/stats": [
   "ADMIN",
   "MANAGER"
+ ],
+ "GET /api/notifications/lues": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
  ],
  "GET /api/of": [
   "ADMIN",
@@ -2067,6 +2093,11 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/creances/promesse": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/creances/relance": [
   "ADMIN",
   "FINANCE",
@@ -2093,6 +2124,15 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "POST /api/documents/pdf-bulk": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
  ],
  "POST /api/echeanciers": [
   "ADMIN",
@@ -2289,6 +2329,15 @@
   "WAREHOUSE_MANAGER"
  ],
  "POST /api/notifications/activity": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/notifications/lues": [
   "ADMIN",
   "CHEF_ATELIER",
   "FINANCE",
@@ -2791,6 +2840,11 @@
   "MANAGER"
  ],
  "PUT /api/machines/{mid}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
+ "PUT /api/machines/{mid}/heures": [
   "ADMIN",
   "CHEF_ATELIER",
   "MANAGER"

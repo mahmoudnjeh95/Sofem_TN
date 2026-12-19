@@ -555,10 +555,16 @@ def facture_detail(db, facture_id: int):
 # ════════════════════════════════════════════════════════════════
 
 @router.get("/{facture_id}/pdf")
-def facture_pdf(facture_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
+def facture_pdf(facture_id: int, duplicata: bool = False, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
+    """``?duplicata=1`` reprints an ISSUED invoice marked "DUPLICATA": same number, date and amounts,
+    read-only (no new invoice, no new number, nothing billed again)."""
     from routes.devis import _load_cfg
     from pdf_branding import apply_template
     f = facture_detail(db, facture_id)
+    if duplicata:
+        if f.get("statut") in ("BROUILLON", "ANNULE", "ANNULEE"):
+            raise HTTPException(400, "Un duplicata n'existe que pour une facture émise.")
+        f["_duplicata"] = True
     if not f["lignes"]:
         f["lignes"], f["tva_recap"] = _header_only_lines(db, f)
     cfg, s = _load_cfg(db)
@@ -568,8 +574,9 @@ def facture_pdf(facture_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)),
         if f.get("commande_numero"):
             f["_ref"] = f"Commande : {f['commande_numero']}"
     buf = render_facture_pdf(f, cfg, s)
+    fname = f'{f["numero"]}-duplicata.pdf' if duplicata else f'{f["numero"]}.pdf'
     return StreamingResponse(buf, media_type="application/pdf",
-                             headers={"Content-Disposition": f'inline; filename="{f["numero"]}.pdf"'})
+                             headers={"Content-Disposition": f'inline; filename="{fname}"'})
 
 
 def _header_only_lines(db, f):

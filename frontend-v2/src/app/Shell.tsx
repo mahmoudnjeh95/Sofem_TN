@@ -1,10 +1,12 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { CommandPalette } from './CommandPalette'
 import { WorkspaceTabs } from './WorkspaceTabs'
 import { itemForPath } from './nav'
+import { ShortcutsHelp } from './ShortcutsHelp'
+import { NEW_ROUTES, newPathFor, useShortcuts } from './useShortcuts'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
 import { ChangePasswordDrawer } from '../auth/ChangePasswordDrawer'
@@ -15,7 +17,14 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
   const [palette, setPalette] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
+  const [help, setHelp] = useState(false)
+  const navigate = useNavigate()
   const { pathname, state } = useLocation()
+  useShortcuts({
+    onSearch: () => setPalette(true),
+    onHelp: () => setHelp(true),
+    onNew: () => { const to = newPathFor(pathname, NEW_ROUTES); if (to) navigate(to) },
+  })
   const denied = (state as { denied?: string } | null)?.denied
   useOnChange([pathname], () => setMobileNav(false))
 
@@ -57,6 +66,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
         </main>
       </div>
       <CommandPalette role={role} open={palette} onOpenChange={setPalette} />
+      <ShortcutsHelp open={help} onOpenChange={setHelp} />
       <ChangePasswordDrawer open={pwOpen} onOpenChange={setPwOpen} username={username} />
     </div>
   )

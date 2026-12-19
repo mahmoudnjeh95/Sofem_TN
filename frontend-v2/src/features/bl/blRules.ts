@@ -32,3 +32,7 @@ export const lineRules: AutoRule<Line>[] = [
     },
   },
 ]
+
+/** Roles of POST /api/bl/{id}/valider (backend BL_WRITE_ROLES) and of POST /api/bl/{id}/annuler-stock. */
+export const canBulkDeliverBL = (role: string) => ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE'].includes(role)
+export const canBulkCancelBL = (role: string) => ['ADMIN', 'MANAGER', 'FINANCE'].includes(role)

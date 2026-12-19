@@ -3,7 +3,8 @@ Fix: race-free BL numbering using insert-first + id-based finalize.
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from routes.pagination import paged_query, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
 from auth import require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
@@ -38,8 +39,20 @@ router = APIRouter(prefix="/api/bl", tags=["bon-livraison"])
 
 
 # Delivery page (nav.ts): every role that prepares or checks deliveries, supervisor included.
+# List columns: everything the list consumers read (v2 BLListPage, legacy bl.js / planning / global search).
+# Left out: free text (notes), cancellation audit, cost and internal links; the detail route returns all.
+# quantite / type_bl come from the computed columns of the query. A new column a list needs must be added here.
+_BL_LIST_COLS = ", ".join("bl." + c for c in (
+    "id", "numero", "of_id", "client_id", "date_livraison", "destinataire", "adresse", "statut", "created_at",
+    "quantite_livree", "commande_id", "facture_id", "montant_ht", "montant_tva", "montant_ttc", "valide_le",
+))
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(BL_PDF_ROLES))])
-def list_bl(db=Depends(get_db)):
+def list_bl(response: Response = None, limit: Optional[int] = limit_param(),
+            offset: int = offset_param(), search: Optional[str] = None, statut: Optional[str] = None,
+            type_bl: Optional[str] = None, sort: Optional[str] = sort_param(), dir: str = dir_param(),
+            db=Depends(get_db)):
     # ── CRITICAL FIX: Ensure of_id and numero are properly populated ──
     # Check for any BLs with NULL or incorrect of_id
     bad_bls = q(db, """SELECT id, numero FROM bons_livraison
@@ -64,8 +77,22 @@ def list_bl(db=Depends(get_db)):
                 logger.error(f"✗ Failed to generate BL numero for id={bl_id}: {e}")
     
     # Two kinds of BL: delivery of an OF (legacy) and sale from stock (lines, lots).
-    return serialize(q(db, """
-        SELECT bl.*,
+    where, params = "WHERE 1=1", []
+    if statut:
+        where += " AND bl.statut = %s"; params.append(statut)
+    if type_bl:
+        where += " AND COALESCE(bl.type_bl, 'OF') = %s"; params.append(type_bl.upper())
+    if search and search.strip():
+        where += (" AND (bl.numero ILIKE %s OR c.nom ILIKE %s OR cc.numero ILIKE %s OR o.numero ILIKE %s"
+                  " OR f.numero ILIKE %s OR p.nom ILIKE %s)")
+        params.extend([escape_like(search)] * 6)
+    order = order_by(sort, dir, {
+        "numero": "bl.numero", "type": "COALESCE(bl.type_bl, 'OF')", "client": "c.nom",
+        "commande": "COALESCE(cc.numero, o.numero)", "date": "bl.date_livraison", "ttc": "bl.montant_ttc",
+        "facture": "f.numero", "statut": "bl.statut",
+    }, "bl.created_at DESC, bl.id DESC")
+    return serialize(paged_query(db, f"""
+        SELECT {_BL_LIST_COLS},
                bl.numero AS bl_numero,
                COALESCE(bl.type_bl, 'OF') AS type_bl,
                CASE WHEN bl.type_bl = 'STOCK' THEN NULL
@@ -87,8 +114,7 @@ def list_bl(db=Depends(get_db)):
         LEFT JOIN clients c ON c.id = COALESCE(bl.client_id, o.client_id)
         LEFT JOIN commandes_client cc ON cc.id = bl.commande_id
         LEFT JOIN factures f ON f.id = bl.facture_id AND f.statut <> 'ANNULEE'
-        ORDER BY bl.created_at DESC
-    """))
+    """ + where + order, params, limit, offset, response))
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])

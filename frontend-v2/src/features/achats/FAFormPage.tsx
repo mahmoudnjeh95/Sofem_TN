@@ -11,6 +11,8 @@ import { useFournisseurs, useSettingsFlat } from '../../lib/queries'
 import { computeTotals } from '../../lib/totals'
 import { useBRsAFacturer, useCreateFAFromBRs } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 import { useOnChange } from '../../lib/useOnChange'
 
 export function FAFormPage() {
@@ -32,6 +34,8 @@ export function FAFormPage() {
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  // Only what the user typed or chose (the BR selection is derived from the supplier).
+  const draft = useDraft({ supplierId, numeroF, date, dueOverride, tvaOverride, paper, paperHt, paperTva, notes }, { key: 'purchase-invoice:new', message: t('draft.leaveAsk') })
 
   const all = useMemo(() => open.data?.brs ?? [], [open.data])
   const brs = useMemo(() => all.filter((b) => b.fournisseur_id === supplierId), [all, supplierId])
@@ -74,6 +78,7 @@ export function FAFormPage() {
     if (due < date) return setError(t('pinv.dueBeforeDate'))
     try {
       const r = await create.mutateAsync({ br_ids: [...selected].sort((a, b) => a - b), ...(numeroF.trim() ? { numero_fournisseur: numeroF.trim() } : {}), date_facture: date, date_echeance: due, ...(paperNum !== undefined ? { montant_papier: paperNum } : {}), ...(paperHtNum !== undefined ? { ht_papier: paperHtNum } : {}), ...(paperTvaNum !== undefined ? { tva_papier: paperTvaNum } : {}), taux_tva: tva, notes: notes.trim() || null })
+      draft.clear()
       if (r.ecart_papier) setInfo(t('pinv.createdGap', { amount: r.ecart_papier }))
       navigate(`/purchasing/invoices/${r.id}`)
     } catch (e) { setError((e as Error).message) }
@@ -83,6 +88,7 @@ export function FAFormPage() {
     <div>
       <PageHeader back={{ to: '/purchasing/invoices', label: t('nav.i.purchaseInvoices') }} title={t('pinv.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setSupplierId(s.supplierId); setNumeroF(s.numeroF); setDate(s.date); setDueOverride(s.dueOverride); setTvaOverride(s.tvaOverride); setPaper(s.paper); setPaperHt(s.paperHt); setPaperTva(s.paperTva); setNotes(s.notes) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('pinv.pickSupplier')} htmlFor="fa-sup" className="sm:col-span-3"><SmartSelect id="fa-sup" options={options} value={supplierId} loading={open.isLoading} clearable onChange={(v) => { setSupplierId(v === null ? null : Number(v)); setDueOverride(null); setTvaOverride(null) }} />{orphans > 0 && <p className="mt-2 text-sm text-warning">{t('pinv.noSupplierBr', { n: orphans })}</p>}</Field>

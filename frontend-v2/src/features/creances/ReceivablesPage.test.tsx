@@ -84,7 +84,7 @@ test('records the payment with the exact body, then confirms and refreshes', asy
   await u.type(dlg().getByLabelText('Banque'), 'BIAT')
   await u.type(dlg().getByLabelText('Référence (n° chèque, virement…)'), 'CHQ-77')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Règlement enregistré')
+  expect(await screen.findByText('Règlement enregistré')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
     methode: 'CHEQUE', montant: 350, devise: 'TND', client_id: 5, date_paiement: isoToday(), banque: 'BIAT', reference: 'CHQ-77', notes: null,
     affectations: [{ facture_id: 21, montant_affecte: 300 }, { facture_id: 22, montant_affecte: 50 }],
@@ -140,11 +140,34 @@ test('a reminder defaults to the customer’s level and posts the exact body', a
   await u.click(screen.getByRole('option', { name: 'Téléphone' }))
   await u.type(dlg().getByLabelText('Notes'), 'Appel direction')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer la relance' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Relance enregistrée')
+  expect(await screen.findByText('Relance enregistrée')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ client_id: 5, niveau: 1, canal: 'TELEPHONE', montant_du: 500, notes: 'Appel direction' })
 })
 test('403 explains the missing access', async () => {
   mockApi({ 'GET /api/creances/summary': () => fail(403, 'Accès refusé') })
   renderWithProviders(<ReceivablesPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+
+test('the list shows the latest payment promise, flagged when its date has passed', async () => {
+  const rows = SUMMARY.clients.map((c, i) => (i === 0 ? { ...c, promesse_date: '2099-01-15', promesse_note: 'Virement annoncé' } : { ...c, promesse_date: '2020-01-01', promesse_note: null }))
+  mockApi({ ...base, 'GET /api/creances/summary': { ...SUMMARY, clients: rows } })
+  renderWithProviders(<ReceivablesPage />)
+  await screen.findByText('Delta Mécanique')
+  expect(screen.getByTitle('Virement annoncé')).toHaveTextContent('15/01/2099')
+  expect(screen.getByText(/non tenue/)).toBeInTheDocument()
+})
+test('a payment promise (date, amount, note) is recorded from the customer drawer', async () => {
+  const calls = mockApi({ ...base, 'POST /api/creances/promesse': { id: 1 } })
+  const u = await openClient()
+  await u.click(dlg().getByRole('button', { name: 'Promesse de paiement' }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer la promesse' }))
+  expect(await dlg().findByText('Indiquez la date promise.')).toBeInTheDocument()
+  await u.type(dlg().getByLabelText('Date promise'), '15/01/2027')
+  await u.type(dlg().getByLabelText('Montant promis (facultatif)'), '250')
+  await u.type(dlg().getByLabelText('Notes'), 'Après encaissement client')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer la promesse' }))
+  expect(await dlg().findByText('Promesse de paiement enregistrée.')).toBeInTheDocument()
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/api/creances/promesse')!
+  expect(post.body).toEqual({ client_id: 5, date_promesse: '2027-01-15', montant: 250, note: 'Après encaissement client' })
 })

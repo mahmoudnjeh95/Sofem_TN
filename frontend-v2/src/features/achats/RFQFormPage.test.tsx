@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { FOURNISSEURS, MATERIAUX } from './bcFixtures'
 import { RFQFormPage } from './RFQFormPage'
@@ -88,4 +89,18 @@ test('while suppliers are loading the list says so instead of looking empty', as
   release(FOURNISSEURS)
   expect(await screen.findByRole('checkbox', { name: /Aciers du Sahel/ })).toBeInTheDocument()
   expect(screen.queryByText('Chargement…')).toBeNull()
+})
+
+function GoWithState({ state }: { state: unknown }) {
+  const navigate = useNavigate()
+  useEffect(() => { navigate('/purchasing/rfq/new', { state }) }, [navigate, state])
+  return null
+}
+test('coming from a purchase request, the first line and the subject are prefilled', async () => {
+  mockApi(base)
+  const state = { fromDA: { materiau_id: 2, description: 'Tôle acier S355', quantite: 30, unite: 'm²', objet: 'DA-2026-001' } }
+  renderWithProviders(<Routes><Route path="/" element={<GoWithState state={state} />} /><Route path="/purchasing/rfq/new" element={<RFQFormPage />} /></Routes>)
+  await screen.findByRole('checkbox', { name: /Aciers du Sahel/ })
+  expect(within(row()).getByLabelText('Désignation')).toHaveValue('Tôle acier S355')
+  expect(within(row()).getByLabelText('Quantité')).toHaveValue('30')
 })

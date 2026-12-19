@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { MySpacePage } from './MySpacePage'
@@ -15,6 +15,8 @@ const NOTIFS = {
 const base = {
   'GET /api/auth/me': ME,
   'GET /api/notifications': NOTIFS,
+  'GET /api/notifications/lues': { keys: [] },
+  'POST /api/notifications/lues': { ok: true },
   'GET /api/dashboard/operator/3': { mes_ofs_actifs: 2, ofs_termines: 5, etapes_en_cours: 1, performance: 62.5 },
   'GET /api/dashboard/operator/3/tasks-timeline': {
     urgent: [{ id: 12, numero: 'OF-12', product: 'Axe', due_at: '2026-11-28T09:00:00', priority: 'URGENT', progress: '1/3', progress_pct: 33, status: 'IN_PROGRESS' }],
@@ -53,9 +55,12 @@ test('lists my tasks with links to the work order and the operator KPIs', async 
   expect(await screen.findByText('62,5 %')).toBeInTheDocument()
   expect(screen.getByText(/Stock insuffisant: Tôle/)).toBeInTheDocument()
 })
-test('notifications link to their module and can be marked read locally', async () => {
+test('notifications link to their module and can be marked read on the server', async () => {
   const u = userEvent.setup()
-  mockApi(base)
+  let stored: string[] = []
+  mockApi({ ...base,
+    'GET /api/notifications/lues': () => ({ keys: stored }),
+    'POST /api/notifications/lues': (c: { body: { keys: string[] } }) => { stored = [...stored, ...c.body.keys]; return { ok: true } } })
   renderWithProviders(<MySpacePage />)
   const sec = within(await screen.findByRole('region', { name: 'Notifications' }))
   expect(await sec.findByRole('link', { name: /OF en retard — OF-12/ })).toHaveAttribute('href', '/production/work-orders/12')
@@ -63,6 +68,40 @@ test('notifications link to their module and can be marked read locally', async 
   expect(sec.getByText('3 non lues')).toBeInTheDocument()
   await u.click(sec.getByRole('button', { name: 'Tout marquer comme lu' }))
   expect(sec.getByText('0 non lue')).toBeInTheDocument()
+})
+test('marking read is optimistic, sent to the server and rolled back on failure', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/notifications/lues': () => fail(500, 'boom') })
+  renderWithProviders(<MySpacePage />)
+  const sec = within(await screen.findByRole('region', { name: 'Notifications' }))
+  await sec.findByText('3 non lues')
+  await u.click(sec.getByRole('button', { name: 'Tout marquer comme lu' }))
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/api/notifications/lues')!
+  expect(post.body.keys).toHaveLength(3)
+  await waitFor(() => expect(sec.getByText('3 non lues')).toBeInTheDocument())   // rolled back
+})
+test('read keys come from the server', async () => {
+  mockApi({ ...base, 'GET /api/notifications/lues': { keys: ['retard:12:OF en retard — OF-12'] } })
+  renderWithProviders(<MySpacePage />)
+  const sec = within(await screen.findByRole('region', { name: 'Notifications' }))
+  expect(await sec.findByText('2 non lues')).toBeInTheDocument()
+})
+test('one-time import of the browser read keys to the server, then cleared', async () => {
+  localStorage.setItem('me.readNotifs', JSON.stringify(['da::2 demandes d’achat à approuver']))
+  const calls = mockApi(base)
+  renderWithProviders(<MySpacePage />)
+  await waitFor(() => expect(localStorage.getItem('me.readNotifs')).toBeNull())
+  const post = calls.filter((c) => c.method === 'POST' && c.path === '/api/notifications/lues')
+  expect(post).toHaveLength(1)
+  expect(post[0].body.keys).toEqual(['da::2 demandes d’achat à approuver'])
+})
+test('a failed import keeps the local keys for the next load', async () => {
+  localStorage.setItem('me.readNotifs', JSON.stringify(['a:1:x']))
+  mockApi({ ...base, 'POST /api/notifications/lues': () => fail(500, 'boom') })
+  renderWithProviders(<MySpacePage />)
+  await screen.findByRole('region', { name: 'Notifications' })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(localStorage.getItem('me.readNotifs')).not.toBeNull()
 })
 test('approvals: own requests flagged, link to /approvals', async () => {
   mockApi(base)

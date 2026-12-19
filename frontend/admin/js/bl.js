@@ -60,7 +60,6 @@ function _initBlDT() {
           }
           const dest  = escapeJs(bl.destinataire || '');
           const addr  = escapeJs(bl.adresse || '');
-          const notes = escapeJs(bl.notes || '');
           const ofSt  = bl.of_statut || '';
           const isLivre  = bl.statut === 'LIVRE' || bl.statut === 'LIVRÉ';
           const isPartiel = bl.statut === 'LIVRE_PARTIEL';
@@ -76,7 +75,7 @@ function _initBlDT() {
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
               onclick="partagerDocument('bl',${bl.id},'${escapeJs(clientEmail)}','${escapeJs(bl.bl_numero)}')" title="Partager">[PARTAGER]</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--accent)"
-              onclick="openBLEdit(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(dest)}','${escapeJs(addr)}','${notes}')">&#9998;</button>
+              onclick="openBLEdit(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(dest)}','${escapeJs(addr)}')">&#9998;</button>
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="btn btn-sm" style="background:var(--green);font-size:9px;padding:3px 8px"
               onclick="openLivrerBL(${bl.id},'${escapeJs(bl.bl_numero)}','${escapeJs(dest)}','${escapeJs(ofSt)}',${ordered},${already})">✓ Livrer</button>` : ''}
             ${!isLivre && !isPartiel && !isAnnule ? `<button class="fbtn" style="color:var(--red)"
@@ -225,12 +224,17 @@ async function confirmLivraison() {
 }
 
 // ── EDIT ──────────────────────────────────────────────────
-async function openBLEdit(blId, blNum, dest, adresse, notes) {
+async function openBLEdit(blId, blNum, dest, adresse) {
   $('bl-edit-id').value = blId;
   $('bl-edit-num').textContent = blNum;
   $('bl-edit-dest').value = dest || '';
   $('bl-edit-adresse').value = adresse || '';
-  $('bl-edit-notes').value = notes || '';
+  $('bl-edit-notes').value = '';
+  // The list no longer carries the free-text notes: read them from the full BL
+  try {
+    const full = await api(`/api/bl/${blId}/detail`);
+    if ($('bl-edit-id').value == blId) $('bl-edit-notes').value = (full && full.notes) || '';
+  } catch (e) { toast(e.message, 'err'); return; }
   // Note: Version history endpoint not implemented - removed API call to eliminate console errors
   $('bl-version-history').innerHTML = '<div style="color:var(--muted);font-size:10px">—</div>';
   openModal('m-bl-edit');

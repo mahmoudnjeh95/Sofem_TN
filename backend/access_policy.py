@@ -93,6 +93,8 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/approvals*", APPROVERS),
     (WR,  "/api/approvals/*", APPROVERS),
     (R,   "/api/notifications", OFFICE),                  # filtered per role in the route
+    (R,   "/api/notifications/lues", OFFICE),             # own read state only (scoped to the caller)
+    (WR,  "/api/notifications/lues", OFFICE),
     (WR,  "/api/notifications/activity", OFFICE),         # page views / prints (allow-listed actions)
     (ANY, "/api/notifications/activity*", {M}),           # the audit trail
     (WR,  "/api/shifts/start", EVERYONE),                 # own shift only
@@ -205,6 +207,7 @@ RULES: list[tuple[str, str, object]] = [
     ("DELETE", "/api/clients/{cid}", {M}),
     (R,   "/api/clients/choix", SALES | PRODUCTION),   # names only, for the work order form
     (ANY, "/api/clients*", SALES),
+    (WR,  "/api/documents/pdf-bulk", OFFICE),            # merged PDF; the route re-checks the roles of each kind
     (R,   "/api/bl/stock/disponible", DELIVERY),
     (WR,  "/api/bl/{bl_id}/annuler-stock", SALES),
     (WR,  "/api/bl/{bl_id}/email", SALES),

@@ -94,3 +94,6 @@ export function reduceAuto<T extends object>(
   const r = applyAutofill(values, touched, key, rules, ctx, auto)
   return { values: r.next, touched, auto: r.auto }
 }
+
+/** Wraps plain values as if the user typed every one of them (e.g. lines restored from a saved draft). */
+export const asTyped = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })

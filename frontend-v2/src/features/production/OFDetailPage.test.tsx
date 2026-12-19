@@ -397,3 +397,11 @@ test('new item popup: the switch also opens a draft purchase request linked to t
   expect(await table.findByText(/Demande d.achat DA-2026-0005 ouverte en brouillon/)).toBeInTheDocument()
   expect(calls.find((c) => c.path === '/api/achats/da')!.body).toEqual({ materiau_id: 99, quantite: 25, description: 'Tole OD 8', unite: 'kg', brouillon: true, of_id: 7 })
 })
+
+test('report a non-conformity opens the NC form prefilled with this order', async () => {
+  const u = userEvent.setup()
+  mockApi(base())
+  renderWithProviders(<Routes><Route path="/production/work-orders/:id" element={<OFDetailPage />} /><Route path="/production/non-conformities" element={<div>nc-page</div>} /></Routes>, '/production/work-orders/7')
+  await u.click(await screen.findByRole('button', { name: 'Signaler une non-conformité' }))
+  expect(await screen.findByText('nc-page')).toBeInTheDocument()
+})

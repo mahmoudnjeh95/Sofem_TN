@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 
 export type DevisLigne = {
   id?: number; produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht?: number
@@ -33,6 +34,9 @@ export type DevisPayload = {
 }
 
 export const useDevisList = () => useQuery({ queryKey: ['devis'], queryFn: () => api<Devis[]>('/api/devis') })
+const DEVIS_SORTABLE = ['numero', 'client', 'date', 'validite', 'ht', 'ttc', 'statut']
+/** One server-side page of quotes (search / status / sort / paging done by the API). */
+export const useDevisPage = () => useServerList<Devis>('devis', '/api/devis', 'devis', { sortable: DEVIS_SORTABLE })
 export const useDevis = (id: number) => useQuery({ queryKey: ['devis', id], queryFn: () => api<Devis>(`/api/devis/${id}`), enabled: Number.isFinite(id) })
 
 export function useCreateDevis() {
@@ -67,6 +71,37 @@ export function useDeleteDevis(id: number) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api(`/api/devis/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
+  })
+}
+
+/** Credit position of a customer (limit, outstanding). Silent when the role may not read it. */
+export type ClientSituation = { plafond_credit: number | null; encours: { total: number }; depasse: boolean }
+export const useClientSituation = (clientId: number | null) =>
+  useQuery({ queryKey: ['client-situation', clientId], queryFn: () => api<ClientSituation>(`/api/clients/${clientId}/situation`), enabled: clientId != null, retry: false, staleTime: 30_000 })
+
+/** The part of the credit check the forms show: nothing when no limit is set or the document stays under it. */
+export function creditWarning(s: ClientSituation | undefined, docTotal: number): { encours: number; plafond: number; apres: number } | null {
+  if (!s || s.plafond_credit == null || !(Number(s.plafond_credit) > 0)) return null
+  const encours = Number(s.encours?.total) || 0
+  const plafond = Number(s.plafond_credit)
+  const apres = encours + (Number(docTotal) || 0)
+  return apres > plafond + 0.0005 ? { encours, plafond, apres } : null
+}
+
+/** Convert an accepted quote straight from the list (items typed as new products stay pending on the order). */
+export function useConvertDevisRow() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<{ id: number; numero: string }>(`/api/devis/${id}/convert`, { method: 'POST', body: {} }),
+    onSuccess: () => { for (const k of ['devis', 'commandes', 'produits', 'document-chain']) qc.invalidateQueries({ queryKey: [k] }) },
+  })
+}
+/** Same status change as the detail page, for several quotes at once (one request each). */
+export function useDevisStatutRow() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, statut }: { id: number; statut: DevisStatut }) => api(`/api/devis/${id}/statut`, { method: 'PUT', body: { statut } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
   })
 }

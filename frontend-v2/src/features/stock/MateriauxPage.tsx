@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, ScanLine } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
@@ -11,6 +11,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api } from '../../lib/api'
 import { money } from '../../lib/format'
+import { ScanCountDrawer } from './ScanCountDrawer'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 
@@ -33,6 +34,7 @@ export function MateriauxPage() {
   const { data, isLoading, error, refetch } = useMateriaux()
   const { data: fournisseurs = [] } = useFournisseurs()
   const [open, setOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [currentId, setCurrentId] = useState<number | null>(null)
   const [f, setF] = useState<F>(empty())
   const [errs, setErrs] = useState({ nom: '', unite: '' })
@@ -95,7 +97,8 @@ export function MateriauxPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.materials')} subtitle={lowCount > 0 ? t('mat.lowCount', { n: lowCount }) : undefined}
-        actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mat.new')}</button>} />
+        actions={<div className="flex flex-wrap gap-2"><button type="button" onClick={() => setScanOpen(true)} className={`${btn} inline-flex items-center gap-2`}><ScanLine size={16} aria-hidden />{t('mat.scan.open')}</button><button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mat.new')}</button></div>} />
+      <ScanCountDrawer open={scanOpen} onOpenChange={setScanOpen} mats={data ?? []} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="materiaux" rows={data ?? []} columns={columns} getRowId={(m) => m.id} loading={isLoading} onRowClick={openRow} exportName="articles"
           empty={{ text: t('empty.materials'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.materials')}</button> }}

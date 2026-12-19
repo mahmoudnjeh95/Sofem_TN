@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { DASH } from './stockFixtures'
@@ -47,4 +47,32 @@ test('403 explains the missing access', async () => {
   mockApi({ 'GET /api/inventory/dashboard': () => fail(403, 'Accès refusé') })
   renderWithProviders(<InventoryPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+
+test('suggests reorders for items under their threshold, using the reorder quantity when set', async () => {
+  mockApi({
+    'GET /api/inventory/dashboard': DASH,
+    'GET /api/materiaux': [
+      { id: 2, code: 'M-002', nom: 'Tôle acier S355', unite: 'm²', stock_actuel: 12, stock_minimum: 20, reorder_qty: 50, fournisseur: 'Aciers du Sahel' },
+      { id: 3, code: 'M-003', nom: 'Bronze CuSn8', unite: 'kg', stock_actuel: 80, stock_minimum: 30 },
+    ],
+  })
+  renderWithProviders(<InventoryPage />)
+  const sec = await screen.findByRole('region', { name: 'Réapprovisionnement suggéré' })
+  expect(await within(sec).findByText(/50\s*m²/)).toBeInTheDocument()
+  expect(within(sec).queryByText('Bronze CuSn8')).toBeNull()
+  expect(within(sec).getByRole('button', { name: 'Exporter en CSV' })).toBeInTheDocument()
+})
+
+test('reorder suggestions also include MRP shortages, labelled by source', async () => {
+  mockApi({
+    'GET /api/inventory/dashboard': DASH,
+    'GET /api/materiaux': [{ id: 2, code: 'M-002', nom: 'Tôle acier S355', unite: 'm²', stock_actuel: 12, stock_minimum: 20, reorder_qty: 50 }],
+    'GET /api/mrp/run': { rows: [{ id: 9, code: 'M-009', nom: 'Inox 304', unite: 'kg', on_hand: 40, reserved: 100, incoming: 0, reorder_point: 10, net: -60, suggested_qty: 70 }], nb_suggestions: 1, total_materials: 2 },
+  })
+  renderWithProviders(<InventoryPage />)
+  const sec = await screen.findByRole('region', { name: 'Réapprovisionnement suggéré' })
+  expect(await within(sec).findByText('Inox 304')).toBeInTheDocument()
+  expect(within(sec).getByText('MRP (besoins OF)')).toBeInTheDocument()
+  expect(within(sec).getByText('Seuil de stock')).toBeInTheDocument()
 })

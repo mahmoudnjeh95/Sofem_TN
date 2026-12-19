@@ -35,6 +35,12 @@ _SQL = f"""
            COALESCE(m.stock_actuel, 0)   AS on_hand,
            COALESCE(m.reorder_point, 0)  AS reorder_point,
            COALESCE(m.reorder_qty, 0)    AS reorder_qty,
+           -- supplier to reorder from: the main one on the material, else the supplier of the last
+           -- (non-cancelled) purchase order line, else the free-text supplier of the material sheet
+           COALESCE(sp.fournisseur_id, sl.fournisseur_id) AS fournisseur_id,
+           COALESCE(sp.nom, sl.nom, NULLIF(m.fournisseur, '')) AS fournisseur_nom,
+           CASE WHEN sp.fournisseur_id IS NOT NULL THEN 'PRINCIPAL' WHEN sl.fournisseur_id IS NOT NULL THEN 'DERNIER_BC'
+                WHEN NULLIF(m.fournisseur, '') IS NOT NULL THEN 'FICHE' END AS fournisseur_source,
            -- still to be taken out of stock: an OF whose material already left the stock at
            -- start (SORTIE movement) is already in on_hand, it must not be counted twice
            COALESCE((SELECT SUM(GREATEST(ob.quantite_planifiee - COALESCE((
@@ -48,7 +54,16 @@ _SQL = f"""
                      WHERE bl.materiau_id = m.id AND bc.statut IN {_BC_OPEN}), 0) AS incoming,
            COALESCE((SELECT SUM(da.quantite) FROM demandes_achat da
                      WHERE da.materiau_id = m.id AND da.statut IN {_DA_OPEN}), 0) AS requested
-    FROM materiaux m WHERE m.actif = TRUE ORDER BY m.nom
+    FROM materiaux m
+    LEFT JOIN LATERAL (SELECT f.id AS fournisseur_id, f.nom FROM materiau_fournisseurs mf
+                       JOIN fournisseurs f ON f.id = mf.fournisseur_id
+                       WHERE mf.materiau_id = m.id AND mf.principal ORDER BY mf.id LIMIT 1) sp ON TRUE
+    LEFT JOIN LATERAL (SELECT f.id AS fournisseur_id, f.nom FROM bc_lignes bl
+                       JOIN bons_commande bc ON bc.id = bl.bc_id
+                       JOIN fournisseurs f ON f.id = bc.fournisseur_id
+                       WHERE bl.materiau_id = m.id AND bc.statut NOT IN ('ANNULE', 'CANCELLED')
+                       ORDER BY bc.date_commande DESC NULLS LAST, bc.id DESC LIMIT 1) sl ON TRUE
+    WHERE m.actif = TRUE ORDER BY m.nom
 """
 
 
@@ -71,6 +86,8 @@ def _plan_row(r):
         "on_hand": round(on_hand, 3), "reserved": round(reserved, 3), "incoming": round(incoming, 3),
         "requested": round(requested, 3),
         "reorder_point": round(rop, 3), "reorder_qty": round(roq, 3), "net": net,
+        "fournisseur_id": r.get("fournisseur_id"), "fournisseur_nom": r.get("fournisseur_nom"),
+        "fournisseur_source": r.get("fournisseur_source"),
         "suggested_qty": suggested, "action": "PURCHASE" if suggested > EPS else None,
     }
 

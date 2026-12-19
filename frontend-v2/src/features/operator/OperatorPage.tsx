@@ -11,6 +11,7 @@ import { api } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
+import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
@@ -21,7 +22,7 @@ type Pause = { since: number | null; total: number }
 
 const MANAGERS = ['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'SUPERVISOR']
 const REFRESH_MS = 30_000
-const big = 'min-h-14 rounded-xl px-5 text-lg font-semibold disabled:opacity-60 active:scale-[0.98]'
+const big = 'min-h-16 min-w-32 rounded-xl px-6 text-xl font-semibold disabled:opacity-60 active:scale-[0.98]'
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
 const hm = (iso: string) => fmtTime(iso)
@@ -136,11 +137,11 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
           {op.blockedBy && <p className="mt-1 flex items-center gap-1 text-warning"><Lock size={16} aria-hidden />{t('opd.waits', { name: op.blockedBy })}</p>}
         </div>
         {canAct && !confirming && (
-          <div className="flex flex-wrap gap-2">
-            {op.statut === 'PENDING' && !op.blockedBy && <button type="button" disabled={busy} onClick={onStart} className={`${big} flex items-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.start')}</button>}
-            {active && !paused && <button type="button" onClick={onPause} className={`${big} flex items-center gap-2 border border-line hover:border-accent`}><Pause size={22} aria-hidden />{t('opd.pause')}</button>}
-            {active && paused && <button type="button" onClick={onResume} className={`${big} flex items-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.resume')}</button>}
-            {active && <button type="button" disabled={busy} onClick={openFinish} className={`${big} flex items-center gap-2 bg-success text-on-accent`}><CheckCircle2 size={22} aria-hidden />{t('opd.finish')}</button>}
+          <div className="flex w-full flex-wrap gap-3 sm:w-auto [&>button]:flex-1">
+            {op.statut === 'PENDING' && !op.blockedBy && <button type="button" disabled={busy} onClick={onStart} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.start')}</button>}
+            {active && !paused && <button type="button" onClick={onPause} className={`${big} flex items-center justify-center gap-2 border border-line hover:border-accent`}><Pause size={22} aria-hidden />{t('opd.pause')}</button>}
+            {active && paused && <button type="button" onClick={onResume} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.resume')}</button>}
+            {active && <button type="button" disabled={busy} onClick={openFinish} className={`${big} flex items-center justify-center gap-2 bg-success text-on-accent`}><CheckCircle2 size={22} aria-hidden />{t('opd.finish')}</button>}
           </div>
         )}
       </div>
@@ -252,9 +253,43 @@ export function OperatorPage() {
   const pct = ops.length ? Math.round((done.length / ops.length) * 100) : null
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['opd'] })
+  const [queued, setQueued] = useState(() => loadQueue().length)
+  const flushing = useRef(false)
+  const sendQueued = (q: { path: string; method: string; body: Record<string, unknown> }) => api(q.path, { method: q.method, body: q.body })
+  const syncQueue = async () => {
+    if (flushing.current || loadQueue().length === 0) return
+    flushing.current = true
+    try {
+      const r = await flushQueue(sendQueued)
+      setQueued(r.left)
+      if (r.sent) { flash(t('opd.offline.synced', { n: r.sent })); void refresh() }
+      if (r.refused.length) setErr(t('opd.offline.dropped', { msg: r.refused[0] }))
+    } finally { flushing.current = false }
+  }
+  useEffect(() => {
+    // Flush what a previous session left queued (a microtask later: the flush updates state once the network answers)
+    queueMicrotask(() => void syncQueue())
+    window.addEventListener('online', syncQueue)
+    const h = setInterval(() => void syncQueue(), REFRESH_MS)
+    return () => { window.removeEventListener('online', syncQueue); clearInterval(h) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const update = useMutation({
-    mutationFn: ({ op, body }: { op: Op; body: Record<string, unknown> }) => api(`/api/of/${op.ofId}/operations/${op.id}`, { method: 'PUT', body }),
-    onSuccess: (_d, v) => { setErr(''); if (v.body.statut) flash(t(v.body.statut === 'COMPLETED' ? 'opd.finished' : 'opd.started')); void refresh() },
+    mutationFn: async ({ op, body }: { op: Op; body: Record<string, unknown> }) => {
+      const path = `/api/of/${op.ofId}/operations/${op.id}`
+      // Never send a new action ahead of older ones still waiting: order matters (start before finish)
+      if (loadQueue().length === 0) {
+        try { return await api(path, { method: 'PUT', body }) } catch (e) { if (!isNetworkError(e)) throw e }
+      }
+      setQueued(enqueue({ path, method: 'PUT', body }).length)
+      return { queued: true }
+    },
+    onSuccess: (d, v) => {
+      setErr('')
+      if ((d as { queued?: boolean } | undefined)?.queued) return flash(t('opd.offline.queued'))
+      if (v.body.statut) flash(t(v.body.statut === 'COMPLETED' ? 'opd.finished' : 'opd.started'))
+      void refresh()
+    },
     onError: (e) => setErr((e as Error).message),
   })
   const endShift = useMutation({
@@ -290,6 +325,12 @@ export function OperatorPage() {
             </div>
           </div>
         )}
+        {queued > 0 && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-warning bg-warning-bg px-4 py-3 text-lg font-medium text-warning">
+            <span>{t('opd.offline.pending', { n: queued })}</span>
+            <button type="button" onClick={() => void syncQueue()} className="min-h-12 rounded-lg border border-warning px-4 font-semibold">{t('opd.offline.sync')}</button>
+          </div>
+        )}
         {notice && <p role="status" className="rounded-xl bg-success-bg px-4 py-3 text-lg font-medium text-success">{notice}</p>}
         {err && <p role="alert" className="rounded-xl bg-danger-bg px-4 py-3 text-lg font-medium text-danger">{err}</p>}
 
@@ -315,8 +356,8 @@ export function OperatorPage() {
               </>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setReporting((r) => !r)} className={`${big} flex items-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
-              <button type="button" onClick={() => void refresh()} className={`${big} flex items-center gap-2 border border-line`}><RefreshCw size={20} aria-hidden />{t('opd.refresh')}</button>
+              <button type="button" onClick={() => setReporting((r) => !r)} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
+              <button type="button" onClick={() => void refresh()} className={`${big} flex items-center justify-center gap-2 border border-line`}><RefreshCw size={20} aria-hidden />{t('opd.refresh')}</button>
               <span className="text-sm text-muted">{t('opd.autoRefresh')}</span>
             </div>
             {reporting && <ReportPanel ofs={ops} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} />}

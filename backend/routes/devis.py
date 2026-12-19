@@ -15,7 +15,9 @@ import json
 import logging
 from datetime import datetime, timedelta, date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from routes.pagination import paged_query, paged_list, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -450,6 +452,50 @@ _OF_AGG_COLS = ("agg.of_count, stk.bl_count, ord.qty_ordered, "
                 "GREATEST(agg.date_facturation, stk.date_facturation, svc.date_facturation) AS date_facturation")
 
 
+# SQL twin of _derive_statuses(): exposes d.prod / d.fact / d.paie / d.glob (same thresholds, same precedence) so the
+# status filter, COUNT and LIMIT/OFFSET of the list run in PostgreSQL. Must follow _OF_AGG_SQL (uses agg/stk/ord/svc).
+# Kept in sync with the Python version by tests/test_commandes_status_sql.py (which uses the Python one as the oracle).
+_DERIVED_SQL = """
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(ord.qty_ordered, 0)                                       AS total,
+               (agg.qty_started + stk.qty_delivered + svc.qty_invoiced)           AS started,
+               (agg.qty_delivered + stk.qty_delivered + svc.qty_invoiced)         AS delivered,
+               (agg.qty_invoiced + stk.qty_invoiced + svc.qty_invoiced)           AS invoiced,
+               (agg.invoiced_ttc + stk.invoiced_ttc + svc.invoiced_ttc)           AS inv_ttc,
+               (agg.paid_amount + stk.paid_amount + svc.paid_amount)              AS paid
+    ) dq
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN UPPER(COALESCE(cc.statut, '')) = 'ANNULEE' THEN 'ANNULEE'
+                    WHEN dq.total <= 0.001 THEN 'NON_PRODUIT'
+                    WHEN dq.delivered >= dq.total - 0.001 THEN 'LIVRE'
+                    WHEN dq.delivered > 0.001 THEN 'PARTIELLEMENT_LIVRE'
+                    WHEN dq.started > 0.001 THEN 'EN_PRODUCTION'
+                    ELSE 'NON_PRODUIT' END AS prod,
+               CASE WHEN UPPER(COALESCE(cc.statut, '')) = 'ANNULEE' THEN 'NON_FACTURE'
+                    WHEN dq.total <= 0.001 THEN 'NON_FACTURE'
+                    WHEN dq.invoiced >= dq.total - 0.001 THEN 'FACTURE'
+                    WHEN dq.invoiced > 0.001 THEN 'PARTIELLEMENT_FACTURE'
+                    ELSE 'NON_FACTURE' END AS fact
+    ) dpf
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN UPPER(COALESCE(cc.statut, '')) = 'ANNULEE' THEN 'NON_PAYE'
+                    WHEN dq.inv_ttc <= 0.001 THEN 'NON_PAYE'
+                    WHEN dq.paid >= dq.inv_ttc - 0.001 AND dpf.fact = 'FACTURE' THEN 'PAYE'
+                    WHEN dq.paid > 0.001 THEN 'PARTIELLEMENT_PAYE'
+                    ELSE 'NON_PAYE' END AS paie
+    ) dpa
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN UPPER(COALESCE(cc.statut, '')) = 'ANNULEE' THEN 'ANNULEE'
+                    WHEN dpa.paie = 'PAYE' THEN 'PAYEE'
+                    WHEN dpf.fact = 'FACTURE' THEN 'FACTUREE'
+                    WHEN dpf.prod = 'LIVRE' THEN 'LIVREE'
+                    WHEN dpf.prod = 'PARTIELLEMENT_LIVRE' THEN 'PARTIELLEMENT_LIVREE'
+                    WHEN dpf.prod = 'EN_PRODUCTION' THEN 'EN_PRODUCTION'
+                    ELSE 'CONFIRMEE' END AS glob
+    ) dg
+"""
+
+
 def _derive_statuses(stored_statut, row):
     """Compute (statut_production, statut_facturation, statut_paiement, statut_global)
     from the live OF aggregate. `row` carries the agg.* columns. ALL-lines semantics:
@@ -637,8 +683,18 @@ def resync_commande_amount(db, commande_id):
 #  DEVIS (quotations)
 # ════════════════════════════════════════════════════════════════
 
+# List = every devis column except the free-text `notes` (read only by the detail screen / duplicate form, which load
+# GET /api/devis/{id}). A column added to `devis` later must be added here (tests/test_list_columns.py checks it).
+_DEVIS_LIST_COLS = ", ".join("d." + c for c in (
+    "id", "numero", "client_id", "client_nom", "date_devis", "date_validite", "montant_ht", "montant_fodec",
+    "taux_tva", "montant_tva", "timbre", "montant_ttc", "statut", "created_by", "created_at", "updated_at"))
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
-def list_devis(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
+def list_devis(statut: str = None, client_id: int = None, search: str = None,
+               response: Response = None, limit: Optional[int] = limit_param(),
+               offset: int = offset_param(), sort: Optional[str] = sort_param(),
+               dir: str = dir_param(), db=Depends(get_db)):
     # Auto-expire: flip BROUILLON/ENVOYE devis whose validity date has passed
     exe(db, """
         UPDATE devis SET statut='EXPIRE', updated_at=CURRENT_TIMESTAMP
@@ -646,8 +702,8 @@ def list_devis(statut: str = None, client_id: int = None, search: str = None, db
           AND date_validite IS NOT NULL
           AND date_validite < CURRENT_DATE
     """)
-    query = """
-        SELECT d.*, COALESCE(c.nom, d.client_nom, 'Inconnu') AS client_name
+    query = f"""
+        SELECT {_DEVIS_LIST_COLS}, COALESCE(c.nom, d.client_nom, 'Inconnu') AS client_name
         FROM devis d LEFT JOIN clients c ON c.id = d.client_id
         WHERE 1=1
     """
@@ -658,9 +714,12 @@ def list_devis(statut: str = None, client_id: int = None, search: str = None, db
         query += " AND d.client_id=%s"; params.append(client_id)
     if search:
         query += " AND (d.numero ILIKE %s OR COALESCE(c.nom,d.client_nom) ILIKE %s)"
-        params.extend([f"%{search}%", f"%{search}%"])
-    query += " ORDER BY d.date_devis DESC, d.id DESC"
-    return _serialize_list(q(db, query, params))
+        params.extend([escape_like(search), escape_like(search)])
+    query += order_by(sort, dir, {
+        "numero": "d.numero", "client": "COALESCE(c.nom, d.client_nom)", "date": "d.date_devis",
+        "validite": "d.date_validite", "ht": "d.montant_ht", "ttc": "d.montant_ttc", "statut": "d.statut",
+    }, "d.date_devis DESC, d.id DESC")
+    return _serialize_list(paged_query(db, query, params, limit, offset, response))
 
 
 @router.get("/{devis_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
@@ -868,7 +927,10 @@ def convert_devis(devis_id: int, request: Request, data: dict = None,
 # ════════════════════════════════════════════════════════════════
 
 @router_cmd.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
-def list_commandes(statut: str = None, client_id: int = None, search: str = None, db=Depends(get_db)):
+def list_commandes(statut: str = None, client_id: int = None, search: str = None,
+                   response: Response = None, limit: Optional[int] = limit_param(),
+                   offset: int = offset_param(), sort: Optional[str] = sort_param(),
+                   dir: str = dir_param(), db=Depends(get_db)):
     query = f"""
         SELECT cc.*, COALESCE(c.nom, cc.client_nom, 'Inconnu') AS client_name, dv.numero AS devis_numero,
                {_OF_AGG_COLS}
@@ -876,6 +938,7 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
         LEFT JOIN clients c ON c.id = cc.client_id
         LEFT JOIN devis dv ON dv.id = cc.devis_id
         {_OF_AGG_SQL}
+        {_DERIVED_SQL}
         WHERE 1=1
     """
     params = []
@@ -883,16 +946,17 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
         query += " AND cc.client_id=%s"; params.append(client_id)
     if search:
         query += " AND (cc.numero ILIKE %s OR COALESCE(c.nom,cc.client_nom) ILIKE %s)"
-        params.extend([f"%{search}%", f"%{search}%"])
-    query += " ORDER BY cc.date_commande DESC, cc.id DESC"
-    rows = [_attach_statuses(r) for r in _serialize_list(q(db, query, params))]
-    # Filter on the requested status against the derived dimensions, not the stored column
+        params.extend([escape_like(search), escape_like(search)])
     if statut:
-        s = statut.upper()
-        rows = [r for r in rows if s in (r.get("statut_global"), r.get("statut_production"),
-                                         r.get("statut_facturation"), r.get("statut_paiement"),
-                                         r.get("statut"))]
-    return rows
+        # derived dimensions (not only the stored column) - same semantics as _derive_statuses, evaluated in SQL
+        query += (" AND (%s IN (dg.glob, dpf.prod, dpf.fact, dpa.paie) OR cc.statut = %s)")
+        params.extend([statut.upper(), statut.upper()])
+    query += order_by(sort, dir, {
+        "numero": "cc.numero", "client": "COALESCE(c.nom, cc.client_nom)", "devis": "dv.numero",
+        "date": "cc.date_commande", "livraison": "cc.date_livraison_prevue", "ttc": "cc.montant_ttc",
+    }, "cc.date_commande DESC, cc.id DESC")
+    rows = paged_query(db, query, params, limit, offset, response)
+    return [_attach_statuses(r) for r in _serialize_list(rows)]
 
 
 @router_cmd.get("/{cmd_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
@@ -1079,12 +1143,15 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
     from routes.of.of import create_of_record
 
     created, skipped = [], []
+    pids = sorted({l["produit_id"] for l in lignes if l.get("produit_id")})
+    prods = {r["id"]: r for r in (q(db, "SELECT id, materiau_id, est_service FROM produits WHERE id = ANY(%s)",
+                                    (pids,)) or [])} if pids else {}
     for l in lignes:
         pid = l.get("produit_id")
         if not pid:
             skipped.append(l.get("designation") or "ligne sans produit")
             continue
-        prod = q(db, "SELECT materiau_id, est_service FROM produits WHERE id=%s", (pid,), fetch_one=True) or {}
+        prod = prods.get(pid) or {}
         if prod.get("est_service"):
             # A service (installation, transport…) is invoiced with the order, never manufactured
             skipped.append(l.get("designation") or f"produit #{pid}")

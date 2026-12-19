@@ -9,6 +9,10 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { api } from '../../lib/api'
 import { money, fmtDate } from '../../lib/format'
+import { useMemo } from 'react'
+import { useMateriaux } from '../../lib/queries'
+import { toCsv } from './countLogic'
+import { mergeReorder, reorderSuggestions, type MrpRow } from './reorderLogic'
 
 type Dash = {
   scope_label?: string
@@ -25,6 +29,19 @@ export function InventoryPage() {
   const { t, i18n } = useT()
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('month')
   const { data, error, refetch, isLoading } = useQuery({ queryKey: ['inventory', 'dashboard', period], queryFn: () => api<Dash>(`/api/inventory/dashboard?period=${period}`), placeholderData: keepPreviousData })
+  const mats = useMateriaux()
+  // Read-only MRP shortages; roles without access to /api/mrp (403) simply keep the threshold-based list.
+  const mrp = useQuery({ queryKey: ['mrp', 'run'], queryFn: () => api<{ rows: MrpRow[] }>('/api/mrp/run'), retry: false })
+  const reorder = useMemo(() => {
+    const suppliers = Object.fromEntries((mats.data ?? []).map((m) => [m.id, m.fournisseur ?? '']))
+    return mergeReorder(reorderSuggestions(mats.data ?? []), mrp.data?.rows ?? [], suppliers)
+  }, [mats.data, mrp.data])
+  function exportReorder() {
+    const csv = toCsv([[t('mat.code'), t('inv.item'), t('inv.stock'), t('inv.reorder.threshold'), t('inv.reorder.suggested'), t('mat.supplier'), t('inv.reorder.source')], ...reorder.map((r) => [r.code, r.nom, r.stock, r.threshold, r.suggested, r.supplier, t(`inv.reorder.source.${r.source}`)])])
+    const href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a'); a.href = href; a.download = 'reapprovisionnement.csv'; a.click()
+    setTimeout(() => URL.revokeObjectURL(href), 60_000)
+  }
   const num = (v: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 }).format(v)
   const kpis: [string, string, string][] = data ? [
     ['materials', t('inv.kpi.materials'), num(data.summary.materials)],
@@ -75,6 +92,18 @@ export function InventoryPage() {
               <ul>{data.top_movers.map((m) => <li key={m.id} className="flex justify-between border-t border-line py-1.5 first:border-0"><span>{m.nom}</span><span className="num text-muted">{m.mouvements} · {num(m.quantite_totale)} {m.unite}</span></li>)}</ul>
             </section>
           </div>
+          {!mats.error && (
+            <section className={card} aria-label={t('inv.reorder.title')}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">{t('inv.reorder.title')}</h2>
+                {reorder.length > 0 && <button type="button" onClick={exportReorder} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('inv.reorder.export')}</button>}
+              </div>
+              {reorder.length === 0 ? <p className="text-muted">{t('inv.reorder.none')}</p> : (
+                <table className="stack-phone w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-end font-medium">{t('inv.stock')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.threshold')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.suggested')}</th><th className="py-1 font-medium">{t('mat.supplier')}</th><th className="py-1 font-medium">{t('inv.reorder.source')}</th></tr></thead>
+                  <tbody>{reorder.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1.5">{r.nom}</td><td className="num py-1.5 text-end">{num(r.stock)} {r.unite}</td><td className="num py-1.5 text-end">{num(r.threshold)}</td><td className="num py-1.5 text-end font-semibold">{num(r.suggested)} {r.unite}</td><td className="py-1.5">{r.supplier}</td><td className="py-1.5 text-sm text-muted">{t(`inv.reorder.source.${r.source}`)}</td></tr>)}</tbody></table>
+              )}
+            </section>
+          )}
           <section className={card}>
             <h2 className="mb-3 font-semibold">{t('inv.recent')}</h2>
             {data.movements.length === 0 ? <p className="text-muted">{t('inv.noMoves')}</p> : (

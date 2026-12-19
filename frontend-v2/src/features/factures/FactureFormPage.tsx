@@ -13,6 +13,8 @@ import { money, fmtDate } from '../../lib/format'
 import { useClients, useSettingsFlat } from '../../lib/queries'
 import { useBLsAFacturer, useCreateFromBLs, useCreateFromOF, useEligibleOFs, useEstimate, type FromOFBody } from './facturesApi'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 import { useOnChange } from '../../lib/useOnChange'
 
 export function FactureFormPage() {
@@ -21,6 +23,7 @@ export function FactureFormPage() {
   const { data: clients = [] } = useClients()
   const { data: settings } = useSettingsFlat()
   const all = useBLsAFacturer(null)
+  const onlyBl = Number(useSearchParams()[0].get('bl')) || null   // "Livrer et facturer": only that delivery note is ticked
   const fromBl = Number(useSearchParams()[0].get('client')) || null   // "Créer la facture" on a delivered BL
   const [clientId, setClientId] = useState<number | null>(fromBl)
   const mine = useBLsAFacturer(clientId)
@@ -41,10 +44,11 @@ export function FactureFormPage() {
   const [unitPrice, setUnitPrice] = useState('')
   const ofQty = Number(selectedOf?.quantite) || 1
   const typedPrice = Number(unitPrice.replace(',', '.'))
+  const draft = useDraft({ source, clientId, ofId, dateFacture, dueOverride, notes, unitPrice }, { key: 'invoice:new', message: t('draft.leaveAsk') })
   const billPrice = unpriced ? (Number.isFinite(typedPrice) ? typedPrice : 0) : Number(ofDetail.data?.produit_prix_snapshot) || 0
 
   const bls = clientId == null ? [] : (mine.data?.bls ?? []).filter((b) => b.client_id === clientId)
-  useOnChange([clientId, mine.data], () => setSelected(bls.map((b) => b.id)))
+  useOnChange([clientId, mine.data], () => setSelected(bls.filter((b) => onlyBl == null || b.id === onlyBl).map((b) => b.id)))
   // Down-payment invoices to deduct: null = those of the BLs' orders (what the server picks).
   const [acompteIds, setAcompteIds] = useState<number[] | null>(null)
   useOnChange([selected.join(',')], () => setAcompteIds(null))
@@ -75,6 +79,7 @@ export function FactureFormPage() {
         const body: FromOFBody = { date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null }
         if (unpriced) body.prix_unitaire_ht = price
         const r = await createOF.mutateAsync({ ofId, body })
+        draft.clear()
         navigate(`/sales/invoices/${r.id}`)
       } catch (e) { setError((e as Error).message) }
       return
@@ -84,6 +89,7 @@ export function FactureFormPage() {
     if (due < dateFacture) return setError(t('invoices.dueBeforeDate'))
     try {
       const r = await create.mutateAsync({ bl_ids: selected, date_facture: dateFacture, date_echeance: due, notes: notes.trim() || null, acompte_ids: acompteIds })
+      draft.clear()
       navigate(`/sales/invoices/${r.id}`)
     } catch (e) {
       setError((e as Error).message)
@@ -121,6 +127,8 @@ export function FactureFormPage() {
     <div>
       <PageHeader back={{ to: '/sales/invoices', label: t('nav.i.invoices') }} title={t('invoices.new')} />
       <div className="max-w-6xl space-y-6">
+        {onlyBl != null && bls.some((b) => b.id === onlyBl) && <p role="status" className="rounded-md bg-accent-bg px-4 py-3 text-sm text-accent">{t('invoices.fromBl', { numero: bls.find((b) => b.id === onlyBl)?.numero })}</p>}
+        <DraftBanner draft={draft} onRestore={(s) => { setSource(s.source); setClientId(s.clientId); setOfId(s.ofId); setDateFacture(s.dateFacture); setDueOverride(s.dueOverride); setNotes(s.notes); setUnitPrice(s.unitPrice) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <div role="group" className="flex gap-2 sm:col-span-3">

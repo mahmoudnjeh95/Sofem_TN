@@ -35,7 +35,7 @@ export function NonConformitiesPage() {
   const { data: ops = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Op[]>('/api/operateurs') })
   const fromCq = Number(params.get('cq')) || null
   const fromOf = Number(params.get('of')) || null
-  const [open, setOpen] = useState(!!fromCq)
+  const [open, setOpen] = useState(!!fromCq || !!fromOf)
   const [cur, setCur] = useState<NC | null>(null)
   const [f, setF] = useState<F>(() => ({ ...empty(), cq: fromCq, of: fromOf }))
   const [err, setErr] = useState('')

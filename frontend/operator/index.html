@@ -259,12 +259,22 @@ main { flex:1; overflow-y:auto; padding:1.25rem; min-width:0 }
 .toast.err { border-color:var(--red);   color:var(--red) }
 .sep { height:1px; background:var(--border); margin:.75rem 0 }
 
+/* Shop-floor action buttons: big touch targets */
+.op-act { min-height:56px; min-width:56px; padding:.6rem 1.1rem; font-size:14px; justify-content:center }
+.op-acts { display:flex; gap:.4rem; flex-wrap:wrap }
+.offline-banner { display:none; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; background:var(--amber-bg); border:1px solid var(--amber); color:var(--amber); border-radius:8px; padding:.6rem .9rem; margin-bottom:1rem; font-size:12px }
+.offline-banner.show { display:flex }
+.offline-banner button { min-height:48px; padding:.4rem 1rem; border-radius:6px; border:1px solid var(--amber); background:transparent; color:var(--amber); font-weight:600; cursor:pointer }
+
 /* ── RESPONSIVE ──────────────────────────────────────────── */
 @media(max-width:768px) {
   :root { --sidebar-w:0px }
   .sidebar { display:none }
   .kpi-strip { grid-template-columns:repeat(2,1fr) }
   .pipeline  { grid-template-columns:1fr }
+  .op-acts { width:100%; flex-direction:column }
+  .op-acts .op-act { width:100% }
+  .offline-banner button { width:100% }
 }
 </style>
 </head>
@@ -369,6 +379,7 @@ main { flex:1; overflow-y:auto; padding:1.25rem; min-width:0 }
   </aside>
 
   <main>
+    <div class="offline-banner" id="offline-banner" role="status"><span id="offline-banner-txt"></span><button type="button" onclick="syncQueue()">Envoyer maintenant</button></div>
 
     <!-- ── PAGE: TÂCHES (dashboard) ───────────────────── -->
     <div class="page active" id="page-tasks">
@@ -550,6 +561,7 @@ let _pausedOps  = {};   // { opId: true } — client-side pause state
 let _pauseStartTs = {}; // { opId: timestamp ms }
 let _totalPausedMs = {}; // { opId: number ms }
 let _allMyOFs   = [];
+let _opOfId     = {};   // { opId: ofId } — filled when cards render, used by pause/resume
 let _pingInterval = null;
 
 // ── Utility ──────────────────────────────────────────────
@@ -661,6 +673,58 @@ async function detectOperateurId() {
   } catch(e) { console.warn('detectOperateurId:', e.message); }
 }
 
+// ── OFFLINE ACTION QUEUE ──────────────────────────────────
+// Start/pause/resume/finish that never reached the server are kept (in order) and replayed later.
+const QUEUE_KEY = 'sofem-opd-queue';
+let _flushing = false;
+function loadQueue() {
+  try { const v = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch(e) { return []; }
+}
+function saveQueue(q) { if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else localStorage.removeItem(QUEUE_KEY); }
+function enqueueAction(path, method, body) {
+  const q = loadQueue();
+  q.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), path, method, body, at: Date.now() });
+  saveQueue(q); renderQueueBanner(); return q;
+}
+// A request that never reached the server (fetch rejected) rather than one the server answered.
+function isNetworkError(e) { return !(e && e.status) && (e instanceof TypeError || navigator.onLine === false); }
+function renderQueueBanner() {
+  const n = loadQueue().length, el = $('offline-banner');
+  if (!el) return;
+  el.classList.toggle('show', n > 0);
+  $('offline-banner-txt').textContent = n > 0 ? `⚠ ${n} action(s) en attente d'envoi (hors connexion)` : '';
+}
+// Sends one action; queues it on network failure (never ahead of older queued ones). Returns true if queued.
+async function sendAction(path, method, body) {
+  if (loadQueue().length === 0) {
+    try { await api(path, method, body); return false; } catch(e) { if (!isNetworkError(e)) throw e; }
+  }
+  enqueueAction(path, method, body);
+  return true;
+}
+async function syncQueue() {
+  if (_flushing || loadQueue().length === 0 || !_token) { renderQueueBanner(); return; }
+  _flushing = true;
+  let sent = 0, refused = null;
+  try {
+    let q = loadQueue();
+    while (q.length) {
+      try { await api(q[0].path, q[0].method, q[0].body); sent++; }
+      catch(e) {
+        if (isNetworkError(e)) break;
+        if (e.message && e.message.startsWith('Session expirée')) break;   // keep the queue: re-login then replay
+        refused = refused || e.message;                                      // server refused: it would never succeed
+      }
+      q = q.slice(1); saveQueue(q);
+    }
+  } finally { _flushing = false; renderQueueBanner(); }
+  if (refused) toast('Action refusée, abandonnée : ' + refused, 'err');
+  if (sent) { toast(`✓ ${sent} action(s) synchronisée(s)`); refreshAll(); }
+}
+window.addEventListener('online', syncQueue);
+setInterval(syncQueue, 30000);
+window.addEventListener('load', () => { renderQueueBanner(); syncQueue(); });
+
 // ── PAUSE / RESUME ────────────────────────────────────────
 function pauseOp(opId) {
   if (_pausedOps[opId]) return;
@@ -668,6 +732,8 @@ function pauseOp(opId) {
   _pausedOps[opId]    = true;
   _pauseStartTs[opId] = Date.now();
   refreshAll();
+  if (_opOfId[opId]) sendAction(`/api/of/${_opOfId[opId]}/operations/${opId}`, 'PUT', { pause: true })
+    .then(q => { if (q) toast('📴 Pause mise en file d\'attente'); }).catch(e => toast(e.message, 'err'));
 }
 
 function resumeOp(opId) {
@@ -678,6 +744,8 @@ function resumeOp(opId) {
   delete _pauseStartTs[opId];
   if (_opStartTs[opId]) startOpTimer(opId, _opStartTs[opId]);
   refreshAll();
+  if (_opOfId[opId]) sendAction(`/api/of/${_opOfId[opId]}/operations/${opId}`, 'PUT', { pause: false })
+    .then(q => { if (q) toast('📴 Reprise mise en file d\'attente'); }).catch(e => toast(e.message, 'err'));
 }
 
 // ── APP INIT ──────────────────────────────────────────────
@@ -882,6 +950,7 @@ function isMyOp(op) {
 }
 
 function opTaskCard(op, state, ofs) {
+  _opOfId[op.id] = op.of_id;
   const of   = ofs.find(o => o.id === op.of_id) || {};
   const prio = (of.priorite||'NORMAL').toLowerCase();
   const prioClass = prio === 'urgente' ? 'urgent' : prio === 'haute' ? 'haute' : 'normal';
@@ -924,13 +993,13 @@ function opTaskCard(op, state, ofs) {
           ${isBlocked && canAct ? `<div style="font-size:10px;color:var(--amber);margin-top:4px">⚠ Attend: ${prevOp.nom}</div>` : ''}
           ${notMineNote}
         </div>
-        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-          ${state === 'pending' && !isBlocked && canAct ? `<button class="btn btn-warning btn-sm" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
-          ${state === 'active' && canAct ? `<button class="btn btn-success btn-sm" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
-          ${state === 'active' && canAct && !_pausedOps[op.id] ? `<button class="btn btn-ghost btn-sm" onclick="pauseOp(${op.id})" style="border-color:rgba(245,158,11,0.4);color:var(--amber)">⏸ Pause</button>` : ''}
-          ${state === 'active' && canAct &&  _pausedOps[op.id] ? `<button class="btn btn-warning btn-sm" onclick="resumeOp(${op.id})">▶ Reprendre</button>` : ''}
-          ${state === 'active' && canAct ? `<button class="btn btn-ghost btn-sm" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
-          ${isBlocked && canAct ? `<button class="btn btn-ghost btn-sm" disabled>🔒 Bloqué</button>` : ''}
+        <div class="op-acts">
+          ${state === 'pending' && !isBlocked && canAct ? `<button class="btn btn-warning btn-sm op-act" onclick="startOp(${op.of_id},${op.id})">▶ Démarrer</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-success btn-sm op-act" onclick="completeOp(${op.of_id},${op.id})">✓ Terminer</button>` : ''}
+          ${state === 'active' && canAct && !_pausedOps[op.id] ? `<button class="btn btn-ghost btn-sm op-act" onclick="pauseOp(${op.id})" style="border-color:rgba(245,158,11,0.4);color:var(--amber)">⏸ Pause</button>` : ''}
+          ${state === 'active' && canAct &&  _pausedOps[op.id] ? `<button class="btn btn-warning btn-sm op-act" onclick="resumeOp(${op.id})">▶ Reprendre</button>` : ''}
+          ${state === 'active' && canAct ? `<button class="btn btn-ghost btn-sm op-act" onclick="openOpTimeModal(${op.of_id},${op.id},'${opNomSafe}')">⏱ Temps</button>` : ''}
+          ${isBlocked && canAct ? `<button class="btn btn-ghost btn-sm op-act" disabled>🔒 Bloqué</button>` : ''}
         </div>
       </div>
     </div>
@@ -1080,8 +1149,8 @@ function renderOFCard(of) {
             <span class="badge ${sc}" style="min-width:65px;justify-content:center">${s==='COMPLETED'?'✓ FAIT':s==='IN_PROGRESS'?'EN COURS':'ATTENTE'}</span>
             <span style="font-size:12px;flex:1">${op.nom||'—'}</span>
             ${op.duree_reelle ? `<span style="font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace">${op.duree_reelle}mn</span>` : ''}
-            ${s==='PENDING'     && isMine ? `<button class="btn btn-warning btn-xs" onclick="startOp(${of.id},${op.id})">▶</button>` : ''}
-            ${s==='IN_PROGRESS' && isMine ? `<button class="btn btn-success btn-xs" onclick="completeOp(${of.id},${op.id})">✓</button>` : ''}
+            ${s==='PENDING'     && isMine ? `<button class="btn btn-warning btn-xs op-act" onclick="startOp(${of.id},${op.id})">▶</button>` : ''}
+            ${s==='IN_PROGRESS' && isMine ? `<button class="btn btn-success btn-xs op-act" onclick="completeOp(${of.id},${op.id})">✓</button>` : ''}
             ${s==='COMPLETED'   && isMine ? `<button class="btn btn-ghost btn-xs" onclick="openOpTimeModal(${of.id},${op.id},'${opNm}')" style="border-color:rgba(76,139,245,0.4);color:var(--blue)">✏ Modifier</button>` : ''}
           </div>`;
         }).join('')}
@@ -1093,8 +1162,8 @@ function renderOFCard(of) {
 // ── OPERATION ACTIONS ─────────────────────────────────────
 async function startOp(ofId, opId) {
   try {
-    await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', { statut: 'IN_PROGRESS' });
-    toast('▶ Opération démarrée');
+    const queued = await sendAction(`/api/of/${ofId}/operations/${opId}`, 'PUT', { statut: 'IN_PROGRESS' });
+    toast(queued ? '📴 Démarrage mis en file d\'attente' : '▶ Opération démarrée');
     _opStartTs[opId] = new Date();
     refreshAll();
   } catch(e) { toast(e.message, 'err'); }
@@ -1106,7 +1175,7 @@ async function completeOp(ofId, opId) {
     ? Math.max(1, Math.round((Date.now() - _opStartTs[opId] - totalPaused) / 60000))
     : null;
   try {
-    await api(`/api/of/${ofId}/operations/${opId}`, 'PUT', {
+    const queued = await sendAction(`/api/of/${ofId}/operations/${opId}`, 'PUT', {
       statut: 'COMPLETED',
       ...(elapsed ? {duree_reelle: elapsed} : {})
     });
@@ -1115,7 +1184,7 @@ async function completeOp(ofId, opId) {
     delete _pausedOps[opId];
     delete _pauseStartTs[opId];
     delete _totalPausedMs[opId];
-    toast('✅ Opération terminée');
+    toast(queued ? '📴 Fin mise en file d\'attente' : '✅ Opération terminée');
     refreshAll();
   } catch(e) { toast(e.message, 'err'); }
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 
 export type Facture = {
   id: number; numero: string; client_id?: number | null; client_name?: string; date_facture: string; date_echeance?: string | null; statut: string
@@ -24,6 +25,9 @@ export type Estimate = { totaux: { montant_ht: number; montant_fodec: number; mo
 export const FACTURE_STATUTS = ['BROUILLON', 'ENVOYEE', 'EN_REGLEMENT', 'PARTIELLE', 'PAYEE', 'ANNULEE']
 
 export const useFactures = () => useQuery({ queryKey: ['factures'], queryFn: () => api<Facture[]>('/api/factures') })
+/** One server-side page of invoices (search / status / sort / paging done by the API); `serverPaging` feeds DataTable. */
+const FACTURE_SORTABLE = ['numero', 'client', 'date', 'echeance', 'ttc', 'reste', 'statut']
+export const useFacturesPage = () => useServerList<Facture>('factures', '/api/factures', 'factures', { sortable: FACTURE_SORTABLE })
 export const useFacturesStats = () => useQuery({ queryKey: ['factures-stats'], queryFn: () => api<FactureStats>('/api/factures/stats'), retry: false })
 export type FactureEvent = { type: 'CREATION' | 'ENCAISSEMENT' | 'CHEQUE' | 'ESPECES' | 'AVOIR' | 'RETENUE' | 'ABANDON'; date?: string | null; numero?: string | null; montant?: number | null; statut?: string | null; detail?: string | null }
 export const useFactureHistorique = (id: number) =>
@@ -69,8 +73,8 @@ export function useCreateFromOF() {
   return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })
 }
 
-export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; stockable: boolean }
-export type AvoirPrep = { lignes: PrepLigne[]; ttc_max: number; avoirs_ttc_deja: number }
+export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; qte_max?: number; stockable: boolean }
+export type AvoirPrep = { lignes: PrepLigne[]; ttc_max: number; avoirs_ttc_deja: number; sans_lignes?: boolean; ht_max?: number }
 export type AvoirBody = {
   facture_id: number; motif: string; date_avoir: string
   lignes?: { facture_ligne_id: number; quantite: number; action_stock: string; prix_unitaire_ht?: number }[]
@@ -81,4 +85,10 @@ export const useAvoirPrep = (factureId: number, enabled: boolean) =>
 export function useCreateAvoir() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: AvoirBody) => api<{ id: number; numero?: string }>('/api/avoirs', { method: 'POST', body: b }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['creances'] }) } })
+}
+
+/** Cancel one draft invoice from the list (the number, if any, is kept; the server refuses anything not cancellable). */
+export function useCancelDraftRow() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (id: number) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ANNULEE' } }), onSuccess: () => refresh(qc) })
 }

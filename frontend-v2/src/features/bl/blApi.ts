@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 
 export type BL = {
   id: number; numero: string; type_bl: 'STOCK' | 'OF' | string; statut: string; client_id?: number | null; client_nom?: string | null
@@ -19,6 +20,10 @@ export type BLStockPayload = {
 }
 
 export const useBLList = () => useQuery({ queryKey: ['bl'], queryFn: () => api<BL[]>('/api/bl') })
+export const BL_STATUTS = ['DRAFT', 'LIVRE_PARTIEL', 'LIVRE', 'ANNULE']
+const BL_SORTABLE = ['numero', 'type', 'client', 'commande', 'date', 'ttc', 'facture', 'statut']
+/** One server-side page of delivery notes (search / status / type / sort / paging done by the API). */
+export const useBLPage = () => useServerList<BL>('bl', '/api/bl', 'bl', { sortable: BL_SORTABLE })
 export const useBL = (id: number) => useQuery({ queryKey: ['bl', id], queryFn: () => api<BLDetail>(`/api/bl/${id}/detail`), enabled: Number.isFinite(id) })
 
 const refresh = (qc: ReturnType<typeof useQueryClient>) => {
@@ -36,6 +41,15 @@ export function useValiderBL(id: number) {
     mutationFn: ({ forcer, lignes }: { forcer: boolean; lignes?: LigneLivree[] }) => api(`/api/bl/${id}/valider`, { method: 'POST', body: { ...(forcer ? { forcer: true } : {}), ...(lignes ? { lignes } : {}) } }),
     onSuccess: () => refresh(qc),
   })
+}
+/** Row-level variants for bulk actions (the id is not known when the hook is created). */
+export function useValiderBLRow() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (id: number) => api(`/api/bl/${id}/valider`, { method: 'POST', body: {} }), onSuccess: () => refresh(qc) })
+}
+export function useAnnulerBLRow() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => api(`/api/bl/${id}/annuler-stock`, { method: 'POST', body: { reason } }), onSuccess: () => refresh(qc) })
 }
 export function useAnnulerBL(id: number) {
   const qc = useQueryClient()

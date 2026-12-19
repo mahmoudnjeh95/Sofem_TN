@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { mockApi } from './test/mockApi'
@@ -81,3 +81,33 @@ test('an anonymous deep link goes straight to sign-in', async () => {
   render(<App />)
   expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
 })
+
+test('expired local drafts are purged when the app starts, recent ones are kept', async () => {
+  localStorage.setItem('sofem-draft:old', JSON.stringify({ v: 1, at: Date.now() - 30 * 24 * 3600 * 1000 }))
+  localStorage.setItem('sofem-draft:fresh', JSON.stringify({ v: 1, at: Date.now() }))
+  window.history.pushState({}, '', '/app/login')
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Connexion' })
+  expect(localStorage.getItem('sofem-draft:old')).toBeNull()
+  expect(localStorage.getItem('sofem-draft:fresh')).not.toBeNull()
+})
+
+test('a dirty form blocks in-app navigation (sidebar links) until the user confirms', async () => {
+  const u = userEvent.setup()
+  signIn()
+  mockApi({ 'GET /api/clients': [], 'GET /api/produits': [], 'GET /api/settings/flat': {}, 'GET /api/fournisseurs': [], 'GET /api/materiaux': [] })
+  const confirm = vi.spyOn(window, 'confirm')
+  window.history.pushState({}, '', '/app/purchasing/orders/new')
+  render(<App />)
+  const notes = await screen.findByLabelText('Notes', {}, { timeout: 15000 })
+  await u.type(notes, 'important')
+  await u.click(screen.getAllByRole('link', { name: /Tableau de bord/ })[0])
+  // Styled dialog (not window.confirm): staying keeps the form, leaving goes to the dashboard.
+  await u.click(await screen.findByRole('button', { name: 'Rester sur la page' }))
+  expect(window.location.pathname).toBe('/app/purchasing/orders/new')
+  await u.click(screen.getAllByRole('link', { name: /Tableau de bord/ })[0])
+  await u.click(await screen.findByRole('button', { name: 'Quitter sans enregistrer' }))
+  await waitFor(() => expect(window.location.pathname).not.toBe('/app/purchasing/orders/new'))
+  expect(confirm).not.toHaveBeenCalled()
+  confirm.mockRestore()
+}, 30000)

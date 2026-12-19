@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -8,6 +8,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { mayCall } from '../../../auth/roles'
 import { fmtDate, money } from '../../../lib/format'
+import { nKey, useNotifRead } from './useNotifRead'
 
 type Me = { id?: number; sub?: string; role: string; nom: string; prenom: string; operateur_id?: number | string | null; mfa_verified?: boolean; auth_method?: string }
 type Notif = { type: string; level: string; doc_id?: number; title: string; detail?: string }
@@ -17,8 +18,6 @@ type Task = { id: number; numero: string; product: string; due_at?: string; prio
 type Timeline = { urgent: Task[]; today: Task[]; this_week: Task[] }
 type OpAlert = { type: string; severity: string; message: string; task_numero?: string }
 type Approval = { id: number; document_type: string; document_numero?: string; action?: string; amount?: number; statut: string; requested_by?: number; requested_by_nom?: string; created_at?: string }
-
-const READ_KEY = 'me.readNotifs'
 
 function notifLink(n: Notif): string {
   switch (n.type) {
@@ -33,9 +32,6 @@ function notifLink(n: Notif): string {
     default: return '/'
   }
 }
-const nKey = (n: Notif) => `${n.type}:${n.doc_id ?? ''}:${n.title}`
-const loadRead = (): string[] => { try { return JSON.parse(localStorage.getItem(READ_KEY) ?? '[]') } catch { return [] } }
-const saveRead = (v: string[]) => { try { localStorage.setItem(READ_KEY, JSON.stringify(v)) } catch { /* storage unavailable: read state stays in memory */ } }
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -65,11 +61,10 @@ export function MySpacePage() {
   const kpis = useQuery({ queryKey: ['me', 'kpis', opId], enabled: opOk, queryFn: () => api<Kpis>(`/api/dashboard/operator/${opId}`) })
   const tasks = useQuery({ queryKey: ['me', 'tasks', opId], enabled: opOk, queryFn: () => api<Timeline>(`/api/dashboard/operator/${opId}/tasks-timeline`) })
   const opAlerts = useQuery({ queryKey: ['me', 'alerts', opId], enabled: opOk, queryFn: () => api<{ alerts: OpAlert[] }>(`/api/dashboard/operator/${opId}/alerts`) })
-  const [read, setRead] = useState<string[]>(loadRead)
+  const { isRead, markRead } = useNotifRead(canNotify)
 
   const items = useMemo(() => notifs.data?.items ?? [], [notifs.data])
-  const unread = useMemo(() => items.filter((n) => !read.includes(nKey(n))), [items, read])
-  const markRead = (keys: string[]) => { const next = Array.from(new Set([...read, ...keys])); setRead(next); saveRead(next) }
+  const unread = useMemo(() => items.filter((n) => !isRead(nKey(n))), [items, isRead])
 
   // Same names as the Users page (usr.role.*), then the older me.role.* keys, then the code.
   const roleLabel = (r: string) => (i18n.exists(`usr.role.${r}`) ? t(`usr.role.${r}`) : i18n.exists(`me.role.${r}`) ? t(`me.role.${r}`) : r)
@@ -117,15 +112,15 @@ export function MySpacePage() {
               <ul className="divide-y divide-line">
                 {items.map((n) => {
                   const k = nKey(n)
-                  const isRead = read.includes(k)
+                  const seen = isRead(k)
                   return (
-                    <li key={k} className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-2 ${isRead ? 'opacity-60' : ''}`}>
+                    <li key={k} className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-2 ${seen ? 'opacity-60' : ''}`}>
                       <StatusBadge kind="me" value={n.level.toUpperCase()} />
                       <div className="min-w-0 flex-1 basis-48">
                         <Link to={notifLink(n)} onClick={() => markRead([k])} className={linkCls}>{n.title}</Link>
                         {n.detail && <p className="text-sm text-muted">{n.detail}</p>}
                       </div>
-                      {!isRead && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ms-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
+                      {!seen && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ms-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
                     </li>
                   )
                 })}

@@ -153,6 +153,9 @@ export function PurchaseRequestsPage() {
               {itemFields(!pending)}
               {fieldErr && <p className="text-danger sm:col-span-2">{fieldErr}</p>}
             </form>
+            {!CLOSED.includes(current.statut) && !current.bc?.bc_numero && (
+              <Link to="/purchasing/rfq/new" state={{ fromDA: { materiau_id: current.materiau_id ?? null, description: current.description ?? current.materiau_nom ?? '', quantite: Number(current.quantite), unite: current.unite ?? 'pcs', objet: current.objet ?? current.da_numero ?? current.numero ?? '' } }} className={`${btn} inline-flex`}>{t('pr.askPrices')}</Link>
+            )}
             {!pending && <p className="text-sm text-muted">{t('pr.locked')}</p>}
             {pending && (
               <div className="flex flex-wrap gap-2">

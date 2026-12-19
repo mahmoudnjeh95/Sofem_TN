@@ -23,3 +23,9 @@ export function allocate(montant: number, rows: AllocRow[], locked: Record<numbe
   }
   return { amounts, advance: free, over }
 }
+
+/** A promise date in the past that is still unpaid means the promise was broken. */
+export function promiseState(date: string | null | undefined, today: string): 'none' | 'upcoming' | 'broken' {
+  if (!date) return 'none'
+  return date < today ? 'broken' : 'upcoming'
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
@@ -7,7 +7,7 @@ import { AutoInput, Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { SmartSelect, type Option } from '../../components/smart-select'
-import { reduceAuto, type AutoState } from '../../lib/autofill'
+import { asTyped, reduceAuto, type AutoState } from '../../lib/autofill'
 import { api, getSession } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
@@ -15,10 +15,12 @@ import { NewProductDialog } from '../../components/NewProductDialog'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeDocTotals, r3 } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
-import { useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
+import { creditWarning, useClientSituation, useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
 import { DateInput } from '../../components/DateInput'
+import { DraftBanner } from '../../components/DraftBanner'
+import { useDraft } from '../../lib/useDraft'
 
 const PROSPECT = 'prospect'
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1 }, touched: new Set(), auto: new Set() })
@@ -58,8 +60,12 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const createOrder = useCreateCommande()
   const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
   const paramId = Number(useParams().id) || null
+  const [searchParams] = useSearchParams()
   const editId = isOrder ? null : paramId
-  const existing = useDevis(editId ?? NaN)
+  // "Duplicate": /sales/quotes/new?from=12 starts a NEW quote from the lines and customer of quote 12.
+  const fromId = isOrder || editId ? null : Number(searchParams.get('from')) || null
+  const sourceId = editId ?? fromId
+  const existing = useDevis(sourceId ?? NaN)
   const update = useUpdateDevis(editId ?? 0)
   const qc = useQueryClient()
   const [head, setHead] = useState(() => initialHead(mode))
@@ -68,19 +74,27 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const [info, setInfo] = useState('')
   const [previewing, setPreviewing] = useState(false)
   const h = head.values
+  // Unsaved-work protection (new documents only): header + lines are autosaved locally and offered back after a reload.
+  const snapshot = { head: head.values, lines: lines.map((l) => l.values) }
+  const draft = useDraft(snapshot, { key: `${isOrder ? 'order' : 'quote'}:new`, enabled: !editId && !fromId, message: t('draft.leaveAsk') })
 
   // Edit mode: load the draft once into the form (header + lines, all treated as typed by the user).
-  const loaded = useRef(false)
-  useEffect(() => {
-    const d = existing.data
-    if (!editId || !d || loaded.current) return
-    loaded.current = true
+  // Done once, while rendering (React's "adjust state when data arrives" pattern), not in an effect.
+  const [loaded, setLoaded] = useState(false)
+  const d = existing.data
+  if (sourceId && d && !loaded) {
+    setLoaded(true)
     const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
-    setHead(typed<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
+    // A copy is a new document: dated today, validity recomputed by the form's rules.
+    setHead(fromId
+      ? { values: { client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: isoToday(), date_validite: addDays(isoToday(), 30), notes: d.notes ?? '' },
+          touched: new Set<keyof Head>(['client_id', 'client_nom', 'notes']), auto: new Set<keyof Head>(['date_devis', 'date_validite']) }
+      : typed<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
+    if (fromId) setInfo(t('quotes.duplicatedFrom', { numero: d.numero }))
     setLines((d.lignes ?? []).length > 0
       ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht), nouveau_produit: !!l.nouveau_produit && l.produit_id == null }))
       : [newLine()])
-  }, [editId, existing.data])
+  }
 
   // Price each catalogue line with the pricing engine (customer / volume conditions), like delivery notes do.
   // Never touches a price the user typed; on any failure the catalogue price simply stays.
@@ -156,6 +170,9 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   }), rates, client)
   const zeroPrice = validLines.filter((l) => !(Number(l.prix_unitaire_ht) > 0))
   const fmt = (n: number) => money(n, 'TND', i18n.language)
+  // Credit limit: warn (never block) when this document would push the customer over its limit.
+  const situation = useClientSituation(h.client_id)
+  const credit = creditWarning(situation.data, totals.ttc)
 
   const gridCols: GridCol<Line>[] = [
     { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item', onCreate: newProduct },
@@ -223,6 +240,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
       if (!body) return
       try {
         const res = await createOrder.mutateAsync(body)
+        draft.clear()
         navigate(`/sales/orders/${res.id}`, { state: { flash: t('orders.created', { numero: res.numero }), produitsCrees: res.produits_crees ?? [], enAttente: res.produits_en_attente ?? 0 } })
       } catch (e) {
         setError((e as Error).message)
@@ -237,6 +255,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         navigate(`/sales/quotes/${editId}`, { state: { flash: t('quotes.saved') } })
       } else {
         const res = await create.mutateAsync(body)
+        draft.clear()
         navigate(`/sales/quotes/${res.id}`, { state: { flash: t('quotes.created', { numero: res.numero }) } })
       }
     } catch (e) {
@@ -266,6 +285,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     <div>
       <PageHeader back={{ to: listPath, label: t(isOrder ? 'nav.i.orders' : 'nav.i.quotes') }} title={isOrder ? t('orders.new') : editId ? t('quotes.editTitle', { numero: existing.data?.numero ?? '' }) : t('quotes.new')} />
       <div className="max-w-6xl space-y-6">
+        <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
@@ -277,6 +297,11 @@ function SalesDocForm({ mode }: { mode: Mode }) {
               />
             </Field>
             {info && <p role="status" className="text-sm text-success sm:col-span-2">{info}</p>}
+            {credit && (
+              <p role="alert" data-testid="credit-warning" className="rounded-md bg-warning-bg px-4 py-3 text-sm text-warning sm:col-span-2">
+                {t('quotes.creditWarn', { encours: money(credit.encours, 'TND', i18n.language), plafond: money(credit.plafond, 'TND', i18n.language), apres: money(credit.apres, 'TND', i18n.language) })}
+              </p>
+            )}
             {client && (
               <section role="region" aria-label={t('quotes.customerInfo')} className="rounded-md bg-surface-2 px-4 py-3 text-sm sm:col-span-2">
                 <p className="mb-1">{[client.adresse, client.ville].filter(Boolean).join(', ') || none}</p>

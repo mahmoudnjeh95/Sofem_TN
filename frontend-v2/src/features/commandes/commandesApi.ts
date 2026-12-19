@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { useServerList } from '../../components/data-table'
 import type { ProduitCree } from '../devis/devisApi'
 
 export type CommandeLigne = {
@@ -22,6 +23,9 @@ export type CommandeDetail = Commande & {
 export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'PARTIELLEMENT_LIVREE', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
 
 export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client') })
+const COMMANDE_SORTABLE = ['numero', 'client', 'devis', 'date', 'livraison', 'ttc']
+/** One server-side page of orders (search / status / sort / paging done by the API; the status facet matches the derived statuses server-side). */
+export const useCommandesPage = () => useServerList<Commande>('commandes', '/api/commandes-client', 'commandes', { sortable: COMMANDE_SORTABLE })
 export const useCommande = (id: number) => useQuery({ queryKey: ['commandes', id], queryFn: () => api<CommandeDetail>(`/api/commandes-client/${id}`), enabled: Number.isFinite(id) })
 
 const inv = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ queryKey: ['commandes'] })
