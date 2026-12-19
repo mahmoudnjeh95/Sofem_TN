@@ -64,7 +64,7 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
             <Command.List className="max-h-80 overflow-auto p-2">
               <Command.Empty className="px-3 py-6 text-center text-muted">{t('palette.empty')}</Command.Empty>
               {found.isFetching && query.trim().length >= 2 && <div role="status" className="px-3 py-2 text-xs text-muted">{t('palette.searching')}</div>}
-              {hits.length > 0 && <Command.Group heading={t('palette.records')} className={groupCls}>{hits.map((h) => record(h))}</Command.Group>}
+              {hits.length > 0 && <Command.Group forceMount heading={t('palette.records')} className={groupCls}>{hits.map((h) => record(h))}</Command.Group>}
               {recentRecords.length > 0 && <Command.Group heading={t('palette.recentRecords')} className={groupCls}>{recentRecords.map((h) => record(h, 'recent-'))}</Command.Group>}
               {recents.length > 0 && (
                 <Command.Group heading={t('nav.recent')} className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted">
