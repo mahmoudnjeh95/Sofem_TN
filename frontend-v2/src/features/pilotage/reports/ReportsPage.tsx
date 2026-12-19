@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
+import { ChartCaption } from '../../../components/ChartCaption'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { PageHeader } from '../../../components/PageHeader'
@@ -69,16 +71,18 @@ export function ReportsPage() {
               {chartData.length > 0 && (
                 <div className="mb-4">
                   <h3 className="mb-2 text-sm font-semibold">{t('rpt.chart')}</h3>
-                  <div className="h-56"><ResponsiveContainer width="100%" height="100%">
+                  <div className="h-64" dir="ltr"><ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData}>
                       <CartesianGrid stroke="var(--c-border)" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="mois" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
-                      <YAxis allowDecimals={false} tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="mois" tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                      <YAxis allowDecimals={false} tick={{ fill: 'var(--c-muted)', fontSize: 12 }} tickLine={false} axisLine={false} {...axisY(t('chart.ax.ofs'), 72)} />
                       <Tooltip contentStyle={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)', color: 'var(--c-fg)' }} />
+                      <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                       <Bar dataKey="total" name={t('rpt.col.total')} fill="var(--c-accent)" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="completes" name={t('rpt.col.completes')} fill="var(--c-success)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer></div>
+                  <ChartCaption>{t('chart.read.rpt.of')}</ChartCaption>
                 </div>
               )}
               {data && data.length === 0 && def.id === 'stock' ? <p className="text-success">{t('rpt.stockOk')}</p>

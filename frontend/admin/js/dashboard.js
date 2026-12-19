@@ -253,6 +253,7 @@ function _renderDashCharts(ofs, dash) {
         maintainAspectRatio: true,
         cutout: '62%',
         plugins: {
+          subtitle: chartNote('Chaque part du disque = nombre d’OF dans ce statut.', text),
           legend: {
             position: 'right',
             labels: {
@@ -290,7 +291,7 @@ function _renderDashCharts(ofs, dash) {
       data: {
         labels,
         datasets: [{
-          label: 'OFs',
+          label: 'OF créés',
           data: values,
           backgroundColor: bgColors,
           borderRadius: 4,
@@ -301,7 +302,8 @@ function _renderDashCharts(ofs, dash) {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          subtitle: chartNote('Chaque barre = nombre d’OF créés ce mois-là (la plus récente est en couleur pleine).', muted),
+          legend: { display: true, labels: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 9 }, boxWidth: 10 } },
           tooltip: {
             callbacks: { label: ctx => ` ${ctx.raw} OFs` }
           }
@@ -309,12 +311,14 @@ function _renderDashCharts(ofs, dash) {
         scales: {
           x: {
             grid: { color: border + '40', drawBorder: false },
-            ticks: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 8 } }
+            ticks: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 8 } },
+            title: chartAxis('Mois', muted)
           },
           y: {
             grid: { color: border + '40', drawBorder: false },
             ticks: { color: muted, font: { family: "'IBM Plex Mono', monospace", size: 8 }, stepSize: 1 },
-            beginAtZero: true
+            beginAtZero: true,
+            title: chartAxis('Nombre d’OF', muted)
           }
         }
       }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { ChartBox, Kpi, KpiGrid, Load, PeriodSelect, Section } from './ui'
@@ -42,11 +43,11 @@ export function OeeTab() {
               <p className="text-sm text-muted">{t('ana.oee.hint')}</p>
               <div className="grid gap-6 lg:grid-cols-2">
                 <Section title={t('ana.oee.byMachine')}>
-                  <ChartBox label={t('ana.oee.byMachine')} empty={d.machines.length === 0}>
+                  <ChartBox read={t('chart.read.oee.machine')} label={t('ana.oee.byMachine')} empty={d.machines.length === 0}>
                     <BarChart data={d.machines.map((m) => ({ nom: m.nom, oee: num(m.oee_pct) }))}>
                       <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} />
-                      <YAxis domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="nom" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.machine'))} />
+                      <YAxis domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.avail'), 96)} />
                       <Tooltip contentStyle={tipStyle} formatter={(v) => f.pct(v)} />
                       <Legend wrapperStyle={legendStyle} />
                       <Bar dataKey="oee" name={t('ana.oee.availability')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} label={{ position: 'top', fill: 'var(--color-fg)', fontSize: 12 }} />
@@ -54,11 +55,11 @@ export function OeeTab() {
                   </ChartBox>
                 </Section>
                 <Section title={t('ana.oee.trend')}>
-                  <ChartBox label={t('ana.oee.trend')} empty={trend.length === 0}>
+                  <ChartBox read={t('chart.read.oee.trend')} label={t('ana.oee.trend')} empty={trend.length === 0}>
                     <BarChart data={trend}>
                       <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="mois" tick={axisTick} tickLine={false} axisLine={false} />
-                      <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="mois" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                      <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.interv'), 96)} />
                       <Tooltip contentStyle={tipStyle} />
                       <Legend wrapperStyle={legendStyle} />
                       {types.map((ty, i) => <Bar key={ty} dataKey={ty} name={t(`ana.oee.type.${ty}`, { defaultValue: ty })} stackId="m" fill={SERIES[i % SERIES.length]} />)}

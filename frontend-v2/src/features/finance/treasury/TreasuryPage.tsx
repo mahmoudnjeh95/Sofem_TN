@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Stat, StatGrid, type StatTone } from '../../../components/Stat'
 import { Link } from 'react-router-dom'
-import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
+import { ChartCaption } from '../../../components/ChartCaption'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { isManager } from '../../../auth/roles'
 import { useAuth } from '../../../auth/authContext'
@@ -90,18 +92,20 @@ export function TreasuryPage() {
           <section className={card} aria-label={t('trs.chart')}>
             <h2 className="mb-3 font-semibold">{t('trs.chart')}</h2>
             {series.length === 0 ? <p className="text-muted">{t('trs.chartEmpty')}</p> : (
-              <div className="h-64"><ResponsiveContainer width="100%" height="100%">
+              <div className="h-72" dir="ltr"><ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={series}>
                   <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="date" tick={axis} tickLine={false} axisLine={false} />
-                  <YAxis tick={axis} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="date" tick={axis} tickLine={false} axisLine={false} {...axisX(t('chart.ax.date'))} />
+                  <YAxis tick={axis} tickLine={false} axisLine={false} {...axisY(t('chart.ax.amount'), 96)} />
                   <Tooltip formatter={(v) => fmt(Number(v))} contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-line)', color: 'var(--color-fg)' }} />
+                  <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-fg)' }} />
                   <Bar dataKey="in" name={t('trs.chart.in')} fill="var(--color-success)" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="out" name={t('trs.chart.out')} fill="var(--color-danger)" radius={[4, 4, 0, 0]} />
                   <Line dataKey="cum" name={t('trs.chart.cum')} type="monotone" stroke="var(--color-accent)" strokeWidth={2} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer></div>
             )}
+            {series.length > 0 && <ChartCaption>{t('chart.read.trs.flux')}</ChartCaption>}
           </section>
           <div>
             <div role="tablist" className="mb-4 flex flex-wrap gap-1 border-b border-line">
