@@ -59,11 +59,22 @@ def _migrate(db):
     return None
 
 
+# List = every fournisseurs column except the free-text `notes` and the `parametres_custom` JSON (the detail screens
+# load GET /api/fournisseurs/{id}); `nb_parametres` is what the list badge needs. A column added to `fournisseurs`
+# later must be added here (tests/test_party_list_columns.py checks it).
+_LIST_COLS = ", ".join(
+    ["id", "code", "nom", "contact", "contact_person", "telephone", "email", "adresse", "ville",
+     "matricule_fiscal", "statut", "actif", "mode_reglement", "delai_paiement_jours", "delai_livraison_jours",
+     "tva_defaut", "soumis_retenue", "taux_retenue", "nature_retenue", "compte_comptable", "created_at"]
+) + """, CASE WHEN jsonb_typeof(parametres_custom)='object'
+                 THEN (SELECT COUNT(*) FROM jsonb_object_keys(parametres_custom)) ELSE 0 END AS nb_parametres"""
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(SUPPLIER_READ_ROLES))])
 def list_fournisseurs(conn=Depends(get_db)):
     try:
         _migrate(conn)
-        rows = q(conn, "SELECT * FROM fournisseurs ORDER BY nom")
+        rows = q(conn, f"SELECT {_LIST_COLS} FROM fournisseurs ORDER BY nom")
         return serialize(rows)
     except Exception as e:
         logger.error(f"Error listing fournisseurs: {e}")

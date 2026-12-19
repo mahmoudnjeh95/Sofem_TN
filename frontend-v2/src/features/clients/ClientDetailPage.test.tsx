@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 test('shows identity, balance and recent documents of the customer', async () => {
   const calls = mockApi({
-    'GET /api/clients': [CLIENT],
+    'GET /api/clients': [CLIENT], 'GET /api/clients/5': CLIENT,
     'GET /api/clients/5/situation': { plafond_credit: 5000, encours: { total: 1234.5 }, depasse: false },
     'GET /api/devis': [{ id: 1, numero: 'DV-1', statut: 'ENVOYE', montant_ttc: 100 }],
     'GET /api/commandes-client': [],
@@ -29,7 +29,7 @@ test('shows identity, balance and recent documents of the customer', async () =>
 })
 test('tolerates 403 on situation and invoices', async () => {
   mockApi({
-    'GET /api/clients': [CLIENT],
+    'GET /api/clients': [CLIENT], 'GET /api/clients/5': CLIENT,
     'GET /api/clients/5/situation': () => fail(403, 'Accès refusé'),
     'GET /api/devis': [], 'GET /api/commandes-client': [],
     'GET /api/factures': () => fail(403, 'Accès refusé'),
@@ -42,13 +42,13 @@ test('tolerates 403 on situation and invoices', async () => {
 })
 test('Edit opens the customer form', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/clients': [CLIENT], 'GET /api/clients/5/situation': () => fail(403, 'x'), 'GET /api/devis': [], 'GET /api/commandes-client': [], 'GET /api/factures': [] })
+  mockApi({ 'GET /api/clients': [CLIENT], 'GET /api/clients/5': CLIENT, 'GET /api/clients/5/situation': () => fail(403, 'x'), 'GET /api/devis': [], 'GET /api/commandes-client': [], 'GET /api/factures': [] })
   ui()
   await u.click(await screen.findByRole('button', { name: 'Modifier le client' }))
   expect(await screen.findByDisplayValue('Delta Mécanique')).toBeInTheDocument()
 })
 test('unknown customer shows a not-found message', async () => {
-  mockApi({ 'GET /api/clients': [] })
+  mockApi({ 'GET /api/clients': [], 'GET /api/clients/5': () => fail(404, 'Client introuvable') })
   ui()
   expect(await screen.findByRole('alert')).toHaveTextContent('Client introuvable')
 })

@@ -54,3 +54,26 @@ def test_devis_list_drops_only_the_notes(pg_app):
     assert (cols - {"notes"}) <= set(row), (cols - {"notes"}) - set(row)   # a new devis column must join _DEVIS_LIST_COLS
     d = pg_app.get(f"/api/devis/{row['id']}").json()            # the detail (form / duplicate / PDF) keeps the notes
     assert d["notes"] == "N" * 5000
+
+
+def test_bl_list_drops_notes_and_internal_columns(pg_app):
+    c = pg_app.sql("INSERT INTO clients (nom, actif) VALUES ('BL Col Client', TRUE) RETURNING id", one=True)
+    pg_app.sql("""INSERT INTO bons_livraison (numero, client_id, type_bl, date_livraison, destinataire, adresse, statut,
+                                              notes, cancel_reason, cout_total, montant_ht, montant_ttc)
+                  VALUES ('BL-COLS-1', %s, 'STOCK', CURRENT_DATE, 'Dest', 'Adr', 'DRAFT', %s, 'raison', 42, 100, 119)""",
+               (c["id"], "N" * 3000))
+    r = pg_app.get("/api/bl?limit=50&search=BL-COLS-1")
+    assert r.status_code == 200
+    rows = [x for x in r.json() if x["numero"] == "BL-COLS-1"]
+    assert rows, r.text[:300]
+    row = rows[0]
+    for gone in ("notes", "cancel_reason", "cancelled_by", "cancelled_at", "cout_total", "valide_par",
+                 "responsable_id", "parent_bl_id"):
+        assert gone not in row, gone
+    kept = {"id", "numero", "bl_numero", "type_bl", "statut", "client_id", "client_nom", "of_id", "of_numero",
+            "commande_id", "commande_numero", "facture_id", "facture_numero", "produit_nom", "quantite",
+            "quantite_livree", "date_livraison", "destinataire", "adresse", "montant_ht", "montant_tva",
+            "montant_ttc", "client_email", "of_statut", "created_at"}
+    assert kept <= set(row), kept - set(row)
+    d = pg_app.get(f"/api/bl/{row['id']}/detail").json()       # the detail (edit form) keeps everything
+    assert d["notes"] == "N" * 3000 and d["cancel_reason"] == "raison" and float(d["cout_total"]) == 42

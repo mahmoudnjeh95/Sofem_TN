@@ -65,9 +65,7 @@ function _initFournisseursDT() {
     columnFilters: true, exportFilename: 'fournisseurs', storageKey: 'fournisseurs',
     emptyMsg: 'Aucun fournisseur',
     expandRender: f => {
-      const params = f.parametres_custom || {};
-      const paramCount = Object.keys(params).length;
-      setTimeout(() => _loadFournisseurExpandFiles(f.id), 0);
+      setTimeout(() => { _loadFournisseurExpandFiles(f.id); _loadFournisseurExpandDetail(f.id); }, 0);
       return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.25rem">
         <div>
           <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">COORDONNÉES</div>
@@ -76,15 +74,9 @@ function _initFournisseursDT() {
           ${f.email     ? `<div style="font-size:11px;margin-bottom:3px">📧 ${escapeHtml(f.email)}</div>` : ''}
           ${f.adresse   ? `<div style="font-size:10px;color:var(--muted);margin-bottom:3px">📍 ${escapeHtml(f.adresse)}, ${escapeHtml(f.ville||'')} ${escapeHtml(f.pays||'')}</div>` : ''}
           ${f.mode_reglement ? `<div style="font-size:10px;margin-bottom:3px">💳 ${escapeHtml(f.mode_reglement)}</div>` : ''}
-          ${f.notes ? `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${escapeHtml(f.notes)}</div>` : ''}
+          <div id="fourn-expand-notes-${f.id}"></div>
         </div>
-        ${paramCount > 0 ? `<div>
-          <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${paramCount})</div>
-          ${Object.entries(params).map(([k,v]) => `<div style="display:flex;gap:.5rem;font-size:10px;margin-bottom:3px">
-            <span style="color:var(--muted);min-width:80px">${k}</span>
-            <span style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${v}</span>
-          </div>`).join('')}
-        </div>` : ''}
+        <div id="fourn-expand-params-${f.id}" style="display:none"></div>
         <div>
           <div id="fourn-expand-files-${f.id}" style="font-size:9px;color:var(--muted)">
             <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PIÈCES JOINTES</div>
@@ -97,6 +89,30 @@ function _initFournisseursDT() {
       </div>`;
     },
   });
+}
+
+// Notes and custom parameters are not in the list rows: load the full record when a row is expanded.
+async function _loadFournisseurExpandDetail(fid) {
+  const notesEl = $(`fourn-expand-notes-${fid}`);
+  const paramsEl = $(`fourn-expand-params-${fid}`);
+  if (!notesEl && !paramsEl) return;
+  try {
+    const f = await api(`/api/fournisseurs/${fid}`);
+    if (!f) return;
+    if (notesEl && f.notes) {
+      notesEl.innerHTML = `<div style="font-size:10px;color:var(--muted);border-left:2px solid var(--border);padding-left:.5rem;margin-top:.4rem;font-style:italic">${escapeHtml(f.notes)}</div>`;
+    }
+    const entries = Object.entries(f.parametres_custom || {});
+    if (paramsEl && entries.length) {
+      paramsEl.style.display = '';
+      paramsEl.innerHTML = `
+        <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.5rem">PARAMÈTRES (${entries.length})</div>
+        ${entries.map(([k, v]) => `<div style="display:flex;gap:.5rem;font-size:10px;margin-bottom:3px">
+          <span style="color:var(--muted);min-width:80px">${escapeHtml(k)}</span>
+          <span style="font-family:'IBM Plex Mono',monospace;color:var(--accent)">${escapeHtml(String(v))}</span>
+        </div>`).join('')}`;
+    }
+  } catch { /* the rest of the expanded row stays usable */ }
 }
 
 async function _loadFournisseurExpandFiles(fid) {

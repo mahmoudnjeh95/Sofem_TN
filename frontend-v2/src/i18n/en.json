@@ -1755,7 +1755,7 @@
   "me.notifs.markRead": "Mark as read",
   "me.notifs.empty": "No notifications.",
   "me.notifs.refreshed": "Refreshed at {{time}} (UTC)",
-  "me.notifs.localNote": "The read state is kept on this device only.",
+  "me.notifs.localNote": "The read state is saved to your account and follows you across devices.",
   "me.tasks": "My tasks",
   "me.tasks.urgent": "Urgent (under 2 h)",
   "me.tasks.today": "Today",

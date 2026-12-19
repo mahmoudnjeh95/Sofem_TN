@@ -41,16 +41,24 @@ def next_code(db) -> str:
     return f"CLT-{str(max_num + 1).zfill(3)}"
 
 
+# List = every clients column except the free-text `notes` and the `parametres_custom` JSON, which only the detail
+# screens read (they load GET /api/clients/{id}); `nb_parametres` is what the list badge needs. A column added to
+# `clients` later must be added here (tests/test_party_list_columns.py checks it).
+_LIST_COLS = ", ".join(
+    ["id", "code", "nom", "contact", "contact_person", "matricule_fiscal", "adresse", "ville", "pays", "telephone",
+     "email", "mode_reglement", "delai_paiement_jours", "plafond_credit", "soumis_retenue", "actif",
+     "alerte_paiement", "alerte_paiement_motif", "regime_tva", "attestation_numero", "attestation_date_fin",
+     "taux_retenue", "retenue_tva", "compte_comptable", "tva_defaut", "modele_facture_id", "created_at", "updated_at"]
+) + """, CASE WHEN jsonb_typeof(parametres_custom)='object'
+                 THEN (SELECT COUNT(*) FROM jsonb_object_keys(parametres_custom)) ELSE 0 END AS nb_parametres"""
+
+
 @router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
 def list_clients(show_inactive: bool = False, db=Depends(get_db)):
     _migrate(db)
-    if show_inactive:
-        return serialize(q(db, """
-            SELECT * FROM clients
-            ORDER BY COALESCE(NULLIF(REGEXP_REPLACE(code,'\\D','','g'),'')::int,999999), nom
-        """))
-    return serialize(q(db, """
-        SELECT * FROM clients WHERE actif=TRUE
+    where = "" if show_inactive else "WHERE actif=TRUE"
+    return serialize(q(db, f"""
+        SELECT {_LIST_COLS} FROM clients {where}
         ORDER BY COALESCE(NULLIF(REGEXP_REPLACE(code,'\\D','','g'),'')::int,999999), nom
     """))
 

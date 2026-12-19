@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-559 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+561 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 559 | 276 | 283 |
-| Responsable (`MANAGER`) | 513 | 265 | 248 |
-| Superviseur (`SUPERVISOR`) | 111 | 68 | 43 |
-| Chef d'atelier (`CHEF_ATELIER`) | 132 | 76 | 56 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 129 | 76 | 53 |
-| Chef qualité (`QUALITY_MANAGER`) | 61 | 49 | 12 |
-| Finance (`FINANCE`) | 339 | 214 | 125 |
+| Administrateur (`ADMIN`) | 561 | 277 | 284 |
+| Responsable (`MANAGER`) | 515 | 266 | 249 |
+| Superviseur (`SUPERVISOR`) | 113 | 69 | 44 |
+| Chef d'atelier (`CHEF_ATELIER`) | 134 | 77 | 57 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 131 | 77 | 54 |
+| Chef qualité (`QUALITY_MANAGER`) | 63 | 50 | 13 |
+| Finance (`FINANCE`) | 341 | 215 | 126 |
 | Opérateur (`OPERATOR`) | 24 | 15 | 9 |
 
 ### Responsable (`MANAGER`)
@@ -57,7 +57,7 @@
 - **materiaux** : `GET /api/materiaux`, `POST /api/materiaux`, `POST /api/materiaux/mouvement`, `GET /api/materiaux/mouvements`, `DELETE /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}/prix`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **modeles-document** : `GET /api/modeles-document`, `GET /api/modeles-document/disposition-standard`, `GET /api/modeles-document/{mid}`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
-- **notifications** : `GET /api/notifications`, `GET /api/notifications/activity`, `POST /api/notifications/activity`, `GET /api/notifications/activity/entity/{entity_type}/{entity_id}`, `GET /api/notifications/activity/stats`
+- **notifications** : `GET /api/notifications`, `GET /api/notifications/activity`, `POST /api/notifications/activity`, `GET /api/notifications/activity/entity/{entity_type}/{entity_id}`, `GET /api/notifications/activity/stats`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `DELETE /api/of/{of_id}/documents/{doc_id}`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`, `PUT /api/of/{of_id}/prix-snapshot`
 - **operateurs** : `GET /api/operateurs`, `POST /api/operateurs`, `DELETE /api/operateurs/{op_id}`, `GET /api/operateurs/{op_id}`, `PUT /api/operateurs/{op_id}`, `POST /api/operateurs/{op_id}/create-user`
 - **operation-types** : `GET /api/operation-types`
@@ -92,7 +92,7 @@
 - **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **maintenance** : `GET /api/maintenance`, `GET /api/maintenance/{oid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
-- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
+- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
 - **planning** : `GET /api/planning`, `GET /api/planning/gantt`
@@ -119,7 +119,7 @@
 - **maintenance** : `GET /api/maintenance`, `POST /api/maintenance`, `GET /api/maintenance/stats/overview`, `DELETE /api/maintenance/{oid}`, `GET /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}/cancel`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/mouvements`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
-- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
+- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
 - **operateurs** : `GET /api/operateurs`, `POST /api/operateurs`, `GET /api/operateurs/{op_id}`, `PUT /api/operateurs/{op_id}`
 - **operation-types** : `GET /api/operation-types`
@@ -152,7 +152,7 @@
 - **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `POST /api/materiaux`, `POST /api/materiaux/mouvement`, `GET /api/materiaux/mouvements`, `PUT /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}/prix`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **mrp** : `POST /api/mrp/create-da`, `POST /api/mrp/create-da-bulk`, `GET /api/mrp/run`
-- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
+- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}/dossier`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `GET /api/produits/{pid}/prix-historique`
 - **qualite** : `POST /api/qualite/nc`
@@ -170,7 +170,7 @@
 - **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
 - **materiaux** : `GET /api/materiaux`
-- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
+- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `GET /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `GET /api/of/{of_id}/fiche`, `GET /api/of/{of_id}/operations`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
@@ -215,7 +215,7 @@
 - **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/{mat_id}/prix-historique`
 - **modeles-document** : `GET /api/modeles-document`, `GET /api/modeles-document/disposition-standard`, `GET /api/modeles-document/{mid}`
-- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`
+- **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
 - **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `GET /api/paie/livre`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `PUT /api/paie/salaires/{sid}`, `GET /api/paie/salaires/{sid}/fiche`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
@@ -592,6 +592,8 @@
 | `POST /api/notifications/activity` | ● | ● | ● | ● | ● | ● | ● | · |
 | `GET /api/notifications/activity/entity/{entity_type}/{entity_id}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/notifications/activity/stats` | ● | ● | · | · | · | · | · | · |
+| `GET /api/notifications/lues` | ● | ● | ● | ● | ● | ● | ● | · |
+| `POST /api/notifications/lues` | ● | ● | ● | ● | ● | ● | ● | · |
 | `GET /api/of` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `POST /api/of` | ● | ● | ● | ● | · | · | · | · |
 | `GET /api/of/chefs` | ● | ● | ● | ● | · | ● | · | · |

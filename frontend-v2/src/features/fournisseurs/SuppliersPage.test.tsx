@@ -7,6 +7,7 @@ const SUPPLIERS = [
   { id: 3, code: 'FOURN-001', nom: 'Aciers du Sahel', ville: 'Sfax', telephone: '74 111 111', statut: 'ACTIF', mode_reglement: 'Virement', delai_paiement_jours: 60, tva_defaut: 19, soumis_retenue: true, taux_retenue: 1.5 },
   { id: 4, code: 'FOURN-002', nom: 'Bronze Import', ville: 'Tunis', statut: 'INACTIF' },
 ]
+const DETAIL3 = { ...SUPPLIERS[0], notes: 'Livraison le lundi', parametres_custom: { k: 'v' } }
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
@@ -59,20 +60,22 @@ test('the name is required', async () => {
 })
 test('editing prefills, and a cleared payment term is sent as null so the default applies', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'PUT /api/fournisseurs/3': { message: 'ok' } })
+  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'GET /api/fournisseurs/3': DETAIL3, 'PUT /api/fournisseurs/3': { message: 'ok' } })
   renderWithProviders(<SuppliersPage />)
   await u.click(await screen.findByText('Aciers du Sahel'))
+  await waitFor(() => expect(dlg().getByLabelText('Notes')).toHaveValue('Livraison le lundi'))   // from the detail record, not the list row
+  expect(calls.some((c) => c.method === 'GET' && c.path === '/api/fournisseurs/3')).toBe(true)
   expect(dlg().getByLabelText('Nom')).toHaveValue('Aciers du Sahel')
   expect(dlg().getByLabelText('Délai de paiement')).toHaveValue('60 jours')
   await u.click(within(dlg().getByLabelText('Délai de paiement').parentElement!).getByRole('button', { name: 'Effacer' }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Aciers du Sahel', delai_paiement_jours: null, taux_retenue: 1.5, soumis_retenue: true, nature_retenue: null })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Aciers du Sahel', delai_paiement_jours: null, taux_retenue: 1.5, soumis_retenue: true, nature_retenue: null, notes: 'Livraison le lundi' })
 })
 test('deleting asks first; when documents are linked the refusal is shown and a forced delete is offered', async () => {
   const u = userEvent.setup()
   let n = 0
-  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'DELETE /api/fournisseurs/3': () => (++n === 1 ? fail(409, '2 bons de commande liés') : { ok: true }) })
+  const calls = mockApi({ 'GET /api/fournisseurs': SUPPLIERS, 'GET /api/fournisseurs/3': DETAIL3, 'DELETE /api/fournisseurs/3': () => (++n === 1 ? fail(409, '2 bons de commande liés') : { ok: true }) })
   renderWithProviders(<SuppliersPage />)
   await u.click(await screen.findByText('Aciers du Sahel'))
   await u.click(dlg().getByRole('button', { name: 'Supprimer' }))

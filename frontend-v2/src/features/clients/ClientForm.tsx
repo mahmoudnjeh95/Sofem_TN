@@ -5,7 +5,7 @@ import { Field, inputCls } from '../../components/Field'
 import { SmartSelect } from '../../components/smart-select'
 import { optionsFrom } from '../../lib/options'
 import { useModelesDocument, useRates, type Client } from '../../lib/queries'
-import { REGIMES_TVA, emptyForm, formFromClient, useDeactivateClient, useSaveClient, type ClientForm as Form } from './clientApi'
+import { REGIMES_TVA, emptyForm, formFromClient, useClient, useDeactivateClient, useSaveClient, type ClientForm as Form } from './clientApi'
 import { mfOk } from './mf'
 
 const PAY_MODES = ['Espèces', 'Chèque', 'Virement', 'Traite', 'Carte bancaire']
@@ -16,7 +16,18 @@ export const CLIENT_FORM_ID = 'client-form'
 
 type Props = { client: Client | null; all: Client[]; onDone: () => void; onError: (m: string) => void; error: string; onBusy: (b: boolean) => void }
 
-export function ClientForm({ client, all, onDone, onError, error, onBusy }: Props) {
+/** Editing loads the full record (the list rows no longer carry notes / parameters); a new customer opens at once. */
+export function ClientForm(props: Props) {
+  const { t } = useT()
+  const row = props.client
+  const detail = useClient(row?.id, row)
+  if (!row) return <ClientFormBody {...props} />
+  if (detail.isError) return <p role="alert" className="text-danger">{(detail.error as Error).message}</p>
+  if (!detail.data || detail.isPlaceholderData || detail.isFetching) return <p className="text-muted" role="status">{t('common.loading')}</p>
+  return <ClientFormBody {...props} client={detail.data} />
+}
+
+function ClientFormBody({ client, all, onDone, onError, error, onBusy }: Props) {
   const { t } = useT()
   const [f, setF] = useState<Form>(() => (client ? formFromClient(client) : emptyForm()))
   const [nameErr, setNameErr] = useState('')

@@ -1196,6 +1196,15 @@
   "ADMIN",
   "MANAGER"
  ],
+ "GET /api/notifications/lues": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/of": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2300,6 +2309,15 @@
   "WAREHOUSE_MANAGER"
  ],
  "POST /api/notifications/activity": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/notifications/lues": [
   "ADMIN",
   "CHEF_ATELIER",
   "FINANCE",

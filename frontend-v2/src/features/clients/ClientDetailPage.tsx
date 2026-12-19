@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useClients } from '../../lib/queries'
+import { useClient } from './clientApi'
 import { useClientSituation } from '../devis/devisApi'
 import { CLIENT_FORM_ID, ClientForm } from './ClientForm'
 
@@ -56,16 +57,16 @@ export function ClientDetailPage() {
   const { t, i18n } = useT()
   const { id } = useParams()
   const cid = Number(id)
-  const { data: clients, isLoading, error, refetch } = useClients({ showInactive: true })
+  const { data: client, isLoading, error, refetch } = useClient(Number.isFinite(cid) ? cid : null)
+  const { data: clients } = useClients({ showInactive: true })      // only the form's duplicate check / pickers
   const situation = useClientSituation(Number.isFinite(cid) ? cid : null)
   const [open, setOpen] = useState(false)
   const [error2, setError2] = useState('')
   const [busy, setBusy] = useState(false)
   const back = { to: '/sales/customers', label: t('nav.i.customers') }
 
-  if (error) return <div><PageHeader title={t('nav.i.customers')} back={back} /><QueryError error={error} onRetry={() => refetch()} /></div>
+  if (error && (error as { status?: number }).status !== 404) return <div><PageHeader title={t('nav.i.customers')} back={back} /><QueryError error={error} onRetry={() => refetch()} /></div>
   if (isLoading) return <p className="text-muted" role="status">{t('common.loading')}</p>
-  const client = clients?.find((c) => c.id === cid)
   if (!client) return <div><PageHeader title={t('nav.i.customers')} back={back} /><p role="alert">{t('customers.detail.notFound')}</p></div>
 
   const fmt = (n: number | null | undefined) => (n == null ? '—' : money(Number(n), 'TND', i18n.language, 3))

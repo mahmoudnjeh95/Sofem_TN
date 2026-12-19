@@ -7,6 +7,7 @@ const CLIENTS = [
   { id: 5, code: 'C001', nom: 'Delta Mécanique', ville: 'Sfax', telephone: '74 000 000', mode_reglement: 'Virement', delai_paiement_jours: 30, plafond_credit: 5000, actif: true, pays: 'Tunisie', soumis_retenue: false },
   { id: 6, code: 'C002', nom: 'Tunisie Câbles', ville: 'Tunis', mode_reglement: 'Chèque', delai_paiement_jours: null, plafond_credit: null, actif: true, pays: 'Tunisie', soumis_retenue: true },
 ]
+const DETAIL5 = { ...CLIENTS[0], notes: 'Paie à 30 jours fin de mois', parametres_custom: { a: '1' } }
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
@@ -76,23 +77,25 @@ test('a server error is shown in the drawer and the drawer stays open', async ()
 })
 test('editing prefills the form and sends a PUT with the changes', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'PUT /api/clients/5': { ok: true } })
+  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/5': DETAIL5, 'PUT /api/clients/5': { ok: true } })
   renderWithProviders(<ClientsPage />)
   await u.click(await screen.findByText('Delta Mécanique'))
-  expect(screen.getByLabelText('Nom')).toHaveValue('Delta Mécanique')
+  expect(await screen.findByLabelText('Nom')).toHaveValue('Delta Mécanique')
+  expect(calls.some((c) => c.method === 'GET' && c.path === '/api/clients/5')).toBe(true)   // the form loads the full record
+  expect(screen.getByLabelText('Notes')).toHaveValue('Paie à 30 jours fin de mois')        // a field the list no longer carries
   expect(screen.getByLabelText('Délai de paiement')).toHaveValue('30 jours')
   await u.clear(screen.getByLabelText('Téléphone'))
   await u.type(screen.getByLabelText('Téléphone'), '99 999 999')
   await u.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Delta Mécanique', telephone: '99 999 999', delai_paiement_jours: 30, plafond_credit: 5000 })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ nom: 'Delta Mécanique', telephone: '99 999 999', delai_paiement_jours: 30, plafond_credit: 5000, notes: 'Paie à 30 jours fin de mois' })
 })
 test('deactivating asks for confirmation and surfaces the server message', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'DELETE /api/clients/5': () => fail(400, 'Client lié à 2 OFs actifs — impossible de désactiver') })
+  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/5': DETAIL5, 'DELETE /api/clients/5': () => fail(400, 'Client lié à 2 OFs actifs — impossible de désactiver') })
   renderWithProviders(<ClientsPage />)
   await u.click(await screen.findByText('Delta Mécanique'))
-  await u.click(screen.getByRole('button', { name: 'Désactiver' }))
+  await u.click(await screen.findByRole('button', { name: 'Désactiver' }))
   expect(screen.getByText('Désactiver ce client ? Il disparaîtra des listes.')).toBeInTheDocument()
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   await u.type(screen.getByLabelText('Motif (facultatif)'), 'doublon')

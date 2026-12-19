@@ -267,7 +267,8 @@ export function OperatorPage() {
     } finally { flushing.current = false }
   }
   useEffect(() => {
-    void syncQueue()
+    // Flush what a previous session left queued (a microtask later: the flush updates state once the network answers)
+    queueMicrotask(() => void syncQueue())
     window.addEventListener('online', syncQueue)
     const h = setInterval(() => void syncQueue(), REFRESH_MS)
     return () => { window.removeEventListener('online', syncQueue); clearInterval(h) }

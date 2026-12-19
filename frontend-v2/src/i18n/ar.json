@@ -1755,7 +1755,7 @@
   "me.notifs.markRead": "وضع علامة «مقروء»",
   "me.notifs.empty": "لا توجد إشعارات.",
   "me.notifs.refreshed": "حُيّن على الساعة {{time}} (UTC)",
-  "me.notifs.localNote": "تُحفظ حالة «مقروء» على هذا الجهاز فقط.",
+  "me.notifs.localNote": "تُحفظ حالة «مقروء» في حسابك وتظهر على جميع أجهزتك.",
   "me.tasks": "مهامي",
   "me.tasks.urgent": "عاجل (أقل من ساعتين)",
   "me.tasks.today": "اليوم",

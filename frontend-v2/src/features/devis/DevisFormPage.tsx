@@ -79,11 +79,11 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const draft = useDraft(snapshot, { key: `${isOrder ? 'order' : 'quote'}:new`, enabled: !editId && !fromId, message: t('draft.leaveAsk') })
 
   // Edit mode: load the draft once into the form (header + lines, all treated as typed by the user).
-  const loaded = useRef(false)
-  useEffect(() => {
-    const d = existing.data
-    if (!sourceId || !d || loaded.current) return
-    loaded.current = true
+  // Done once, while rendering (React's "adjust state when data arrives" pattern), not in an effect.
+  const [loaded, setLoaded] = useState(false)
+  const d = existing.data
+  if (sourceId && d && !loaded) {
+    setLoaded(true)
     const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
     // A copy is a new document: dated today, validity recomputed by the form's rules.
     setHead(fromId
@@ -94,7 +94,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     setLines((d.lignes ?? []).length > 0
       ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht), nouveau_produit: !!l.nouveau_produit && l.produit_id == null }))
       : [newLine()])
-  }, [sourceId, fromId, existing.data, t])
+  }
 
   // Price each catalogue line with the pricing engine (customer / volume conditions), like delivery notes do.
   // Never touches a price the user typed; on any failure the catalogue price simply stays.

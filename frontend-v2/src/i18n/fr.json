@@ -1755,7 +1755,7 @@
   "me.notifs.markRead": "Marquer comme lu",
   "me.notifs.empty": "Aucune notification.",
   "me.notifs.refreshed": "Actualisé à {{time}} (UTC)",
-  "me.notifs.localNote": "L’état « lu » est conservé sur cet appareil uniquement.",
+  "me.notifs.localNote": "L’état « lu » est enregistré sur votre compte et suivi sur tous vos appareils.",
   "me.tasks": "Mes tâches",
   "me.tasks.urgent": "Urgent (moins de 2 h)",
   "me.tasks.today": "Aujourd’hui",

@@ -93,6 +93,8 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/approvals*", APPROVERS),
     (WR,  "/api/approvals/*", APPROVERS),
     (R,   "/api/notifications", OFFICE),                  # filtered per role in the route
+    (R,   "/api/notifications/lues", OFFICE),             # own read state only (scoped to the caller)
+    (WR,  "/api/notifications/lues", OFFICE),
     (WR,  "/api/notifications/activity", OFFICE),         # page views / prints (allow-listed actions)
     (ANY, "/api/notifications/activity*", {M}),           # the audit trail
     (WR,  "/api/shifts/start", EVERYONE),                 # own shift only
