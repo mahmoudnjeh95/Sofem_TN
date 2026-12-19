@@ -348,6 +348,10 @@ def run_checks():
             (f"/api/analytics/traceabilite/BR/{br_id}", None),
             ("/api/analytics/alerts", None),
             ("/api/analytics/mom", None),
+            ("/api/analytics/studio/profit", None),
+            ("/api/analytics/studio/operations", None),
+            ("/api/analytics/studio/capacity", None),
+            ("/api/analytics/studio/scrap", None),
             ("/api/dashboard", None),
             ("/api/settings/info", None),
         ]:

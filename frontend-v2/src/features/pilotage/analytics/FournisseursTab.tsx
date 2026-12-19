@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Drawer } from '../../../components/Drawer'
@@ -46,11 +47,11 @@ export function FournisseursTab() {
         {(rows) => (
           <>
             <Section title={t('ana.sup.scoreChart')}>
-              <ChartBox label={t('ana.sup.scoreChart')} empty={rows.length === 0} height="h-72">
+              <ChartBox read={t('chart.read.sup.score')} label={t('ana.sup.scoreChart')} empty={rows.length === 0} height="h-72">
                 <BarChart data={rows.slice(0, 12).map((r) => ({ ...r, score: num(r.score), taux: num(r.taux_livraison_pct) }))} layout="vertical" margin={{ left: 24 }}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis type="category" dataKey="fournisseur" width={130} tick={axisTick} tickLine={false} axisLine={false} />
+                  <XAxis type="number" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.score'))} />
+                  <YAxis type="category" dataKey="fournisseur" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.supplier'), 156)} />
                   <Tooltip contentStyle={tipStyle} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="score" name={t('ana.sup.score')} fill="var(--color-accent)" radius={[0, 4, 4, 0]} />

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { dateLocale } from '../../../lib/format'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { Field, inputCls } from '../../../components/Field'
@@ -71,11 +72,11 @@ export function StockTab() {
               <Kpi id="net" label={t('ana.stk.net')} value={f.n(d.summary?.net_qty)} tone={num(d.summary?.net_qty) < 0 ? 'danger' : undefined} />
             </KpiGrid>
             <Section title={t('ana.stk.timeline')}>
-              <ChartBox label={t('ana.stk.timeline')} empty={d.timeline.length === 0}>
+              <ChartBox read={t('chart.read.stk')} label={t('ana.stk.timeline')} empty={d.timeline.length === 0}>
                 <BarChart data={d.timeline.map((r) => ({ ...r, entree_qty: num(r.entree_qty), sortie_qty: num(r.sortie_qty) }))}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="period_label" tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis tick={axisTick} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="period_label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.period'))} />
+                  <YAxis tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.qty'), 96)} />
                   <Tooltip contentStyle={tipStyle} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="entree_qty" name={t('ana.stk.in')} fill="var(--color-success)" radius={[4, 4, 0, 0]} />

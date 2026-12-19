@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { SmartSelect } from '../../../components/smart-select'
@@ -65,11 +66,11 @@ export function MateriauxTab() {
                     </KpiGrid>
                     <div className="grid gap-6 lg:grid-cols-2">
                       <Section title={t('ana.mat.priceChart')}>
-                        <ChartBox label={t('ana.mat.priceChart')} empty={series.length === 0}>
+                        <ChartBox read={t('chart.read.mat.price')} label={t('ana.mat.priceChart')} empty={series.length === 0}>
                           <LineChart data={series}>
                             <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} />
-                            <YAxis domain={['auto', 'auto']} tick={axisTick} tickLine={false} axisLine={false} />
+                            <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.date'))} />
+                            <YAxis domain={['auto', 'auto']} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.unitPrice'), 96)} />
                             <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                             <Legend wrapperStyle={legendStyle} />
                             <Line type="stepAfter" dataKey="prix" name={t('ana.mat.purchasePrice')} stroke="var(--color-info)" strokeWidth={2} dot={{ r: 4, fill: 'var(--color-info)' }} connectNulls />
@@ -78,11 +79,11 @@ export function MateriauxTab() {
                         </ChartBox>
                       </Section>
                       <Section title={t('ana.mat.stockChart')}>
-                        <ChartBox label={t('ana.mat.stockChart')} empty={series.length === 0}>
+                        <ChartBox read={t('chart.read.mat.stock')} label={t('ana.mat.stockChart')} empty={series.length === 0}>
                           <LineChart data={series}>
                             <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} />
-                            <YAxis tick={axisTick} tickLine={false} axisLine={false} />
+                            <XAxis dataKey="date" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.date'))} />
+                            <YAxis tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.stock'), 96)} />
                             <Tooltip contentStyle={tipStyle} />
                             <Legend wrapperStyle={legendStyle} />
                             <Line type="stepAfter" dataKey="stock" name={t('ana.stock')} stroke="var(--color-success)" strokeWidth={2} dot={false} />

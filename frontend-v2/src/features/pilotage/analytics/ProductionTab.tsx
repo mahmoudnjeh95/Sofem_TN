@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { SmartSelect } from '../../../components/smart-select'
@@ -77,11 +78,11 @@ export function ProductionTab() {
             </KpiGrid>
             <div className="grid gap-6 lg:grid-cols-2">
               <Section title={t('ana.prod.perMonth')}>
-                <ChartBox label={t('ana.prod.perMonth')} empty={d.par_mois.length === 0}>
+                <ChartBox read={t('chart.read.prod.month')} label={t('ana.prod.perMonth')} empty={d.par_mois.length === 0}>
                   <BarChart data={d.par_mois.map((m) => ({ ...m, total: num(m.total), completes: num(m.completes), annules: num(m.annules), urgents: num(m.urgents) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.ofs'), 96)} />
                     <Tooltip contentStyle={tipStyle} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="total" name={t('ana.prod.created')} fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
@@ -92,11 +93,11 @@ export function ProductionTab() {
                 </ChartBox>
               </Section>
               <Section title={t('ana.prod.workshops')}>
-                <ChartBox label={t('ana.prod.workshops')} empty={d.ateliers.length === 0}>
+                <ChartBox read={t('chart.read.prod.ws')} label={t('ana.prod.workshops')} empty={d.ateliers.length === 0}>
                   <BarChart data={d.ateliers.map((a) => ({ atelier: a.atelier ?? t('ana.none'), n: num(a.n), en_cours: num(a.en_cours) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="atelier" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="atelier" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.workshop'))} />
+                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.ofs'), 96)} />
                     <Tooltip contentStyle={tipStyle} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="n" name={t('ana.prod.open')} fill="var(--color-info)" radius={[4, 4, 0, 0]} />
@@ -126,11 +127,11 @@ export function ProductionTab() {
                     {(rows) => (
                       <>
                         <p className="mb-2 text-sm text-muted">{t('ana.prod.points', { n: rows.length })}</p>
-                        <ChartBox label={t('ana.prod.priceTrend', { name: product })} empty={rows.length === 0}>
+                        <ChartBox read={t('chart.read.prod.price')} label={t('ana.prod.priceTrend', { name: product })} empty={rows.length === 0}>
                           <LineChart data={rows.map((r) => ({ ...r, prix: num(r.prix) }))}>
                             <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="date_label" tick={axisTick} tickLine={false} axisLine={false} />
-                            <YAxis domain={['auto', 'auto']} tick={axisTick} tickLine={false} axisLine={false} />
+                            <XAxis dataKey="date_label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.date'))} />
+                            <YAxis domain={['auto', 'auto']} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.unitPrice'), 96)} />
                             <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.numero ?? ''}`} />
                             <Legend wrapperStyle={legendStyle} />
                             <Line type="monotone" dataKey="prix" name={t('ana.unitPrice')} stroke="var(--color-accent)" strokeWidth={2} dot={{ r: 4, fill: 'var(--color-accent)' }} />
