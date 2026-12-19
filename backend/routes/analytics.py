@@ -385,7 +385,9 @@ def analytics_inventory(
                 date_trunc(%s, created_at) AS bucket_start,
                 materiau_id,
                 type,
-                quantite
+                quantite,
+                stock_avant,
+                stock_apres
             FROM mouvements_stock
             WHERE created_at >= %s
               AND created_at < %s
