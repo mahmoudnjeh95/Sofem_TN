@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllGlobals())
 test('shows identity, balance and recent documents of the customer', async () => {
   const calls = mockApi({
     'GET /api/clients': [CLIENT],
-    'GET /api/clients/5/situation': { plafond_credit: 5000, encours: { total: 1234.5 }, depasse: false },
+    'GET /api/clients/5/situation': { plafond_credit: 5000, encours: { total: 1234.5, factures: 1000, brouillons: 144.5, bl_non_factures: 90, }, depasse: false },
     'GET /api/devis': [{ id: 1, numero: 'DV-1', statut: 'ENVOYE', montant_ttc: 100 }],
     'GET /api/commandes-client': [],
     'GET /api/factures': [{ id: 9, numero: 'FA-9', statut: 'EMISE', montant_ttc: 200 }],
@@ -23,6 +23,11 @@ test('shows identity, balance and recent documents of the customer', async () =>
   expect(await screen.findByRole('heading', { name: 'Delta Mécanique' })).toBeInTheDocument()
   expect(screen.getByText('1234567A/A/M/000')).toBeInTheDocument()
   expect(await screen.findByTestId('outstanding')).toHaveTextContent('1')
+  // the parts of the total are listed, so it can be reconciled with the receivables screen
+  const parts = await screen.findByTestId('outstanding-breakdown')
+  expect(parts).toHaveTextContent('Factures émises impayées')
+  expect(parts).toHaveTextContent('Factures brouillon')
+  expect(parts).toHaveTextContent('Livraisons non facturées')
   expect(await screen.findByRole('link', { name: 'DV-1' })).toHaveAttribute('href', '/sales/quotes/1')
   expect(screen.getByRole('link', { name: 'FA-9' })).toHaveAttribute('href', '/sales/invoices/9')
   expect(calls.some((c) => c.url.includes('/api/devis') && c.url.includes('client_id=5'))).toBe(true)

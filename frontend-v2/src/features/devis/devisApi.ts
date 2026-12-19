@@ -76,7 +76,7 @@ export function useDeleteDevis(id: number) {
 }
 
 /** Credit position of a customer (limit, outstanding). Silent when the role may not read it. */
-export type ClientSituation = { plafond_credit: number | null; encours: { total: number }; depasse: boolean }
+export type ClientSituation = { plafond_credit: number | null; encours: { total: number; factures?: number; brouillons?: number; bl_non_factures?: number }; depasse: boolean }
 export const useClientSituation = (clientId: number | null) =>
   useQuery({ queryKey: ['client-situation', clientId], queryFn: () => api<ClientSituation>(`/api/clients/${clientId}/situation`), enabled: clientId != null, retry: false, staleTime: 30_000 })
 

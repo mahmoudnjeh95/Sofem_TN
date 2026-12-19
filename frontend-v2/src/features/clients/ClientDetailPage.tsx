@@ -101,6 +101,13 @@ export function ClientDetailPage() {
           <section aria-label={t('customers.detail.balance')} className="rounded-lg border border-line bg-surface p-4">
             <h2 className="mb-2 font-semibold">{t('customers.detail.balance')}</h2>
             <p className="num text-2xl font-semibold" data-testid="outstanding">{fmt(s.encours?.total)}</p>
+            {/* Where the total comes from: it is wider than "Créances clients", which counts issued invoices only. */}
+            <dl className="mt-3 space-y-1 text-sm" data-testid="outstanding-breakdown">
+              {([['customers.detail.balanceInvoices', s.encours?.factures], ['customers.detail.balanceDrafts', s.encours?.brouillons], ['customers.detail.balanceBl', s.encours?.bl_non_factures]] as const)
+                .filter(([, v]) => Number(v ?? 0) > 0.0005)
+                .map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{t(k)}</dt><dd className="num">{fmt(v)}</dd></div>)}
+            </dl>
+            <p className="mt-2 text-xs text-muted">{t('customers.detail.balanceHint')}</p>
             {s.depasse && <p role="alert" className="mt-1 text-sm text-danger">{t('customers.detail.overLimit')}</p>}
           </section>
         )}
