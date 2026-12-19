@@ -32,7 +32,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   WAREHOUSE_MANAGER: ['dashboard', 'mySpace', 'delivery', 'mrp', 'purchaseRequests', 'rfq', 'purchaseOrders', 'receipts',
     'purchaseInvoices', 'suppliers', 'inventory', 'availability', 'products', 'variants', 'materials', 'warehouses', 'expenses', 'dataImport'],
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
-  FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
+  FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'studio', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
   'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'employees', 'dataImport'],
   OPERATOR: [],
@@ -64,6 +64,7 @@ const ONLY: Record<string, string[]> = {
   quality: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'QUALITY_MANAGER'], nonConformities: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'QUALITY_MANAGER'],
   suppliers: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'], purchaseOrders: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'],
   products: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'], variants: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'],
+  studio: ['ADMIN', 'MANAGER', 'FINANCE'],
   reports: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER', 'FINANCE'], analytics: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER', 'FINANCE'],
 }
 describe.each(Object.entries(ONLY))('sensitive page %s', (id, allowed) => {

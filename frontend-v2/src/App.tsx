@@ -93,12 +93,13 @@ const AbandonsPage = lazy(() => import('./features/ventes/adjustments/AbandonsPa
 const RemboursementsPage = lazy(() => import('./features/ventes/adjustments/RemboursementsPage').then((m) => ({ default: m.RemboursementsPage })))
 const ActivityPage = lazy(() => import('./features/pilotage/activity/ActivityPage').then((m) => ({ default: m.ActivityPage })))
 const AnalyticsPage = lazy(() => import('./features/pilotage/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
+const StudioPage = lazy(() => import('./features/pilotage/studio/StudioPage').then((m) => ({ default: m.StudioPage })))
 const ExpensesPage = lazy(() => import('./features/finance/expenses/ExpensesPage').then((m) => ({ default: m.ExpensesPage })))
 const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })))
 const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/admin/data-health', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/admin/data-health', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts', '/studio'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -200,6 +201,7 @@ const buildRouter = () => createBrowserRouter(createRoutesFromElements(
             <Route path="/sales/refunds" element={<RemboursementsPage />} />
             <Route path="/activity" element={<ActivityPage />} />
             <Route path="/analytics" element={<AnalyticsPage />} />
+            <Route path="/studio" element={<StudioPage />} />
             <Route path="/finance/expenses" element={<ExpensesPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/finance/accounts" element={<AccountsPage />} />

@@ -1,4 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { ChartBox, Kpi, KpiGrid, Load, Section } from './ui'
@@ -43,11 +44,11 @@ export function OperateursTab() {
             </KpiGrid>
             <div className="grid gap-6 lg:grid-cols-2">
               <Section title={t('ana.opr.bySpecialty')}>
-                <ChartBox label={t('ana.opr.bySpecialty')} empty={d.specialites.length === 0}>
+                <ChartBox read={t('chart.read.opr.spec')} label={t('ana.opr.bySpecialty')} empty={d.specialites.length === 0}>
                   <BarChart data={d.specialites.map((s) => ({ specialite: s.specialite ?? t('ana.none'), n: num(s.n) }))}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="specialite" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="specialite" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.specialty'))} />
+                    <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.headcount'), 96)} />
                     <Tooltip contentStyle={tipStyle} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="n" name={t('ana.opr.headcount')} fill="var(--color-info)" radius={[4, 4, 0, 0]} />
@@ -55,11 +56,11 @@ export function OperateursTab() {
                 </ChartBox>
               </Section>
               <Section title={t('ana.opr.costByOp')}>
-                <ChartBox label={t('ana.opr.costByOp')} empty={d.cout_par_operation.length === 0}>
+                <ChartBox read={t('chart.read.opr.cost')} label={t('ana.opr.costByOp')} empty={d.cout_par_operation.length === 0}>
                   <BarChart data={d.cout_par_operation.map((c) => ({ ...c, cout_total: num(c.cout_total) }))} layout="vertical" margin={{ left: 24 }}>
                     <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} />
-                    <YAxis type="category" dataKey="operation_nom" width={110} tick={axisTick} tickLine={false} axisLine={false} />
+                    <XAxis type="number" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.amount'))} />
+                    <YAxis type="category" dataKey="operation_nom" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.operation'), 136)} />
                     <Tooltip contentStyle={tipStyle} formatter={(v) => f.m(v)} />
                     <Legend wrapperStyle={legendStyle} />
                     <Bar dataKey="cout_total" name={t('ana.opr.labourCost')} fill="var(--color-accent)" radius={[0, 4, 4, 0]} />

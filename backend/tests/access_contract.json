@@ -401,6 +401,26 @@
   "MANAGER",
   "QUALITY_MANAGER"
  ],
+ "GET /api/analytics/studio/capacity": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/studio/operations": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/studio/profit": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/analytics/studio/scrap": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/analytics/traceabilite/{entity_type}/{entity_id}": [
   "ADMIN",
   "FINANCE",

@@ -193,12 +193,13 @@ async function loadAnalyticsProduction() {
           options: {
             responsive:true, maintainAspectRatio:false,
             plugins: {
+              subtitle: chartNote('Barres claires = OF créés, barres vertes = OF terminés, pour chaque mois.', muted),
               legend: { labels:{ color:text, font:{family:"'IBM Plex Mono',monospace",size:9}, boxWidth:10 } },
               tooltip: { callbacks:{ label: ctx=>` ${ctx.dataset.label}: ${ctx.raw} OFs` } }
             },
             scales: {
-              x: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8}} },
-              y: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8},stepSize:1}, beginAtZero:true }
+              x: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8}}, title: chartAxis('Mois', muted) },
+              y: { grid:{color:bdr+'40'}, ticks:{color:muted,font:{family:"'IBM Plex Mono',monospace",size:8},stepSize:1}, beginAtZero:true, title: chartAxis('Nombre d’OF', muted) }
             }
           }
         });
@@ -403,6 +404,7 @@ async function loadPriceChart(nomEncoded, btn) {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
+          subtitle: chartNote('Chaque point = un relevé de prix (vert : sous la moyenne, rouge : au-dessus) ; ligne pointillée = prix moyen.', muted),
           legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 10 } },
           tooltip: {
             callbacks: {
@@ -419,7 +421,8 @@ async function loadPriceChart(nomEncoded, btn) {
         scales: {
           x: {
             grid: { color: border + '40' },
-            ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, maxRotation: 35 }
+            ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, maxRotation: 35 },
+            title: chartAxis('Date du relevé', muted)
           },
           y: {
             grid: { color: border + '40' },
@@ -427,7 +430,8 @@ async function loadPriceChart(nomEncoded, btn) {
               color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 },
               callback: v => v.toLocaleString('fr-TN', { minimumFractionDigits: 3 })
             },
-            beginAtZero: false
+            beginAtZero: false,
+            title: chartAxis('Prix unitaire (TND)', muted)
           }
         }
       }
@@ -783,14 +787,15 @@ async function loadAnalyticsQualite() {
             responsive: true, maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
+              subtitle: chartNote('Barres = contrôles et rebuts (axe de droite) ; courbe avec points = taux de conformité du mois (axe de gauche).', muted),
               legend: { labels: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 9 } } },
               tooltip: { backgroundColor: 'rgba(0,0,0,.85)' }
             },
             scales: {
-              x:     { grid: { color: bdr }, ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 8 } } },
+              x:     { grid: { color: bdr }, ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 8 } }, title: chartAxis('Mois', muted) },
               yCQ:   { type: 'linear', position: 'right', grid: { drawOnChartArea: false },
-                       ticks: { color: muted, font: { size: 8 } } },
-              yTaux: { type: 'linear', position: 'left', min: 0, max: 100,
+                       ticks: { color: muted, font: { size: 8 } }, title: chartAxis('Nombre de pièces', muted) },
+              yTaux: { type: 'linear', position: 'left', min: 0, max: 100, title: chartAxis('Conformité (%)', muted),
                        ticks: { color: muted, font: { size: 8 }, callback: v => v + '%' },
                        grid: { color: bdr } }
             }
@@ -825,6 +830,7 @@ async function loadAnalyticsQualite() {
           options: {
             responsive: true, maintainAspectRatio: false, cutout: '65%',
             plugins: {
+              subtitle: chartNote('Chaque part = nombre de non-conformités de cette sévérité.', _anCssVar('--text')),
               legend: { position: 'bottom', labels: { color: _anCssVar('--text'), font: { size: 9, family: "'IBM Plex Mono'" }, padding: 8 } },
               tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} NC` } }
             }
@@ -1050,6 +1056,7 @@ function _renderMatChart(mouvements) {
       responsive: true, maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
+        subtitle: chartNote('Barres = stock (axe de droite) ; points verts = prix payé à chaque réception ; ligne pointillée rouge = prix moyen pondéré (PMP).', muted),
         legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 10 } } },
         tooltip: {
           backgroundColor: 'rgba(0,0,0,.85)',
@@ -1065,7 +1072,8 @@ function _renderMatChart(mouvements) {
       scales: {
         x: {
           ticks: { color: muted, font: { family: "'IBM Plex Mono'", size: 9 }, maxRotation: 45 },
-          grid: { color: bdr }
+          grid: { color: bdr },
+          title: chartAxis('Date', muted)
         },
         yPrix: {
           type: 'linear', position: 'left',
@@ -1277,12 +1285,13 @@ async function loadAnalyticsCashflow() {
           responsive: true, maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
           plugins: {
+            subtitle: chartNote('Barres rouges = sorties d’argent, barres vertes = entrées d’argent, par semaine.', muted),
             legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 10 } } },
             tooltip: { backgroundColor: 'rgba(0,0,0,.85)', callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toFixed(3)} DT` } }
           },
           scales: {
-            x: { ticks: { color: muted, font: { size: 9 }, maxRotation: 45 }, grid: { color: bdr } },
-            y: { ticks: { color: muted, font: { size: 9 }, callback: v => v.toFixed(0) + ' DT' }, grid: { color: bdr } }
+            x: { ticks: { color: muted, font: { size: 9 }, maxRotation: 45 }, grid: { color: bdr }, title: chartAxis('Semaine', muted) },
+            y: { ticks: { color: muted, font: { size: 9 }, callback: v => v.toFixed(0) + ' DT' }, grid: { color: bdr }, title: chartAxis('Montant (DT)', muted) }
           }
         }
       });
@@ -1455,12 +1464,13 @@ async function loadAnalyticsBusiness() {
           responsive: true, maintainAspectRatio: false,
           interaction: { mode: 'index', intersect: false },
           plugins: {
+            subtitle: chartNote('Barres bleues = chiffre d’affaires, barres rouges = coûts ; courbe verte avec points = marge, pour chaque mois.', muted),
             legend: { labels: { color: text, font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 10 } },
             tooltip: { backgroundColor: 'rgba(0,0,0,.85)', callbacks: { label: ctx => ` ${ctx.dataset.label}: ${parseFloat(ctx.raw||0).toFixed(3)} TND` } }
           },
           scales: {
-            x: { ticks: { color: muted, font: { size: 8 }, maxRotation: 45 }, grid: { color: bdr } },
-            y: { ticks: { color: muted, font: { size: 8 }, callback: v => v.toFixed(0) }, grid: { color: bdr }, beginAtZero: true }
+            x: { ticks: { color: muted, font: { size: 8 }, maxRotation: 45 }, grid: { color: bdr }, title: chartAxis('Mois', muted) },
+            y: { ticks: { color: muted, font: { size: 8 }, callback: v => v.toFixed(0) }, grid: { color: bdr }, beginAtZero: true, title: chartAxis('Montant (TND)', muted) }
           }
         }
       });

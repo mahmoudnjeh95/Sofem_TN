@@ -25,7 +25,7 @@ async function loadReports() {
           data: {
             labels: slice.map(m => (m.mois || '').slice(5)),
             datasets: [{
-              label: 'OFs',
+              label: 'OF créés',
               data: slice.map(m => m.total),
               backgroundColor: slice.map((_, i) => i === slice.length - 1 ? red : red + '60'),
               borderRadius: 4,
@@ -36,12 +36,13 @@ async function loadReports() {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: { display: false },
+              subtitle: chartNote('Chaque barre = nombre d’OF créés ce mois-là (la plus récente est en couleur pleine).', muted),
+              legend: { display: true, labels: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 10 } },
               tooltip: { callbacks: { label: ctx => ` ${ctx.raw} OFs` } }
             },
             scales: {
-              x: { grid: { color: bdr + '40' }, ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 } } },
-              y: { grid: { color: bdr + '40' }, ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, stepSize: 1 }, beginAtZero: true }
+              x: { grid: { color: bdr + '40' }, ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 } }, title: chartAxis('Mois', muted) },
+              y: { grid: { color: bdr + '40' }, ticks: { color: muted, font: { family: "'IBM Plex Mono',monospace", size: 8 }, stepSize: 1 }, beginAtZero: true, title: chartAxis('Nombre d’OF', muted) }
             }
           }
         });

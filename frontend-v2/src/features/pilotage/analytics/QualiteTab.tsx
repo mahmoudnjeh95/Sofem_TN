@@ -1,4 +1,5 @@
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts'
+import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
 import { StatusBadge } from '../../../components/StatusBadge'
@@ -54,12 +55,12 @@ export function QualiteTab() {
           </KpiGrid>
           <div className="grid gap-6 lg:grid-cols-2">
             <Section title={t('ana.qua.monthly')}>
-              <ChartBox label={t('ana.qua.monthly')} empty={d.par_mois.length === 0}>
+              <ChartBox read={t('chart.read.qua.monthly')} label={t('ana.qua.monthly')} empty={d.par_mois.length === 0}>
                 <ComposedChart data={d.par_mois.map((m) => ({ ...m, taux: m.taux == null ? null : num(m.taux), total_rebut: num(m.total_rebut) }))}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis yAxisId="l" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis yAxisId="r" orientation="right" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="mois_label" tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.month'))} />
+                  <YAxis yAxisId="l" domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.conformity'), 96)} />
+                  <YAxis yAxisId="r" orientation="right" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.scrap'), 96, true)} />
                   <Tooltip contentStyle={tipStyle} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar yAxisId="r" dataKey="total_rebut" name={t('ana.qua.scrap')} fill="var(--color-warning)" radius={[4, 4, 0, 0]} />
@@ -68,11 +69,11 @@ export function QualiteTab() {
               </ChartBox>
             </Section>
             <Section title={t('ana.qua.defects')}>
-              <ChartBox label={t('ana.qua.defects')} empty={d.defauts.length === 0}>
+              <ChartBox read={t('chart.read.qua.defects')} label={t('ana.qua.defects')} empty={d.defauts.length === 0}>
                 <BarChart data={d.defauts.map((x) => ({ ...x, n: num(x.n) }))} layout="vertical" margin={{ left: 24 }}>
                   <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
-                  <YAxis type="category" dataKey="type_defaut" width={150} tick={axisTick} tickLine={false} axisLine={false} />
+                  <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} {...axisX(t('chart.ax.nc'))} />
+                  <YAxis type="category" dataKey="type_defaut" tick={axisTick} tickLine={false} axisLine={false} {...axisY(t('chart.ax.defect'), 176)} />
                   <Tooltip contentStyle={tipStyle} />
                   <Legend wrapperStyle={legendStyle} />
                   <Bar dataKey="n" name={t('ana.qua.nbNc')} fill="var(--color-danger)" radius={[0, 4, 4, 0]} />

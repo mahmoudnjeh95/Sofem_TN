@@ -3,6 +3,7 @@ import { ResponsiveContainer } from 'recharts'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { QueryError } from '../../../components/QueryState'
+import { ChartCaption } from '../../../components/ChartCaption'
 import { SmartSelect } from '../../../components/smart-select'
 import { Amount } from '../../../components/Stat'
 import { isZeroText } from '../../../lib/format'
@@ -42,11 +43,11 @@ export function Section({ title, children, actions }: { title: string; children:
   )
 }
 
-/** Chart frame: an accessible name, and an empty state. Pair every chart with its table or a legend. */
-export function ChartBox({ label, empty, children, height = 'h-60' }: { label: string; empty?: boolean; children: React.ReactElement; height?: string }) {
+/** Chart frame: an accessible name, an empty state, and `read`: how to read it (axes, bars, curve, points). Pair every chart with a legend. */
+export function ChartBox({ label, empty, children, height = 'h-60', read }: { label: string; empty?: boolean; children: React.ReactElement; height?: string; read?: string }) {
   const { t } = useT()
   if (empty) return <p className="text-muted">{t('ana.noData')}</p>
-  return <div role="img" aria-label={label} className={height}><ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer></div>
+  return <><div role="img" dir="ltr" aria-label={label} className={height}><ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer></div>{read && <ChartCaption>{read}</ChartCaption>}</>
 }
 
 /** Day-count / scope selector backed by a SmartSelect. */
