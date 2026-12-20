@@ -209,3 +209,21 @@ describe('request id', () => {
     expect((await err(api('/api/x'))).message).toBe('Erreur interne du serveur')
   })
 })
+
+describe('rate limit and time limit answers', () => {
+  test('429 keeps the server message and Retry-After', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Trop de demandes (documents PDF) : limite de 60 par minute. Réessayez dans 12 s.', code: 'RATE_LIMITED' }),
+      { status: 429, headers: { 'content-type': 'application/json', 'Retry-After': '12' } }))
+    const e = await err(api('/api/factures/1/pdf'))
+    expect(e.status).toBe(429)
+    expect(e.retryAfter).toBe(12)
+    expect(e.code).toBe('RATE_LIMITED')
+    expect(e.message).toContain('Réessayez dans 12 s')
+  })
+  test('504 shows the timeout message with its reference', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Traitement trop long (plus de 40 s).', code: 'REQUEST_TIMEOUT' }),
+      { status: 504, headers: { 'content-type': 'application/json', 'X-Request-ID': 'abcdef0123456789' } }))
+    const e = await err(api('/api/analytics/production'))
+    expect(e.message).toBe('Traitement trop long (plus de 40 s). (réf. abcdef0123456789)')
+  })
+})

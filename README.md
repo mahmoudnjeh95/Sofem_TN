@@ -22,6 +22,7 @@ Open http://localhost:8000/admin
 | `TZ` / `APP_TIMEZONE` | Business time zone, default `Africa/Tunis` (dates, document numbers, year change). Migration 0007 sets it on the database too |
 | `API_DOCS` | `/docs` and `/openapi.json` are hidden when `API_ENV=production`; `1` shows them |
 | `MFA_REQUIRED_ROLES` | e.g. `ADMIN,FINANCE`: those roles must use MFA. Turn on only after those accounts have MFA set up |
+| `HEAVY_LIMITS` | `off` disables the per-user rate limits and time limits on PDF / OCR / import / analytics / export endpoints (default on; see `docs/ARCHITECTURE.md`) |
 | `LOG_FORMAT` | `json` writes one JSON object per log line (with `request_id`); default is readable text |
 | `SENTRY_DSN` | Optional: server-error e-mails with stack traces (sentry.io) |
 

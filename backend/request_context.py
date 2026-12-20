@@ -22,6 +22,10 @@ request_id_var: contextvars.ContextVar = contextvars.ContextVar("request_id", de
 _ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{8,64}$")
 
 
+# SQL cut-off (milliseconds) for the current request, set by heavy_limits and applied by database_postgres.get_db.
+statement_timeout_var: contextvars.ContextVar = contextvars.ContextVar("statement_timeout_ms", default=0)
+
+
 def current_request_id() -> str:
     return request_id_var.get()
 

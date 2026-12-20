@@ -109,7 +109,7 @@ function expire() {
   listeners.forEach((l) => l())
 }
 
-async function toError(res: Response): Promise<ApiError> {
+export async function toError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null)
   const e = new ApiError(messageOf(body, `Erreur ${res.status}`), res.status, body)
   // The backend sends a generic top-level code (HTTP_400…) next to the specific nested one: prefer the specific.

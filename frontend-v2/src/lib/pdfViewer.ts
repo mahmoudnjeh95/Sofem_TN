@@ -1,4 +1,4 @@
-import { ApiError } from './api'
+import { toError } from './api'
 
 export type PdfDoc = { blob: Blob; title: string; filename: string; draft?: boolean }
 
@@ -8,12 +8,6 @@ const listeners = new Set<Listener>()
 export function subscribePdf(fn: Listener): () => void {
   listeners.add(fn)
   return () => { listeners.delete(fn) }
-}
-
-async function errorOf(res: Response): Promise<ApiError> {
-  const body = await res.json().catch(() => null)
-  const msg = (body && (typeof body.detail === 'string' ? body.detail : typeof body.error === 'string' ? body.error : null)) || `Erreur ${res.status}`
-  return new ApiError(msg, res.status, body)
 }
 
 /**
@@ -31,7 +25,7 @@ export async function previewPdf(url: string, opts: { body?: unknown; title?: st
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
-  if (!res.ok) throw await errorOf(res)
+  if (!res.ok) throw await toError(res)
   const blob = await res.blob()
   if (!/^application\/pdf/i.test(blob.type)) throw new Error('Réponse inattendue (pas un PDF)')
   const title = opts.title ?? 'Document'

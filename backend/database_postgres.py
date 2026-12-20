@@ -182,6 +182,7 @@ def get_db():
         init_postgres()
     
     conn = getconn_waiting()
+    timeout_ms = _set_statement_timeout(conn)
     try:
         yield conn
         # Try to commit if connection is still alive
@@ -203,7 +204,53 @@ def get_db():
     finally:
         if conn is not None and conn.closed:
             logger.warning("⚠️ Connection closed unexpectedly, discarding from pool")
+        if timeout_ms:
+            _reset_statement_timeout(conn)
         release(conn)
+
+
+def _statement_timeout_ms() -> int:
+    try:
+        from request_context import statement_timeout_var
+        return int(statement_timeout_var.get() or 0)
+    except Exception:
+        return 0
+
+
+def _session_set(conn, sql: str) -> bool:
+    """Run one SET/RESET outside any transaction (autocommit), so a later rollback cannot undo it."""
+    try:
+        conn.rollback()
+        conn.autocommit = True
+        try:
+            cur = conn.cursor()
+            cur.execute(sql)
+            cur.close()
+        finally:
+            conn.autocommit = False
+        return True
+    except Exception as e:
+        logger.warning("could not run %r: %s", sql, e)
+        return False
+
+
+def _set_statement_timeout(conn) -> int:
+    """Heavy read-only endpoints (analytics) cut their SQL after N ms. Returns the value applied, or 0."""
+    ms = _statement_timeout_ms()
+    if ms and _session_set(conn, f"SET statement_timeout = {ms}"):
+        return ms
+    return 0
+
+
+def _reset_statement_timeout(conn) -> None:
+    """A pooled connection must never keep a per-request timeout; one that cannot be reset is dropped."""
+    if conn is None or conn.closed:
+        return
+    if not _session_set(conn, "RESET statement_timeout"):
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 # ════════════════════════════════════════════════════════════
 # QUERY HELPERS (Named as used in routes)

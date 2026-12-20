@@ -177,6 +177,10 @@ app.add_middleware(SecurityHeadersMiddleware)
 from idempotency import IdempotencyMiddleware  # noqa: E402
 app.add_middleware(IdempotencyMiddleware)
 
+# Per-user rate limit + time limit on PDF / OCR / import / analytics / export endpoints.
+from heavy_limits import HeavyLimitsMiddleware  # noqa: E402
+app.add_middleware(HeavyLimitsMiddleware)
+
 # ── Request Timeout Middleware (for OCR and heavy operations) ────────
 import asyncio
 
@@ -329,6 +333,14 @@ async def db_data_error_handler(request: FARequest, exc: Exception):
     else:
         msg = "Valeur invalide"
     return _db_error_response(400, msg, "INVALID_DATA")
+
+
+@app.exception_handler(_pgerr.QueryCanceled)
+async def db_query_canceled_handler(request: FARequest, exc: Exception):
+    """The database cut a query that ran past its statement_timeout (heavy analytics)."""
+    logger.error(f"Query cancelled on {request.url.path}: {str(exc).splitlines()[0]}")
+    return _db_error_response(504, "Requête trop longue : réduisez la période ou le volume, ou réessayez.",
+                              "QUERY_TIMEOUT")
 
 
 @app.exception_handler(_pg.IntegrityError)
