@@ -134,3 +134,51 @@ test.each(['text/html', 'image/svg+xml', 'application/xhtml+xml', ''])('openDocu
   expect(blobs[0].type).toBe('application/octet-stream')
   click.mockRestore(); open.mockRestore()
 })
+
+describe('Idempotency-Key', () => {
+  const keyOf = (i: number) => fetchMock.mock.calls[i][1].headers['Idempotency-Key'] as string
+  test('every POST to /api carries a key; GET and /api/auth do not', async () => {
+    fetchMock.mockImplementation(async () => json(200, {}))
+    await api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    await api('/api/clients')
+    await api('/api/auth/login', { method: 'POST', body: { username: 'u' } })
+    expect(keyOf(0)).toMatch(/^[A-Za-z0-9_.:-]{8,128}$/)
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined()
+    expect(fetchMock.mock.calls[2][1].headers['Idempotency-Key']).toBeUndefined()
+  })
+  test('a double click (same request in flight) reuses one key; the next action after an answer gets a new one', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    fetchMock.mockImplementation(async () => { await gate; return json(201, { id: 1 }) })
+    const a = api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    const b = api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    const other = api('/api/clients', { method: 'POST', body: { nom: 'B' } })
+    release()
+    await Promise.all([a, b, other])
+    expect(keyOf(0)).toBe(keyOf(1))
+    expect(keyOf(2)).not.toBe(keyOf(0))
+    fetchMock.mockImplementation(async () => json(201, { id: 2 }))
+    await api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    expect(keyOf(3)).not.toBe(keyOf(0))
+  })
+  test('a retry after a lost connection or a gateway error keeps the key; after a real answer it does not', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(504, { detail: 'timeout' }))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(422, { detail: 'invalide' }))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(201, { id: 3 }))
+    await api('/api/devis', { method: 'POST', body: { c: 1 } })
+    expect(keyOf(1)).toBe(keyOf(0))
+    expect(keyOf(2)).toBe(keyOf(0))      // the 504 kept it; the 422 answer then dropped it
+    expect(keyOf(3)).not.toBe(keyOf(0))
+  })
+  test('an explicit key is sent as given, and false sends none', async () => {
+    fetchMock.mockImplementation(async () => json(200, {}))
+    await api('/api/qualite/nc', { method: 'POST', body: { a: 1 }, idempotencyKey: 'opd-123-abc' })
+    await api('/api/shifts/ping', { method: 'POST', idempotencyKey: false })
+    expect(keyOf(0)).toBe('opd-123-abc')
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined()
+  })
+})

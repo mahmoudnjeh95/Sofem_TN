@@ -131,8 +131,8 @@ app.add_middleware(CORSMiddleware,
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "Authorization"],
-                   expose_headers=["X-Total-Count"])
+                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
+                   expose_headers=["X-Total-Count", "Idempotent-Replay"])
 
 # Add security headers via custom middleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -171,6 +171,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(SecurityHeadersMiddleware)
 
+
+# ── Idempotency-Key on POST /api/* (innermost: validation and gzip wrap it) ────────
+from idempotency import IdempotencyMiddleware  # noqa: E402
+app.add_middleware(IdempotencyMiddleware)
 
 # ── Request Timeout Middleware (for OCR and heavy operations) ────────
 import asyncio

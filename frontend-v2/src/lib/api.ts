@@ -54,7 +54,37 @@ type Opts = {
   /** Wrong credentials are 401 too; skip the session-expired handling. */
   noAuthRedirect?: boolean
   signal?: AbortSignal
+  /** POST only: send this Idempotency-Key instead of the automatic one; `false` sends none. */
+  idempotencyKey?: string | false
 }
+
+// ── Idempotency-Key ─────────────────────────────────────────────────────────────────────────────
+// Every POST to /api/* carries an Idempotency-Key so the server runs a given action at most once.
+// The same request (method + url + body) keeps ONE key while a call is in flight (double click) and for
+// KEEP_MS after a call that got no usable answer (lost connection, 502/503/504), so a retry of that very
+// action is recognised. Once the server has answered, the key is dropped: the next click is a new action.
+const KEEP_MS = 120_000
+type KeyEntry = { key: string; inflight: number; keepUntil: number }
+const keys = new Map<string, KeyEntry>()
+
+export const newKey = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`
+
+function takeKey(sig: string): KeyEntry {
+  const now = Date.now()
+  for (const [k, e] of keys) if (e.inflight === 0 && e.keepUntil < now) keys.delete(k)   // forget stale entries
+  let e = keys.get(sig)
+  if (!e) { e = { key: newKey(), inflight: 0, keepUntil: 0 }; keys.set(sig, e) }
+  e.inflight++
+  return e
+}
+function giveKey(sig: string, e: KeyEntry, answered: boolean) {
+  e.inflight--
+  if (answered) { if (e.inflight === 0) keys.delete(sig) } else e.keepUntil = Date.now() + KEEP_MS
+}
+const wantsKey = (method: string, url: string) => method === 'POST' && url.startsWith('/api/') && !url.startsWith('/api/auth/')
 
 function messageOf(body: any, fallback: string): string {
   if (!body || typeof body !== 'object') return fallback
@@ -104,12 +134,27 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
   const token = localStorage.getItem('token')
   if (token) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(url, {
-    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    signal: opts.signal,
-  })
+  const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')
+  const payload = opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+
+  let sig = ''
+  let entry: KeyEntry | undefined
+  if (opts.idempotencyKey !== false && wantsKey(method, url)) {
+    if (typeof opts.idempotencyKey === 'string') headers['Idempotency-Key'] = opts.idempotencyKey
+    else {
+      sig = `${method} ${url} ${payload ?? ''}`
+      entry = takeKey(sig)
+      headers['Idempotency-Key'] = entry.key
+    }
+  }
+  let res: Response
+  try {
+    res = await fetch(url, { method, headers, body: payload, signal: opts.signal })
+  } catch (e) {
+    if (entry) giveKey(sig, entry, false)
+    throw e
+  }
+  if (entry) giveKey(sig, entry, ![502, 503, 504].includes(res.status))
   if (!res.ok) {
     if (res.status === 401 && !opts.noAuthRedirect) expire()
     throw await toError(res)
