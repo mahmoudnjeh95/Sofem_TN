@@ -11,5 +11,7 @@ def test_gzip_and_timing_middleware_registered():
     names = [m.cls.__name__ for m in main.app.user_middleware]
     assert "GZipMiddleware" in names
     assert "TimingMiddleware" in names
-    # Added last = first in the list = outermost: it wraps every other middleware's response.
-    assert names[0] == "GZipMiddleware"
+    # Added last = first in the list = outermost. RequestIdMiddleware is outermost (header only, never touches
+    # the body); GZipMiddleware comes right after it and wraps every other middleware's response.
+    assert names[0] == "RequestIdMiddleware"
+    assert names[1] == "GZipMiddleware"

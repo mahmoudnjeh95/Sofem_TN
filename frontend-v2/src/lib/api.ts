@@ -10,6 +10,8 @@ export class ApiError extends Error {
   /** Set when sign-in succeeded but a new password must be chosen first (signed, single-use, 10 min). */
   setupToken?: string
   retryAfter?: number
+  /** X-Request-ID of the failed request: quote it to find the matching server log line and Sentry event. */
+  requestId?: string
   body: unknown
   constructor(message: string, status: number, body: unknown) {
     super(message)
@@ -116,6 +118,12 @@ async function toError(res: Response): Promise<ApiError> {
   if ((body as any)?.detail?.password_setup_required) e.setupToken = String((body as any).detail.setup_token ?? '')
   const ra = res.headers.get('Retry-After')
   if (ra) e.retryAfter = Number(ra)
+  const rid = res.headers.get('X-Request-ID') || (body as any)?.request_id
+  if (rid) {
+    e.requestId = String(rid)
+    // Server faults (not the user's mistake) show their reference wherever the message is shown, so a report can quote it.
+    if (res.status >= 500) e.message = `${e.message} (réf. ${e.requestId})`
+  }
   return e
 }
 

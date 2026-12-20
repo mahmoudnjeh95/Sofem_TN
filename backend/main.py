@@ -88,7 +88,8 @@ from routes.mrp           import router as mrp_router
 from routes.pricing       import router as pricing_router
 from routes.variants      import router as variants_router
 
-logging.basicConfig(level=logging.INFO)
+from request_context import setup_logging, RequestIdMiddleware, current_request_id  # noqa: E402
+setup_logging()
 logger = logging.getLogger("sofem-mes")
 
 # ── Error monitoring (optional) ────────────────────────────
@@ -132,7 +133,7 @@ app.add_middleware(CORSMiddleware,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                    allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
-                   expose_headers=["X-Total-Count", "Idempotent-Replay"])
+                   expose_headers=["X-Total-Count", "Idempotent-Replay", "X-Request-ID"])
 
 # Add security headers via custom middleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -225,6 +226,9 @@ app.add_middleware(TimingMiddleware)
 from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
+# Request id: outermost, so every response (gzip included) carries X-Request-ID and every log line has it.
+app.add_middleware(RequestIdMiddleware)
+
 
 # ── Global error handler — consistent JSON responses ───────
 from fastapi import Request as FARequest
@@ -238,11 +242,10 @@ async def http_exception_handler(request: FARequest, exc: StarletteHTTPException
     # FastAPI's HTTPBearer answers 403 "Not authenticated" when no token is sent: that is a 401.
     if status == 403 and detail == "Not authenticated":
         status, detail, headers = 401, "Non authentifié : connectez-vous", {"WWW-Authenticate": "Bearer"}
-    return JSONResponse(
-        status_code=status,
-        content={"ok": False, "error": detail, "detail": detail, "code": f"HTTP_{status}"},
-        headers=headers,
-    )
+    content = {"ok": False, "error": detail, "detail": detail, "code": f"HTTP_{status}"}
+    if status >= 500:
+        content["request_id"] = current_request_id()
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 # Field-validation messages in French (pydantic writes them in English).
@@ -343,9 +346,13 @@ async def db_integrity_error_handler(request: FARequest, exc: Exception):
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: FARequest, exc: Exception):
     logger.error(f"Unhandled exception on {request.url.path}: {exc}", exc_info=True)
+    rid = current_request_id()
+    # This handler runs outside the user middlewares (Starlette's ServerErrorMiddleware), so it adds the header itself.
     return JSONResponse(
         status_code=500,
-        content={"ok": False, "error": "Erreur interne du serveur", "detail": "Erreur interne du serveur", "code": "INTERNAL_ERROR"}
+        content={"ok": False, "error": "Erreur interne du serveur", "detail": "Erreur interne du serveur",
+                 "code": "INTERNAL_ERROR", "request_id": rid},
+        headers={"X-Request-ID": rid},
     )
 
 

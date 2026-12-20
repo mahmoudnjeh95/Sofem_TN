@@ -182,3 +182,30 @@ describe('Idempotency-Key', () => {
     expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined()
   })
 })
+
+describe('request id', () => {
+  const withRid = (status: number, body: unknown, rid?: string) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...(rid ? { 'X-Request-ID': rid } : {}) } })
+  test('a server error shows its reference in the message and exposes it', async () => {
+    fetchMock.mockResolvedValue(withRid(500, { ok: false, error: 'Erreur interne du serveur', code: 'INTERNAL_ERROR' }, 'a1b2c3d4e5f60718'))
+    const e = await err(api('/api/devis', { method: 'POST', body: { x: 1 } }))
+    expect(e.requestId).toBe('a1b2c3d4e5f60718')
+    expect(e.message).toBe('Erreur interne du serveur (réf. a1b2c3d4e5f60718)')
+  })
+  test('falls back to the id in the body when the header is hidden', async () => {
+    fetchMock.mockResolvedValue(withRid(503, { error: 'Serveur très sollicité', request_id: 'feedfacefeedface' }))
+    const e = await err(api('/api/x'))
+    expect(e.requestId).toBe('feedfacefeedface')
+    expect(e.message).toContain('(réf. feedfacefeedface)')
+  })
+  test('a user mistake (4xx) keeps its message untouched but still carries the id', async () => {
+    fetchMock.mockResolvedValue(withRid(422, { ok: false, error: 'Client requis' }, 'a1b2c3d4e5f60718'))
+    const e = await err(api('/api/devis', { method: 'POST', body: {} }))
+    expect(e.message).toBe('Client requis')
+    expect(e.requestId).toBe('a1b2c3d4e5f60718')
+  })
+  test('no id from the server, no suffix', async () => {
+    fetchMock.mockResolvedValue(withRid(500, { error: 'Erreur interne du serveur' }))
+    expect((await err(api('/api/x'))).message).toBe('Erreur interne du serveur')
+  })
+})
