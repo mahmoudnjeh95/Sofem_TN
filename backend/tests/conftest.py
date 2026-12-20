@@ -12,6 +12,8 @@ import pytest
 
 # A dummy signing key for the tests only (review R0.11): importing ``auth`` refuses to start without one.
 os.environ.setdefault("SECRET_KEY", "pytest-only-not-a-real-secret")
+# Tests run queued jobs by hand (jobs.run_pending) so they stay deterministic: no background worker thread.
+os.environ.setdefault("JOBS_WORKER", "off")
 
 BACKEND = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if BACKEND not in sys.path:

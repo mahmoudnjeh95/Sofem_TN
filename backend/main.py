@@ -32,6 +32,7 @@ from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
 from routes.data_health       import router as data_health_router
 from routes.admin_backup      import router as admin_backup_router
+from routes.admin_jobs        import router as admin_jobs_router
 from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
@@ -372,7 +373,15 @@ async def generic_exception_handler(request: FARequest, exc: Exception):
 def startup():
     init_db()
     _apply_schema_migrations()
+    import jobs
+    jobs.start_worker()                      # background jobs (e-mail ...); JOBS_WORKER=off disables
     logger.info(f"✅ Frontend: {FRONTEND_DIR}")
+
+
+@app.on_event("shutdown")
+def shutdown():
+    import jobs
+    jobs.stop_worker()
 
 
 def _apply_schema_migrations():
@@ -476,6 +485,7 @@ app.include_router(op_types_router, dependencies=POLICY_GUARD)
 app.include_router(settings_router, dependencies=POLICY_GUARD)
 app.include_router(data_health_router, dependencies=POLICY_GUARD)
 app.include_router(admin_backup_router, dependencies=POLICY_GUARD)
+app.include_router(admin_jobs_router, dependencies=POLICY_GUARD)
 app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
 app.include_router(factures_bl_router, dependencies=POLICY_GUARD)

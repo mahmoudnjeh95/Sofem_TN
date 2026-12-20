@@ -23,7 +23,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
 from pdf_facture import fit as _fit_pdf
-from utils.email_utils import send_document_email
+from utils.email_utils import enqueue_email
 from pydantic import BaseModel
 from typing import Optional
 
@@ -495,17 +495,15 @@ def email_bl(bl_id: int, data: EmailRequest, db=Depends(get_db)):
         f"Cordialement,\n{cfg.get('societe_nom','SOFEM')}"
     )
     try:
-        send_document_email(
-            to=data.to, subject=subject, body=body,
+        # Queued: sent by the background worker and retried if the mail server is down (failures: Admin > jobs).
+        enqueue_email(
+            db, to=data.to, subject=subject, body=body,
             pdf_bytes=pdf_bytes, filename=f"BL_{fname}.pdf",
             from_name=cfg.get("societe_nom", "SOFEM"),
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
-    except Exception as e:
-        logger.error(f"Email BL {bl_id}: {e}")
-        raise HTTPException(500, f"Echec envoi email: {e}")
-    return {"ok": True, "to": data.to, "subject": subject}
+    return {"ok": True, "to": data.to, "subject": subject, "queued": True}
 
 
 # Cancelling a delivery note: the roles that prepare deliveries (ventes_stock.BL_WRITE_ROLES), never the shop floor.

@@ -320,6 +320,9 @@
  "GET /api/admin/data-health": [
   "ADMIN"
  ],
+ "GET /api/admin/jobs": [
+  "ADMIN"
+ ],
  "GET /api/analytics/achats": [
   "ADMIN",
   "FINANCE",
@@ -1876,6 +1879,12 @@
   "MANAGER"
  ],
  "POST /api/admin/backups/run": [
+  "ADMIN"
+ ],
+ "POST /api/admin/jobs/{job_id}/cancel": [
+  "ADMIN"
+ ],
+ "POST /api/admin/jobs/{job_id}/retry": [
   "ADMIN"
  ],
  "POST /api/approvals/{req_id}/approve": [

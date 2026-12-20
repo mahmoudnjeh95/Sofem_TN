@@ -22,7 +22,7 @@ from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
-from utils.email_utils import send_document_email
+from utils.email_utils import enqueue_email
 from pydantic import BaseModel
 from typing import Optional
 
@@ -429,17 +429,15 @@ def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
         f"Cordialement,\n{cfg.get('societe_nom','SOFEM')}"
     )
     try:
-        send_document_email(
-            to=data.to, subject=subject, body=body,
+        # Queued: sent by the background worker and retried if the mail server is down (failures: Admin > jobs).
+        enqueue_email(
+            db, to=data.to, subject=subject, body=body,
             pdf_bytes=pdf, filename=f"BC_{fname}.pdf",
             from_name=cfg.get("societe_nom", "SOFEM"),
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
-    except Exception as e:
-        logger.error(f"Email BC {bc_id}: {e}")
-        raise HTTPException(500, f"Echec envoi email: {e}")
-    return {"ok": True, "to": data.to}
+    return {"ok": True, "to": data.to, "queued": True}
 
 
 @router.put("/{bc_id}/cancel", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])

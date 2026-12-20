@@ -2,13 +2,13 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-565 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+568 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 565 | 281 | 284 |
+| Administrateur (`ADMIN`) | 568 | 282 | 286 |
 | Responsable (`MANAGER`) | 519 | 270 | 249 |
 | Superviseur (`SUPERVISOR`) | 113 | 69 | 44 |
 | Chef d'atelier (`CHEF_ATELIER`) | 134 | 77 | 57 |
@@ -307,6 +307,9 @@
 | `GET /api/admin/backups/download` | ● | · | · | · | · | · | · | · |
 | `POST /api/admin/backups/run` | ● | · | · | · | · | · | · | · |
 | `GET /api/admin/data-health` | ● | · | · | · | · | · | · | · |
+| `GET /api/admin/jobs` | ● | · | · | · | · | · | · | · |
+| `POST /api/admin/jobs/{job_id}/cancel` | ● | · | · | · | · | · | · | · |
+| `POST /api/admin/jobs/{job_id}/retry` | ● | · | · | · | · | · | · | · |
 | `GET /api/analytics/achats` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/analytics/alerts` | ● | ● | · | · | · | ● | ● | · |
 | `GET /api/analytics/business` | ● | ● | · | · | · | · | ● | · |

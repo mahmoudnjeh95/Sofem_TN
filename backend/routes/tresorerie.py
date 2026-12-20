@@ -611,12 +611,14 @@ def _send_tresorerie_notif(db, doc_type: str, doc: dict, new_statut: str, user: 
             f"— SOFEM MES Trésorerie"
         )
 
-        from utils.email_utils import send_document_email
+        from utils.email_utils import enqueue_email
         for to in recipients:
             try:
-                send_document_email(to=to, subject=subject, body=body, from_name="SOFEM Trésorerie")
+                # Queued, not sent here: the status change must not wait for (or fail on) the mail server.
+                enqueue_email(db, to=to, subject=subject, body=body, from_name="SOFEM Trésorerie",
+                              user_id=(user or {}).get("id"))
             except Exception as e:
-                logger.warning(f"Could not send notif to {to}: {e}")
+                logger.warning(f"Could not queue notif to {to}: {e}")
     except Exception as e:
         logger.warning(f"_send_tresorerie_notif failed: {e}")
 

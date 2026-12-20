@@ -24,6 +24,8 @@ import re
 import psycopg2.extras
 from starlette.concurrency import run_in_threadpool
 
+from db_short import with_conn
+
 logger = logging.getLogger(__name__)
 
 KEY_RE = re.compile(r"^[A-Za-z0-9_.:\-]{8,128}$")
@@ -37,27 +39,7 @@ PRUNE_PROBABILITY = 0.02
 
 # ── storage (blocking psycopg2, always run in the threadpool) ───────────────────────────────
 
-def _with_conn(fn):
-    import database_postgres as dbp
-    if dbp.connection_pool is None:
-        dbp.init_postgres()
-    conn = dbp.getconn_waiting(timeout=5)
-    try:
-        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
-        try:
-            result = fn(cur)
-            conn.commit()
-            return result
-        finally:
-            cur.close()
-    except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        raise
-    finally:
-        dbp.release(conn)
+_with_conn = with_conn
 
 
 def claim(user_id, key, method, path, req_hash):
