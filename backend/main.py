@@ -336,6 +336,26 @@ async def db_data_error_handler(request: FARequest, exc: Exception):
     return _db_error_response(400, msg, "INVALID_DATA")
 
 
+@app.exception_handler(_pgerr.LockNotAvailable)
+async def db_lock_timeout_handler(request: FARequest, exc: Exception):
+    """A document-number lock stayed taken past NUMBERING_LOCK_TIMEOUT: ask the user to try again."""
+    logger.error(f"Lock wait timed out on {request.url.path}: {str(exc).splitlines()[0]}")
+    return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                        content={"ok": False, "error": "Numérotation occupée : une autre opération est en cours, réessayez dans un instant",
+                                 "detail": "Numérotation occupée : une autre opération est en cours, réessayez dans un instant",
+                                 "code": "NUMBERING_BUSY"})
+
+
+@app.exception_handler(_pgerr.DeadlockDetected)
+async def db_deadlock_handler(request: FARequest, exc: Exception):
+    """PostgreSQL broke a deadlock by cancelling this transaction: nothing was saved, trying again is safe."""
+    logger.error(f"Deadlock on {request.url.path}: {str(exc).splitlines()[0]}")
+    return JSONResponse(status_code=503, headers={"Retry-After": "1"},
+                        content={"ok": False, "error": "Conflit momentané avec une autre opération : rien n'a été enregistré, réessayez",
+                                 "detail": "Conflit momentané avec une autre opération : rien n'a été enregistré, réessayez",
+                                 "code": "DEADLOCK_RETRY"})
+
+
 @app.exception_handler(_pgerr.QueryCanceled)
 async def db_query_canceled_handler(request: FARequest, exc: Exception):
     """The database cut a query that ran past its statement_timeout (heavy analytics)."""

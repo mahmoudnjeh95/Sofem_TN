@@ -564,6 +564,20 @@ def _next_in_series(cursor, prefix: str, year: int, floor: int) -> int:
         return int(floor)
 
 
+def _lock_series(cursor, prefix: str, year: int) -> None:
+    """Serialise the numbering of one series (prefix + year) until the caller's transaction ends.
+
+    The wait is BOUNDED (NUMBERING_LOCK_TIMEOUT, default 10 s): if another transaction sits on the lock, or two
+    transactions take two series in opposite orders, the caller gets a clear error (503 / 409) instead of
+    hanging for ever. lock_timeout is raised only for this wait and put back right after."""
+    cursor.execute("SELECT current_setting('lock_timeout')")
+    row = cursor.fetchone()
+    previous = row[0] if isinstance(row, (tuple, list)) else list(row.values())[0]
+    cursor.execute("SELECT set_config('lock_timeout', %s, true)", (os.environ.get("NUMBERING_LOCK_TIMEOUT", "10s"),))
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+    cursor.execute("SELECT set_config('lock_timeout', %s, true)", (previous,))
+
+
 def temp_numero(prefix: str, db) -> str:
     """
     Generate atomic temporary document number.
@@ -578,7 +592,7 @@ def temp_numero(prefix: str, db) -> str:
         # Transaction-scoped advisory lock keyed on a *stable* server-side hash
         # (Python's hash() is randomized per process). Released automatically at
         # the caller's next commit/rollback, so it is never leaked into the pool.
-        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+        _lock_series(cursor, prefix, year)
 
         # Last numeric part (NNN of PREFIX-YYYY-NNN) across every numbered document table
         query = """
@@ -628,7 +642,7 @@ def invoice_numero(db, day, prefix: str = "FAC") -> str:
         day = day.date()
     year = day.year
     cursor = db.cursor()
-    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+    _lock_series(cursor, prefix, year)
     cursor.execute(
         """SELECT numero, date_facture FROM factures
            WHERE numero ~ %s ORDER BY date_facture DESC, id DESC LIMIT 1""",
