@@ -409,6 +409,8 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
+    """ADMIN, MANAGER **and SUPERVISOR** (despite the name; the access policy narrows it per route).
+    The set is frozen by tests/test_role_catalogue.py."""
     if user.get("role") not in ("ADMIN", "MANAGER", "SUPERVISOR"):
         raise HTTPException(403, "Accès réservé aux managers et administrateurs")
     return user
@@ -422,9 +424,14 @@ def require_any_role(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
-# ── RBAC Phase 2: Role-Based Access Control Decorators ──────────────────
-# Maps frontend roles (RBAC_CONFIG) to backend permission levels
-
+# ── The role catalogue ────────────────────────────────────
+# The ONE list of roles. Everything else refers to it:
+#   * access_policy.py   lock 1: which roles may call which API route (the reviewed matrix);
+#   * the route guards    lock 2: require_roles_decorator([...]), require_admin, ownership checks;
+#   * pin_policy.validate_role: nobody may hand out a role at or above their own `level`
+#     (the ONLY use of the levels: they are not a permission hierarchy, "level >= X" never grants access);
+#   * frontend-v2 (nav.ts ROLE_PAGES, auth/roles.ts API_ROLES), kept in step by tests/test_access_policy.py.
+# tests/test_role_catalogue.py keeps all of them on this list.
 RBAC_ROLES = {
     "ADMIN": {"label": "Administrator", "level": 5},
     "MANAGER": {"label": "Responsable", "level": 4},
@@ -437,27 +444,10 @@ RBAC_ROLES = {
 }
 
 
-def require_role_decorator(required_role: str):
-    """
-    Decorator to require a SPECIFIC role.
-    Usage: @require_role_decorator("CHEF_ATELIER")
-    
-    Returns: Dependency function for FastAPI
-    """
-    def _dependency(user: dict = Depends(get_current_user)) -> dict:
-        user_role = user.get("role") if user else None
-        if user_role != required_role:
-            raise HTTPException(403, f"Accès refusé. Rôle requis: {required_role}")
-        return user
-    return _dependency
-
-
 def require_roles_decorator(allowed_roles: list):
     """
-    Decorator to require ONE OF multiple roles.
-    Usage: @require_roles_decorator(["ADMIN", "MANAGER"])
-    
-    Returns: Dependency function for FastAPI
+    Dependency that requires ONE OF the given roles (lock 2 of the access model; lock 1 is access_policy.py).
+    Usage: dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))]
     """
     def _dependency(user: dict = Depends(get_current_user)) -> dict:
         user_role = user.get("role") if user else None
@@ -466,44 +456,6 @@ def require_roles_decorator(allowed_roles: list):
             raise HTTPException(403, f"Accès refusé. Rôles requis: {roles_str}")
         return user
     return _dependency
-
-
-def require_roles_or_higher_decorator(min_role: str):
-    """
-    Decorator to require a role at a certain level or HIGHER.
-    Role hierarchy: ADMIN (5) > MANAGER (4) > Specialists (3) > OPERATOR (1)
-    
-    Usage: @require_roles_or_higher_decorator("MANAGER")  # Allows ADMIN and MANAGER
-    
-    Returns: Dependency function for FastAPI
-    """
-    def _dependency(user: dict = Depends(get_current_user)) -> dict:
-        user_role = user.get("role") if user else None
-        
-        if user_role not in RBAC_ROLES:
-            raise HTTPException(403, "Accès refusé. Rôle invalide ou non défini")
-        
-        min_level = RBAC_ROLES.get(min_role, {}).get("level", 0)
-        user_level = RBAC_ROLES.get(user_role, {}).get("level", -1)
-        
-        if user_level < min_level:
-            raise HTTPException(403, f"Accès refusé. Niveau requis: {min_role} ou supérieur")
-        return user
-    return _dependency
-
-
-def check_role_access(user_role: str, required_role: str) -> bool:
-    """
-    Helper to check if a user's role has access to a resource.
-    Returns True if user role matches or exceeds required role level.
-    """
-    if user_role not in RBAC_ROLES or required_role not in RBAC_ROLES:
-        return False
-    
-    user_level = RBAC_ROLES[user_role].get("level", 0)
-    required_level = RBAC_ROLES[required_role].get("level", 0)
-    
-    return user_level >= required_level
 
 
 OIDC_CACHE_TTL = 600           # discovery document and signing keys are reused for 10 minutes

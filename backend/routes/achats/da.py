@@ -132,6 +132,12 @@ def _da_amount(db, da_id):
     return float((r or {}).get("montant") or 0)
 
 
+# Who may approve a request above the da_approval_threshold. The code used to say ("ADMIN", "DIRECTION"), but there is
+# no DIRECTION role: only ADMIN ever passed. Kept as it behaved, now explicit. If managers should approve above the
+# threshold too, add "MANAGER" here (a business decision, not a typo fix).
+THRESHOLD_APPROVER_ROLES = ("ADMIN",)
+
+
 def check_da_approver(settings, user):
     """Setting da_approve_role: ADMIN = admins only; MANAGER = managers and admins; empty = role rules only."""
     need = str(settings.get("da_approve_role") or "").strip().upper()
@@ -283,7 +289,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
             if threshold > 0:
                 montant = _da_amount(db, da_id)
                 user_role_val = user.get("role", "")
-                if montant > threshold and user_role_val not in ("ADMIN", "DIRECTION"):
+                if montant > threshold and user_role_val not in THRESHOLD_APPROVER_ROLES:
                     raise HTTPException(403, {
                         "ok": False, "code": "THRESHOLD_EXCEEDED",
                         "error": f"Montant ({montant:.0f} TND) dépasse le seuil d'approbation ({threshold:.0f} TND) — validation DIRECTION requise",
