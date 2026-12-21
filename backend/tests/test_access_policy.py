@@ -118,12 +118,16 @@ def test_public_routes_are_only_login_sso_health_and_csp_reports(route_keys):
         "GET /api/auth/sso/config", "GET /api/auth/sso/login", "GET /api/auth/sso/callback",
         "GET /api/auth/roles",
         "POST /api/csp-report",        # browsers send CSP violation reports without a session (csp.py: capped, logs only)
+        "POST /api/auth/mfa/setup/start", "POST /api/auth/mfa/setup/finish",   # signing in, role must enrol: signed setup token, no session
     }
 
 
 def test_authenticated_only_routes_are_self_service(route_keys):
     auth_only = {k for k in route_keys if ap.AUTHENTICATED in ap.allowed_roles(*k.split(" ", 1))}
-    assert auth_only == {"GET /api/auth/me", "POST /api/auth/password/change"}
+    assert auth_only == {"GET /api/auth/me", "POST /api/auth/password/change",
+                         # the user's own two-factor settings (mfa_routes.py: every handler works on the caller's own account)
+                         "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm",
+                         "POST /api/auth/mfa/disable", "POST /api/auth/mfa/backup-codes"}
 
 
 @pytest.mark.parametrize("method,path,expected", [
@@ -202,6 +206,9 @@ OPERATOR_ALLOWED = {
     # sign-in and self-service
     "POST /api/auth/login", "POST /api/auth/password/setup", "POST /api/auth/password/change",
     "GET /api/auth/me", "GET /api/auth/roles", "GET /api/health", "POST /api/csp-report",
+    # a user's own two-factor settings, and the enrolment a sign-in can lead into
+    "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm", "POST /api/auth/mfa/disable",
+    "POST /api/auth/mfa/backup-codes", "POST /api/auth/mfa/setup/start", "POST /api/auth/mfa/setup/finish",
     "GET /api/auth/sso/config", "GET /api/auth/sso/login", "GET /api/auth/sso/callback",
     # own work
     "GET /api/of", "GET /api/of/{of_id}", "PUT /api/of/{of_id}/operations/{op_id}",
@@ -285,7 +292,7 @@ def test_legacy_operator_page_hides_office_tabs_from_operators():
 
 ADMIN_ONLY = [
     "GET /api/auth/users", "POST /api/auth/users", "PUT /api/auth/users/{uid}", "DELETE /api/auth/users/{uid}",
-    "POST /api/auth/users/{uid}/mfa/setup", "POST /api/auth/users/{uid}/mfa/disable",
+    "POST /api/auth/users/{uid}/mfa/disable",           # an administrator can only RESET somebody's MFA, never enrol them
     "GET /api/auth/activity-logs", "GET /api/auth/activity-logs/stats", "GET /api/auth/weak-pins",
     "GET /api/auth/check-pin-hashes",
     "GET /api/settings", "PUT /api/settings/bulk", "PUT /api/settings/{cle}", "GET /api/settings/info",
@@ -925,7 +932,7 @@ def test_operator_link_ok_and_none_is_fine(monkeypatch):
     ar._check_operator_link(None, None)
 
 
-def test_mfa_cannot_be_switched_on_without_a_secret(monkeypatch):
+def test_an_administrator_cannot_switch_mfa_on_for_somebody_else(monkeypatch):
     from fastapi import HTTPException
     from models import UserUpdate
     ar = _auth_routes_with(monkeypatch, {

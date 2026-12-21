@@ -33,6 +33,7 @@ from routes.settings          import router as settings_router
 from routes.data_health       import router as data_health_router
 from routes.admin_backup      import router as admin_backup_router
 from routes.admin_jobs        import router as admin_jobs_router
+from routes.mfa_routes        import router as mfa_router
 from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
@@ -444,6 +445,15 @@ def _seed_and_backfill():
             db.rollback()
         except Exception:
             pass
+    try:
+        import mfa
+        mfa.upgrade_legacy(db)               # seal clear-text MFA secrets / hash clear-text backup codes (idempotent)
+    except Exception:
+        logger.exception("MFA secret upgrade failed")
+        try:
+            db.rollback()
+        except Exception:
+            pass
     _backfill_of_commandes(db)
 
 
@@ -502,6 +512,7 @@ app.include_router(settings_router, dependencies=POLICY_GUARD)
 app.include_router(data_health_router, dependencies=POLICY_GUARD)
 app.include_router(admin_backup_router, dependencies=POLICY_GUARD)
 app.include_router(admin_jobs_router, dependencies=POLICY_GUARD)
+app.include_router(mfa_router, dependencies=POLICY_GUARD)
 app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
 app.include_router(factures_bl_router, dependencies=POLICY_GUARD)

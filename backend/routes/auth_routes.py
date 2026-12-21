@@ -14,7 +14,6 @@ from auth import (
     create_token, create_mfa_challenge_token, require_admin, get_current_user,
     RBAC_ROLES,
     hash_pin, verify_pin, is_legacy_hash, is_valid_bcrypt_hash,
-    generate_mfa_secret, build_mfa_provisioning_uri, verify_mfa_code, generate_backup_codes,
     discover_oidc_configuration, exchange_oidc_code, verify_oidc_id_token,
     create_signed_state, verify_signed_state,
 )
@@ -25,6 +24,7 @@ from activity_logger import log_database_operation, log_delete, log_with_data, l
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
 from safe import swallow, swallow_audit
+import mfa
 
 logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -45,15 +45,21 @@ def _credential_fingerprint(row) -> str:
 
 
 def _check_mfa(db, matched, data, ip, username_in):
-    """Raises the MFA challenge / refusal; returns when MFA is satisfied or not enabled."""
-    # Optional policy: roles that must use MFA (env MFA_REQUIRED_ROLES, e.g. "ADMIN,FINANCE").
-    # Off by default: turn it on only after every such account has MFA set up in
-    # Administration › Utilisateurs, or those users can no longer sign in.
-    _required = {r.strip().upper() for r in os.environ.get("MFA_REQUIRED_ROLES", "").split(",") if r.strip()}
-    if matched.get("role") in _required and not matched.get("mfa_enabled"):
-        logger.warning("Login refused: MFA required for role %s, user %s has none", matched.get("role"), matched.get("id"))
-        raise HTTPException(403, "La double authentification (MFA) est obligatoire pour votre rôle : "
-                                 "demandez à l'administrateur de l'activer sur votre compte")
+    """Raises the MFA challenge / enrolment request; returns when MFA is satisfied or not due.
+
+    Policy (mfa.py): roles in MFA_REQUIRED_ROLES must use MFA. Until MFA_GRACE_UNTIL they sign in normally and the session
+    says enrolment is due; after it, signing in leads straight into a self-service enrolment (nobody is locked out, and
+    nobody else ever sees the secret)."""
+    pol = mfa.policy(matched.get("role"))
+    if pol.required and not matched.get("mfa_enabled") and not pol.in_grace:
+        reset_login_failures(ip, username_in)               # the credentials were right
+        logger.info("MFA enrolment required before sign-in: role %s, user %s", matched.get("role"), matched.get("id"))
+        raise HTTPException(403, detail={
+            "message": "La double authentification est obligatoire pour votre rôle : configurez-la pour continuer",
+            "mfa_setup_required": True,
+            "mfa_setup_token": create_signed_state(
+                {"purpose": "mfa_setup", "sub": str(matched["id"]), "fp": mfa.setup_fingerprint(matched)}, expires_minutes=15),
+        })
     if not matched.get("mfa_enabled"):
         return
     if not data.mfa_code:
@@ -65,16 +71,7 @@ def _check_mfa(db, matched, data, ip, username_in):
             status_code=401,
             detail={"message": "MFA requise", "mfa_required": True, "mfa_token": challenge_token},
         )
-    mfa_ok = verify_mfa_code(matched.get("mfa_secret"), data.mfa_code)
-    if not mfa_ok and matched.get("mfa_backup_codes"):
-        try:
-            backup_codes = json.loads(matched.get("mfa_backup_codes") or "[]")
-        except Exception:
-            backup_codes = []
-        if data.mfa_code.strip() in backup_codes:
-            backup_codes = [code for code in backup_codes if code != data.mfa_code.strip()]
-            exe(db, "UPDATE users SET mfa_backup_codes=%s WHERE id=%s", (json.dumps(backup_codes), matched["id"]))
-            mfa_ok = True
+    mfa_ok = mfa.verify_login_code(db, matched, data.mfa_code)      # TOTP accepted once, or a backup code consumed
     if not mfa_ok:
         record_login_failure(ip, username_in)
         raise HTTPException(401, "Code MFA invalide")
@@ -136,6 +133,9 @@ def _issue_session(db, matched, request=None, method="password"):
         "username": matched.get("username"),
         "operateur_id": operateur_id,
         "mfa_enabled": bool(matched.get("mfa_enabled")),
+        # during the grace period: the date by which this account must have enrolled (the app shows a reminder)
+        "mfa_setup_due": (str(mfa.policy(matched.get("role")).grace_until)
+                          if mfa.policy(matched.get("role")).required and not matched.get("mfa_enabled") else None),
         "shift_started": shift_started,
     }
 
@@ -156,8 +156,8 @@ def _check_operator_link(db, operateur_id, exclude_uid=None):
         raise HTTPException(409, "Cet opérateur est déjà lié à un autre compte actif")
 
 
-MFA_SETUP_FIRST = ("Activez la double authentification avec « Configurer MFA » : "
-                   "elle crée le secret à scanner (sans lui, l'utilisateur ne pourrait plus se connecter)")
+MFA_SETUP_FIRST = ("La double authentification est activée par l'utilisateur lui-même (Mon compte › Double "
+                   "authentification), avec un code de confirmation : un administrateur ne peut pas l'activer à sa place")
 
 
 @router.post("/login")
@@ -301,28 +301,16 @@ def _audit_mfa(db, actor, target, uid, what):
         swallow()
 
 
-@router.post("/users/{uid}/mfa/setup", dependencies=[Depends(require_admin)])
-def setup_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
-    target = q(db, "SELECT id, username, nom, prenom, email, mfa_enabled FROM users WHERE id=%s", (uid,), fetch_one=True)
-    if not target:
-        raise HTTPException(404, "Utilisateur non trouvé")
-    secret = generate_mfa_secret()
-    backup_codes = generate_backup_codes()
-    label = target.get("email") or f"{target.get('prenom', '')} {target.get('nom', '')}".strip() or f"user-{uid}"
-    uri = build_mfa_provisioning_uri(secret, label)
-    exe(db, "UPDATE users SET mfa_secret=%s, mfa_enabled=TRUE, mfa_backup_codes=%s WHERE id=%s", (secret, json.dumps(backup_codes), uid))
-    _audit_mfa(db, user, target, uid, "activée (nouvelle clé)" if target.get("mfa_enabled") else "activée")
-    return {"mfa_secret": secret, "otpauth_uri": uri, "backup_codes": backup_codes, "mfa_enabled": True}
-
-
 @router.post("/users/{uid}/mfa/disable", dependencies=[Depends(require_admin)])
 def disable_user_mfa(uid: int, db=Depends(get_db), user=Depends(require_admin)):
     target = q(db, "SELECT id, username, nom, prenom FROM users WHERE id=%s", (uid,), fetch_one=True)
     if not target:
         raise HTTPException(404, "Utilisateur non trouvé")
-    exe(db, "UPDATE users SET mfa_enabled=FALSE, mfa_secret=NULL, mfa_backup_codes=NULL WHERE id=%s", (uid,))
-    _audit_mfa(db, user, target, uid, "désactivée")
-    return {"message": "MFA désactivée"}
+    mfa.disable(db, uid)                              # secret, backup codes, pending enrolment: all gone
+    from auth import forget_user
+    forget_user(uid, db)
+    _audit_mfa(db, user, target, uid, "réinitialisée par un administrateur")
+    return {"message": "MFA réinitialisée : l'utilisateur la configurera à sa prochaine connexion si son rôle l'exige"}
 
 
 @router.get("/sso/config")
@@ -488,7 +476,10 @@ def list_users(db=Depends(get_db)):
                    NULL AS last_login
             FROM users u ORDER BY u.role, u.nom
         """
-    return serialize(q(db, sql))
+    rows = serialize(q(db, sql))
+    for r in rows:
+        r["mfa_required"] = mfa.policy(r.get("role")).required        # must use MFA (MFA_REQUIRED_ROLES)
+    return rows
 
 
 @router.post("/users", dependencies=[Depends(require_admin)], status_code=201)
@@ -569,10 +560,8 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
             raise HTTPException(400, "Impossible: c'est le dernier administrateur actif")
 
     from pin_policy import new_pin_columns, validate_role
-    if data.mfa_enabled:
-        _secret = q(db, "SELECT mfa_secret FROM users WHERE id=%s", (uid,), fetch_one=True) or {}
-        if not _secret.get("mfa_secret"):
-            raise HTTPException(400, MFA_SETUP_FIRST)
+    if data.mfa_enabled and not old_user.get("mfa_enabled"):
+        raise HTTPException(400, MFA_SETUP_FIRST)
     if data.operateur_id is not None and data.actif is not False:
         _check_operator_link(db, data.operateur_id, exclude_uid=uid)
     fields, params = [], []
@@ -604,7 +593,8 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
         fields.append("must_change_password=%s"); params.append(data.must_change_password)
     if data.actif  is not None: fields.append("actif=%s");    params.append(data.actif)
     if data.operateur_id is not None: fields.append("operateur_id=%s"); params.append(data.operateur_id)
-    if data.mfa_enabled is not None: fields.append("mfa_enabled=%s"); params.append(data.mfa_enabled)
+    # MFA is only ever switched ON by the user (mfa_routes.py); switching it OFF here wipes the secret too
+    if data.mfa_enabled is False and old_user.get("mfa_enabled"): mfa.disable(db, uid)
     if fields:
         params.append(uid)
         exe(db, f"UPDATE users SET {','.join(fields)} WHERE id=%s", params)

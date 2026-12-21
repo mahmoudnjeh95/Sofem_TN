@@ -11,6 +11,8 @@ export class ApiError extends Error {
   mfaRequired = false
   /** Set when sign-in succeeded but a new password must be chosen first (signed, single-use, 10 min). */
   setupToken?: string
+  /** Set when the role must use MFA and the account has none yet: a signed token that opens the self-service enrolment. */
+  mfaSetupToken?: string
   retryAfter?: number
   /** X-Request-ID of the failed request: quote it to find the matching server log line and Sentry event. */
   requestId?: string
@@ -120,6 +122,7 @@ export async function toError(res: Response): Promise<ApiError> {
   e.code = (body as any)?.error?.code ?? (body as any)?.detail?.code ?? (body as any)?.code
   e.mfaRequired = !!(body as any)?.detail?.mfa_required
   if ((body as any)?.detail?.password_setup_required) e.setupToken = String((body as any).detail.setup_token ?? '')
+  if ((body as any)?.detail?.mfa_setup_required) e.mfaSetupToken = String((body as any).detail.mfa_setup_token ?? '')
   const ra = res.headers.get('Retry-After')
   if (ra) e.retryAfter = Number(ra)
   const rid = res.headers.get('X-Request-ID') || (body as any)?.request_id
@@ -196,8 +199,9 @@ export async function apiForm<T = unknown>(path: string, form: FormData, method 
 }
 
 type LoginResponse = Session & { operateur_id: number | null }
+const sessionFrom = (r: LoginResponse): Session => ({ token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined })
 function startSession(r: LoginResponse): Session {
-  const s: Session = { token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined }
+  const s = sessionFrom(r)
   saveSession(s)
   return s
 }
@@ -220,6 +224,13 @@ export async function setupPassword(setupToken: string, newPassword: string): Pr
     body: { setup_token: setupToken, new_password: newPassword },
   })
   return startSession(r)
+}
+
+/** Last step of an enrolment that a sign-in asked for: confirms the code, and returns the session (NOT stored yet: the
+ *  app shows the backup codes first, then calls `adoptSession`) with the backup codes, shown once. */
+export async function mfaSetupFinish(setupToken: string, code: string): Promise<{ session: Session; backupCodes: string[] }> {
+  const r = await api<LoginResponse & { backup_codes: string[] }>('/api/auth/mfa/setup/finish', { method: 'POST', noAuthRedirect: true, body: { setup_token: setupToken, code } })
+  return { session: sessionFrom(r), backupCodes: r.backup_codes }
 }
 
 /** The signed-in user changes their own password. */

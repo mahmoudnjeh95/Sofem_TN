@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { getSession, login, logout, onUnauthorized, setupPassword, type Session } from '../lib/api'
+import { getSession, login, logout, onUnauthorized, saveSession, setupPassword, type Session } from '../lib/api'
 import { AuthCtx, type Ctx } from './authContext'
 import { loadIdleMinutes, watchIdle } from './idleLogout'
 
@@ -16,6 +16,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(s)
     return s
   }, [])
+  const adoptSession = useCallback<Ctx['adoptSession']>((s) => {
+    saveSession(s)
+    setSession(s)
+  }, [])
   const signOut = useCallback(() => {
     logout()
     setSession(null)
@@ -29,6 +33,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void loadIdleMinutes().then((m) => { if (live) stop = watchIdle(m, signOut) })
     return () => { live = false; stop() }
   }, [signedIn, signOut])
-  const value = useMemo(() => ({ session, signIn, completePasswordSetup, signOut }), [session, signIn, completePasswordSetup, signOut])
+  const value = useMemo(() => ({ session, signIn, completePasswordSetup, adoptSession, signOut }), [session, signIn, completePasswordSetup, adoptSession, signOut])
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
 }

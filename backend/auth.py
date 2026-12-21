@@ -24,7 +24,6 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Query
 from passlib.context import CryptContext
 import jwt
-import pyotp
 
 logger = logging.getLogger("sofem-mes")
 
@@ -86,23 +85,7 @@ def hash_pin(pin: str) -> str:
     return _bcrypt.hash(pin)
 
 
-def generate_mfa_secret() -> str:
-    return pyotp.random_base32()
-
-
-def build_mfa_provisioning_uri(secret: str, label: str, issuer: str = "SOFEM MES") -> str:
-    return pyotp.totp.TOTP(secret).provisioning_uri(name=label, issuer_name=issuer)
-
-
-def verify_mfa_code(secret: str, code: str) -> bool:
-    if not secret or not code:
-        return False
-    return pyotp.TOTP(secret).verify(code.strip(), valid_window=1)
-
-
-def generate_backup_codes(count: int = 8, length: int = 10) -> list[str]:
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return ["".join(secrets.choice(alphabet) for _ in range(length)) for _ in range(count)]
+# TOTP / backup codes / enrolment live in mfa.py (sealed secrets, replay protection, self-service enrolment).
 
 
 def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:

@@ -479,6 +479,16 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/auth/mfa/status": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/auth/roles": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1915,6 +1925,66 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "POST /api/auth/mfa/backup-codes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/confirm": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/disable": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/enroll": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/setup/finish": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/setup/start": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/auth/password/change": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1939,9 +2009,6 @@
   "ADMIN"
  ],
  "POST /api/auth/users/{uid}/mfa/disable": [
-  "ADMIN"
- ],
- "POST /api/auth/users/{uid}/mfa/setup": [
   "ADMIN"
  ],
  "POST /api/avoirs": [

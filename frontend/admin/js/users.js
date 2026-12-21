@@ -192,8 +192,7 @@ async function saveUserEdit(userId) {
     });
 
     if (mfa_enabled && !wasMfaEnabled) {
-      const mfa = await api(`/api/auth/users/${userId}/mfa/setup`, 'POST');
-      alert(`MFA activée pour ${nom} ${prenom}\n\nSecret: ${mfa.mfa_secret}\n\nCodes de secours:\n${(mfa.backup_codes || []).join('\n')}`);
+      alert('Le MFA s\'active depuis le profil de l\'utilisateur (menu du compte), à sa prochaine connexion.');
     } else if (!mfa_enabled && wasMfaEnabled) {
       await api(`/api/auth/users/${userId}/mfa/disable`, 'POST');
     }
@@ -219,8 +218,7 @@ async function saveUser() {
       mfa_enabled: $('usr-mfa-enabled')?.value === 'true'
     });
     if ($('usr-mfa-enabled')?.value === 'true' && res?.id) {
-      const mfa = await api(`/api/auth/users/${res.id}/mfa/setup`, 'POST');
-      alert(`MFA activée pour ${$('usr-prenom').value} ${$('usr-nom').value}\n\nSecret: ${mfa.mfa_secret}\n\nCodes de secours:\n${(mfa.backup_codes || []).join('\n')}`);
+      alert('Le MFA s\'active par l\'utilisateur lui-même, depuis son profil, à sa première connexion.');
     }
     toast('Utilisateur créé ✓'); closeModal('m-user'); loadUsers();
   } catch(e) { toast(e.message,'err'); }
