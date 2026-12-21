@@ -67,7 +67,7 @@ def test_successful_login_does_not_reset_ip_counter():
 
 PUBLIC = {("POST", "/login"), ("POST", "/password/setup"), ("GET", "/sso/config"), ("GET", "/sso/login"),
           ("GET", "/sso/callback"), ("GET", "/roles"),
-          ("POST", "/setup/start"), ("POST", "/setup/finish")}       # mfa_routes.py: a signed single-use setup token instead of a session
+          ("POST", "/setup/start"), ("POST", "/setup/finish"), ("POST", "/logout")}       # mfa_routes.py: a signed single-use setup token instead of a session
 
 
 def test_every_api_route_requires_auth():

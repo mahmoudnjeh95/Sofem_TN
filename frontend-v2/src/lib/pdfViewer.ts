@@ -1,4 +1,4 @@
-import { toError } from './api'
+import { authHeaders, toError } from './api'
 
 export type PdfDoc = { blob: Blob; title: string; filename: string; draft?: boolean }
 
@@ -17,8 +17,7 @@ export function subscribePdf(fn: Listener): () => void {
  * The token travels in a header, never in the URL. Non-PDF answers are refused.
  */
 export async function previewPdf(url: string, opts: { body?: unknown; title?: string; filename?: string; draft?: boolean } = {}): Promise<void> {
-  const token = localStorage.getItem('token')
-  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  const headers: Record<string, string> = authHeaders(opts.body !== undefined ? 'POST' : 'GET')
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(url, {
     method: opts.body !== undefined ? 'POST' : 'GET',

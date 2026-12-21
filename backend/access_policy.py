@@ -76,6 +76,7 @@ RULES: list[tuple[str, str, object]] = [
     (WR,  "/api/csp-report", PUBLIC),                  # browsers report CSP violations here (csp.py: capped, logs only)
     (WR,  "/api/auth/login", PUBLIC),
     (WR,  "/api/auth/password/setup", PUBLIC),
+    (WR,  "/api/auth/logout", PUBLIC),                  # only clears the caller's own cookies
     (R,   "/api/auth/sso/*", PUBLIC),
     (R,   "/api/auth/roles", PUBLIC),
     (WR,  "/api/auth/mfa/setup/*", PUBLIC),            # signing in, role must enrol: a signed setup token instead of a session

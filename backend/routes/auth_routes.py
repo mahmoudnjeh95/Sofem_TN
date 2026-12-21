@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 from safe import swallow, swallow_audit
 import mfa
+import session_cookie
 
 logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -125,7 +126,7 @@ def _issue_session(db, matched, request=None, method="password"):
     except Exception as e:
         logger.warning(f"Could not auto-start shift: {e}")
 
-    return {
+    body = {
         "token": token,
         "role": matched["role"],
         "nom": matched["nom"],
@@ -138,6 +139,18 @@ def _issue_session(db, matched, request=None, method="password"):
                           if mfa.policy(matched.get("role")).required and not matched.get("mfa_enabled") else None),
         "shift_started": shift_started,
     }
+    if session_cookie.wants_cookie(request):
+        session_cookie.stage(request, token)       # httpOnly cookie instead of a token the page could read
+        body.pop("token")
+    return body
+
+
+@router.post("/logout")
+def logout(request: Request):
+    """Ends a cookie session (clears both cookies). Public and harmless: it only ever clears the caller's own cookies.
+    A bearer token cannot be revoked server-side (it simply expires), as before."""
+    session_cookie.stage(request, None)
+    return {"ok": True}
 
 
 BAD_CREDENTIALS = "Nom d'utilisateur ou mot de passe incorrect"

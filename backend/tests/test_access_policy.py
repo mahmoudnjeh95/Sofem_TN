@@ -118,6 +118,7 @@ def test_public_routes_are_only_login_sso_health_and_csp_reports(route_keys):
         "GET /api/auth/sso/config", "GET /api/auth/sso/login", "GET /api/auth/sso/callback",
         "GET /api/auth/roles",
         "POST /api/csp-report",        # browsers send CSP violation reports without a session (csp.py: capped, logs only)
+        "POST /api/auth/logout",           # only clears the caller's own cookies
         "POST /api/auth/mfa/setup/start", "POST /api/auth/mfa/setup/finish",   # signing in, role must enrol: signed setup token, no session
     }
 
@@ -205,7 +206,7 @@ def test_admin_reaches_everything(reach):
 OPERATOR_ALLOWED = {
     # sign-in and self-service
     "POST /api/auth/login", "POST /api/auth/password/setup", "POST /api/auth/password/change",
-    "GET /api/auth/me", "GET /api/auth/roles", "GET /api/health", "POST /api/csp-report",
+    "GET /api/auth/me", "GET /api/auth/roles", "GET /api/health", "POST /api/csp-report", "POST /api/auth/logout",
     # a user's own two-factor settings, and the enrolment a sign-in can lead into
     "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm", "POST /api/auth/mfa/disable",
     "POST /api/auth/mfa/backup-codes", "POST /api/auth/mfa/setup/start", "POST /api/auth/mfa/setup/finish",

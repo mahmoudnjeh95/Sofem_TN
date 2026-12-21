@@ -1925,6 +1925,16 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "POST /api/auth/logout": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/auth/mfa/backup-codes": [
   "ADMIN",
   "CHEF_ATELIER",

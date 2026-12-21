@@ -270,3 +270,40 @@ describe('truncated lists', () => {
     expect(seen).toEqual([])
   })
 })
+
+describe('cookie session (httpOnly cookie, no token in the page)', () => {
+  afterEach(() => { document.cookie = 'sofem_csrf=; Max-Age=0' })
+
+  test('login asks for a cookie session and stores only the profile', async () => {
+    fetchMock.mockResolvedValue(json(200, { role: 'ADMIN', nom: 'Ben', prenom: 'Sami', operateur_id: null }))
+    const s = await login('admin', 'S3cret!pw')
+    expect(fetchMock.mock.calls[0][1].headers['X-Session-Mode']).toBe('cookie')
+    expect(s.token).toBe('')
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(getSession()?.role).toBe('ADMIN')           // still "signed in": the marker stands for the cookie
+  })
+
+  test('writes echo the CSRF cookie, reads and bearer sessions do not need it', async () => {
+    fetchMock.mockResolvedValue(json(200, {}))
+    saveSession({ token: '', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null })
+    document.cookie = 'sofem_csrf=abc123'
+    await api('/api/clients', { method: 'POST', body: { nom: 'X' } })
+    await api('/api/clients')
+    expect(fetchMock.mock.calls[0][1].headers['X-CSRF-Token']).toBe('abc123')
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined()
+    expect(fetchMock.mock.calls[1][1].headers['X-CSRF-Token']).toBeUndefined()
+    localStorage.setItem('token', 'T')                  // a bearer token wins: no CSRF header
+    await api('/api/clients', { method: 'POST', body: {} })
+    expect(fetchMock.mock.calls[2][1].headers).toMatchObject({ Authorization: 'Bearer T' })
+    expect(fetchMock.mock.calls[2][1].headers['X-CSRF-Token']).toBeUndefined()
+  })
+
+  test('logout tells the server to clear the cookies, then forgets the profile', async () => {
+    fetchMock.mockResolvedValue(json(200, { ok: true }))
+    saveSession({ token: '', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null })
+    const { logout } = await import('./api')
+    logout()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/logout')
+    expect(getSession()).toBeNull()
+  })
+})

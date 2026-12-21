@@ -26,9 +26,23 @@ export class ApiError extends Error {
 
 const KEYS = ['token', 'role', 'nom', 'prenom', 'operateur_id', 'username'] as const
 
-export function getSession(): Session | null {
+// Cookie sessions: the JWT lives in an httpOnly cookie the page cannot read (backend/session_cookie.py). localStorage then holds
+// only the profile and this marker; `token` stays empty. A bearer token stored by the legacy UI or an old session still works.
+const COOKIE_MARK = 'sofem-cookie-session'
+const COOKIE_MODE = { 'X-Session-Mode': 'cookie' }
+const readCookie = (name: string) => document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1) ?? ''
+
+/** Headers that authenticate a request: the bearer token if there is one, else the CSRF echo that goes with the session cookie. */
+export function authHeaders(method = 'GET'): Record<string, string> {
   const token = localStorage.getItem('token')
-  if (!token) return null
+  if (token) return { Authorization: `Bearer ${token}` }
+  const csrf = readCookie('sofem_csrf')
+  return csrf && method.toUpperCase() !== 'GET' ? { 'X-CSRF-Token': csrf } : {}
+}
+
+export function getSession(): Session | null {
+  const token = localStorage.getItem('token') ?? ''
+  if (!token && !localStorage.getItem(COOKIE_MARK)) return null
   return {
     token,
     role: localStorage.getItem('role') ?? '',
@@ -39,10 +53,16 @@ export function getSession(): Session | null {
   }
 }
 export function saveSession(s: Session) {
-  for (const k of KEYS) localStorage.setItem(k, String(s[k] ?? ''))
+  for (const k of KEYS) {
+    if (k === 'token' && !s.token) localStorage.removeItem('token')      // cookie session: nothing readable to keep
+    else localStorage.setItem(k, String(s[k] ?? ''))
+  }
+  if (s.token) localStorage.removeItem(COOKIE_MARK)
+  else localStorage.setItem(COOKIE_MARK, '1')
 }
 export function clearSession() {
   for (const k of KEYS) localStorage.removeItem(k)
+  localStorage.removeItem(COOKIE_MARK)
 }
 
 type Listener = () => void
@@ -62,6 +82,8 @@ type Opts = {
   signal?: AbortSignal
   /** POST only: send this Idempotency-Key instead of the automatic one; `false` sends none. */
   idempotencyKey?: string | false
+  /** Sign-in calls: ask for the session as an httpOnly cookie (the response then carries no token). */
+  cookieSession?: boolean
   /** Edits: the document `version` this edit was made from (sent as If-Match). A newer saved version answers 409 VERSION_CONFLICT. */
   ifMatch?: number | null
 }
@@ -145,12 +167,10 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
     const s = qs.toString()
     if (s) url += (url.includes('?') ? '&' : '?') + s
   }
-  const headers: Record<string, string> = {}
-  const token = localStorage.getItem('token')
-  if (token) headers.Authorization = `Bearer ${token}`
+  const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')
+  const headers: Record<string, string> = { ...authHeaders(method), ...(opts.cookieSession ? COOKIE_MODE : {}) }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   if (opts.ifMatch != null) headers['If-Match'] = `"${opts.ifMatch}"`
-  const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')
   const payload = opts.body !== undefined ? JSON.stringify(opts.body) : undefined
 
   let sig = ''
@@ -189,8 +209,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
 
 /** multipart/form-data request (file uploads). The browser sets the boundary header itself. */
 export async function apiForm<T = unknown>(path: string, form: FormData, method = 'POST'): Promise<T> {
-  const token = localStorage.getItem('token')
-  const res = await fetch(path, { method, headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form })
+  const res = await fetch(path, { method, headers: authHeaders(method), body: form })
   if (!res.ok) {
     if (res.status === 401) expire()
     throw await toError(res)
@@ -198,8 +217,8 @@ export async function apiForm<T = unknown>(path: string, form: FormData, method 
   return (await res.json().catch(() => undefined)) as T
 }
 
-type LoginResponse = Session & { operateur_id: number | null }
-const sessionFrom = (r: LoginResponse): Session => ({ token: r.token, role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined })
+type LoginResponse = Omit<Session, 'token'> & { token?: string; operateur_id: number | null }
+const sessionFrom = (r: LoginResponse): Session => ({ token: r.token ?? '', role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined })
 function startSession(r: LoginResponse): Session {
   const s = sessionFrom(r)
   saveSession(s)
@@ -211,6 +230,7 @@ export async function login(username: string, password: string, extra: { mfaCode
   const r = await api<LoginResponse>('/api/auth/login', {
     method: 'POST',
     noAuthRedirect: true,
+    cookieSession: true,
     body: { username: username.trim(), password, mfa_code: extra.mfaCode || null },
   })
   return startSession(r)
@@ -221,6 +241,7 @@ export async function setupPassword(setupToken: string, newPassword: string): Pr
   const r = await api<LoginResponse>('/api/auth/password/setup', {
     method: 'POST',
     noAuthRedirect: true,
+    cookieSession: true,
     body: { setup_token: setupToken, new_password: newPassword },
   })
   return startSession(r)
@@ -229,7 +250,7 @@ export async function setupPassword(setupToken: string, newPassword: string): Pr
 /** Last step of an enrolment that a sign-in asked for: confirms the code, and returns the session (NOT stored yet: the
  *  app shows the backup codes first, then calls `adoptSession`) with the backup codes, shown once. */
 export async function mfaSetupFinish(setupToken: string, code: string): Promise<{ session: Session; backupCodes: string[] }> {
-  const r = await api<LoginResponse & { backup_codes: string[] }>('/api/auth/mfa/setup/finish', { method: 'POST', noAuthRedirect: true, body: { setup_token: setupToken, code } })
+  const r = await api<LoginResponse & { backup_codes: string[] }>('/api/auth/mfa/setup/finish', { method: 'POST', noAuthRedirect: true, cookieSession: true, body: { setup_token: setupToken, code } })
   return { session: sessionFrom(r), backupCodes: r.backup_codes }
 }
 
@@ -243,6 +264,8 @@ export function changePassword(currentPassword: string, newPassword: string) {
 }
 
 export function logout() {
+  // Ends the cookie session on the server (best effort: the cookie also expires by itself). Sent before the local state is cleared.
+  void fetch('/api/auth/logout', { method: 'POST', headers: authHeaders('POST') }).catch(() => undefined)
   clearSession()
   // After an explicit sign-out the app root shows the sign-in form, not the welcome page.
   sessionStorage.setItem('sofem-signed-out', '1')
@@ -259,8 +282,7 @@ const fileNameOf = (res: Response) => {
 
 /** Download a file from an authenticated endpoint (POST with `body`, else GET), always as inert bytes. */
 export async function downloadFile(url: string, body?: unknown): Promise<void> {
-  const token = localStorage.getItem('token')
-  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  const headers: Record<string, string> = authHeaders(body !== undefined ? 'POST' : 'GET')
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(url, { method: body !== undefined ? 'POST' : 'GET', headers, body: body !== undefined ? JSON.stringify(body) : undefined })
   if (!res.ok) throw await toError(res)
@@ -283,8 +305,7 @@ export async function openDocument(url: string, target = '_blank'): Promise<void
   const win = window.open('', target) // opened synchronously so popup blockers allow it
   win?.document.write('<p style="font-family:sans-serif">…</p>')
   try {
-    const token = localStorage.getItem('token')
-    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    const res = await fetch(url, { headers: authHeaders() })
     if (!res.ok) throw await toError(res)
     const blob = await res.blob()
     if (!INLINE_SAFE.test(blob.type.split(';')[0].trim().toLowerCase())) {

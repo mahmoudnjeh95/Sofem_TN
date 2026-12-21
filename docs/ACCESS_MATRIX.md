@@ -2,20 +2,20 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-576 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+577 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 576 | 284 | 292 |
-| Responsable (`MANAGER`) | 528 | 272 | 256 |
-| Superviseur (`SUPERVISOR`) | 121 | 70 | 51 |
-| Chef d'atelier (`CHEF_ATELIER`) | 142 | 78 | 64 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 140 | 79 | 61 |
-| Chef qualité (`QUALITY_MANAGER`) | 71 | 51 | 20 |
-| Finance (`FINANCE`) | 354 | 221 | 133 |
-| Opérateur (`OPERATOR`) | 32 | 16 | 16 |
+| Administrateur (`ADMIN`) | 577 | 284 | 293 |
+| Responsable (`MANAGER`) | 529 | 272 | 257 |
+| Superviseur (`SUPERVISOR`) | 122 | 70 | 52 |
+| Chef d'atelier (`CHEF_ATELIER`) | 143 | 78 | 65 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 141 | 79 | 62 |
+| Chef qualité (`QUALITY_MANAGER`) | 72 | 51 | 21 |
+| Finance (`FINANCE`) | 355 | 221 | 134 |
+| Opérateur (`OPERATOR`) | 33 | 16 | 17 |
 
 ### Responsable (`MANAGER`)
 
@@ -24,7 +24,7 @@
 - **analytics** : `GET /api/analytics/achats`, `GET /api/analytics/alerts`, `GET /api/analytics/business`, `GET /api/analytics/cashflow`, `GET /api/analytics/fournisseurs`, `GET /api/analytics/fournisseurs/{fournisseur}/bcs`, `GET /api/analytics/inventory`, `GET /api/analytics/materiaux`, `GET /api/analytics/materiaux/{mat_id}`, `GET /api/analytics/mom`, `GET /api/analytics/oee`, `GET /api/analytics/operateurs`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/studio/capacity`, `GET /api/analytics/studio/operations`, `GET /api/analytics/studio/profit`, `GET /api/analytics/studio/scrap`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
 - **approvals** : `GET /api/approvals`, `GET /api/approvals/pending-count`, `POST /api/approvals/{req_id}/approve`, `POST /api/approvals/{req_id}/reject`
 - **atp** : `GET /api/atp/check`, `GET /api/atp/overview`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **authz** : `GET /api/authz/approval-limits`
 - **avoirs** : `GET /api/avoirs`, `POST /api/avoirs`, `GET /api/avoirs/preparation/{facture_id}`, `GET /api/avoirs/{avoir_id}`, `POST /api/avoirs/{avoir_id}/affecter`, `POST /api/avoirs/{avoir_id}/annuler`, `GET /api/avoirs/{avoir_id}/pdf`
 - **bc** : `GET /api/bc`
@@ -82,7 +82,7 @@
 
 - **achats** : `GET /api/achats/bc`, `GET /api/achats/br`, `GET /api/achats/da`, `POST /api/achats/da`, `POST /api/achats/da/bulk-approve`, `GET /api/achats/da/{da_id}/ba`
 - **approvals** : `GET /api/approvals`, `GET /api/approvals/pending-count`, `POST /api/approvals/{req_id}/approve`, `POST /api/approvals/{req_id}/reject`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bl** : `GET /api/bl`, `POST /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `PUT /api/bl/{bl_id}/lignes`, `POST /api/bl/{bl_id}/livrer`, `PUT /api/bl/{bl_id}/livrer`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
@@ -108,7 +108,7 @@
 
 - **achats** : `GET /api/achats/bc`, `GET /api/achats/br`, `GET /api/achats/da`, `POST /api/achats/da`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`
 - **atp** : `GET /api/atp/check`, `GET /api/atp/overview`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bl** : `GET /api/bl`, `POST /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `PUT /api/bl/{bl_id}/lignes`, `POST /api/bl/{bl_id}/livrer`, `PUT /api/bl/{bl_id}/livrer`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
@@ -138,7 +138,7 @@
 
 - **achats** : `GET /api/achats/bc`, `POST /api/achats/bc`, `POST /api/achats/bc/preview/pdf`, `GET /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}`, `PUT /api/achats/bc/{bc_id}/cancel`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `PUT /api/achats/bc/{bc_id}/statut`, `GET /api/achats/br`, `POST /api/achats/br`, `GET /api/achats/br/{br_id}`, `PUT /api/achats/br/{br_id}/cancel`, `PUT /api/achats/br/{br_id}/confirmer`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `PUT /api/achats/br/{br_id}/quantite`, `GET /api/achats/da`, `POST /api/achats/da`, `PUT /api/achats/da/{da_id}`, `GET /api/achats/da/{da_id}/ba`, `PUT /api/achats/da/{da_id}/cancel`, `GET /api/achats/demandes-prix`, `POST /api/achats/demandes-prix`, `GET /api/achats/demandes-prix/{did}`, `POST /api/achats/demandes-prix/{did}/annuler`, `POST /api/achats/demandes-prix/{did}/commander`, `PUT /api/achats/demandes-prix/{did}/offres`, `GET /api/achats/demandes-prix/{did}/pdf`, `GET /api/achats/fa`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/fa/{fa_id}/rapprochement`
 - **atp** : `GET /api/atp/check`, `GET /api/atp/overview`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bc** : `GET /api/bc`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `PUT /api/bl/{bl_id}/lignes`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **br** : `GET /api/br`
@@ -168,7 +168,7 @@
 ### Chef qualité (`QUALITY_MANAGER`)
 
 - **analytics** : `GET /api/analytics/alerts`, `GET /api/analytics/inventory`, `GET /api/analytics/oee`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `GET /api/bl/{bl_id}/detail`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`
 - **csp-report** : `POST /api/csp-report`
 - **dashboard** : `GET /api/dashboard`
@@ -190,7 +190,7 @@
 - **achats** : `GET /api/achats/avoirs`, `POST /api/achats/avoirs`, `GET /api/achats/avoirs/{aid}`, `POST /api/achats/avoirs/{aid}/affecter`, `GET /api/achats/balance-fournisseurs`, `GET /api/achats/bc`, `GET /api/achats/bc/{bc_id}`, `POST /api/achats/bc/{bc_id}/email`, `GET /api/achats/bc/{bc_id}/pdf`, `GET /api/achats/br`, `GET /api/achats/br-a-facturer`, `GET /api/achats/br/{br_id}`, `DELETE /api/achats/br/{br_id}/litige`, `POST /api/achats/br/{br_id}/litige`, `GET /api/achats/br/{br_id}/pdf`, `GET /api/achats/da`, `GET /api/achats/da/{da_id}/ba`, `GET /api/achats/echeancier`, `GET /api/achats/effets`, `GET /api/achats/fa`, `POST /api/achats/fa`, `POST /api/achats/fa/from-brs`, `GET /api/achats/fa/{fa_id}`, `GET /api/achats/fa/{fa_id}/files`, `POST /api/achats/fa/{fa_id}/files`, `GET /api/achats/fa/{fa_id}/files/{file_id}`, `GET /api/achats/fa/{fa_id}/historique`, `PUT /api/achats/fa/{fa_id}/payer`, `GET /api/achats/fa/{fa_id}/pdf`, `GET /api/achats/fa/{fa_id}/rapprochement`, `GET /api/achats/paiements`, `POST /api/achats/paiements`, `PUT /api/achats/paiements/lignes/{lid}/effet`, `GET /api/achats/paiements/{pid}`, `POST /api/achats/paiements/{pid}/affecter`, `GET /api/achats/retenues`, `GET /api/achats/retenues/{lid}/certificat`
 - **analytics** : `GET /api/analytics/achats`, `GET /api/analytics/alerts`, `GET /api/analytics/business`, `GET /api/analytics/cashflow`, `GET /api/analytics/fournisseurs`, `GET /api/analytics/fournisseurs/{fournisseur}/bcs`, `GET /api/analytics/inventory`, `GET /api/analytics/materiaux`, `GET /api/analytics/materiaux/{mat_id}`, `GET /api/analytics/mom`, `GET /api/analytics/oee`, `GET /api/analytics/operateurs`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/studio/capacity`, `GET /api/analytics/studio/operations`, `GET /api/analytics/studio/profit`, `GET /api/analytics/studio/scrap`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
 - **approvals** : `GET /api/approvals`, `GET /api/approvals/pending-count`, `POST /api/approvals/{req_id}/approve`, `POST /api/approvals/{req_id}/reject`
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **avoirs** : `GET /api/avoirs`, `POST /api/avoirs`, `GET /api/avoirs/preparation/{facture_id}`, `GET /api/avoirs/{avoir_id}`, `POST /api/avoirs/{avoir_id}/affecter`, `GET /api/avoirs/{avoir_id}/pdf`
 - **bc** : `GET /api/bc`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `POST /api/bl/{bl_id}/annuler-stock`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `POST /api/bl/{bl_id}/email`, `PUT /api/bl/{bl_id}/lignes`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
@@ -239,7 +239,7 @@
 
 ### Opérateur (`OPERATOR`)
 
-- **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **auth** : `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/mfa/backup-codes`, `POST /api/auth/mfa/confirm`, `POST /api/auth/mfa/disable`, `POST /api/auth/mfa/enroll`, `POST /api/auth/mfa/setup/finish`, `POST /api/auth/mfa/setup/start`, `GET /api/auth/mfa/status`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **csp-report** : `POST /api/csp-report`
 - **dashboard** : `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **health** : `GET /api/health`
@@ -348,6 +348,7 @@
 | `GET /api/auth/activity-logs/stats` | ● | · | · | · | · | · | · | · |
 | `GET /api/auth/check-pin-hashes` | ● | · | · | · | · | · | · | · |
 | `POST /api/auth/login` | ● | ● | ● | ● | ● | ● | ● | ● |
+| `POST /api/auth/logout` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `GET /api/auth/me` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `POST /api/auth/mfa/backup-codes` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `POST /api/auth/mfa/confirm` | ● | ● | ● | ● | ● | ● | ● | ● |

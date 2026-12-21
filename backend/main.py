@@ -134,7 +134,7 @@ app.add_middleware(CORSMiddleware,
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "If-Match"],
+                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "If-Match", "X-CSRF-Token", "X-Session-Mode"],
                    expose_headers=["X-Total-Count", "X-Truncated", "Idempotent-Replay", "X-Request-ID"])
 
 # Add security headers via custom middleware
@@ -226,6 +226,8 @@ app.add_middleware(TimingMiddleware)
 
 # Compress JSON / HTML / JS above 1 KB. Added last = outermost, so it wraps every response.
 from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+from session_cookie import SessionCookieMiddleware  # noqa: E402
+app.add_middleware(SessionCookieMiddleware)   # outside Idempotency/limits: they read the Authorization header it restores from the cookie
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 # Request id: outermost, so every response (gzip included) carries X-Request-ID and every log line has it.
