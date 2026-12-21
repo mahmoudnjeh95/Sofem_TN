@@ -40,6 +40,14 @@ class PermanentJobError(Exception):
     """Do not retry: the same job would fail the same way."""
 
 
+class RetryLater(Exception):
+    """The outside service is known to be down (circuit open): try again in ``seconds`` WITHOUT using up an attempt."""
+
+    def __init__(self, seconds: float, reason: str = "service temporarily unavailable"):
+        super().__init__(reason)
+        self.seconds = max(5, int(seconds))
+
+
 # type -> (handler, payload keys removed once the job is done)
 _HANDLERS: Dict[str, Tuple[Callable, Tuple[str, ...]]] = {}
 
@@ -123,6 +131,18 @@ def fail(job_id: int, worker_id: str, error: str, permanent: bool = False) -> Op
     return with_conn(run)
 
 
+def defer(job_id: int, worker_id: str, seconds: int, reason: str) -> bool:
+    """Put a running job back in the queue for later; the attempt it started does not count."""
+    def run(cur):
+        cur.execute(
+            """UPDATE jobs SET status = 'queued', attempts = GREATEST(attempts - 1, 0), last_error = %s,
+                      run_at = NOW() + make_interval(secs => %s), locked_until = NULL, locked_by = NULL, updated_at = NOW()
+               WHERE id = %s AND status = 'running' AND locked_by = %s""",
+            (reason[:2000], seconds, job_id, worker_id))
+        return cur.rowcount == 1
+    return with_conn(run)
+
+
 def prune() -> int:
     def run(cur):
         cur.execute("""DELETE FROM jobs WHERE (status IN ('done', 'cancelled') AND finished_at < NOW() - make_interval(days => %s))
@@ -153,6 +173,9 @@ def run_one(worker_id: str = _WORKER_ID) -> bool:
         payload = job["payload"] if isinstance(job["payload"], dict) else json.loads(job["payload"] or "{}")
         try:
             result = fn(payload, job)
+        except RetryLater as e:
+            defer(job["id"], worker_id, e.seconds, str(e))
+            logger.warning("job %s (%s) deferred %ss: %s", job["id"], job["type"], e.seconds, e)
         except PermanentJobError as e:
             logger.error("job %s (%s) failed for good: %s", job["id"], job["type"], e)
             fail(job["id"], worker_id, str(e), permanent=True)

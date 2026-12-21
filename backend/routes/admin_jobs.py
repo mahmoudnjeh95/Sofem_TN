@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 import jobs
+import resilience
 from auth import require_admin
 from database import serialize
 
@@ -15,7 +16,8 @@ def list_jobs(status: Optional[str] = Query(None), type: Optional[str] = Query(N
               limit: int = Query(50, ge=1, le=200)):
     if status is not None and status not in jobs.STATUSES:
         raise HTTPException(400, f"Statut invalide ({', '.join(jobs.STATUSES)})")
-    return {"stats": jobs.stats(), "jobs": serialize(jobs.list_jobs(status, type, limit))}
+    # `services`: circuit breakers of the outside services as seen by THIS web process (TTN, SMTP, SSO)
+    return {"stats": jobs.stats(), "services": resilience.snapshot(), "jobs": serialize(jobs.list_jobs(status, type, limit))}
 
 
 @router.post("/{job_id}/retry", dependencies=[Depends(require_admin)])

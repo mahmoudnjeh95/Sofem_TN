@@ -78,13 +78,13 @@ def test_a_failing_job_is_retried_with_backoff_then_given_up(pg_app, monkeypatch
 
     def down(**kw):
         calls.append(1)
-        raise OSError("mail server down")
+        raise RuntimeError("temporary glitch")
     monkeypatch.setattr(job_handlers, "send_document_email", down)
     jid = queue_email(pg_app)
     for attempt in range(1, 6):
         assert jobs.run_pending() == 1
         r = row(pg_app, jid)
-        assert r["attempts"] == attempt and "mail server down" in r["last_error"]
+        assert r["attempts"] == attempt and "temporary glitch" in r["last_error"]
         if attempt < 5:
             assert r["status"] == "queued"
             wait = pg_app.sql("SELECT EXTRACT(EPOCH FROM run_at - NOW()) AS s FROM jobs WHERE id = %s", (jid,), one=True)["s"]

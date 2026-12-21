@@ -106,6 +106,15 @@ def pg_app():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_breakers():
+    """Circuit breakers and the SSO cache live in the process: a test that trips one must not affect the next."""
+    import resilience
+    resilience.reset_all()
+    yield
+    resilience.reset_all()
+
+
+@pytest.fixture(autouse=True)
 def _payroll_real_today():
     """Payroll date rules read ``payroll.clock.today()`` (review R1.5); a test that pins it never leaks."""
     yield

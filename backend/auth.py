@@ -446,11 +446,31 @@ def check_role_access(user_role: str, required_role: str) -> bool:
     return user_level >= required_level
 
 
+OIDC_CACHE_TTL = 600           # discovery document and signing keys are reused for 10 minutes
+OIDC_STALE_TTL = 86400         # and, when the provider is down, for a day (signatures are still verified)
+
+
+def _sso_unavailable(e) -> HTTPException:
+    transient = getattr(e, "transient", True)
+    return HTTPException(503 if transient else 502,
+                         "Service SSO indisponible : réessayez dans un instant ou connectez-vous avec votre identifiant"
+                         if transient else "Réponse invalide du fournisseur SSO")
+
+
+def _oidc_json(url: str, **kw):
+    from urllib.parse import urlparse
+    from resilience import ExternalServiceError, fetch_json
+    try:
+        return fetch_json(url, name=f"oidc:{urlparse(url).hostname}", **kw)
+    except ExternalServiceError as e:
+        logger.warning("SSO: %s", e)
+        raise _sso_unavailable(e)
+
+
 def discover_oidc_configuration(issuer_url: str) -> dict:
     issuer_url = issuer_url.rstrip("/")
-    discovery_url = f"{issuer_url}/.well-known/openid-configuration"
-    with urllib.request.urlopen(discovery_url, timeout=10) as response:
-        return json.loads(response.read().decode("utf-8"))
+    return _oidc_json(f"{issuer_url}/.well-known/openid-configuration", timeout=10,
+                      cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL)
 
 
 def exchange_oidc_code(token_endpoint: str, client_id: str, client_secret: str,
@@ -462,22 +482,18 @@ def exchange_oidc_code(token_endpoint: str, client_id: str, client_secret: str,
         "client_id": client_id,
         "client_secret": client_secret,
     }).encode("utf-8")
-    request_obj = urllib.request.Request(
-        token_endpoint,
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request_obj, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    # The authorization code is single-use: it is only sent again when the first request never left.
+    return _oidc_json(token_endpoint, data=payload, timeout=15, repeatable=False,
+                      headers={"Content-Type": "application/x-www-form-urlencoded"})
 
 
 def verify_oidc_id_token(id_token: str, jwks_uri: str, issuer: str, client_id: str) -> dict:
     header = jwt.get_unverified_header(id_token)
-    with urllib.request.urlopen(jwks_uri, timeout=10) as response:
-        jwks = json.loads(response.read().decode("utf-8"))
-
+    jwks = _oidc_json(jwks_uri, timeout=10, cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL)
     key_data = next((key for key in jwks.get("keys", []) if key.get("kid") == header.get("kid")), None)
+    if not key_data:    # the provider may have rotated its keys since we cached them: look once more
+        jwks = _oidc_json(jwks_uri, timeout=10, cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL, bypass_cache=True)
+        key_data = next((key for key in jwks.get("keys", []) if key.get("kid") == header.get("kid")), None)
     if not key_data:
         raise HTTPException(401, "Clé OIDC introuvable")
 
