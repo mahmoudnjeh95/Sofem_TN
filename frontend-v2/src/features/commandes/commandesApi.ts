@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 import { useServerList } from '../../components/data-table'
 import type { ProduitCree } from '../devis/devisApi'
 
@@ -40,8 +41,9 @@ export function useLaunchProduction(id: number) {
 export function useCommandeStatut(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (b: string | { statut: string; reason?: string }) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: typeof b === 'string' ? { statut: b } : b }),
+    mutationFn: (b: string | { statut: string; reason?: string }) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: typeof b === 'string' ? { statut: b } : b, ifMatch: shownVersion(qc, ['commandes', id]) }),
     onSuccess: () => inv(qc),
+    onError: reloadOnConflict(qc, ['commandes', id]),
   })
 }
 export function useDeleteCommande(id: number) {

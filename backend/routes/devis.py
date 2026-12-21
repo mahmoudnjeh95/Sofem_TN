@@ -24,6 +24,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
+from concurrency import check_version
 from database import get_db, q, exe, serialize, temp_numero, log_activity, atomic, preview_rollback
 from validation import num
 from fiscal import D, r3
@@ -687,7 +688,7 @@ def resync_commande_amount(db, commande_id):
 # GET /api/devis/{id}). A column added to `devis` later must be added here (tests/test_list_columns.py checks it).
 _DEVIS_LIST_COLS = ", ".join("d." + c for c in (
     "id", "numero", "client_id", "client_nom", "date_devis", "date_validite", "montant_ht", "montant_fodec",
-    "taux_tva", "montant_tva", "timbre", "montant_ttc", "statut", "created_by", "created_at", "updated_at"))
+    "taux_tva", "montant_tva", "timbre", "montant_ttc", "statut", "created_by", "created_at", "updated_at", "version"))
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
@@ -793,6 +794,7 @@ def update_devis(devis_id: int, data: dict, request: Request, user=Depends(get_c
     d = q(db, "SELECT numero, statut FROM devis WHERE id=%s FOR UPDATE", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
+    check_version(db, "devis", devis_id, request)
     if d["statut"] != "BROUILLON":
         raise HTTPException(409, "Seul un devis en brouillon peut être modifié")
     lignes, total_ht = _clean_lignes(data.get("lignes"))
@@ -827,6 +829,7 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
     d = q(db, "SELECT numero, statut FROM devis WHERE id=%s", (devis_id,), fetch_one=True)
     if not d:
         raise HTTPException(404, "Devis introuvable")
+    check_version(db, "devis", devis_id, request)
     if statut != d["statut"] and statut not in DEVIS_TRANSITIONS.get(d["statut"], set()):
         if statut == "CONVERTI":
             raise HTTPException(409, "Utilisez « Convertir en commande » pour convertir un devis")
@@ -1223,6 +1226,7 @@ def update_commande_statut(cmd_id: int, data: dict, request: Request,
     cc = q(db, "SELECT numero, statut FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
+    check_version(db, "commandes_client", cmd_id, request)
     current = (cc["statut"] or "CONFIRMEE").upper()
     if statut != current and statut not in CMD_TRANSITIONS.get(current, set()):
         raise HTTPException(409, f"Passage de la commande de {current} à {statut} impossible")

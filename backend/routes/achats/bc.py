@@ -7,6 +7,7 @@ Fixes:
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from concurrency import check_version
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, preview_rollback
 from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
@@ -151,6 +152,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
     bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
+    check_version(db, "bons_commande", bc_id, request)
     
     current_statut = bc["statut"]
     
@@ -230,6 +232,7 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
     bc = q(db, "SELECT statut FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
+    check_version(db, "bons_commande", bc_id, request)
     
     # ── Lock BC: Cannot edit if ANY linked BR has received items (RECU or RECU_PARTIEL) ──
     received_br = q(db, """

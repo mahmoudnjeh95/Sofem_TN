@@ -4848,5 +4848,6 @@
   "status.job.cancelled": "ملغاة",
   "status.svc.closed": "يعمل",
   "status.svc.half_open": "قيد الاختبار",
-  "status.svc.open": "متوقف"
+  "status.svc.open": "متوقف",
+  "conflict.reload": "تحميل أحدث نسخة"
 }

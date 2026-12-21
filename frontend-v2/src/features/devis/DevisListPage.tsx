@@ -34,7 +34,7 @@ export function DevisListPage() {
   }
   const markSent = async () => {
     setNote(null); setAskSent(false)
-    const r = await runBulk(drafts, (id) => setStatut.mutateAsync({ id, statut: 'ENVOYE' }))
+    const r = await runBulk(drafts, (id) => setStatut.mutateAsync({ id, statut: 'ENVOYE', version: rows.find((d) => d.id === id)?.version }))
     sel.clear()
     setNote(r.failed ? { kind: 'err', text: t('bulk.partial', { ok: r.ok, failed: r.failed, error: r.firstError }) } : { kind: 'ok', text: t('bulk.sentDone', { n: r.ok }) })
   }

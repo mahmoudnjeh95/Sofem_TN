@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from concurrency import check_version
 from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id, transaction
 from safe_files import validate_upload, safe_file_response, clean_filename
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
@@ -314,6 +315,7 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
         exe(db, "UPDATE ordres_fabrication SET produit_prix_snapshot=%s WHERE id=%s",
             (current_price, of_id))
         of["produit_prix_snapshot"] = current_price
+        of["version"] = (q(db, "SELECT version FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True) or {}).get("version", of.get("version"))
         logger.info(f"Froze price for legacy OF {of_id}: {current_price}")
 
     # Cost summary
@@ -615,6 +617,7 @@ def update_of(of_id: int, data: OFUpdate,
         raise HTTPException(404, "OF non trouvé")
     if not _can_access_of(db, of, user):
         raise HTTPException(403, "Accès refusé pour cet OF")
+    check_version(db, "ordres_fabrication", of_id, request)
     if data.statut is not None:
         data.statut = check_of_transition(of["statut"], data.statut)
         if data.statut == "CANCELLED" and of["statut"] != "CANCELLED":
@@ -1192,6 +1195,7 @@ def update_of_full(of_id: int, data: OFCreate,
     workshop, due date, notes, subcontracting) changes; product, quantity, operations
     and materials are kept and any change to them is refused."""
     of = load_of_for(db, of_id, user, write=True)
+    check_version(db, "ordres_fabrication", of_id, request)
     if of["statut"] in ("COMPLETED", "CANCELLED"):
         raise HTTPException(400, "Impossible de modifier un OF terminé ou annulé")
     if data.quantite is None or int(data.quantite) < 1:

@@ -4848,5 +4848,6 @@
   "status.job.cancelled": "Annulée",
   "status.svc.closed": "OK",
   "status.svc.half_open": "Test en cours",
-  "status.svc.open": "Coupé"
+  "status.svc.open": "Coupé",
+  "conflict.reload": "Recharger la dernière version"
 }

@@ -227,3 +227,25 @@ describe('rate limit and time limit answers', () => {
     expect(e.message).toBe('Traitement trop long (plus de 40 s). (réf. abcdef0123456789)')
   })
 })
+
+describe('If-Match (optimistic locking)', () => {
+  test('an edit sends the version it was made from, quoted', async () => {
+    fetchMock.mockImplementation(async () => json(200, { id: 1 }))
+    await api('/api/devis/1', { method: 'PUT', body: { notes: 'x' }, ifMatch: 7 })
+    expect(fetchMock.mock.calls[0][1].headers['If-Match']).toBe('"7"')
+  })
+  test('no version, no header (legacy rows, creations)', async () => {
+    fetchMock.mockImplementation(async () => json(200, { id: 1 }))
+    await api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: undefined })
+    await api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: null })
+    await api('/api/devis', { method: 'POST', body: {} })
+    for (const c of fetchMock.mock.calls) expect(c[1].headers['If-Match']).toBeUndefined()
+  })
+  test('a refused edit is an ApiError carrying the conflict code and the readable message', async () => {
+    fetchMock.mockResolvedValue(json(409, { ok: false, error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre', current_version: 8 }, detail: { code: 'VERSION_CONFLICT' }, code: 'HTTP_409' }))
+    const e = await err(api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: 7 }))
+    expect(e.status).toBe(409)
+    expect(e.code).toBe('VERSION_CONFLICT')
+    expect(e.message).toContain('modifié par quelqu\u2019un d\u2019autre')
+  })
+})

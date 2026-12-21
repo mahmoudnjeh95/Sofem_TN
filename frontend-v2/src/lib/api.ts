@@ -58,6 +58,8 @@ type Opts = {
   signal?: AbortSignal
   /** POST only: send this Idempotency-Key instead of the automatic one; `false` sends none. */
   idempotencyKey?: string | false
+  /** Edits: the document `version` this edit was made from (sent as If-Match). A newer saved version answers 409 VERSION_CONFLICT. */
+  ifMatch?: number | null
 }
 
 // ── Idempotency-Key ─────────────────────────────────────────────────────────────────────────────
@@ -142,6 +144,7 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
   const token = localStorage.getItem('token')
   if (token) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (opts.ifMatch != null) headers['If-Match'] = `"${opts.ifMatch}"`
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')
   const payload = opts.body !== undefined ? JSON.stringify(opts.body) : undefined
 

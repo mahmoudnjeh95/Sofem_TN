@@ -1,6 +1,7 @@
 import type { HistoryEvent } from '../../components/HistoryTimeline'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 
 export type BCLigne = { id?: number; materiau_id: number | null; materiau_nom?: string | null; description: string; quantite: number; unite?: string | null }
 export type BC = { id: number; numero: string; fournisseur: string; statut: string; date_commande?: string | null; date_livraison_prevue?: string | null; da_numero?: string | null; notes?: string | null; lignes?: BCLigne[] }
@@ -17,7 +18,7 @@ export function useCreateBC() {
 /** The server reads the new status from the query string (PUT /{id}/statut?statut=ENVOYE). */
 export function useBCStatut(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (statut: string) => api(`/api/achats/bc/${id}/statut`, { method: 'PUT', params: { statut } }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (statut: string) => api(`/api/achats/bc/${id}/statut`, { method: 'PUT', params: { statut }, ifMatch: shownVersion(qc, ['bc', id]) }), onSuccess: () => refresh(qc), onError: reloadOnConflict(qc, ['bc', id]) })
 }
 export function useCancelBC(id: number) {
   const qc = useQueryClient()

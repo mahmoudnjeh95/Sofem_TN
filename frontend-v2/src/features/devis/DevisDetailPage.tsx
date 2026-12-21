@@ -9,6 +9,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, fmtNum } from '../../lib/format'
+import { isVersionConflict } from '../../lib/version'
 import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, vatRatesLabel, type DevisStatut } from './devisApi'
 import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
@@ -38,7 +39,7 @@ export function DevisDetailPage() {
 
   const run = async (fn: () => Promise<unknown>) => {
     setErr('')
-    try { await fn() } catch (e) { setErr((e as Error).message) }
+    try { await fn() } catch (e) { setErr((e as Error).message); if (isVersionConflict(e)) void refetch() }
   }
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>

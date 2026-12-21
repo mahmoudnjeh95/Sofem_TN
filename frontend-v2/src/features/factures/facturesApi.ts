@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 import { useServerList } from '../../components/data-table'
 
 export type Facture = {
@@ -50,8 +51,9 @@ export function useFactureStatut(id: number) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (arg: string | { statut: string; date_facture?: string }) =>
-      api(`/api/factures/${id}/statut`, { method: 'PUT', body: typeof arg === 'string' ? { statut: arg } : arg }),
+      api(`/api/factures/${id}/statut`, { method: 'PUT', body: typeof arg === 'string' ? { statut: arg } : arg, ifMatch: shownVersion(qc, ['factures', id]) }),
     onSuccess: () => refresh(qc),
+    onError: reloadOnConflict(qc, ['factures', id]),
   })
 }
 export function useDeleteFacture(id: number) {

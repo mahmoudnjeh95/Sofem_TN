@@ -133,7 +133,7 @@ app.add_middleware(CORSMiddleware,
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
+                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "If-Match"],
                    expose_headers=["X-Total-Count", "Idempotent-Replay", "X-Request-ID"])
 
 # Add security headers via custom middleware

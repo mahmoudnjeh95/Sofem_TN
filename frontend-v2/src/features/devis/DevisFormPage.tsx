@@ -15,6 +15,7 @@ import { NewProductDialog } from '../../components/NewProductDialog'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeDocTotals, r3 } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
+import { isVersionConflict } from '../../lib/version'
 import { creditWarning, useClientSituation, useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
@@ -66,7 +67,10 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const fromId = isOrder || editId ? null : Number(searchParams.get('from')) || null
   const sourceId = editId ?? fromId
   const existing = useDevis(sourceId ?? NaN)
-  const update = useUpdateDevis(editId ?? 0)
+  // The version the form was loaded with: pinned, so a background refresh cannot hide that someone else saved since.
+  const [loadedVersion, setLoadedVersion] = useState<number | undefined>()
+  const update = useUpdateDevis(editId ?? 0, loadedVersion)
+  const [conflict, setConflict] = useState(false)
   const qc = useQueryClient()
   const [head, setHead] = useState(() => initialHead(mode))
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
@@ -84,6 +88,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const d = existing.data
   if (sourceId && d && !loaded) {
     setLoaded(true)
+    if (editId) setLoadedVersion(d.version)
     const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
     // A copy is a new document: dated today, validity recomputed by the form's rules.
     setHead(fromId
@@ -260,7 +265,16 @@ function SalesDocForm({ mode }: { mode: Mode }) {
       }
     } catch (e) {
       setError((e as Error).message)
+      setConflict(isVersionConflict(e))
     }
+  }
+
+  /** Someone else saved this quote meanwhile: load their version into the form (the unsaved edits are dropped). */
+  async function reloadAfterConflict() {
+    await existing.refetch()
+    setConflict(false)
+    setError('')
+    setLoaded(false)
   }
 
   async function preview() {
@@ -359,7 +373,12 @@ function SalesDocForm({ mode }: { mode: Mode }) {
           <Field label={t('quotes.notes')} htmlFor="q-notes"><textarea id="q-notes" rows={3} value={h.notes} onChange={(e) => setH('notes', e.target.value)} className={inputCls} /></Field>
         </section>
 
-        {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-danger-bg px-4 py-3 text-danger">
+            <span>{error}</span>
+            {conflict && <button type="button" onClick={() => void reloadAfterConflict()} className="rounded-md border border-danger px-3 py-1 text-sm font-medium hover:bg-surface">{t('conflict.reload')}</button>}
+          </div>
+        )}
       </div>
 
       <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:flex-wrap sm:gap-x-4 sm:px-6 sm:py-3">
