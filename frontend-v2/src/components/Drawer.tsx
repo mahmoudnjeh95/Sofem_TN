@@ -11,13 +11,15 @@ type Props = {
   footer?: ReactNode
   /** Tailwind max-width class, default max-w-xl */
   width?: string
+  /** Unsaved changes the drawer cannot see by itself (edits outside a <form>). */
+  dirty?: boolean
 }
 
 /** Right-hand detail panel. Replaces stacked modals: record details, quick edit, previews.
  *  - Escape inside an open dropdown only closes the dropdown, never the whole panel.
  *  - Once something was typed in a form inside the panel, closing it with Escape, the overlay
  *    or the X asks before discarding. (The panel's own Cancel / Save buttons close it directly.) */
-export function Drawer({ open, onOpenChange, title, children, footer, width = 'max-w-xl' }: Props) {
+export function Drawer({ open, onOpenChange, title, children, footer, width = 'max-w-xl', dirty: unsaved }: Props) {
   const { t } = useT()
   const dirty = useRef(false)
   useEffect(() => { if (open) dirty.current = false }, [open])
@@ -26,7 +28,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
     if ((e.target as HTMLElement | null)?.closest?.('form')) dirty.current = true
   }
   const requestChange = (o: boolean) => {
-    if (!o && dirty.current && !window.confirm(t('drawer.discardAsk'))) return
+    if (!o && (dirty.current || unsaved) && !window.confirm(t('drawer.discardAsk'))) return
     onOpenChange(o)
   }
 

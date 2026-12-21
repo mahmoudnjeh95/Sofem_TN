@@ -1224,8 +1224,20 @@ def update_of_full(of_id: int, data: OFCreate,
           data.sous_traitant, data.sous_traitant_op, data.sous_traitant_cout,
           of_id))
 
+    # The form carries only name, machine, operators and order: everything else set on an
+    # operation (labour-cost mode and rates, estimate, notes) is carried over by operation name.
+    previous = q(db, """SELECT id, nom, mode_calcul_mo, montant_mo_pcs, montant_mo_heure,
+                               duree_estimee_heures, notes
+                        FROM of_operations WHERE of_id=%s ORDER BY ordre, id""", (of_id,))
+    allocations = {(r["of_operation_id"], r["operateur_id"]): r for r in q(db, """
+        SELECT oo.of_operation_id, oo.operateur_id, oo.taux_horaire, oo.heures_allocuees
+        FROM op_operateurs oo JOIN of_operations op ON op.id = oo.of_operation_id
+        WHERE op.of_id=%s""", (of_id,))}
     exe(db, "DELETE FROM of_operations WHERE of_id=%s", (of_id,))
     for i, op in enumerate(data.operations):
+        old = next((r for r in previous if r["nom"] == op.operation_nom), None)
+        if old:
+            previous.remove(old)
         op_row = q(db, """
             INSERT INTO of_operations (of_id, ordre, nom, machine_id, statut)
             VALUES (%s,%s,%s,%s,'PENDING')
@@ -1233,9 +1245,16 @@ def update_of_full(of_id: int, data: OFCreate,
         """, (of_id, op.ordre if op.ordre else i + 1, op.operation_nom, op.machine_id), fetch_one=True)
         op_id = op_row["id"] if op_row else None
         if op_id:
+            if old:
+                exe(db, """UPDATE of_operations SET mode_calcul_mo=%s, montant_mo_pcs=%s, montant_mo_heure=%s,
+                                  duree_estimee_heures=%s, notes=%s WHERE id=%s""",
+                    (old["mode_calcul_mo"], old["montant_mo_pcs"], old["montant_mo_heure"],
+                     old["duree_estimee_heures"], old["notes"], op_id))
             for oper_id in op.operateur_ids:
-                exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-                    (op_id, oper_id))
+                kept = allocations.get((old["id"], oper_id), {}) if old else {}
+                exe(db, """INSERT INTO op_operateurs (of_operation_id, operateur_id, taux_horaire, heures_allocuees)
+                           VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                    (op_id, oper_id, kept.get("taux_horaire"), kept.get("heures_allocuees")))
 
     exe(db, "DELETE FROM of_bom WHERE of_id=%s", (of_id,))
     bom_src = data.bom_overrides if data.bom_overrides else []

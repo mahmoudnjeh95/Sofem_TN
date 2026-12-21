@@ -495,6 +495,26 @@ def run_checks():
         check("add_operation succeeds with its operator link", r.status_code in (200, 201) and n_ops() == before + 1
               and db_one("select count(*) from op_operateurs where of_operation_id=%s", (r.json().get("id"),)) == 1,
               f"{r.status_code} {r.text[:120]}")
+        # 8) full edit of an OF: every operator, the labour-cost settings and the allocations survive
+        two = [op_operator, db_one("select max(id) from operateurs")]
+        if two[0] == two[1]:
+            c.post("/api/operateurs", headers=H, json={"nom": "Second", "prenom": "Operateur", "specialite": "Découpe"})
+            two[1] = db_one("select max(id) from operateurs")
+        full = {"produit_id": pidy, "quantite": 3, "date_echeance": "2026-12-31",
+                "operations": [{"operation_nom": "Découpe", "operateur_ids": two, "ordre": 1}]}
+        r = c.put(f"/api/of/{ofy}/full", headers=H, json=full)
+        check("full edit accepts two operators", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+        oid = db_one("select id from of_operations where of_id=%s", (ofy,))
+        c.put(f"/api/of/{ofy}/operations/{oid}", headers=H, json={"mode_calcul_mo": "MANUEL_PCS", "montant_mo_pcs": 7.5})
+        with psycopg2.connect(uri) as cx, cx.cursor() as cur:
+            cur.execute("update op_operateurs set heures_allocuees=4 where of_operation_id=%s", (oid,))
+        r = c.put(f"/api/of/{ofy}/full", headers=H, json=full)
+        oid = db_one("select id from of_operations where of_id=%s", (ofy,))
+        check("...second edit keeps operators, labour-cost mode, rate and hours",
+              r.status_code == 200
+              and db_one("select count(*) from op_operateurs where of_operation_id=%s and heures_allocuees=4", (oid,)) == 2
+              and db_one("select count(*) from of_operations where id=%s and mode_calcul_mo='MANUEL_PCS' and montant_mo_pcs=7.5", (oid,)) == 1,
+              f"{r.status_code} {r.text[:120]}")
         print("== uploaded files: allow-list, magic bytes, safe serving (no stored XSS)")
         import base64 as _b64
         _PNG = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + bytes(24)

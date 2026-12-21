@@ -16,7 +16,7 @@ export type GridCol<L> = {
   /** Tailwind width class for the column, e.g. "w-28". The first flexible column should omit it. */
   width?: string
   align?: 'right'
-  kind: 'text' | 'number' | 'select' | 'readonly'
+  kind: 'text' | 'number' | 'select' | 'readonly' | 'custom'
   value: (line: L, index: number) => CellValue
   options?: Option[]
   /** Select columns: options are still being fetched (shows "Chargement…" instead of "no results"). */
@@ -27,7 +27,7 @@ export type GridCol<L> = {
   storageKey?: string
   /** Select columns: offers "Create « … »" for a typed text that matches no option. */
   onCreate?: (rowIndex: number, query: string) => void
-  /** Custom display for readonly columns (defaults to the value). */
+  /** Custom display for readonly columns (defaults to the value); the whole cell of a `custom` column. */
   render?: (line: L, index: number) => ReactNode
 }
 
@@ -89,7 +89,7 @@ function LineGridBody<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBes
   const table = useRef<HTMLElement>(null)
   const phone = usePhone()
   const pending = useRef<{ r: number; col: string } | null>(null)
-  const editable = columns.filter((c) => c.kind !== 'readonly')
+  const editable = columns.filter((c) => c.kind !== 'readonly' && c.kind !== 'custom')
 
   const focusCell = (r: number, col: string) => {
     const el = table.current?.querySelector<HTMLInputElement>(`[data-cell="${r}:${col}"]`)
@@ -179,6 +179,7 @@ function LineGridBody<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBes
             value={v == null || v === '' ? null : v} onChange={(nv) => onCell(r, c.id, nv)}
             onCreate={c.onCreate ? (query) => c.onCreate?.(r, query) : undefined} />
         )}
+        {c.kind === 'custom' && c.render?.(line, r)}
         {c.kind === 'readonly' && (
           <div className={`flex h-9 items-center px-2 ${c.align === 'right' ? 'num justify-end' : 'text-muted'}`}>{c.render ? c.render(line, r) : (v ?? '')}</div>
         )}

@@ -82,11 +82,18 @@ export function RFQDetailPage() {
   if (error instanceof ApiError && error.status === 404) return <div className="mt-12 text-center"><p className="mb-3 font-medium">{t('rfq.notFound')}</p><Link to="/purchasing/rfq" className="text-accent hover:underline">{t('rfq.backToList')}</Link></div>
   if (error || !dp) return <QueryError error={error} onRetry={() => refetch()} />
 
+  const offerBody = (fid: number) => ({
+    fournisseur_id: fid,
+    offres: lignes.map((l) => { const c = offers[fid]?.[l.id]; return { ligne_id: l.id, prix_unitaire: c?.prix ?? null, ...(c?.prix != null && c.delai != null ? { delai_jours: c.delai } : {}) } }),
+  })
+  // The server orders at the saved prices: true when the screen differs from them.
+  const unsaved = (fid: number) => lignes.some((l) => {
+    const saved = l.offres[String(fid)], c = offers[fid]?.[l.id]
+    const prix = saved ? Number(saved.prix_unitaire) : undefined
+    return c?.prix !== prix || (c?.prix != null && (c.delai ?? null) !== (saved?.delai_jours ?? null))
+  })
   async function saveSupplier(fid: number, name: string) {
-    const ok = await run(() => saveOffre.mutateAsync({
-      fournisseur_id: fid,
-      offres: lignes.map((l) => { const c = offers[fid]?.[l.id]; return { ligne_id: l.id, prix_unitaire: c?.prix ?? null, ...(c?.prix != null && c.delai != null ? { delai_jours: c.delai } : {}) } }),
-    }))
+    const ok = await run(() => saveOffre.mutateAsync(offerBody(fid)))
     if (ok) setMsg(t('rfq.offerSaved', { name }))
   }
   async function order() {
@@ -100,6 +107,7 @@ export function RFQDetailPage() {
     }
     if (choix.length === 0) return setErr(t('rfq.noOffer'))
     try {
+      for (const s of suppliers) if (unsaved(s.fournisseur_id)) await saveOffre.mutateAsync(offerBody(s.fournisseur_id))
       const r = await commander.mutateAsync({ choix, ...(delivery ? { date_livraison_prevue: delivery } : {}) })
       setCreated(r.bcs); setSkipped(r.non_commandees)
       setMsg(t('rfq.ordered', { n: r.bcs.length }))
@@ -148,7 +156,7 @@ export function RFQDetailPage() {
       {open && (
         <section className="mt-6 flex flex-wrap items-end gap-4 rounded-xl border border-line bg-surface p-5">
           <Field label={t('rfq.deliveryDate')} htmlFor="rfq-del" className="w-48"><DateInput id="rfq-del" value={delivery} onChange={(e) => setDelivery(e.target.value)} className={inputCls} /></Field>
-          <button type="button" disabled={commander.isPending} onClick={order} className={primary}>{t('rfq.order')}</button>
+          <button type="button" disabled={commander.isPending || saveOffre.isPending} onClick={order} className={primary}>{t('rfq.order')}</button>
         </section>
       )}
       {skipped.length > 0 && <p className="mt-3 text-sm text-warning">{t('rfq.notOrdered', { list: skipped.join(', ') })}</p>}

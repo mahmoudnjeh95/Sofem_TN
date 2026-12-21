@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -25,7 +25,8 @@ const UNITS = ['pièce', 'pcs', 'kg', 'm', 'm²', 'm³', 'L', 'lot']
 const FORM = 'prd-form'
 const empty = (): F => ({ code: '', nom: '', famille: '', unite: '', prix: '', description: '', materiau: null, tva: '', fodec: true, service: false })
 const fromProd = (p: Prod): F => ({ code: p.code, nom: p.nom, famille: p.famille ?? '', unite: p.unite ?? '', prix: p.prix_vente_ht == null ? '' : String(p.prix_vente_ht), description: p.description ?? '', materiau: p.materiau_id ?? null, tva: p.taux_tva == null ? '' : String(p.taux_tva), fodec: p.soumis_fodec !== false, service: !!p.est_service })
-const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+type BomRow = { materiau_id: number | null; qty: string }
+const bomRows = (p: Prod): BomRow[] => (p.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_par_unite) }))
 
 export function ProduitsPage() {
   const { t, i18n } = useT()
@@ -40,6 +41,7 @@ export function ProduitsPage() {
   const [err, setErr] = useState('')
   const [nameErr, setNameErr] = useState('')
   const [reason, setReason] = useState('')
+  const [rows, setRows] = useState<BomRow[]>([])
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const refresh = () => { qc.invalidateQueries({ queryKey: ['produits'] }) }
   // ?edit=<id>: opened from an order whose new article was just added to the catalogue — open its sheet.
@@ -48,7 +50,7 @@ export function ProduitsPage() {
   const [linkOpened, setLinkOpened] = useState<number | null>(null)
   const linked = editParam && editParam !== linkOpened ? data?.find((x) => x.id === editParam) : undefined
   if (linked) {
-    setLinkOpened(linked.id); setCur(linked); setF(fromProd(linked)); setErr(''); setNameErr(''); setReason(''); setOpen(true)
+    setLinkOpened(linked.id); setCur(linked); setF(fromProd(linked)); setRows(bomRows(linked)); setErr(''); setNameErr(''); setReason(''); setOpen(true)
   }
 
   const units = useMemo(() => optionsFrom((data ?? []).map((p) => p.unite), [...UNITS, ...(f.unite ? [f.unite] : [])]), [data, f.unite])
@@ -56,6 +58,12 @@ export function ProduitsPage() {
   const matOptions = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const price = parseNumber(f.prix)
   const priceChanged = !!cur && price !== undefined && price !== Number(cur.prix_vente_ht ?? 0)
+
+  // Complete component lines; a half-filled line is refused rather than dropped.
+  const bom = rows.flatMap((r) => { const q = parseNumber(r.qty); return r.materiau_id !== null && q !== undefined && q > 0 ? [{ materiau_id: r.materiau_id, quantite_par_unite: q }] : [] })
+  const bomIncomplete = bom.length !== rows.filter((r) => r.materiau_id !== null || r.qty.trim() !== '').length
+  const bomChanged = JSON.stringify(bom) !== JSON.stringify((cur?.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, quantite_par_unite: Number(b.quantite_par_unite) })))
+  const saveBom = (id: number) => (bomChanged ? api(`/api/produits/${id}/bom`, { method: 'PUT', body: bom }) : undefined)
 
   const save = useMutation({
     mutationFn: async () => {
@@ -67,19 +75,28 @@ export function ProduitsPage() {
         if (f.materiau !== null && !f.service) body.materiau_id = f.materiau
         if (tva !== undefined) body.taux_tva = tva
         if (manual) body.code_manuel = f.code.trim()
-        return api('/api/produits', { method: 'POST', body })
+        const created = await api<{ id: number; code?: string }>('/api/produits', { method: 'POST', body })
+        try { await saveBom(created.id) } catch (x) {
+          // The product exists now: keep its sheet open in edit mode so a retry does not create it twice.
+          setCur({ id: created.id, code: created.code ?? '', nom: f.nom.trim(), prix_vente_ht: price ?? 0, bom: [] })
+          refresh()
+          throw x
+        }
+        return
       }
       await api(`/api/produits/${cur.id}`, { method: 'PUT', body: { nom: f.nom.trim(), description: f.description, unite: f.unite || null, famille: f.famille || null, materiau_id: f.service ? null : f.materiau, taux_tva: tva ?? null, soumis_fodec: f.fodec, est_service: f.service } })
       if (priceChanged) await api(`/api/produits/${cur.id}/prix?new_price=${price}&reason=${encodeURIComponent(reason.trim())}`, { method: 'PUT' })
+      await saveBom(cur.id)
     },
     onSuccess: refresh,
   })
-  const openNew = () => { setCur(null); setF(empty()); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
-  const openRow = (p: Prod) => { setCur(p); setF(fromProd(p)); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
+  const openNew = () => { setCur(null); setF(empty()); setRows([]); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
+  const openRow = (p: Prod) => { setCur(p); setF(fromProd(p)); setRows(bomRows(p)); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (!f.nom.trim()) return setNameErr(t('prd.nameRequired'))
     setNameErr('')
+    if (bomIncomplete) return setErr(t('prd.bomIncomplete'))
     try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
   }
   const fmt = (v: number | null | undefined) => money(Number(v ?? 0), 'TND', i18n.language)
@@ -101,7 +118,7 @@ export function ProduitsPage() {
           facets={[{ id: 'famille', label: t('prd.filterFamily'), accessor: (p) => p.famille },
             { id: 'a_completer', label: t('prd.filterToComplete'), accessor: (p) => (p.a_completer ? t('prd.toComplete') : t('prd.complete')) }]} />
       )}
-      <Drawer open={open} onOpenChange={setOpen} title={cur ? cur.nom : t('prd.new')} width="max-w-2xl"
+      <Drawer open={open} onOpenChange={setOpen} dirty={bomChanged} title={cur ? cur.nom : t('prd.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <div className="space-y-8">
@@ -120,7 +137,7 @@ export function ProduitsPage() {
               <Field label={t('prd.description')} htmlFor="p-desc" className="sm:col-span-2"><textarea id="p-desc" rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} className={inputCls} /></Field>
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             </form>
-            {cur && <Bom key={cur.id} prod={cur} mats={matOptions} loading={matsLoading} onSaved={refresh} />}
+            <Bom key={cur?.id ?? 'new'} rows={rows} setRows={setRows} mats={matOptions} loading={matsLoading} />
             {cur && <History id={cur.id} />}
             {cur && <Remove prod={cur} onDone={() => { refresh(); setOpen(false) }} />}
           </div>
@@ -130,13 +147,10 @@ export function ProduitsPage() {
   )
 }
 
-function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: number; label: string }[]; loading: boolean; onSaved: () => void }) {
+function Bom({ rows, setRows, mats, loading }: { rows: BomRow[]; setRows: Dispatch<SetStateAction<BomRow[]>>; mats: { value: number; label: string }[]; loading: boolean }) {
   const { t } = useT()
-  type R = { materiau_id: number | null; qty: string }
-  const [rows, setRows] = useState<R[]>((prod.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_par_unite) })))
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
-  const save = useMutation({ mutationFn: (body: unknown) => api(`/api/produits/${prod.id}/bom`, { method: 'PUT', body }), onSuccess: onSaved })
   // "Create «…»" opens the article popup; the row gets the article once it is created
   const [ask, setAsk] = useState<{ row: number; nom: string } | null>(null)
   const createArticle = (row: number, nom: string) => { setMsg(''); setErr(''); setAsk({ row, nom }) }
@@ -147,15 +161,10 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
     if (da?.error) setErr(t('mat.createdDaFailed', { nom, error: da.error }))
     else setMsg(da?.numero ? t('mat.createdWithDa', { nom, numero: da.numero }) : t('mat.createdInline', { nom }))
   }
-  async function submit() {
-    setMsg(''); setErr('')
-    const body = rows.flatMap((r) => { const q = parseNumber(r.qty); return r.materiau_id !== null && q !== undefined && q > 0 ? [{ materiau_id: r.materiau_id, quantite_par_unite: q }] : [] })
-    try { await save.mutateAsync(body); setMsg(t('prd.bomSaved')) } catch (x) { setErr((x as Error).message) }
-  }
   return (
     <section className="border-t border-line pt-5">
       <h3 className="mb-3 font-semibold">{t('prd.bom')}</h3>
-      <LineGrid<R> rows={rows} minWidth="min-w-[420px]" addLabel={t('prd.bomAdd')} removeLabel={t('prd.bomRemove')}
+      <LineGrid<BomRow> rows={rows} minWidth="min-w-[420px]" addLabel={t('prd.bomAdd')} removeLabel={t('prd.bomRemove')}
         columns={[
           { id: 'materiau_id', header: t('prd.bomMaterial'), kind: 'select', options: mats, loading, ariaLabel: t('prd.bomMaterial'), onCreate: createArticle, value: (r) => r.materiau_id },
           { id: 'qty', header: t('prd.bomQty'), kind: 'number', width: 'w-40', align: 'right', ariaLabel: t('prd.bomQty'), value: (r) => r.qty },
@@ -165,7 +174,6 @@ function Bom({ prod, mats, loading, onSaved }: { prod: Prod; mats: { value: numb
       {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
       {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       {ask && <NewArticleDialog key={`${ask.row}:${ask.nom}`} nom={ask.nom} onClose={() => setAsk(null)} onCreated={created} />}
-      <button type="button" onClick={submit} disabled={save.isPending} className={`${btn} mt-4`}>{t('prd.bomSave')}</button>
     </section>
   )
 }
