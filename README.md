@@ -27,7 +27,7 @@ Open http://localhost:8000/admin
 | `LIST_DEFAULT_LIMIT` | Rows a paged list returns when the caller sends no `limit` (default 1000; `0` / `off` = unlimited). `X-Truncated: true` marks a cut list |
 | `JOBS_WORKER` | `off` stops the background-job worker thread (e-mail queue); default on, one thread per web process |
 | `HEAVY_LIMITS` | `off` disables the per-user rate limits and time limits on PDF / OCR / import / analytics / export endpoints (default on; see `docs/ARCHITECTURE.md`) |
-| `MFA_REQUIRED_ROLES` / `MFA_GRACE_UNTIL` | Roles that must use two-step verification (default `ADMIN,FINANCE`) / last day (YYYY-MM-DD) they may still sign in without it, with a reminder (default none: enforced at once) |
+| `MFA_REQUIRED_ROLES` / `MFA_GRACE_UNTIL` | Roles that must use two-step verification, e.g. `ADMIN,FINANCE` (default empty: opt-in) / last day (YYYY-MM-DD) they may still sign in without it, with a reminder (default none: enforced at once once roles are set) |
 | `LOG_FORMAT` | `json` writes one JSON object per log line (with `request_id`); default is readable text |
 | `SENTRY_DSN` | Optional: server-error e-mails with stack traces (sentry.io) |
 
