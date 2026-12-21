@@ -21,7 +21,7 @@ const pathOf = (id: string) => allItems().find((i) => i.id === id)!.path
 
 // ── 1. Frozen menu per role ────────────────────────────────────────────────────────────────────
 const EVERYTHING = allItems().map((i) => i.id)
-const ADMIN_PAGES = ['users', 'settings', 'invoiceTemplates', 'dataHealth', 'operationTypes', 'activity']
+const ADMIN_PAGES = ['users', 'settings', 'invoiceTemplates', 'dataHealth', 'jobs', 'operationTypes', 'activity']
 const MENU: Record<(typeof ROLES)[number], string[]> = {
   ADMIN: EVERYTHING,
   MANAGER: EVERYTHING.filter((id) => !ADMIN_PAGES.includes(id)),
@@ -52,7 +52,7 @@ describe.each(ROLES)('menu of %s', (role) => {
 
 // ── 2. Sensitive pages: the only roles that may open them ──────────────────────────────────────
 const ONLY: Record<string, string[]> = {
-  users: ['ADMIN'], settings: ['ADMIN'], operationTypes: ['ADMIN'], activity: ['ADMIN'],
+  users: ['ADMIN'], settings: ['ADMIN'], operationTypes: ['ADMIN'], activity: ['ADMIN'], jobs: ['ADMIN'],
   payroll: ['ADMIN', 'MANAGER', 'FINANCE'], employees: ['ADMIN', 'MANAGER', 'FINANCE'],
   treasury: ['ADMIN', 'MANAGER', 'FINANCE'], accounts: ['ADMIN', 'MANAGER', 'FINANCE'], vat: ['ADMIN', 'MANAGER', 'FINANCE'],
   closing: ['ADMIN', 'MANAGER', 'FINANCE'], invoices: ['ADMIN', 'MANAGER', 'FINANCE'], quotes: ['ADMIN', 'MANAGER', 'FINANCE'],
@@ -148,6 +148,7 @@ const BADGE_ENDPOINTS: Record<string, ApiKey> = {
   '/api/qualite/nc/open-count': 'openNonConformities',
   '/api/inventory/low-stock-count': 'lowStock',
   '/api/produits/a-completer/count': 'productsToComplete',
+  '/api/admin/jobs': 'failedJobs',
 }
 afterEach(() => vi.unstubAllGlobals())
 test.each(ROLES)('menu badges of %s only ask what the role may read', async (role) => {
@@ -158,6 +159,7 @@ test.each(ROLES)('menu badges of %s only ask what the role may read', async (rol
     'GET /api/qualite/nc/open-count': { count: 4 },
     'GET /api/inventory/low-stock-count': { count: 5 },
     'GET /api/produits/a-completer/count': { count: 6 },
+    'GET /api/admin/jobs': { stats: { counts: { failed: 2 } }, jobs: [] },
   })
   const client = createQueryClient({ retry: false })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>

@@ -488,6 +488,7 @@ PAGE_PRIMARY = {
     "operationTypes": ["GET /api/operation-types/all"], "activity": ["GET /api/auth/activity-logs"],
     "invoiceTemplates": ["GET /api/modeles-document"],
     "dataHealth": ["GET /api/admin/data-health"],
+    "jobs": ["GET /api/admin/jobs", "POST /api/admin/jobs/{job_id}/retry", "POST /api/admin/jobs/{job_id}/cancel"],
     "dataImport": ["GET /api/import/entites"],
     "effects": ["GET /api/effets/gabarits", "GET /api/effets/a-imprimer"],
 }
@@ -552,6 +553,7 @@ API_ROLES_ENDPOINTS = {
     "taxCalendar": ["GET /api/tva/calendrier"],
     "operatorScreens": ["GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline"],
     "suppliers": ["GET /api/fournisseurs"],
+    "failedJobs": ["GET /api/admin/jobs"],
 }
 
 

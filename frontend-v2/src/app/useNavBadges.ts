@@ -5,7 +5,7 @@ import type { FactureStats } from '../features/factures/facturesApi'
 import type { NavEntry, NavItem } from './nav'
 
 /** Kinds of "to do" counts a page can show in the menu. */
-export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock' | 'lateWorkOrders' | 'openNonConformities' | 'productsToComplete'
+export type BadgeKind = 'approvals' | 'overdueInvoices' | 'lowStock' | 'lateWorkOrders' | 'openNonConformities' | 'productsToComplete' | 'failedJobs'
 
 
 /** Total count, and the count per kind (for the accessible name). */
@@ -71,7 +71,15 @@ export function useBadgeCounts(role: string): Record<BadgeKind | 'draftInvoices'
     retry: false,
     enabled: mayCall('productsToComplete', role),
   })
+  const jobs = useQuery({
+    queryKey: ['admin-jobs', 'failed-count'],
+    queryFn: () => api<{ stats: { counts: { failed: number } } }>('/api/admin/jobs', { params: { status: 'failed', limit: 1 } }),
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: mayCall('failedJobs', role),
+  })
   return {
+    failedJobs: Number(jobs.data?.stats?.counts?.failed) || 0,
     approvals: Number(approvals.data?.count) || 0,
     draftInvoices: Number(invoices.data?.brouillon) || 0,
     overdueInvoices: Number(invoices.data?.en_retard) || 0,
