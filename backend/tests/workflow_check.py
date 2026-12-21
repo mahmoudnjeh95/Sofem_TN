@@ -1376,7 +1376,11 @@ def run():
         check("M11 CSV export", r.status_code == 200 and "TOTAL" in r.content.decode("utf-8-sig"), r.status_code)
         r = post(f"/api/tva/declaration/{per_prev}/annuler-depot", {"motif": "test de rectification"})
         check("M12 an ADMIN can undo the last filing", r.status_code == 200, r.text[:150])
-        cal = js(get("/api/tva/calendrier", params={"aujourdhui": TODAY.isoformat()}))
+        # Ask the calendar as of the 1st of the month: last month's return (due on the 20th) is then always
+        # still ahead, whatever day the suite runs. On a fresh database with its first activity this month,
+        # the calendar drops an unfiled return once its due day has passed, which made this check fail
+        # from the 21st on.
+        cal = js(get("/api/tva/calendrier", params={"aujourdhui": TODAY.replace(day=1).isoformat()}))
         prev_item = next((x for x in cal.get("echeances", []) if x["code"] == "DECLARATION_MENSUELLE" and x.get("periode") == per_prev), None)
         check("M13 fiscal calendar: last month's return listed with its amount (unfiled after the undo)",
               prev_item is not None and prev_item["statut"] in ("A_VENIR", "EN_RETARD") and "montant" in prev_item, prev_item)
