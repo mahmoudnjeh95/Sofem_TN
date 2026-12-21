@@ -17,6 +17,7 @@ from database import get_db, q, exe, serialize, log_activity, atomic
 from validation import num
 from auth import require_roles_decorator, get_current_user
 from routes.tresorerie import _recompute_facture_paid
+from safe import swallow_audit
 
 logger = logging.getLogger("sofem-encaissements")
 router = APIRouter(prefix="/api/encaissements", tags=["encaissements"])
@@ -168,7 +169,7 @@ def _audit(db, user, action, enc_id, numero, summary):
                      user_nom=f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip(),
                      user_role=(user or {}).get("role"), changes_summary=summary)
     except Exception:
-        pass
+        swallow_audit()
 
 
 def _clean_affectations(affectations):

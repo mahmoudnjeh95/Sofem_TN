@@ -24,6 +24,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, require_admin, require_roles_decorator
 from database import atomic, exe, get_db, log_activity, q, serialize
+from safe import swallow_audit
 
 router = APIRouter(prefix="/api/effets", tags=["effets"])
 
@@ -425,7 +426,7 @@ def imprimer(data: EffetPrint, request: Request, user=Depends(get_current_user),
                          changes_summary=f"{'Chèque' if t == 'CHEQUE' else 'Lettre de change'} imprimé(e) : "
                                          f"{data.montant:.3f} TND à l'ordre de {data.beneficiaire or '—'}")
         except Exception:
-            pass
+            swallow_audit()
     return StreamingResponse(buf, media_type="application/pdf",
                              headers={"Content-Disposition": f'inline; filename="{t.lower()}.pdf"'})
 

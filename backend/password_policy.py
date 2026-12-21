@@ -24,6 +24,7 @@ import re
 
 from fastapi import HTTPException
 from passlib.context import CryptContext
+from safe import swallow
 
 _ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -168,7 +169,7 @@ def _seed_admin(db, q, exe, logger=None) -> str:
         try:
             exe(db, "DELETE FROM login_failures WHERE bucket=%s", ("user:admin",))
         except Exception:
-            pass   # the lockout table may not exist yet; the lockout also expires on its own
+            swallow()   # the lockout table may not exist yet; the lockout also expires on its own
         log("warning", "admin account (id %s) RESET from ADMIN_INITIAL_PASSWORD (MFA off, lockout cleared). "
             "Remove ADMIN_RESET_PASSWORD now.", row["id"])
         return "reset"

@@ -27,6 +27,7 @@ from auth import get_current_user, get_pdf_user, require_pdf_roles, require_role
 from database import get_db, log_activity, q, serialize, temp_numero
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
+from safe import swallow_audit
 
 logger = logging.getLogger("sofem-demandes-prix")
 router = APIRouter(prefix="/api/achats/demandes-prix", tags=["demandes-prix"])
@@ -78,7 +79,7 @@ def _audit(db, user, request, action, did, numero, summary):
                      user_id=user.get("id"), user_nom=_user_nom(user), user_role=user.get("role"),
                      ip_address=request.client.host if request and request.client else None, changes_summary=summary)
     except Exception:
-        pass
+        swallow_audit()
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(ROLES))])

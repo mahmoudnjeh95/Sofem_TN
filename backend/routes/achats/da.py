@@ -24,6 +24,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.of.of_completed import get_of_completed
+from safe import swallow
 
 logger = logging.getLogger("sofem-achats")
 
@@ -291,7 +292,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         except HTTPException:
             raise
         except Exception:
-            pass  # Threshold check is advisory; don't block on config errors
+            swallow()  # Threshold check is advisory; don't block on config errors
 
         existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
         if existing:

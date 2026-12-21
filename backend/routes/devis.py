@@ -31,6 +31,7 @@ from fiscal import D, r3
 from auth import require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
 from routes.settings import get_all_settings, company_ids
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
+from safe import swallow, swallow_audit
 
 logger = logging.getLogger("sofem-devis")
 router = APIRouter(prefix="/api/devis", tags=["devis"])
@@ -634,7 +635,7 @@ def create_commande_from_of(db, of_id, user=None):
                      user_id=uid, user_nom=unom, user_role=urole,
                      changes_summary=f"Commande {numero} auto-générée depuis OF {of.get('numero')}")
     except Exception:
-        pass
+        swallow_audit()
     return cmd_id
 
 
@@ -1617,7 +1618,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
         y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente offre à la somme de : {lettres}", co)
     except Exception:
-        pass
+        swallow()
 
     y_cur = _draw_notes(c, y_cur, d.get("notes"), co)
     _draw_signature(c, W, y_cur, co)
@@ -1740,7 +1741,7 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
         lettres = montant_en_toutes_lettres_fr(totals["montant_ttc"])
         y_cur = _draw_lettres(c, W, y_cur, f"Arrêtée la présente commande à la somme de : {lettres}", co)
     except Exception:
-        pass
+        swallow()
 
     y_cur = _draw_notes(c, y_cur, cc.get("notes"), co)
     _draw_signature(c, W, y_cur, co)

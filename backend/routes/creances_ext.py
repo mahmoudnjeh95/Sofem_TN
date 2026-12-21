@@ -44,6 +44,7 @@ from auth import get_current_user, get_pdf_user, require_pdf_roles, require_role
 from database import get_db, log_activity, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, EPS, Q4, company_rates, line_amounts, r3, tx, _post_movement, _rows, _user_nom
+from safe import swallow
 
 logger = logging.getLogger("sofem-creances-ext")
 
@@ -614,7 +615,7 @@ def avoir_pdf(avoir_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=
                      + montant_en_toutes_lettres_fr(float(a["montant_ttc"] or 0)))
         y_cur -= 10 * mm
     except Exception:
-        pass
+        swallow()
     from pdf_branding import branding
     if branding(cfg)["qr_ttn"] and ((a.get("efacture_reference") or "").strip() or a.get("efacture_ttn_xml")):
         from efacture.qr import draw_ttn_qr

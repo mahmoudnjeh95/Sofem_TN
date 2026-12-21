@@ -24,6 +24,7 @@ from models import PINLogin, UserCreate, UserUpdate, PasswordSetup, PasswordChan
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
+from safe import swallow, swallow_audit
 
 logger = logging.getLogger("sofem-mes")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -285,7 +286,7 @@ def password_change(data: PasswordChange, db=Depends(get_db), user: dict = Depen
                      f"{row.get('prenom') or ''} {row.get('nom') or ''}".strip(),
                      changes_summary="Mot de passe modifié par l'utilisateur")
     except Exception:
-        pass
+        swallow_audit()
     return {"message": "Mot de passe modifié"}
 
 
@@ -297,7 +298,7 @@ def _audit_mfa(db, actor, target, uid, what):
                      f"{actor.get('prenom') or ''} {actor.get('nom') or ''}".strip(),
                      changes_summary=f"MFA {what} pour {(target or {}).get('username') or who or uid}")
     except Exception:
-        pass
+        swallow()
 
 
 @router.post("/users/{uid}/mfa/setup", dependencies=[Depends(require_admin)])
