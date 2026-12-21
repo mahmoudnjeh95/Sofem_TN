@@ -17,7 +17,7 @@ const PURCHASE = new Set(['ADMIN', 'MANAGER', 'FINANCE', 'WAREHOUSE_MANAGER'])
 const CANCELLED = new Set(['ANNULEE', 'ANNULE', 'CANCELLED', 'REFUSE', 'REJETEE'])
 
 /** One step of a flow bar. `path` + id links a document; without a path the numbers are plain text. */
-type Step = { key: string; icon: LucideIcon; label: string; docs: Doc[]; done: boolean; path?: string; paid?: boolean }
+type Step = { key: string; icon: LucideIcon; label: string; docs: Doc[]; done: boolean; path?: string; paid?: boolean; payHref?: string }
 
 const live = (d: Doc[] = []) => d.filter((x) => !CANCELLED.has(String(x.statut ?? '')))
 const one = (d: Doc | null) => (d ? [d] : [])
@@ -46,7 +46,7 @@ export function DocFlow({ kind, id }: { kind: DocKind; id: number }) {
       step('commande', ClipboardList, t('flow.order'), one(data.commande), '/sales/orders/'),
       step('bl', Truck, t('flow.delivery'), data.bls ?? [], '/sales/delivery/'),
       step('facture', Receipt, t('flow.invoice'), data.factures ?? [], '/sales/invoices/'),
-      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true },
+      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true, payHref: '/sales/collections' },
     ]} />
   )
 }
@@ -66,7 +66,7 @@ export function PurchaseFlow({ kind, id }: { kind: PurchaseKind; id: number }) {
       step('bc', ShoppingCart, t('flow.purchaseOrder'), data.bcs ?? [], '/purchasing/orders/'),
       step('br', PackageCheck, t('flow.receipt'), data.brs ?? [], '/purchasing/receipts/'),
       step('fa', ReceiptText, t('flow.supplierInvoice'), data.fas ?? [], '/purchasing/invoices/'),
-      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true },
+      { key: 'paye', icon: Wallet, label: t('flow.paid'), docs: [], done: !!data.paye, paid: true, payHref: '/purchasing/payments' },
     ]} />
   )
 }
@@ -88,15 +88,18 @@ function FlowBar({ steps, current, id }: { steps: Step[]; current: string; id: n
         {steps.map((s, i) => {
           const here = s.key === current
           const Icon = s.done && !here ? Check : s.icon
+          // Whole tile is a link: first live document (else first one) of the step, or the payments page.
+          const target = s.docs.length ? live(s.docs)[0] ?? s.docs[0] : null
+          const href = here ? undefined : s.paid ? s.payHref : s.path && target ? s.path + target.id : undefined
           const ring = here ? 'bg-accent text-on-accent' : s.done ? 'bg-success-bg text-success' : 'bg-surface-3 text-muted'
           return (
             <Fragment key={s.key}>
               {i > 0 && <li aria-hidden className="hidden items-center text-line sm:flex"><ChevronRight size={18} className={steps[i - 1].done ? 'text-success' : 'text-muted/50'} /></li>}
-              <li aria-current={here ? 'step' : undefined} className={`flex min-w-0 items-center gap-2.5 px-3 py-2.5 ${here ? 'bg-accent-bg' : ''}`}>
+              <li aria-current={here ? 'step' : undefined} className={`relative flex min-w-0 items-center gap-2.5 px-3 py-2.5 ${here ? 'bg-accent-bg' : href ? 'transition-colors hover:bg-surface-3' : ''}`}>
                 <span className={`grid size-7 shrink-0 place-items-center rounded-full ${ring}`}><Icon size={14} aria-hidden /></span>
                 <span className="min-w-0 leading-tight">
                   <span className={`block text-xs font-semibold ${here ? 'text-accent' : s.done ? 'text-fg' : 'text-muted'}`}>
-                    {s.label}
+                    {href ? <Link to={href} className="after:absolute after:inset-0 focus-visible:underline">{s.label}</Link> : s.label}
                     <span className="sr-only"> : {here ? t('flow.current') : s.done ? t('flow.done') : t('flow.todo')}</span>
                   </span>
                   <StepDocs step={s} here={here} id={id} />
@@ -125,7 +128,7 @@ function StepDocs({ step, here, id }: { step: Step; here: boolean; id: number })
             {here && d.id === id
               ? <span className="font-semibold text-accent">{d.numero}</span>
               : step.path
-                ? <Link to={step.path + d.id} className={`hover:underline ${voided ? 'text-muted line-through' : 'text-accent'}`}>{d.numero}</Link>
+                ? <Link to={step.path + d.id} className={`relative z-10 hover:underline ${voided ? 'text-muted line-through' : 'text-accent'}`}>{d.numero}</Link>
                 : <span className={voided ? 'text-muted line-through' : 'text-fg'}>{d.numero}</span>}
           </Fragment>
         )
