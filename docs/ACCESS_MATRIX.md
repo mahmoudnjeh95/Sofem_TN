@@ -2,20 +2,20 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-569 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+570 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 569 | 283 | 286 |
-| Responsable (`MANAGER`) | 520 | 271 | 249 |
-| Superviseur (`SUPERVISOR`) | 113 | 69 | 44 |
-| Chef d'atelier (`CHEF_ATELIER`) | 134 | 77 | 57 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 132 | 78 | 54 |
-| Chef qualité (`QUALITY_MANAGER`) | 63 | 50 | 13 |
-| Finance (`FINANCE`) | 346 | 220 | 126 |
-| Opérateur (`OPERATOR`) | 24 | 15 | 9 |
+| Administrateur (`ADMIN`) | 570 | 283 | 287 |
+| Responsable (`MANAGER`) | 521 | 271 | 250 |
+| Superviseur (`SUPERVISOR`) | 114 | 69 | 45 |
+| Chef d'atelier (`CHEF_ATELIER`) | 135 | 77 | 58 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 133 | 78 | 55 |
+| Chef qualité (`QUALITY_MANAGER`) | 64 | 50 | 14 |
+| Finance (`FINANCE`) | 347 | 220 | 127 |
+| Opérateur (`OPERATOR`) | 25 | 15 | 10 |
 
 ### Responsable (`MANAGER`)
 
@@ -36,6 +36,7 @@
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `POST /api/comptabilite/od`, `POST /api/comptabilite/od/{eid}/annuler`, `GET /api/comptabilite/parametres`, `PUT /api/comptabilite/parametres`, `GET /api/comptabilite/plan`, `POST /api/comptabilite/plan`, `PUT /api/comptabilite/plan/{numero}`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
+- **csp-report** : `POST /api/csp-report`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
@@ -85,6 +86,7 @@
 - **bl** : `GET /api/bl`, `POST /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `PUT /api/bl/{bl_id}/lignes`, `POST /api/bl/{bl_id}/livrer`, `PUT /api/bl/{bl_id}/livrer`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
+- **csp-report** : `POST /api/csp-report`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
@@ -110,6 +112,7 @@
 - **bl** : `GET /api/bl`, `POST /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `POST /api/bl/from-commande/{commande_id}`, `POST /api/bl/stock`, `GET /api/bl/stock/disponible`, `POST /api/bl/stock/preview/pdf`, `PUT /api/bl/{bl_id}`, `PUT /api/bl/{bl_id}/cancel`, `GET /api/bl/{bl_id}/detail`, `PUT /api/bl/{bl_id}/lignes`, `POST /api/bl/{bl_id}/livrer`, `PUT /api/bl/{bl_id}/livrer`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`, `POST /api/bl/{bl_id}/valider`
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/choix`, `GET /api/clients/{cid}/situation`
+- **csp-report** : `POST /api/csp-report`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **documents** : `POST /api/documents/pdf-bulk`
@@ -141,6 +144,7 @@
 - **br** : `GET /api/br`
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients/{cid}/situation`
+- **csp-report** : `POST /api/csp-report`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`
 - **document-chain** : `GET /api/document-chain/achat/{kind}/{doc_id}`
@@ -166,6 +170,7 @@
 - **analytics** : `GET /api/analytics/alerts`, `GET /api/analytics/inventory`, `GET /api/analytics/oee`, `GET /api/analytics/price-history`, `GET /api/analytics/production`, `GET /api/analytics/qualite`, `GET /api/analytics/traceabilite/{entity_type}/{entity_id}`
 - **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
 - **bl** : `GET /api/bl`, `GET /api/bl/commande/{commande_id}/restes`, `GET /api/bl/{bl_id}/detail`, `GET /api/bl/{bl_id}/pdf`, `GET /api/bl/{bl_id}/pdf-stock`
+- **csp-report** : `POST /api/csp-report`
 - **dashboard** : `GET /api/dashboard`
 - **documents** : `POST /api/documents/pdf-bulk`
 - **health** : `GET /api/health`
@@ -196,6 +201,7 @@
 - **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `GET /api/comptabilite/parametres`, `GET /api/comptabilite/plan`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
+- **csp-report** : `POST /api/csp-report`
 - **da** : `GET /api/da`
 - **dashboard** : `GET /api/dashboard`, `GET /api/dashboard/finance`
 - **devis** : `GET /api/devis`, `POST /api/devis`, `POST /api/devis/preview/pdf`, `DELETE /api/devis/{devis_id}`, `GET /api/devis/{devis_id}`, `PUT /api/devis/{devis_id}`, `POST /api/devis/{devis_id}/convert`, `GET /api/devis/{devis_id}/pdf`, `GET /api/devis/{devis_id}/proforma/pdf`, `PUT /api/devis/{devis_id}/statut`
@@ -234,6 +240,7 @@
 ### Opérateur (`OPERATOR`)
 
 - **auth** : `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/password/change`, `POST /api/auth/password/setup`, `GET /api/auth/roles`, `GET /api/auth/sso/callback`, `GET /api/auth/sso/config`, `GET /api/auth/sso/login`
+- **csp-report** : `POST /api/csp-report`
 - **dashboard** : `GET /api/dashboard/operator/{opId}/alerts`, `GET /api/dashboard/operator/{opId}/material-status`, `POST /api/dashboard/operator/{opId}/message`, `GET /api/dashboard/operator/{opId}/messages`, `GET /api/dashboard/operator/{opId}/tasks-timeline`, `GET /api/dashboard/operator/{operateur_id}`
 - **health** : `GET /api/health`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}/operations/{op_id}`
@@ -448,6 +455,7 @@
 | `POST /api/creances/relance` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/creances/relances/{client_id}` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/creances/summary` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/csp-report` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `GET /api/da` | ● | ● | · | ● | ● | · | ● | · |
 | `GET /api/dashboard` | ● | ● | ● | ● | ● | ● | ● | · |
 | `GET /api/dashboard/finance` | ● | ● | · | · | · | · | ● | · |

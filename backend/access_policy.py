@@ -73,6 +73,7 @@ R, WR, ANY = "GET", "WRITE", "*"
 RULES: list[tuple[str, str, object]] = [
     # ── Platform ──────────────────────────────────────────────────────
     (R,   "/api/health", PUBLIC),
+    (WR,  "/api/csp-report", PUBLIC),                  # browsers report CSP violations here (csp.py: capped, logs only)
     (WR,  "/api/auth/login", PUBLIC),
     (WR,  "/api/auth/password/setup", PUBLIC),
     (R,   "/api/auth/sso/*", PUBLIC),

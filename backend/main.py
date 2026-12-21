@@ -140,6 +140,9 @@ app.add_middleware(CORSMiddleware,
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
+from csp import REPORTING_ENDPOINTS, app_csp, register_report_route  # noqa: E402
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         response = await call_next(request)
@@ -151,17 +154,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         path = request.url.path
         if path == "/app" or path.startswith("/app/"):
-            # The React app ships no inline scripts: enforce a strict policy (blocks injected
-            # scripts even if an XSS slipped through). Inline styles stay allowed: the theme
-            # and charts set them at runtime.
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
-                "connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; "
-                # Installable app: its service worker (/app/sw.js) and manifest; also the PDF viewer's worker.
-                "worker-src 'self'; manifest-src 'self'; "
-                "base-uri 'self'; form-action 'self'")
+            # Strict and enforced (csp.py): same-origin only, no inline script or style, no third-party host.
+            response.headers["Content-Security-Policy"] = app_csp(getattr(request.state, "csp_nonce", None))
+            response.headers["Reporting-Endpoints"] = REPORTING_ENDPOINTS
             return response
         # Legacy screens (/admin) still use inline handlers: report-only there.
         response.headers["Content-Security-Policy-Report-Only"] = (
@@ -172,6 +167,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
+register_report_route(app)           # POST /api/csp-report: where browsers report CSP violations (public, logs only)
 
 
 # ── Idempotency-Key on POST /api/* (innermost: validation and gzip wrap it) ────────

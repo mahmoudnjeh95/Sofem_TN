@@ -5,6 +5,18 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
+import { tokensCss } from './src/styles/tokens.ts'
+
+/** The colour tokens (src/styles/tokens.ts, also read by the contrast tests) as a real stylesheet: `import 'virtual:sofem-tokens.css'`.
+ *  It used to be injected at runtime as an inline <style>, which a strict style-src (no 'unsafe-inline') refuses. */
+function tokensStylesheet(): Plugin {
+  const id = 'virtual:sofem-tokens.css'
+  return {
+    name: 'sofem-tokens-css',
+    resolveId: (source) => (source === id ? `\0${id}` : undefined),
+    load: (resolved) => (resolved === `\0${id}` ? tokensCss() : undefined),
+  }
+}
 
 /** Writes the list of built files (and a version derived from them) into sw.js, so the service
  *  worker saves the whole app at install and drops the previous version's cache after a deploy. */
@@ -28,7 +40,7 @@ function precacheList(): Plugin {
 
 export default defineConfig({
   base: '/app/',
-  plugins: [react(), tailwindcss(), precacheList()],
+  plugins: [react(), tailwindcss(), tokensStylesheet(), precacheList()],
   build: {
     outDir: '../frontend/app',
     emptyOutDir: true,
