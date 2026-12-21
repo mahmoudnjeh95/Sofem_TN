@@ -43,7 +43,10 @@ backend/
   activity_logger.py   decorators writing the audit trail
   spa.py               serves the built React app with SPA fallback
   models.py            Pydantic request models
-  routes/              one module per domain (see 2.3)
+  routes/              one module per domain (see 2.3): parse the request, check access, shape the response
+  services/            business logic below the routes (never imports a router, Request or main; tests/test_services.py enforces it):
+                       sales_docs (quote/order rules), document_pdf (printed-document drawing kit), settings_store (settings as a dict).
+                       Route modules re-export moved names, so old imports keep working. Move more here as modules are touched.
   tests/               unit tests + integration_check.py
 ```
 
