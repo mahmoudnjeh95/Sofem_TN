@@ -9,11 +9,14 @@ name: CI
 #   - After the checks pass, the deploy job waits DEPLOY_SETTLE_MINUTES (repo variable,
 #     default 5) so that teammates merging in the same window ride along.
 #   - Docs-only merges (*.md, docs/) do not trigger a deploy.
+# Optional staging: set repo variable STAGING_URL and secret RENDER_STAGING_DEPLOY_HOOK_URL (a second Render service with its own
+# database, see docs/RELEASES.md). The deploy then goes to staging first, is smoke-tested there, and only then reaches production.
 # Need a deploy now? Actions > CI > Run workflow on main (workflow_dispatch: no settle delay).
 #
 # Secrets/variables (GitHub repo > Settings > Secrets and variables > Actions):
 #   RENDER_DEPLOY_HOOK_URL  secret, Render > sofem-backend > Settings > Deploy Hook
 #   DEPLOY_SETTLE_MINUTES   variable, optional (0 = deploy as soon as checks pass)
+#   STAGING_URL             variable, optional (e.g. https://sofem-staging.onrender.com); with RENDER_STAGING_DEPLOY_HOOK_URL secret
 #   HEALTH_URL              variable, optional (default https://sofem-tn.onrender.com/api/health)
 on:
   push:
@@ -49,6 +52,8 @@ jobs:
       - run: playwright install --with-deps chromium
       - name: Unit tests
         run: cd backend && SECRET_KEY=test DATABASE_URL=postgresql://u:p@localhost/db python -m pytest tests -q
+      - name: Migration safety (rollback note on every new migration, no change the previous release cannot survive)
+        run: python backend/migration_lint.py
       - name: Integration checks + real-browser smoke (throwaway embedded PostgreSQL)
         run: python backend/tests/integration_check.py
       - name: Business workflow checks (quote → order → production → BL → invoice → payments, purchasing)
@@ -105,6 +110,25 @@ jobs:
           echo "Waiting $SETTLE min: a merge landing meanwhile cancels this run and deploys everything together."
           sleep $(( SETTLE * 60 ))
 
+      - uses: actions/checkout@v4
+      - name: Staging first (only when STAGING_URL is configured)
+        if: vars.STAGING_URL != ''
+        env:
+          HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::error::STAGING_URL is set but the secret RENDER_STAGING_DEPLOY_HOOK_URL is not"; exit 1; fi
+          curl --fail --silent --show-error --max-time 30 --retry 3 -X POST "$HOOK" > /dev/null
+          python3 scripts/smoke.py "$STAGING_URL" --commit "$GITHUB_SHA" --wait 1800
+          echo "### Staging ${GITHUB_SHA::7} passed the smoke test" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remember what is live now (the rollback target)
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://sofem-tn.onrender.com/api/health' }}
+        run: |
+          prev=$(curl -s --max-time 60 "$HEALTH_URL" | jq -r '.commit // empty' 2>/dev/null || true)
+          echo "### Previous production commit: \`${prev:-unknown}\` (Actions > Rollback > Run workflow with this SHA)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Trigger Render deploy hook
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -140,3 +164,9 @@ jobs:
           done
           echo "::error::${GITHUB_SHA::7} did not go live within 35 minutes: check the deploy log in the Render dashboard"
           exit 1
+
+      - name: Smoke test production
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://sofem-tn.onrender.com/api/health' }}
+        run: |
+          python3 scripts/smoke.py "${HEALTH_URL%/api/health}" --wait 120

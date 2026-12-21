@@ -1,3 +1,4 @@
+-- rollback: ALTER TABLE <t> DROP TRIGGER trg_bump_version, DROP COLUMN version for devis, commandes_client, bons_commande, factures, ordres_fabrication; old code ignores the column, so rolling back code needs no schema change.
 -- Optimistic locking: a version number on the documents several people can edit.
 -- It goes up by one on every UPDATE of the row (trigger), so a client that read version N and saves
 -- with `If-Match: "N"` is refused (409 VERSION_CONFLICT) when someone else saved in between

@@ -1,3 +1,4 @@
+-- rollback: ALTER TABLE users DROP COLUMN mfa_pending_secret, mfa_pending_at, mfa_last_step, mfa_enrolled_at. Sealed MFA secrets in users.mfa_secret ('enc1:') are unreadable by pre-0067 code: roll back the code only together with a reset of MFA for enrolled users.
 -- Self-service MFA enrolment (backend/mfa.py).
 --   mfa_pending_secret / mfa_pending_at  a new secret waiting for a confirming code (the active MFA keeps working meanwhile)
 --   mfa_last_step                        the last TOTP time step accepted: a code is good once (no replay)

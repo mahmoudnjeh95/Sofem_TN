@@ -1,3 +1,4 @@
+-- rollback: DROP TABLE api_rate_hits (heavy-endpoint limits then fail open).
 -- Per-user request counters for the heavy endpoints (PDF, OCR, import, analytics, exports):
 -- see backend/heavy_limits.py. One row per (bucket, minute); shared by all workers and instances.
 CREATE TABLE IF NOT EXISTS api_rate_hits (

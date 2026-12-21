@@ -1,3 +1,4 @@
+-- rollback: DROP TABLE idempotency_keys (the app then simply stops de-duplicating retries; the middleware tolerates a missing table).
 -- Idempotency-Key support for POST /api/* (see backend/idempotency.py).
 -- One row per (user, key). state = 'pending' while the first request runs, 'done' once its response is stored.
 -- Rows are replayed for the same key + same request, pruned after 48 h by the middleware.

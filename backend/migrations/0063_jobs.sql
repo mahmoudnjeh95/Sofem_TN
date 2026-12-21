@@ -1,3 +1,4 @@
+-- rollback: DROP TABLE jobs once no queued job is wanted (queued e-mails would be lost); stop the worker first with JOBS_WORKER=off.
 -- Background job queue (backend/jobs.py). The queue is PostgreSQL itself: workers claim rows with
 -- FOR UPDATE SKIP LOCKED, so several workers and instances never run the same job twice at once.
 --   queued    waiting for run_at

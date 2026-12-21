@@ -1,3 +1,4 @@
+-- rollback: DROP TABLE auth_state (workers then fall back to the per-process cache expiry).
 -- One shared counter that says "some account's role / status / operator link changed" (backend/auth.py).
 -- Every web worker caches each account for a few seconds; changing an account bumps this number, and each
 -- worker reads it at most once a second, dropping its cache when it moved: a deactivation or role change
