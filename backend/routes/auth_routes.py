@@ -92,6 +92,8 @@ def _issue_session(db, matched, request=None, method="password"):
             if oper:
                 operateur_id = oper["id"]
                 exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s", (operateur_id, matched["id"]))
+                from auth import forget_user
+                forget_user(matched["id"], db)                  # the operator link is part of the cached account state
                 logger.info(f"Auto-linked operateur_id={operateur_id} to user {matched['id']}")
         except Exception as e:
             logger.warning(f"Could not auto-resolve operateur_id: {e}")
@@ -252,7 +254,7 @@ def password_setup(data: PasswordSetup, db=Depends(get_db), request: Request = N
         raise HTTPException(400, "Le nouveau mot de passe doit être différent de l'actuel")
     _store_password(db, uid, data.new_password)
     from auth import forget_user
-    forget_user(uid)
+    forget_user(uid, db)
     row = q(db, "SELECT * FROM users WHERE id=%s", (uid,), fetch_one=True)
     return _issue_session(db, row, request, "password")
 
@@ -628,7 +630,7 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
         logger.warning(f"⚠️  [Auth] Failed to log user update: {log_err}")
     
     from auth import forget_user
-    forget_user(uid)
+    forget_user(uid, db)
     return {"message": "Utilisateur mis à jour"}
 
 
@@ -659,7 +661,7 @@ def delete_user(uid: int, db=Depends(get_db), user=Depends(require_admin), reque
         # that would also discard the rest of this @atomic transaction.)
         exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (uid,))
     from auth import forget_user
-    forget_user(uid)
+    forget_user(uid, db)
 
     try:
         admin_id = user.get("id") if user else None

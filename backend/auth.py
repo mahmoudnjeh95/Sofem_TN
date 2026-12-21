@@ -236,10 +236,69 @@ _live_cache: dict = {}
 _live_lock = __import__("threading").Lock()
 
 
-def forget_user(user_id) -> None:
-    """Drop the cached account state (call after changing a user's role or status)."""
+# Shared invalidation: the cache above is per web process, so forgetting a user here would leave the OTHER workers
+# serving the old role / status for the cache's whole lifetime. A counter in the database (auth_state.epoch) is raised
+# on every change; each worker reads it lazily, at most once every EPOCH_POLL seconds, and drops its cache when it moved.
+EPOCH_POLL = float(os.environ.get("AUTH_EPOCH_POLL", "1"))
+_epoch = {"seen": None, "checked": float("-inf")}     # "never read yet"
+
+
+def forget_user(user_id, db=None) -> None:
+    """Drop the cached account state, in every worker (call after changing a user's role, status or operator link).
+
+    Pass the caller's ``db`` whenever the change is not committed yet (inside @atomic / transaction()): the epoch is then
+    raised in the SAME transaction, so other workers only see it once the change itself is visible. Without it a worker
+    could drop its cache, re-read the not-yet-committed old row, and cache the stale state again."""
     with _live_lock:
         _live_cache.pop(int(user_id), None) if str(user_id).isdigit() else None
+    _bump_epoch(db)
+
+
+def _bump_epoch(db=None) -> None:
+    """Tell the other workers that some account changed. Never fails the caller: without it they simply keep
+    their cache until it expires (AUTH_LIVE_CHECK_TTL), as before."""
+    try:
+        if db is not None:
+            cur = db.cursor()
+            cur.execute("SAVEPOINT auth_epoch")             # a missing table must not break the caller's transaction
+            try:
+                cur.execute("UPDATE auth_state SET epoch = epoch + 1 WHERE id = 1")
+                cur.execute("RELEASE SAVEPOINT auth_epoch")
+            except Exception:
+                cur.execute("ROLLBACK TO SAVEPOINT auth_epoch")
+                raise
+            return
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            return
+        from db_short import with_conn
+        with_conn(lambda cur: cur.execute("UPDATE auth_state SET epoch = epoch + 1 WHERE id = 1"))
+    except Exception as e:
+        logger.warning(f"auth epoch not raised (other workers keep their cache up to {LIVE_CHECK_TTL:g} s): {e}")
+
+
+def _sync_epoch(now: float) -> None:
+    """At most once per EPOCH_POLL seconds: if another worker changed an account, drop the whole cache."""
+    with _live_lock:
+        if now - _epoch["checked"] < EPOCH_POLL:
+            return
+        _epoch["checked"] = now                     # one thread reads, the others carry on with the cache
+    try:
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            return
+        from db_short import with_conn
+        row = with_conn(lambda cur: (cur.execute("SELECT epoch FROM auth_state WHERE id = 1"), cur.fetchone())[1])
+    except Exception as e:                          # table missing (not migrated) or a DB hiccup: keep the cache
+        logger.debug(f"auth epoch not read: {e}")
+        return
+    if row is None:
+        return
+    seen = int(row[0])
+    with _live_lock:
+        if _epoch["seen"] is not None and seen != _epoch["seen"]:
+            _live_cache.clear()
+        _epoch["seen"] = seen
 
 
 def _load_account(uid: int):
@@ -247,6 +306,7 @@ def _load_account(uid: int):
     (unit tests, startup). Raises LookupError when the account no longer exists."""
     import time as _t
     now = _t.monotonic()
+    _sync_epoch(now)
     with _live_lock:
         hit = _live_cache.get(uid)
         if hit and now - hit[0] < LIVE_CHECK_TTL:

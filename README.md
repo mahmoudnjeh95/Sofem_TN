@@ -22,6 +22,7 @@ Open http://localhost:8000/admin
 | `TZ` / `APP_TIMEZONE` | Business time zone, default `Africa/Tunis` (dates, document numbers, year change). Migration 0007 sets it on the database too |
 | `API_DOCS` | `/docs` and `/openapi.json` are hidden when `API_ENV=production`; `1` shows them |
 | `MFA_REQUIRED_ROLES` | e.g. `ADMIN,FINANCE`: those roles must use MFA. Turn on only after those accounts have MFA set up |
+| `AUTH_LIVE_CHECK_TTL` / `AUTH_EPOCH_POLL` | Seconds a web worker caches an account (default 10) / how often it checks whether another worker changed one (default 1). A role or status change reaches every worker within `AUTH_EPOCH_POLL` seconds |
 | `NUMBERING_LOCK_TIMEOUT` | How long a document creation waits for the number series lock held by another transaction (default `10s`); then a 503 asks the user to retry |
 | `LIST_DEFAULT_LIMIT` | Rows a paged list returns when the caller sends no `limit` (default 1000; `0` / `off` = unlimited). `X-Truncated: true` marks a cut list |
 | `JOBS_WORKER` | `off` stops the background-job worker thread (e-mail queue); default on, one thread per web process |
