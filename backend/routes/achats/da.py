@@ -6,13 +6,16 @@ Fixes:
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, transaction
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
+from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
 import io
@@ -168,8 +171,9 @@ def auto_approve_small_da(db, da_id, user=None, settings=None):
 # ── LIST ──────────────────────────────────────────────────
 
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
-def list_da(db=Depends(get_db)):
-    das = serialize(q(db, """
+def list_da(response: Response = None, limit: Optional[int] = limit_param(), offset: int = offset_param(),
+            db=Depends(get_db)):
+    das = serialize(paged_query(db, """
         SELECT da.*, da.numero AS da_numero, m.nom materiau_nom,
                o.numero of_numero,
                (d.prenom||' '||d.nom) demandeur_nom,
@@ -188,8 +192,8 @@ def list_da(db=Depends(get_db)):
             ORDER BY mf.id ASC
             LIMIT 1
         ) sup ON TRUE
-        ORDER BY da.created_at DESC
-    """))
+        ORDER BY da.created_at DESC, da.id DESC
+    """, [], limit, offset, response))
 
     if isinstance(das, dict):
         das = [das]

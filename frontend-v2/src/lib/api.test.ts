@@ -249,3 +249,24 @@ describe('If-Match (optimistic locking)', () => {
     expect(e.message).toContain('modifié par quelqu\u2019un d\u2019autre')
   })
 })
+
+describe('truncated lists', () => {
+  test('a list the server cut at its default size is reported with its real total', async () => {
+    const { onTruncated } = await import('./truncation')
+    const seen: unknown[] = []
+    const off = onTruncated((t) => seen.push(t))
+    fetchMock.mockResolvedValue(new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'X-Truncated': 'true', 'X-Total-Count': '1342' } }))
+    await api('/api/achats/br', { params: { q: 'x' } })
+    off()
+    expect(seen).toEqual([{ path: '/api/achats/br', total: 1342 }])
+  })
+  test('a complete list, or a page the caller asked for, reports nothing', async () => {
+    const { onTruncated } = await import('./truncation')
+    const seen: unknown[] = []
+    const off = onTruncated((t) => seen.push(t))
+    fetchMock.mockResolvedValue(new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'X-Total-Count': '40' } }))
+    await api('/api/devis', { params: { limit: 5 } })
+    off()
+    expect(seen).toEqual([])
+  })
+})

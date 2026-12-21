@@ -4849,5 +4849,6 @@
   "status.svc.closed": "OK",
   "status.svc.half_open": "Testing",
   "status.svc.open": "Paused",
-  "conflict.reload": "Load the latest version"
+  "conflict.reload": "Load the latest version",
+  "trunc.notice": "Incomplete list: \"{{path}}\" is limited to the first items ({{total}} in total). Use search or filters to find the others."
 }

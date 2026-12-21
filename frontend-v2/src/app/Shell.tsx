@@ -10,6 +10,7 @@ import { NEW_ROUTES, newPathFor, useShortcuts } from './useShortcuts'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
 import { ChangePasswordDrawer } from '../auth/ChangePasswordDrawer'
+import { TruncationNotice } from '../components/TruncationNotice'
 import { useOnChange } from '../lib/useOnChange'
 
 export function Shell({ role, userName, username, onLogout }: { role: string; userName?: string; username?: string; onLogout?: () => void }) {
@@ -61,6 +62,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
           <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
             {/* Each page fades in on navigation (skipped under reduced motion). */}
             {denied && <p role="alert" className="mb-4 rounded-md bg-warning-bg px-4 py-3 text-warning">{t('nav.denied')}</p>}
+            <TruncationNotice />
             <div key={pathname} className="page-in"><Outlet /></div>
           </Suspense>
         </main>

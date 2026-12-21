@@ -4849,5 +4849,6 @@
   "status.svc.closed": "يعمل",
   "status.svc.half_open": "قيد الاختبار",
   "status.svc.open": "متوقف",
-  "conflict.reload": "تحميل أحدث نسخة"
+  "conflict.reload": "تحميل أحدث نسخة",
+  "trunc.notice": "قائمة غير مكتملة: «{{path}}» محدودة بالعناصر الأولى ({{total}} في المجموع). استخدم البحث أو التصفية للعثور على البقية."
 }

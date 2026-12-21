@@ -6,13 +6,13 @@ type Source = { type: CalType; path: string; params?: Record<string, number>; ro
 
 /**
  * One list per event type. Roles mirror the backend decorators, so a role that the API would refuse is
- * never asked (the achats lists, OF and BR/BC/DA reads are open to every signed-in role). There is no date filter in the API: each list is read whole (OFs capped at 500, newest first).
+ * never asked (the achats lists, OF and BR/BC/DA reads are open to every signed-in role). There is no date filter in the API: each list is read as its 500 newest rows.
  */
 export const SOURCES: Source[] = [
   { type: 'of', path: '/api/of', params: { limit: 500 } },
-  { type: 'da', path: '/api/achats/da' },
-  { type: 'bc', path: '/api/achats/bc' },
-  { type: 'br', path: '/api/achats/br' },
+  { type: 'da', path: '/api/achats/da', params: { limit: 500 } },
+  { type: 'bc', path: '/api/achats/bc', params: { limit: 500 } },
+  { type: 'br', path: '/api/achats/br', params: { limit: 500 } },
   { type: 'qc', path: '/api/qualite/controles', roles: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER'] },
   { type: 'maint', path: '/api/maintenance', roles: ['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER'] },
   { type: 'slot', path: '/api/planning', roles: ['ADMIN', 'MANAGER', 'CHEF_ATELIER'] },

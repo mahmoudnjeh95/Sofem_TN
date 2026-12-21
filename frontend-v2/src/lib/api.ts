@@ -1,6 +1,8 @@
 // API client. Shares localStorage keys (token, role, nom, prenom, operateur_id) with the legacy UI so a
 // login in either UI works in both.
 
+import { reportTruncated } from './truncation'
+
 export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null; username?: string }
 
 export class ApiError extends Error {
@@ -172,6 +174,8 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
   }
   const raw = res.headers?.get?.('X-Total-Count')
   const total = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
+  // The server cut this list at its default size: tell the user, never show a partial list as the whole one.
+  if (res.headers?.get?.('X-Truncated') === 'true') reportTruncated({ path: url.split('?')[0], total })
   if (res.status === 204) return { data: undefined as T, total, headers: res.headers }
   return { data: (await res.json().catch(() => undefined)) as T, total, headers: res.headers }
 }

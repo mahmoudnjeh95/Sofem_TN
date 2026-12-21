@@ -10,7 +10,8 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
-import { useBRList, useCancelBR, useConfirmBR, type BRLigne } from './achatsApi'
+import { ApiError } from '../../lib/api'
+import { useBR, useCancelBR, useConfirmBR, type BRLigne } from './achatsApi'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
@@ -21,8 +22,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 export function BRDetailPage() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
-  const { data, isLoading, error, refetch } = useBRList()
-  const br = data?.find((b) => b.id === id)
+  const { data: br, isLoading, error, refetch } = useBR(id)
   const confirm = useConfirmBR(id)
   const cancel = useCancelBR(id)
   const [st, setSt] = useState<St[]>([])
@@ -45,7 +45,7 @@ export function BRDetailPage() {
   }, [br])
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
-  if (error) return <QueryError error={error} onRetry={() => refetch()} />
+  if (error && !(error instanceof ApiError && error.status === 404)) return <QueryError error={error} onRetry={() => refetch()} />
   if (!br) return <div className="mt-12 text-center"><p className="mb-3 font-medium">{t('gr.notFound')}</p><Link to="/purchasing/receipts" className="text-accent hover:underline">{t('gr.backToList')}</Link></div>
 
   const open = (br.statut === 'EN_ATTENTE' || br.statut === 'PARTIEL') && !br.posted_to_stock

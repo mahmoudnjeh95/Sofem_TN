@@ -5,7 +5,7 @@ Fixes:
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from concurrency import check_version
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, preview_rollback
@@ -13,6 +13,7 @@ from auth import require_any_role, require_roles_decorator, get_pdf_user, get_cu
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import BCCreate,CancelRequest
+from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
 from datetime import datetime
 import io
@@ -47,14 +48,15 @@ def _migrate_bc(db):
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
-def list_bc(db=Depends(get_db)):
+def list_bc(response: Response = None, limit: Optional[int] = limit_param(), offset: int = offset_param(),
+            db=Depends(get_db)):
     _migrate_bc(db)
-    bcs = serialize(q(db, """
+    bcs = serialize(paged_query(db, """
         SELECT bc.*, bc.numero AS bc_numero, da.numero da_numero
         FROM bons_commande bc
         LEFT JOIN demandes_achat da ON bc.da_id = da.id
-        ORDER BY bc.created_at DESC
-    """))
+        ORDER BY bc.created_at DESC, bc.id DESC
+    """, [], limit, offset, response))
 
     if not bcs:
         return bcs

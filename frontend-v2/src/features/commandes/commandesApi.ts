@@ -23,7 +23,8 @@ export type CommandeDetail = Commande & {
 }
 export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'PARTIELLEMENT_LIVREE', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
 
-export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client') })
+/** The 500 most recent orders (a picker, not a report): the full list is read page by page by useCommandesPage. */
+export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client', { params: { limit: 500 } }) })
 const COMMANDE_SORTABLE = ['numero', 'client', 'devis', 'date', 'livraison', 'ttc']
 /** One server-side page of orders (search / status / sort / paging done by the API; the status facet matches the derived statuses server-side). */
 export const useCommandesPage = () => useServerList<Commande>('commandes', '/api/commandes-client', 'commandes', { sortable: COMMANDE_SORTABLE })

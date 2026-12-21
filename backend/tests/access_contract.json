@@ -206,6 +206,12 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/achats/br/{br_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/achats/br/{br_id}/pdf": [
   "ADMIN",
   "FINANCE",

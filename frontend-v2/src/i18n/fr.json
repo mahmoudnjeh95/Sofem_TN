@@ -4849,5 +4849,6 @@
   "status.svc.closed": "OK",
   "status.svc.half_open": "Test en cours",
   "status.svc.open": "Coupé",
-  "conflict.reload": "Recharger la dernière version"
+  "conflict.reload": "Recharger la dernière version",
+  "trunc.notice": "Liste incomplète : « {{path}} » est limitée aux premiers éléments ({{total}} au total). Utilisez la recherche ou les filtres pour trouver les autres."
 }
