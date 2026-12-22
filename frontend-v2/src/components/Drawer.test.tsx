@@ -1,3 +1,4 @@
+import { SmartSelect } from './smart-select'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Drawer } from './Drawer'
@@ -37,4 +38,13 @@ test('text typed outside a form is not thrown away without asking', async () => 
   expect(ask).not.toHaveBeenCalled()
   expect(onOpenChange).toHaveBeenCalledWith(false)
   ask.mockRestore()
+})
+
+test('a list as first field is focused but stays closed until used', async () => {
+  render(<Drawer open title="T" onOpenChange={() => {}}><form><SmartSelect ariaLabel="Type" options={[{ value: 'a', label: 'Alpha' }]} value={null} onChange={() => {}} /></form></Drawer>)
+  const field = screen.getByRole('combobox')
+  expect(field).toHaveFocus()
+  expect(screen.queryByRole('listbox')).toBeNull()
+  await userEvent.click(field)
+  expect(screen.getByRole('listbox')).toBeInTheDocument()
 })

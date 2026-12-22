@@ -54,7 +54,7 @@ export function AttendancePage() {
       {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : (
         <>
-          <StatGrid label={t('nav.i.attendance')}>
+          <StatGrid cols={3} label={t('nav.i.attendance')}>
             <Stat label={t('att.present')} value={rows.length - count('absent')} />
             <Stat label={t('att.absent')} value={count('absent')} tone={count('absent') ? 'danger' : undefined} />
             <Stat label={t('att.unclosed')} value={count('unclosed')} tone={count('unclosed') ? 'warning' : undefined} />

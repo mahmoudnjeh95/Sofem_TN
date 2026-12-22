@@ -58,7 +58,8 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
           onOpenAutoFocus={(e) => {
             // Land on the first form field (not the close button) so typing can start at once.
             const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('form input:not([type=hidden]):not([disabled]), form textarea:not([disabled])')
-            if (first) { e.preventDefault(); first.focus() }
+            // data-quiet-focus: a list field takes the focus without unfolding over the fields below it.
+            if (first) { e.preventDefault(); first.setAttribute('data-quiet-focus', ''); first.focus(); first.removeAttribute('data-quiet-focus') }
           }}
           onFocusCapture={remember}
           onInputCapture={markDirty}

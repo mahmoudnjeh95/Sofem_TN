@@ -95,7 +95,7 @@ export function ReportsPage() {
               )}
               {data && data.length === 0 && def.id === 'stock' ? <p className="text-success">{t('rpt.stockOk')}</p>
                 : data && data.length === 0 ? <p className="text-muted">{t('rpt.empty')}</p>
-                : <DataTable id={`rpt-${def.id}`} rows={data ?? []} columns={columns} getRowId={(r) => String(r[def.cols[0].key] ?? '') + String(r.id ?? '')} loading={isFetching && !data} exportName={`rapport_${def.id}`} />}
+                : <DataTable id={`rpt-${def.id}`} rows={data ?? []} columns={columns} getRowId={(r) => String(r.id ?? (data ?? []).indexOf(r))} loading={isFetching && !data} exportName={`rapport_${def.id}`} />}
             </section>
           ))}
         </div>
