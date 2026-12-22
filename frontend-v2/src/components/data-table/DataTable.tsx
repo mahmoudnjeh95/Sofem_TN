@@ -24,6 +24,8 @@ type Props<T> = {
   actions?: ReactNode
   /** What to say (and offer) when there are no rows at all: e.g. "No quotes yet" + a "New quote" button. */
   empty?: { text?: string; action?: ReactNode }
+  /** Filters already chosen on arrival (a link from the dashboard); the user clears them like any other. */
+  initialFacets?: Record<string, string>
   /** Server mode: `rows` is one page; paging, search, facets and sort are delegated to the API. Default: client mode. */
   serverPaging?: ServerPaging
 }
@@ -38,11 +40,11 @@ const load = (id: string): Saved => {
   }
 }
 
-export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions, empty, serverPaging: sp }: Props<T>) {
+export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, initialFacets, exportName, actions, empty, serverPaging: sp }: Props<T>) {
   const { t } = useT()
   const [saved, setSaved] = useState<Saved>(() => load(id))
   const [clientQuery, setClientQuery] = useState('')
-  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>({})
+  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>(() => initialFacets ?? {})
   const [clientPage, setPage] = useState(0)
   // Server mode: the box is typed into freely and the API is asked once typing pauses.
   const [text, setText] = useState(sp?.query ?? '')

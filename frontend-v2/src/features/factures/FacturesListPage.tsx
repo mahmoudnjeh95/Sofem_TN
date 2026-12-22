@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FileMinus2, Plus, XCircle } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -20,7 +20,8 @@ import { BulkPrintButton } from '../devis/BulkPrintButton'
 export function FacturesListPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
-  const { data, isLoading, error, refetch, serverPaging } = useFacturesPage()
+  const [params] = useSearchParams()
+  const { data, isLoading, error, refetch, serverPaging } = useFacturesPage(params.get('statut'))
   const { data: stats } = useFacturesStats()
   const fmtFull = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
   const sel = useRowSelection<Facture>((f) => f.id, (f) => t('bulk.select', { numero: f.numero }), t('bulk.selectCol'), data)

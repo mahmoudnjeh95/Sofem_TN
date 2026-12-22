@@ -98,13 +98,13 @@ function TodoCard({ role, today }: { role: string; today: string }) {
   const pages = new Set(visibleGroups(role).flatMap((g) => g.items.flatMap((e) => [e.id, ...(e.tabs ?? []).map((x) => x.id)])))
   const items: Todo[] = ([
     { id: 'overdueInvoices', page: 'receivables', icon: Receipt, n: c.overdueInvoices, to: '/sales/receivables', tone: 'danger' },
-    { id: 'lateWorkOrders', page: 'workOrders', icon: Factory, n: c.lateWorkOrders, to: '/production/work-orders', tone: 'danger' },
+    { id: 'lateWorkOrders', page: 'workOrders', icon: Factory, n: c.lateWorkOrders, to: '/production/work-orders?late=1', tone: 'danger' },
     { id: 'approvals', page: 'approvals', icon: CheckCheck, n: c.approvals, to: '/approvals', tone: 'warning' },
     { id: 'lowStock', page: 'inventory', icon: Boxes, n: c.lowStock, to: '/stock/inventory', tone: 'warning' },
     { id: 'openNonConformities', page: 'nonConformities', icon: AlertTriangle, n: c.openNonConformities, to: '/production/non-conformities', tone: 'warning' },
     { id: 'productsToComplete', page: 'products', icon: PackagePlus, n: c.productsToComplete, to: '/stock/products', tone: 'info' },
-    { id: 'expiringQuotes', page: 'quotes', icon: Clock, n: expiring, to: '/sales/quotes', tone: 'info' },
-    { id: 'draftInvoices', page: 'invoices', icon: FileText, n: c.draftInvoices, to: '/sales/invoices', tone: 'info' },
+    { id: 'expiringQuotes', page: 'quotes', icon: Clock, n: expiring, to: '/sales/quotes?statut=ENVOYE', tone: 'info' },
+    { id: 'draftInvoices', page: 'invoices', icon: FileText, n: c.draftInvoices, to: '/sales/invoices?statut=BROUILLON', tone: 'info' },
   ] satisfies Todo[]).filter((i) => i.n > 0 && pages.has(i.page))
   const total = items.reduce((a, i) => a + i.n, 0)
   return (
@@ -304,7 +304,7 @@ export function DashboardPage() {
                 <ul className="divide-y divide-line">
                   {(cre.data?.clients ?? []).slice(0, 5).map((c) => (
                     <li key={c.client_id} className="flex items-center justify-between gap-3 px-5 py-2">
-                      <Link to="/sales/receivables" className="min-w-0 flex-1 truncate hover:text-accent">{c.client_nom}</Link>
+                      <Link to={`/sales/receivables?client=${c.client_id}`} className="min-w-0 flex-1 truncate hover:text-accent">{c.client_nom}</Link>
                       <span className="num shrink-0">{money(num(c.total_du), 'TND', lang)}</span>
                     </li>
                   ))}
