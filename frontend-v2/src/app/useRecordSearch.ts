@@ -21,7 +21,7 @@ const EXTRA: { nav: string; kind: RecordHit['kind']; path: string; label: (r: Ro
   { nav: 'purchaseInvoices', kind: 'fa', path: '/api/achats/fa', label: (r) => r.fa_numero ?? r.numero, sub: (r) => r.fournisseur ?? '', fields: (r) => [r.numero, r.fa_numero, r.fournisseur], to: (r) => `/purchasing/invoices/${r.id}` },
   { nav: 'suppliers', kind: 'supplier', path: '/api/fournisseurs', label: (r) => r.nom, sub: (r) => r.telephone ?? '', fields: (r) => [r.nom, r.code, r.matricule_fiscal, r.telephone], to: () => '/purchasing/suppliers' },
   { nav: 'products', kind: 'product', path: '/api/produits', label: (r) => r.nom, sub: (r) => r.code ?? '', fields: (r) => [r.nom, r.code], to: (r) => `/stock/products?edit=${r.id}` },
-  { nav: 'materials', kind: 'material', path: '/api/materiaux', label: (r) => r.nom, sub: (r) => r.code ?? '', fields: (r) => [r.nom, r.code], to: () => '/stock/materials' },
+  { nav: 'materials', kind: 'material', path: '/api/materiaux', label: (r) => r.nom, sub: (r) => r.code ?? '', fields: (r) => [r.nom, r.code], to: (r) => `/stock/materials?m=${r.id}` },
 ]
 
 export type ListLoader = (path: string) => Promise<unknown>

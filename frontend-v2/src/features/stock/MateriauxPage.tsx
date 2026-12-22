@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, ScanLine } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -73,6 +74,13 @@ export function MateriauxPage() {
   const reset = () => { setErrs({ nom: '', unite: '' }); setErr(''); setMvErr(''); setMvOk(''); setMv({ type: 'ENTREE', qty: '', motif: '', ref: '', lot: '', cost: '' }) }
   const openNew = () => { reset(); setCurrentId(null); setF(empty()); setOpen(true) }
   const openRow = (m: Materiau) => { reset(); setCurrentId(m.id); setF(fromMat(m as Materiau & Record<string, unknown>)); setOpen(true) }
+  // ?m=<id> (from search, the dashboard) opens that material once the list is in.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('m')
+  const [handled, setHandled] = useState<string | null>(null)
+  const linked = wanted && wanted !== handled ? data?.find((m) => String(m.id) === wanted) : undefined
+  if (linked) { setHandled(wanted); openRow(linked) }
+  const onOpenChange = (o: boolean) => { setOpen(o); if (!o && wanted) { setHandled(null); setParams({}, { replace: true }) } }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -106,7 +114,7 @@ export function MateriauxPage() {
           empty={{ text: t('empty.materials'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.materials')}</button> }}
           facets={[{ id: 'niveau', label: t('mat.filterLevel'), accessor: (m) => level(m), format: levelLabel }, { id: 'fournisseur', label: t('mat.filterSupplier'), accessor: (m) => m.fournisseur }]} />
       )}
-      <Drawer open={open} onOpenChange={setOpen} title={currentId ? (current?.nom ?? t('mat.edit')) : t('mat.new')} width="max-w-2xl"
+      <Drawer open={open} onOpenChange={onOpenChange} title={currentId ? (current?.nom ?? t('mat.edit')) : t('mat.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM_ID} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <div className="space-y-8">

@@ -174,3 +174,8 @@ test('receipt mode adds stock; a CSV import fills the rows and reports skipped l
   await waitFor(() => expect(calls.some((c) => c.path === '/api/materiaux/mouvement')).toBe(true))
   expect(calls.find((c) => c.path === '/api/materiaux/mouvement')!.body).toMatchObject({ materiau_id: 3, type: 'ENTREE', quantite: 5 })
 })
+test('a link to one material opens it', async () => {
+  mockApi(base)
+  renderWithProviders(<MateriauxPage />, `/stock/materials?m=${MATERIAUX[0].id}`)
+  expect(await screen.findByRole('dialog', { name: MATERIAUX[0].nom })).toBeInTheDocument()
+})
